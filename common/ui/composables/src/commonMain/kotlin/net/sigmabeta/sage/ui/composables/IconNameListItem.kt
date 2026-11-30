@@ -4,9 +4,10 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -19,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.composables.subs.TintedIcon
 import net.sigmabeta.sage.ui.composables.subs.TintedText
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
-import net.sigmabeta.sage.ui.composables.utils.ImageSize
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
 import net.sigmabeta.sage.ui.composables.utils.outerFocusPadding
 import net.sigmabeta.sage.appcomm.ActionSink
@@ -82,15 +82,18 @@ fun IconNameListItem(
             contentDescription = null,
             tint = textColor,
             modifier = Modifier
-                .size(ImageSize.THUMBNAIL.size)
-                .padding(vertical = 8.dp)
-                .padding(end = 8.dp)
                 .align(Alignment.CenterVertically)
+                .padding(start = 4.dp)
+                .padding(vertical = 12.dp)
+        )
+
+        Spacer(
+            modifier = Modifier.width(12.dp)
         )
 
         TintedText(
             text = name,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.bodyMedium,
             color = textColor,
             fontWeight = fontWeight,
             maxLines = 1,
