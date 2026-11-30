@@ -13,6 +13,7 @@ Metro.
 | --- | --- |
 | `firebase/FirebaseAnalyticsImpl.kt` | `Analytics` impl. `logScreenView`/`logAction`/`logEvent`/`logAutoRefresh`/`logError` build a `Bundle` and fire a named Firebase event on `dispatchers.network` via the injected `CoroutineScope`. Event/param names and the 128-char error-trace cap are companion constants. |
 | `AnalyticsModule.kt` | `@BindingContainer @ContributesTo(AppScope::class)` Metro object providing an app-scoped `FirebaseAnalytics` from `FirebaseAnalytics.getInstance(context)` (with a documented `@SuppressLint("MissingPermission")`). |
+| `consumer-rules.pro` | Keeps `SageAction`/`SageEvent` class names in consumers' R8 builds; `FirebaseAnalyticsImpl` logs them. |
 
 ## Why depend on this module
 

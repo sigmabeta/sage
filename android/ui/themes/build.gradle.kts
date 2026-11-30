@@ -5,10 +5,15 @@ plugins {
 
 android {
     namespace = "net.sigmabeta.sage.themes"
+
+    defaultConfig {
+        consumerProguardFiles("consumer-rules.pro")
+    }
 }
 
 dependencies {
     api(libs.material)
+    api(libs.androidx.activity)
     api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.material3)
     implementation(libs.androidx.core.splash)

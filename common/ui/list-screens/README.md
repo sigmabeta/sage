@@ -19,8 +19,8 @@ gives you the state and model types).
   `ReorderableScreen.kt` (single-column `LazyColumn` with drag-to-reorder via
   `sh.calvin.reorderable`). Each takes a `ListStateActual`, an `ActionSink`, and
   an `itemContent` slot, fires `SageAction.Resume` on title change, and applies a
-  bottom content-padding built from the navigation-bar inset plus
-  `LocalListBottomInset`.
+  content-padding built from the navigation-bar inset plus `LocalListBottomInset`
+  (bottom) and `LocalListSideInsets` (start/end).
 - **Pagination** — `PaginationLazyState.kt` (an internal interface abstracting the
   slice of `LazyListState`/`LazyGridState` paging needs, with `asPaginationState()`
   adapters for each) and `PaginationEffects.kt` (the `snapshotFlow`-driven effects
@@ -28,7 +28,9 @@ gives you the state and model types).
   and re-pin the viewport when rows are prepended). Engaged only when
   `state.paginationType != PaginationType.None`.
 - **Insets** — `ListInsets.kt` (`LocalListBottomInset`, the extra bottom inset for
-  a floating mini-player or other persistent bottom UI; defaults to `0.dp`).
+  a floating mini-player or other persistent bottom UI; defaults to `0.dp`, and
+  `LocalListSideInsets`, the left/right insets for side cutouts and a landscape
+  navigation bar; defaults to none, so the app's scaffold must provide it).
 
 ## Why depend on this module
 

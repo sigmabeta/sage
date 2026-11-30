@@ -2,10 +2,7 @@ package net.sigmabeta.sage.ui.list
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -88,14 +85,7 @@ fun GridScreen(
             )
         }
 
-        val contentPaddingWithInsets = PaddingValues(
-            top = 16.dp,
-            start = contentPadding,
-            end = contentPadding,
-            bottom = 16.dp +
-                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
-                LocalListBottomInset.current
-        )
+        val contentPaddingWithInsets = listContentPadding(contentPadding)
 
         LazyVerticalStaggeredGrid(
             contentPadding = contentPaddingWithInsets,
@@ -126,14 +116,7 @@ fun GridScreen(
             }
         }
     } else {
-        val contentPaddingWithInsets = PaddingValues(
-            top = 16.dp,
-            bottom = 16.dp +
-                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
-                LocalListBottomInset.current,
-            start = sideMargin,
-            end = sideMargin,
-        )
+        val contentPaddingWithInsets = listContentPadding(sideMargin)
 
         val gridState = rememberLazyGridState()
 

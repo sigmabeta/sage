@@ -11,6 +11,8 @@ and the splash-screen library into the app; it has no SAGE module dependencies.
 | File | What it is |
 | --- | --- |
 | `SageMaterial.kt` | `SageMaterial(lightColors, darkColors, typography, forceDark, content)` — picks light/dark `ColorScheme` from the system setting (or forces dark) and applies `MaterialTheme`. Plus `SageMaterialMenu(menuColors, typography, content)` for menu surfaces that always use a fixed scheme. |
+| `ThemedSystemBars.kt` | `ThemedSystemBars(activity)` — edge-to-edge whose system bar icons follow the app's theme choice (`setDarkTheme`) instead of the system's. |
+| `consumer-rules.pro` | Keeps `androidx.activity.EdgeToEdge.enable` by name in consumers' R8 builds, for Play Console's static check. |
 
 ## Why depend on this module
 
