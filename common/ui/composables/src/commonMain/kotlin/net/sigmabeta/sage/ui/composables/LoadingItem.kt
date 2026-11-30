@@ -49,6 +49,16 @@ fun LoadingItem(
         return
     }
 
+    // A capped hero is narrower than the line, so its placeholder takes the hero's own frame.
+    if (loadingType == LoadingType.BIG_IMAGE && style.heroMaxHeight != null) {
+        HeroFrame(modifier = modifier, padding = padding) { frameModifier ->
+            ElevatedRoundRect(modifier = frameModifier, cornerRadius = style.heroCornerRadius) {
+                Flasher(startDelay = randomDelay)
+            }
+        }
+        return
+    }
+
     val (width, ratio) = when (loadingType) {
         LoadingType.PAGE -> PAGE_MIN_WIDTH.dp to PAGE_ASPECT_RATIO
 

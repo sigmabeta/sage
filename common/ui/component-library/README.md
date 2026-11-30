@@ -4,7 +4,7 @@
 > a tiny style host.
 
 Any SAGE app can wire this into its debug menu to see every built-in renderer in the list, grid and
-detail-style (staggered) layouts, tweak the five `SageRendererStyle` tokens live, and see the loading,
+detail-style (staggered) layouts, tweak five of the `SageRendererStyle` tokens live, and see the loading,
 empty and error states. Everything except `ComponentLibraryHost` is Compose-free (no `Dp`, no
 `@Composable`), so plain KMP feature modules can hold the config in their state.
 

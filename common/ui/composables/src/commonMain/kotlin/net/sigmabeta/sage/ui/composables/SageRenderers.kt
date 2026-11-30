@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.images.SourceInfo
+import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.StringProvider
 
 /**
@@ -19,6 +20,17 @@ import net.sigmabeta.sage.ui.StringProvider
  */
 typealias ListModelContent =
     @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -> Unit
+
+/**
+ * Draws one image in place of the suite's Coil-backed default, filling the [Modifier] it is handed.
+ */
+typealias SageImageContent =
+    @Composable (
+        sourceInfo: SourceInfo,
+        imagePlaceholder: Icon,
+        contentDescription: String?,
+        modifier: Modifier,
+    ) -> Unit
 
 /**
  * The tunable look of the built-in renderers.
@@ -42,6 +54,13 @@ data class SageRendererStyle(
 
     /** The shadow elevation under [net.sigmabeta.sage.ui.composables.WideItem] and its placeholder. */
     val cardElevation: Dp = 4.dp,
+
+    /**
+     * The tallest [net.sigmabeta.sage.ui.composables.HeroImage] (and its loading placeholder) may
+     * be. The hero keeps its ratio and is centered once the cap makes it narrower than the line.
+     * `null` = no cap: the hero fills the available width.
+     */
+    val heroMaxHeight: Dp? = null,
 )
 
 /**
@@ -66,6 +85,13 @@ class SageRenderers(
      * deterministic gradient seeded by the source.
      */
     val previewImage: (@Composable (sourceInfo: SourceInfo, modifier: Modifier) -> Unit)? = null,
+
+    /**
+     * App image drawing, consulted by `CrossfadeImage` for every source it would otherwise load
+     * through Coil. Return `null` to fall through. Use it for a source type that needs more than a
+     * plain cropped bitmap, such as a PDF page that must be sized and tinted.
+     */
+    val imageContentFor: (SourceInfo) -> SageImageContent? = { null },
 )
 
 /** The active [SageRenderers], read by [net.sigmabeta.sage.ui.composables.ListModel.Content]. */
