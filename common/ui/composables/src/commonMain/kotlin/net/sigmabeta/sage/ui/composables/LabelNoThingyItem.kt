@@ -36,7 +36,7 @@ fun LabelNoThingyItem(
         label = "LabelNoThingyItem.labelColor",
     )
     // Snapped, not animated: animating FontWeight re-measures the text every frame.
-    val fontWeight = if (model.active) FontWeight.Bold else FontWeight.Normal
+    val fontWeight = if (model.active) FontWeight.Bold else null
 
     LabeledThingy(
         label = model.name,

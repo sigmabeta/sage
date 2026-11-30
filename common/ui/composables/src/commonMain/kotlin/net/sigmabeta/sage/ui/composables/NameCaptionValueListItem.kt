@@ -53,12 +53,12 @@ fun NameCaptionValueListItem(
         label = "NameCaptionValueListItem.valueColor",
     )
     // Snapped, not animated: animating FontWeight re-measures the text every frame.
-    val fontWeight = if (model.active) FontWeight.Bold else FontWeight.Normal
+    val fontWeight = if (model.active) FontWeight.Bold else null
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .padding(padding.outerFocusPadding())
+            .outerFocusPadding(padding)
             .fillMaxWidth()
             .wrapContentHeight()
             .clip(FocusAreaShape)

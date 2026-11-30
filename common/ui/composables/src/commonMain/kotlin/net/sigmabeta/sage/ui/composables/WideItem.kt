@@ -47,7 +47,7 @@ fun WideItem(
         label = "WideItem.textColor",
     )
     // Snapped, not animated: animating FontWeight re-measures the text every frame.
-    val fontWeight = if (model.active) FontWeight.Bold else FontWeight.Normal
+    val fontWeight = if (model.active) FontWeight.Bold else null
 
     Row(
         modifier = modifier

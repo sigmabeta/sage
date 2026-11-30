@@ -10,8 +10,8 @@ import net.sigmabeta.sage.ui.composables.LocalSageRenderers
 import net.sigmabeta.sage.ui.composables.SageRendererStyle
 import net.sigmabeta.sage.ui.composables.SageRenderers
 
-/** The [SageRendererStyle] equivalent of this style. */
-fun ComponentLibraryStyle.toRendererStyle(): SageRendererStyle = SageRendererStyle(
+/** The [SageRendererStyle] equivalent of this style; tokens the gallery doesn't tune come from [base]. */
+fun ComponentLibraryStyle.toRendererStyle(base: SageRendererStyle = SageRendererStyle()): SageRendererStyle = base.copy(
     gridCellCornerRadius = gridCellCornerRadiusDp.dp,
     wideItemCornerRadius = wideItemCornerRadiusDp.dp,
     heroCornerRadius = heroCornerRadiusDp.dp,
@@ -31,7 +31,7 @@ fun ComponentLibraryHost(items: List<ListModel>, content: @Composable () -> Unit
 
 /**
  * Wrap the gallery screen's list in this when the app holds the config directly: applies [style] to `LocalSageRenderers` (copying the
- * app's renderers so its `contentFor` / `previewImage` survive) and forces `LocalInspectionMode`
+ * app's renderers so its `contentFor` / `previewImage` / `imageContentFor` survive) and forces `LocalInspectionMode`
  * to true so the catalog's synthetic `SourceInfo`s render preview art instead of failing image
  * loads.
  */
@@ -40,9 +40,10 @@ fun ComponentLibraryHost(style: ComponentLibraryStyle, content: @Composable () -
     val current = LocalSageRenderers.current
     val renderers = remember(current, style) {
         SageRenderers(
-            style = style.toRendererStyle(),
+            style = style.toRendererStyle(current.style),
             contentFor = current.contentFor,
             previewImage = current.previewImage,
+            imageContentFor = current.imageContentFor,
         )
     }
     CompositionLocalProvider(

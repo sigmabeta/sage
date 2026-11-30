@@ -58,10 +58,12 @@ ProvideSageRenderers(
 
 ### `SageRenderers.style`
 
-Five `Dp` tokens (`SageRendererStyle`) reproduce the renderers' historical pixels by default and
+The `Dp` tokens (`SageRendererStyle`) reproduce the renderers' historical pixels by default and
 can be tuned per app: `gridCellCornerRadius` (grid cells), `wideItemCornerRadius` (wide-item
 thumbnail and shared-transition clip), `heroCornerRadius` (the destination's hero), and
-`itemVerticalSpacing` / `cardElevation` (row rhythm and shadow).
+`itemVerticalSpacing` / `cardElevation` (row rhythm and shadow). `heroMaxHeight` (default `null`, no
+cap) limits how tall the hero and its loading placeholder get; a capped hero keeps its ratio and is
+centered.
 
 ### `SageRenderers.contentFor`
 
@@ -99,6 +101,26 @@ val overridden = SageRenderers(
 Inspection-mode stand-in art. When `null` (default) `FakeImage` — reached from `CrossfadeImage`
 under `LocalInspectionMode` — draws a deterministic gradient seeded by the source; an app can plug
 its own generated art back in through this hook.
+
+### `SageRenderers.imageContentFor`
+
+`(SourceInfo) -> SageImageContent?`, consulted by `CrossfadeImage` for any source it would otherwise
+load through Coil. Return `null` to fall through; return a composable to draw that image yourself,
+for a source type that needs more than a plain cropped bitmap. `PlaceHolderImage` and `ErrorImage`
+are public so app drawing can share the suite's loading and error states. Preview renders
+(`previewImage`) win over it, and `ImageCollage` sources are handled by SAGE, one tile at a time.
+
+```kotlin
+val renderers = SageRenderers(
+    imageContentFor = { source ->
+        if (source.info is PdfConfigById) {
+            { info, placeholder, description, modifier -> MyPdfImage(info, placeholder, description, modifier) }
+        } else {
+            null
+        }
+    },
+)
+```
 
 ## Strings
 
@@ -159,7 +181,8 @@ per-host/per-screen — an app provides them, they are not part of `SageRenderer
 ## Using `CollageLayout`
 
 Data code builds an image source with `SourceInfo.ofUrls(urls)` (none / single image /
-`ImageCollage`); the app's image composable branches on the collage case:
+`ImageCollage`). Every built-in renderer draws a collage through `CrossfadeImage`; an app's own image
+composable branches on the collage case:
 
 ```kotlin
 val info = sourceInfo.info

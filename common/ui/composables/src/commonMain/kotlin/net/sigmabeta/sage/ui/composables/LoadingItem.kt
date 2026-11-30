@@ -49,6 +49,16 @@ fun LoadingItem(
         return
     }
 
+    // A capped hero is narrower than the line, so its placeholder takes the hero's own frame.
+    if (loadingType == LoadingType.BIG_IMAGE && style.heroMaxHeight != null) {
+        HeroFrame(modifier = modifier, padding = padding) { frameModifier ->
+            ElevatedRoundRect(modifier = frameModifier, cornerRadius = style.heroCornerRadius) {
+                Flasher(startDelay = randomDelay)
+            }
+        }
+        return
+    }
+
     val (width, ratio) = when (loadingType) {
         LoadingType.PAGE -> PAGE_MIN_WIDTH.dp to PAGE_ASPECT_RATIO
 
@@ -68,12 +78,8 @@ fun LoadingItem(
     ElevatedRoundRect(
         modifier = modifier
             .padding(paddingValues = padding)
-            // Section children are stacked by the section renderer with no arrangement of its
-            // own, so each renderer supplies its vertical rhythm — this one mirrors the spacing the
-            // loaded rows use (WideItem, the grid cells' margins), which keeps a block of loading
-            // cards from reading as one solid slab. The list screens only ever pass horizontal
-            // margins here.
-            .padding(vertical = style.itemVerticalSpacing)
+            // Grid cells and heroes have no margin of their own, so neither do their placeholders.
+            .padding(vertical = if (loadingType == LoadingType.NOTIF) style.itemVerticalSpacing else 0.dp)
             .defaultMinSize(minWidth = width)
             .aspectRatio(ratio),
     ) {

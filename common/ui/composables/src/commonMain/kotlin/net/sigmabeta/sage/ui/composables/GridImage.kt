@@ -74,7 +74,7 @@ private fun GridImageContent(
         label = "GridImage.textColor",
     )
     // Snapped, not animated: animating FontWeight re-measures the text every frame.
-    val fontWeight = if (model.active) FontWeight.Bold else FontWeight.Normal
+    val fontWeight = if (model.active) FontWeight.Bold else null
 
     // The cell's visuals, shared by both the plain and width-capped layouts below.
     val cell: @Composable () -> Unit = {

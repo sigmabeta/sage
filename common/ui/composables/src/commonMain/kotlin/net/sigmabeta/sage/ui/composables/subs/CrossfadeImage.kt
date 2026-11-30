@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImagePainter
@@ -41,9 +43,12 @@ import coil3.size.Dimension
 import coil3.size.Size as CoilSize
 import coil3.size.SizeResolver
 import net.sigmabeta.sage.components.GridImageSize
+import net.sigmabeta.sage.images.ImageCollage
 import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.SageMaterialVectors
+import net.sigmabeta.sage.ui.composables.CollageLayout
+import net.sigmabeta.sage.ui.composables.LocalSageRenderers
 import net.sigmabeta.sage.ui.icons.CrossOutColor
 import net.sigmabeta.sage.ui.icons.IcCrossOut24dp
 import net.sigmabeta.sage.ui.vector
@@ -194,21 +199,76 @@ private fun sourceBranch(
     onImageLoadedChange: ((Boolean) -> Unit)?,
     loadOriginalSize: Boolean,
 ) {
+    val info = current.info
     when {
-        current.info == null -> PlaceHolderImage(imagePlaceholder, Modifier.fillMaxSize())
+        info == null -> PlaceHolderImage(imagePlaceholder, Modifier.fillMaxSize())
+
+        info is ImageCollage -> CollageImage(
+            collage = info,
+            imagePlaceholder = imagePlaceholder,
+            contentDescription = contentDescription,
+            placeholderIcon = placeholderIcon,
+            forceGenBitmap = forceGenBitmap,
+            simulateError = simulateError,
+            onImageLoadedChange = onImageLoadedChange,
+        )
 
         forceGenBitmap -> FakeImage(current, Modifier.fillMaxSize())
 
-        else -> RealImage(
-            sourceInfo = current,
+        else -> {
+            val appContent = LocalSageRenderers.current.imageContentFor(current)
+            if (appContent != null && !simulateError) {
+                appContent(current, imagePlaceholder, contentDescription, Modifier.fillMaxSize())
+            } else {
+                RealImage(
+                    sourceInfo = current,
+                    imagePlaceholder = imagePlaceholder,
+                    contentDescription = contentDescription,
+                    placeholderSourceInfo = placeholderSourceInfo,
+                    placeholderIcon = placeholderIcon,
+                    simulateError = simulateError,
+                    onImageLoadedChange = onImageLoadedChange,
+                    modifier = Modifier.fillMaxSize(),
+                    loadOriginalSize = loadOriginalSize,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Several images in one frame. The collage is one image to a screen reader, so the description goes
+ * on the group; the first tile stands for the whole when a caller tracks loading.
+ */
+@Composable
+private fun CollageImage(
+    collage: ImageCollage,
+    imagePlaceholder: Icon,
+    contentDescription: String?,
+    placeholderIcon: Boolean,
+    forceGenBitmap: Boolean,
+    simulateError: Boolean,
+    onImageLoadedChange: ((Boolean) -> Unit)?,
+) {
+    CollageLayout(
+        tileCount = collage.sources.size,
+        modifier = Modifier
+            .fillMaxSize()
+            .semantics {
+                if (contentDescription != null) {
+                    this.contentDescription = contentDescription
+                }
+            },
+    ) { index, tileModifier ->
+        CrossfadeImage(
+            sourceInfo = SourceInfo(collage.sources[index]),
             imagePlaceholder = imagePlaceholder,
-            contentDescription = contentDescription,
-            placeholderSourceInfo = placeholderSourceInfo,
+            contentDescription = null,
+            modifier = tileModifier,
             placeholderIcon = placeholderIcon,
+            forceGenBitmap = forceGenBitmap,
             simulateError = simulateError,
-            onImageLoadedChange = onImageLoadedChange,
-            modifier = Modifier.fillMaxSize(),
-            loadOriginalSize = loadOriginalSize,
+            onImageLoadedChange = onImageLoadedChange?.takeIf { index == 0 },
         )
     }
 }
@@ -418,8 +478,9 @@ private fun stateBranch(
     }
 }
 
+/** The stand-in drawn while an image loads; public for [LocalSageRenderers]' `imageContentFor`. */
 @Composable
-private fun PlaceHolderImage(
+fun PlaceHolderImage(
     imagePlaceholder: Icon,
     modifier: Modifier
 ) {
@@ -435,8 +496,9 @@ private fun PlaceHolderImage(
     )
 }
 
+/** The stand-in for an image that failed; public for [LocalSageRenderers]' `imageContentFor`. */
 @Composable
-private fun ErrorImage(
+fun ErrorImage(
     imagePlaceholder: Icon,
     contentDescription: String?,
     modifier: Modifier

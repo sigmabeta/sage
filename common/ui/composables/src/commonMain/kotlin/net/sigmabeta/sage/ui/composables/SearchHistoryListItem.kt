@@ -34,7 +34,7 @@ fun SearchHistoryListItem(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .padding(padding.outerFocusPadding())
+            .outerFocusPadding(padding, omitEnd = true)
             .fillMaxWidth()
             .wrapContentHeight()
             .clip(FocusAreaShape)

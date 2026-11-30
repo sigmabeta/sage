@@ -49,7 +49,7 @@ fun NameCaptionCheckboxListItem(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .padding(padding.outerFocusPadding())
+            .outerFocusPadding(padding)
             .fillMaxWidth()
             .clip(FocusAreaShape)
             .clickable(
