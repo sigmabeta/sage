@@ -95,6 +95,9 @@ App-architecture rules for code built on SAGE — KMP-first app modules, reposit
 grid screens, the `api`/`fake`/`real`/`di` module split, and the sample as the reference — are in
 [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
 
+**Presenting screenshots to the user for review:** agents use `scripts/paparazzi-diff.sh`, following
+[Presenting screenshots for review](CODING_STANDARDS.md#presenting-screenshots-for-review).
+
 ## How to Consume SAGE
 
 ### 1. Add SAGE as a submodule

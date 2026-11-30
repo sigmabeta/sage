@@ -195,8 +195,25 @@ playback, sync, downloads, a connection — is `@SingleIn(AppScope::class)`, own
   theme. Hardcoded names and captions, or a per-module theme copy, make a golden drift for reasons
   unrelated to the UI.
 - Add both halves of a state: a `@DevicePreviews` composable and a matching Paparazzi `@Test`.
-  Check goldens with the check task; record only for an intentional UI change, then review the diff.
+  Check goldens with the check task; record only for an intentional UI change.
 - The screenshot module is never a runtime dependency of an app.
+
+### Presenting screenshots for review
+
+When an agent presents screenshot changes to the user, it presents the montages
+(`golden | diff | new`) that `sage/scripts/paparazzi-diff.sh` writes to `build/paparazzi-review/`:
+
+- Run it from the app root before recording or committing goldens. The baseline is `HEAD`, so
+  committed changes rank as unchanged, and without `--keep` (including with `--no-record`) the run
+  discards every uncommitted golden, even ones that predate it.
+- Set `--top` above the number of goldens so every diverged screenshot gets a montage; the default
+  covers only the worst five.
+- A new golden has no montage and is deleted without `--keep`. Rerun with `--keep` and present the
+  golden itself.
+- Look at each montage, then give the user its absolute path, its AE% and whether the change is
+  intended. Group screenshots that show the same change, and list every path in the group.
+- If the script exits nonzero, report the failure and say the set is incomplete.
+- Wait for the user's approval before committing re-recorded goldens.
 
 ## Verification is part of "done"
 
