@@ -5,6 +5,10 @@ plugins {
 
 android {
     namespace = "net.sigmabeta.sage.analytics"
+
+    defaultConfig {
+        consumerProguardFiles("consumer-rules.pro")
+    }
 }
 
 // Metro applied alongside Hilt during the migration; interop.includeDagger() recognises
