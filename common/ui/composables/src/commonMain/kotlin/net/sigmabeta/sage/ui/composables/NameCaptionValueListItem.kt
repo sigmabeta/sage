@@ -58,7 +58,7 @@ fun NameCaptionValueListItem(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .padding(padding.outerFocusPadding())
+            .outerFocusPadding(padding)
             .fillMaxWidth()
             .wrapContentHeight()
             .clip(FocusAreaShape)

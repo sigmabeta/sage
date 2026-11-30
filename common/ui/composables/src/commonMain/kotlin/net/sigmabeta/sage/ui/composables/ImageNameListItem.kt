@@ -75,7 +75,7 @@ fun ImageNameListItem(
 
     Row(
         modifier = modifier
-            .padding(padding.outerFocusPadding())
+            .outerFocusPadding(padding)
             .fillMaxWidth()
             .wrapContentHeight()
             .clip(FocusAreaShape)

@@ -11,12 +11,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.composables.subs.LabeledThingy
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
+import net.sigmabeta.sage.ui.composables.utils.LocalFocusAreaOutset
+import net.sigmabeta.sage.ui.composables.utils.focusCardOutset
 import net.sigmabeta.sage.ui.composables.text
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.DropdownSettingListModel
@@ -76,47 +79,50 @@ fun ExpandingDropdownListItem(
         shape = FocusAreaShape,
         shadowElevation = elevation,
         tonalElevation = elevation,
-        modifier = modifier.padding(liftPadding),
+        modifier = modifier.padding(liftPadding).focusCardOutset(padding),
     ) {
-        Column(modifier = Modifier.padding(top = contentPadding)) {
-            LabeledThingy(
-                label = model.name,
-                thingy = {
-                    TextValue(value = model.options[model.selectedPosition].first)
-                    Icon(
-                        imageVector = SageIcon.Caret.vector(),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.rotate(caretRotation),
-                    )
-                },
-                onClick = { actionSink.sendAction(model.onExpandClicked) },
-                onClickLabel = SageComponentStringId.ACCY_OCL_DROPDOWN.text(),
-                modifier = Modifier.padding(horizontal = contentPadding),
-                padding = padding,
-            )
+        // The card clips its rows, so it grows as a whole instead of each row growing past it.
+        CompositionLocalProvider(LocalFocusAreaOutset provides false) {
+            Column(modifier = Modifier.padding(top = contentPadding)) {
+                LabeledThingy(
+                    label = model.name,
+                    thingy = {
+                        TextValue(value = model.options[model.selectedPosition].first)
+                        Icon(
+                            imageVector = SageIcon.Caret.vector(),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.rotate(caretRotation),
+                        )
+                    },
+                    onClick = { actionSink.sendAction(model.onExpandClicked) },
+                    onClickLabel = SageComponentStringId.ACCY_OCL_DROPDOWN.text(),
+                    modifier = Modifier.padding(horizontal = contentPadding),
+                    padding = padding,
+                )
 
-            AnimatedVisibility(visible = model.expanded) {
-                // The options sit on a distinct surfaceContainer fill that runs to the card edges
-                // (plain `surface` equals `background` in the default Material scheme, so it
-                // wouldn't show);
-                // the Surface's own interior padding (sides + bottom) keeps the options off those
-                // edges.
-                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Column(
-                        modifier = Modifier.padding(
-                            start = contentPadding,
-                            end = contentPadding,
-                            bottom = contentPadding,
-                        ),
-                    ) {
-                        model.options.forEach { (_, option) ->
-                            option.Content(
-                                sink = actionSink,
-                                debug = false,
-                                mod = Modifier,
-                                pad = padding,
-                            )
+                AnimatedVisibility(visible = model.expanded) {
+                    // The options sit on a distinct surfaceContainer fill that runs to the card edges
+                    // (plain `surface` equals `background` in the default Material scheme, so it
+                    // wouldn't show);
+                    // the Surface's own interior padding (sides + bottom) keeps the options off those
+                    // edges.
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                        Column(
+                            modifier = Modifier.padding(
+                                start = contentPadding,
+                                end = contentPadding,
+                                bottom = contentPadding,
+                            ),
+                        ) {
+                            model.options.forEach { (_, option) ->
+                                option.Content(
+                                    sink = actionSink,
+                                    debug = false,
+                                    mod = Modifier,
+                                    pad = padding,
+                                )
+                            }
                         }
                     }
                 }
