@@ -72,7 +72,7 @@ fun IconNameCaptionListItem(
         label = "IconNameCaptionListItem.textColor",
     )
     // Snapped, not animated: animating FontWeight re-measures the text every frame.
-    val fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+    val fontWeight = if (active) FontWeight.Bold else null
 
     Row(
         modifier = modifier

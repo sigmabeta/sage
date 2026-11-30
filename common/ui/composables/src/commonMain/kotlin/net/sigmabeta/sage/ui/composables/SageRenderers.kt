@@ -49,7 +49,7 @@ data class SageRendererStyle(
     /** The hero's corner: the shape every destination's artwork returns to. */
     val heroCornerRadius: Dp = 16.dp,
 
-    /** The vertical rhythm between stacked rows (loading cards, wide items). */
+    /** The vertical rhythm between stacked rows (wide items, notif placeholders). */
     val itemVerticalSpacing: Dp = 4.dp,
 
     /** The shadow elevation under [net.sigmabeta.sage.ui.composables.WideItem] and its placeholder. */
