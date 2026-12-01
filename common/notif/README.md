@@ -50,6 +50,8 @@ over an in-memory `Storage`.
   order (see `:common:storage:common`): the stored copy is only ever a full snapshot, never a
   partial update. With a scope whose dispatcher runs inline, each change is its own write, and
   nothing here can reorder those.
+- **Thread-safe.** Adds and removes may come from any thread. The notifications and the ids removed
+  while loading change in one atomic step, and `notifState` always shows the latest.
 - **Failures never reach the caller.** A read or decode failure is logged and the manager starts
   empty; the stored value is left untouched until the next add or remove, which writes the
   in-memory state over it. An unknown enum name in stored data counts as a decode failure. A failed

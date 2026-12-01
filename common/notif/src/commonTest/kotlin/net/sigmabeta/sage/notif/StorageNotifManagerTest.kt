@@ -227,6 +227,21 @@ class StorageNotifManagerTest {
         assertEquals(emptySet(), storedIds(storage))
     }
 
+    @Test
+    fun `re-adding an id removed while loading keeps the new notification`() = runTest {
+        val storage = FakeStorage(ONE_TIME_FIXTURE).apply { holdFirstRead = true }
+        val manager = managerOver(storage)
+        advanceUntilIdle()
+
+        manager.removeNotif(2L)
+        manager.addNotif(notif(2L).copy(description = "again"))
+        storage.releaseFirstRead()
+        advanceUntilIdle()
+
+        assertEquals("again", manager.notifState.value.notifs.getValue(2L).description)
+        assertEquals(setOf(2L), storedIds(storage))
+    }
+
     // --- Quick changes and slow storage -----------------------------------------------------
 
     @Test

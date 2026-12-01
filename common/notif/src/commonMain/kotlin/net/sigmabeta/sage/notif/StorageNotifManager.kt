@@ -51,12 +51,24 @@ class StorageNotifManager<T, C>(
         encodeDefaults = true
     }
 
+    /**
+     * Everything that changes together. [removedWhileLoading] holds the ids removed before the
+     * load finished, and is null once it has. Changing both in one atomic step is what stops a
+     * removal that finds nothing in memory yet from being undone by the merge.
+     */
+    private data class Held<T, C>(
+        val state: NotifState<T, C>,
+        val removedWhileLoading: Set<Long>?,
+    )
+
+    private val held = MutableStateFlow(Held(NotifState<T, C>(), emptySet()))
     private val mutableNotifState = MutableStateFlow(NotifState<T, C>())
     override val notifState: StateFlow<NotifState<T, C>> = mutableNotifState.asStateFlow()
 
-    // Ids removed before the load finished; null once it has. Written before the state change it
-    // belongs to, and read again on every retry of the merge, so a removal cannot be lost.
-    private val removedWhileLoading = MutableStateFlow<Set<Long>?>(emptySet())
+    // Held by whoever is copying [held] into [mutableNotifState]. Taking the latest value inside it
+    // means an older value can never overwrite a newer one, and the caller's own change is
+    // visible in [notifState] when its call returns.
+    private val publishing = MutableStateFlow(false)
 
     init {
         scope.launch {
@@ -68,23 +80,43 @@ class StorageNotifManager<T, C>(
     }
 
     override fun addNotif(notif: Notif<T, C>) {
-        mutableNotifState.update { it.copy(notifs = it.notifs + (notif.id to notif)) }
+        held.update { it.copy(state = it.state.copy(notifs = it.state.notifs + (notif.id to notif))) }
+        publish()
     }
 
     override fun removeNotif(id: Long) {
-        removedWhileLoading.update { it?.plus(id) }
-        mutableNotifState.update { it.copy(notifs = it.notifs - id) }
+        held.update {
+            Held(
+                state = it.state.copy(notifs = it.state.notifs - id),
+                removedWhileLoading = it.removedWhileLoading?.plus(id),
+            )
+        }
+        publish()
+    }
+
+    private fun publish() {
+        while (!publishing.compareAndSet(expect = false, update = true)) {
+            // Another thread is copying; its critical section is a single assignment.
+        }
+        try {
+            mutableNotifState.value = held.value.state
+        } finally {
+            publishing.value = false
+        }
     }
 
     /** Reads the stored state once, merges it in, and returns what storage is believed to hold. */
     private suspend fun load(): NotifState<T, C> {
         val stored = readStored()
         val kept = stored.notifs.filterNot { it.value.isOneTime }
-        mutableNotifState.update { current ->
-            val removed = removedWhileLoading.value.orEmpty()
-            NotifState(kept.filterKeys { it !in removed } + current.notifs)
+        held.update { current ->
+            val removed = current.removedWhileLoading.orEmpty()
+            Held(
+                state = NotifState(kept.filterKeys { it !in removed } + current.state.notifs),
+                removedWhileLoading = null,
+            )
         }
-        removedWhileLoading.value = null
+        publish()
         return stored
     }
 
