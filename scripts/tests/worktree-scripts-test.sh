@@ -297,6 +297,72 @@ assert_ne "add branch moved: exits non-zero" "0" "$RC"
 assert_eq "add branch moved: a branch that no longer points at the base is not deleted" "worktree/moved" "$(g -C "$MAIN" branch --list worktree/moved | tr -d ' *')"
 assert_no_file "add branch moved: the directory is gone" "$BASE/moved"
 
+# ---- `git worktree add` itself failing part-way ------------------------------------------------
+# A post-checkout hook that fails leaves git's directory, registration and branch behind.
+fixture addpartial
+printf '#!/bin/sh\nexit 1\n' >"$MAIN/.git/hooks/post-checkout"
+chmod +x "$MAIN/.git/hooks/post-checkout"
+WORKTREE_BASE="$C/fresh base" run "$MAIN" "$ADD" hooked
+assert_ne "add hook failure: exits non-zero" "0" "$RC"
+assert_no_file "add hook failure: no directory" "$C/fresh base"
+assert_eq "add hook failure: no registration" "" "$(ls "$MAIN/.git/worktrees" 2>/dev/null)"
+assert_eq "add hook failure: no branch" "" "$(g -C "$MAIN" branch --list worktree/hooked)"
+g -C "$MAIN" branch kept-branch
+WORKTREE_BASE="$BASE" run "$MAIN" "$ADD" hooked2 --branch kept-branch
+assert_ne "add hook failure, existing branch: exits non-zero" "0" "$RC"
+assert_no_file "add hook failure, existing branch: no directory" "$BASE/hooked2"
+assert_eq "add hook failure, existing branch: no registration" "" "$(ls "$MAIN/.git/worktrees" 2>/dev/null)"
+assert_eq "add hook failure: an existing branch is kept" "kept-branch" "$(g -C "$MAIN" branch --list kept-branch | tr -d ' *')"
+# the same hook, which also locks the worktree: a locked worktree is never removed
+printf '#!/bin/sh\n"%s" worktree lock "$PWD"\nexit 1\n' "$REAL_GIT" >"$MAIN/.git/hooks/post-checkout"
+WORKTREE_BASE="$BASE" run "$MAIN" "$ADD" hooklocked
+assert_ne "add hook failure, locked: exits non-zero" "0" "$RC"
+assert_file "add hook failure, locked: the directory is kept" "$BASE/hooklocked/app.txt"
+assert_contains "add hook failure, locked: says so" "$ERR" "locked"
+assert_eq "add hook failure, locked: still registered" "2" "$(wt_list)"
+
+# a filter that fails during the checkout: git takes back the directory, but not the branch
+fixture addfilter
+echo "app.txt filter=broken" >"$MAIN/.git/info/attributes"
+g -C "$MAIN" config filter.broken.smudge false
+g -C "$MAIN" config filter.broken.clean cat
+g -C "$MAIN" config filter.broken.required true
+WORKTREE_BASE="$BASE" run "$MAIN" "$ADD" smudged
+assert_ne "add filter failure: exits non-zero" "0" "$RC"
+assert_no_file "add filter failure: no directory" "$BASE/smudged"
+assert_eq "add filter failure: no registration" "" "$(ls "$MAIN/.git/worktrees" 2>/dev/null)"
+assert_eq "add filter failure: no branch" "" "$(g -C "$MAIN" branch --list worktree/smudged)"
+
+# someone else creates the branch at the very commit this run starts from: it is still not ours to delete
+fixture addbranchsame
+STUB_GIT_FAIL="worktree add" STUB_GIT_HOOK="\"\$STUB_REAL_GIT\" -C \"$MAIN\" branch same main" \
+  WORKTREE_BASE="$BASE" run "$MAIN" "$ADD" same --branch same
+assert_ne "add branch race, same commit: exits non-zero" "0" "$RC"
+assert_eq "add branch race, same commit: the other's branch is kept" "same" "$(g -C "$MAIN" branch --list same | tr -d ' *')"
+# it appears after the checkout: the add fails rather than taking it over
+printf '#!/bin/sh\n"%s" branch late old\n' "$REAL_GIT" >"$MAIN/.git/hooks/post-checkout"
+chmod +x "$MAIN/.git/hooks/post-checkout"
+WORKTREE_BASE="$BASE" run "$MAIN" "$ADD" late --branch late
+assert_ne "add branch appears late: exits non-zero" "0" "$RC"
+assert_eq "add branch appears late: it is untouched" "$(g -C "$MAIN" rev-parse old)" "$(g -C "$MAIN" rev-parse late)"
+assert_no_file "add branch appears late: no directory" "$BASE/late"
+run "$MAIN" "$ADD" badname --branch "not a branch"
+assert_rc "add: an invalid branch name is a usage error" 2
+
+# A failing add must not unregister a worktree whose directory is only missing for now (a disk that
+# is not mounted): its admin dir holds its HEAD, its index and its submodules' git dirs.
+fixture addkeepsothers
+mkwt away
+AWAY="$WT"
+AWAYGIT="$(g -C "$WT" rev-parse --absolute-git-dir)"
+mv "$AWAY" "$AWAY.unmounted"
+STUB_GIT_FAIL=" clone " WORKTREE_BASE="$BASE" run "$MAIN" "$ADD" doomed
+assert_ne "add keeps others: exits non-zero" "0" "$RC"
+assert_file "add keeps others: the missing worktree's git dir is kept" "$AWAYGIT/HEAD"
+assert_eq "add keeps others: only the missing worktree is still registered" "2" "$(wt_list)"
+mv "$AWAY.unmounted" "$AWAY"
+assert_eq "add keeps others: it works once it is back" "" "$(g -C "$AWAY" status --porcelain)"
+
 # ============================================================================
 # worktree-rm
 # ============================================================================
@@ -656,6 +722,128 @@ assert_file "rm refuse: no-remote submodule kept" "$WT/lib/f"
 run "$MAIN" "$RM" "$WT" --force
 assert_rc "rm: --force removes it" 0
 
+# ---- a submodule whose checkout is gone, but whose git dir is not ----------------------------------
+# Emptying the submodule's directory leaves its git dir among the worktree's own, and the removal
+# would take the commits in it.
+fixture rmsubgone
+mkwt gone
+g -C "$WT/lib" commit -q --allow-empty -m "only here"
+ADMIN="$(g -C "$WT" rev-parse --absolute-git-dir)"
+/bin/rm -rf "$WT/lib"
+mkdir "$WT/lib"
+assert_eq "rm sub gone: git status shows nothing" "" "$(g -C "$WT" status --porcelain)"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: commits in the git dir of a submodule with no checkout" 1
+assert_contains "rm refuse: names the submodule" "$ALL" "submodule lib has 1 unpushed"
+assert_file "rm refuse: its git dir is kept" "$ADMIN/modules/lib/HEAD"
+run "$MAIN" "$RM" "$WT" --force
+assert_rc "rm: --force removes it" 0
+mkwt goneb
+g -C "$WT/lib" checkout -q -b side
+g -C "$WT/lib" commit -q --allow-empty -m "on a branch"
+g -C "$WT/lib" checkout -q --detach "$PINB"
+/bin/rm -rf "$WT/lib"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: a branch in the git dir of a submodule with no checkout, directory and all" 1
+mkwt gones
+echo more >>"$WT/lib/f"
+g -C "$WT/lib" stash -q
+/bin/rm -rf "$WT/lib"
+mkdir "$WT/lib"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: a stash in the git dir of a submodule with no checkout" 1
+assert_contains "rm refuse: says stash" "$ALL" "lib has stashed"
+mkwt gonebroken
+ADMIN="$(g -C "$WT" rev-parse --absolute-git-dir)"
+/bin/rm -rf "$WT/lib"
+mkdir "$WT/lib"
+echo nonsense >"$ADMIN/modules/lib/HEAD"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: a submodule git dir that cannot be read" 1
+assert_contains "rm refuse: says it could not check" "$ALL" "could not check submodule lib"
+mkwt gonepushed
+/bin/rm -rf "$WT/lib"
+mkdir "$WT/lib"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm: a submodule with no checkout and nothing unpushed does not block removal" 0
+
+# a submodule nested in the submodule, present or not
+nest() { # puts a nested submodule's git dir and checkout where git would, with a commit no remote has
+  ADMIN="$(g -C "$WT" rev-parse --absolute-git-dir)"
+  mkdir -p "$ADMIN/modules/lib/modules/deep"
+  g clone -q --separate-git-dir "$ADMIN/modules/lib/modules/deep/inner" "$UP" "$WT/lib/inner" 2>/dev/null
+  echo "inner" >>"$ADMIN/modules/lib/info/exclude"
+}
+fixture rmsubnested
+mkwt nest1
+nest
+g -C "$WT/lib/inner" commit -q --allow-empty -m "nested work"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: commits in a nested submodule" 1
+assert_contains "rm refuse: names the nested submodule" "$ALL" "inner has 1 unpushed"
+/bin/rm -rf "$WT/lib/inner"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: commits in a nested submodule with no checkout" 1
+assert_contains "rm refuse: names the nested submodule, no checkout" "$ALL" "inner has 1 unpushed"
+mkwt nest2
+nest
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm: a nested submodule with nothing unpushed does not block removal" 0
+# a repository of its own inside a submodule, ignored there
+mkwt nest3
+echo ".cache" >>"$(g -C "$WT/lib" rev-parse --absolute-git-dir)/info/exclude"
+g init -q "$WT/lib/.cache/own" 2>/dev/null
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: an ignored repository inside a submodule" 1
+assert_contains "rm refuse: says it is another repository" "$ALL" "another git repository"
+# a submodule that keeps its git dir in its own checkout
+mkwt nest4
+/bin/rm -rf "$WT/lib"
+g clone -q "$UP" "$WT/lib" 2>/dev/null
+g -C "$WT/lib" commit -q --allow-empty -m "embedded work"
+g -C "$WT/lib" branch side
+g -C "$WT/lib" reset -q --hard "$PINB"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: commits in a submodule whose git dir is in its checkout" 1
+assert_contains "rm refuse: names it" "$ALL" "lib"
+
+# ---- what changes between the checks and the fallback delete ----------------------------------------
+fixture rmfallbackrace
+mkwt away
+AWAY="$WT"
+AWAYGIT="$(g -C "$WT" rev-parse --absolute-git-dir)"
+mv "$AWAY" "$AWAY.unmounted"
+mkwt gone
+GONEGIT="$(g -C "$WT" rev-parse --absolute-git-dir)"
+STUB_GIT_FAIL="worktree remove" run "$MAIN" "$RM" "$WT"
+assert_rc "rm fallback keeps others: removes its own" 0
+assert_no_file "rm fallback keeps others: its own directory is gone" "$WT"
+assert_no_file "rm fallback keeps others: its own registration is gone" "$GONEGIT"
+assert_file "rm fallback keeps others: a worktree whose directory is missing stays registered" "$AWAYGIT/HEAD"
+mv "$AWAY.unmounted" "$AWAY"
+assert_eq "rm fallback keeps others: it works once it is back" "" "$(g -C "$AWAY" status --porcelain)"
+mkwt lockrace
+LOCKED="$WT"
+STUB_GIT_FAIL="worktree remove" STUB_GIT_HOOK="\"\$STUB_REAL_GIT\" -C \"$MAIN\" worktree lock \"$WT\"" \
+  run "$MAIN" "$RM" "$WT" --force
+assert_rc "rm fallback: locked in the meantime, even with --force" 1
+assert_file "rm fallback: locked in the meantime is kept" "$WT/app.txt"
+assert_not_contains "rm fallback: locked in the meantime, nothing deleted" "$(cat "$STUB_DIR/rm.log")" "$WT"
+mkwt dirtyrace
+STUB_GIT_FAIL="worktree remove" STUB_GIT_HOOK="echo work >\"$WT/new-work\"" run "$MAIN" "$RM" "$WT"
+assert_rc "rm fallback: work that appeared in the meantime" 1
+assert_file "rm fallback: work that appeared in the meantime is kept" "$WT/new-work"
+assert_contains "rm fallback: says why" "$ALL" "untracked"
+/bin/rm -f "$WT/new-work"
+STUB_GIT_FAIL="worktree remove" STUB_GIT_HOOK="echo work >\"$WT/new-work\"" run "$MAIN" "$RM" "$WT" --force
+assert_rc "rm fallback: --force discards it" 0
+assert_no_file "rm fallback: --force removed it" "$WT"
+# git before 2.31 does not list the lock: it is read from the worktree's git dir
+STUB_GIT_NO_LOCKED=1 STUB_GIT_FAIL="worktree remove" run "$MAIN" "$RM" "$LOCKED" --force
+assert_rc "rm refuse: a locked worktree under a git that does not list locks" 1
+assert_contains "rm refuse: says locked under such a git" "$ALL" "locked"
+assert_file "rm refuse: kept under such a git" "$LOCKED/app.txt"
+
 # ---- only ever remove what git still lists as a linked worktree ------------------------------
 fixture rmreverify
 mkwt rv
@@ -806,6 +994,34 @@ assert_rc "hygiene: --checks limits what --all looks at" 0
 run "$MAIN" "$HYGIENE" --all
 assert_rc "hygiene: --all runs the per-worktree checks on every worktree" 1
 assert_contains "hygiene: --all names the dirty worktree" "$OUT" "$WT"
+
+# ---- it fails closed -----------------------------------------------------------------------------
+fixture hygclosed
+mkwt h
+for list in stsh stash,bogus "" stash,,clean stash, "stash clean"; do
+  [ -n "$list" ] || list=","
+  run "$WT" "$HYGIENE" --checks "$list"
+  assert_rc "hygiene: --checks '$list' is a usage error" 2
+  assert_not_contains "hygiene: --checks '$list' does not say OK" "$OUT" "hygiene: OK"
+done
+for failing in "stash list" "status --porcelain" "submodule status" "branch -r" "ls-files" "ls-files -s --"; do
+  STUB_GIT_FAIL="$failing" run "$WT" "$HYGIENE"
+  assert_rc "hygiene fail closed: git '$failing' failing" 1
+  assert_contains "hygiene fail closed: '$failing' says FAILED" "$OUT" "hygiene: FAILED"
+done
+STUB_GIT_FAIL="symbolic-ref" STUB_GIT_FAIL_RC=128 run "$WT" "$HYGIENE"   # 1 would say detached
+assert_rc "hygiene fail closed: git 'symbolic-ref' failing" 1
+STUB_GIT_FAIL="worktree list" run "$WT" "$HYGIENE" --all --checks stash,stray --stray .scratch
+assert_rc "hygiene fail closed: git 'worktree list' failing with --all" 1
+STUB_GIT_FAIL="worktree list" run "$WT" "$HYGIENE" --checks stray --stray .scratch
+assert_rc "hygiene fail closed: git 'worktree list' failing for the stray check" 1
+run "$WT" "$HYGIENE"
+assert_rc "hygiene fail closed: passes once git works" 0
+mkwt missing
+mv "$WT" "$WT.unmounted"
+run "$MAIN" "$HYGIENE" --all --checks stash,stray --stray .scratch
+assert_rc "hygiene: a listed worktree whose directory is missing fails" 1
+assert_contains "hygiene: says it is missing" "$OUT" "missing"
 
 echo "bash ${BASH_VERSION}: $PASSED passed, $FAILED failed"
 [ "$FAILED" -eq 0 ]
