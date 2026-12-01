@@ -265,6 +265,7 @@ logback-classic                = { group = "ch.qos.logback", name = "logback-cla
 # name = last path segment of the module path so Gradle can substitute without explicit rules)
 vgls-common-appcomm = { group = "com.vgleadsheets", name = "appcomm" }
 sage-common-analytics = { group = "net.sigmabeta.sage", name = "analytics" }
+sage-common-app-dirs = { group = "net.sigmabeta.sage", name = "app-dirs" }
 sage-common-appcomm = { group = "net.sigmabeta.sage", name = "appcomm" }
 sage-common-appinfo = { group = "net.sigmabeta.sage", name = "appinfo" }
 sage-common-atomic-files = { group = "net.sigmabeta.sage", name = "atomic-files" }
