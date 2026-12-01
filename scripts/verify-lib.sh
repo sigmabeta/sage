@@ -65,12 +65,26 @@ verify_resolve_path() {
   printf '%s\n' "$cur"
 }
 
-# verify_guard_out <path>: succeed only if wiping <path> cannot take anything else with it. Refuses
-# the filesystem root, the home directory, the app root, <root>/build, and any ancestor of the app
-# root or the home directory — judged on resolved paths, so relative, trailing-slash, `..`,
-# symlinked and not-yet-existing spellings of those are all caught. A path it cannot resolve is refused.
+# The file the runner writes into an output folder the moment it creates it, so the folder stays
+# recognisable as disposable even if the run dies before writing summary.txt.
+VERIFY__MARKER=".verify-lib-output"
+
+# verify_guard_out <path>: succeed only if wiping <path> cannot take anything else with it, and set
+# VERIFY__OUT_RESOLVED to the resolved path to wipe. Two layers:
+#
+#   always refused — the filesystem root, $HOME, the app root, <root>/build, and any ancestor of the
+#   app root or $HOME; an unresolvable path. Judged on resolved paths, so relative, trailing-slash,
+#   `..`, symlinked and not-yet-existing spellings are caught, and ALSO by identity (`-ef`), so a
+#   different spelling of the same directory (case on a case-insensitive filesystem) is caught too.
+#   Nothing unlocks these, a marker included.
+#
+#   wiped only if disposable — a path that does not exist, an empty directory, the default
+#   <root>/build/verification (judged where it resolves to), or a directory that is recognisably an
+#   earlier run's output (the marker file, or a summary.txt an older script wrote). An existing
+#   non-directory is refused.
 verify_guard_out() {
   local out="$1" resolved root home="${HOME:-}"
+  VERIFY__OUT_RESOLVED=""
   if [ -z "$out" ]; then
     echo "refusing to use an empty VERIFY_OUT (it gets rm -rf'd)" >&2
     return 1
@@ -83,21 +97,60 @@ verify_guard_out() {
     echo "refusing to use '$out' as VERIFY_OUT (the app root cannot be resolved)" >&2
     return 1
   fi
-  if [ "$resolved" = "/" ] || [ "$resolved" = "$root/build" ] || verify__covers "$resolved" "$root"; then
-    echo "refusing to use '$out' as VERIFY_OUT (it gets rm -rf'd)" >&2
-    return 1
-  fi
   if [ -n "$home" ]; then
     if ! home="$(verify_resolve_path "$home")" || [ -z "$home" ]; then
       echo "refusing to use '$out' as VERIFY_OUT (HOME cannot be resolved)" >&2
       return 1
     fi
-    if verify__covers "$resolved" "$home"; then
-      echo "refusing to use '$out' as VERIFY_OUT (it gets rm -rf'd)" >&2
-      return 1
-    fi
   fi
+  if [ "$resolved" = "/" ] || [ "$resolved" = "$root/build" ] || verify__covers "$resolved" "$root" \
+      || { [ -n "$home" ] && verify__covers "$resolved" "$home"; } \
+      || verify__same_as_protected "$resolved" "$root" "$home"; then
+    echo "refusing to use '$out' as VERIFY_OUT (it gets rm -rf'd)" >&2
+    return 1
+  fi
+  verify__wipe_ok "$out" "$resolved" "$root" || return 1
+  VERIFY__ROOT_RESOLVED="$root"
+  VERIFY__OUT_RESOLVED="$resolved"
   return 0
+}
+
+# verify__same_as_protected <resolved> <root> <home>: <resolved> is, by identity, the app root,
+# <root>/build, home, or an ancestor of root or home.
+verify__same_as_protected() {
+  local out="$1" base p
+  [ -e "$out" ] || return 1
+  [ -e "$2/build" ] && [ "$out" -ef "$2/build" ] && return 0
+  for base in "$2" "$3"; do
+    [ -n "$base" ] || continue
+    p="$base"
+    while :; do
+      if [ -e "$p" ] && [ "$out" -ef "$p" ]; then return 0; fi
+      [ "$p" != "/" ] || break
+      p="${p%/*}"
+      [ -n "$p" ] || p="/"
+    done
+  done
+  return 1
+}
+
+# verify__wipe_ok <given> <resolved> <root>: the disposable-folder rule; prints why on refusal.
+verify__wipe_ok() {
+  local out="$1" d="$2" first entries
+  [ -e "$d" ] || return 0
+  if [ ! -d "$d" ]; then
+    echo "refusing to use '$out' as VERIFY_OUT: it exists and is not a directory. Remove it yourself, or choose another VERIFY_OUT." >&2
+    return 1
+  fi
+  [ "$d" = "$3/build/verification" ] && return 0
+  if entries="$(ls -A "$d" 2>/dev/null)" && [ -z "$entries" ]; then return 0; fi
+  [ -f "$d/$VERIFY__MARKER" ] && return 0
+  if [ -f "$d/summary.txt" ]; then
+    IFS= read -r first <"$d/summary.txt" || true
+    case "$first" in "Verification summary"*) return 0 ;; esac
+  fi
+  echo "refusing to use '$out' as VERIFY_OUT: it is not empty and does not look like the output of an earlier run (resolved: $d). Remove it yourself, or choose another VERIFY_OUT." >&2
+  return 1
 }
 
 # verify__covers <dir> <path>: <path> is <dir> or lies inside it (both resolved).
@@ -116,6 +169,8 @@ VERIFY__SELECTED=" "
 VERIFY__RAN=" "
 VERIFY__WARNINGS=()
 VERIFY__PRUNE=()
+VERIFY__OUT_RESOLVED=""
+VERIFY__ROOT_RESOLVED=""
 
 # verify_enable <task>: select an opt-in task (what a flag does). Call from a verify_option hook.
 verify_enable() { VERIFY__ENABLED="$VERIFY__ENABLED$1 "; }
@@ -133,7 +188,7 @@ verify_desc() { [ -d "$VERIFY_OUT_DIR/$1" ] && printf '  %-14s %s\n' "$1/" "$2";
 # submodule and the output folder) to `<out>/<dest>/<module path with / as ->`.
 verify_collect_tree() {
   local suffix="$1" dest="$2" d mod
-  find . "${VERIFY__PRUNE[@]}" -o -path "*/$suffix" -type d -print -prune | while read -r d; do
+  find . ${VERIFY__PRUNE[@]+"${VERIFY__PRUNE[@]}"} -path "*/$suffix" -type d -print -prune | while read -r d; do
     mod=$(echo "$d" | sed "s|^\./||;s|/$suffix\$||;s|/|-|g")
     mkdir -p "$VERIFY_OUT_DIR/$dest/$mod" && cp -r "$d"/. "$VERIFY_OUT_DIR/$dest/$mod"/
   done
@@ -172,7 +227,7 @@ verify_check_submodule() {
 # verify_main [args…]: parse options, select, run, collect, summarise, and EXIT with 0, 1 (a task
 # failed) or 2 (usage error). Never returns.
 verify_main() {
-  local script="${BASH_SOURCE[1]:-}" arg flag_entry matched i
+  local script="${BASH_SOURCE[1]:-}" arg flag_entry matched i rest out_abs
   local filter=() skip_apps=0 rerun=0
   local filter_text="" valid_names=" " entry name kind cmd named opt_in
   local selected=() results=() overall=0 R G Y B Z start dur rc log label
@@ -254,7 +309,9 @@ verify_main() {
 
   # ---- output folder: guarded, then wiped
   VERIFY_OUT_DIR="${VERIFY_OUT:-build/verification}"
+  case "$VERIFY_OUT_DIR" in -*) VERIFY_OUT_DIR="./$VERIFY_OUT_DIR" ;; esac   # a directory, not an option
   verify_guard_out "$VERIFY_OUT_DIR" || exit 2
+  out_abs="$VERIFY__OUT_RESOLVED"
 
   # The run checks the working tree; flag the ways that can diverge from what CI will see.
   if [ -n "$(git status --porcelain --ignore-submodules=dirty 2>/dev/null)" ]; then
@@ -263,8 +320,9 @@ verify_main() {
   verify_check_submodule
   for arg in ${VERIFY__WARNINGS[@]+"${VERIFY__WARNINGS[@]}"}; do echo "${Y}warning:${Z} $arg" >&2; done
 
-  rm -rf "$VERIFY_OUT_DIR"
-  mkdir -p "$VERIFY_OUT_DIR/logs"
+  rm -rf -- "$out_abs"
+  mkdir -p -- "$out_abs" && : >"$out_abs/$VERIFY__MARKER" && mkdir -p -- "$out_abs/logs" \
+    || { echo "cannot create the output folder '$VERIFY_OUT_DIR'" >&2; exit 2; }
   echo "${B}Running ${#selected[@]} verification task(s); logs -> $VERIFY_OUT_DIR/logs${Z}"
 
   # ---- run
@@ -281,9 +339,10 @@ verify_main() {
         rc=$?
         ;;
       shell | fn)
-        # A command line, or a function the wrapper defines; it runs in this shell.
+        # A command line, or a function the wrapper defines. In a subshell, so an `exit` or `cd`
+        # inside cannot end or move the run.
         # shellcheck disable=SC2086
-        $cmd >"$log" 2>&1
+        ( $cmd ) >"$log" 2>&1
         rc=$?
         ;;
       *)
@@ -296,8 +355,9 @@ verify_main() {
     if [ "$rc" -eq 0 ]; then
       printf '    %sPASS%s in %ds\n' "$G" "$Z" "$dur"
       results+=("$name|PASS|$dur")
-    elif [ "$rc" -eq 3 ]; then
-      # A task-opted skip (no device, no toolchain): a flag, never a failure.
+    elif [ "$rc" -eq 3 ] && [[ " $VERIFY_OPT_IN " == *" $name "* ]]; then
+      # An opt-in task's own skip (no device, no toolchain): a flag, never a failure. For any other
+      # task 3 is just a failure, so a mandatory check cannot be masked.
       printf '    %sSKIP%s in %ds (see %s)\n' "$Y" "$Z" "$dur" "$log"
       results+=("$name|SKIP|$dur")
       verify_warn "$name was skipped — see $log"
@@ -313,11 +373,11 @@ verify_main() {
   echo "${B}Collating artifacts -> $VERIFY_OUT_DIR${Z}"
   VERIFY__PRUNE=()
   [ -z "$VERIFY_SUBMODULE" ] || VERIFY__PRUNE+=(-path "./$VERIFY_SUBMODULE" -prune -o)
-  VERIFY__PRUNE+=(-path "./$VERIFY_OUT_DIR" -prune)
+  case "$out_abs" in "$VERIFY__ROOT_RESOLVED"/*) VERIFY__PRUNE+=(-path "./${out_abs#"$VERIFY__ROOT_RESOLVED"/}" -prune -o) ;; esac
   # build/reports and JUnit XML from every module: generic, any task can produce them. On a partial
   # run they may include files an earlier full run left in build/.
   verify_collect_tree build/reports reports
-  find . "${VERIFY__PRUNE[@]}" -o -path '*/build/test-results/*' -name 'TEST-*.xml' -print | while read -r arg; do
+  find . ${VERIFY__PRUNE[@]+"${VERIFY__PRUNE[@]}"} -path '*/build/test-results/*' -name 'TEST-*.xml' -print | while read -r arg; do
     name=$(echo "$arg" | sed 's|^\./||;s|/build/test-results/.*$||;s|/|-|g')
     mkdir -p "$VERIFY_OUT_DIR/test-results/$name" && cp "$arg" "$VERIFY_OUT_DIR/test-results/$name"/
   done

@@ -48,6 +48,8 @@ if [ ! -f "$LIB" ]; then
 fi
 # shellcheck source=/dev/null
 . "$LIB"
+# (a library from before the marker existed still gets run in full, so the new checks fail by name)
+VERIFY__MARKER="${VERIFY__MARKER:-.verify-lib-output}"
 
 # ---- path resolution -------------------------------------------------------
 P="$TMP/paths"
@@ -90,10 +92,10 @@ SAVED_HOME="$HOME"
 HOME="$G/home"
 
 guard_refuses() { # name out
-  if (cd "$G/app" && verify_guard_out "$2" >/dev/null 2>&1); then bad "guard: $1 ('$2') must be refused"; else ok; fi
+  if (cd "$VERIFY_ROOT" && verify_guard_out "$2" >/dev/null 2>&1); then bad "guard: $1 ('$2') must be refused"; else ok; fi
 }
 guard_allows() {
-  if (cd "$G/app" && verify_guard_out "$2" >/dev/null 2>&1); then ok; else bad "guard: $1 ('$2') must be allowed"; fi
+  if (cd "$VERIFY_ROOT" && verify_guard_out "$2" >/dev/null 2>&1); then ok; else bad "guard: $1 ('$2') must be allowed"; fi
 }
 guard_refuses "empty" ""
 guard_refuses "root" "/"
@@ -129,6 +131,95 @@ guard_allows "similar name that is not an ancestor" "$G/app2"
 HOME=""
 guard_allows "empty HOME does not refuse everything" "build/verification"
 guard_refuses "empty HOME still refuses the repo" "."
+HOME="$SAVED_HOME"
+
+# ---- the guard: identity, not just spelling --------------------------------
+# Each protected directory carries a marker (which would otherwise make it wipeable), so these
+# checks can only pass through the identity comparison.
+for d in "$G/app" "$G/home" "$G" "$G/app/build" "$G/app/sub" "$G/home/proj"; do mkdir -p "$d"; : >"$d/$VERIFY__MARKER"; done
+# On a case-insensitive filesystem (macOS default) `/users/x` is HOME `/Users/x`; no string
+# comparison sees that. Only runs where the filesystem folds case.
+mkdir -p "$TMP/CaseProbe"
+if [ -d "$TMP/caseprobe" ]; then
+  VERIFY_ROOT="$G/app"; HOME="$G/home"
+  guard_refuses "case: upper-cased repo" "$G/APP"
+  guard_refuses "case: upper-cased home" "$G/HOME"
+  guard_refuses "case: <root>/Build" "$G/app/Build"
+  guard_refuses "case: <root>/BUILD with trailing slash" "$G/APP/BUILD/"
+  guard_refuses "case: upper-cased ancestor of the repo" "$TMP/GUARD"
+  guard_refuses "case: relative upper-cased ancestor" "../../GUARD"
+  HOME="$SAVED_HOME"
+else
+  echo "note: case-sensitive filesystem, case-folding checks skipped"
+fi
+
+# The same property without case folding: a spelling the string comparison cannot equate (`x/..`)
+# is still caught because the kernel says it is the same directory. Resolution is replaced by the
+# raw string here, as the old macOS fallback did, so only the identity check can refuse.
+mkdir -p "$G/app/sub" "$G/home/proj"
+raw_guard_refuses() { # name out
+  if (
+    cd "$G/app" || exit 99
+    verify_resolve_path() { printf '%s\n' "$1"; }
+    VERIFY_ROOT="$G/app"; HOME="$G/home"
+    verify_guard_out "$2" >/dev/null 2>&1
+  ); then bad "identity: $1 ('$2') must be refused even when spelling differs"; else ok; fi
+}
+raw_guard_refuses "repo spelled with .." "$G/app/sub/.."
+raw_guard_refuses "home spelled with .." "$G/home/proj/.."
+raw_guard_refuses "<root>/build spelled with .." "$G/app/sub/../build"
+raw_guard_refuses "an ancestor of the repo" "$G/app/sub/../.."
+raw_guard_refuses "an ancestor of home" "$G/home/proj/../.."
+raw_guard_refuses "the filesystem root" "$G/../../../../../../../../../../.."
+for d in "$G/app" "$G/home" "$G" "$G/app/build" "$G/app/sub" "$G/home/proj"; do /bin/rm -f "$d/$VERIFY__MARKER"; done
+
+# ---- the guard: only wipe what is recognisably disposable ------------------
+mkdir -p "$G/app/apps" "$G/app/.git" "$G/app/sage" "$G/home/Documents" "$G/emptydir" "$G/marked" "$G/old" "$G/notold" \
+  "$G/elsewhere" "$G/elsewhere-marked" "$G/app3/build" "$G/app4/build"
+echo x >"$G/app/apps/f"; echo x >"$G/app/.git/HEAD"; echo x >"$G/app/sage/f"; echo x >"$G/home/Documents/f"
+echo x >"$G/marked/f"; : >"$G/marked/$VERIFY__MARKER"
+printf 'Verification summary — 2020-01-01 00:00:00\nrest\n' >"$G/old/summary.txt"; echo x >"$G/old/other"
+printf 'Something else\n' >"$G/notold/summary.txt"
+echo x >"$G/afile"; ln -s "$G/afile" "$G/tofile"
+echo x >"$G/elsewhere/user-file"
+echo x >"$G/elsewhere-marked/f"; : >"$G/elsewhere-marked/$VERIFY__MARKER"
+ln -s "$G/elsewhere" "$G/app3/build/verification"
+ln -s "$G/elsewhere-marked" "$G/app4/build/verification"
+mkdir -p "$G/app/build/verification"; echo x >"$G/app/build/verification/leftover"
+
+VERIFY_ROOT="$G/app"; HOME="$G/home"
+guard_refuses "wipe: a source directory" "apps"
+guard_refuses "wipe: .git" ".git"
+guard_refuses "wipe: the submodule directory" "sage"
+guard_refuses "wipe: a folder inside home" "$G/home/Documents"
+guard_refuses "wipe: a non-empty folder with no marker" "$G/notold"
+guard_refuses "wipe: a summary.txt that is not ours" "$G/notold"
+guard_refuses "wipe: an existing file" "$G/afile"
+guard_refuses "wipe: a symlink to a file" "$G/tofile"
+guard_allows "wipe: a path that does not exist" "$G/does/not/exist"
+guard_allows "wipe: an empty directory" "$G/emptydir"
+guard_allows "wipe: a folder with our marker" "$G/marked"
+guard_allows "wipe: a folder an older script made (summary.txt)" "$G/old"
+guard_allows "wipe: the default output, whatever is in it" "build/verification"
+guard_allows "wipe: the default output spelled differently" "./build/../build/verification/"
+# The default's special status is about where it leads.
+VERIFY_ROOT="$G/app3"
+guard_refuses "wipe: default output that is a symlink to someone's directory" "build/verification"
+VERIFY_ROOT="$G/app4"
+guard_allows "wipe: default output that is a symlink to a marked folder" "build/verification"
+VERIFY_ROOT="$G/app"
+# The always-refused list wins over a marker.
+: >"$G/app/$VERIFY__MARKER"; : >"$G/home/$VERIFY__MARKER"; : >"$G/$VERIFY__MARKER"; : >"$G/app/build/$VERIFY__MARKER"
+guard_refuses "marker does not unlock the repo" "$G/app"
+guard_refuses "marker does not unlock home" "$G/home"
+guard_refuses "marker does not unlock an ancestor of the repo" "$G"
+guard_refuses "marker does not unlock <root>/build" "build"
+/bin/rm -f "$G/app/$VERIFY__MARKER" "$G/home/$VERIFY__MARKER" "$G/$VERIFY__MARKER" "$G/app/build/$VERIFY__MARKER"
+# The message says why and how to go on.
+msg="$(cd "$G/app" && verify_guard_out apps 2>&1 >/dev/null)"
+assert_contains "wipe refusal says why" "$msg" "does not look like the output of an earlier run"
+assert_contains "wipe refusal says how to proceed" "$msg" "emove it yourself"
+assert_contains "wipe refusal names the setting" "$msg" "VERIFY_OUT"
 HOME="$SAVED_HOME"
 
 # ---- wrappers --------------------------------------------------------------
@@ -186,7 +277,7 @@ VERIFY_HEAVY="apk web"
 VERIFY_FLAGS=("--web|web")
 CORPUS=""
 
-app_shot() { echo "shot"; return 3; }
+app_shot() { echo "shot"; return "${APP_SHOT_RC:-0}"; }
 app_device() { echo "device on ${CORPUS}"; return 0; }
 verify_option() {
   case "$1" in
@@ -266,8 +357,9 @@ assert_golden() { # name — compares exit code + normalised stdout + stderr + s
 
 # ---- a mixed run: pass, fail, skip ----------------------------------------
 new_case mixed
-export STUB_FAIL="test"
-run_case
+export STUB_FAIL="test" STUB_SKIP="webTask" APP_SHOT_RC=3
+run_case --web
+unset APP_SHOT_RC
 assert_eq "mixed: a failing task fails the run" "1" "$RC"
 assert_golden mixed
 assert_contains "mixed: summary says OVERALL: FAIL" "$(cat "$ROOT/build/verification/summary.txt")" "OVERALL: FAIL"
@@ -277,17 +369,43 @@ assert_file "mixed: task hook artifacts collated" "$ROOT/build/verification/apk/
 assert_file "mixed: paparazzi output collated when the task ran" "$ROOT/build/verification/paparazzi/mod-a/failures/diff.png"
 assert_no_file "mixed: the submodule's own build is pruned" "$ROOT/build/verification/reports/sage"
 assert_contains "mixed: gradle gets the task args then the shared flags" "$(gradle_log)" "gradlew ktlintCheck --continue --build-cache --console=plain"
-assert_not_contains "mixed: opt-in task is not run by default" "$(gradle_log)" "webTask"
+assert_contains "mixed: a non-opt-in task exiting 3 is FAIL, not SKIP" "$(grep -E '^  shot ' "$ROOT/build/verification/summary.txt")" "FAIL"
+assert_contains "mixed: an opt-in task exiting 3 is SKIP" "$(grep -E '^  web ' "$ROOT/build/verification/summary.txt")" "SKIP"
 assert_contains "mixed: shell tasks run as written" "$(cat "$ROOT/build/verification/logs/tool.log")" "hi there"
 assert_contains "mixed: fn tasks run in the wrapper's shell, output logged" "$(cat "$ROOT/build/verification/logs/shot.log")" "shot"
 
 new_case passing
-run_case
-assert_eq "passing run exits 0" "0" "$RC"
+export STUB_SKIP="webTask"
+run_case --web
+assert_eq "passing run exits 0 (an opt-in skip is not a failure)" "0" "$RC"
 assert_contains "passing run says so" "$OUT_TXT" "all verification tasks passed"
-assert_contains "a task exiting 3 is SKIP, not FAIL" "$(cat "$ROOT/build/verification/summary.txt")" "shot"
-assert_contains "skip is flagged as a warning in the summary" "$(cat "$ROOT/build/verification/summary.txt")" "WARNING: shot was skipped"
+assert_contains "an opt-in task exiting 3 is SKIP" "$(grep -E '^  web ' "$ROOT/build/verification/summary.txt")" "SKIP"
+assert_contains "skip is flagged as a warning in the summary" "$(cat "$ROOT/build/verification/summary.txt")" "WARNING: web was skipped"
 assert_golden passing
+
+new_case skip-mandatory
+export STUB_SKIP="test"
+run_case unit ktlint
+assert_eq "a mandatory gradle task exiting 3 fails the run" "1" "$RC"
+assert_contains "…and is reported FAIL" "$(grep -E '^  unit ' "$ROOT/build/verification/summary.txt")" "FAIL"
+assert_contains "…and the summary says OVERALL: FAIL" "$(cat "$ROOT/build/verification/summary.txt")" "OVERALL: FAIL"
+unset STUB_SKIP
+
+# ---- a task cannot end or move the run ------------------------------------
+new_case isolation
+WRAPPER_EXTRA='app_exit() { exit 7; }
+app_cd() { cd /; echo moved; }
+VERIFY_TASKS=("exiter|fn|app_exit" "shellexit|shell|exit 5" "mover|fn|app_cd" "after|gradle|afterTask")
+VERIFY_OPT_IN=""; VERIFY_HEAVY=""; VERIFY_FLAGS=()'
+write_wrapper
+run_case
+assert_eq "tasks that exit non-zero fail the run" "1" "$RC"
+assert_contains "an exit inside an fn task does not end the run: later tasks ran" "$(gradle_log)" "afterTask"
+assert_contains "…exit status is that task's FAIL" "$(grep -E '^  exiter ' "$ROOT/build/verification/summary.txt")" "FAIL"
+assert_contains "an exit inside a shell task is that task's FAIL" "$(grep -E '^  shellexit ' "$ROOT/build/verification/summary.txt")" "FAIL"
+assert_contains "a cd inside a task does not move the run (./gradlew still found)" "$(grep -E '^  after ' "$ROOT/build/verification/summary.txt")" "PASS"
+assert_file "the run still finished: summary written" "$ROOT/build/verification/summary.txt"
+assert_file "…and artifacts collated from the root" "$ROOT/build/verification/reports/mod-a/tests/index.html"
 
 # ---- selection -------------------------------------------------------------
 new_case list
@@ -411,12 +529,71 @@ echo old >"$ROOT/build/verification/old.txt"
 run_case ktlint
 assert_eq "guard e2e: the default output is allowed" "0" "$RC"
 assert_no_file "guard e2e: the previous output was wiped" "$ROOT/build/verification/old.txt"
-assert_contains "guard e2e: …with rm -rf on it" "$(cat "$STUB_DIR/rm.log")" "rm -rf build/verification"
+assert_contains "guard e2e: …by the resolved path, after --," "$(cat "$STUB_DIR/rm.log")" "rm -rf -- $ROOT/build/verification"
 export VERIFY_OUT="$CASE_DIR/elsewhere/out"
 run_case ktlint
 assert_eq "guard e2e: an absolute output elsewhere is allowed" "0" "$RC"
 assert_file "guard e2e: …and written" "$CASE_DIR/elsewhere/out/summary.txt"
 unset VERIFY_OUT
+
+# A folder that is not ours is never wiped, end to end.
+for victim in apps .git sage; do
+  new_case "g-victim-$victim"
+  mkdir -p "$ROOT/$victim"; echo precious >"$ROOT/$victim/f"
+  export VERIFY_OUT="$victim"
+  (cd "$ROOT" && HOME="$CASE_DIR/home" PATH="$CASE_DIR/bin:$PATH" /bin/bash scripts/ci/verify.sh ktlint) \
+    >"$CASE_DIR/stdout" 2>"$CASE_DIR/stderr" </dev/null
+  RC=$?; unset VERIFY_OUT
+  assert_eq "wipe e2e [$victim]: exit 2" "2" "$RC"
+  assert_contains "wipe e2e [$victim]: says why" "$(cat "$CASE_DIR/stderr")" "does not look like the output of an earlier run"
+  assert_file "wipe e2e [$victim]: contents survive" "$ROOT/$victim/f"
+  assert_no_file "wipe e2e [$victim]: rm was never called" "$STUB_DIR/rm.log"
+done
+new_case g-documents
+mkdir -p "$CASE_DIR/home/Documents"; echo precious >"$CASE_DIR/home/Documents/f"
+export VERIFY_OUT="$CASE_DIR/home/Documents"
+(cd "$ROOT" && HOME="$CASE_DIR/home" PATH="$CASE_DIR/bin:$PATH" /bin/bash scripts/ci/verify.sh ktlint) \
+  >"$CASE_DIR/stdout" 2>"$CASE_DIR/stderr" </dev/null
+RC=$?; unset VERIFY_OUT
+assert_eq "wipe e2e [home/Documents]: exit 2" "2" "$RC"
+assert_file "wipe e2e [home/Documents]: contents survive" "$CASE_DIR/home/Documents/f"
+assert_no_file "wipe e2e [home/Documents]: rm was never called" "$STUB_DIR/rm.log"
+
+# The marker is written when the folder is created, so a run that dies midway is still ours.
+new_case g-marker
+run_case ktlint
+assert_file "marker is written into the output folder" "$ROOT/build/verification/$VERIFY__MARKER"
+new_case g-interrupted
+export VERIFY_OUT="$CASE_DIR/out"
+export STUB_KILL_PARENT=1
+{ run_case ktlint; } 2>/dev/null   # the shell's own "Killed" notice is noise
+unset STUB_KILL_PARENT
+assert_eq "interrupted run: the wrapper was killed" "137" "$RC"
+assert_file "interrupted run: marker already there" "$CASE_DIR/out/$VERIFY__MARKER"
+assert_no_file "interrupted run: no summary was written" "$CASE_DIR/out/summary.txt"
+run_case ktlint
+assert_eq "interrupted run: the next run may wipe it" "0" "$RC"
+assert_file "interrupted run: …and replaces it" "$CASE_DIR/out/summary.txt"
+unset VERIFY_OUT
+
+# Folders from the older scripts are recognised by their summary.
+new_case g-older
+mkdir -p "$ROOT/elsewhere/logs"
+printf 'Verification summary — 2020-01-01 00:00:00\n' >"$ROOT/elsewhere/summary.txt"; echo old >"$ROOT/elsewhere/logs/x.log"
+export VERIFY_OUT="elsewhere"
+run_case ktlint
+unset VERIFY_OUT
+assert_eq "an older script's output folder is wiped and reused" "0" "$RC"
+assert_no_file "…old logs gone" "$ROOT/elsewhere/logs/x.log"
+
+# A value starting with `-` works: it is a directory, not an option, to rm and mkdir.
+new_case g-dash
+export VERIFY_OUT="-weird"
+run_case ktlint
+unset VERIFY_OUT
+assert_eq "a VERIFY_OUT starting with - works" "0" "$RC"
+assert_file "…and is written under the app root" "$ROOT/-weird/summary.txt"
+assert_contains "…and rm is given -- before the path" "$(cat "$STUB_DIR/rm.log")" "rm -rf -- $ROOT/-weird"
 
 # ---- submodule warnings ----------------------------------------------------
 # A real throwaway repository with a real submodule, so the git calls are the ones that run.

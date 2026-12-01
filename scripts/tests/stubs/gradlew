@@ -2,6 +2,7 @@
 # Stub ./gradlew: records its arguments, writes the report files a real build would leave behind,
 # and fails or "skips" (exit 3) when an argument is named in STUB_FAIL / STUB_SKIP.
 echo "gradlew $*" >>"$STUB_DIR/gradle.log"
+[ -z "${STUB_KILL_PARENT:-}" ] || kill -9 "$PPID"   # the run dies midway
 mkdir -p mod-a/build/reports/tests mod-a/build/test-results/test mod-a/build/paparazzi/failures sage/build/reports
 echo r >mod-a/build/reports/tests/index.html
 echo x >mod-a/build/test-results/test/TEST-a.xml

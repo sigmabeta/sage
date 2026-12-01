@@ -1,12 +1,14 @@
 exit: 1
 --- stdout
-Running 5 verification task(s); logs -> build/verification/logs
+Running 6 verification task(s); logs -> build/verification/logs
 ──▶ ktlint           ./gradlew ktlintCheck --continue
     PASS in Ns
 ──▶ unit             ./gradlew test --continue
     FAIL in Ns (see build/verification/logs/unit.log)
 ──▶ shot             app_shot
-    SKIP in Ns (see build/verification/logs/shot.log)
+    FAIL in Ns (see build/verification/logs/shot.log)
+──▶ web              ./gradlew webTask
+    SKIP in Ns (see build/verification/logs/web.log)
 ──▶ apk              ./gradlew assemble
     PASS in Ns
 ──▶ tool             echo hi there
@@ -19,13 +21,14 @@ Verification summary — DATE
   ----             ------     ----
   ktlint           PASS Ns
   unit             FAIL Ns
-  shot             SKIP Ns
+  shot             FAIL Ns
+  web              SKIP Ns
   apk              PASS Ns
   tool             PASS Ns
 
 OVERALL: FAIL
 WARNING: sage submodule is not initialised — run 'git submodule update --init --recursive'
-WARNING: shot was skipped — see build/verification/logs/shot.log
+WARNING: web was skipped — see build/verification/logs/web.log
 
 Artifacts under build/verification/:
   logs/          full output per task (start here for any FAIL)
@@ -44,13 +47,14 @@ Verification summary — DATE
   ----             ------     ----
   ktlint           PASS Ns
   unit             FAIL Ns
-  shot             SKIP Ns
+  shot             FAIL Ns
+  web              SKIP Ns
   apk              PASS Ns
   tool             PASS Ns
 
 OVERALL: FAIL
 WARNING: sage submodule is not initialised — run 'git submodule update --init --recursive'
-WARNING: shot was skipped — see build/verification/logs/shot.log
+WARNING: web was skipped — see build/verification/logs/web.log
 
 Artifacts under build/verification/:
   logs/          full output per task (start here for any FAIL)
@@ -59,12 +63,14 @@ Artifacts under build/verification/:
   apk/           the APK
   paparazzi/     screenshot diff images
 --- files
+./.verify-lib-output
 ./apk/app.apk
 ./logs/apk.log
 ./logs/ktlint.log
 ./logs/shot.log
 ./logs/tool.log
 ./logs/unit.log
+./logs/web.log
 ./paparazzi/mod-a/failures/diff.png
 ./reports/mod-a/tests/index.html
 ./summary.txt

@@ -13,8 +13,9 @@ It is **sourced**, never executed. It runs under bash 3.2 (macOS's `/bin/bash`) 
   select tasks by name.
 - Selects tasks (all of them, minus opt-in ones, minus heavy ones under `--skip-apps`, or only those
   named) and runs them **in order, independently**: a failing task never stops the others.
-- Exit status of a task: `0` PASS, `3` SKIP (a flag, never a failure — no device, no toolchain), anything
-  else FAIL. The run exits 1 if any task failed, 2 on a usage error, 0 otherwise.
+- Exit status of a task: `0` PASS; `3` is SKIP (a flag, never a failure — no device, no toolchain) **only
+  for tasks listed in `VERIFY_OPT_IN`**; anything else, including `3` from any other task, is FAIL, so a
+  mandatory check cannot be masked as a skip. The run exits 1 if any task failed, 2 on a usage error, 0 otherwise.
 - Warns, without failing, when the run may not match what CI will see: uncommitted or untracked
   changes, and a SAGE submodule that is uninitialised, modified, at a commit no remote branch contains,
   or behind its pinned branch.
@@ -79,8 +80,9 @@ Set the variables **after** sourcing: the library sets defaults when it is sourc
 | `VERIFY_OUT` (environment) | `build/verification` | Output folder; wiped on every run. |
 
 Task kinds: `gradle` runs `$VERIFY_GRADLE <command> $VERIFY_GRADLE_FLAGS`; `shell` runs the command
-line; `fn` runs a function the wrapper defines, in the wrapper's shell (use it for a task that is
-several steps and reports one result — return the first non-zero status). Output goes to
+line; `fn` runs a function the wrapper defines (use it for a task that is several steps and reports one
+result — return the first non-zero status). `shell` and `fn` tasks run in a **subshell**: an `exit` or `cd`
+inside one ends or moves only that task, and variables it sets are not visible afterwards. Output goes to
 `<out>/logs/<name>.log`.
 
 ### Hooks (all optional functions in the wrapper)
@@ -124,16 +126,36 @@ this file.
 
 ## The output-folder guard
 
-`verify_main` wipes the output folder with `rm -rf`, so `verify_guard_out` first resolves it
-(`verify_resolve_path`: relative, `.`/`..`, trailing and repeated slashes, symlinks, and a tail that
-does not exist yet) and refuses, with exit 2:
+`verify_main` wipes the output folder, so `verify_guard_out` first resolves it (`verify_resolve_path`:
+relative, `.`/`..`, trailing and repeated slashes, symlinks, and a tail that does not exist yet) and
+applies two layers. The path that is wiped is the **resolved** one, passed as `rm -rf -- <path>`; a
+`VERIFY_OUT` starting with `-` is read as a directory name.
+
+**Always refused** (exit 2; nothing unlocks these, a marker included):
 
 - the filesystem root, `$HOME`, the app root and `<root>/build`;
 - any **ancestor** of the app root or of `$HOME`;
-- an empty value, or a path that cannot be resolved (a symlink loop).
+- a path that cannot be resolved (a symlink loop);
+- anything that is, *by identity* (`-ef`: same device and inode), one of those — so a different
+  spelling of the same directory, such as `/users/x` for `/Users/x` or `<root>/Build` on a
+  case-insensitive filesystem (the macOS default), is refused too, not just a different string.
 
-The resolution is plain bash plus `readlink`: `realpath -m` and `readlink -f` do not exist on macOS,
-and comparing the raw string lets `./`, `build/`, `x/..` and a symlink to the repo through.
+**Wiped only if disposable.** Otherwise a mistyped path would delete someone's files. The folder is
+wiped only if it
+
+1. does not exist, or
+2. is an empty directory, or
+3. is the default `<root>/build/verification` (judged where it resolves to: if it is a symlink to some
+   other place, this rule does not apply to that place), or
+4. is recognisably an earlier run's output: it holds the marker file `.verify-lib-output`, which the
+   runner writes the moment it creates the folder (so a run that dies midway is still recognised), or a
+   `summary.txt` whose first line starts with `Verification summary` (folders made by the older scripts).
+
+An existing non-directory is refused. A refusal says why and how to proceed: remove the folder yourself,
+or choose another `VERIFY_OUT`.
+
+The resolution is plain bash plus `readlink`: `realpath -m` and `readlink -f` do not exist on macOS, and
+comparing the raw string lets `./`, `build/`, `x/..` and a symlink to the repo through.
 
 ## Tests
 
