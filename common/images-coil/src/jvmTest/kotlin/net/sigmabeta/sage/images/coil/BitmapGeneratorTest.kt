@@ -84,6 +84,24 @@ class BitmapGeneratorTest {
     }
 
     @Test
+    fun pixelsMatchTheRecordedArtwork() {
+        // Recorded from the generators this one replaces; consumers' screenshot goldens depend on
+        // these exact pixels, so a change here is a golden re-record, not a refactor.
+        data class Case(val seed: String, val width: Int?, val height: Int?, val hash: Int, val first: Int, val last: Int)
+        listOf(
+            Case("cover/42", 24, 16, -1686940128, 1433366317, 1760456982),
+            Case("generated://cover/42", 1, 1, -1060809092, -1060809123, -1060809123),
+            Case("album", 40, 40, 957068928, 162172529, 1152670444),
+            Case("seeded", null, null, 161876879, 1859204375, 1044835022),
+        ).forEach { case ->
+            val pixels = BitmapGenerator.generateBitmap(case.seed, case.width, case.height).pixels()
+            assertEquals(case.hash, pixels.contentHashCode(), case.seed)
+            assertEquals(case.first, pixels.first(), case.seed)
+            assertEquals(case.last, pixels.last(), case.seed)
+        }
+    }
+
+    @Test
     fun zeroAndNegativeDimensionsAreRejected() {
         assertFailsWith<IllegalArgumentException> { BitmapGenerator.generateBitmap("bad", width = 0) }
         assertFailsWith<IllegalArgumentException> { BitmapGenerator.generateBitmap("bad", height = -1) }
