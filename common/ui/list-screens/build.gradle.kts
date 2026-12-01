@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.sage.kmp)
     alias(libs.plugins.sage.kmp.js)
     alias(libs.plugins.sage.compose.kmp)
+    alias(libs.plugins.sage.compose.uitest)
 }
 
 // ListScreen + GridScreen are pure Compose Multiplatform — LazyColumn /
@@ -27,6 +28,12 @@ kotlin {
 
                 // Drag-and-drop reorder for ReorderableScreen (see catalog comment).
                 implementation(libs.reorderable)
+            }
+        }
+
+        named("jvmTest") {
+            dependencies {
+                implementation(kotlin("test"))
             }
         }
     }

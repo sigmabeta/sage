@@ -13,6 +13,13 @@ classes, no `:real`/`:di` split of its own) — consumers subclass `ListState` a
 
 ## Contents
 
+- **Width class and layout choice** — `WidthClass.fromDp(Int | Float)` maps a width to
+  COMPACT (below 600), MEDIUM (below 840) or EXPANDED; zero, negative and `NaN` are COMPACT.
+  `adaptiveLayoutFor(columnType, widthClass)` is the pure decision between a single-column
+  `AdaptiveLayout.List` and an `AdaptiveLayout.Grid(columns, staggered, allowHorizScroller)`.
+  Zero or one column, a column wider than the width class, and a column width of zero or
+  less are all a list.
+
 - **Screen state** — `ListState.kt` (abstract base: subclass and override
   `title()` + `toListItems()`; `toActual()` renders, de-dupes via
   `checkForDupes`, and falls back to `ErrorStateListModel` on any throw;
