@@ -259,7 +259,12 @@ class SearchPipelineTest {
 
     @Test
     fun `clearing cancels the search in flight`() = runTest {
-        behavior = { flow { delay(10_000); emit(Out.Rows(listOf("x"))) } }
+        behavior = {
+            flow {
+            delay(10_000)
+            emit(Out.Rows(listOf("x")))
+        }
+        }
         val p = pipeline()
         type(p, "abc", thenWait = 300)
         p.setQuery("")
@@ -309,7 +314,12 @@ class SearchPipelineTest {
     @Test
     fun `a slow search is recorded once its results settle after the 3 s`() = runTest {
         val gate = CompletableDeferred<Out>()
-        behavior = { flow { emit(Out.Pending); emit(gate.await()) } }
+        behavior = {
+            flow {
+            emit(Out.Pending)
+            emit(gate.await())
+        }
+        }
         val p = pipeline()
         type(p, "abc", thenWait = 300)
         advanceTimeBy(5_000)
@@ -415,7 +425,12 @@ class SearchPipelineTest {
     @Test
     fun `cancelling the scope stops the debounce, the search and the record`() = runTest {
         val scope = CoroutineScope(coroutineContext[kotlin.coroutines.ContinuationInterceptor]!! + Job())
-        behavior = { flow { delay(1_000); emit(Out.Rows(listOf("x"))) } }
+        behavior = {
+            flow {
+            delay(1_000)
+            emit(Out.Rows(listOf("x")))
+        }
+        }
         val p = pipeline(scope = scope)
         type(p, "abc", thenWait = 300)
         scope.cancel()
