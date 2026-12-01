@@ -26,12 +26,22 @@ private const val NEW_CLEAN_TASK = "0x10008000" // FLAG_ACTIVITY_NEW_TASK | FLAG
  * not strip them, so they would become part of the data and the intent would stop resolving; a route
  * has no shell metacharacters.
  */
-fun launchCommand(targetPackage: String, scheme: String?, extras: Map<String, String>, start: StartPoint): String {
+fun launchCommand(
+    targetPackage: String,
+    scheme: String?,
+    extras: Map<String, String>,
+    start: StartPoint,
+    launcherActivity: String? = null,
+): String {
     val extraArgs = extras.entries.joinToString(separator = "") { " --es ${it.key} ${it.value}" }
     return when (start) {
-        StartPoint.Launcher ->
+        StartPoint.Launcher -> {
+            requireNotNull(launcherActivity) { "A launcher start needs BenchApp.launcherActivity" }
+            // Explicit component: `-p` alone is an implicit start, which Android resolves with
+            // MATCH_DEFAULT_ONLY, and launcher activities do not declare CATEGORY_DEFAULT.
             "am start -W -f $NEW_CLEAN_TASK -a android.intent.action.MAIN " +
-                "-c android.intent.category.LAUNCHER$extraArgs -p $targetPackage"
+                "-c android.intent.category.LAUNCHER$extraArgs -n $targetPackage/$launcherActivity"
+        }
 
         is StartPoint.DeepLink -> {
             requireNotNull(scheme) { "A deep-link start needs BenchApp.deepLinkScheme" }
@@ -40,3 +50,9 @@ fun launchCommand(targetPackage: String, scheme: String?, extras: Map<String, St
         }
     }
 }
+
+/**
+ * The failure an `am start` printed, or null when it started. `am` exits 0 even when it could not
+ * resolve or start the intent, so its `Error:` output is the only signal before a landing wait times out.
+ */
+fun launchFailure(output: String): String? = output.takeIf { "Error:" in it }?.trim()

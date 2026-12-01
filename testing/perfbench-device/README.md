@@ -52,6 +52,9 @@ wake, no rotation lock, no reinstall). An id that no class knows **fails loudly*
 nothing: pass every Scenario id of the suite as `allKnownIds` so a class can tell "another class's id"
 from a typo.
 
+A launch whose `am start` output contains `Error:` fails the Scenario at once with that output, instead of timing
+out at the landing wait.
+
 ## All or nothing
 
 `results-<axis>.json` is written only when **every selected Scenario completed**. If any fails (including
@@ -67,13 +70,16 @@ screenshot) and `failure-<testName>.xml` (the window dump) in the additional tes
 val app = BenchApp(
     targetPackage = "com.example.app.benchmark",     // may carry a build-type suffix
     deepLinkScheme = "example",
+    launcherActivity = "com.example.app.MainActivity",
     launchExtras = mapOf("example.benchmark.signIn" to "demo"),   // benchmark-only launch hooks
     fixtureHash = { "3f9c…" },                        // optional; runs with different hashes are refused
     provenance = { buildJsonObject { put("commit", "abc1234") } },
 )
 ```
 
-- **Start points.** `StartPoint.Launcher` opens Home through the launcher intent; `StartPoint.DeepLink(route)`
+- **Start points.** `StartPoint.Launcher` opens Home through the launcher intent, started by explicit component
+  (`-n <package>/<launcherActivity>`: an implicit launcher start never resolves, because launcher activities do not
+  declare the default category), so `BenchApp.launcherActivity` is required for it; `StartPoint.DeepLink(route)`
   opens any other screen with an explicit-package `am start -d <scheme>://<route> -p <package>`, so it resolves
   to the benchmarked build even when other builds register the same scheme.
 - **`Ready`**: the signal that the content landed (a selector, an optional "must be gone" selector, a
@@ -92,6 +98,7 @@ object Suite {
     val app = BenchApp(
         targetPackage = "com.example.app.benchmark",
         deepLinkScheme = "example",
+        launcherActivity = "com.example.app.MainActivity",
         launchExtras = mapOf("example.benchmark.signIn" to "demo"),
     )
 

@@ -9,6 +9,9 @@ import kotlinx.serialization.json.JsonObject
  * @property targetPackage the installed package that is measured. It may carry a build-type suffix
  *   (`<id>.benchmark`); every launch and the version lookup use it as given.
  * @property deepLinkScheme the scheme of the app's own deep links, for [StartPoint.DeepLink].
+ * @property launcherActivity the fully-qualified launcher activity class, for [StartPoint.Launcher]. It is
+ *   started by explicit component: an implicit launcher start does not resolve, since launcher
+ *   activities do not declare the default category.
  * @property launchExtras string extras added to every launch (an app's benchmark-only hooks, such as
  *   asking it to sign in a demo account).
  * @property fixtureHash names the data a run measured; comparing runs with different hashes is
@@ -21,7 +24,8 @@ class BenchApp(
     val launchExtras: Map<String, String> = emptyMap(),
     val fixtureHash: () -> String? = { null },
     val provenance: () -> JsonObject? = { null },
+    val launcherActivity: String? = null,
 ) {
     fun launchCommand(start: StartPoint): String =
-        launchCommand(targetPackage, deepLinkScheme, launchExtras, start)
+        launchCommand(targetPackage, deepLinkScheme, launchExtras, start, launcherActivity)
 }

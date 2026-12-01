@@ -217,6 +217,7 @@ class DeviceBench(
         wakeScreen(device)
         val output = device.executeShellCommand(app.launchCommand(start))
         logInfo("$BENCH_LABEL launch ${startLabel(start)} output=${output.trim()}")
+        launchFailure(output)?.let { error("Launching '${startLabel(start)}' failed: $it") }
     }
 
     /** Runs a [seed], then waits for its ready signal. */

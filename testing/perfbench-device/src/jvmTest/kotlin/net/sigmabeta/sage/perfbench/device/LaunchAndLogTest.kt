@@ -17,13 +17,33 @@ class LaunchAndLogTest {
     }
 
     @Test
-    fun launcherStartUsesTheLauncherCategoryAndExtras() {
-        val command = launchCommand("com.example.app", null, mapOf("hook" to "demo"), StartPoint.Launcher)
+    fun launcherStartIsAnExplicitComponent() {
+        val command = launchCommand(
+            "com.example.app",
+            null,
+            mapOf("hook" to "demo"),
+            StartPoint.Launcher,
+            "com.example.app.MainActivity",
+        )
         assertEquals(
             "am start -W -f 0x10008000 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " +
-                "--es hook demo -p com.example.app",
+                "--es hook demo -n com.example.app/com.example.app.MainActivity",
             command,
         )
+    }
+
+    @Test
+    fun launcherStartWithoutActivityFailsClearly() {
+        val failure = assertFailsWith<IllegalArgumentException> {
+            launchCommand("p", null, emptyMap(), StartPoint.Launcher)
+        }
+        assertEquals("A launcher start needs BenchApp.launcherActivity", failure.message)
+    }
+
+    @Test
+    fun amErrorOutputIsAFailure() {
+        assertEquals("Error: Activity class does not exist.", launchFailure("Error: Activity class does not exist.\n"))
+        assertEquals(null, launchFailure("Starting: Intent\nStatus: ok\n"))
     }
 
     @Test
