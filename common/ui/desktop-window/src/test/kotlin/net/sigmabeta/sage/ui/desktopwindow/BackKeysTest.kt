@@ -174,7 +174,11 @@ class BackKeyHandlerInContentTest {
         setContent {
             var value by remember { mutableStateOf(text) }
             Box(Modifier.onKeyEvent(handler::onKeyEvent)) {
-                BasicTextField(value = value, onValueChange = { value = it }, modifier = Modifier.size(100.dp).focusRequester(focus))
+                BasicTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    modifier = Modifier.size(100.dp).focusRequester(focus),
+                )
             }
         }
         runOnIdle { focus.requestFocus() }
