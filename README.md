@@ -83,6 +83,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `perfbench-device` | `net.sigmabeta.sage:perfbench-device` | On-device library for an app's `com.android.test` benchmark module: wake/lock, settled launches, no-fling gestures with position checks, macrobenchmark measurement, result writing (KMP; pure logic host-tested). Checks: `./gradlew :testing:perfbench-device:check` |
 | `screenshot-harness` | `net.sigmabeta.sage:screenshot-harness` | Android test support for Paparazzi screenshot modules: device matrix and width mapping, parameterized `ScreenshotTest` base class, `ListScreenPreview`/`ScreenPreview`, `@DevicePreviews`, classpath Compose resource reader. Leaf screenshot modules only; never a runtime dependency. Checks: `./gradlew :testing:screenshot-harness:check` |
 | `test-support` | `net.sigmabeta.sage:test-support` | Fakes of SAGE interfaces for unit tests: string provider, analytics, in-memory `Storage` with failure switches, recording `Hatchet`, single-dispatcher `SageDispatchers`, main-dispatcher setup, `LCE` await helpers (KMP). Add it to test source sets only. Checks: `./gradlew :testing:test-support:check` |
+| `uitest-harness` | `net.sigmabeta.sage:uitest-harness` | Run-time half of `sage.compose.uitest`: hosts an app's content on the desktop JVM or a device, writes a screenshot and semantics dump on failure, and has the app-independent verbs (KMP: Android + JVM). Add it to test source sets only. Checks: `./gradlew :testing:uitest-harness:check` |
 
 ### `fake/` — test doubles
 
@@ -104,6 +105,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.compose.kmp` | Multiplatform Compose modules | same as `sage.kmp` + Compose Multiplatform |
 | `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
 | `sage.di.worker.android` | Android modules contributing WorkManager workers | DI + Android WorkManager bindings |
+| `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory and action delay |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 
@@ -139,6 +141,28 @@ device-test copy task fails with "Value not set". It also exposes the `composeRe
 of the prepared resources under `composeResources/<package>/`, which `sage.screenshot` modules consume with
 `resources(...)`. The module keeps its Android `namespace` and the `components-resources` dependency (`api` or
 `implementation`, as suits what it exposes).
+
+### What `sage.compose.uitest` configures
+
+Apply it next to `sage.kmp`. Specs live in `src/jvmTest/kotlin`, and `androidDeviceTest` compiles the same files,
+because the two test trees cannot depend on each other: declare a spec's dependencies in both. Besides the Compose
+test libraries and the device-test component it turns on Android resources (without which the device tree fails at
+`copyAndroidDeviceTestComposeResourcesToAndroidAssets` with "Value not set"), and passes two values to the run-time
+half, `:testing:uitest-harness`:
+
+- `sage.uitest.artifactDir`, set to `build/uitest-failures` for `jvmTest`;
+- `sage.uitest.actionDelayMs`, only when given as `-Psage.uitest.actionDelayMs=1500`, for `jvmTest` as a system
+  property and for the device tests as an instrumentation argument.
+
+An app that already has its own name for the delay keeps it working next to SAGE's, which wins:
+
+```kotlin
+sageComposeUiTest {
+    propertyPrefix("example.uitest") // also reads -Pexample.uitest.actionDelayMs
+}
+```
+
+Spec names cannot hold spaces while `minSdk` is below 30: they compile, but the device-test APK does not build.
 
 ### What `sage.screenshot` configures
 
