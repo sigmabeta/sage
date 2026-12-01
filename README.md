@@ -35,6 +35,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `list` | `net.sigmabeta.sage:list` | List model types |
 | `logging` | `net.sigmabeta.sage:logging` | `Hatchet` logging abstraction |
 | `nav` | `net.sigmabeta.sage:nav` | Navigation destination types |
+| `notif` | `net.sigmabeta.sage:notif` | In-app notification manager persisted in `Storage`; title and category types are the app's |
 | `pdf` | `net.sigmabeta.sage:pdf` | PDF config model types |
 | `perf` | `net.sigmabeta.sage:perf` | Performance monitoring abstraction |
 | `settings/general` | `net.sigmabeta.sage:general` | General settings model |
@@ -109,6 +110,15 @@ grid screens, the `api`/`fake`/`real`/`di` module split, and the sample as the r
 
 **Presenting screenshots to the user for review:** agents use `scripts/paparazzi-diff.sh`, following
 [Presenting screenshots for review](CODING_STANDARDS.md#presenting-screenshots-for-review).
+
+**The gate for SAGE itself:** `scripts/verify.sh` runs everything CI's `verify` job runs — the
+configuration check, ktlint and detekt, every module's JVM, Android host and plain JVM unit tests (it
+fails if a module with test sources ran none), the compile of every Android library, the build-logic
+checks and the shell tests — and ends with `OVERALL: PASS` or `OVERALL: FAIL`. Run it before a change
+is called done. In SAGE's own build detekt and ktlint analyse every Kotlin source set under `src`
+(commonMain, jvmSharedMain, jsMain, every test set), not only `src/main`; an app that includes SAGE keeps
+the narrower default. Existing detekt findings are listed in each module's `detekt-baseline.xml`. Modules are picked up by Gradle task name, so a new module needs no edit to the script.
+JavaScript compiles and tests only in CI (the `js` job, `-Psage.js=true`).
 
 **Verifying an app the way CI does:** an app's `verify.sh` sources `scripts/verify-lib.sh` (runner,
 output-folder guard, submodule warnings, artifact collection) and keeps only its task table. See

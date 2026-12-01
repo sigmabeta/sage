@@ -2,7 +2,10 @@
 
 package net.sigmabeta.sage.logging
 
-/** A [Hatchet] for the browser: ERROR and above to `console.error`, WARN to `console.warn`, the rest to `console.log`. */
+/**
+ * A [Hatchet] for the browser: ERROR and above to `console.error`, WARN to `console.warn`, the rest to
+ * `console.log`.
+ */
 class ConsoleHatchet(tag: String) : RoutedHatchet(tag, thread = "js", route = ::writeToConsole)
 
 private fun writeToConsole(severity: Int, message: String) {
