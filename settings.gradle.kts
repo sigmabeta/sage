@@ -90,6 +90,7 @@ include(
     ":common:ui:list-screens",
     ":common:ui:search-screen",
     ":common:ui:strings",
+    ":common:ui:typography",
     ":common:ui:voyager",
     ":testing:perfbench",
     ":testing:perfbench-device",

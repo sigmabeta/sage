@@ -40,6 +40,12 @@ kotlin {
                 implementation(libs.kotlinx.collections.immutable)
             }
         }
+
+        named("jvmTest") {
+            dependencies {
+                implementation(kotlin("test"))
+            }
+        }
     }
 }
 
