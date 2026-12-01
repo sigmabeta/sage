@@ -2,11 +2,17 @@ package net.sigmabeta.sage.list
 
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
+import net.sigmabeta.sage.analytics.Analytics
+import net.sigmabeta.sage.analytics.AnalyticsScreen
+import net.sigmabeta.sage.analytics.AnalyticsScreenId
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.TitleBarModel
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.ui.SageStringId
 import net.sigmabeta.sage.ui.StringProvider
 import kotlin.coroutines.CoroutineContext
@@ -42,6 +48,8 @@ internal open class BareListViewModel(
 
     fun increment() = updateState { it.copy(count = it.count + 1) }
 
+    fun setCountNow(count: Int) = updateStateNow { it.copy(count = count) }
+
     fun clear() = viewModelScope.cancel()
 }
 
@@ -50,6 +58,44 @@ internal open class TestListViewModel(
     override val derivationDispatcher: CoroutineDispatcher,
     onDerive: (Int) -> Unit = {},
 ) : BareListViewModel(onDerive)
+
+/** [TestListViewModel] with every optional hook supplied. */
+internal open class FullListViewModel(
+    private val dispatcher: CoroutineDispatcher,
+    private val shouldDelay: Boolean = false,
+    private val screen: AnalyticsScreenId? = AnalyticsScreen.SEARCH,
+) : TestListViewModel(dispatcher) {
+    public override val analytics = RecordingAnalytics()
+    override val screenIdentifier: AnalyticsScreenId? get() = screen
+
+    // An unrelated scope: the base must not depend on it to stop its work.
+    override val scheduler = object : SageScheduler {
+        override val dispatchers = SageDispatchers(dispatcher, dispatcher, dispatcher, dispatcher)
+        override val coroutineScope = CoroutineScope(dispatcher)
+        override val delayManager = object : DelayManager {
+            override fun shouldDelay() = shouldDelay
+        }
+    }
+}
+
+internal class RecordingAnalytics : Analytics {
+    val screenViews = mutableListOf<Pair<SageAction, AnalyticsScreenId>>()
+    val actions = mutableListOf<Pair<SageAction, AnalyticsScreenId>>()
+
+    override fun logScreenView(action: SageAction, screen: AnalyticsScreenId) {
+        screenViews += action to screen
+    }
+
+    override fun logAction(action: SageAction, fromScreen: AnalyticsScreenId) {
+        actions += action to fromScreen
+    }
+
+    override fun logEvent(event: SageEvent) = Unit
+
+    override fun logAutoRefresh() = Unit
+
+    override fun logError(failedOperationName: String, errorString: String, error: Throwable) = Unit
+}
 
 /** Runs tasks on [delegate], recording [name] as the current thread while each one runs. */
 internal class NamedDispatcher(
