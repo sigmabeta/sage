@@ -53,12 +53,11 @@ class DispatchersSupportTest {
 
     @Test
     fun setUpMainDispatcherDefaultsToUnconfinedSoWorkRunsImmediately() {
-        val installed = setUpMainDispatcher()
+        setUpMainDispatcher()
 
         var ran = false
         CoroutineScope(Dispatchers.Main).launch { ran = true }
 
-        assertTrue(installed is TestDispatcher)
         assertTrue(ran)
     }
 

@@ -24,22 +24,41 @@ Package: `net.sigmabeta.sage.testing`.
 | `FakeStringProvider.prefixed(prefix, separator, joiner)` | `prefix + id`, then `separator` and the arguments joined with `joiner` (defaults give `str-ID:a:b`). |
 | `FakeStringProvider.throwing()` | Every call fails with the id named, for scenarios that must not ask for a string. |
 | `FakeAnalytics()` | No-argument analytics that does nothing but record: `actions`, `screenViews`, `events`, `errors`, `autoRefreshCount`. Open, so a test can extend it. |
-| `FakeStorage(initial, sharedKeys, saveVisibility, interleaveReads)` | In-memory `Storage` with switches `failWrites`, `failReads`, `readFailure`; `writeExternally(key, value)` simulates another writer; `raw(key)` reads the stored string. |
+| `FakeStorage(initial, keySharing, saveVisibility, interleaveReads)` | In-memory `Storage` that models the storage contract (see below). Switches: `failWrites`, `failReads`, `failIntReads`, `readFailure`, `intReadFailure`. `writeExternally(key, value)` simulates another writer; `raw(key)` reads the stored text; `pendingSaves` and `flushSaves()` / `flushSave(i)` / `flushSaves(order)` drive deferred saves. |
 | `RecordingHatchet(recentErrors)` | Keeps `entries` (severity + message), `errors`, `formatted` (`"e: text"`), `messagesAt(severity)`; errors also feed `recentErrors` through `RecentErrors`. |
 | `SageDispatchers.single(dispatcher)` | All four dispatchers are one dispatcher (default `UnconfinedTestDispatcher`). |
 | `setUpMainDispatcher()` / `tearDownMainDispatcher()` / `withMainDispatcher { }` | Plain functions that point `Dispatchers.Main` at a test dispatcher and restore it. Call them from any framework's set-up and tear-down. |
 | `Flow<LCE<T>>.awaitContent()` / `awaitError()` / `awaitLoading()` | Wait for one state. `awaitContent` fails at once, naming the operation and cause, when an error arrives first. |
 
-## Choices on `FakeStorage`
+## `FakeStorage` and the storage contract
 
-- `sharedKeys = true` (default): one key holds one value. An int saved under a key reads as a string
-  and a numeric string reads as an int; live flows of the other type update too. `false`: strings and
-  ints are separate namespaces, so the same key can hold one of each.
-- `saveVisibility = LIVE` (default): a save is emitted to flows already being collected.
-  `SNAPSHOT`: each collection emits the value at the moment it starts and completes, so a save is
-  seen only by later collections.
-- `interleaveReads = true`: a string flow reads the value, yields once, then emits it, to reproduce a
-  lost update between two read-modify-write callers.
+The fake models the contract in `:common:storage:common`'s README, not a contract of its own. Flows
+are always live and never complete.
+
+- `keySharing`, how a string key and an int key with one name relate:
+  - `SEPARATE`: two slots (the file backend).
+  - `SAVE_INT_MOVES_STRING_FLOW` (default): one text slot. `saveInt` also moves the string flow;
+    `saveString` does not move the int flow (the browser backend).
+  - `ONE_TYPED_SLOT`: the later save replaces the other type's value, and collecting a flow of the
+    replaced type throws `ClassCastException` (the DataStore backend).
+- `saveVisibility`:
+  - `IMMEDIATE` (default): a save is visible in a flow when the call returns.
+  - `DEFERRED`: saves queue (`pendingSaves`) and land on `flushSaves()`, in call order. Use
+    `flushSave(index)` for one, or `flushSaves(order = listOf(1, 0))` to land them in a chosen
+    order, since DataStore may land same-key saves out of order. Unlisted saves stay pending.
+- `failWrites` throws at the save call. Under `DEFERRED` the failed save is not queued; a save
+  accepted before `failWrites` was set still lands on flush.
+- `failReads` and `readFailure` affect string flows only, as the original test fake did. `failIntReads`
+  and `intReadFailure` are the int-flow switches.
+- `interleaveReads`: a string flow reads the value, yields once, then emits it and carries on live,
+  to reproduce a lost update between two read-modify-write callers. It only interleaves on a
+  dispatcher whose `yield` really suspends (a standard test dispatcher, not an unconfined one).
+- `writeExternally` lands at once, ignores `failWrites` and `DEFERRED`, and under the browser
+  relation wakes the int flow too.
+
+The module's tests run the contract's cases for each relation against the fake and against the real
+backend with the same relation (browser, file, DataStore), so the fake cannot drift from them
+unnoticed.
 
 ## Time in the await helpers
 

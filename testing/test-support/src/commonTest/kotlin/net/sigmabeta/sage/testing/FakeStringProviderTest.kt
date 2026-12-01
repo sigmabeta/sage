@@ -42,6 +42,15 @@ class FakeStringProviderTest {
     }
 
     @Test
+    fun prefixedWithACommaJoinerGivesTheIdColonArgsCommaArgsForm() {
+        val strings = FakeStringProvider.prefixed(joiner = ",")
+
+        assertEquals("TITLE:a,b", strings.getStringTwoArgs(title, "a", "b"))
+        assertEquals("TITLE:a", strings.getStringOneArg(title, "a"))
+        assertEquals("TITLE", strings.getString(title))
+    }
+
+    @Test
     fun prefixedSeparatorAndJoinerAreConfigurable() {
         val strings = FakeStringProvider.prefixed(separator = "|", joiner = ",")
 

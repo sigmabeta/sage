@@ -1,7 +1,7 @@
 package net.sigmabeta.sage.testing
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.sage.appcomm.LCE
 import kotlin.time.Duration
@@ -44,15 +44,11 @@ private suspend fun <T> Flow<LCE<T>>.awaitMatching(
     var last: LCE<T>? = null
     var completed = false
     val found = withTimeoutOrNull(timeout) {
-        try {
-            first { state ->
-                last = state
-                matches(state)
-            }
-        } catch (_: NoSuchElementException) {
-            completed = true
-            null
-        }
+        // firstOrNull returns null only when the flow completes; an upstream exception propagates.
+        firstOrNull { state ->
+            last = state
+            matches(state)
+        }.also { if (it == null) completed = true }
     }
     if (found != null) return found
     val seen = last?.toString() ?: "nothing was emitted"

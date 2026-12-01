@@ -119,4 +119,16 @@ class LceAwaitTest {
 
         assertTrue("LCE.Loading" in failure.message.orEmpty(), failure.message)
     }
+
+    @Test
+    fun anExceptionFromUpstreamPropagatesInsteadOfReadingAsCompletion() = runTest {
+        val broken = flow<LCE<Int>> {
+            emit(LCE.Loading("load"))
+            throw NoSuchElementException("from upstream")
+        }
+
+        val failure = assertFailsWith<NoSuchElementException> { broken.awaitContent() }
+
+        assertEquals("from upstream", failure.message)
+    }
 }
