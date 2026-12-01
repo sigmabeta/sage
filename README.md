@@ -114,7 +114,9 @@ grid screens, the `api`/`fake`/`real`/`di` module split, and the sample as the r
 configuration check, ktlint and detekt, every module's JVM, Android host and plain JVM unit tests (it
 fails if a module with test sources ran none), the compile of every Android library, the build-logic
 checks and the shell tests — and ends with `OVERALL: PASS` or `OVERALL: FAIL`. Run it before a change
-is called done. Modules are picked up by Gradle task name, so a new module needs no edit to the script.
+is called done. In SAGE's own build detekt and ktlint analyse every Kotlin source set under `src`
+(commonMain, jvmSharedMain, jsMain, every test set), not only `src/main`; an app that includes SAGE keeps
+the narrower default. Existing detekt findings are listed in each module's `detekt-baseline.xml`. Modules are picked up by Gradle task name, so a new module needs no edit to the script.
 JavaScript compiles and tests only in CI (the `js` job, `-Psage.js=true`).
 
 **Verifying an app the way CI does:** an app's `verify.sh` sources `scripts/verify-lib.sh` (runner,
