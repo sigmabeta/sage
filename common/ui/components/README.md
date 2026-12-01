@@ -24,7 +24,8 @@ lives in the consuming UI layer.
 - **Icon / image rows & grids** — `IconName*`, `Image/ImageNameCaption*`,
   `GridImageListModel` (+ `GridImageSize`), `WideItemListModel`, `HeroImageListModel`.
 - **Settings & interactive controls** — `CheckableListModel`,
-  `NameCaptionCheckboxListModel`, `DropdownSettingListModel` (with `ofLabels` helper),
+  `NameCaptionCheckboxListModel`, `DropdownSettingListModel` (with `ofLabels`, `ofEntries` and
+  `ofEnum` builders; `toggleExpandedDropdown` in `ExpandedDropdown.kt` keeps at most one open),
   `EditTextListModel`, `ConfirmationListModel`, `CtaListModel`.
 - **Containers & sections** — `SectionListModel`, `SubsectionListModel`,
   `HorizontalScrollerListModel`, `CollapsibleDetailsListModel`.
@@ -70,3 +71,12 @@ val items: ImmutableList<ListModel> = persistentListOf(
   `actual`s for `runtimeClassName`)
 - **SAGE/module dependencies (all `api`):** `:common:appcomm`, `:common:images`,
   `:common:pdf`, `:common:ui:icons-api`; `kotlinx-collections-immutable`
+
+## Enum dropdowns
+
+`DropdownSettingListModel.ofEnum<E>(...)` (or `ofEntries` for a subset, reorder or custom row)
+builds one option per entry, in the order given, with the option's index as its `dataId` and
+`onSelected(entry)` as its click action. `selected` that is `null` or not in the list selects
+nothing (`selectedPosition == -1`); resolve stored-value defaults first. Track the open dropdown as
+a `String?` in screen state: `toggleExpandedDropdown(current, tapped)` on a header click, `null`
+on a pick.

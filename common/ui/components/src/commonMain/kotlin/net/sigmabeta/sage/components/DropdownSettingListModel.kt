@@ -64,5 +64,71 @@ data class DropdownSettingListModel(
             expanded = expanded,
             onExpandClicked = onExpandClicked,
         )
+
+        /**
+         * Builds a dropdown from [entries], in the order given. Each entry becomes one option whose
+         * collapsed label is `label(entry)` and whose click dispatches `onSelected(entry)`; the
+         * option's [ListModel.dataId] is its index. [selected] picks the active option; a value
+         * that is `null` or absent from [entries] selects nothing ([selectedPosition] is -1).
+         * Resolve any stored-value default before calling.
+         *
+         * [optionRow] replaces the default single-line text row, for options that need a caption
+         * or other content; it gets the option's index, entry, whether it is selected, and the
+         * action it must dispatch when clicked.
+         */
+        fun <E> ofEntries(
+            settingId: String,
+            name: String,
+            entries: List<E>,
+            selected: E?,
+            label: (E) -> String,
+            onSelected: (E) -> SageAction,
+            expanded: Boolean = false,
+            onExpandClicked: SageAction = SageAction.Noop,
+            optionRow: ((index: Int, entry: E, active: Boolean, action: SageAction) -> ListModel)? = null,
+        ): DropdownSettingListModel {
+            val selectedPosition = if (selected == null) -1 else entries.indexOf(selected)
+            return DropdownSettingListModel(
+                settingId = settingId,
+                name = name,
+                selectedPosition = selectedPosition,
+                options = entries.mapIndexed { index, entry ->
+                    val text = label(entry)
+                    val active = index == selectedPosition
+                    val action = onSelected(entry)
+                    text to (
+                        optionRow?.invoke(index, entry, active, action)
+                            ?: SingleTextListModel(
+                                name = text,
+                                clickAction = action,
+                                active = active,
+                                dataId = index.toLong(),
+                            )
+                        )
+                }.toImmutableList(),
+                expanded = expanded,
+                onExpandClicked = onExpandClicked,
+            )
+        }
+
+        /** [ofEntries] over every entry of enum [E], in declaration order. */
+        inline fun <reified E : Enum<E>> ofEnum(
+            settingId: String,
+            name: String,
+            selected: E?,
+            noinline label: (E) -> String,
+            noinline onSelected: (E) -> SageAction,
+            expanded: Boolean = false,
+            onExpandClicked: SageAction = SageAction.Noop,
+        ): DropdownSettingListModel = ofEntries(
+            settingId = settingId,
+            name = name,
+            entries = enumValues<E>().toList(),
+            selected = selected,
+            label = label,
+            onSelected = onSelected,
+            expanded = expanded,
+            onExpandClicked = onExpandClicked,
+        )
     }
 }
