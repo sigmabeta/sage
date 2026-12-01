@@ -110,15 +110,13 @@ class StorageNotifManager<T, C>(
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private fun save(state: NotifState<T, C>): Boolean {
-        return try {
-            storage.saveString(storageKey, json.encodeToString(stateSerializer, state))
-            true
-        } catch (ex: CancellationException) {
-            throw ex
-        } catch (ex: Exception) {
-            hatchet.e("Error saving notifs to storage: ${ex.message}")
-            false
-        }
+    private fun save(state: NotifState<T, C>): Boolean = try {
+        storage.saveString(storageKey, json.encodeToString(stateSerializer, state))
+        true
+    } catch (ex: CancellationException) {
+        throw ex
+    } catch (ex: Exception) {
+        hatchet.e("Error saving notifs to storage: ${ex.message}")
+        false
     }
 }
