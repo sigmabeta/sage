@@ -20,6 +20,29 @@
 #     BASELINE_ENV_VAR      NAME of the environment variable that overrides the baseline root
 #                           (default "SAGE_PERFBENCH_BASELINE"); the baseline root defaults to
 #                           $ROOT/build/perfbench-baseline/device
+#     PRE_RUN_HOOK          a command run once per device before its first measurement (see below):
+#                           a function the wrapper defines, or the path of an executable (relative
+#                           paths are read from ROOT). Unset: no hook, and the run is unchanged.
+#
+# Pre-run hook: per-device setup that belongs to the app, such as pushing a data set onto the phone.
+#   when      once per device per run (not per --record pass; a --scenario run included), after the
+#             wake/lock commands and before Gradle starts. Never for --help, a usage error, no device
+#             or a device attached over two transports: nothing is measured there.
+#   called as `"$PRE_RUN_HOOK" <serial> <axis> <label> <out-dir>`, with the same four values in
+#             ANDROID_SERIAL (so a bare `adb` in it addresses that phone), PERFBENCH_SERIAL,
+#             PERFBENCH_AXIS, PERFBENCH_DEVICE_LABEL and PERFBENCH_OUT_DIR. <label> is the device label
+#             the results use (<model>-<abi>); <out-dir> is the run's directory (build/perfbench-device/
+#             <axis>/, or its scenario-<id>/ subdirectory), created for it, for the hook's own files.
+#             stdin is /dev/null; stdout and stderr are shown. It runs in a subshell, so nothing it
+#             sets reaches the run, and it is called for one device at a time, in attach order.
+#   exit 0    the device is ready.
+#   exit 3    skip this device: flagged, not a failure. The others are measured; if none is left the
+#             run exits 3 and Gradle is never started.
+#   other     the setup failed for this device: it is reported, and nothing is recorded or compared for
+#             it. The other devices are measured, then the run exits 1. If no device is left, Gradle is
+#             never started and the run exits 1. AGP still runs the test on every attached phone (see
+#             below), so a failed or skipped device's document is thrown away, not kept.
+# Two phones of one model share a result label; one cleared phone keeps that label's results.
 #
 # It runs the axis on EVERY attached device: only that axis's test class (AGP fans out to all
 # connected devices, in the reused Gradle daemon), then diffs each device's result against that
@@ -127,6 +150,76 @@ configure_device_script() {
   RESULT_FILE="results-$AXIS.json"
   DIFF_FILE="diff-$AXIS.json"
   cd "$ROOT" || usage "cannot enter ROOT: $ROOT"
+
+  # A relative hook path is read against ROOT (the wrapper's own place), not the caller's directory.
+  PRE_RUN_HOOK="${PRE_RUN_HOOK:-}"
+  if [ -n "$PRE_RUN_HOOK" ] && ! command -v "$PRE_RUN_HOOK" >/dev/null 2>&1; then
+    usage "device-common.sh: PRE_RUN_HOOK is not an executable file or a function (was '$PRE_RUN_HOOK')"
+  fi
+}
+
+# Devices the pre-run hook kept out of the run, and the result labels that follow from it.
+HOOK_FAILED_LABELS=""
+HOOK_SKIPPED_LABELS=""
+HOOK_EXCLUDED_LABELS=""
+
+# Runs PRE_RUN_HOOK once for each serial in $1 (newline-separated). Sets HOOK_READY to the serials it
+# cleared (newline-separated) and the HOOK_*_LABELS variables to the rest; see "Pre-run hook" in the
+# header for the contract. Not called in a command substitution: it sets globals.
+#
+# The hook gets `</dev/null`: `adb shell` inside it would otherwise read the rest of the device list
+# from this loop. It runs in a subshell, so its ANDROID_SERIAL and PERFBENCH_* variables (and a `cd`
+# or `exit` of its own) never reach the run.
+run_pre_run_hooks() {
+  local s label rc ready_labels=""
+  HOOK_READY=""
+  HOOK_FAILED_LABELS=""
+  HOOK_SKIPPED_LABELS=""
+  HOOK_EXCLUDED_LABELS=""
+  mkdir -p "$RUN_DIR"
+  while IFS= read -r s; do
+    [ -n "$s" ] || continue
+    label="$(device_label_for "$s")"
+    echo "==> Pre-run hook for $label ($s)"
+    (
+      export ANDROID_SERIAL="$s" PERFBENCH_SERIAL="$s" PERFBENCH_AXIS="$AXIS" \
+        PERFBENCH_DEVICE_LABEL="$label" PERFBENCH_OUT_DIR="$RUN_DIR"
+      "$PRE_RUN_HOOK" "$s" "$AXIS" "$label" "$RUN_DIR"
+    ) </dev/null
+    rc=$?
+    case "$rc" in
+      0)
+        HOOK_READY="$HOOK_READY$s"$'\n'
+        ready_labels="$ready_labels$label"$'\n'
+        ;;
+      "$EXIT_SKIP")
+        flag "$label: skipped by the pre-run hook (exit $rc) — nothing is measured for it ($s)"
+        HOOK_SKIPPED_LABELS="$HOOK_SKIPPED_LABELS $label"
+        HOOK_EXCLUDED_LABELS="$HOOK_EXCLUDED_LABELS$label"$'\n'
+        ;;
+      *)
+        flag "$label: pre-run hook failed (exit $rc) — nothing is measured, recorded or compared for it ($s)"
+        HOOK_FAILED_LABELS="$HOOK_FAILED_LABELS $label"
+        HOOK_EXCLUDED_LABELS="$HOOK_EXCLUDED_LABELS$label"$'\n'
+        ;;
+    esac
+  done <<<"$1"
+  # Two phones of one model share a label, so their results cannot be told apart: when one is
+  # cleared its label is not excluded.
+  local kept="" l
+  while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    case $'\n'"$ready_labels" in *$'\n'"$l"$'\n'*) continue ;; esac
+    kept="$kept$l"$'\n'
+  done <<<"$HOOK_EXCLUDED_LABELS"
+  HOOK_EXCLUDED_LABELS="$kept"
+}
+
+# Whether $1 is a result label of a device the hook kept out. A label shared with a device that was
+# cleared (two phones of one model) is not excluded: their results cannot be told apart.
+hook_excluded() {
+  case $'\n'"$HOOK_EXCLUDED_LABELS"$'\n' in *$'\n'"$1"$'\n'*) return 0 ;; esac
+  return 1
 }
 
 # Where this run's logs, current/ and recordings/ go. A full run owns $OUT; a single-Scenario run
@@ -222,6 +315,9 @@ measure_axis() {
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     label="$(basename "$(baseline_dir_for "$f")")"
+    # AGP measures every attached device, including one the pre-run hook failed or skipped: its
+    # document is not kept, so nothing is recorded or compared for a device that was never set up.
+    hook_excluded "$label" && continue
     mkdir -p "$RECORDINGS/$slot/$label" "$CURRENT/$label"
     cp "$f" "$RECORDINGS/$slot/$label/$RESULT_FILE"
     cp "$f" "$CURRENT/$label/$RESULT_FILE"
@@ -308,6 +404,10 @@ Artifacts: build/perfbench-device/$AXIS/ (current/<device>/$RESULT_FILE, plus
 current/<device>/$DIFF_FILE — the perfbench diff --json report — when the device was compared).
 A single-scenario run writes build/perfbench-device/$AXIS/scenario-<id>/ instead, with no diff.
 EOF
+  if [ -n "$PRE_RUN_HOOK" ]; then
+    echo
+    echo "The app runs a pre-run hook on each device before measuring (exit 3 from it skips the device)."
+  fi
 }
 
 # ---- the one entry point a wrapper calls -----------------------------------
@@ -408,6 +508,22 @@ benchmark_device_main() {
     adb -s "$s" shell settings put system accelerometer_rotation 0 </dev/null >/dev/null 2>&1
     adb -s "$s" shell settings put system user_rotation 0 </dev/null >/dev/null 2>&1
   done <<<"$online"
+
+  # ---- the app's own per-device setup --------------------------------------
+  # After the wake, so the hook finds an awake phone; before anything is measured. Unset: nothing
+  # here runs and no extra adb call is made. A hook that left no device ready ends the run now.
+  local ready="$online"
+  if [ -n "$PRE_RUN_HOOK" ]; then
+    run_pre_run_hooks "$online"
+    ready="${HOOK_READY%$'\n'}"
+    if [ -z "$ready" ]; then
+      if [ -n "$HOOK_FAILED_LABELS" ]; then
+        echo "${R}${B}x the pre-run hook failed on${HOOK_FAILED_LABELS}${Z} — no device was left to measure"
+        return "$EXIT_FAIL"
+      fi
+      skip "the pre-run hook skipped every device (${HOOK_SKIPPED_LABELS# })"
+    fi
+  fi
 
   # ---- run this axis on every device ---------------------------------------
   # A gate measures once. `--record` measures $RECORD_RUNS passes and records each device's
@@ -510,7 +626,7 @@ benchmark_device_main() {
     flag "$label: no $AXIS result — ${note:-the benchmark produced no document for this device}"
     missing=$((missing + 1))
     missing_labels="$missing_labels $label"
-  done <<<"$online"
+  done <<<"$ready"
 
   # ---- verdict -------------------------------------------------------------
   if [ "$regressed" -eq 1 ]; then
@@ -521,11 +637,15 @@ benchmark_device_main() {
     echo "${R}${B}x no $AXIS result from${missing_labels}${Z} — charge and unlock the device(s) and re-run"
     return "$EXIT_FAIL"
   fi
+  if [ -n "$HOOK_FAILED_LABELS" ]; then
+    echo "${R}${B}x pre-run hook failed on${HOOK_FAILED_LABELS}${Z} — the other device(s) measured normally; fix the setup and re-run"
+    return "$EXIT_FAIL"
+  fi
   if [ -n "$SCENARIO" ]; then
     echo "${G}${B}✔ measured scenario $SCENARIO${Z} ($measured device(s)) — NOT compared with the Baseline and nothing recorded: a Baseline covers every scenario; the Baseline and the last full run's diff are untouched — artifacts in $RUN_DIR/"
     return "$EXIT_PASS"
   fi
-  if [ "$flagged" -eq 1 ]; then
+  if [ "$flagged" -eq 1 ] || [ -n "$HOOK_SKIPPED_LABELS" ]; then
     echo "${Y}flagged${Z}: no regression found in the $compared device(s) compared — see the flags above for what was skipped"
     return "$EXIT_PASS"
   fi

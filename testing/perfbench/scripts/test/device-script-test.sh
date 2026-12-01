@@ -434,5 +434,173 @@ run_wrapper
 assert_eq "skip exit" 3 "$RC"
 assert_no_file "no gradle on skip" "$STUB_DIR/gradle.log"
 
+# =============================================================================
+# the pre-run hook: per-device setup an app needs before its first measurement
+# =============================================================================
+# The hook is a stub script in a directory whose name has a space. It logs what it was given, to
+# $STUB_DIR/hook.log, one line per call; STUB_HOOK_FAIL / STUB_HOOK_SKIP list serials it exits 1 / 3 for.
+HOOK_NAME="hook dir/pre run.sh"
+write_hook() {
+  mkdir -p "$CASE_DIR/hook dir"
+  cat >"$CASE_DIR/$HOOK_NAME" <<'EOF'
+#!/usr/bin/env bash
+stdin_bytes="$(cat | wc -c | tr -d ' ')"
+wakes="$(grep -c "^adb -s $1 shell input keyevent KEYCODE_WAKEUP" "$STUB_DIR/adb.log" 2>/dev/null)"
+gradle="no"; [ -f "$STUB_DIR/gradle.log" ] && gradle="yes"
+echo "args=[$1|$2|$3|$4] env=[$PERFBENCH_SERIAL|$PERFBENCH_AXIS|$PERFBENCH_DEVICE_LABEL|$PERFBENCH_OUT_DIR|$ANDROID_SERIAL] stdin=$stdin_bytes woken=$wakes gradle_started=$gradle" >>"$STUB_DIR/hook.log"
+adb -s "$1" shell echo staged
+echo "hook says hello for $1"
+case " ${STUB_HOOK_FAIL:-} " in *" $1 "*) echo "hook says no for $1" >&2; exit 1 ;; esac
+case " ${STUB_HOOK_SKIP:-} " in *" $1 "*) exit 3 ;; esac
+exit 0
+EOF
+  chmod +x "$CASE_DIR/$HOOK_NAME"
+}
+# hook_case <name>: a case whose wrapper names the stub hook.
+hook_case() {
+  new_case "$1"
+  write_hook
+  WRAPPER_EXTRA='PRE_RUN_HOOK="'"$CASE_DIR/$HOOK_NAME"'"'
+  write_wrapper
+  unset STUB_HOOK_FAIL STUB_HOOK_SKIP STUB_ADB_READS_STDIN
+}
+FAKE2_LABEL="Fake_Phone_2-armeabi-v7a"
+
+hook_case hook_runs_per_device_before_measuring
+two_phones
+run_wrapper
+HOOK_LOG="$(cat "$STUB_DIR/hook.log")"
+assert_eq "hook full run exit" 0 "$RC"
+assert_eq "hook called once per device" 2 "$(grep -c . "$STUB_DIR/hook.log")"
+assert_contains "hook gets serial, axis, label, output dir as arguments" "$HOOK_LOG" \
+  "args=[FAKE0001|ui|$BASE_LABEL|$ROOT/build/perfbench-device/ui]"
+assert_contains "hook gets the same as environment, and ANDROID_SERIAL" "$HOOK_LOG" \
+  "env=[FAKE0002|ui|$FAKE2_LABEL|$ROOT/build/perfbench-device/ui|FAKE0002]"
+assert_contains "hook runs after the wake" "$HOOK_LOG" "woken=1 gradle_started=no"
+assert_contains "hook stdin is empty" "$HOOK_LOG" "stdin=0 "
+assert_contains "hook output is shown" "$OUTPUT" "hook says hello for FAKE0002"
+assert_contains "hook can drive its own device through adb" "$(cat "$STUB_DIR/adb.log")" "adb -s FAKE0001 shell echo staged"
+assert_file "hook did not stop results" "$ROOT/build/perfbench-device/ui/current/$FAKE2_LABEL/results-ui.json"
+assert_not_contains "hook environment does not leak into the run" "$(env | grep ^PERFBENCH_ || true)" "PERFBENCH_"
+
+# stdin: a real adb reads it, and the hook runs inside a loop over the device list
+hook_case hook_cannot_swallow_the_device_list
+two_phones
+export STUB_ADB_READS_STDIN=1
+run_wrapper
+assert_eq "stdin-reading adb exit" 0 "$RC"
+assert_eq "both devices reached the hook" 2 "$(grep -c . "$STUB_DIR/hook.log")"
+unset STUB_ADB_READS_STDIN
+
+hook_case hook_in_a_single_scenario_run_uses_the_scenario_dir
+one_phone
+run_wrapper --scenario home_scroll
+assert_contains "scenario run hook output dir" "$(cat "$STUB_DIR/hook.log")" \
+  "|$ROOT/build/perfbench-device/ui/scenario-home_scroll]"
+
+hook_case hook_runs_once_per_device_not_per_pass
+one_phone
+run_wrapper --record --record-runs 3
+assert_eq "recording passes call the hook once" 1 "$(grep -c . "$STUB_DIR/hook.log")"
+
+hook_case hook_failure_aborts_only_that_device
+two_phones
+STUB_HOOK_FAIL="FAKE0002"; export STUB_HOOK_FAIL
+run_wrapper --record --record-runs 1
+assert_eq "hook failure fails the run" 1 "$RC"
+assert_contains "hook failure is reported with the device" "$OUTPUT" "$FAKE2_LABEL: pre-run hook failed (exit 1)"
+assert_contains "hook's own message is kept" "$OUTPUT" "hook says no for FAKE0002"
+assert_contains "the verdict names it" "$OUTPUT" "pre-run hook failed on $FAKE2_LABEL"
+assert_file "the other device is measured and recorded" "$CASE_DIR/baselines/$BASE_LABEL/results-ui.json"
+assert_no_file "no result for the failed device" "$ROOT/build/perfbench-device/ui/current/$FAKE2_LABEL"
+assert_no_file "no recording for the failed device" "$ROOT/build/perfbench-device/ui/recordings/01/$FAKE2_LABEL"
+assert_no_file "no baseline for the failed device" "$CASE_DIR/baselines/$FAKE2_LABEL"
+assert_not_contains "not reported again as a missing result" "$OUTPUT" "no ui result"
+unset STUB_HOOK_FAIL
+
+hook_case hook_failure_on_every_device_never_starts_gradle
+one_phone
+STUB_HOOK_FAIL="FAKE0001"; export STUB_HOOK_FAIL
+run_wrapper
+assert_eq "all hooks failed exit" 1 "$RC"
+assert_no_file "gradle not started" "$STUB_DIR/gradle.log"
+assert_no_file "no results written" "$ROOT/build/perfbench-device/ui/current"
+unset STUB_HOOK_FAIL
+
+hook_case hook_exit_3_skips_that_device
+two_phones
+STUB_HOOK_SKIP="FAKE0002"; export STUB_HOOK_SKIP
+run_wrapper --record --record-runs 1
+assert_eq "a skipped device is not a failure" 0 "$RC"
+assert_contains "the skip is flagged" "$OUTPUT" "$FAKE2_LABEL: skipped by the pre-run hook (exit 3)"
+assert_file "the other device is recorded" "$CASE_DIR/baselines/$BASE_LABEL/results-ui.json"
+assert_no_file "no result for the skipped device" "$ROOT/build/perfbench-device/ui/current/$FAKE2_LABEL"
+assert_not_contains "not reported as a missing result" "$OUTPUT" "no ui result"
+unset STUB_HOOK_SKIP
+
+hook_case hook_exit_3_on_every_device_skips_the_run
+one_phone
+STUB_HOOK_SKIP="FAKE0001"; export STUB_HOOK_SKIP
+run_wrapper
+assert_eq "every device skipped" 3 "$RC"
+assert_no_file "gradle not started" "$STUB_DIR/gradle.log"
+unset STUB_HOOK_SKIP
+
+hook_case hook_failure_and_skip_together_fail
+two_phones
+STUB_HOOK_FAIL="FAKE0001"; STUB_HOOK_SKIP="FAKE0002"; export STUB_HOOK_FAIL STUB_HOOK_SKIP
+run_wrapper
+assert_eq "one failed, one skipped" 1 "$RC"
+assert_no_file "gradle not started" "$STUB_DIR/gradle.log"
+unset STUB_HOOK_FAIL STUB_HOOK_SKIP
+
+# Not run when nothing is measured
+hook_case hook_not_run_for_help
+one_phone
+run_wrapper -h
+assert_no_file "help runs no hook" "$STUB_DIR/hook.log"
+run_wrapper --threshold 2
+assert_eq "validation failure exit" 2 "$RC"
+assert_no_file "validation failure runs no hook" "$STUB_DIR/hook.log"
+
+hook_case hook_not_run_without_a_device
+run_wrapper
+assert_eq "no device exit" 3 "$RC"
+assert_no_file "no device runs no hook" "$STUB_DIR/hook.log"
+
+hook_case hook_not_run_for_a_duplicate_transport
+add_device FAKE0001 "Fake Phone 1" arm64-v8a SAME-HW
+add_device FAKE0002 "Fake Phone 1" arm64-v8a SAME-HW
+run_wrapper
+assert_eq "duplicate transport exit" 3 "$RC"
+assert_no_file "duplicate transport runs no hook" "$STUB_DIR/hook.log"
+
+# A hook that cannot be run is a wrapper typo: usage error, before adb or Gradle is touched
+new_case hook_not_runnable
+one_phone
+WRAPPER_EXTRA='PRE_RUN_HOOK="'"$CASE_DIR/no such hook"'"'
+write_wrapper
+run_wrapper
+assert_eq "missing hook exit" 2 "$RC"
+assert_contains "missing hook named" "$OUTPUT" "PRE_RUN_HOOK is not an executable file or a function"
+assert_no_file "missing hook: adb untouched" "$STUB_DIR/adb.log"
+
+# A function defined by the wrapper works too (it runs in a subshell)
+new_case hook_as_a_function
+one_phone
+WRAPPER_EXTRA='stage_it() { echo "function hook for $1 on $3" >>"'"$STUB_DIR"'/fn.log"; }
+PRE_RUN_HOOK=stage_it'
+write_wrapper
+run_wrapper
+assert_eq "function hook exit" 0 "$RC"
+assert_eq "function hook ran with the device" "function hook for FAKE0001 on $BASE_LABEL" "$(cat "$STUB_DIR/fn.log")"
+
+# With no hook set the script makes no probe it did not make before
+new_case hook_unset_adds_no_adb_calls
+one_phone
+run_wrapper
+assert_not_contains "no staging" "$(cat "$STUB_DIR/adb.log")" "staged"
+assert_not_contains "help mentions no hook" "$(run_wrapper -h; echo "$OUTPUT")" "pre-run hook"
+
 echo "device-script tests: $PASSED passed, $FAILED failed"
 [ "$FAILED" -eq 0 ]
