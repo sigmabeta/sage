@@ -279,6 +279,7 @@ sage-common-nav = { group = "net.sigmabeta.sage", name = "nav" }
 sage-common-notif = { group = "net.sigmabeta.sage", name = "notif" }
 sage-common-time = { group = "net.sigmabeta.sage", name = "time" }
 sage-common-viewmodel-factory = { group = "net.sigmabeta.sage", name = "viewmodel-factory" }
+sage-common-web-shell = { group = "net.sigmabeta.sage", name = "web-shell" }
 sage-common-ui-iconsApi = { group = "net.sigmabeta.sage", name = "icons-api" }
 sage-common-ui-iconsReal = { group = "net.sigmabeta.sage", name = "icons-real" }
 sage-common-ui-perfCompose = { group = "net.sigmabeta.sage", name = "perf-compose" }

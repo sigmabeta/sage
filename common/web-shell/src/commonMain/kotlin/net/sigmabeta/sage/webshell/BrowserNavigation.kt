@@ -1,0 +1,43 @@
+package net.sigmabeta.sage.webshell
+
+/**
+ * The shell's side of the browser bridge, generic over the app's route type [R]. The bridge holds this
+ * after [BrowserNavigation.onShellReady] and calls it when the browser changes the URL.
+ */
+interface ShellNavigation<R : Any> {
+    /** Navigates the shell to [route]: switching tabs, rebuilding stacks, whatever the app needs. */
+    fun navigateTo(route: R)
+
+    /**
+     * True while an externally driven route waits for the shell's inner navigator to register. The
+     * bridge ignores route reports during that window so a stale pre-application route cannot push a
+     * duplicate history entry. Shells without such a window keep the default.
+     */
+    val isExternalNavigationPending: Boolean get() = false
+}
+
+/**
+ * The host's side of browser history, handed to a shell that wants its routes mirrored into the URL.
+ * Hosts without a URL bar pass null.
+ *
+ * Contract:
+ * - [onShellReady] fires once the shell's navigators exist. The host applies the current URL (deep
+ *   link or reload) and canonicalises it; this is not user navigation.
+ * - [onRouteChanged] reports the shell's resulting route. `push = true` is a forward navigation (a
+ *   new history entry); `push = false` means an in-app pop already happened and the current entry is
+ *   rewritten instead. Reports are ignored before ready, while applying a `popstate`, while the shell
+ *   has an external navigation pending, and after disposal.
+ * - [onBackRequested] asks whether the browser owns Back. True means an app entry exists behind the
+ *   current one: the host has called `history.back()` and will apply the resulting `popstate`. False
+ *   means the shell pops normally.
+ * - [onShellDisposed] stops the host from driving a torn-down shell.
+ */
+interface BrowserNavigation<R : Any> {
+    fun onShellReady(shell: ShellNavigation<R>)
+
+    fun onRouteChanged(route: R, push: Boolean)
+
+    fun onBackRequested(): Boolean
+
+    fun onShellDisposed() {}
+}
