@@ -98,6 +98,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.compose.kmp` | Multiplatform Compose modules | same as `sage.kmp` + Compose Multiplatform |
 | `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
 | `sage.di.worker.android` | Android modules contributing WorkManager workers | DI + Android WorkManager bindings |
+| `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 
 ### What `sage.android` configures
 
@@ -106,6 +107,27 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 - JVM 17 source/target compatibility
 - Core library desugaring enabled
 - `detekt-config.yml` from repo root
+
+### What `sage.screenshot` configures
+
+The namespace (from the module path), Paparazzi, SAGE's `appcomm` and `list` (the project in SAGE's own build, the
+`net.sigmabeta.sage:<module>` coordinate in a build that includes SAGE), and the Paparazzi report workaround. The
+module says the rest through an extension:
+
+```kotlin
+plugins { id("sage.screenshot") }
+
+sageScreenshot {
+    previews(":core:ui:previews")          // implementation: the app's previews module
+    resources(":core:strings:real")        // testImplementation of each module's composeResourcesElements
+    implementation(projects.features.home) // anything else the tests render
+}
+```
+
+A resource module exposes `composeResourcesElements`, a jar of its `composeResources`, because Compose
+Multiplatform keeps an Android module's resources off the unit-test classpath and Paparazzi would render keys.
+The plugin turns off the Gradle test HTML and JUnit XML reports, which crash under Gradle 9 (cashapp/paparazzi#2111);
+`SageScreenshotModulePlugin.disablePaparazziTestReports` says when to remove that and how to check.
 
 ## Coding Standards
 

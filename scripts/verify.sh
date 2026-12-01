@@ -76,6 +76,7 @@ verify_unit_tests() {
 
   local m missing=0
   while IFS= read -r m; do
+    case "$m" in sage-build-logic/*) continue ;; esac   # an included build: the build-logic task runs its tests
     if ! find "$m/build/test-results" -name 'TEST-*.xml' -print -quit 2>/dev/null | grep -q .; then
       echo "error: module $m has test sources but produced no test results" >&2
       missing=1

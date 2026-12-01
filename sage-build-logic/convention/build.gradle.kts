@@ -46,6 +46,8 @@ dependencies {
     // by id AND reads its ComposePlugin.Dependencies (compose.uiTest / desktop.currentOs), so the
     // plugin classes must be on the convention plugin's runtime classpath.
     implementation(libs.compose.multiplatform.gradlePlugin)
+
+    testImplementation(libs.kotlin.test.junit)
 }
 
 gradlePlugin {
@@ -101,6 +103,12 @@ gradlePlugin {
         register("sageDiWorkerAndroid") {
             id = "sage.di.worker.android"
             implementationClass = "SageDiWorkerAndroidModulePlugin"
+            version = "1.0"
+        }
+
+        register("sageScreenshot") {
+            id = "sage.screenshot"
+            implementationClass = "SageScreenshotModulePlugin"
             version = "1.0"
         }
 
