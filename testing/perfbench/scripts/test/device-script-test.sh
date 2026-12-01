@@ -58,7 +58,7 @@ new_case() {
   export STUB_ADDITIONAL_OUT="$ROOT/benchmark/build/outputs/connected_android_test_additional_output"
   export STUB_AXIS=ui
   unset STUB_RESULT_SERIALS STUB_REFUSE_SERIALS STUB_BENCH_RC STUB_DIFF STUB_BASELINE_REFUSE STUB_NOISE
-  unset SAGE_SAMPLE_PERF_BASELINE
+  unset EXAMPLE_PERF_BASELINE
   [ -z "${GOLDEN_NOISE:-}" ] || export STUB_NOISE="$GOLDEN_NOISE"
   if [ -n "${LEGACY_DIR:-}" ]; then
     cp "$LEGACY_DIR/scripts/benchmark/device-common.sh" "$LEGACY_DIR/scripts/benchmark/device-ui.sh" \
@@ -67,7 +67,7 @@ new_case() {
     write_wrapper
   fi
   # The baseline root is pinned inside the case dir so no run can touch a real baseline.
-  export SAGE_SAMPLE_PERF_BASELINE="$CASE_DIR/baselines"
+  export EXAMPLE_PERF_BASELINE="$CASE_DIR/baselines"
 }
 
 # The wrapper an app writes: sets its variables, sources SAGE's script, calls the entry point.
@@ -81,7 +81,7 @@ AXIS="ui"
 TEST_CLASS="com.example.app.benchmark.UiScrollBenchmark"
 BENCHMARK_TASK=":benchmark:connectedBenchmarkAndroidTest"
 ADDITIONAL_OUT="benchmark/build/outputs/connected_android_test_additional_output"
-BASELINE_ENV_VAR="SAGE_SAMPLE_PERF_BASELINE"
+BASELINE_ENV_VAR="EXAMPLE_PERF_BASELINE"
 ${WRAPPER_EXTRA:-}
 source "$COMMON"
 benchmark_device_main "\$@"
@@ -371,7 +371,7 @@ WRAPPER_EXTRA='CLI_TASK=":tools:perfbench:run"
 BASELINE_ENV_VAR="MY_APP_BASELINE"
 ADDITIONAL_OUT="'"$STUB_ADDITIONAL_OUT"'"'
 write_wrapper
-unset SAGE_SAMPLE_PERF_BASELINE
+unset EXAMPLE_PERF_BASELINE
 export MY_APP_BASELINE="$CASE_DIR/elsewhere"
 run_wrapper
 assert_eq "custom variables exit" 0 "$RC"
@@ -384,7 +384,7 @@ new_case default_baseline_location
 one_phone
 WRAPPER_EXTRA='unset BASELINE_ENV_VAR'
 write_wrapper
-unset SAGE_SAMPLE_PERF_BASELINE
+unset EXAMPLE_PERF_BASELINE
 run_wrapper
 assert_file "default baseline root under ROOT/build" "$ROOT/build/perfbench-baseline/device/$BASE_LABEL/results-ui.json"
 export SAGE_PERFBENCH_BASELINE="$CASE_DIR/default-env"
@@ -426,7 +426,7 @@ run_wrapper -h
 assert_eq "help exit" 0 "$RC"
 assert_contains "help --scenario" "$OUTPUT" "--scenario <id>"
 assert_contains "help --iterations" "$OUTPUT" "--iterations <n>"
-assert_contains "help env var" "$OUTPUT" "SAGE_SAMPLE_PERF_BASELINE   baseline root"
+assert_contains "help env var" "$OUTPUT" "EXAMPLE_PERF_BASELINE   baseline root"
 
 # -- no device work happens before the skip -----------------------------------
 new_case skip_touches_nothing
