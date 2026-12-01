@@ -2,7 +2,8 @@
 #
 # paparazzi-diff.sh — re-render the Paparazzi goldens and report which screenshots
 # diverged most from the committed baseline, ranked by AE% (the fraction of pixels
-# that differ — the same notion Paparazzi's `maxPercentDifference` thresholds on).
+# that differ by more than 2/255 in some channel). Smaller differences are rounding
+# noise between machines; screenshots with nothing larger are counted, not ranked.
 #
 # For the top-N divergent screenshots it writes a 3-up montage (golden | diff | new)
 # under build/paparazzi-review/ and prints its path so you can eyeball the change.
@@ -43,6 +44,9 @@ done
 
 command -v magick  >/dev/null 2>&1 || { echo "error: needs ImageMagick (magick/compare/montage)"; exit 1; }
 command -v compare  >/dev/null 2>&1 || { echo "error: needs ImageMagick 'compare'"; exit 1; }
+
+# Passes differences of 3/255 (1.18%) and up; 2/255 is 0.78%.
+NOISE='0.9%'
 
 GLOB='snapshots/images/.*\.png$'
 
@@ -90,46 +94,53 @@ ae_pct() {
   if [ "$total" -eq 0 ] || [ "$nw" != "$ow" ] || [ "$nh" != "$oh" ]; then
     echo "100.0000 ${total:-0} ${total:-0}"; return            # size mismatch ⇒ treat as fully divergent
   fi
-  # Count of pixels that differ in any channel. `compare -metric AE` is NOT usable here: on some
+  # Count of pixels that differ by more than NOISE in any channel. `compare -metric AE` is NOT usable here: on some
   # ImageMagick builds it reports an absolute-error sum (often in scientific notation), not a pixel
   # count, so parsing it yields nonsense. Instead take the per-channel difference, collapse to the
-  # max channel difference per pixel, and count the non-zero ones (the white fraction of the binary
+  # max channel difference per pixel, and count the ones above NOISE (the white fraction of the binary
   # mask times area).
   local ae
   ae="$(magick "$old" "$new" -compose difference -composite -separate -evaluate-sequence max \
-    -threshold 0 -format '%[fx:mean*w*h]' info: 2>/dev/null | awk 'NF { printf "%d", $1 + 0.5 }')"
-  ae="${ae:-0}"
+    -threshold "$NOISE" -format '%[fx:mean*w*h]' info: 2>/dev/null | awk 'NF { printf "%d", $1 + 0.5 }')"
+  ae="${ae:-$total}"                                          # unreadable comparison ⇒ fully divergent, not noise
   awk -v a="$ae" -v t="$total" 'BEGIN{ printf "%.4f %d %d", (t ? 100*a/t : 0), a, t }'
 }
 
 # ImageMagick treats [..] / (..) in filenames as read modifiers, so always copy to a
 # bracket-free temp name before handing a golden path to magick/compare.
+noise=0
 for f in "${changed[@]}"; do
   git show "HEAD:$f" 2>/dev/null | git lfs smudge 2>/dev/null > "$tmp/old.png" || true
   [ -s "$tmp/old.png" ] || continue
   cp "$f" "$tmp/new.png"
   read -r pct cnt tot < <(ae_pct "$tmp/old.png" "$tmp/new.png")
+  if [ "$cnt" -eq 0 ] && [ "$tot" -gt 0 ]; then noise=$((noise+1)); continue; fi
   printf '%s\t%s\t%s/%s\n' "$pct" "$f" "$cnt" "$tot" >> "$scores"
 done
 
 echo
-echo "Top $TOP most-divergent screenshots (AE % = pixels differing / total):"
-i=0
-while IFS=$'\t' read -r pct path detail; do
-  i=$((i+1))
-  # build a golden|diff|new montage for review
-  git show "HEAD:$path" 2>/dev/null | git lfs smudge 2>/dev/null > "$tmp/old.png" || true
-  cp "$path" "$tmp/new.png"
-  compare "$tmp/old.png" "$tmp/new.png" "$tmp/diff.png" 2>/dev/null || true
-  # Drop the Kotlin package from the review name: net.foo.preview_FooScreenshots_bar.png ->
-  # FooScreenshots_bar.png. The rank prefix keeps names unique.
-  base="$(basename "$path")"
-  case "${base%%_*}" in *.*) [ "${base#*_}" != "$base" ] && base="${base#*_}" ;; esac
-  out="$review/$(printf '%02d_%s' "$i" "$base")"
-  magick montage "$tmp/old.png" "$tmp/diff.png" "$tmp/new.png" \
-    -tile 3x1 -geometry +6+6 -background '#202020' "$out" 2>/dev/null || true
-  printf '  %6.2f%%  (%s)\n           golden: %s\n           review: %s\n' "$pct" "$detail" "$path" "$out"
-done < <(sort -t$'\t' -k1 -gr "$scores" | head -"$TOP")
+[ "$noise" -gt 0 ] && echo "Not ranked: $noise screenshot(s) differing only by rounding noise (at most 2/255 per channel)."
+if [ ! -s "$scores" ]; then
+  echo "No existing golden diverged visibly."
+else
+  echo "Top $TOP most-divergent screenshots (AE % = pixels differing / total):"
+  i=0
+  while IFS=$'\t' read -r pct path detail; do
+    i=$((i+1))
+    # build a golden|diff|new montage for review
+    git show "HEAD:$path" 2>/dev/null | git lfs smudge 2>/dev/null > "$tmp/old.png" || true
+    cp "$path" "$tmp/new.png"
+    compare -fuzz "$NOISE" "$tmp/old.png" "$tmp/new.png" "$tmp/diff.png" 2>/dev/null || true
+    # Drop the Kotlin package from the review name: net.foo.preview_FooScreenshots_bar.png ->
+    # FooScreenshots_bar.png. The rank prefix keeps names unique.
+    base="$(basename "$path")"
+    case "${base%%_*}" in *.*) [ "${base#*_}" != "$base" ] && base="${base#*_}" ;; esac
+    out="$review/$(printf '%02d_%s' "$i" "$base")"
+    magick montage "$tmp/old.png" "$tmp/diff.png" "$tmp/new.png" \
+      -tile 3x1 -geometry +6+6 -background '#202020' "$out" 2>/dev/null || true
+    printf '  %6.2f%%  (%s)\n           golden: %s\n           review: %s\n' "$pct" "$detail" "$path" "$out"
+  done < <(sort -t$'\t' -k1 -gr "$scores" | head -"$TOP")
+fi
 
 if [ "${#added[@]}" -gt 0 ]; then
   echo
