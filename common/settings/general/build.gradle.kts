@@ -14,5 +14,12 @@ kotlin {
                 api(projects.common.storage.common)
             }
         }
+
+        named("commonTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.kotlinx.coroutines.test)
+            }
+        }
     }
 }
