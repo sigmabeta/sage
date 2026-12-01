@@ -111,8 +111,8 @@ an API:
   not introduce Hilt or Dagger.
 - A screen ViewModel is contributed with
   `@ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())` + `@ViewModelKey` and
-  resolved with `metroViewModel<…>()`. Do not add a per-screen graph accessor, and do not use a
-  `ListViewModelBrain`/`BrainProvider` shell for a new screen.
+  resolved with `metroViewModel<…>()`. Do not add a per-screen graph accessor. A list or grid screen
+  extends `:common:list`'s `ListViewModel`, directly or through the app's own subclass.
 - The app-scope contribution is a factory, not the instance. The screen's `ViewModelStore` owns the
   instance: it survives while the screen stays in the back stack and is cleared when the screen is
   popped. Never mark a screen ViewModel `@SingleIn`; popping and re-pushing must build a fresh one.
@@ -132,8 +132,8 @@ an API:
 - Derive chrome from the active screen's `ListStateActual.title` and layout from its `ColumnType`
   plus the window width class: one column renders `ListScreen`, more render `GridScreen`. Keep that
   policy in a shared pure module, not in each app.
-- The host sends exactly one foreground `Resume`/`Pause` pair per visible screen. The screen's base
-  ViewModel coalesces SAGE's title-change `Resume` so feature side effects do not run twice.
+- The host sends exactly one foreground `Resume`/`Pause` pair per visible screen. `ListViewModel`
+  coalesces SAGE's title-change `Resume` so feature side effects do not run twice.
 - Route arguments are typed values passed to the screen and ViewModel. Do not parse route strings
   inside a feature or reach for `SavedStateHandle`.
 

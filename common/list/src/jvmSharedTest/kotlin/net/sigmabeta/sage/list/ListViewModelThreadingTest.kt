@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import net.sigmabeta.sage.appcomm.SageAction
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -95,11 +96,32 @@ class ListViewModelThreadingTest {
         viewModel.awaitTitle("count ${WRITERS * UPDATES_PER_WRITER}")
     }
 
+    @Test
+    fun `racing Resumes are one foreground entry`() = runBlocking<Unit> {
+        repeat(RACES) {
+            val viewModel = FullListViewModel(main)
+            val start = CountDownLatch(1)
+            withContext(Dispatchers.IO) {
+                repeat(WRITERS) {
+                    launch {
+                        start.await()
+                        viewModel.sendAction(SageAction.Resume)
+                    }
+                }
+                start.countDown()
+            }
+            withContext(main) {
+                assertEquals(listOf<SageAction>(SageAction.Resume), viewModel.handled)
+            }
+        }
+    }
+
     private suspend fun ListViewModel<*>.awaitTitle(title: String) = withTimeout(TIMEOUT_MILLIS) {
         uiStateActual.first { it.title.title == title }
     }
 
     private companion object {
+        const val RACES = 200
         const val WRITERS = 8
         const val UPDATES_PER_WRITER = 1_000
         const val OVERTAKING_WINDOW_MILLIS = 100L

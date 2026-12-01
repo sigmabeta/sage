@@ -59,6 +59,7 @@ class ListViewModelActionTest {
     fun `a title change that sends Resume again is not a new foreground entry`() = runTest(dispatcher) {
         val viewModel = FullListViewModel(dispatcher)
         val titles = mutableListOf<String?>()
+
         // What the list, grid and reorderable screens do: a Resume per distinct non-null title.
         fun render() {
             val title = viewModel.uiStateActual.value.title.title
@@ -76,6 +77,24 @@ class ListViewModelActionTest {
         advanceUntilIdle()
 
         assertEquals(listOf<String?>("count 0", "count 1"), titles)
+        assertEquals(listOf(RESUME), viewModel.handled)
+    }
+
+    @Test
+    fun `an app that overrides sendAction sees the Resumes that are dropped`() = runTest(dispatcher) {
+        val seen = mutableListOf<SageAction>()
+        val viewModel = object : FullListViewModel(dispatcher) {
+            override fun sendAction(action: SageAction) {
+                seen += action
+                super.sendAction(action)
+            }
+        }
+
+        viewModel.sendAction(RESUME)
+        viewModel.sendAction(RESUME)
+        advanceUntilIdle()
+
+        assertEquals(listOf(RESUME, RESUME), seen)
         assertEquals(listOf(RESUME), viewModel.handled)
     }
 
