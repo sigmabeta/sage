@@ -46,8 +46,10 @@ class ListViewModelClearTest {
         eachKind().forEach { (kind, viewModel) ->
             val events = mutableListOf<SageEvent>()
             backgroundScope.launch { viewModel.uiEvents.collect { events += it } }
+            runCurrent()
             viewModel.sendAction(SageAction.Resume)
-            advanceUntilIdle()
+            viewModel.emit(SageEvent.HideTopBar)
+            runCurrent()
 
             viewModel.clear()
             viewModel.sendAction(SageAction.Pause)
@@ -55,11 +57,11 @@ class ListViewModelClearTest {
             viewModel.setCount(1)
             viewModel.setCountNow(2)
             viewModel.emit(SageEvent.ShowUiChrome)
-            advanceUntilIdle()
+            runCurrent()
 
             assertEquals(listOf<SageAction>(SageAction.Resume), viewModel.handled, kind)
             assertEquals(0, viewModel.state.value.count, kind)
-            assertTrue(events.isEmpty(), kind)
+            assertEquals(listOf<SageEvent>(SageEvent.HideTopBar), events, kind)
         }
     }
 
