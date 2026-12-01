@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.sage.kmp)
+    alias(libs.plugins.sage.kmp.js)
 }
 
 kotlin {
@@ -11,6 +12,11 @@ kotlin {
         named("commonMain") {
             dependencies {
                 api(libs.kotlinx.datetime)
+            }
+        }
+        named("commonTest") {
+            dependencies {
+                implementation(kotlin("test"))
             }
         }
     }
