@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.list
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -384,6 +385,25 @@ class PagedWindowRobustnessTest {
         answer(content(101..110), request = 2)
         assertEquals((101..110).longs, ids)
         assertFalse(window.loadingMore)
+    }
+
+    @Test
+    fun `reopening cancels the fetch it replaces`() = pagingTest {
+        var cancelled = false
+        opened(1..10)
+        act { loadMore() }
+        answerWith {
+            try {
+                awaitCancellation()
+            } finally {
+                cancelled = true
+            }
+        }
+
+        act { open() }
+
+        assertTrue(cancelled)
+        assertTrue(uncaught.isEmpty())
     }
 
     @Test
