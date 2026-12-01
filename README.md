@@ -107,6 +107,8 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.di.worker.android` | Android modules contributing WorkManager workers | DI + Android WorkManager bindings |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
+| `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo`, bundle variants |
+| `sage.server.web` | A server that hosts the browser app's bundle | Copies the bundle into static resources; `installDist`/`distZip`/`distTar` ship the production one |
 
 ### What `sage.android` configures
 
@@ -140,6 +142,73 @@ device-test copy task fails with "Value not set". It also exposes the `composeRe
 of the prepared resources under `composeResources/<package>/`, which `sage.screenshot` modules consume with
 `resources(...)`. The module keeps its Android `namespace` and the `components-resources` dependency (`api` or
 `implementation`, as suits what it exposes).
+
+### What `sage.js.app` and `sage.server.web` configure
+
+`sage.js.app` is the module of a browser app. It applies the raw multiplatform plugin (not `sage.kmp`, whose JVM and
+Android targets a single-target executable does not want), ktlint and detekt, one browser executable, and the
+generated `WebBuildInfo` object. Compose, DI and serialization plugins, dependencies, webpack configuration, WASM
+and npm packages stay in the module. Include the module from settings only under `-Psage.js=true`.
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.js.app)
+    alias(libs.plugins.compose.compiler)
+    // ...the rest of the module's own plugins
+}
+
+sageJsApp {
+    outputFileName.set("app.js")
+    buildInfoPackage.set("com.example.js")
+    // Optional. Overrides for builds without `.git` (a container build context): the environment variables
+    // MYAPP_BUILD_VERSION, _VERSION_CODE, _BRANCH, _COMMIT and _TIME_MS, else the Gradle properties
+    // myapp.build.version, .versionCode, .branch, .commit and .timeMs. Default prefixes: SAGE_WEB_BUILD, sage.web.build.
+    overrideEnvironmentPrefix.set("MYAPP_BUILD")
+    overridePropertyPrefix.set("myapp.build")
+    // Optional. What the build info says without git or an override: 0.0.0-web, 0, "unknown", "unknown".
+    fallbackVersionCode.set(1)
+    fallbackBranch.set("web")
+}
+```
+
+Each value of `WebBuildInfo` comes from its override, else from git (`describe --tags --always --dirty`, commit
+count, branch, short hash, commit time), else from the fallback. The task always runs, so a new commit shows up; the
+Kotlin compile that reads the file stays up to date when the text is identical.
+
+The bundle leaves the module as two consumable variants, `productionWebBundleElements` and
+`developmentWebBundleElements`, each the distribution directory of the matching Kotlin/JS distribution task.
+
+`sage.server.web` goes in the server module, after `sage.jvm` (any plugin that brings `java` and `application`). It
+resolves those variants through a project dependency, so the server refers to no task or build directory of the
+browser app, which keeps the pair safe under isolated projects and the configuration cache.
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.jvm)
+    alias(libs.plugins.sage.server.web)
+    application
+}
+
+sageServerWeb {
+    jsProject.set(":apps:js") // the default
+    // Without these, `run` bundles the development bundle whenever it is requested. With them, `run` stays API-only
+    // until -Pmyapp.server.bundleJs=true, and -Pmyapp.server.productionBundle=true picks the production bundle.
+    runBundleProperty.set("myapp.server.bundleJs")
+    runProductionBundleProperty.set("myapp.server.productionBundle")
+}
+```
+
+`installProductionJsBundle` copies the production bundle into `generated/static/static` and `installDist`, `distZip`
+and `distTar` depend on it. Without `-Psage.js=true` it fails when it runs, rather than ship a server with no UI.
+`copyJsBundle` is part of `processResources` and is empty unless the development bundle is wanted.
+
+Kotlin/JS must use the Node and Yarn on the machine (Node 22 and Yarn 1.x), because the download adds project-level
+repositories that `FAIL_ON_PROJECT_REPOS` rejects. `gradle/js-toolchain.gradle.kts` sets that on the **root** project;
+apply it there with `apply(from = "sage/gradle/js-toolchain.gradle.kts")`. It is a script rather than a plugin because
+a plugin applied in the root's `plugins {}` block puts the build-logic classpath into the root's class loader, which
+breaks every other project's versioned plugin alias. Yarn resolutions stay in the app.
+
+Web builds are verified by CI's web job; the plugin tests cover the build-info logic and the task wiring.
 
 ### What `sage.screenshot` configures
 
