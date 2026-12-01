@@ -42,17 +42,23 @@ private val cases = listOf(
     debug("fake api", "setting.debug.fake", { it.getShouldUseFakeApi() }, { m, v -> m.setShouldUseFakeApi(v) }),
     debug("delay", "setting.debug.delay", { it.getShouldDelay() }, { m, v -> m.setShouldDelay(v) }),
     debug(
-        "snackbars", "setting.debug.nav.snackbars",
-        { it.getShouldShowSnackbars() }, { m, v -> m.setShouldShowSnackbars(v) },
+        "snackbars",
+        "setting.debug.nav.snackbars",
+        { it.getShouldShowSnackbars() },
+        { m, v -> m.setShouldShowSnackbars(v) },
     ),
     debug(
-        "render overlay", "setting.debug.render.overlay",
-        { it.getShouldShowRenderOverlay() }, { m, v -> m.setShouldShowRenderOverlay(v) },
+        "render overlay",
+        "setting.debug.render.overlay",
+        { it.getShouldShowRenderOverlay() },
+        { m, v -> m.setShouldShowRenderOverlay(v) },
     ),
     general("keep screen on", "setting.general.screen", { it.getKeepScreenOn() }, { m, v -> m.setKeepScreenOn(v) }),
     general(
-        "needs auto migrate", "setting.general.automigrate",
-        { it.getNeedsAutoMigrate() }, { m, v -> m.setNeedsAutoMigrate(v) },
+        "needs auto migrate",
+        "setting.general.automigrate",
+        { it.getNeedsAutoMigrate() },
+        { m, v -> m.setNeedsAutoMigrate(v) },
     ),
 )
 

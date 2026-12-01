@@ -12,6 +12,7 @@ state without depending on any platform storage library.
 
 | File | Source set | What it is |
 | --- | --- | --- |
+| `TypedStorage.kt` | commonMain | Extensions on `Storage` over its string half: `saveBoolean`/`booleanFlow(key, default)` and `saveEnum`/`enumFlow(key, default)`. |
 | `Storage.kt` | commonMain | `interface Storage`: `saveString`/`saveInt` writers plus `savedStringFlow(key)` / `savedIntFlow(key)` returning a `Flow<String?>` / `Flow<Int?>` that emits the current value and subsequent updates. |
 | `AreaStorage.kt` | commonMain | Backend over a synchronous string area (`StorageArea`), with an optional key prefix and `onExternalChange` for changes made elsewhere. All the browser logic lives here so it is tested on every target. |
 | `PropertiesFileStorage.kt` | jvmMain | Desktop backend: a `java.util.Properties` file, written atomically through `:common:atomic-files`. |
@@ -73,6 +74,21 @@ Do not rely on the rows where they differ; a key should have one type and be rea
 DataStore has had time to write it (collect the flow rather than reading once).
 
 `log` receives one line per save and per read on the DataStore backend, with the value.
+
+## Typed settings
+
+`Storage` extensions store a boolean or an enum as text, so the data is the same on every backend:
+
+- a boolean is exactly `true` or `false` (lowercase); any other text, or none, reads as the default;
+- an enum is its exact `name` (case-sensitive, never the ordinal); any other text, or none, reads as the default.
+
+The key and the default are always parameters, so an app keeps the key its users already have.
+
+```kotlin
+val showHints: Flow<Boolean> = storage.booleanFlow("setting.hints", default = true)
+fun setMode(mode: Mode) = storage.saveEnum("setting.mode", mode)
+val mode: Flow<Mode> = storage.enumFlow("setting.mode", default = Mode.AUTO)
+```
 
 ## Why depend on this module
 
