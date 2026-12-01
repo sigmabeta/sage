@@ -46,6 +46,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `storage/common` | `net.sigmabeta.sage:common` | Storage interface; desktop file, browser and DataStore backends |
 | `time` | `net.sigmabeta.sage:time` | Injectable clock, duration and timestamp formatting (kotlinx-datetime) |
 | `viewmodel-factory` | `net.sigmabeta.sage:viewmodel-factory` | Opt-in Metro binding container for the `MetroViewModelFactory` with plain, assisted and manually-assisted provider maps |
+| `web-shell` | `net.sigmabeta.sage:web-shell` | Browser shell helpers, Compose-free: history bridge generic over the app's route (tagged state, ready and external-navigation guards, write-back suppression), Escape-key policy and listener, splash removal; `window.history` adapter in `jsMain` |
 | `ui/components` | `net.sigmabeta.sage:components` | Shared UI component model types |
 | `ui/component-library` | `net.sigmabeta.sage:component-library` | Drop-in debug component gallery: a pure `ListModel` catalog, a reducer for its live controls, and a style host |
 | `ui/composables` | `net.sigmabeta.sage:composables` | Shared Compose UI building blocks: `CollageLayout` and the `ListModel` renderer suite |
@@ -107,6 +108,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.di.worker.android` | Android modules contributing WorkManager workers | DI + Android WorkManager bindings |
 | `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory and action delay |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
+| `sage.app.versioning` | App modules that call the app versioning helper (below) | none: puts the helper on the build script's classpath |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 
 ### What `sage.android` configures
@@ -185,6 +187,44 @@ Multiplatform keeps an Android module's resources off the unit-test classpath an
 The plugin turns off the Gradle test HTML and JUnit XML reports, which crash under Gradle 9 (cashapp/paparazzi#2111);
 `SageScreenshotModulePlugin.disablePaparazziTestReports` says when to remove that and how to check.
 
+### App versioning (`net.sigmabeta.sage.plugins.versioning`)
+
+Classes of `sage-build-logic` (apply `sage.app.versioning` to see them from an app's build script) that an app's `appVersioning { }` block calls from the
+`overrideVersionCode` and `overrideVersionName` lambdas of the `io.github.reactivecircus.app-versioning` plugin. A
+`VersionLayout` packs the version into an Int code in place-value slots (branch, platform, commit count, an optional
+pre-release tier, patch, minor, major), each with an exclusive capacity; the major takes what the Play maximum
+(2,100,000,000) leaves. A component outside its capacity, an unreadable tag or a code past the maximum fails the build
+with a message naming the component.
+
+```kotlin
+overrideVersionCode { gitTag, providers, _ ->
+    AppVersioning.versionCode(
+        VersionLayout(
+            minorCapacity = 10, patchCapacity = 100, prerelease = null, commitCapacity = 100,
+            platform = 1, platformCapacity = 10, branchCapacity = 10,
+            tagParsing = TagParsing.Strict,
+            counting = CommitCounting.FromLineStart,
+            branches = BranchRules(listOf("RELEASE_BRANCH", "GITHUB_REF_NAME"), mapOf("release" to 9, "beta" to 8), default = 7),
+        ),
+        gitTag.rawTagName, gitTag.commitsSinceLatestTag, providers,
+    )
+}
+overrideVersionName { gitTag, _, _ -> AppVersioning.versionName(gitTag.rawTagName, gitTag.commitsSinceLatestTag) }
+```
+
+- **Build the layout inside the lambda.** One built at script level makes the lambda capture the whole script, which
+  the configuration cache can't serialize.
+- **Counting.** `FromLatestTag` counts commits since the latest tag. A pre-release tag cut inside a release line resets
+  that count, which can lower the code, and a published code that goes down is rejected. `FromLineStart` counts from the
+  first tag of the line (`major.minor.patch` and its pre-releases), so it can't.
+- **Pre-release tier.** `PrereleaseTier` gives each label (`alpha`, `beta`, `rc`) a band of slots, with the final
+  release above them all. Without a tier a tag's suffix is dropped and two pre-releases differ only by commit count.
+- **Tags.** `Lenient` reads what it can and takes the rest as 0, so a tag that is no version (`prerelease`) reads as the
+  final release 0.0.0; `Strict` fails the build on a tag that isn't `<major>.<minor>.<patch>[-suffix]`.
+- **Branch.** `BranchRules` takes the first non-blank of its environment variables; a workflow triggered by another
+  workflow sees the default branch in the ref variable, so name a variable the workflow sets.
+- A shipped layout is frozen: changing a capacity or band moves published codes. Check: `./gradlew buildLogicCheck`.
+
 ## Coding Standards
 
 App-architecture rules for code built on SAGE — KMP-first app modules, repository-backed list and
@@ -207,6 +247,12 @@ JavaScript compiles and tests only in CI (the `js` job, `-Psage.js=true`).
 output-folder guard, submodule warnings, artifact collection) and keeps only its task table. See
 [`scripts/verify-lib.md`](scripts/verify-lib.md); its tests run with
 `/bin/bash scripts/tests/verify-lib-test.sh`.
+
+**Parallel worktrees of an app:** `scripts/worktree-add.sh`, `worktree-rm.sh` and
+`check-worktree-hygiene.sh` create, safely remove and check linked worktrees that contain the SAGE
+submodule, without ever touching the main checkout's submodule configuration. Apps call them from thin
+wrappers; see [`scripts/worktree-scripts.md`](scripts/worktree-scripts.md). Tests:
+`/bin/bash scripts/tests/worktree-scripts-test.sh`.
 
 ## How to Consume SAGE
 
@@ -302,6 +348,9 @@ After `checkout`, initialize the submodule before running Gradle:
 ```bash
 git submodule sync && git submodule update --init --recursive
 ```
+
+Or call the shared setup action and static-analysis workflow at a pinned tag, which check out with
+submodules and set up Java, the Android SDK and Gradle for you: see [.github/README.md](.github/README.md).
 
 ## Standalone Build
 

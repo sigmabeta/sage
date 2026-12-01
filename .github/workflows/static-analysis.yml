@@ -1,0 +1,179 @@
+name: Static analysis
+
+# Reusable: ktlint, detekt (or whatever tasks the caller names) behind the same setup as
+# .github/actions/setup, then an upload of the reports. Reference it at a pinned tag:
+#
+#   jobs:
+#     static-analysis:
+#       permissions:
+#         contents: read
+#       uses: <owner>/sage/.github/workflows/static-analysis.yml@ci-v1
+#       with:
+#         submodules: recursive
+#         fetch-depth: '0'
+#       secrets:
+#         cache-user: ${{ secrets.<your secret> }}
+#
+# The setup steps are repeated here rather than calling the composite action: a reusable workflow
+# cannot name the ref it was itself loaded from, and a `./` path would resolve in the caller's
+# checkout, not in SAGE. scripts/tests/ci-actions-test.sh keeps the two in step.
+#
+# Concurrency belongs to the caller's workflow; this one sets none.
+
+on:
+  workflow_call:
+    inputs:
+      submodules:
+        description: "Checkout's `submodules`: 'false', 'true' or 'recursive'."
+        type: string
+        default: 'false'
+      fetch-depth:
+        description: "Checkout's `fetch-depth`; '0' fetches all history and tags."
+        type: string
+        default: '1'
+      lfs:
+        description: "Checkout's `lfs`: 'true' fetches Git LFS objects."
+        type: string
+        default: 'false'
+      java-version:
+        type: string
+        default: '21'
+      java-distribution:
+        type: string
+        default: 'temurin'
+      android-packages:
+        description: Space-separated SDK packages. Empty skips the Android SDK step.
+        type: string
+        default: ''
+      tasks:
+        description: Gradle tasks to run.
+        type: string
+        default: 'ktlintCheck detekt'
+      gradle-args:
+        description: Arguments after the tasks, split on spaces, for example '--continue --build-cache --no-daemon'.
+        type: string
+        default: '--continue --build-cache --no-daemon --max-workers=2'
+      pre-script:
+        description: A bash script run after setup and before Gradle. Empty runs nothing.
+        type: string
+        default: ''
+      post-script:
+        description: A bash script run after Gradle, before the reports are uploaded. Empty runs nothing.
+        type: string
+        default: ''
+      env:
+        description: 'Extra environment for the job: one NAME=value per line. Not for secrets.'
+        type: string
+        default: ''
+      cache-user-var:
+        description: Name of the environment variable the build reads the cache user from.
+        type: string
+        default: 'GRADLE_CACHE_USER'
+      cache-password-var:
+        description: Name of the environment variable the build reads the cache password from.
+        type: string
+        default: 'GRADLE_CACHE_PASSWORD'
+      report-name:
+        type: string
+        default: 'static-analysis-reports'
+      report-path:
+        type: string
+        default: '**/build/reports/**'
+      if-no-files-found:
+        description: "Upload's `if-no-files-found`: 'warn', 'error' or 'ignore'."
+        type: string
+        default: 'warn'
+    secrets:
+      cache-user:
+        description: Remote build-cache user. Optional; absent leaves the cache read-only.
+        required: false
+      cache-password:
+        description: Remote build-cache password. Optional.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  static-analysis:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: ${{ inputs.submodules }}
+          fetch-depth: ${{ inputs.fetch-depth }}
+          lfs: ${{ inputs.lfs }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: ${{ inputs.java-distribution }}
+          java-version: ${{ inputs.java-version }}
+      - name: Set up the Android SDK
+        if: inputs.android-packages != ''
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ${{ inputs.android-packages }}
+      - name: Export the build environment
+        shell: bash
+        env:
+          CACHE_USER: ${{ secrets.cache-user }}
+          CACHE_PASSWORD: ${{ secrets.cache-password }}
+          CACHE_USER_VAR: ${{ inputs.cache-user-var }}
+          CACHE_PASSWORD_VAR: ${{ inputs.cache-password-var }}
+          EXTRA_ENV: ${{ inputs.env }}
+        run: |
+          set -euo pipefail
+          name_ok() { [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; }
+          # A fresh delimiter per value, so a value cannot end the block early and add variables.
+          export_var() {
+            local delimiter
+            delimiter="sage_$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+            { printf '%s<<%s\n' "$1" "$delimiter"; printf '%s\n' "$2"; printf '%s\n' "$delimiter"; } >> "$GITHUB_ENV"
+          }
+          if [ -n "$CACHE_USER" ] && [ -n "$CACHE_PASSWORD" ]; then
+            name_ok "$CACHE_USER_VAR" || { echo "::error::cache-user-var is not a variable name"; exit 1; }
+            name_ok "$CACHE_PASSWORD_VAR" || { echo "::error::cache-password-var is not a variable name"; exit 1; }
+            echo "::add-mask::$CACHE_USER"
+            echo "::add-mask::$CACHE_PASSWORD"
+            export_var "$CACHE_USER_VAR" "$CACHE_USER"
+            export_var "$CACHE_PASSWORD_VAR" "$CACHE_PASSWORD"
+          fi
+          while IFS= read -r line || [ -n "$line" ]; do
+            [ -n "$line" ] || continue
+            key="${line%%=*}"
+            if [ "$key" = "$line" ] || ! name_ok "$key"; then
+              echo "::error::env needs NAME=value lines; got a line that does not"
+              exit 1
+            fi
+            export_var "$key" "${line#*=}"
+          done <<< "$EXTRA_ENV"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Pre-script
+        if: inputs.pre-script != ''
+        shell: bash
+        env:
+          SCRIPT: ${{ inputs.pre-script }}
+        run: bash -e -c "$SCRIPT"
+      - name: Gradle
+        shell: bash
+        env:
+          TASKS: ${{ inputs.tasks }}
+          GRADLE_ARGS: ${{ inputs.gradle-args }}
+        run: |
+          set -euo pipefail
+          set -f # the words below are split on spaces, never expanded as globs
+          # shellcheck disable=SC2086
+          ./gradlew $TASKS $GRADLE_ARGS
+      - name: Post-script
+        if: inputs.post-script != ''
+        shell: bash
+        env:
+          SCRIPT: ${{ inputs.post-script }}
+        run: bash -e -c "$SCRIPT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ inputs.report-name }}
+          path: ${{ inputs.report-path }}
+          if-no-files-found: ${{ inputs.if-no-files-found }}
