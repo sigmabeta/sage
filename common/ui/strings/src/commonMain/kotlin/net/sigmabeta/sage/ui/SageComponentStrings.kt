@@ -3,7 +3,7 @@ package net.sigmabeta.sage.ui
 /** Default English text for the [SageComponentStringId]s the shared renderers emit. */
 object SageComponentStrings {
     /** Every [SageComponentStringId] mapped to its English template; the `when` keeps it exhaustive. */
-    val english: Map<SageStringId, String> = 
+    val english: Map<SageStringId, String> =
         SageComponentStringId.entries.associate<SageComponentStringId, SageStringId, String> { it to englishFor(it) }
 
     private fun englishFor(id: SageComponentStringId): String = when (id) {
