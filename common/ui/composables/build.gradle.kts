@@ -14,6 +14,7 @@ kotlin {
         named("jvmTest") {
             dependencies {
                 implementation(kotlin("test"))
+                implementation(libs.kotlinx.coroutines.test)
             }
         }
 
@@ -37,6 +38,12 @@ kotlin {
                 implementation(libs.okio)
                 // SectionListItem's placeholder phase reads an ImmutableList.
                 implementation(libs.kotlinx.collections.immutable)
+            }
+        }
+
+        named("jvmTest") {
+            dependencies {
+                implementation(kotlin("test"))
             }
         }
     }

@@ -36,6 +36,53 @@ ListScreen(
 It tags each row with its model type (for UI-test selection) and wraps it in a perf-measurement
 section.
 
+## Top bar
+
+`SageTopBar` is a collapsing top bar with a crossfading single-line title, a leading affordance and
+an `actions` slot. No Material experimental opt-in is needed to call it: the collapse state is a
+`TopBarScroll`, not Material's behaviour type.
+
+```kotlin
+val scroll = rememberTopBarScroll()
+ReExpandTopBarOnRouteChange(scroll, routeKey = currentRoute)
+
+Scaffold(
+    modifier = Modifier.topBarNestedScroll(scroll),
+    topBar = {
+        SageTopBar(
+            title = title,
+            scroll = scroll,
+            leading = if (canGoBack) {
+                TopBarLeading.Back(description = backText, onClick = onBack)
+            } else {
+                TopBarLeading.Menu(description = menuText, onClick = onMenu)
+            },
+            centered = false,
+            colors = TopBarColors(), // Unspecified keeps Material's defaults
+            actions = { /* IconButtons, a picker, ... */ },
+        )
+    },
+) { /* content */ }
+```
+
+- **Descriptions are parameters.** Each `TopBarLeading` carries its own accessibility text and an
+  optional icon (SAGE's menu and back glyphs by default); `TopBarLeading.None` draws nothing.
+- **Centred titles stay centred.** The title crossfade anchors both strings to the centre, so a
+  longer title fading in over a shorter one does not drift left mid-animation.
+- **`ReExpandTopBarOnRouteChange`** brings a collapsed bar back on first composition and whenever
+  the key changes (tab switch, push, pop). The first run is deliberate: the bar's state is saved, so
+  after a configuration change it comes back collapsed and expands again. A recomposition with the
+  same key does nothing. The animation is the scroll behaviour's own snap spec, stretched by
+  `LocalAnimationScale`: a spring keeps its damping and threshold and takes stiffness over scale
+  squared, a tween's duration and delay are multiplied, and at scale 0 (or with no snap spec) the bar
+  snaps. A change mid-animation continues from the bar's current height. A caller that expands
+  imperatively (for example from a ViewModel) can use `TopBarScroll.snapToExpanded()` or
+  `animateToExpanded(scale)`.
+- `visible` shows or hides the bar with a vertical expand/fade; `centered` picks the centre-aligned
+  Material bar; `SageTopBar(titleContent = ...)` lets the caller draw a richer title.
+
+The module's UI tests run on the JVM and (mirrored) on device: `./gradlew :common:ui:composables:jvmTest`.
+
 ## Customising the renderers
 
 Install both locals at once with `ProvideSageRenderers`:
@@ -196,6 +243,18 @@ per-host/per-screen — an app provides them, they are not part of `SageRenderer
 - **Per-cell offscreen layer** — `gridCellOffscreenLayerEnabled` is on for Skiko (JVM + JS) and off
   for Android, whose hardware renderer already caches each cell's `RenderNode`.
 
+## Showing a snackbar
+
+```kotlin
+scope.launch { snackbarHostState.showSageSnackbar(event) }
+```
+
+A click sends the event's `clickAction` to its `actionSink`. A dismissal sends
+`SageAction.SnackbarDismissed(clickAction)`, which a screen may ignore. An event with no
+`actionDetails` has no sink, so nothing is sent. Cancelling the launching scope removes the
+snackbar and sends nothing. `duration` defaults to short for a plain message and indefinite when
+there is an action button; pass one to override.
+
 ## Contents
 
 | File | What it is |
@@ -204,6 +263,7 @@ per-host/per-screen — an app provides them, they are not part of `SageRenderer
 | `ComposableMapping.kt` | `ListModel.Content` — the built-in renderer dispatch. |
 | `SageRenderers.kt` | `SageRenderers` / `SageRendererStyle` / `ListModelContent` and the `ProvideSageRenderers` local. |
 | `LocalSageStringProvider.kt` | `LocalSageStringProvider` and the `SageStringId.text*()` helpers. |
+| `ShowSageSnackbar.kt` | `SnackbarHostState.showSageSnackbar(event)` — shows a `SageEvent.ShowSnackbar` and reports to its sink (see below). |
 | `Transitions.kt` | Push/pop and tab-switch transition specs and builders, scaled by the animation scale. |
 | `SharedElements.kt`, `ImageLabelChoreography.kt`, `AnimationScale.kt` | Shared-element / label-choreography plumbing and the animation-scale local. |
 | `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect`, `MenuActionIcon`, `FakeImage`, `TraceSection`, and the platform `expect`/`actual` gates. |
