@@ -1,7 +1,8 @@
 package net.sigmabeta.sage.settings
 
 import net.sigmabeta.sage.storage.common.Storage
-import kotlinx.coroutines.flow.map
+import net.sigmabeta.sage.storage.common.booleanFlow
+import net.sigmabeta.sage.storage.common.saveBoolean
 
 class GeneralSettingsManager(
     private val storage: Storage
@@ -14,13 +15,9 @@ class GeneralSettingsManager(
 
     fun setNeedsAutoMigrate(value: Boolean) = setBoolean(SETTING_NEEDS_AUTO_MIGRATE, value)
 
-    private fun setBoolean(key: String, value: Boolean) {
-        storage.saveString(key, value.toString())
-    }
+    private fun setBoolean(key: String, value: Boolean) = storage.saveBoolean(key, value)
 
-    private fun getBoolean(key: String, default: Boolean) = storage
-        .savedStringFlow(key)
-        .map { it?.toBooleanStrictOrNull() ?: default }
+    private fun getBoolean(key: String, default: Boolean) = storage.booleanFlow(key, default)
 
     companion object {
         private const val SETTING_KEEP_SCREEN_ON = "setting.general.screen"
