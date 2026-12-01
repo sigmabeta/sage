@@ -10,7 +10,7 @@ The Android-only DI provider for `common:coroutines`. It binds the platform
 
 | File | What it is |
 | --- | --- |
-| `CoroutinesModule.kt` | A `@BindingContainer @ContributesTo(AppScope::class)` Metro object. Provides `SageDispatchers(computation = Default, disk = IO, network = IO, main = Main)` and an app-scoped `CoroutineScope` running on the computation dispatcher, both `@SingleIn(AppScope::class)`. |
+| `CoroutinesModule.kt` | A `@BindingContainer @ContributesTo(AppScope::class)` Metro object. Provides `SageDispatchers.jvm()` and an app-scoped `CoroutineScope` from `appCoroutineScope` (computation dispatcher, `SupervisorJob`), both `@SingleIn(AppScope::class)`. |
 
 ## Why depend on this module
 
