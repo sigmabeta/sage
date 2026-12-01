@@ -40,7 +40,7 @@ kotlin {
 
         named("jvmTest") {
             // Tests that need the desktop JVM (ImageIO, system properties); not mirrored onto the device.
-            kotlin.srcDir("src/desktopTest/kotlin")
+            kotlin.srcDir("src/jvmTest/desktop")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(projects.common.ui.composables)

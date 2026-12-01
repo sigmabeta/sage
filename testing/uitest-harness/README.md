@@ -100,7 +100,7 @@ ends, so a person can watch. `propertyPrefix` in the plugin's `sageComposeUiTest
 - **Targets:** Android + JVM; no JS
 - **Source sets:** `commonMain` (host and verbs), `jvmSharedMain` in `src/main/java` (entry point, artifacts,
   PNG encoder), `jvmMain` and `androidMain` (platform seam), `jvmTest` (mirrored to `androidDeviceTest`),
-  `src/desktopTest` (added to `jvmTest` only: ImageIO and system properties)
+  `src/jvmTest/desktop` (added to `jvmTest` only, not mirrored: ImageIO and system properties)
 - **Dependencies:** `api` Compose `ui-test`, lifecycle, `metrox-viewmodel`, `:common:logging`,
   `:common:ui:components`, because an app's subclass names their types; `implementation` `:common:ui:perf-compose`
   (`LocalLogger`), `metrox-viewmodel-compose`, and AndroidX test runner on Android

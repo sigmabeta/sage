@@ -32,8 +32,7 @@ fun <T : SageUiTest> runSageUiTest(
     // Taken here, not where the failure is caught: this is the test's own thread and call chain.
     val stack = Thread.currentThread().stackTrace.asList()
     var hosted: SageUiTest? = null
-    var failure: Throwable? = null
-    try {
+    val outcome = runCatching {
         runComposeUiTest {
             val test = create(this)
             hosted = test
@@ -47,15 +46,13 @@ fun <T : SageUiTest> runSageUiTest(
                 throw thrown
             }
         }
-    } catch (thrown: Throwable) {
-        failure = thrown
-        throw thrown
-    } finally {
-        // The scene is gone by now, so this is the order a closing window has.
-        try {
-            hosted?.close()
-        } catch (thrown: Throwable) {
-            failure?.addSuppressed(thrown) ?: throw thrown
-        }
     }
+    // The scene is gone by now, so this is the order a closing window has.
+    val cleanup = runCatching { hosted?.close() }
+
+    outcome.onFailure { failure ->
+        cleanup.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
+        throw failure
+    }
+    cleanup.getOrThrow()
 }
