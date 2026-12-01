@@ -66,13 +66,21 @@ class SwipeToRemoveBoxTest {
     }
 
     /** One transparent row filling a [WIDTH] x [HEIGHT] box, so reveal and row colours are readable. */
-    private fun ComposeUiTest.renderSingle(onRemove: () -> Unit, scheme: @Composable (@Composable () -> Unit) -> Unit = { it() }) {
+    private fun ComposeUiTest.renderSingle(
+        onRemove: () -> Unit,
+        rowColor: Color? = null,
+        scheme: @Composable (@Composable () -> Unit) -> Unit = { it() },
+    ) {
         setContent {
             MaterialTheme {
                 scheme {
                     Box(Modifier.width(WIDTH.dp).height(HEIGHT.dp).testTag("box")) {
-                        SwipeToRemoveBox(onRemove = onRemove) {
-                            Box(Modifier.fillMaxSize())
+                        if (rowColor == null) {
+                            SwipeToRemoveBox(onRemove = onRemove) { Box(Modifier.fillMaxSize()) }
+                        } else {
+                            SwipeToRemoveBox(onRemove = onRemove, backgroundColor = rowColor) {
+                                Box(Modifier.fillMaxSize())
+                            }
                         }
                     }
                 }
@@ -155,6 +163,16 @@ class SwipeToRemoveBoxTest {
         val revealPixel = pixel("box", x = (WIDTH * density - 4).toInt(), y = 4)
         assertEquals(surface, rowPixel, "the sliding row paints opaque surface")
         assertEquals(errorContainer, revealPixel, "the gap shows the error container")
+    }
+
+    @Test
+    fun `a custom background colour paints the sliding row`() = runComposeUiTest {
+        val custom = Color(0xFF123456)
+        renderSingle(onRemove = {}, rowColor = custom)
+
+        dragLeft("box", 0.4f, release = false)
+
+        assertEquals(custom, pixel("box", x = 4, y = (HEIGHT * density.density / 2).toInt()))
     }
 
     @Test
