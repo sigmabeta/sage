@@ -24,7 +24,8 @@ val LocalScreenLifecycleOwner = staticCompositionLocalOf<LifecycleOwner?> { null
  *
  * Each [Resume][SageAction.Resume] is matched by one [Pause][SageAction.Pause]. A screen that leaves
  * composition while the host is paused gets no second one. Replacing [actionSink] pauses the old
- * sink and resumes the new one.
+ * sink and resumes the new one, so pass a stable instance: a lambda rebuilt on each recomposition
+ * would pause and resume every time.
  *
  * Only the active (composed) screen runs this, so only it receives the pair. Screens that do not
  * care ignore both in their action handler. Does nothing when [LocalScreenLifecycleOwner] is null.
