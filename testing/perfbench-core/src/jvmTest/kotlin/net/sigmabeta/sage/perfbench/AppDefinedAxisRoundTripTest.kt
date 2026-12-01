@@ -26,8 +26,12 @@ class AppDefinedAxisRoundTripTest {
         val entry = (reread.axes.getValue("audio") as GenericAxis).entriesById().getValue("a.nsf")
         assertEquals(8.0, entry.getValue("median").toString().toDouble(), 0.0)
         // The whole median entry, nested array and object included: nothing from another pass.
-        assertEquals("""{"pass":2,"cores":["gme","vgm"],"detail":{"underruns":0,"extra":{"k":[1,2]}}}""", entry.getValue("telemetry").toString())
-        assertEquals("future", (reread.axes.getValue("audio") as GenericAxis).body.getValue("added_later").toString().trim('"'))
+        assertEquals(
+            """{"pass":2,"cores":["gme","vgm"],"detail":{"underruns":0,"extra":{"k":[1,2]}}}""",
+            entry.getValue("telemetry").toString(),
+        )
+        val body = (reread.axes.getValue("audio") as GenericAxis).body
+        assertEquals("future", body.getValue("added_later").toString().trim('"'))
     }
 
     @Test
