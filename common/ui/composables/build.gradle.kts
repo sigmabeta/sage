@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.sage.kmp)
     alias(libs.plugins.sage.kmp.js)
     alias(libs.plugins.sage.compose.kmp)
+    alias(libs.plugins.sage.compose.uitest)
 }
 
 kotlin {
@@ -10,6 +11,12 @@ kotlin {
     }
 
     sourceSets {
+        named("jvmTest") {
+            dependencies {
+                implementation(kotlin("test"))
+            }
+        }
+
         named("commonMain") {
             dependencies {
                 // Re-exported so consumers get SAGE's ListModel vocabulary, the string/action seams
