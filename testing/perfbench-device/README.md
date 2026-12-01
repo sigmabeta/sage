@@ -1,0 +1,237 @@
+# `:testing:perfbench-device`
+
+> The on-device half of perfbench: what an app's `com.android.test` benchmark module needs besides its
+> own Scenarios. Wakes and locks the phone, launches and settles a screen, drives no-fling scroll and
+> paging gestures with position checks, measures with the macrobenchmark library and writes
+> `results-<axis>.json` in the [`:testing:perfbench-core`](../perfbench-core/README.md) schema.
+
+Package `net.sigmabeta.sage.perfbench.device`. Nothing here names an app: the target package, deep-link
+scheme, launch extras, Scenario ids, what to scroll and which trace sections to sum are all supplied by
+the consumer.
+
+## Consuming it
+
+Only a `com.android.test` benchmark module depends on it, as `implementation`. It is not a dependency of
+any app module, so nothing in it (UiAutomator, macrobenchmark, JUnit) reaches an app's runtime classpath.
+
+```kotlin
+dependencies {
+    implementation(libs.sage.testing.perfbenchDevice)   // composite build: net.sigmabeta.sage:perfbench-device
+}
+```
+
+The macrobenchmark, UiAutomator, AndroidX test runner and JUnit libraries are exported (`api`), because a
+Scenario is written against their types. The module is Kotlin Multiplatform only so its pure logic can
+be unit-tested on the JVM without a device; the driver lives in `androidMain`.
+
+## Contents
+
+| Area | Types | Host-tested |
+|---|---|---|
+| Run options | `BenchArgs`, `selectScenarios`, `ScenarioSelection` | yes |
+| App description | `BenchApp` (package, scheme, launch extras, Fixture hash, provenance), `StartPoint`, `launchCommand` | yes |
+| Scenarios | `UiSpec`, `StartupSpec`, `Ready`, `Seed` | (data) |
+| Driver | `DeviceBench` (`ui(specs)`, `startup(specs)`) | device |
+| Gestures | `Gestures`, `ScrollerFinder`, `Stroke`, `outAndBack`, `StrokeDirection`, `ScrollerKind` | strokes: yes |
+| Position checks | `Position`, `positionOf`, `positionDiff`, `checkReturned`, `SettleTracker` | yes |
+| Metrics | `RawMetrics`, `uiMeasurement`, `startupMeasurement` (percentiles come from perfbench-core) | yes |
+| Results | `AxisAccumulator`, `AxisOutcome`, `runScenarios`, `writeResult` | yes |
+| Device plumbing | `wakeScreen`, `lockPortrait`, `probeEnvironment`, `artifactFile`, `keepFailureArtifacts`, progress lines | device |
+
+## Instrumentation arguments
+
+| Argument | Meaning |
+|---|---|
+| `net.sigmabeta.sage.perfbench.iterations` | measured iterations per Scenario, default `5` |
+| `net.sigmabeta.sage.perfbench.scenario` | run only this Scenario id |
+| `scenario` | legacy alias of the above, so documented commands keep working; the long name wins |
+
+Both are what `testing/perfbench/scripts/device-common.sh` passes. An excluded Scenario is never run, and a
+test class that owns none of the named id is skipped by JUnit assumption **before any device work** (no
+wake, no rotation lock, no reinstall). An id that no class knows **fails loudly** rather than measuring
+nothing: pass every Scenario id of the suite as `allKnownIds` so a class can tell "another class's id"
+from a typo.
+
+## All or nothing
+
+`results-<axis>.json` is written only when **every selected Scenario completed**. If any fails (including
+one that did not return to its starting position) the Scenarios after it still run, for diagnostics, but
+the test then fails and **no result file exists** (a stale one is deleted at the start). A device script
+therefore sees that phone as missing and exits 1, instead of a partial document being recorded as a first
+Baseline or passing a comparison as merely flagged. The failed Scenario keeps `failure-<testName>.png` (a
+screenshot) and `failure-<testName>.xml` (the window dump) in the additional test output.
+
+## What a consumer supplies
+
+```kotlin
+val app = BenchApp(
+    targetPackage = "com.example.app.benchmark",     // may carry a build-type suffix
+    deepLinkScheme = "example",
+    launchExtras = mapOf("example.benchmark.signIn" to "demo"),   // benchmark-only launch hooks
+    fixtureHash = { "3f9c…" },                        // optional; runs with different hashes are refused
+    provenance = { buildJsonObject { put("commit", "abc1234") } },
+)
+```
+
+- **Start points.** `StartPoint.Launcher` opens Home through the launcher intent; `StartPoint.DeepLink(route)`
+  opens any other screen with an explicit-package `am start -d <scheme>://<route> -p <package>`, so it resolves
+  to the benchmarked build even when other builds register the same scheme.
+- **`Ready`**: the signal that the content landed (a selector, an optional "must be gone" selector, a
+  scrollable, and an optional `until` condition), waited for before anything is measured.
+- **`Seed`**: an unmeasured step that runs **once per Scenario, after the compilation reset**, then waits
+  for its own ready signal (a first-run sign-in, a data load).
+- **`beforeEach`**: an unmeasured reset hook run before every iteration's launch.
+- **Gestures** take a direction, so vertical scrolling and horizontal paging both fit.
+- **Fixture hash and provenance** go into the document. Several Scenarios of one class land in one
+  `results-<axis>.json`.
+
+### A worked example
+
+```kotlin
+object Suite {
+    val app = BenchApp(
+        targetPackage = "com.example.app.benchmark",
+        deepLinkScheme = "example",
+        launchExtras = mapOf("example.benchmark.signIn" to "demo"),
+    )
+
+    val seed = Seed(ready = Ready(By.textStartsWith("Recent"), needsScrollable = false)) { scope ->
+        // Runs once, after the compilation reset: signs in so PBKDF2 never lands in a measured launch.
+        scope.device.executeShellCommand(app.launchCommand(StartPoint.Launcher))
+    }
+
+    val uiScenarios = listOf(
+        UiSpec(
+            id = "ui.songs_scroll",
+            testName = "songsScroll",
+            start = StartPoint.DeepLink("songs"),
+            ready = Ready(landing = By.text("Songs"), landingGone = By.text("Browse")),
+            traceSections = listOf("SongRow"),
+            seed = seed,
+            gesture = { cycles -> cycle(ScrollerKind.VERTICAL, cycles, what = "the song list") },
+        ),
+        UiSpec(
+            id = "ui.sheet_paging",
+            testName = "sheetPaging",
+            start = StartPoint.DeepLink("sheet/42"),
+            ready = Ready(landing = By.desc("Back"), needsScrollable = false),
+            settleOn = null,                                 // a pager has no vertical scroller to settle on
+            scrollerFinder = { device, _ -> device.findObject(By.res("sheet_pager")) },
+            gesture = { cycles ->
+                cycle(ScrollerKind.HORIZONTAL, cycles, what = "the sheet pager", pages = 3)
+            },
+        ),
+    )
+
+    val startupScenarios = listOf(
+        StartupSpec("startup.cold", "coldStartup", StartupKind.COLD, awaitContent = By.textStartsWith("Recent")),
+        StartupSpec("startup.warm", "warmStartup", StartupKind.WARM, awaitContent = By.textStartsWith("Recent")),
+    )
+
+    val allIds = (uiScenarios.map { it.id } + startupScenarios.map { it.id })
+}
+
+@RunWith(AndroidJUnit4::class)
+class UiScrollBenchmark {
+    private val bench = DeviceBench(Suite.app, this::class.java, Suite.allIds)
+
+    @Test
+    fun scrollScenarios() = bench.ui(Suite.uiScenarios)       // writes results-ui.json
+}
+
+@RunWith(AndroidJUnit4::class)
+class StartupBenchmark {
+    private val bench = DeviceBench(Suite.app, this::class.java, Suite.allIds)
+
+    @Test
+    fun coldAndWarmStartup() = bench.startup(Suite.startupScenarios)   // writes results-startup.json
+}
+```
+
+`Gestures` also exposes `stroke`, `position` and `checkReturned` for a workload `cycle` does not cover (for
+example, reveal a nested row, scroll it, then return the outer list). Setup order for a `UiSpec`, every
+iteration: wake and lock portrait, home, (first iteration: seed), `beforeEach`, launch, `Ready` wait,
+settle wait, `warmUpCycles` unmeasured gesture cycles. The measured block runs the gesture `scrollCycles` times.
+
+## The fixes this library keeps
+
+Each cost a device run to find.
+
+- **Settled start.** A landing signal appears before a screen stops moving (an enter transition, images
+  loading, a late hero node). The gesture's position check compares against where the scroller was when the
+  warm-up began, so reading it too early failed the warm-up cycle with a node "only now" or an offset a few
+  pixels off. `SettleTracker` polls the scroller's position fingerprint every 200 ms, returns once it has not
+  changed for 1 s, and gives up at 20 s, writing the last two differing positions into the failure. Each
+  change is logged (`[bench] settle …`). Tolerances are unchanged.
+- **Wake.** A sleeping phone shows its lock screen and a deep link launched behind it never lands. Every
+  setup and every launch wakes the screen and runs `wm dismiss-keyguard`; a secured lock screen still fails
+  the landing wait, with the window dump showing it.
+- **Post-reset seed.** The macrobenchmark compilation reset **reinstalls the app** before the first
+  iteration, discarding anything stored earlier (a sign-in made before it is lost, and the first measured
+  cold launch paid for key derivation: about 5 s against 0.6 s). `Seed` therefore runs in the first
+  iteration's setup, after the reset; for a cold startup the process is then killed and the page cache
+  dropped so the measured launch still starts cold.
+- **Portrait lock.** Auto-rotate off and the natural rotation, held for the test. UiAutomation restores the
+  rotation state it saw at connect when it disconnects, so the device script locks the phone from the host
+  before the instrumentation starts as well.
+- **No-fling strokes.** `UiObject2.scroll` at a constant speed holds still before lifting, so nothing flings.
+  `device.drag` flings and the next drag catches the list at a random offset (frame counts varied by up to
+  45% between nightlies); a fling at the end of a screen times out without moving.
+- **Return strokes overshoot** (0.6 out, 0.8 back by default) so they stop against the start edge: equal
+  strokes are not quite symmetric. Every cycle must end where it started or the Scenario fails.
+- **`Direction` names the content, not the finger** for `scroll`; `swipe` is the reverse.
+- **Shell launch.** `am start -W` instead of `startActivityAndWait` for deep links: the latter polls
+  `dumpsys gfxinfo` for a new frame and fails on devices that never report one. Quotes around the URI are
+  not stripped by `executeShellCommand`, so the URI is unquoted.
+- **Progress logging.** `begin test=…` / `end test=… ms=…` (from a `finally`) and `section=<id>` pairs under
+  tag `SageBench`: `adb logcat -s SageBench`.
+- **Measurement output.** Each result is written after its own measurement, because the macrobenchmark
+  library wipes the additional-test-output directory the first time it initialises.
+
+## Expressing sage-sample's benchmark
+
+| sage-sample (`:benchmark`) | Here |
+|---|---|
+| `DeviceBenchmark.TARGET_PACKAGE` | `BenchApp.targetPackage` |
+| `SampleDeepLink.SCHEME` | `BenchApp.deepLinkScheme` |
+| `SIGN_IN_EXTRA = "demo"` on every launch | `BenchApp.launchExtras` |
+| `ITERATIONS = 5` | `net.sigmabeta.sage.perfbench.iterations`, default 5 |
+| `scenario` instrumentation argument | `net.sigmabeta.sage.perfbench.scenario`; `scenario` still works |
+| `DeviceBenchmark.beginTest/endTest/section` | done by `DeviceBench` |
+| `lockPortrait`, `wakeScreen` | `lockPortrait`, `wakeScreen` (called by `DeviceBench`) |
+| `environment()`, `perfResult()`, `write()` | `probeEnvironment`, `AxisAccumulator`, `writeResult` (called by `DeviceBench`) |
+| `artifactFile`, `writeArtifact` | `artifactFile`, `keepFailureArtifacts` |
+| `signInOnce` in the startup `setupBlock` | `StartupSpec.seed` |
+| `launchDeepLink(route)` | `StartPoint.DeepLink(route)` |
+| `UiScrollScenario(route, landing, landingGone, traceSections, gesture)` | `UiSpec(start, ready, traceSections, gesture, …)` |
+| `awaitContent` | `Ready` |
+| `awaitSettled` | `SettleTracker` via `UiSpec.settleOn` |
+| `scrollDownAndBack(cycles)` | `cycle(ScrollerKind.VERTICAL, cycles, what)` |
+| `homeScroll(cycles)` | `position`, `stroke`, `checkReturned` primitives (see below) |
+| `stroke`, `checkReturned`, `positionDiff`, `positionOf` | same names |
+| `verticalScroller`, `horizontalScroller` | same, via `ScrollerFinder.Default` |
+| `uiMeasurement`, startup sample extraction | `uiMeasurement`, `startupMeasurement` over `RawMetrics` |
+| `UiScenario` / `StartupScenario` enums | plain id strings in the app's `UiSpec` / `StartupSpec` |
+| `UiScrollBenchmark.scrollScenarios`, `StartupBenchmark.coldAndWarmStartup` | one `@Test` each calling `bench.ui(specs)` / `bench.startup(specs)` |
+
+sage-sample's Home recipe stays app code, built on the primitives:
+
+```kotlin
+gesture = { cycles ->
+    val top = position(ScrollerKind.VERTICAL)
+    stroke(ScrollerKind.VERTICAL, Stroke(StrokeDirection.DOWN, 0.6f))
+    cycle(ScrollerKind.HORIZONTAL, cycles, "Home's image row", outPercent = 0.7f, returnPercent = 0.9f)
+    stroke(ScrollerKind.VERTICAL, Stroke(StrokeDirection.UP, 0.8f))
+    checkReturned(ScrollerKind.VERTICAL, "Home", top, "after the image-row cycles")
+}
+```
+
+## Checks
+
+```sh
+./gradlew :testing:perfbench-device:check :testing:perfbench-core:check
+```
+
+Runs the JVM unit tests (`jvmTest`), ktlint and detekt over every source set, including `androidMain`,
+and compiles the Android driver. Nothing runs on a device here: that needs an app's benchmark module and a
+phone.
