@@ -1,0 +1,54 @@
+# `:common:ui:search-screen`
+
+> The Compose Multiplatform search screen: an adaptive results grid with a pill-shaped search field
+> and a status-bar scrim laid over it.
+
+An unsuffixed shared UI module. It draws; it owns no state. Pair it with the query logic in
+[`:common:search`](../../search/README.md), or with any other source of text and rows.
+
+## Contents
+
+- **`SearchScreen`**: one `LazyVerticalGrid` with `GridCells.Adaptive(160.dp)` drawing every `ListModel`,
+  the `SearchField` overlaid on top, and a gradient scrim under the status bar. A model whose `columns`
+  is below one spans the whole grid (rows, headers); the others take the lanes they declare. The grid
+  scrolls back to the top whenever `query` changes. Rows are drawn by `itemContent`, which defaults to
+  `:common:ui:composables`' `Content`.
+- **`SearchField`**: back button, the text (with a hint while empty), a clear button while it is not.
+  The caller passes the text, the hint and both icons' content descriptions as strings, and the three
+  callbacks (`onValueChange`, `onClear`, `onBack`). It requests focus when first composed, except under
+  `LocalInspectionMode` (previews, Paparazzi), where raising an IME crashes layoutlib.
+
+## Behaviour worth knowing
+
+- **Cursor.** A query that is set from outside (returning to the screen, a history entry) puts the cursor
+  at its end. `onValueChange` is called only when the text changes, not for cursor moves.
+- **Side insets.** The grid's content padding and the field both add `LocalListSideInsets` (from
+  `:common:ui:list-screens`), so rows and the field clear a side cutout or a landscape navigation bar.
+  Only the bottom of the navigation bar is added here, so the sides are not counted twice. The default
+  is no insets: the app's scaffold provides the local.
+- **Scrim.** Light or dark is judged from the luminance of `MaterialTheme.colorScheme.background`, the
+  scheme on screen, never from the system setting.
+
+## Using it
+
+```kotlin
+SearchScreen(
+    listItems = state.rows,
+    query = state.query,
+    hint = stringResource(Res.string.search_hint),
+    clearContentDescription = stringResource(Res.string.clear),
+    backContentDescription = stringResource(Res.string.back),
+    onQueryChange = { pipeline.setQuery(it) },
+    onClear = { pipeline.setQuery("") },
+    onBack = { navigator.pop() },
+    actionSink = viewModel,
+)
+```
+
+## Module facts
+
+- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
+- **Targets:** Android, JVM, JS
+- **SAGE/module dependencies:** `:common:appcomm`, `:common:ui:components`, `:common:ui:list-screens` (`api`);
+  `:common:ui:composables`, `:common:ui:icons-real` (`implementation`)
+- **Tests:** `SearchScreenTest` drives the real UI with `runComposeUiTest` on the JVM.

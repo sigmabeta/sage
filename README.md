@@ -38,6 +38,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `notif` | `net.sigmabeta.sage:notif` | In-app notification manager persisted in `Storage`; title and category types are the app's |
 | `pdf` | `net.sigmabeta.sage:pdf` | PDF config model types |
 | `perf` | `net.sigmabeta.sage:perf` | Performance monitoring abstraction |
+| `search` | `net.sigmabeta.sage:search` | Search query pipeline: debounce, minimum length, superseded-search cancellation, settled-results history gate |
 | `settings/general` | `net.sigmabeta.sage:general` | General settings model |
 | `settings/environment` | `net.sigmabeta.sage:environment` | Environment/server settings |
 | `storage/common` | `net.sigmabeta.sage:common` | Storage interface; desktop file, browser and DataStore backends |
@@ -50,6 +51,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `ui/icons-real` | `net.sigmabeta.sage:icons-real` | Compose implementation of `icons-api` |
 | `ui/list-screens` | `net.sigmabeta.sage:list-screens` | Shared Compose list/screen scaffolds |
 | `ui/perf-compose` | `net.sigmabeta.sage:perf-compose` | Compose performance instrumentation |
+| `ui/search-screen` | `net.sigmabeta.sage:search-screen` | Shared Compose search screen and field: adaptive grid, pill field, theme-aware status-bar scrim |
 | `ui/strings` | `net.sigmabeta.sage:strings` | String resource abstractions |
 | `ui/voyager` | `net.sigmabeta.sage:voyager` | The only Voyager-aware module: a per-screen `ViewModelStore` (passthrough on Android) and the screen lifecycle effect |
 

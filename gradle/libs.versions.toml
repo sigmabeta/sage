@@ -284,6 +284,7 @@ sage-common-ui-perfCompose = { group = "net.sigmabeta.sage", name = "perf-compos
 sage-common-ui-component-library = { group = "net.sigmabeta.sage", name = "component-library" }
 sage-common-ui-composables = { group = "net.sigmabeta.sage", name = "composables" }
 sage-common-ui-listScreens = { group = "net.sigmabeta.sage", name = "list-screens" }
+sage-common-ui-searchScreen = { group = "net.sigmabeta.sage", name = "search-screen" }
 sage-common-ui-strings = { group = "net.sigmabeta.sage", name = "strings" }
 sage-testing-perfbench = { group = "net.sigmabeta.sage", name = "perfbench" }
 sage-testing-perfbenchCore = { group = "net.sigmabeta.sage", name = "perfbench-core" }
@@ -299,6 +300,7 @@ sage-common-freeform = { group = "net.sigmabeta.sage", name = "freeform" }
 sage-common-list = { group = "net.sigmabeta.sage", name = "list" }
 sage-common-pdf = { group = "net.sigmabeta.sage", name = "pdf" }
 sage-common-perf = { group = "net.sigmabeta.sage", name = "perf" }
+sage-common-search = { group = "net.sigmabeta.sage", name = "search" }
 sage-common-settings-general = { group = "net.sigmabeta.sage", name = "general" }
 sage-common-settings-environment = { group = "net.sigmabeta.sage", name = "environment" }
 sage-common-ui-components = { group = "net.sigmabeta.sage", name = "components" }
