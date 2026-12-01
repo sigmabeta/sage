@@ -16,12 +16,14 @@ kotlin {
     sourceSets {
         named("commonMain") {
             dependencies {
-                implementation(projects.common.coroutines)
+                api(projects.common.coroutines)
+                api(projects.common.logging)
             }
         }
         named("commonTest") {
             dependencies {
                 implementation(kotlin("test"))
+                implementation(libs.kotlinx.coroutines.test)
             }
         }
     }

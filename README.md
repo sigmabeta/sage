@@ -39,8 +39,9 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `perf` | `net.sigmabeta.sage:perf` | Performance monitoring abstraction |
 | `settings/general` | `net.sigmabeta.sage:general` | General settings model |
 | `settings/environment` | `net.sigmabeta.sage:environment` | Environment/server settings |
-| `storage/common` | `net.sigmabeta.sage:common` | Storage abstractions |
-| `time` | `net.sigmabeta.sage:time` | Time/date utilities (ThreeTen) |
+| `storage/common` | `net.sigmabeta.sage:common` | Storage interface; desktop file, browser and DataStore backends |
+| `time` | `net.sigmabeta.sage:time` | Injectable clock, duration and timestamp formatting (kotlinx-datetime) |
+| `viewmodel-factory` | `net.sigmabeta.sage:viewmodel-factory` | Opt-in Metro binding container for the `MetroViewModelFactory` with plain, assisted and manually-assisted provider maps |
 | `ui/components` | `net.sigmabeta.sage:components` | Shared UI component model types |
 | `ui/component-library` | `net.sigmabeta.sage:component-library` | Drop-in debug component gallery: a pure `ListModel` catalog, a reducer for its live controls, and a style host |
 | `ui/composables` | `net.sigmabeta.sage:composables` | Shared Compose UI building blocks: `CollageLayout` and the `ListModel` renderer suite |

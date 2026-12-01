@@ -78,6 +78,7 @@ include(
     ":common:settings:general",
     ":common:storage:common",
     ":common:time",
+    ":common:viewmodel-factory",
     ":common:ui:component-library",
     ":common:ui:components",
     ":common:ui:composables",

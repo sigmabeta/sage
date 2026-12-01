@@ -11,7 +11,7 @@ via a caller-supplied probe.
 
 | File | What it is |
 | --- | --- |
-| `AndroidNetworkStatusProvider.kt` | `NetworkStatusProvider` impl. Registers a default/`NET_CAPABILITY_INTERNET` `NetworkCallback`, seeds initial state from `activeNetwork`, and maps `NetworkCapabilities` to `NetworkStatus` (OFFLINE / ONLINE_NO_INTERNET / ONLINE / ONLINE_API_UNREACHABLE). When ONLINE it runs the supplied `apiProbe` (mutex-guarded, on `dispatchers.network`) to distinguish reachable from unreachable; `checkApiAvailability()` re-probes on demand. Handles API-level differences (M/N). |
+| `AndroidNetworkStatusProvider.kt` | `NetworkStatusProvider` impl built on `ProbingNetworkStatusProvider` (starts `OFFLINE`; the probe state machine lives in `:common:connectivity`). Registers a default/`NET_CAPABILITY_INTERNET` `NetworkCallback`, seeds initial state from `activeNetwork`, and maps `NetworkCapabilities` to `NetworkStatus` (OFFLINE / ONLINE_NO_INTERNET / ONLINE / ONLINE_API_UNREACHABLE). When ONLINE it runs the supplied `apiProbe` (mutex-guarded, on `dispatchers.network`) to distinguish reachable from unreachable; `checkApiAvailability()` re-probes on demand. Handles API-level differences (M/N). |
 
 ## Why depend on this module
 
