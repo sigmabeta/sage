@@ -122,6 +122,37 @@ val renderers = SageRenderers(
 )
 ```
 
+## Screen transitions
+
+`Transitions.kt` holds the two screen transitions every SAGE app repeats, each as a pure spec plus a
+thin `ContentTransform` builder. Both take the animation scale as a plain argument (pass
+`LocalAnimationScale.current`), so they can be tested without a composition.
+
+```kotlin
+val scale = LocalAnimationScale.current
+
+// Push / pop inside a tab: a spring slide plus a fade in and a fade out.
+AnimatedContent(targetState, transitionSpec = { screenTransition(ScreenDirection.PUSH, scale) }) { ... }
+
+// Switching top-level tabs: the new tab slides in, the old one slides down and fades out.
+val density = LocalDensity.current
+AnimatedContent(tab, transitionSpec = {
+    tabSwitchTransition(tabSwitchSpec(scale), density)
+}) { ... }
+```
+
+| Constant | Value | Where it is a parameter |
+| --- | --- | --- |
+| Fade in / fade out | 220 / 140 ms | `baseFadeInMillis`, `baseFadeOutMillis` |
+| Slide spring stiffness | `Spring.StiffnessMediumLow` | `baseStiffness` |
+| Tab switch duration | 210 ms | `baseMillis` |
+| Tab exit slide cap | 400 dp | `maxExitSlide` |
+
+Durations multiply by the scale. A spring has no duration, so its stiffness divides by the scale
+squared, which stretches its period by the same factor. A scale of zero or less runs as fast as
+possible: durations floor at 1 ms, and the spring's scale floors at 0.01 so nothing divides by zero.
+A push enters from the end and a pop from the start. A tab switch always enters from the start.
+
 ## Strings
 
 The renderers read accessibility labels from `LocalSageStringProvider` (a
@@ -173,6 +204,7 @@ per-host/per-screen — an app provides them, they are not part of `SageRenderer
 | `ComposableMapping.kt` | `ListModel.Content` — the built-in renderer dispatch. |
 | `SageRenderers.kt` | `SageRenderers` / `SageRendererStyle` / `ListModelContent` and the `ProvideSageRenderers` local. |
 | `LocalSageStringProvider.kt` | `LocalSageStringProvider` and the `SageStringId.text*()` helpers. |
+| `Transitions.kt` | Push/pop and tab-switch transition specs and builders, scaled by the animation scale. |
 | `SharedElements.kt`, `ImageLabelChoreography.kt`, `AnimationScale.kt` | Shared-element / label-choreography plumbing and the animation-scale local. |
 | `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect`, `MenuActionIcon`, `FakeImage`, `TraceSection`, and the platform `expect`/`actual` gates. |
 | `utils/` | `FocusAreaShape`, `ImageSize`, and small layout helpers. |
