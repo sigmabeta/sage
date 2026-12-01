@@ -275,6 +275,7 @@ sage-common-coroutines-bindings = { group = "net.sigmabeta.sage", name = "corout
 sage-common-logging = { group = "net.sigmabeta.sage", name = "logging" }
 sage-common-nav = { group = "net.sigmabeta.sage", name = "nav" }
 sage-common-time = { group = "net.sigmabeta.sage", name = "time" }
+sage-common-viewmodel-factory = { group = "net.sigmabeta.sage", name = "viewmodel-factory" }
 sage-common-ui-iconsApi = { group = "net.sigmabeta.sage", name = "icons-api" }
 sage-common-ui-iconsReal = { group = "net.sigmabeta.sage", name = "icons-real" }
 sage-common-ui-perfCompose = { group = "net.sigmabeta.sage", name = "perf-compose" }
