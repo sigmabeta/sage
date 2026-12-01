@@ -196,6 +196,18 @@ per-host/per-screen — an app provides them, they are not part of `SageRenderer
 - **Per-cell offscreen layer** — `gridCellOffscreenLayerEnabled` is on for Skiko (JVM + JS) and off
   for Android, whose hardware renderer already caches each cell's `RenderNode`.
 
+## Showing a snackbar
+
+```kotlin
+scope.launch { snackbarHostState.showSageSnackbar(event) }
+```
+
+A click sends the event's `clickAction` to its `actionSink`. A dismissal sends
+`SageAction.SnackbarDismissed(clickAction)`, which a screen may ignore. An event with no
+`actionDetails` has no sink, so nothing is sent. Cancelling the launching scope removes the
+snackbar and sends nothing. `duration` defaults to short for a plain message and indefinite when
+there is an action button; pass one to override.
+
 ## Contents
 
 | File | What it is |
@@ -204,6 +216,7 @@ per-host/per-screen — an app provides them, they are not part of `SageRenderer
 | `ComposableMapping.kt` | `ListModel.Content` — the built-in renderer dispatch. |
 | `SageRenderers.kt` | `SageRenderers` / `SageRendererStyle` / `ListModelContent` and the `ProvideSageRenderers` local. |
 | `LocalSageStringProvider.kt` | `LocalSageStringProvider` and the `SageStringId.text*()` helpers. |
+| `ShowSageSnackbar.kt` | `SnackbarHostState.showSageSnackbar(event)` — shows a `SageEvent.ShowSnackbar` and reports to its sink (see below). |
 | `Transitions.kt` | Push/pop and tab-switch transition specs and builders, scaled by the animation scale. |
 | `SharedElements.kt`, `ImageLabelChoreography.kt`, `AnimationScale.kt` | Shared-element / label-choreography plumbing and the animation-scale local. |
 | `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect`, `MenuActionIcon`, `FakeImage`, `TraceSection`, and the platform `expect`/`actual` gates. |
