@@ -296,6 +296,7 @@ sage-common-debug = { group = "net.sigmabeta.sage", name = "debug" }
 sage-common-di = { group = "net.sigmabeta.sage", name = "di" }
 sage-common-events = { group = "net.sigmabeta.sage", name = "events" }
 sage-common-images = { group = "net.sigmabeta.sage", name = "images" }
+sage-common-images-coil = { group = "net.sigmabeta.sage", name = "images-coil" }
 sage-common-freeform = { group = "net.sigmabeta.sage", name = "freeform" }
 sage-common-list = { group = "net.sigmabeta.sage", name = "list" }
 sage-common-pdf = { group = "net.sigmabeta.sage", name = "pdf" }

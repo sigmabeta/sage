@@ -69,6 +69,7 @@ include(
     ":common:events",
     ":common:freeform",
     ":common:images",
+    ":common:images-coil",
     ":common:list",
     ":common:logging",
     ":common:nav",

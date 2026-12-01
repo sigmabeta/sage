@@ -32,6 +32,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `events` | `net.sigmabeta.sage:events` | Event dispatcher |
 | `freeform` | `net.sigmabeta.sage:freeform` | Freeform / loosely-typed utilities |
 | `images` | `net.sigmabeta.sage:images` | Image loading abstractions |
+| `images-coil` | `net.sigmabeta.sage:images-coil` | The Coil-aware image module: seeded placeholder-bitmap generator, `generated://` fetcher, Hatchet-backed Coil logger |
 | `list` | `net.sigmabeta.sage:list` | List model types and the `ListViewModel` base |
 | `logging` | `net.sigmabeta.sage:logging` | `Hatchet` logging abstraction |
 | `nav` | `net.sigmabeta.sage:nav` | Navigation destination types |
