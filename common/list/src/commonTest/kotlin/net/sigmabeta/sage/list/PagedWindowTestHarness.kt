@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.launchIn
@@ -11,8 +12,10 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.LoadingItemListModel
@@ -113,6 +116,24 @@ internal class Harness(private val test: TestScope, pageSize: Int = PAGE_SIZE) {
     fun opened(range: IntRange, offset: Int = 0) = apply {
         act { open(offset) }
         answer(content(range))
+    }
+
+    /** Answers [request] with a fetch that ignores cancellation; the result lands when the returned lambda runs. */
+    fun blockUncancellably(request: Int, page: LCE<List<Row>>): () -> Unit {
+        val gate = CompletableDeferred<Unit>()
+        answerWith(request) {
+            withContext(NonCancellable) { gate.await() }
+            page
+        }
+        return {
+            gate.complete(Unit)
+            test.runCurrent()
+        }
+    }
+
+    fun testAdvance(millis: Long) {
+        test.advanceTimeBy(millis)
+        test.runCurrent()
     }
 
     fun close() = scope.cancel()
