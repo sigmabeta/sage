@@ -189,6 +189,7 @@ jetbrains-compose-resources  = { module = "org.jetbrains.compose.components:comp
 
 junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
 kotlin-stdlib = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib-jdk8", version.ref = "kotlin" }
+kotlin-test-junit = { group = "org.jetbrains.kotlin", name = "kotlin-test-junit", version.ref = "kotlin" }
 kotlin-reflect = { group = "org.jetbrains.kotlin", name = "kotlin-reflect", version.ref = "kotlin" }
 kotlinx-collections-immutable = { group = "org.jetbrains.kotlinx", name = "kotlinx-collections-immutable", version.ref = "kotlinxCollections" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
@@ -281,6 +282,7 @@ sage-common-ui-listScreens = { group = "net.sigmabeta.sage", name = "list-screen
 sage-common-ui-strings = { group = "net.sigmabeta.sage", name = "strings" }
 sage-testing-perfbench = { group = "net.sigmabeta.sage", name = "perfbench" }
 sage-testing-perfbenchCore = { group = "net.sigmabeta.sage", name = "perfbench-core" }
+sage-testing-perfbenchDevice = { group = "net.sigmabeta.sage", name = "perfbench-device" }
 sage-common-wakelocks = { group = "net.sigmabeta.sage", name = "wakelocks" }
 sage-common-debug = { group = "net.sigmabeta.sage", name = "debug" }
 sage-common-di = { group = "net.sigmabeta.sage", name = "di" }

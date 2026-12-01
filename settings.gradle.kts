@@ -84,6 +84,7 @@ include(
     ":common:ui:list-screens",
     ":common:ui:strings",
     ":testing:perfbench",
+    ":testing:perfbench-device",
     ":testing:perfbench-core",
     ":android:analytics",
     ":android:connectivity",
