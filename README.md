@@ -185,6 +185,12 @@ output-folder guard, submodule warnings, artifact collection) and keeps only its
 [`scripts/verify-lib.md`](scripts/verify-lib.md); its tests run with
 `/bin/bash scripts/tests/verify-lib-test.sh`.
 
+**Parallel worktrees of an app:** `scripts/worktree-add.sh`, `worktree-rm.sh` and
+`check-worktree-hygiene.sh` create, safely remove and check linked worktrees that contain the SAGE
+submodule, without ever touching the main checkout's submodule configuration. Apps call them from thin
+wrappers; see [`scripts/worktree-scripts.md`](scripts/worktree-scripts.md). Tests:
+`/bin/bash scripts/tests/worktree-scripts-test.sh`.
+
 ## How to Consume SAGE
 
 ### 1. Add SAGE as a submodule
