@@ -5,12 +5,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class EscapeKeyTest {
-    private fun press(
-        key: String = "Escape",
-        tag: String? = "div",
-        editable: Boolean = false,
-        composing: Boolean = false,
-    ) = KeyPress(key, tag, editable, composing)
+    private fun press(key: String = "Escape", tag: String? = "div") = KeyPress(key, tag)
 
     @Test
     fun `escape on a plain element is back`() {
@@ -27,19 +22,16 @@ class EscapeKeyTest {
     }
 
     @Test
-    fun `escape in a text control is left to the control`() {
-        listOf("input", "INPUT", "textarea", "TEXTAREA", "select", "SELECT").forEach {
+    fun `escape in a text input is left to the input`() {
+        listOf("input", "INPUT", "textarea", "TEXTAREA").forEach {
             assertFalse(isBackKey(press(tag = it)), it)
         }
     }
 
     @Test
-    fun `escape in an editable region is left to the region`() {
-        assertFalse(isBackKey(press(tag = "div", editable = true)))
-    }
-
-    @Test
-    fun `escape while an input method is composing is left to the composition`() {
-        assertFalse(isBackKey(press(composing = true)))
+    fun `escape on any other element is back, a shadow host included`() {
+        listOf("select", "button", "my-component", "body").forEach {
+            assertTrue(isBackKey(press(tag = it)), it)
+        }
     }
 }

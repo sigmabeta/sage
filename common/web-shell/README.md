@@ -14,7 +14,7 @@ Compose-free on purpose, so `commonTest` also runs under Node in CI. Every decis
 | `BrowserNavigation.kt` | The contract between a shell and its host: `BrowserNavigation<R>` (`onShellReady`, `onRouteChanged`, `onBackRequested`, `onShellDisposed`) and `ShellNavigation<R>` (`navigateTo`, `isExternalNavigationPending`). |
 | `BrowserHistoryBridge.kt` | `BrowserHistoryBridge<R>`: the bridge. The app supplies `encode: (R) -> String?`, `decode: (String) -> R?`, a `fallback` route and a `stateTag`. |
 | `QueryParameter.kt` | `preserveQueryParameter(name, search)`: a URL decoration that keeps a query parameter the page was opened with on every URL the bridge writes. |
-| `EscapeKey.kt` | `isBackKey(KeyPress)`: Escape outside text controls, editable regions and IME composition. |
+| `EscapeKey.kt` | `isBackKey(KeyPress)`: Escape, unless an `input` or `textarea` is its target. |
 | `Splash.kt` | `removeSplash(id, lookup)`: idempotent removal of the launch splash. |
 | `jsMain/WindowHistory.kt` | `BrowserHistory` over `window.history` / `window.location`. |
 | `jsMain/EscapeListener.kt` | `installEscapeListener { … }` on `window`; returns a remover. |
@@ -52,9 +52,8 @@ every navigation (`push = true` for a forward navigation, `false` for an in-app 
   propagates.
 - **Pushes compare `pathname + search`** with the URL about to be written (decorated or not) and skip
   a duplicate.
-- **Escape** is ignored in `input`, `textarea` and `select` (any case), content-editable elements and
-  during IME composition. The target is the innermost element of the event's composed path, so
-  controls inside a shadow tree count. Backspace is never Back.
+- **Escape** is ignored when the event's target is an `input` or a `textarea` (any case). The target is
+  what a `window` listener sees, so a control inside a shadow tree counts as its host and Escape is Back.
 
 ## Module facts
 
