@@ -1,42 +1,32 @@
 # `:common:time`
 
-> Date/time abstractions backed by ThreeTen-bp.
+> Injectable clock, clock-style duration formatting and locale-independent timestamp formatting.
 
-A thin seam over [ThreeTen-bp](https://www.threeten.org/threetenbp/) so the rest
-of the app can format and compare dates through an injectable interface rather
-than calling static date APIs directly. A leaf module.
+A leaf module over [kotlinx-datetime](https://github.com/Kotlin/kotlinx-datetime) (`api`-exported).
+The zone, clock, locale and layout are always parameters, so tests pin output with fixed instants.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `ThreeTenTime.kt` | Interface: `now()`, `parse()`, `zoneIdFrom()`, `localDateFromString()`, `longDateTextFromMillis()`, `longDateTimeText()`. The injectable clock/formatter seam. |
+| `TimeProvider.kt` | Interface: `now()`, `localDateFromString()`, `longDateTextFromMillis()`, `longDateTimeText()`. The injectable clock/formatter seam. |
 | `TimeUtils.kt` | `TimeUtils.calculateAgeOf(instant)` — a `Duration` from `instant` to now. |
+| `ClockFormat.kt` | `formatClock(duration, hours)` (`0:59`, `59:59`, `1:00:00`; negatives clamp to `0:00`) and `formatClockOrPlaceholder` (`null`/negative → your placeholder). |
+| `TimestampFormat.kt` | `formatTimestamp(instant \| epochMs, zone, format)`, the `TimestampFormats` layouts (`DateTimeSeconds`, `TimeSeconds`, `IsoDate`) and `formatBuildDate(epochMs, zone)`. |
+| `JavaTimeProvider.kt` (`src/main/java`) | `TimeProvider` over `java.time` with an injectable `Clock`, `ZoneId` and `Locale`; `formatLongDate(epochMs, zone, locale)`. |
 
-`ThreeTenTime` is an interface (no impl ships here) so production code depends on
-the abstraction and tests can supply a fixed clock; the `api`-exported
-`org.threeten.bp.*` types appear in its signatures.
+## Behaviour to know
 
-## Why depend on this module
-
-Depend on `:common:time` when a module needs timezone-aware dates, date parsing,
-or "how long ago" math and wants it mockable. Routing all clock access through
-`ThreeTenTime` means a test can pin `now()` to a fixed instant instead of
-fighting the system clock.
-
-## Using it
-
-```kotlin
-class LastScanLabel(private val time: ThreeTenTime) {
-    fun render(timestampMs: Long) = time.longDateTextFromMillis(timestampMs)
-}
-
-val age: Duration = TimeUtils.calculateAgeOf(lastSeenInstant)
-```
+- `ClockHours.WhenNeeded` (default) prints `1:00:00` for one hour; `ClockHours.Never` keeps `m:ss` and prints `60:00`.
+- Sub-second parts are truncated, never rounded.
+- `JavaTimeProvider.longDateTextFromMillis(0)` means "now on the injected clock"; `formatLongDate(0, …)` is 1970.
+- `formatTimestamp` and `formatBuildDate` are common code, so they behave identically on the web target; there
+  is no locale-aware long date in common code.
+- `java.time` use is limited to APIs present at Android API 26 (`Instant`, `ZoneId`, `DateTimeFormatter`, `FormatStyle`).
 
 ## Module facts
 
-- **Plugin:** `sage.kmp` (no `sage.kmp.js` — depends on `java.*`/ThreeTen-bp)
-- **Targets:** Android + JVM
-- **Source set:** `src/main/java` (`jvmSharedMain`) — uses `org.threeten.bp.*`
-- **SAGE dependencies:** none (leaf) — re-exports `threeten`
+- **Plugin:** `sage.kmp` + `sage.kmp.js`
+- **Targets:** Android, JVM, JS (when `-Psage.js=true`)
+- **Source sets:** `commonMain` (everything except `JavaTimeProvider`), `src/main/java` (`jvmSharedMain`)
+- **SAGE dependencies:** none (leaf)
