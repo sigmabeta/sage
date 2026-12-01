@@ -30,7 +30,8 @@ plugins.withType<org.jetbrains.kotlin.gradle.targets.js.yarn.YarnPlugin> {
 // Verification runs them through this root task.
 tasks.register("buildLogicCheck") {
     group = "verification"
-    description = "Runs the checks of the included sage-build-logic build."
+    description = "Runs the checks of the included sage-build-logic and sage-settings builds."
     dependsOn(gradle.includedBuild("sage-build-logic").task(":convention:check"))
-    dependsOn(gradle.includedBuild("sage-build-logic").task(":settings:check"))
+    // Included only when SAGE is the root build; see settings.gradle.kts.
+    if (gradle.parent == null) dependsOn(gradle.includedBuild("sage-settings").task(":check"))
 }

@@ -13,7 +13,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "sage-build-logic"
 include(":convention")
-include(":settings")
 
 buildCache {
     local {

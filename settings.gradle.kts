@@ -1,5 +1,10 @@
 includeBuild("sage-build-logic")
 
+// The settings plugin for apps. SAGE does not apply it; it is here so that the gate runs its tests.
+if (gradle.parent == null) {
+    includeBuild("sage-build-logic/sage-settings")
+}
+
 pluginManagement {
     repositories {
         google()

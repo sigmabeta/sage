@@ -17,9 +17,8 @@ kotlin {
     }
 }
 
-// Not part of :convention: whatever a settings plugin depends on sits in a class loader above every
-// project's build script, so :convention's Paparazzi, Compose and Metro would be loaded there, apart
-// from the Android and Kotlin plugins they need. Keep this list short for the same reason.
+// A settings plugin's dependencies sit in a class loader above every project's build script, so keep
+// this list short: nothing here may bring the Android or Kotlin plugins.
 dependencies {
     implementation(libs.develocity.gradlePlugin)
 
