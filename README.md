@@ -106,6 +106,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
 | `sage.di.worker.android` | Android modules contributing WorkManager workers | DI + Android WorkManager bindings |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
+| `sage.app.versioning` | App modules that call the app versioning helper (below) | none: puts the helper on the build script's classpath |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 
 ### What `sage.android` configures
@@ -161,6 +162,44 @@ A resource module exposes `composeResourcesElements`, a jar of its `composeResou
 Multiplatform keeps an Android module's resources off the unit-test classpath and Paparazzi would render keys.
 The plugin turns off the Gradle test HTML and JUnit XML reports, which crash under Gradle 9 (cashapp/paparazzi#2111);
 `SageScreenshotModulePlugin.disablePaparazziTestReports` says when to remove that and how to check.
+
+### App versioning (`net.sigmabeta.sage.plugins.versioning`)
+
+Classes of `sage-build-logic` (apply `sage.app.versioning` to see them from an app's build script) that an app's `appVersioning { }` block calls from the
+`overrideVersionCode` and `overrideVersionName` lambdas of the `io.github.reactivecircus.app-versioning` plugin. A
+`VersionLayout` packs the version into an Int code in place-value slots (branch, platform, commit count, an optional
+pre-release tier, patch, minor, major), each with an exclusive capacity; the major takes what the Play maximum
+(2,100,000,000) leaves. A component outside its capacity, an unreadable tag or a code past the maximum fails the build
+with a message naming the component.
+
+```kotlin
+overrideVersionCode { gitTag, providers, _ ->
+    AppVersioning.versionCode(
+        VersionLayout(
+            minorCapacity = 10, patchCapacity = 100, prerelease = null, commitCapacity = 100,
+            platform = 1, platformCapacity = 10, branchCapacity = 10,
+            tagParsing = TagParsing.Strict,
+            counting = CommitCounting.FromLineStart,
+            branches = BranchRules(listOf("RELEASE_BRANCH", "GITHUB_REF_NAME"), mapOf("release" to 9, "beta" to 8), default = 7),
+        ),
+        gitTag.rawTagName, gitTag.commitsSinceLatestTag, providers,
+    )
+}
+overrideVersionName { gitTag, _, _ -> AppVersioning.versionName(gitTag.rawTagName, gitTag.commitsSinceLatestTag) }
+```
+
+- **Build the layout inside the lambda.** One built at script level makes the lambda capture the whole script, which
+  the configuration cache can't serialize.
+- **Counting.** `FromLatestTag` counts commits since the latest tag. A pre-release tag cut inside a release line resets
+  that count, which can lower the code, and a published code that goes down is rejected. `FromLineStart` counts from the
+  first tag of the line (`major.minor.patch` and its pre-releases), so it can't.
+- **Pre-release tier.** `PrereleaseTier` gives each label (`alpha`, `beta`, `rc`) a band of slots, with the final
+  release above them all. Without a tier a tag's suffix is dropped and two pre-releases differ only by commit count.
+- **Tags.** `Lenient` reads what it can and takes the rest as 0, so a tag that is no version (`prerelease`) reads as the
+  final release 0.0.0; `Strict` fails the build on a tag that isn't `<major>.<minor>.<patch>[-suffix]`.
+- **Branch.** `BranchRules` takes the first non-blank of its environment variables; a workflow triggered by another
+  workflow sees the default branch in the ref variable, so name a variable the workflow sets.
+- A shipped layout is frozen: changing a capacity or band moves published codes. Check: `./gradlew buildLogicCheck`.
 
 ## Coding Standards
 

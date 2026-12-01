@@ -112,6 +112,12 @@ gradlePlugin {
             version = "1.0"
         }
 
+        register("sageAppVersioning") {
+            id = "sage.app.versioning"
+            implementationClass = "SageAppVersioningPlugin"
+            version = "1.0"
+        }
+
         register("sageScreenshot") {
             id = "sage.screenshot"
             implementationClass = "SageScreenshotModulePlugin"
