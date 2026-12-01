@@ -85,9 +85,9 @@ fun SongListScreen(modifier: Modifier = Modifier) {
 }
 ```
 
-`SongListViewModel` is the Metro-contributed `androidx.lifecycle.ViewModel` from
-`:common:list`'s [Using it](../../list/README.md#using-it) example — there is no
-brain to pass in, and the ViewModel's `viewModelScope` owns the loading work.
+`SongListViewModel` is the Metro-contributed `ListViewModel` from `:common:list`'s
+[Using it](../../list/README.md#using-it) example; its `viewModelScope` owns the
+loading work.
 
 `ReorderableScreen` has the same shape but its `itemContent` additionally
 receives an `isDragging: Boolean` and a `dragHandle: Modifier` to attach to the
