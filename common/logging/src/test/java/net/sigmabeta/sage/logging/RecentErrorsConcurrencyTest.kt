@@ -33,6 +33,25 @@ class RecentErrorsConcurrencyTest {
     }
 
     @Test
+    fun `no write is lost while the ring has room`() {
+        val writers = 8
+        val perWriter = 100
+        val ring = RecentErrors(capacity = writers * perWriter)
+        val start = CountDownLatch(1)
+
+        val threads = List(writers) { w ->
+            thread {
+                start.await()
+                repeat(perWriter) { n -> ring.add(HatchetError(0L, "w$w", "t", "$n")) }
+            }
+        }
+        start.countDown()
+        threads.forEach { it.join() }
+
+        assertEquals(writers * perWriter, ring.snapshot().size)
+    }
+
+    @Test
     fun `concurrent readers always see a bounded snapshot`() {
         val ring = RecentErrors(capacity = 4)
         val writer = thread { repeat(10_000) { ring.add(HatchetError(0L, "", "", "$it")) } }
