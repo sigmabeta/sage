@@ -32,6 +32,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `events` | `net.sigmabeta.sage:events` | Event dispatcher |
 | `freeform` | `net.sigmabeta.sage:freeform` | Freeform / loosely-typed utilities |
 | `images` | `net.sigmabeta.sage:images` | Image loading abstractions |
+| `images-coil` | `net.sigmabeta.sage:images-coil` | The Coil-aware image module: seeded placeholder-bitmap generator, `generated://` fetcher, Hatchet-backed Coil logger |
 | `list` | `net.sigmabeta.sage:list` | List model types and the `ListViewModel` base |
 | `logging` | `net.sigmabeta.sage:logging` | `Hatchet` logging abstraction |
 | `nav` | `net.sigmabeta.sage:nav` | Navigation destination types |
@@ -55,6 +56,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `ui/perf-compose` | `net.sigmabeta.sage:perf-compose` | Compose performance instrumentation |
 | `ui/search-screen` | `net.sigmabeta.sage:search-screen` | Shared Compose search screen and field: adaptive grid, pill field, theme-aware status-bar scrim |
 | `ui/strings` | `net.sigmabeta.sage:strings` | String resource abstractions |
+| `ui/typography` | `net.sigmabeta.sage:typography` | Shared Material 3 type scale and builder: caller-supplied brand and plain fonts, a font scale, and an optional base `Typography` |
 | `ui/voyager` | `net.sigmabeta.sage:voyager` | The only Voyager-aware module: a per-screen `ViewModelStore` (passthrough on Android) and the screen lifecycle effect |
 
 ### `android/` — Android library modules
@@ -65,6 +67,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `connectivity` | `net.sigmabeta.sage.android:connectivity` | Android connectivity implementation |
 | `coroutines` | `net.sigmabeta.sage.android:coroutines` | Android coroutine dispatcher impl |
 | `firebase` | `net.sigmabeta.sage.android:firebase` | Firebase setup |
+| `first-content` | `net.sigmabeta.sage.android:first-content` | Once-only `reportFullyDrawn` reporter for a `ComponentActivity`, behind an enabled flag |
 | `logging` | `net.sigmabeta.sage.android:logging` | `AndroidHatchet` implementation |
 | `resources` | `net.sigmabeta.sage.android:resources` | Android resource utilities |
 | `ui/strings` | `net.sigmabeta.sage.android:strings` | Android string-resource implementation |
