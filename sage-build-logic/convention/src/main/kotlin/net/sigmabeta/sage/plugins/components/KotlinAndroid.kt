@@ -12,6 +12,7 @@ import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.provideDelegate
+import org.gradle.kotlin.dsl.register
 import org.gradle.kotlin.dsl.withType
 import org.jlleitschuh.gradle.ktlint.KtlintExtension
 import org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask
@@ -91,8 +92,26 @@ internal fun Project.configureDetekt() {
         apply("io.gitlab.arturbosch.detekt")
     }
 
+    // Opt-in: `sage.detekt.sharedRules=true` layers SAGE's shared rules under the app's file. Without it
+    // the setup is the one apps have always had, so bumping SAGE alone changes no findings.
+    val setup = detektSetup(providers.gradleProperty("sage.detekt.sharedRules").orNull)
+    val sharedConfig = if (DetektConfigLayer.Shared in setup.layers) {
+        tasks.register<SageDetektConfigTask>("sageDetektConfig") {
+            outputFile.set(layout.buildDirectory.file("sage/detekt-config.yml"))
+        }
+    } else {
+        null
+    }
+
     extensions.configure<DetektExtension> {
-        config.setFrom("${rootDir.absolutePath}/detekt-config.yml")
+        config.setFrom()
+        setup.layers.forEach { layer ->
+            when (layer) {
+                DetektConfigLayer.App -> config.from("${rootDir.absolutePath}/detekt-config.yml")
+                DetektConfigLayer.Shared -> config.from(requireNotNull(sharedConfig).flatMap { it.outputFile })
+            }
+        }
+        buildUponDefaultConfig = setup.buildUponDefaultConfig
         baseline = file("detekt-baseline.xml")
     }
 
