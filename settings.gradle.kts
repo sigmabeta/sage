@@ -77,6 +77,7 @@ include(
     ":common:pdf",
     ":common:perf",
     ":common:search",
+    ":common:server-support",
     ":common:settings:environment",
     ":common:settings:general",
     ":common:storage:common",
