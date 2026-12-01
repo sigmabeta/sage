@@ -7,13 +7,12 @@ import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.dependencies
 
 /**
- * The logging module, as a dependency notation. Inside SAGE's own build (standalone: SAGE is the
- * root project) it is the project; a build that includes SAGE as a composite substitutes the
- * external coordinate itself, and so does every other consumer, so they keep the coordinate.
+ * The logging module, as a dependency notation. In SAGE's own build it is the project; a build that
+ * includes SAGE substitutes the external coordinate, so its modules keep that.
  */
 private fun Project.loggingDependency(): Any =
-    if (rootProject.name == "SAGE" && findProject(":common:logging") != null) {
-        project(":common:logging")
+    if (isolated.rootProject.name == "SAGE") {
+        dependencies.project(mapOf("path" to ":common:logging"))
     } else {
         "net.sigmabeta.sage:logging"
     }

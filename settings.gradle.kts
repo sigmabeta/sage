@@ -51,14 +51,6 @@ dependencyResolutionManagement {
     }
 }
 
-// SAGE's own gate analyses every Kotlin source set of every module (see configureDetekt). The convention
-// plugins are shared with apps, which keep the narrower default until each opts in, so the switch is
-// set only when SAGE is the build being run. A build that includes SAGE evaluates this settings
-// script too, but there gradle.parent is the consuming build, and the switch stays off.
-if (gradle.parent == null) {
-    gradle.extensions.extraProperties["sage.analyseAllSources"] = true
-}
-
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 rootProject.name = "SAGE"
