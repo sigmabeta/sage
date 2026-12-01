@@ -10,7 +10,7 @@ fulfils the multiplatform `Hatchet` contract with the Android backend.
 
 | File | What it is |
 | --- | --- |
-| `AndroidHatchet.kt` | `Hatchet` impl writing to `Log.println`/`Log.wtf`. Auto-derives a 16-char logcat tag from the calling stack frame, prefixes a fixed-width thread name, chunks messages over 4000 chars, and keeps the last 16 `HatchetError`s in a ring buffer (`recentErrors`). Emits nothing unless `enabled` (defaults to `BuildConfig.DEBUG`), but still records errors into `recentErrors` so release builds can show an error log. |
+| `AndroidHatchet.kt` | `StackTagHatchet` subclass writing to `Log.println`/`Log.wtf`. Auto-derives a 16-char logcat tag from the calling stack frame, prefixes a fixed-width thread name, chunks messages over 4000 chars, and keeps the last 16 `HatchetError`s in a ring buffer (`recentErrors`). Emits nothing unless `enabled` (defaults to `BuildConfig.DEBUG`), but still records errors into `recentErrors` so release builds can show an error log. |
 
 ## Why depend on this module
 

@@ -2,7 +2,7 @@
 
 > Hatchet — SAGE's tiny multiplatform logging facade.
 
-A logger interface (`Hatchet`) and two zero-dependency implementations. This is
+A logger interface (`Hatchet`), simple implementations, and the shared pieces platform Hatchets build on. This is
 the keystone leaf of the SAGE graph: almost every other module logs through it,
 so it was the first library converted to `sage.kmp` and it pulls in nothing but
 the Kotlin stdlib.
@@ -15,11 +15,17 @@ the Kotlin stdlib.
 | `BasicHatchet.kt` | Prints every level to stdout (`V: …`, `D: …`, …). Use in debug/CLI builds. |
 | `BluntHatchet.kt` | Prints nothing. Use in production. Still records the last 16 error-level messages. |
 | `HatchetError.kt` | One captured error: `timestamp`, `tag`, `thread`, `message`. |
+| `Severity.kt` | The severity ints (`VERBOSE`=2 … `ASSERT`=7, matching `android.util.Log`) and `isRecorded` (ERROR and above). |
+| `RecentErrors.kt` | The thread-safe ring (default 16, oldest first, lock-free) every Hatchet records errors into. |
+| `RoutedHatchet.kt` | Sends each message to a callback and records errors with a fixed tag and thread. |
+| `StackTagHatchet.kt` (`src/main/java`) | Abstract JVM-family base: tag from the calling frame, fixed-width thread-name prefix, errors recorded even when disabled. Subclasses implement `write`. Frames of the base, any subclass and their nested/anonymous classes are skipped. |
+| `JvmHatchet.kt` (`src/main/java`) | `JvmHatchet(fallbackTag, enabled = true)`: a desktop subclass printing `L/Tag: thread \|\| message` (WARN+ to stderr). Open for app subclasses. |
+| `ConsoleHatchet.kt` (`src/jsMain`) | `ConsoleHatchet(tag)`: browser console output over `RoutedHatchet`. |
 
-Both impls keep a ring buffer of the last 16 messages logged at severity ≥ `ERROR`
+All impls keep a `RecentErrors` ring of the last 16 messages logged at severity ≥ `ERROR`
 (exposed via `recentErrors`) so a crash reporter or debug screen can surface them
-even when stdout logging is off. `tag`/`thread` are empty here — `commonMain` has
-no `Thread.currentThread()`; platform impls downstream fill them in.
+even when stdout logging is off. `tag`/`thread` are empty for `BasicHatchet`/`BluntHatchet` (no stack or thread in
+`commonMain`); the JVM-family ones fill them in.
 
 ## Why depend on this module
 
@@ -50,5 +56,5 @@ val hatchet: Hatchet = if (appInfo.isDebug) BasicHatchet() else BluntHatchet()
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
-- **Source set:** `commonMain` (pure Kotlin — `println` + a `when` on `Int`)
+- **Source sets:** `commonMain` (pure Kotlin), `src/main/java` (`jvmSharedMain`, shared by JVM and Android), `jsMain`
 - **SAGE dependencies:** none (leaf)
