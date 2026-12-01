@@ -35,8 +35,11 @@ class FakeAnalyticsTest {
         analytics.logAutoRefresh()
         analytics.logError("load", "it broke", cause)
 
-        assertEquals(listOf<Pair<SageAction, AnalyticsScreenId>>(SageAction.Resume to Home, SageAction.Pause to Home), analytics.actions)
-        assertEquals(listOf<Pair<SageAction, AnalyticsScreenId>>(SageAction.InitNoArgs to Home), analytics.screenViews)
+        val resumed: Pair<SageAction, AnalyticsScreenId> = SageAction.Resume to Home
+        val paused: Pair<SageAction, AnalyticsScreenId> = SageAction.Pause to Home
+        val viewed: Pair<SageAction, AnalyticsScreenId> = SageAction.InitNoArgs to Home
+        assertEquals(listOf(resumed, paused), analytics.actions)
+        assertEquals(listOf(viewed), analytics.screenViews)
         assertEquals(listOf<SageEvent>(event), analytics.events)
         assertEquals(2, analytics.autoRefreshCount)
         val error = analytics.errors.single()

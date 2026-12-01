@@ -105,18 +105,19 @@ class FakeStorage(
         readFailure?.let { failure -> return flow { throw failure } }
         if (failReads) throw IllegalStateException("storage unavailable")
         val live = liveString(key)
-        if (!interleaveReads) return live
-        return flow {
-            val snapshot = currentString(key)
-            yield()
-            emit(snapshot)
-            // The live flow replays its current value first; skip it if it is what we just emitted.
-            var last = snapshot
-            live.collect { value ->
-                if (value != last) {
-                    emit(value)
-                    last = value
-                }
+        return if (interleaveReads) interleaved(key, live) else live
+    }
+
+    private fun interleaved(key: String, live: Flow<String?>): Flow<String?> = flow {
+        val snapshot = currentString(key)
+        yield()
+        emit(snapshot)
+        // The live flow replays its current value first; skip it if it is what we just emitted.
+        var last = snapshot
+        live.collect { value ->
+            if (value != last) {
+                emit(value)
+                last = value
             }
         }
     }
@@ -143,7 +144,9 @@ class FakeStorage(
      * Indices refer to [pendingSaves] as it is now; a bad or repeated index fails and lands nothing.
      */
     fun flushSaves(order: List<Int>) {
-        require(order.all { it in pending.indices }) { "Pending save index out of range in $order (size ${pending.size})" }
+        require(order.all { it in pending.indices }) {
+            "Pending save index out of range in $order (size ${pending.size})"
+        }
         require(order.toSet().size == order.size) { "Repeated pending save index in $order" }
         val chosen = order.map { pending[it] }
         val kept = pending.filterIndexed { index, _ -> index !in order }
@@ -160,11 +163,13 @@ class FakeStorage(
     fun writeExternally(key: String, value: String) {
         when (keySharing) {
             KeySharing.SEPARATE -> landString(key, value)
+
             KeySharing.SAVE_INT_MOVES_STRING_FLOW -> {
                 texts[key] = value
                 stringFlows[key]?.value = value
                 intFlows[key]?.value = value.toIntOrNull()
             }
+
             KeySharing.ONE_TYPED_SLOT -> landString(key, value)
         }
     }
@@ -190,6 +195,7 @@ class FakeStorage(
                 texts[key] = value
                 stringFlows[key]?.value = value
             }
+
             KeySharing.ONE_TYPED_SLOT -> {
                 typed[key] = value
                 slotFlows[key]?.value = value
@@ -203,11 +209,13 @@ class FakeStorage(
                 ints[key] = value
                 intFlows[key]?.value = value
             }
+
             KeySharing.SAVE_INT_MOVES_STRING_FLOW -> {
                 texts[key] = value.toString()
                 intFlows[key]?.value = value
                 stringFlows[key]?.value = value.toString()
             }
+
             KeySharing.ONE_TYPED_SLOT -> {
                 typed[key] = value
                 slotFlows[key]?.value = value
