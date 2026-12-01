@@ -7,33 +7,23 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import net.sigmabeta.sage.connectivity.NetworkStatus
-import net.sigmabeta.sage.connectivity.NetworkStatusProvider
+import net.sigmabeta.sage.connectivity.ProbingNetworkStatusProvider
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.Hatchet
-import java.io.IOException
 
 class AndroidNetworkStatusProvider(
     context: Context,
-    private val hatchet: Hatchet,
+    hatchet: Hatchet,
     dispatchers: SageDispatchers,
-    private val apiProbe: suspend () -> Boolean,
-) : NetworkStatusProvider {
-    private val _status = MutableStateFlow(NetworkStatus.OFFLINE)
-    override val status: StateFlow<NetworkStatus> = _status.asStateFlow()
-
-    private val scope = CoroutineScope(SupervisorJob() + dispatchers.network)
-    private val probeMutex = Mutex()
-    private var probeJob: Job? = null
-
+    apiProbe: suspend () -> Boolean,
+) : ProbingNetworkStatusProvider(
+    initial = NetworkStatus.OFFLINE,
+    hatchet = hatchet,
+    scope = CoroutineScope(SupervisorJob() + dispatchers.network),
+    apiProbe = apiProbe,
+) {
     private val connectivityManager =
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
@@ -69,56 +59,8 @@ class AndroidNetworkStatusProvider(
         }
     }
 
-    override suspend fun checkApiAvailability() {
-        val current = _status.value
-        if (current == NetworkStatus.OFFLINE || current == NetworkStatus.ONLINE_NO_INTERNET) return
-        probeMutex.withLock { runProbe() }
-    }
-
     private fun updateStatus(caps: NetworkCapabilities?) {
         setStatus(caps.toNetworkStatus())
-    }
-
-    private fun setStatus(new: NetworkStatus) {
-        val old = _status.value
-        if (old == new) return
-
-        hatchet.v("$old -> $new")
-        _status.value = new
-
-        when (new) {
-            NetworkStatus.ONLINE -> launchProbe()
-
-            NetworkStatus.ONLINE_API_UNREACHABLE -> Unit
-
-            NetworkStatus.OFFLINE,
-            NetworkStatus.ONLINE_NO_INTERNET -> {
-                probeJob?.cancel()
-                probeJob = null
-            }
-        }
-    }
-
-    private fun launchProbe() {
-        probeJob?.cancel()
-        probeJob = scope.launch {
-            probeMutex.withLock { runProbe() }
-        }
-    }
-
-    private suspend fun runProbe() {
-        val success = try {
-            apiProbe()
-        } catch (e: IOException) {
-            hatchet.d("API probe failed: ${e.message}")
-            false
-        }
-        val current = _status.value
-        if (success) {
-            if (current == NetworkStatus.ONLINE_API_UNREACHABLE) setStatus(NetworkStatus.ONLINE)
-        } else {
-            if (current == NetworkStatus.ONLINE) setStatus(NetworkStatus.ONLINE_API_UNREACHABLE)
-        }
     }
 
     private fun NetworkCapabilities?.toNetworkStatus(): NetworkStatus {

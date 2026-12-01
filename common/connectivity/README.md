@@ -4,8 +4,8 @@
 
 The shared contract for observing connectivity: a `NetworkStatus` enum, a
 `NetworkStatusProvider` that exposes it as a `StateFlow` and can probe the API,
-an `HttpException`, and a `NetworkUnavailableException` thrown when a request can't proceed. It's an
-`:api`-style module — the provider implementation lives elsewhere and is wired
+an `HttpException`, and a `NetworkUnavailableException` thrown when a request can't proceed. The status types are shared; the
+state machine is a reusable base class, and the platform providers live elsewhere and are wired
 via DI. `NetworkUnavailableException` touches `java.io.IOException`, so it lives in
 `jvmSharedMain` (`src/main/java`) and is Android+JVM only; the status types and
 `HttpException` are `commonMain`.
@@ -16,6 +16,7 @@ via DI. `NetworkUnavailableException` touches `java.io.IOException`, so it lives
 | --- | --- |
 | `NetworkStatus.kt` | `enum NetworkStatus`: `OFFLINE`, `ONLINE_NO_INTERNET`, `ONLINE`, `ONLINE_API_UNREACHABLE`, plus the `NetworkStatus.allowsApiRequests` extension (true only for `ONLINE`). |
 | `NetworkStatusProvider.kt` | `interface NetworkStatusProvider`: a `StateFlow<NetworkStatus> status` and `suspend fun checkApiAvailability()`. |
+| `ProbingNetworkStatusProvider.kt` | `abstract class ProbingNetworkStatusProvider(initial, hatchet, scope, apiProbe)`: the state machine, in `commonMain`. A subclass reports the platform's signal through `setStatus`; going `ONLINE` runs the injected probe on the injected scope (never two at once), a failed probe demotes to `ONLINE_API_UNREACHABLE`, a success promotes back, and losing the network cancels a probe in flight. The initial status is a parameter and construction never probes; call `launchProbe()` for a first probe. A probe that throws (other than cancellation) counts as a failure. |
 | `HttpException.kt` | `expect class HttpException(code, message)` — a non-2xx response, throwable and catchable from common code. On Android and JVM the actual (`src/main/java`, `jvmSharedMain`) extends `IOException`, keeping the same fully-qualified name and constructor; the JS actual extends `Exception`. No HTTP client dependency. |
 | `NetworkUnavailableException.kt` | `IOException` carrying the `NetworkStatus` that blocked the request. (`jvmSharedMain`) |
 
@@ -45,4 +46,4 @@ class Fetcher(private val network: NetworkStatusProvider) {
 - **Plugin:** `sage.kmp`
 - **Targets:** Android + JVM + JS (JS actual is not compiled in local checks)
 - **Source set:** `commonMain` (status types, `HttpException` expect) + `src/main/java` (`jvmSharedMain`, `IOException` actual and `NetworkUnavailableException`) + `jsMain`
-- **SAGE/module dependencies:** `:common:coroutines`
+- **SAGE/module dependencies:** `api(:common:coroutines)`, `api(:common:logging)`

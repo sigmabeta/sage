@@ -61,7 +61,10 @@ class ProbingNetworkStatusProviderTest {
     fun `starts in the status it is given and does not probe`() = runTest {
         NetworkStatus.entries.forEach { initial ->
             var probes = 0
-            val provider = provider(initial) { probes++; true }
+            val provider = provider(initial) {
+                probes++
+                true
+            }
             advanceUntilIdle()
 
             assertEquals(initial, provider.status.value)
@@ -72,7 +75,10 @@ class ProbingNetworkStatusProviderTest {
     @Test
     fun `going online runs a probe and stays online when it succeeds`() = runTest {
         var probes = 0
-        val provider = provider { probes++; true }
+        val provider = provider {
+            probes++
+            true
+        }
 
         provider.signal(NetworkStatus.ONLINE)
         advanceUntilIdle()
@@ -119,7 +125,10 @@ class ProbingNetworkStatusProviderTest {
     @Test
     fun `a failed re-probe leaves api unreachable alone and does not launch another`() = runTest {
         var probes = 0
-        val provider = provider { probes++; false }
+        val provider = provider {
+            probes++
+            false
+        }
         provider.signal(NetworkStatus.ONLINE)
         advanceUntilIdle()
 
@@ -132,7 +141,10 @@ class ProbingNetworkStatusProviderTest {
     @Test
     fun `checking availability does not probe while offline or without internet`() = runTest {
         var probes = 0
-        val provider = provider { probes++; true }
+        val provider = provider {
+            probes++
+            true
+        }
 
         provider.checkApiAvailability()
         provider.signal(NetworkStatus.ONLINE_NO_INTERNET)
@@ -145,7 +157,10 @@ class ProbingNetworkStatusProviderTest {
     @Test
     fun `repeating the current status changes nothing and is not logged`() = runTest {
         var probes = 0
-        val provider = provider { probes++; true }
+        val provider = provider {
+            probes++
+            true
+        }
         provider.signal(NetworkStatus.ONLINE)
         advanceUntilIdle()
 
@@ -176,7 +191,10 @@ class ProbingNetworkStatusProviderTest {
 
     @Test
     fun `losing the network abandons an in-flight probe without reporting failure`() = runTest {
-        val provider = provider { delay(1_000); true }
+        val provider = provider {
+            delay(1_000)
+            true
+        }
         provider.signal(NetworkStatus.ONLINE)
         runCurrent()
 
@@ -191,7 +209,12 @@ class ProbingNetworkStatusProviderTest {
     fun `a new online signal supersedes the previous probe`() = runTest {
         var started = 0
         var finished = 0
-        val provider = provider { started++; delay(1_000); finished++; true }
+        val provider = provider {
+            started++
+            delay(1_000)
+            finished++
+            true
+        }
         provider.signal(NetworkStatus.ONLINE)
         runCurrent()
         provider.signal(NetworkStatus.ONLINE_NO_INTERNET)
@@ -263,7 +286,10 @@ class ProbingNetworkStatusProviderTest {
 
     @Test
     fun `cancelling a caller mid-probe is not reported as a failure`() = runTest {
-        val provider = provider(NetworkStatus.ONLINE) { delay(1_000); true }
+        val provider = provider(NetworkStatus.ONLINE) {
+            delay(1_000)
+            true
+        }
         val check = launch { provider.checkApiAvailability() }
         runCurrent()
 
