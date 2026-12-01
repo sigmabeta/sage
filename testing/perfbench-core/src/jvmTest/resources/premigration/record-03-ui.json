@@ -1,0 +1,93 @@
+{
+    "generated": "2026-11-25T14:16:54.953348-05:00",
+    "config": {
+        "scenarios": [
+            "ui.home_scroll",
+            "ui.list_items_scroll",
+            "ui.grid_of_images_scroll",
+            "ui.content_detail_scroll"
+        ]
+    },
+    "machine": {
+        "manufacturer": "Google",
+        "model": "Pixel 7",
+        "android_build": "google/panther/panther:14/UQ1A.240205.002/11224170:user/release-keys",
+        "abi": "arm64-v8a",
+        "thermal_status": "none",
+        "app_version": "0.1.0"
+    },
+    "axes": {
+        "ui": {
+            "class": "ui",
+            "config": {
+                "iterations": 5
+            },
+            "results": [
+                {
+                    "scenario": "ui.home_scroll",
+                    "frames": 2999,
+                    "frame_p50_ms": 5.674357,
+                    "frame_p90_ms": 7.430168200000001,
+                    "frame_p99_ms": 11.307410959999997,
+                    "jank_percent": 0.3667889296432144,
+                    "trace_sections": [
+                        {
+                            "name": "GridImage",
+                            "sum_ms": 18.862385,
+                            "count": 6
+                        },
+                        {
+                            "name": "CrossfadeImage",
+                            "sum_ms": 13.054077,
+                            "count": 6
+                        }
+                    ]
+                },
+                {
+                    "scenario": "ui.list_items_scroll",
+                    "frames": 2140,
+                    "frame_p50_ms": 6.001587000000001,
+                    "frame_p90_ms": 8.028316200000003,
+                    "frame_p99_ms": 11.186444610000022,
+                    "jank_percent": 0.14018691588785046,
+                    "trace_sections": []
+                },
+                {
+                    "scenario": "ui.grid_of_images_scroll",
+                    "frames": 2559,
+                    "frame_p50_ms": 6.32662,
+                    "frame_p90_ms": 8.714827600000003,
+                    "frame_p99_ms": 12.762014640000006,
+                    "jank_percent": 0.8987885892926925,
+                    "trace_sections": [
+                        {
+                            "name": "GridImage",
+                            "sum_ms": 52.189941,
+                            "count": 24
+                        },
+                        {
+                            "name": "CrossfadeImage",
+                            "sum_ms": 38.669229,
+                            "count": 24
+                        }
+                    ]
+                },
+                {
+                    "scenario": "ui.content_detail_scroll",
+                    "frames": 2557,
+                    "frame_p50_ms": 5.562338,
+                    "frame_p90_ms": 7.688818,
+                    "frame_p99_ms": 16.284702120000006,
+                    "jank_percent": 2.0727414939382087,
+                    "trace_sections": [
+                        {
+                            "name": "CrossfadeImage",
+                            "sum_ms": 36.111327,
+                            "count": 30
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}

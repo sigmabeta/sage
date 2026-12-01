@@ -279,6 +279,8 @@ sage-common-ui-component-library = { group = "net.sigmabeta.sage", name = "compo
 sage-common-ui-composables = { group = "net.sigmabeta.sage", name = "composables" }
 sage-common-ui-listScreens = { group = "net.sigmabeta.sage", name = "list-screens" }
 sage-common-ui-strings = { group = "net.sigmabeta.sage", name = "strings" }
+sage-testing-perfbench = { group = "net.sigmabeta.sage", name = "perfbench" }
+sage-testing-perfbenchCore = { group = "net.sigmabeta.sage", name = "perfbench-core" }
 sage-common-wakelocks = { group = "net.sigmabeta.sage", name = "wakelocks" }
 sage-common-debug = { group = "net.sigmabeta.sage", name = "debug" }
 sage-common-di = { group = "net.sigmabeta.sage", name = "di" }

@@ -1,0 +1,52 @@
+{
+    "generated": "2026-11-13T18:47:14.203539-05:00",
+    "config": {
+        "scenarios": [
+            "startup.cold",
+            "startup.warm"
+        ]
+    },
+    "machine": {
+        "manufacturer": "Google",
+        "model": "Pixel 7",
+        "android_build": "google/panther/panther:14/UQ1A.240205.002/11224170:user/release-keys",
+        "abi": "arm64-v8a",
+        "thermal_status": "none",
+        "app_version": "0.1.0"
+    },
+    "axes": {
+        "startup": {
+            "class": "startup",
+            "config": {
+                "iterations": 5
+            },
+            "results": [
+                {
+                    "scenario": "startup.cold",
+                    "time_to_first_content_p50_ms": 367.961914,
+                    "time_to_first_content_p90_ms": 374.00193720000004,
+                    "time_to_first_content_p99_ms": 376.04980332,
+                    "samples_ms": [
+                        360.723836,
+                        367.961914,
+                        353.822632,
+                        376.277344,
+                        370.588827
+                    ]
+                },
+                {
+                    "scenario": "startup.warm",
+                    "time_to_first_content_p50_ms": 106.570312,
+                    "time_to_first_content_p90_ms": 124.6286048,
+                    "time_to_first_content_p99_ms": 130.96077277999999,
+                    "samples_ms": [
+                        104.091919,
+                        104.928751,
+                        131.664347,
+                        108.211873
+                    ]
+                }
+            ]
+        }
+    }
+}

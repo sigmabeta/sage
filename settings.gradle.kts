@@ -83,6 +83,8 @@ include(
     ":common:ui:perf-compose",
     ":common:ui:list-screens",
     ":common:ui:strings",
+    ":testing:perfbench",
+    ":testing:perfbench-core",
     ":android:analytics",
     ":android:connectivity",
     ":android:coroutines",
