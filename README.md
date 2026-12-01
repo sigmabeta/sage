@@ -102,6 +102,9 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.jvm` | Pure Kotlin/JVM modules | `kotlin-stdlib` |
 | `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android targets |
 | `sage.compose.android` | Android library modules with Compose | same as `sage.android` + Compose compiler |
+| `sage.android.app` | Android application modules | none |
+| `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin |
+| `sage.android.benchmark` | Macrobenchmark (`com.android.test`) modules | none |
 | `sage.compose.kmp` | Multiplatform Compose modules | same as `sage.kmp` + Compose Multiplatform |
 | `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
 | `sage.di.worker.android` | Android modules contributing WorkManager workers | DI + Android WorkManager bindings |
@@ -115,6 +118,23 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 - JVM 17 source/target compatibility
 - Core library desugaring enabled
 - `detekt-config.yml` from repo root
+
+### What the app and benchmark plugins configure
+
+`sage.android.app`, `sage.compose.android.app` and `sage.android.benchmark` set what an application and its
+macrobenchmark module repeat. They set it when applied, so the module's own `android {}` block overrides any of it.
+
+| Plugin | Sets |
+|--------|------|
+| `sage.android.app` | `com.android.application`; compileSdk 37, minSdk 26, targetSdk 36; Java and Kotlin JVM 17; detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
+| `sage.compose.android.app` | `sage.android.app`, the Compose compiler plugin and `buildFeatures.compose` |
+| `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 17, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release` |
+
+Unlike the library plugins they leave the NDK version, warnings-as-errors, the coroutines opt-in and the test fork
+count to the module, and `sage.compose.android.app` adds no dependencies and no stability configuration. The module
+keeps its `namespace`, application id, signing, versioning, build config fields, proguard files, `targetProjectPath`
+(benchmark), and the app's own `benchmark` build type (which inherits the release type's settings, so it is declared
+after them). A module that wants the library plugins' coroutines opt-in, say, adds it itself.
 
 ### What `sage.compose.resources` configures
 

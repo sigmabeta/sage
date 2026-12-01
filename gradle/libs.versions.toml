@@ -369,10 +369,13 @@ paparazzi = { id = "app.cash.paparazzi", version.ref = "paparazzi" }
 
 # SAGE convention plugins
 sage-android = { id = "sage.android" }
+sage-android-app = { id = "sage.android.app" }
+sage-android-benchmark = { id = "sage.android.benchmark" }
 sage-jvm = { id = "sage.jvm" }
 sage-kmp = { id = "sage.kmp" }
 sage-kmp-js = { id = "sage.kmp.js" }
 sage-compose-android = { id = "sage.compose.android" }
+sage-compose-android-app = { id = "sage.compose.android.app" }
 sage-compose-kmp = { id = "sage.compose.kmp" }
 sage-compose-resources = { id = "sage.compose.resources" }
 sage-compose-uitest = { id = "sage.compose.uitest" }
