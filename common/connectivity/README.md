@@ -4,11 +4,11 @@
 
 The shared contract for observing connectivity: a `NetworkStatus` enum, a
 `NetworkStatusProvider` that exposes it as a `StateFlow` and can probe the API,
-and two `IOException` subtypes thrown when a request can't proceed. It's an
+an `HttpException`, and a `NetworkUnavailableException` thrown when a request can't proceed. It's an
 `:api`-style module — the provider implementation lives elsewhere and is wired
-via DI. The exceptions touch `java.io.IOException`, so they live in the
-`jvmSharedMain` source set (`src/main/java`) and are Android+JVM only; the status
-types are pure `commonMain`.
+via DI. `NetworkUnavailableException` touches `java.io.IOException`, so it lives in
+`jvmSharedMain` (`src/main/java`) and is Android+JVM only; the status types and
+`HttpException` are `commonMain`.
 
 ## Contents
 
@@ -16,7 +16,7 @@ types are pure `commonMain`.
 | --- | --- |
 | `NetworkStatus.kt` | `enum NetworkStatus`: `OFFLINE`, `ONLINE_NO_INTERNET`, `ONLINE`, `ONLINE_API_UNREACHABLE`, plus the `NetworkStatus.allowsApiRequests` extension (true only for `ONLINE`). |
 | `NetworkStatusProvider.kt` | `interface NetworkStatusProvider`: a `StateFlow<NetworkStatus> status` and `suspend fun checkApiAvailability()`. |
-| `HttpException.kt` | `IOException` with an HTTP `code` — a non-2xx response. (`jvmSharedMain`) |
+| `HttpException.kt` | `expect class HttpException(code, message)` — a non-2xx response, throwable and catchable from common code. On Android and JVM the actual (`src/main/java`, `jvmSharedMain`) extends `IOException`, keeping the same fully-qualified name and constructor; the JS actual extends `Exception`. No HTTP client dependency. |
 | `NetworkUnavailableException.kt` | `IOException` carrying the `NetworkStatus` that blocked the request. (`jvmSharedMain`) |
 
 ## Why depend on this module
@@ -43,6 +43,6 @@ class Fetcher(private val network: NetworkStatusProvider) {
 ## Module facts
 
 - **Plugin:** `sage.kmp`
-- **Targets:** Android + JVM
-- **Source set:** `commonMain` (status types) + `src/main/java` (`jvmSharedMain`, the `java.io.IOException` subtypes)
+- **Targets:** Android + JVM + JS (JS actual is not compiled in local checks)
+- **Source set:** `commonMain` (status types, `HttpException` expect) + `src/main/java` (`jvmSharedMain`, `IOException` actual and `NetworkUnavailableException`) + `jsMain`
 - **SAGE/module dependencies:** `:common:coroutines`
