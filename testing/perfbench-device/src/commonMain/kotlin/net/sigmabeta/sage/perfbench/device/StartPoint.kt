@@ -9,6 +9,13 @@ sealed interface StartPoint {
     data class DeepLink(val route: String) : StartPoint
 }
 
+/** A short name for logs and failure messages: `launcher`, or the deep link's route. */
+val StartPoint.label: String
+    get() = when (this) {
+        StartPoint.Launcher -> "launcher"
+        is StartPoint.DeepLink -> route
+    }
+
 private const val NEW_CLEAN_TASK = "0x10008000" // FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK
 
 /**

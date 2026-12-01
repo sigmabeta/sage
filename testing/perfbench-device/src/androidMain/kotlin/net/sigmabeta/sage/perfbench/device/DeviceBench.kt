@@ -155,9 +155,9 @@ class DeviceBench(
                 }
                 spec.beforeEach?.invoke(this)
                 val gestures = Gestures(this, spec.scrollerFinder)
-                launch(spec.start)
-                awaitReady(spec.id, spec.testName, spec.ready, startLabel(spec.start))
-                spec.settleOn?.let { awaitSettled(gestures, it, startLabel(spec.start)) }
+                launchChecked(app, spec.start)
+                awaitReady(spec.id, spec.testName, spec.ready, spec.start.label)
+                spec.settleOn?.let { awaitSettled(gestures, it, spec.start.label) }
                 // One unmeasured cycle loads the screen's images, so every measured iteration starts
                 // from the same cache state instead of only the first one paying for the loads.
                 spec.gesture(gestures, spec.warmUpCycles)
@@ -210,14 +210,6 @@ class DeviceBench(
             device.wait(Until.hasObject(spec.awaitContent), spec.awaitContentTimeoutMs)
         }
         return startupResult(startupMeasurement(spec.id, testResult.toRawMetrics()))
-    }
-
-    private fun MacrobenchmarkScope.launch(start: StartPoint) {
-        // Wake again: a phone that went back to sleep behind the lock screen never reaches a landing.
-        wakeScreen(device)
-        val output = device.executeShellCommand(app.launchCommand(start))
-        logInfo("$BENCH_LABEL launch ${startLabel(start)} output=${output.trim()}")
-        launchFailure(output)?.let { error("Launching '${startLabel(start)}' failed: $it") }
     }
 
     /** Runs a [seed], then waits for its ready signal. */
@@ -286,11 +278,6 @@ class DeviceBench(
                 )
             }
         }
-    }
-
-    private fun startLabel(start: StartPoint): String = when (start) {
-        StartPoint.Launcher -> "launcher"
-        is StartPoint.DeepLink -> start.route
     }
 
     private companion object {

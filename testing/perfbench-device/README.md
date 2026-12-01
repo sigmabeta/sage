@@ -36,7 +36,7 @@ be unit-tested on the JVM without a device; the driver lives in `androidMain`.
 | Position checks | `Position`, `positionOf`, `positionDiff`, `checkReturned`, `SettleTracker` | yes |
 | Metrics | `RawMetrics`, `uiMeasurement`, `startupMeasurement` (percentiles come from perfbench-core) | yes |
 | Results | `AxisAccumulator`, `AxisOutcome`, `runScenarios`, `writeResult` | yes |
-| Device plumbing | `wakeScreen`, `lockPortrait`, `probeEnvironment`, `artifactFile`, `keepFailureArtifacts`, progress lines | device |
+| Device plumbing | `launchChecked` (a seed's launch: wakes the screen, fails on an `am start` error), `wakeScreen`, `lockPortrait`, `probeEnvironment`, `artifactFile`, `keepFailureArtifacts`, progress lines | device |
 
 ## Instrumentation arguments
 
@@ -104,7 +104,7 @@ object Suite {
 
     val seed = Seed(ready = Ready(By.textStartsWith("Recent"), needsScrollable = false)) { scope ->
         // Runs once, after the compilation reset: signs in so PBKDF2 never lands in a measured launch.
-        scope.device.executeShellCommand(app.launchCommand(StartPoint.Launcher))
+        scope.launchChecked(app, StartPoint.Launcher)
     }
 
     val uiScenarios = listOf(
