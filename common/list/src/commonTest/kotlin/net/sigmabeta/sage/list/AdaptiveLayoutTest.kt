@@ -28,6 +28,7 @@ class AdaptiveLayoutTest {
             WidthClass.entries.forEach { width ->
                 when (val layout = adaptiveLayoutFor(type, width)) {
                     AdaptiveLayout.List -> Unit
+
                     is AdaptiveLayout.Grid -> assertEquals(
                         type.numberOfColumns(width),
                         layout.columns,
