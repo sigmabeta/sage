@@ -109,6 +109,13 @@ grid screens, the `api`/`fake`/`real`/`di` module split, and the sample as the r
 **Presenting screenshots to the user for review:** agents use `scripts/paparazzi-diff.sh`, following
 [Presenting screenshots for review](CODING_STANDARDS.md#presenting-screenshots-for-review).
 
+**The gate for SAGE itself:** `scripts/verify.sh` runs everything CI's `verify` job runs — the
+configuration check, ktlint and detekt, every module's JVM, Android host and plain JVM unit tests (it
+fails if a module with test sources ran none), the compile of every Android library, the build-logic
+checks and the shell tests — and ends with `OVERALL: PASS` or `OVERALL: FAIL`. Run it before a change
+is called done. Modules are picked up by Gradle task name, so a new module needs no edit to the script.
+JavaScript compiles and tests only in CI (the `js` job, `-Psage.js=true`).
+
 **Verifying an app the way CI does:** an app's `verify.sh` sources `scripts/verify-lib.sh` (runner,
 output-folder guard, submodule warnings, artifact collection) and keeps only its task table. See
 [`scripts/verify-lib.md`](scripts/verify-lib.md); its tests run with
