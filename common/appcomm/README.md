@@ -18,6 +18,7 @@ can depend on it without pulling in UI or platform code.
 | `SageEvent.kt` | `open class SageEvent` hierarchy: the outbound effects a reducer emits — `NavigateTo`/`NavigateBack`, `ShowSnackbar` (+ `SnackbarActionDetails`), `UpdateTitle`, UI-chrome/system-bars toggles, `ClearNotif`, screen-on timer. Carries a `source` string. |
 | `SageState.kt` | Marker `interface SageState` implemented by per-screen state types. |
 | `LCE.kt` | `sealed class LCE<out T>`: `Uninitialized` / `Loading(operationName)` / `Content(data)` / `Error(operationName, error)`. |
+| `LceHelpers.kt` | `Flow<T>.asLce(operation)`, `suspend lceOf(operation) { }`, and the `isTerminal()` / `hasContent()` predicates. See [Producing LCE](#producing-lce). |
 | `ActionSink.kt` | `fun interface ActionSink { sendAction(SageAction) }` — where a screen pushes its actions. |
 | `EventSink.kt` | `fun interface EventSink { sendEvent(SageEvent) }` — a consumer of events. |
 | `EventDispatcher.kt` | `interface EventDispatcher`: a `sendEvent` lambda plus add/remove of `EventSink`s — the fan-out hub. |
@@ -49,9 +50,39 @@ class MyReducer(private val events: EventDispatcher) {
 }
 ```
 
+## Producing LCE
+
+```kotlin
+// Loading, then Content per value, then Error if upstream fails.
+repository.getSong(id).asLce("loadSong").onEach(::updateSong).launchIn(scope)
+
+// One-shot: Content with the result, or Error.
+val result: LCE<Song> = lceOf("loadSong") { repository.fetchSong(id) }
+
+state.listResults.isTerminal() // Content or Error
+state.listResults.hasContent() // Content with at least one element
+```
+
+Semantics, pinned by the module's tests:
+
+- `asLce` emits `Loading` first, then each value as `Content`. A flow that completes empty emits
+  only `Loading`. An upstream failure becomes `Error(operation, cause)` after any earlier values.
+- A failure thrown by the collector is not caught (flow exception transparency).
+- Cancellation is never reported as `Error`. A `CancellationException` thrown by upstream, or by the
+  block given to `lceOf`, is rethrown, as is the caller's own cancellation.
+- A `TimeoutCancellationException` from a `withTimeout` *inside* the flow or block is the operation
+  timing out while the caller is still active, so it is reported as `Error`. A timeout *around*
+  the collection or call cancels the caller and is rethrown.
+- `asLce` reports every non-cancellation `Throwable`, including `Error`s such as `AssertionError`,
+  as `Flow.catch` does. `lceOf` reports only `Exception`s; an `Error` propagates.
+- `Loading` is emitted when collection starts, not when the flow is built. A caller that needs
+  `Loading` in its state before the collecting coroutine runs sets it itself first.
+- `hasContent` applies to `LCE<Collection<*>>`; there is no `Empty` state, an empty collection is
+  `Content`.
+
 ## Module facts
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `kotlin.serialization`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
 - **Source set:** `commonMain`
-- **SAGE/module dependencies:** `:common:logging`, `kotlinx-serialization-core`
+- **SAGE/module dependencies:** `:common:coroutines` (api, for `Flow`), `:common:logging`, `kotlinx-serialization-core`
