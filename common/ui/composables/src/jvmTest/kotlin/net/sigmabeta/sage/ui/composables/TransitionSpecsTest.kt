@@ -96,17 +96,20 @@ class TransitionSpecsTest {
         )
     }
 
+    private fun direction(from: Int, to: Int, followIndexOrder: Boolean) =
+        tabSwitchDirection(initialIndex = from, targetIndex = to, followIndexOrder = followIndexOrder)
+
     @Test
     fun tabSwitchDirectionFollowsIndexOrderWhenAsked() {
-        assertEquals(TabSwitchDirection.FROM_END, tabSwitchDirection(initialIndex = 0, targetIndex = 2, followIndexOrder = true))
-        assertEquals(TabSwitchDirection.FROM_START, tabSwitchDirection(initialIndex = 2, targetIndex = 0, followIndexOrder = true))
-        assertEquals(TabSwitchDirection.FROM_START, tabSwitchDirection(initialIndex = 1, targetIndex = 1, followIndexOrder = true))
+        assertEquals(TabSwitchDirection.FROM_END, direction(0, 2, true))
+        assertEquals(TabSwitchDirection.FROM_START, direction(2, 0, true))
+        assertEquals(TabSwitchDirection.FROM_START, direction(1, 1, true))
     }
 
     @Test
     fun tabSwitchDirectionIsFixedByDefault() {
-        assertEquals(TabSwitchDirection.FROM_START, tabSwitchDirection(initialIndex = 0, targetIndex = 2, followIndexOrder = false))
-        assertEquals(TabSwitchDirection.FROM_START, tabSwitchDirection(initialIndex = 2, targetIndex = 0, followIndexOrder = false))
+        assertEquals(TabSwitchDirection.FROM_START, direction(0, 2, false))
+        assertEquals(TabSwitchDirection.FROM_START, direction(2, 0, false))
     }
 
     @Test
