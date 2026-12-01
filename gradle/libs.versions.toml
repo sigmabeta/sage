@@ -249,6 +249,7 @@ ktor-server-cors               = { group = "io.ktor", name = "ktor-server-cors",
 ktor-server-partial-content    = { group = "io.ktor", name = "ktor-server-partial-content",     version.ref = "ktor" }
 ktor-server-auto-head-response = { group = "io.ktor", name = "ktor-server-auto-head-response",  version.ref = "ktor" }
 ktor-server-call-logging       = { group = "io.ktor", name = "ktor-server-call-logging",        version.ref = "ktor" }
+ktor-server-test-host          = { group = "io.ktor", name = "ktor-server-test-host",           version.ref = "ktor" }
 ktor-serialization-kotlinx-json = { group = "io.ktor", name = "ktor-serialization-kotlinx-json", version.ref = "ktor" }
 
 # Ktor JS client (apps/js → server) — kotlinx-serialization JSON wire format, JS engine binding.
