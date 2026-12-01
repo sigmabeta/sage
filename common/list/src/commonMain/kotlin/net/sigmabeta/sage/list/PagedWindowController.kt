@@ -201,7 +201,12 @@ class PagedWindowController<T>(
         }
     }
 
-    private fun PagedWindow<T>.grownDown(rows: List<T>, offset: Int, fetched: Int, mayHaveMore: Boolean): PagedWindow<T> {
+    private fun PagedWindow<T>.grownDown(
+        rows: List<T>,
+        offset: Int,
+        fetched: Int,
+        mayHaveMore: Boolean,
+    ): PagedWindow<T> {
         val newEnd = (offset.toLong() + fetched).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         return copy(
             content = LCE.Content(rows),
