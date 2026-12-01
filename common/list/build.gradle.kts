@@ -21,5 +21,11 @@ kotlin {
                 implementation(projects.common.ui.components)
             }
         }
+        named("commonTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.kotlinx.coroutines.test)
+            }
+        }
     }
 }
