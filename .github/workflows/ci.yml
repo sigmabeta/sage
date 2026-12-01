@@ -1,0 +1,78 @@
+name: CI
+
+# The gate is scripts/verify.sh: the same script a developer runs. The `js` job is separate because
+# Kotlin/JS is configured only under -Psage.js=true and is never built on a developer machine.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      # The compile platform is not guaranteed on the runner image. `packages` is overridden because
+      # the action's default requests the legacy `tools` package, which Google removed.
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      # jq and bash are preinstalled on ubuntu-latest; the shell tests need both.
+      - name: Verify
+        run: scripts/verify.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: verification
+          path: build/verification/
+          if-no-files-found: ignore
+
+  js:
+    # Kotlin/JS: tests, and a compile of every module with a JS target. CI-only.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+      # Kotlin/JS uses the system Node and Yarn (the root build disables the plugin's own download).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Yarn 1.x
+        run: npm install -g yarn@1.22.22
+      - uses: gradle/actions/setup-gradle@v4
+      - name: JS tests and compile
+        run: >-
+          ./gradlew -Psage.js=true jsTest compileKotlinJs --continue
+          --build-cache --no-daemon --max-workers=2 --console=plain
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: js-reports
+          path: |
+            **/build/reports/**
+            **/build/test-results/**/TEST-*.xml
+          if-no-files-found: ignore

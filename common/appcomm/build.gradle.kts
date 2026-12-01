@@ -12,8 +12,15 @@ kotlin {
     sourceSets {
         named("commonMain") {
             dependencies {
+                api(projects.common.coroutines)
                 implementation(libs.kotlinx.serialization.core)
                 implementation(projects.common.logging)
+            }
+        }
+        named("commonTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.kotlinx.coroutines.test)
             }
         }
     }
