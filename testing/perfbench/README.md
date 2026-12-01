@@ -1,7 +1,8 @@
 # `:testing:perfbench`
 
 > The host-side `perfbench` CLI: compare two result documents, record a Baseline, name a device's
-> Baseline key. Built on [`:testing:perfbench-core`](../perfbench-core/README.md).
+> Baseline key, plus the shared on-device script an app's per-axis wrappers call. Built on
+> [`:testing:perfbench-core`](../perfbench-core/README.md).
 
 A measurement tool run through an explicit `run` task. Nothing here ships in an app.
 
@@ -45,7 +46,98 @@ is unreadable or the recordings are not comparable with each other.
 Prints the key that result's Baseline is kept under, `<model>-<abi>` with characters outside
 `[A-Za-z0-9._-]` replaced by `_` (e.g. `Pixel_7-arm64-v8a`).
 
-## Tests
+## The on-device script: `scripts/device-common.sh`
+
+The engine behind an app's `scripts/benchmark/device-<axis>.sh`. It runs one axis's instrumentation
+test on every attached device, then compares each device's result with that device's local Baseline
+(or records it). The app's wrapper is a few lines: set variables, source this file, call
+`benchmark_device_main "$@"`.
+
+```bash
+#!/usr/bin/env bash
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # the APP root, from the wrapper's own location
+AXIS="ui"
+TEST_CLASS="com.example.app.benchmark.UiScrollBenchmark"
+BENCHMARK_TASK=":benchmark:connectedBenchmarkAndroidTest"
+ADDITIONAL_OUT="benchmark/build/outputs/connected_android_test_additional_output"
+BASELINE_ENV_VAR="MY_APP_PERF_BASELINE"
+source "$ROOT/sage/testing/perfbench/scripts/device-common.sh"
+benchmark_device_main "$@"
+```
+
+| Variable | | Meaning |
+|---|---|---|
+| `ROOT` | required | App root (where `./gradlew` lives). Never derived from this script's location. |
+| `AXIS` | required | Axis id; names `results-<axis>.json`, `diff-<axis>.json`, `build/perfbench-device/<axis>/`. |
+| `TEST_CLASS` | required | Instrumentation test class that measures the axis. |
+| `BENCHMARK_TASK` | required | Gradle task that runs it on all devices. |
+| `ADDITIONAL_OUT` | required | Where AGP leaves the tests' additional output (absolute, or relative to `ROOT`). |
+| `CLI_TASK` | optional | Gradle task running the CLI above. Default `:sage:testing:perfbench:run`. |
+| `BASELINE_ENV_VAR` | optional | **Name** of the env var overriding the Baseline root. Default `SAGE_PERFBENCH_BASELINE`; the root defaults to `$ROOT/build/perfbench-baseline/device`. |
+
+A missing required variable, or a malformed one, exits 2 naming it, before adb or Gradle is touched.
+
+```text
+device-<axis>.sh [--record [--record-runs <n>]] [--threshold <ratio>] [--scenario <id>] [--iterations <n>]
+```
+
+**Exit codes:** 0 passed, or recorded, or a single Scenario measured · 1 failed or regressed · 2 usage ·
+3 skipped (no device, or one phone attached over two transports; a flag, not a failure). A phone that
+refuses to start (low battery, locked screen) is named with the benchmark's own reason and fails the
+axis, but the other phones' documents and verdicts are kept.
+
+**Files:** `build/perfbench-device/<axis>/current/<device>/results-<axis>.json`, plus `diff-<axis>.json`
+only when a comparison happened (a refused or failed comparison leaves none). Device label =
+`<model>-<abi>` with characters outside `[A-Za-z0-9._-]` as `_`; Baselines live under
+`<baseline root>/<label>/`.
+
+### Instrumentation arguments (contract with the device library)
+
+The script passes these as `-Pandroid.testInstrumentationRunnerArguments.<name>=<value>`, so the test
+reads them from `InstrumentationRegistry.getArguments()`:
+
+| Argument | When | Meaning |
+|---|---|---|
+| `class` | always | `TEST_CLASS` |
+| `net.sigmabeta.sage.perfbench.iterations` | always, default `5` (`--iterations <n>`) | Measured iterations per Scenario |
+| `net.sigmabeta.sage.perfbench.scenario` | only with `--scenario <id>` | Run just that Scenario id; absent = every Scenario of the axis |
+
+A test class supports `--scenario` for both the ui and the startup axis by reading that one argument
+and skipping Scenarios whose id differs, so no JUnit method filter is needed (Scenarios are usually
+parameters or loop entries, not methods).
+
+### A single Scenario
+
+`--scenario <id>` (ids: `[A-Za-z0-9._-]+`) measures one Scenario for quick feedback. A Baseline holds
+every Scenario, so comparing a one-Scenario run with it would be refused as drift; therefore a
+single-Scenario run **never compares and never records**, and says so ("NOT compared with the
+Baseline … untouched"). It writes only under `build/perfbench-device/<axis>/scenario-<id>/` (result,
+log), leaving the Baseline, the last full run's `current/`, its `diff-<axis>.json` and its log as they
+were. Exit 0 once every phone produced a document, 1 if one did not. It cannot be combined with `--record`.
+
+### Tests
+
+`scripts/test/device-script-test.sh` runs the script under `/bin/bash` against stub `adb` and
+`gradlew` commands (`scripts/test/stubs/`) in a temp app root, with the real `jq` and fake serials.
+`:testing:perfbench:deviceScriptTest` runs it and `check` depends on it:
+
+```sh
+./gradlew :testing:perfbench:check
+```
+
+Two kinds of check. **Golden:** the behaviour that predates this script (skip, duplicate transport,
+first-run record, held, regressed, refused, failed diff, `--record` passes, refused merge, partial
+results, failing benchmark task, usage errors) must reproduce `scripts/test/golden/*.txt` exactly:
+exit code, output, and the list of files left behind. Those were captured from sage-sample's original
+script on the same stubs. **Direct:** `--scenario`, `--iterations`, the wrapper variables and their
+checks.
+
+Regenerating goldens (only if a contract is changed on purpose): put the original
+`device-common.sh` and `device-ui.sh` at `<dir>/scripts/benchmark/` and run
+`LEGACY_DIR=<dir> /bin/bash scripts/test/device-script-test.sh`.
+
+## Tests (CLI)
 
 `src/test`: argument parsing for `diff` and `baseline`, the unreadable-result refusal, `label`. The
 comparison and merge logic is tested in `:testing:perfbench-core`. Run both with:

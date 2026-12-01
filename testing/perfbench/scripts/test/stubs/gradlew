@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Stub gradlew for the device-script tests. Two kinds of call, told apart by the task name:
+#   *connected*       the benchmark task: writes results-<axis>.json for each serial in
+#                     $STUB_RESULT_SERIALS under $STUB_ADDITIONAL_OUT, the way AGP names the dirs
+#   *perfbench:run    the CLI: `baseline` copies the first run to --out; `diff` prints per $STUB_DIFF
+# Every call's arguments are appended to $STUB_DIR/gradle.log.
+echo "gradlew $*" >>"$STUB_DIR/gradle.log"
+task=""
+for a in "$@"; do
+  case "$a" in
+    *connected*) task=bench ;;
+    *perfbench:run) task=cli ;;
+    --args=*) cliargs="${a#--args=}" ;;
+  esac
+done
+if [ "$task" = "bench" ]; then
+  echo "> Task stub benchmark"
+  for s in ${STUB_RESULT_SERIALS:-}; do
+    model="$(cat "$STUB_DIR/dev/$s/model")"
+    abi="$(cat "$STUB_DIR/dev/$s/abi")"
+    d="$STUB_ADDITIONAL_OUT/connected/$model - 13"
+    mkdir -p "$d"
+    printf '{"machine":{"model":"%s","abi":"%s"},"axes":{}}\n' "$model" "$abi" >"$d/results-${STUB_AXIS:-ui}.json"
+  done
+  for s in ${STUB_REFUSE_SERIALS:-}; do
+    model="$(cat "$STUB_DIR/dev/$s/model")"
+    d="$STUB_ADDITIONAL_OUT/connected/$model - 13"
+    mkdir -p "$d"
+    echo "ERRORS (not suppressed): LOW-BATTERY Benchmark is running with a low battery" \
+      >"$d/additionaltestoutput.benchmark.message_1.txt"
+  done
+  exit "${STUB_BENCH_RC:-0}"
+fi
+if [ "$task" = "cli" ]; then
+  set -- $cliargs
+  cmd="$1"; shift
+  if [ "$cmd" = "baseline" ]; then
+    runs=""; out=""
+    while [ $# -gt 0 ]; do
+      case "$1" in --runs) runs="$2"; shift ;; --out) out="$2"; shift ;; esac
+      shift
+    done
+    [ "${STUB_BASELINE_REFUSE:-0}" = 1 ] && { echo "Refusing to merge: scenario sets differ"; exit 1; }
+    echo "Starting a Gradle Daemon (noise)"
+    cp "${runs%%,*}" "$out"
+    echo "Baseline: median of $(echo "$runs" | tr ',' '\n' | wc -l | tr -d ' ') runs"
+    echo "scenario_a  spread 1.0%"
+    exit 0
+  fi
+  if [ "$cmd" = "diff" ]; then
+    case "${STUB_DIFF:-held}" in
+      held) echo '{"geometric_mean":1.02,"threshold":0.95,"regressed":false,"axes":{}}' ;;
+      regressed) echo '{"geometric_mean":0.80,"threshold":0.95,"regressed":true,"axes":{}}' ;;
+      refused) echo "Refusing to compare: scenario sets differ (baseline has a, b; current has a)" ;;
+      fail) echo "boom" >&2; exit 1 ;;
+    esac
+    exit 0
+  fi
+fi
+exit 0
