@@ -100,6 +100,7 @@ include(
     ":android:connectivity",
     ":android:coroutines",
     ":android:firebase",
+    ":android:first-content",
     ":android:logging",
     ":android:resources",
     ":android:ui:strings",

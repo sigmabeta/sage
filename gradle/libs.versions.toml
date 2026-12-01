@@ -309,6 +309,7 @@ sage-android-analytics = { group = "net.sigmabeta.sage.android", name = "analyti
 sage-android-connectivity = { group = "net.sigmabeta.sage.android", name = "connectivity" }
 sage-android-coroutines = { group = "net.sigmabeta.sage.android", name = "coroutines" }
 sage-android-firebase = { group = "net.sigmabeta.sage.android", name = "firebase" }
+sage-android-first-content = { group = "net.sigmabeta.sage.android", name = "first-content" }
 sage-android-logging = { group = "net.sigmabeta.sage.android", name = "logging" }
 sage-android-resources = { group = "net.sigmabeta.sage.android", name = "resources" }
 sage-android-ui-colors = { group = "net.sigmabeta.sage.android", name = "colors" }
