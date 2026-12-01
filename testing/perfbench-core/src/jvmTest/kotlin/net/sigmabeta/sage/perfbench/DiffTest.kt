@@ -136,6 +136,21 @@ class DiffTest {
         assertTrue(json.contains("\"current_metric\""))
     }
 
+    @Test
+    fun `refuses a zero, negative or non-finite metric naming its scenario instead of throwing`() {
+        val good = result(axes = mapOf("ui" to uiAxis(ui("ui.a", 8.0), ui("ui.b", 8.0))))
+        for (bad in listOf(0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY)) {
+            val broken = result(axes = mapOf("ui" to uiAxis(ui("ui.a", 8.0), ui("ui.b", bad))))
+
+            val onCurrent = assertIs<DiffOutcome.Refused>(compareRuns(good, broken)).reason
+            val onBaseline = assertIs<DiffOutcome.Refused>(compareRuns(broken, good)).reason
+
+            assertEquals(DiffRefusal.UnusableMetric("current", "ui", "ui.b", bad).message, onCurrent.message)
+            assertEquals(DiffRefusal.UnusableMetric("baseline", "ui", "ui.b", bad).message, onBaseline.message)
+            assertTrue(onCurrent.message.contains("ui.b"))
+        }
+    }
+
     private fun result(axes: Map<String, Axis>): PerfResult = PerfResult(
         generated = "2026-11-11T12:00:00+00:00",
         config = PerfConfig(scenarios = emptyList()),

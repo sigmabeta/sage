@@ -86,6 +86,20 @@ sealed interface DiffRefusal {
         }
     }
 
+    /**
+     * A scenario's primary metric is zero, negative or not finite (a run that measured nothing), so
+     * no ratio over it means anything. [side] is `baseline` or `current`.
+     */
+    data class UnusableMetric(
+        val side: String,
+        val axis: String,
+        val scenario: String,
+        val value: Double,
+    ) : DiffRefusal {
+        override val message: String =
+            "$side metric for $axis scenario $scenario is $value — a cost must be a positive number to compare"
+    }
+
     /** Both runs carry no measurable scenarios, so there is nothing to compare. */
     data object EmptyScenarioSet : DiffRefusal {
         override val message: String = "both runs measured no scenarios — nothing to compare"
@@ -113,15 +127,16 @@ fun compareRuns(
     threshold: Double = DEFAULT_REGRESSION_THRESHOLD,
 ): DiffOutcome {
     require(threshold > 0.0) { "the regression threshold must be positive, was $threshold" }
-    val refusal = comparabilityRefusal(baseline, current)
+    comparabilityRefusal(baseline, current)?.let { return DiffOutcome.Refused(it) }
+    // Only now: a ratio over an unusable metric is not defined, and the guard above rules those out.
     val axes = baseline.axes.keys.intersect(current.axes.keys).sorted().mapNotNull { axisId ->
         compareAxis(axisId, baseline.axes.getValue(axisId), current.axes.getValue(axisId))
     }
     val ratios = axes.flatMap { it.scenarios }.map { it.ratio }
-    return when {
-        refusal != null -> DiffOutcome.Refused(refusal)
-        ratios.isEmpty() -> DiffOutcome.Refused(DiffRefusal.EmptyScenarioSet)
-        else -> DiffOutcome.Compared(DiffReport(axes, geometricMean(ratios), threshold))
+    return if (ratios.isEmpty()) {
+        DiffOutcome.Refused(DiffRefusal.EmptyScenarioSet)
+    } else {
+        DiffOutcome.Compared(DiffReport(axes, geometricMean(ratios), threshold))
     }
 }
 
@@ -174,8 +189,19 @@ internal fun comparabilityRefusal(baseline: PerfResult, current: PerfResult): Di
 
         baselineScenarios.isEmpty() -> DiffRefusal.EmptyScenarioSet
 
-        else -> null
+        else -> unusableMetric("baseline", baseline) ?: unusableMetric("current", current)
     }
+}
+
+/** The first scenario of [run] whose primary metric cannot be put in a ratio, if any. */
+private fun unusableMetric(side: String, run: PerfResult): DiffRefusal? {
+    for ((axisId, axis) in run.axes.toSortedMap()) {
+        val metric = axis.primaryMetric() ?: continue
+        for ((scenario, value) in metric.values.toSortedMap()) {
+            if (!value.isFinite() || value <= 0.0) return DiffRefusal.UnusableMetric(side, axisId, scenario, value)
+        }
+    }
+    return null
 }
 
 /** Every scenario the run measured, across every axis, as `axis:scenario` keys. */

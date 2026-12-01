@@ -79,6 +79,20 @@ class BaselineTest {
         assertNull(medianIndex(listOf(null, null)))
     }
 
+    @Test
+    fun `refuses to merge a recording with an unusable metric`() {
+        val recordings = listOf(
+            run("1", ui(scroll("a", p50 = 9.0))),
+            run("2", ui(scroll("a", p50 = 0.0))),
+            run("3", ui(scroll("a", p50 = 7.0))),
+        )
+
+        val refused = assertIs<BaselineOutcome.Refused>(medianBaseline(recordings))
+
+        assertEquals("ui", (refused.reason as DiffRefusal.UnusableMetric).axis)
+        assertEquals("a", (refused.reason as DiffRefusal.UnusableMetric).scenario)
+    }
+
     private fun scroll(scenario: String, p50: Double, frames: Int = 100) = UiResult(
         scenario = scenario,
         frames = frames,
