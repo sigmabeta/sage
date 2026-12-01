@@ -29,5 +29,13 @@ kotlin {
                 implementation(libs.voyager.navigator)
             }
         }
+
+        // The device tree mirrors jvmTest's specs, so it compiles them against the same libraries.
+        named("androidDeviceTest") {
+            dependencies {
+                implementation(libs.voyager.navigator)
+                implementation(libs.androidx.lifecycle.runtimeCompose)
+            }
+        }
     }
 }

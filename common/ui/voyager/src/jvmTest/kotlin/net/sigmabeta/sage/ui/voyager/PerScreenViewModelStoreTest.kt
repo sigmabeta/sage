@@ -80,7 +80,12 @@ class PerScreenViewModelStoreTest {
         runComposeUiTest {
             val log = Log()
             lateinit var navigator: Navigator
-            setContent { Navigator(Destination("a", log)) { navigator = it; it.lastItem.Content() } }
+            setContent {
+            Navigator(Destination("a", log)) {
+                navigator = it
+                it.lastItem.Content()
+            }
+        }
             navigator.push(Destination("b", log))
             waitForIdle()
             val popped = log.distinct("b").single()
@@ -100,7 +105,12 @@ class PerScreenViewModelStoreTest {
     fun `two arguments of one destination get two stores`() = runComposeUiTest {
         val log = Log()
         lateinit var navigator: Navigator
-        setContent { Navigator(Destination("a", log)) { navigator = it; it.lastItem.Content() } }
+        setContent {
+            Navigator(Destination("a", log)) {
+                navigator = it
+                it.lastItem.Content()
+            }
+        }
         navigator.push(Destination("b", log))
         waitForIdle()
         assertNotSame(log.distinct("a").single(), log.distinct("b").single())
