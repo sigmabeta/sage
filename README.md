@@ -35,6 +35,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `list` | `net.sigmabeta.sage:list` | List model types |
 | `logging` | `net.sigmabeta.sage:logging` | `Hatchet` logging abstraction |
 | `nav` | `net.sigmabeta.sage:nav` | Navigation destination types |
+| `notif` | `net.sigmabeta.sage:notif` | In-app notification manager persisted in `Storage`; title and category types are the app's |
 | `pdf` | `net.sigmabeta.sage:pdf` | PDF config model types |
 | `perf` | `net.sigmabeta.sage:perf` | Performance monitoring abstraction |
 | `settings/general` | `net.sigmabeta.sage:general` | General settings model |

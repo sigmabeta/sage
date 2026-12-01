@@ -72,6 +72,7 @@ include(
     ":common:list",
     ":common:logging",
     ":common:nav",
+    ":common:notif",
     ":common:pdf",
     ":common:perf",
     ":common:settings:environment",
