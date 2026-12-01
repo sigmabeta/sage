@@ -11,3 +11,11 @@ plugins {
 
 // Per-module Maven `group` is assigned via gradle.lifecycle.beforeProject in settings.gradle.kts
 // (configure-on-demand / isolated-projects friendly), not a cross-project subprojects {} block.
+
+// The convention plugins live in an included build, whose checks no module-level task reaches.
+// Verification runs them through this root task.
+tasks.register("buildLogicCheck") {
+    group = "verification"
+    description = "Runs the checks of the included sage-build-logic build."
+    dependsOn(gradle.includedBuild("sage-build-logic").task(":convention:check"))
+}
