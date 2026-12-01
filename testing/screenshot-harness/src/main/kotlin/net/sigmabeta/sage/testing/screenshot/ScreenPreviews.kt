@@ -117,14 +117,15 @@ fun ListScreenPreview(
  * same theme and inspection mode as [ListScreenPreview], a background, and the [stringProvider] to
  * turn its state into rows with.
  *
- * Without a [chrome] the box fills the preview. With one, the box takes the padding the chrome leaves
- * and is [fillScreen]-sized: set it to `false` to wrap the screen's own size instead.
+ * [syntheticWidthClass] matters only to a [chrome] that adapts to it. Without a chrome the box fills the
+ * preview. With one, the box takes the padding the chrome leaves and is [fillScreen]-sized: set it to
+ * `false` to wrap the screen's own size instead.
  */
 @Composable
 fun ScreenPreview(
     stringProvider: StringProvider,
-    syntheticWidthClass: WidthClass,
     theme: PreviewTheme,
+    syntheticWidthClass: WidthClass = WidthClass.COMPACT,
     chrome: PreviewChrome = NoChrome,
     fillScreen: Boolean = true,
     content: @Composable (StringProvider) -> Unit,
