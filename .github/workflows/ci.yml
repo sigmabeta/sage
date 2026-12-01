@@ -23,16 +23,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-java@v4
+      # A local path needs the checkout above, so the action's own checkout is off here. The compile
+      # platform is not guaranteed on the runner image, hence the explicit packages.
+      - uses: ./.github/actions/setup
         with:
-          distribution: temurin
-          java-version: '21'
-      # The compile platform is not guaranteed on the runner image. `packages` is overridden because
-      # the action's default requests the legacy `tools` package, which Google removed.
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
-      - uses: gradle/actions/setup-gradle@v4
+          checkout: 'false'
+          android-packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
       # jq and bash are preinstalled on ubuntu-latest; the shell tests need both.
       - name: Verify
         run: scripts/verify.sh
@@ -50,20 +46,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-java@v4
+      - uses: ./.github/actions/setup
         with:
-          distribution: temurin
-          java-version: '21'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+          checkout: 'false'
+          android-packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
       # Kotlin/JS uses the system Node and Yarn (the root build disables the plugin's own download).
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Install Yarn 1.x
         run: npm install -g yarn@1.22.22
-      - uses: gradle/actions/setup-gradle@v4
       - name: JS tests and compile
         run: >-
           ./gradlew -Psage.js=true jsTest compileKotlinJs --continue
