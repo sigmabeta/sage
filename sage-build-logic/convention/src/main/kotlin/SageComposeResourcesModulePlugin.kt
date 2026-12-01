@@ -86,28 +86,6 @@ class SageComposeResourcesModulePlugin : Plugin<Project> {
         }
     }
 
-    /**
-     * Turns on Android resource and asset processing for the module.
-     *
-     * AGP 9's `com.android.kotlin.multiplatform.library` ships with it off. While it is off AGP
-     * never wires an output directory on the Compose plugin's
-     * `copyAndroid<Component>ComposeResourcesToAndroidAssets` tasks, so the resources never reach
-     * the AAR or APK and the app fails at runtime with `MissingResourceException` (JetBrains
-     * CMP-9547). The same unset directory is what makes `copyAndroidDeviceTestComposeResourcesToAndroidAssets`
-     * fail with "Value not set" in a module that has an on-device test component.
-     */
-    private fun Project.enableAndroidResources() {
-        pluginManager.withPlugin("com.android.kotlin.multiplatform.library") {
-            extensions.configure<KotlinMultiplatformExtension> {
-                (this as ExtensionAware).extensions.configure(KotlinMultiplatformAndroidLibraryExtension::class.java) {
-                    androidResources {
-                        enable = true
-                    }
-                }
-            }
-        }
-    }
-
     private fun Project.exposeResourcesToTests(extension: SageComposeResourcesExtension) {
         val elements = configurations.consumable(SAGE_COMPOSE_RESOURCES_ELEMENTS)
         val jar = tasks.register<Jar>("composeResourcesElementsJar") {
@@ -122,5 +100,27 @@ class SageComposeResourcesModulePlugin : Plugin<Project> {
             }
         }
         artifacts.add(elements.name, jar)
+    }
+}
+
+/**
+ * Turns on Android resource and asset processing for the module.
+ *
+ * AGP 9's `com.android.kotlin.multiplatform.library` ships with it off. While it is off AGP
+ * never wires an output directory on the Compose plugin's
+ * `copyAndroid<Component>ComposeResourcesToAndroidAssets` tasks, so the resources never reach
+ * the AAR or APK and the app fails at runtime with `MissingResourceException` (JetBrains
+ * CMP-9547). The same unset directory is what makes `copyAndroidDeviceTestComposeResourcesToAndroidAssets`
+ * fail with "Value not set" in a module that has an on-device test component.
+ */
+internal fun Project.enableAndroidResources() {
+    pluginManager.withPlugin("com.android.kotlin.multiplatform.library") {
+        extensions.configure<KotlinMultiplatformExtension> {
+            (this as ExtensionAware).extensions.configure(KotlinMultiplatformAndroidLibraryExtension::class.java) {
+                androidResources {
+                    enable = true
+                }
+            }
+        }
     }
 }
