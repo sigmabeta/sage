@@ -26,14 +26,14 @@ import net.sigmabeta.sage.ui.vector
 /** The bar's leading affordance. Descriptions are parameters: they are the app's text, not SAGE's. */
 sealed interface TopBarLeading {
     /** A menu button. [icon] defaults to SAGE's menu glyph. */
-    data class Menu(
+    class Menu(
         val description: String,
         val onClick: () -> Unit,
         val icon: ImageVector? = null,
     ) : TopBarLeading
 
     /** A back button. [icon] defaults to SAGE's back arrow. */
-    data class Back(
+    class Back(
         val description: String,
         val onClick: () -> Unit,
         val icon: ImageVector? = null,

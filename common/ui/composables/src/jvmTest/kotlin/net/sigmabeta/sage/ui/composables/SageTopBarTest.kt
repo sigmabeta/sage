@@ -1,14 +1,19 @@
 package net.sigmabeta.sage.ui.composables
 
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -29,7 +34,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalMaterial3Api::class)
 class SageTopBarTest {
     private class Host {
         var route by mutableStateOf("home")
@@ -41,6 +46,7 @@ class SageTopBarTest {
         var visible by mutableStateOf(true)
         var centered by mutableStateOf(false)
         var scroll: TopBarScroll? = null
+        var reference by mutableStateOf(0f)
     }
 
     private fun ComposeUiTest.setUp(host: Host = Host()): Host {
@@ -51,6 +57,12 @@ class SageTopBarTest {
                 // Reads the counter so a recomposition happens without the route changing.
                 Text("recomposed ${host.unrelated}", Modifier.testTag("counter"))
                 if (host.expanderPresent) ReExpandTopBarOnRouteChange(scroll, host.route)
+                // The same animation, driven directly with the behaviour's own spec; started in the
+                // same frame as the expander, so the two can be compared frame by frame.
+                val spec = scroll.behavior.snapAnimationSpec!!
+                LaunchedEffect(host.route) {
+                    animate(scroll.state.heightOffset, 0f, animationSpec = spec) { value, _ -> host.reference = value }
+                }
                 Column(Modifier.fillMaxSize().topBarNestedScroll(scroll)) {
                     SageTopBar(
                         title = host.title,
@@ -105,16 +117,85 @@ class SageTopBarTest {
     }
 
     @Test
-    fun `the first composition does not expand a bar that was already collapsed`() = runComposeUiTest {
-        val host = Host().apply { expanderPresent = false }
-        setUp(host)
+    fun `a bar restored collapsed expands on the first composition`() = runComposeUiTest {
+        // StateRestorationTester is not implemented on the JVM, so save and restore by hand: the
+        // second composition gets a registry holding what the first one saved.
+        val first = SaveableStateRegistry(null) { true }
+        var registry by mutableStateOf(first)
+        var shown by mutableStateOf(true)
+        var scroll: TopBarScroll? = null
+        setContent {
+            CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                if (shown) {
+                    val bar = rememberTopBarScroll()
+                    scroll = bar
+                    ReExpandTopBarOnRouteChange(bar, "home")
+                    Column(Modifier.fillMaxSize().topBarNestedScroll(bar)) {
+                        SageTopBar(title = "Home", scroll = bar, leading = TopBarLeading.None)
+                        LazyColumn(Modifier.testTag("list").fillMaxSize()) {
+                            items((0 until 60).toList()) { Text("row $it", Modifier.height(48.dp)) }
+                        }
+                    }
+                }
+            }
+        }
+        onNodeWithTag("list").performTouchInput { swipeUp() }
+        waitForIdle()
+        assertEquals(1f, scroll!!.collapsedFraction, 0.01f, "the swipe should collapse the bar")
+
+        // Emulating a configuration change: the saved bar state comes back collapsed, and the
+        // effect, running again on the first composition, expands it.
+        val saved = first.performSave()
+        shown = false
+        waitForIdle()
+        registry = SaveableStateRegistry(saved) { true }
+        mainClock.autoAdvance = false
+        shown = true
+        mainClock.advanceTimeByFrame()
+        assertTrue(scroll!!.collapsedFraction > 0.5f, "restored collapsed: ${scroll!!.collapsedFraction}")
+
+        mainClock.advanceTimeBy(2_000)
+        assertEquals(0f, scroll!!.collapsedFraction, 0.001f)
+    }
+
+    @Test
+    fun `at scale one the bar follows the behaviours own animation frame by frame`() = runComposeUiTest {
+        val host = setUp()
         collapseBar(host)
         mainClock.autoAdvance = false
 
-        host.expanderPresent = true
-        mainClock.advanceTimeBy(1_000)
+        host.route = "settings"
+        mainClock.advanceTimeByFrame()
+        repeat(40) { frame ->
+            mainClock.advanceTimeByFrame()
+            assertEquals(host.reference, host.scroll!!.state.heightOffset, 0.001f, "frame $frame")
+        }
+    }
 
-        assertEquals(1f, host.scroll!!.collapsedFraction, 0.01f)
+    private fun millisToExpand(scale: Float): Long {
+        var millis = 0L
+        runComposeUiTest {
+            val host = Host().apply { this.scale = scale }
+            setUp(host)
+            collapseBar(host)
+            mainClock.autoAdvance = false
+            host.route = "settings"
+            mainClock.advanceTimeByFrame()
+            val start = mainClock.currentTime
+            while (host.scroll!!.collapsedFraction > 0.01f && mainClock.currentTime - start < 20_000) {
+                mainClock.advanceTimeBy(8)
+            }
+            millis = mainClock.currentTime - start
+        }
+        return millis
+    }
+
+    @Test
+    fun `scale two takes about twice as long to expand`() {
+        val one = millisToExpand(1f)
+        val two = millisToExpand(2f)
+        assertTrue(one > 0, "scale one animates: $one")
+        assertEquals(2.0, two.toDouble() / one, 0.2, "scale one $one ms, scale two $two ms")
     }
 
     @Test

@@ -1,8 +1,9 @@
 package net.sigmabeta.sage.ui.composables
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -15,9 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-
-/** How long a collapsed top bar takes to expand again, before [LocalAnimationScale] stretches it. */
-const val BASE_TOP_BAR_EXPAND_MILLIS: Int = 300
+import kotlin.math.roundToInt
 
 /**
  * The collapse state of a [SageTopBar]: how far the bar has scrolled away, and the means to bring it
@@ -44,22 +43,46 @@ class TopBarScroll internal constructor(
     }
 
     /**
-     * Shows the bar fully, animating from wherever it is now over [durationMillis]. Cancelling the
-     * caller stops the animation where it is, so a second call continues from the current height.
-     * A non-positive duration snaps.
+     * Shows the bar fully, animating from wherever it is now with the scroll behaviour's own snap
+     * spec, stretched by [animationScale] (see [scaledBy]). Cancelling the caller stops the
+     * animation where it is, so a second call continues from the current height. A scale of zero
+     * or less, or a behaviour without a snap spec, snaps.
      */
-    suspend fun animateToExpanded(durationMillis: Int) {
+    suspend fun animateToExpanded(animationScale: Float = DEFAULT_ANIMATION_SCALE) {
         state.contentOffset = 0f
-        if (durationMillis <= 0) {
+        val spec = if (animationScale <= 0f) null else behavior.snapAnimationSpec?.scaledBy(animationScale)
+        if (spec == null) {
             state.heightOffset = 0f
             return
         }
         animate(
             initialValue = state.heightOffset,
             targetValue = 0f,
-            animationSpec = tween(durationMillis, easing = FastOutSlowInEasing),
+            animationSpec = spec,
         ) { value, _ -> state.heightOffset = value }
     }
+}
+
+/** Smallest scale a spring is stretched by, so its stiffness stays finite as the scale nears zero. */
+private const val MIN_SPRING_SCALE = 0.1f
+
+/**
+ * This spec run [scale] times slower. A spring keeps its damping and threshold and takes its
+ * stiffness over scale squared, as SAGE's transitions do; a tween's duration and delay are
+ * multiplied; any other spec, and a scale of one, are returned unchanged.
+ */
+internal fun AnimationSpec<Float>.scaledBy(scale: Float): AnimationSpec<Float> = when {
+    scale == DEFAULT_ANIMATION_SCALE -> this
+    this is SpringSpec -> {
+        val floored = scale.coerceAtLeast(MIN_SPRING_SCALE)
+        SpringSpec(dampingRatio, stiffness / (floored * floored), visibilityThreshold)
+    }
+    this is TweenSpec -> TweenSpec(
+        durationMillis = (durationMillis * scale).roundToInt(),
+        delay = (delay * scale).roundToInt(),
+        easing = easing,
+    )
+    else -> this
 }
 
 /** Remembers a [TopBarScroll] whose bar collapses as content scrolls and returns on any scroll back. */
@@ -76,20 +99,17 @@ fun Modifier.topBarNestedScroll(scroll: TopBarScroll): Modifier =
     nestedScroll(scroll.nestedScrollConnection)
 
 /**
- * Brings a collapsed bar back whenever [routeKey] changes — a tab switch, a push or a pop.
+ * Brings a collapsed bar back on first composition and whenever [routeKey] changes — a tab switch,
+ * a push or a pop. The first run matters: the bar's state is saved, so after a configuration
+ * change it is restored collapsed and re-expands. A recomposition with the same key does nothing.
  *
- * The first composition does nothing, and neither does a recomposition with the same key. The
- * animation lasts [BASE_TOP_BAR_EXPAND_MILLIS] stretched by [LocalAnimationScale]; at scale 0 the
- * bar snaps. A change while the bar is still expanding restarts from its current height.
+ * The animation is the scroll behaviour's own snap spec stretched by [LocalAnimationScale]; at
+ * scale 0 the bar snaps. A change while the bar is still expanding restarts from its current height.
  */
 @Composable
 fun ReExpandTopBarOnRouteChange(scroll: TopBarScroll, routeKey: Any?) {
     val scale = LocalAnimationScale.current
-    val handled = remember { arrayOf(routeKey) }
     LaunchedEffect(routeKey) {
-        if (handled[0] == routeKey) return@LaunchedEffect
-        handled[0] = routeKey
-        val millis = if (scale <= 0f) 0 else scaledMillis(BASE_TOP_BAR_EXPAND_MILLIS, scale)
-        scroll.animateToExpanded(millis)
+        scroll.animateToExpanded(scale)
     }
 }
