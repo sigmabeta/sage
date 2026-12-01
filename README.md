@@ -279,6 +279,9 @@ After `checkout`, initialize the submodule before running Gradle:
 git submodule sync && git submodule update --init --recursive
 ```
 
+Or call the shared setup action and static-analysis workflow at a pinned tag, which check out with
+submodules and set up Java, the Android SDK and Gradle for you: see [.github/README.md](.github/README.md).
+
 ## Standalone Build
 
 ```bash
