@@ -13,6 +13,12 @@ class StrokesTest {
     }
 
     @Test
+    fun eachScrollerKindMovesItsContentTowardTheEnd() {
+        assertEquals(StrokeDirection.DOWN, ScrollerKind.VERTICAL.towardEnd)
+        assertEquals(StrokeDirection.RIGHT, ScrollerKind.HORIZONTAL.towardEnd)
+    }
+
+    @Test
     fun verticalCycleGoesOutShortAndBackLong() {
         assertEquals(
             listOf(Stroke(StrokeDirection.DOWN, 0.6f), Stroke(StrokeDirection.UP, 0.8f)),

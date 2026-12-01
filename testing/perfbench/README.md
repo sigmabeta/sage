@@ -1,7 +1,6 @@
 # `:testing:perfbench`
 
-> The host-side `perfbench` CLI: compare two result documents, record a Baseline, name a device's
-> Baseline key, plus the shared on-device script an app's per-axis wrappers call. Built on
+> The host-side `perfbench` CLI: compare two result documents, record a Baseline, plus the shared on-device script an app's per-axis wrappers call. Built on
 > [`:testing:perfbench-core`](../perfbench-core/README.md).
 
 A measurement tool run through an explicit `run` task. Nothing here ships in an app.
@@ -46,11 +45,6 @@ Merges one device's recordings (oldest first; the caller decides how many passes
 the median primary metric. Prints each scenario's spread. Refuses, writing nothing, if a recording
 is unreadable or the recordings are not comparable with each other. `--summary-out` receives what
 it prints (the summary, or the refusal) for scripts, for the same reason as `diff --out`.
-
-### `label --result <results.json>`
-
-Prints the key that result's Baseline is kept under, `<model>-<abi>` with characters outside
-`[A-Za-z0-9._-]` replaced by `_` (e.g. `Pixel_7-arm64-v8a`).
 
 ## The on-device script: `scripts/device-common.sh`
 
@@ -150,7 +144,7 @@ Regenerating goldens (only if a contract is changed on purpose): put the origina
 
 ## Tests (CLI)
 
-`src/test`: argument parsing for `diff` and `baseline`, the unreadable-result refusal, `label`. The
+`src/test`: argument parsing for `diff` and `baseline`, the unreadable-result refusal. The
 comparison and merge logic is tested in `:testing:perfbench-core`. Run both with:
 
 ```sh

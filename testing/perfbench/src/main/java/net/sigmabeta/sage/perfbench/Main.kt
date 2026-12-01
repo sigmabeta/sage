@@ -14,8 +14,6 @@ fun main(rawArgs: Array<String>) {
 
         "baseline" -> runBaseline(parseBaselineArgs(rawArgs.drop(1)))
 
-        "label" -> runLabel(rawArgs.drop(1))
-
         else -> {
             println("Unknown command: $command\n")
             printUsage()
@@ -32,7 +30,6 @@ private fun printUsage() {
           perfbench diff --a <baseline> --b <current> [--threshold <ratio>] [--json]
                          [--out <report.json>] [--refusal-out <reason.txt>]
           perfbench baseline --runs <a.json,b.json,...> --out <baseline.json> [--summary-out <summary.txt>]
-          perfbench label --result <results.json>
 
         diff compares every axis of two runs. A run argument is a results-<axis>.json file. It
         refuses (printing why, and no JSON) to print a ratio that would be meaningless: when the
@@ -54,8 +51,6 @@ private fun printUsage() {
         later run is gated against. It prints each scenario's spread across the recordings, and
         refuses recordings diff would not compare. --runs lists the result files oldest first; the
         newest supplies the fingerprint.
-
-        label prints the key a device's baseline is kept under: <model>-<abi>.
 
         Run it from an app that includes SAGE:
           ./gradlew :sage:testing:perfbench:run --args="diff --a <baseline> --b <current> --json"

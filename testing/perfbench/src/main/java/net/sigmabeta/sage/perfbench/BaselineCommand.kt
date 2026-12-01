@@ -10,23 +10,25 @@ import kotlinx.serialization.encodeToString
  * whose primary metric is the median (see [medianBaseline]). It writes the result to `--out` and
  * prints each scenario's spread, so a noisy scenario shows up when the baseline is recorded.
  *
- * Unreadable or mutually incomparable recordings exit non-zero without writing anything. A
+ * Unreadable or mutually incomparable recordings call [exit] with 1 (the process exit,
+ * by default) without writing a baseline. A
  * baseline is what every later run is gated against, so a partial or mixed one is worse than
  * none.
  */
-fun runBaseline(args: BaselineArgs) {
+fun runBaseline(args: BaselineArgs, exit: (Int) -> Nothing = { exitProcess(it) }) {
     val recordings = args.recordings.map { file ->
         when (val read = readResult(file)) {
             is ResultRead.Decoded -> read.result
 
             is ResultRead.Incompatible -> refuse(
                 args,
+                exit,
                 "Refusing to merge: ${read.file.absolutePath} is not a compatible perfbench result (${read.reason})",
             )
         }
     }
     val merged = when (val outcome = medianBaseline(recordings)) {
-        is BaselineOutcome.Refused -> refuse(args, "Refusing to merge the recordings: ${outcome.reason.message}")
+        is BaselineOutcome.Refused -> refuse(args, exit, "Refusing to merge the recordings: ${outcome.reason.message}")
         is BaselineOutcome.Merged -> outcome
     }
 
@@ -61,10 +63,10 @@ internal fun spreadLine(values: List<Double>): String {
 
 private const val PERCENT = 100.0
 
-private fun refuse(args: BaselineArgs, message: String): Nothing {
+private fun refuse(args: BaselineArgs, exit: (Int) -> Nothing, message: String): Nothing {
     println(message)
     args.summaryFile?.writeLines(listOf(message))
-    exitProcess(1)
+    exit(1)
 }
 
 private fun File.writeLines(lines: List<String>) {

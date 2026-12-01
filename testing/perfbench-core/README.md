@@ -12,7 +12,7 @@ unit-tested without a phone. The CLI that exposes it is [`:testing:perfbench`](.
 | Area | Types |
 |---|---|
 | Result document | `PerfResult` (+ optional `fixtureHash`, `provenance`), `PerfConfig`, `Axis` = `UiAxis` / `StartupAxis` / `GenericAxis` |
-| Device identity | `DeviceFingerprint`, `DeviceEnvironment`, `deviceFingerprint(...)`, `baselineKey()` |
+| Device identity | `DeviceFingerprint`, `DeviceEnvironment`, `deviceFingerprint(...)` |
 | Report math | `uiResult`, `startupResult`, `percentile`, `jankPercent` |
 | Comparison | `compareRuns(baseline, current, threshold)`, `DiffOutcome`, `DiffRefusal`, `DiffReport`, `geometricMean` |
 | Baselines | `medianBaseline(recordings)`, `BaselineOutcome`, `DEFAULT_RECORD_PASSES` (3) |
@@ -53,12 +53,11 @@ axes are plain strings in the app's own results; SAGE pairs them by value.
 cost, plus a geometric mean per axis and overall; above 1 means the current run is better. The
 report's `regressed` is true when the overall mean is below `threshold` (default
 `DEFAULT_REGRESSION_THRESHOLD` = 0.95). It refuses (`DiffOutcome.Refused`) rather than print a
-meaningless ratio: fixture hashes differ, scenario sets differ, or nothing was measured.
+meaningless ratio: fixture hashes differ, scenario sets differ, a scenario's cost is zero, negative or not finite, or nothing was measured.
 
 `medianBaseline` merges several recordings (`DEFAULT_RECORD_PASSES` = 3 is the usual count) into one
 Baseline, keeping for each scenario the whole entry of the recording with the median primary metric
-(the lower median for an even count). Baselines are kept per `DeviceFingerprint.baselineKey()`,
-`<model>-<abi>`, so a phone is never judged against another model.
+(the lower median for an even count).
 
 ## Compatibility
 

@@ -8,7 +8,7 @@ plugins {
 // merges their result documents.
 tasks.register<JavaExec>("run") {
     group = "application"
-    description = "Run the perfbench CLI (diff, baseline, label)."
+    description = "Run the perfbench CLI (diff, baseline)."
     mainClass.set("net.sigmabeta.sage.perfbench.MainKt")
     classpath = sourceSets["main"].runtimeClasspath
     standardInput = System.`in`

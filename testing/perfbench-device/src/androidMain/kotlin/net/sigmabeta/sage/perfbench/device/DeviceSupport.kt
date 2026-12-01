@@ -13,7 +13,6 @@ import net.sigmabeta.sage.perfbench.PerfResult
 import net.sigmabeta.sage.perfbench.PerfbenchJson
 import net.sigmabeta.sage.perfbench.axisResultFileName
 
-private const val UNKNOWN = "unknown"
 private const val NANOS_PER_MILLI = 1_000_000L
 
 /** Nanoseconds since [startNanos], in milliseconds. */
@@ -55,7 +54,7 @@ fun probeEnvironment(targetPackage: String): DeviceEnvironment {
         model = Build.MODEL,
         androidBuild = Build.FINGERPRINT,
         abi = Build.SUPPORTED_ABIS.firstOrNull() ?: UNKNOWN,
-        thermalStatus = thermalStatusName(context),
+        thermalStatus = thermalStatusLabel(context),
         appVersion = appVersion(context, targetPackage),
     )
 }
@@ -66,21 +65,12 @@ private fun appVersion(context: Context, targetPackage: String): String =
     runCatching { context.packageManager.getPackageInfo(targetPackage, 0).versionName }.getOrNull() ?: UNKNOWN
 
 /** The platform thermal-status label, or `"unknown"` on API levels that cannot report it. */
-private fun thermalStatusName(context: Context): String {
+private fun thermalStatusLabel(context: Context): String {
     val powerManager = context.getSystemService(PowerManager::class.java)
     return if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || powerManager == null) {
         UNKNOWN
     } else {
-        when (powerManager.currentThermalStatus) {
-            PowerManager.THERMAL_STATUS_NONE -> "none"
-            PowerManager.THERMAL_STATUS_LIGHT -> "light"
-            PowerManager.THERMAL_STATUS_MODERATE -> "moderate"
-            PowerManager.THERMAL_STATUS_SEVERE -> "severe"
-            PowerManager.THERMAL_STATUS_CRITICAL -> "critical"
-            PowerManager.THERMAL_STATUS_EMERGENCY -> "emergency"
-            PowerManager.THERMAL_STATUS_SHUTDOWN -> "shutdown"
-            else -> UNKNOWN
-        }
+        thermalStatusName(powerManager.currentThermalStatus)
     }
 }
 
