@@ -1,0 +1,61 @@
+package net.sigmabeta.sage.testing.uitest
+
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.runComposeUiTest
+
+/**
+ * Runs [block] against the app UI that [create] builds, on the desktop JVM or an Android device.
+ *
+ * Hosts the content with a resumed lifecycle owner, a `ViewModelStoreOwner`, the app's Metro factory
+ * and its logger (see [SageUiTest]), then runs [block]. On any failure, from the content or from
+ * [block], it writes the scene's semantics tree and a screenshot to [UiTestConfig.artifactDir] and
+ * rethrows. After the content has left composition the ViewModels are cleared.
+ *
+ * An app wraps this once:
+ *
+ * ```
+ * fun runExampleUiTest(block: ExampleUiTest.() -> Unit) = runSageUiTest(create = ::ExampleUiTest, block = block)
+ * ```
+ *
+ * It uses Compose's first-generation `runComposeUiTest`, whose unconfined dispatcher runs the
+ * content's coroutines at once. The second generation queues them, which changes when a spec's
+ * assertion sees a result, so moving to it needs every consumer's specs run against it.
+ */
+@OptIn(ExperimentalTestApi::class)
+@Suppress("TooGenericExceptionCaught", "DEPRECATION") // any failure, AssertionError included, is reported
+fun <T : SageUiTest> runSageUiTest(
+    config: UiTestConfig = UiTestConfig.fromPlatform(),
+    create: (ComposeUiTest) -> T,
+    block: T.() -> Unit,
+) {
+    // Taken here, not where the failure is caught: this is the test's own thread and call chain.
+    val stack = Thread.currentThread().stackTrace.asList()
+    var hosted: SageUiTest? = null
+    var failure: Throwable? = null
+    try {
+        runComposeUiTest {
+            val test = create(this)
+            hosted = test
+            test.actionDelay = config.actionDelay
+            try {
+                test.host()
+                test.block()
+                test.finish()
+            } catch (thrown: Throwable) {
+                writeFailureArtifacts(testNameFrom(stack), thrown, config.artifactDir, test::logError)
+                throw thrown
+            }
+        }
+    } catch (thrown: Throwable) {
+        failure = thrown
+        throw thrown
+    } finally {
+        // The scene is gone by now, so this is the order a closing window has.
+        try {
+            hosted?.close()
+        } catch (thrown: Throwable) {
+            failure?.addSuppressed(thrown) ?: throw thrown
+        }
+    }
+}
