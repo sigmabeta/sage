@@ -67,6 +67,9 @@ scenario_a  spread 1.0%"
       held) emit "$out" '{"geometric_mean":1.02,"threshold":0.95,"regressed":false,"axes":{}}' ;;
       regressed) emit "$out" '{"geometric_mean":0.80,"threshold":0.95,"regressed":true,"axes":{}}' ;;
       refused) emit "$refusal_out" "Refusing to compare: scenario sets differ (baseline has a, b; current has a)" ;;
+      # The CLI's real wording for a Fixture-hash refusal (DiffRefusal.FixtureHashMismatch).
+      fixture_differs) emit "$refusal_out" "Refusing to compare: fixture hash differs (baseline 1a2b3c, current 4d5e6f) — the runs were not measured over the same fixture" ;;
+      fixture_one_sided) emit "$refusal_out" "Refusing to compare: fixture hash differs (baseline has none, current 4d5e6f) — the runs were not measured over the same fixture" ;;
       fail) echo "boom" >&2; rc=1 ;;
     esac
   fi

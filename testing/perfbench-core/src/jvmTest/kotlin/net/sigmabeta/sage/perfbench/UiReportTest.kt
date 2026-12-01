@@ -15,6 +15,19 @@ class UiReportTest {
     }
 
     @Test
+    fun `percentile of 0 and 100 are the extremes, a single sample is itself, out-of-range clamps`() {
+        val sorted = listOf(10.0, 20.0, 30.0, 40.0)
+
+        assertEquals(10.0, percentile(sorted, 0), TOLERANCE)
+        assertEquals(40.0, percentile(sorted, 100), TOLERANCE)
+        assertEquals(7.0, percentile(listOf(7.0), 0), TOLERANCE)
+        assertEquals(7.0, percentile(listOf(7.0), 50), TOLERANCE)
+        assertEquals(7.0, percentile(listOf(7.0), 100), TOLERANCE)
+        assertEquals(10.0, percentile(sorted, -5), TOLERANCE)
+        assertEquals(40.0, percentile(sorted, 250), TOLERANCE)
+    }
+
+    @Test
     fun `jank percent is the share of frames that missed their deadline`() {
         assertEquals(50.0, jankPercent(listOf(1.0, -2.0, 0.0, 3.0)), TOLERANCE)
         assertEquals(0.0, jankPercent(listOf(-1.0, -2.0)), TOLERANCE)

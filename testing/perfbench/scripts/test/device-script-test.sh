@@ -292,6 +292,23 @@ STUB_BASELINE_REFUSE=1; export STUB_BASELINE_REFUSE
 run_wrapper --record
 assert_contains "refused merge reason" "$OUTPUT" "could not record the ui baseline — Refusing to merge: scenario sets differ"
 
+# -- a Fixture-hash refusal is a flag, not a regression: no diff file, Baseline untouched ----
+for fixture_case in fixture_differs:"baseline 1a2b3c, current 4d5e6f" fixture_one_sided:"baseline has none, current 4d5e6f"; do
+  new_case "refused_${fixture_case%%:*}"
+  one_phone
+  run_wrapper --record --record-runs 1
+  FIXTURE_BASELINE="$CASE_DIR/baselines/$BASE_LABEL/results-ui.json"
+  baseline_before="$(cksum <"$FIXTURE_BASELINE")"
+  STUB_DIFF="${fixture_case%%:*}"; export STUB_DIFF
+  run_wrapper
+  assert_contains "${fixture_case%%:*} is shown as a refusal" "$OUTPUT" \
+    "cannot compare the ui axis — Refusing to compare: fixture hash differs (${fixture_case#*:})"
+  assert_not_contains "${fixture_case%%:*} is not a regression" "$OUTPUT" "regressed"
+  assert_no_file "${fixture_case%%:*} leaves no diff" "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/diff-ui.json"
+  assert_eq "${fixture_case%%:*} leaves the Baseline untouched" "$baseline_before" "$(cksum <"$FIXTURE_BASELINE")"
+  unset STUB_DIFF
+done
+
 # -- a single scenario never touches the Baseline or the full run's artifacts --
 new_case single_scenario
 one_phone
