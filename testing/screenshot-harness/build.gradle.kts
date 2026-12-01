@@ -17,6 +17,7 @@ dependencies {
     api(projects.common.list)
     api(projects.common.appcomm)
     api(projects.common.ui.strings)
+    api(libs.jetbrains.compose.resources)
     api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.material3)
     api(libs.androidx.compose.ui.tooling.preview)
@@ -26,4 +27,5 @@ dependencies {
     implementation(projects.common.ui.listScreens)
 
     testImplementation(libs.kotlin.test.junit)
+    testImplementation(libs.kotlinx.coroutines.core)
 }
