@@ -61,6 +61,7 @@ include(
     ":common:appinfo",
     ":common:connectivity",
     ":common:coroutines",
+    ":common:coroutines-bindings",
     ":common:debug",
     ":common:di",
     ":common:events",

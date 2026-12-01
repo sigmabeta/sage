@@ -1,6 +1,8 @@
 package net.sigmabeta.sage.android.coroutines
 
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -17,9 +19,12 @@ class CoroutinesModuleTest {
         val dispatchers = SageDispatchers(dispatcher, dispatcher, dispatcher, dispatcher)
         val scope = CoroutinesModule.provideCoroutineScope(dispatchers)
 
-        scope.launch(kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> }) { error("boom") }
+        scope.launch(CoroutineExceptionHandler { _, _ -> }) { error("boom") }
         advanceUntilIdle()
 
-        assertTrue("one failing child must not cancel the app scope", scope.coroutineContext[kotlinx.coroutines.Job]!!.isActive)
+        assertTrue(
+            "one failing child must not cancel the app scope",
+            scope.coroutineContext[Job]!!.isActive
+        )
     }
 }
