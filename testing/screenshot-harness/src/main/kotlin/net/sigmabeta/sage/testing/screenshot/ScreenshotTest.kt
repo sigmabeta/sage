@@ -31,16 +31,16 @@ import org.junit.runners.Parameterized
 @RunWith(Parameterized::class)
 abstract class ScreenshotTest {
     // JUnit injects these fields (they must be public and non-final); the last three feed only the label.
-    @Parameterized.Parameter(0)
+    @Parameterized.Parameter(PARAM_CONFIG)
     lateinit var deviceConfig: DeviceConfig
 
-    @Parameterized.Parameter(1)
+    @Parameterized.Parameter(PARAM_CATEGORY)
     lateinit var category: String
 
-    @Parameterized.Parameter(2)
+    @Parameterized.Parameter(PARAM_WIDTH)
     lateinit var width: String
 
-    @Parameterized.Parameter(3)
+    @Parameterized.Parameter(PARAM_HEIGHT)
     lateinit var height: String
 
     @get:Rule
@@ -62,3 +62,9 @@ abstract class ScreenshotTest {
         fun devices(): Iterable<Array<Any>> = ScreenshotDevices.matrix
     }
 }
+
+// Column positions in a row of ScreenshotDevices.matrix.
+private const val PARAM_CONFIG = 0
+private const val PARAM_CATEGORY = 1
+private const val PARAM_WIDTH = 2
+private const val PARAM_HEIGHT = 3

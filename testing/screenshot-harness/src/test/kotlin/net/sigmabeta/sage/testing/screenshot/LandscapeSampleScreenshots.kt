@@ -7,7 +7,10 @@ import net.sigmabeta.sage.testing.screenshot.ScreenshotDevices.variant
 import org.junit.Test
 import org.junit.runners.Parameterized
 
-/** A test class with its own device list, as one that records landscape goldens does. Abstract: see [SampleScreenshots]. */
+/**
+ * A test class with its own device list, as one that records landscape goldens does. Abstract: see
+ * [SampleScreenshots].
+ */
 abstract class LandscapeSampleScreenshots : ScreenshotTest() {
     @Test
     fun wide() = snapshot { Text("wide") }

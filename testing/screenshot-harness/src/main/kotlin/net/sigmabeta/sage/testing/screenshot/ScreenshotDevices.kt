@@ -37,9 +37,11 @@ object ScreenshotDevices {
     )
 
     /** Every device in light, then every device in dark. */
-    val matrix: List<Array<Any>> =
-        devices.map { (category, config) -> row(config.copy(nightMode = NightMode.NOTNIGHT), "$category $LIGHT", config) } +
-            devices.map { (category, config) -> row(config.copy(nightMode = NightMode.NIGHT), "$category $DARK", config) }
+    val matrix: List<Array<Any>> = devices.map { (category, config) ->
+        row(config.copy(nightMode = NightMode.NOTNIGHT), "$category $LIGHT", config)
+    } + devices.map { (category, config) ->
+        row(config.copy(nightMode = NightMode.NIGHT), "$category $DARK", config)
+    }
 
     /**
      * Every row of this matrix again, with [suffix] added to its category and [transform] applied to its
