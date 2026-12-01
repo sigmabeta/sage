@@ -6,13 +6,13 @@ import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 
-/** One file in the ordered detekt config. An earlier layer wins over a later one, property by property. */
+/** One file in the ordered detekt config. detekt gives the last file the highest priority, property by property. */
 internal enum class DetektConfigLayer {
-    /** The consuming app's own `detekt-config.yml` in its root directory. */
-    App,
-
     /** The rule set SAGE ships ([SageDetektRules]). */
     Shared,
+
+    /** The consuming app's own `detekt-config.yml` in its root directory. */
+    App,
 }
 
 /** How a module's detekt is set up: which files are layered, and whether detekt's own defaults sit below them. */
@@ -26,11 +26,12 @@ internal data class DetektSetup(
  *
  * Without it (anything but `true`) detekt keeps the setup it always had: the app's file alone, with no
  * defaults beneath it, so bumping SAGE changes no app's findings. With it, the app's file is an override
- * of SAGE's shared rules, which sit on detekt's defaults.
+ * of SAGE's shared rules, which sit on detekt's defaults. The app's file comes last because detekt gives the
+ * last config file the highest priority.
  */
 internal fun detektSetup(sharedRules: String?): DetektSetup =
     if (sharedRules.toBoolean()) {
-        DetektSetup(listOf(DetektConfigLayer.App, DetektConfigLayer.Shared), buildUponDefaultConfig = true)
+        DetektSetup(listOf(DetektConfigLayer.Shared, DetektConfigLayer.App), buildUponDefaultConfig = true)
     } else {
         DetektSetup(listOf(DetektConfigLayer.App), buildUponDefaultConfig = false)
     }

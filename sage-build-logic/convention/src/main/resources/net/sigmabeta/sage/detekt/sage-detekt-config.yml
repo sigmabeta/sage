@@ -1,5 +1,5 @@
 # SAGE's shared detekt rule set. It is layered under the app's own root detekt-config.yml
-# (the app's file wins, property by property) on top of detekt's built-in defaults, so an app
+# (the app's file, listed last, wins property by property) on top of detekt's built-in defaults, so an app
 # file only needs the rules it changes. Applied when a build opts in with
 # sage.detekt.sharedRules=true; see the sage.jvm / sage.android / sage.kmp convention docs.
 #

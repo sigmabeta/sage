@@ -16,10 +16,10 @@ class SageDetektRulesTest {
     }
 
     @Test
-    fun `a build that opts in layers the app's file over the shared rules over detekt's defaults`() {
+    fun `a build that opts in layers detekt's defaults, then the shared rules, then the app's file last so it wins`() {
         val setup = detektSetup(sharedRules = "true")
 
-        assertEquals(listOf(DetektConfigLayer.App, DetektConfigLayer.Shared), setup.layers)
+        assertEquals(listOf(DetektConfigLayer.Shared, DetektConfigLayer.App), setup.layers)
         assertTrue(setup.buildUponDefaultConfig)
     }
 
