@@ -8,11 +8,13 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.ContributesBinding
+import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.IntoMap
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
+import dev.zacsweers.metro.binding
 import dev.zacsweers.metro.createGraph
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
@@ -77,6 +79,22 @@ interface FullViewModelGraph : ViewModelGraph
 @DependencyGraph(AppScope::class, bindingContainers = [ViewModelFactoryBindings::class])
 interface EmptyViewModelGraph : ViewModelGraph
 
+abstract class FeatureScope
+
+/** How a feature registers its screen's ViewModel. Its own scope, so the other graphs do not see it. */
+@Inject
+@ViewModelKey
+@ContributesIntoMap(FeatureScope::class, binding = binding<ViewModel>())
+class ContributedViewModel : ViewModel()
+
+@SingleIn(AppScope::class)
+@DependencyGraph(
+    AppScope::class,
+    additionalScopes = [FeatureScope::class],
+    bindingContainers = [ViewModelFactoryBindings::class],
+)
+interface ContributedViewModelGraph : ViewModelGraph
+
 class OwnFactory(
     override val viewModelProviders: Map<kotlin.reflect.KClass<out ViewModel>, () -> ViewModel>,
 ) : MetroViewModelFactory()
@@ -116,6 +134,13 @@ class ViewModelFactoryGraphTest {
 
         assertIs<PlainViewModel>(first)
         assertNotSame(first, factory.create(PlainViewModel::class, CreationExtras.Empty))
+    }
+
+    @Test
+    fun createsAContributedViewModel() {
+        val factory = createGraph<ContributedViewModelGraph>().metroViewModelFactory
+
+        assertIs<ContributedViewModel>(factory.create(ContributedViewModel::class, CreationExtras.Empty))
     }
 
     @Test

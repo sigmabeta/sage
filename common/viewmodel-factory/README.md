@@ -23,7 +23,7 @@ interface AppGraph : ViewModelGraph
 
 ## Module facts
 
-- **Plugin:** `sage.kmp` + `metro` (not `sage.di`: its `sage.common.di` dependency has no version and
+- **Plugin:** `sage.kmp` + `sage.kmp.js` + `metro` (not `sage.di`: its `sage.common.di` dependency has no version and
   only resolves from an app's composite build, so it cannot be applied inside this repo)
-- **Targets:** Android + JVM; the tests run on the JVM target
+- **Targets:** Android + JVM; JS when built with `-Psage.js`. The tests run on the JVM target
 - **Module dependencies:** `api(libs.metrox.viewmodel)`, `implementation(projects.common.di)`
