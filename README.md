@@ -51,6 +51,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `ui/list-screens` | `net.sigmabeta.sage:list-screens` | Shared Compose list/screen scaffolds |
 | `ui/perf-compose` | `net.sigmabeta.sage:perf-compose` | Compose performance instrumentation |
 | `ui/strings` | `net.sigmabeta.sage:strings` | String resource abstractions |
+| `ui/voyager` | `net.sigmabeta.sage:voyager` | The only Voyager-aware module: a per-screen `ViewModelStore` (passthrough on Android) and the screen lifecycle effect |
 
 ### `android/` — Android library modules
 

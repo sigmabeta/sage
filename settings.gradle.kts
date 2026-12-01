@@ -96,6 +96,7 @@ include(
     ":common:ui:perf-compose",
     ":common:ui:list-screens",
     ":common:ui:strings",
+    ":common:ui:voyager",
     ":testing:perfbench",
     ":testing:perfbench-device",
     ":testing:perfbench-core",
