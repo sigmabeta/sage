@@ -140,8 +140,8 @@ Two kinds of check. **Golden:** the behaviour that predates this script (skip, d
 first-run record, held, regressed, refused, failed diff, `--record` passes, refused merge, partial
 results, failing benchmark task, usage errors; each also replayed with a stub build that prints noise
 lines around the CLI output) must reproduce `scripts/test/golden/*.txt` exactly:
-exit code, output, and the list of files left behind. Those were captured from sage-sample's original
-script on the same stubs. **Direct:** `--scenario`, `--iterations`, the wrapper variables and their
+exit code, output, and the list of files left behind. Those were captured from the script's first version
+on the same stubs. **Direct:** `--scenario`, `--iterations`, the wrapper variables and their
 checks.
 
 Regenerating goldens (only if a contract is changed on purpose): put the original

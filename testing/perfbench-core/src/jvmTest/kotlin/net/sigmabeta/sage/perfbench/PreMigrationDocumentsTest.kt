@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Documents written by sage-sample before this harness moved into SAGE (one Pixel 7: three UI
+ * Documents written before this harness moved into SAGE (one Pixel 7: three UI
  * recording passes, the UI baseline merged from them, a startup baseline, and a startup diff).
  * They must stay readable, and writing them back must not change a byte.
  */

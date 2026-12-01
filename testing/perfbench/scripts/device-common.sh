@@ -150,7 +150,7 @@ baseline_dir_for() {
 
 # The harness's device label for an attached serial: `<model>-<abi>` with every character outside
 # [A-Za-z0-9._-] replaced by '_'. It is the key the result documents, the baselines and the
-# InfluxDB device tag all share, so a device with no document can still be named.
+# time-series device tag all share, so a device with no document can still be named.
 device_label_for() {
   local serial="$1" model abi
   model="$(bounded_probe adb -s "$serial" shell getprop ro.product.model 2>/dev/null | tr -d '\r')"
@@ -359,7 +359,7 @@ benchmark_device_main() {
   # serial (ro.serialno) and skip if any device appears twice.
   #
   # Plain newline-separated strings rather than arrays: macOS bash 3.2 errors on `${#empty[@]}` under
-  # `set -u`, and this script is also run from the Mac device host.
+  # `set -u`, and this script is also run on macOS.
   local online
   online="$(adb devices | awk 'NR > 1 && $2 == "device" { print $1 }')"
   [ -n "$online" ] || skip "no device attached — attach a physical device (or fix adb authorization) and re-run"
@@ -386,8 +386,8 @@ benchmark_device_main() {
   echo "${B}On-device $AXIS benchmark${Z} — $device_count device(s): $(printf '%s' "$online" | tr '\n' ' ')"
 
   # A dozing phone draws nothing: a startup axis never sees first content and a scroll axis records
-  # no frames, so the measurement fails for a reason that has nothing to do with the code. A farm
-  # phone is plugged in, so `stayon` keeps it awake for the whole axis instead of letting the screen
+  # no frames, so the measurement fails for a reason that has nothing to do with the code. A phone
+  # in an unattended rig is plugged in, so `stayon` keeps it awake for the whole axis instead of letting the screen
   # time out between iterations — nothing new here touches the screen, so a plain wake is not enough.
   # Every command below is idempotent. Best effort: a device that stays asleep shows up in the
   # per-device pass below rather than failing here.
@@ -479,7 +479,7 @@ benchmark_device_main() {
       flagged=1
       continue
     fi
-    # Keep the diff beside the result it compared, so a consumer (sagefarm's publisher reads
+    # Keep the diff beside the result it compared, so a consumer (one that reads
     # diff-<axis>.json next to results-<axis>.json) needn't re-run the compare.
     printf '%s\n' "$report" >"$CURRENT/$label/$DIFF_FILE"
     mean="$(printf '%s' "$report" | jq -r '.geometric_mean')"
@@ -496,8 +496,8 @@ benchmark_device_main() {
   # A device the run attached but that has no document refused to start (macrobenchmark's
   # LOW-BATTERY and other device-state checks abort its test) or never reached the measurement.
   # Name each one and fail the axis, but only their own cells: every phone that did measure has
-  # already printed its verdict above, and the farm attributes the outcome per device from those
-  # lines. This is what stops one drained phone from discarding the whole night's data.
+  # already printed its verdict above, and an unattended runner attributes the outcome per device from those
+  # lines. This is what stops one drained phone from discarding the whole run's data.
   local missing=0
   local missing_labels=""
   local model note

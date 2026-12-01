@@ -195,33 +195,10 @@ Each cost a device run to find.
 - **Measurement output.** Each result is written after its own measurement, because the macrobenchmark
   library wipes the additional-test-output directory the first time it initialises.
 
-## Expressing sage-sample's benchmark
+## A scroll gesture from the primitives
 
-| sage-sample (`:benchmark`) | Here |
-|---|---|
-| `DeviceBenchmark.TARGET_PACKAGE` | `BenchApp.targetPackage` |
-| `SampleDeepLink.SCHEME` | `BenchApp.deepLinkScheme` |
-| `SIGN_IN_EXTRA = "demo"` on every launch | `BenchApp.launchExtras` |
-| `ITERATIONS = 5` | `net.sigmabeta.sage.perfbench.iterations`, default 5 |
-| `scenario` instrumentation argument | `net.sigmabeta.sage.perfbench.scenario`; `scenario` still works |
-| `DeviceBenchmark.beginTest/endTest/section` | done by `DeviceBench` |
-| `lockPortrait`, `wakeScreen` | `lockPortrait`, `wakeScreen` (called by `DeviceBench`) |
-| `environment()`, `perfResult()`, `write()` | `probeEnvironment`, `AxisAccumulator`, `writeResult` (called by `DeviceBench`) |
-| `artifactFile`, `writeArtifact` | `artifactFile`, `keepFailureArtifacts` |
-| `signInOnce` in the startup `setupBlock` | `StartupSpec.seed` |
-| `launchDeepLink(route)` | `StartPoint.DeepLink(route)` |
-| `UiScrollScenario(route, landing, landingGone, traceSections, gesture)` | `UiSpec(start, ready, traceSections, gesture, …)` |
-| `awaitContent` | `Ready` |
-| `awaitSettled` | `SettleTracker` via `UiSpec.settleOn` |
-| `scrollDownAndBack(cycles)` | `cycle(ScrollerKind.VERTICAL, cycles, what)` |
-| `homeScroll(cycles)` | `position`, `stroke`, `checkReturned` primitives (see below) |
-| `stroke`, `checkReturned`, `positionDiff`, `positionOf` | same names |
-| `verticalScroller`, `horizontalScroller` | same, via `ScrollerFinder.Default` |
-| `uiMeasurement`, startup sample extraction | `uiMeasurement`, `startupMeasurement` over `RawMetrics` |
-| `UiScenario` / `StartupScenario` enums | plain id strings in the app's `UiSpec` / `StartupSpec` |
-| `UiScrollBenchmark.scrollScenarios`, `StartupBenchmark.coldAndWarmStartup` | one `@Test` each calling `bench.ui(specs)` / `bench.startup(specs)` |
-
-sage-sample's Home recipe stays app code, built on the primitives:
+A gesture that is more than one list scrolling is app code, built on `position`, `stroke`, `cycle` and
+`checkReturned`:
 
 ```kotlin
 gesture = { cycles ->
@@ -232,6 +209,16 @@ gesture = { cycles ->
     checkReturned(ScrollerKind.VERTICAL, "Home", top, "after the image-row cycles")
 }
 ```
+
+## Module facts
+
+- **Plugin:** `sage.kmp`; **Targets:** Android + JVM (the JVM target exists to host-test the pure logic).
+- **Source sets:** `commonMain` (options, specs, stroke/settle/position logic, metric extraction),
+  `androidMain` (the UiAutomator/macrobenchmark driver), `jvmTest`.
+- **Dependencies:** `:testing:perfbench-core` (`api`: the result schema is part of a Scenario's
+  types); AndroidX test ext-junit, runner, UiAutomator and macrobenchmark-junit4 (all `api`: Scenarios
+  are written against their types).
+- **Catalog alias:** `libs.sage.testing.perfbenchDevice`.
 
 ## Checks
 

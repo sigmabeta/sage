@@ -7,7 +7,7 @@ const val ITERATIONS_ARG = "net.sigmabeta.sage.perfbench.iterations"
 const val SCENARIO_ARG = "net.sigmabeta.sage.perfbench.scenario"
 
 /**
- * The argument name sage-sample's benchmark already read, kept as an alias so documented commands
+ * The argument name earlier benchmark runs read, kept as an alias so documented commands
  * (`-Pandroid.testInstrumentationRunnerArguments.scenario=<id>`) keep working. [SCENARIO_ARG]
  * wins.
  */

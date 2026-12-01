@@ -62,10 +62,7 @@ Baseline, keeping for each scenario the whole entry of the recording with the me
 
 ## Compatibility
 
-Documents written before this module existed (sage-sample's `results-<axis>.json`, baselines and
-diff reports) read unchanged and are written back byte for byte: `fixture_hash` and `provenance`
-are left out of the file when unset. `PreMigrationDocumentsTest` proves this against real documents
-from a Pixel 7 in `src/jvmTest/resources/premigration/`.
+Documents written before `fixture_hash` and `provenance` existed read unchanged and are written back byte for byte (both are left out of the file when unset).
 
 ## Tests
 
