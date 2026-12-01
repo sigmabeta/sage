@@ -122,4 +122,19 @@ class SageTypographyTest {
         assertNotSame(first, second)
         assertEquals(first, second)
     }
+
+    /** An app whose large title has always had a 20sp line height keeps it by copying that one slot. */
+    @Test
+    fun anAppKeepsItsOwnSlotByCopyingIt() {
+        val shared = sageTypography(brand = brandFamily, plain = plainFamily)
+
+        val own = shared.copy(titleLarge = shared.titleLarge.copy(lineHeight = 20.sp))
+
+        assertEquals(20.sp, own.titleLarge.lineHeight)
+        assertEquals(22.sp, own.titleLarge.fontSize)
+        assertEquals(brandFamily, own.titleLarge.fontFamily)
+        slots.filter { it.name != "titleLarge" }.forEach { slot ->
+            assertEquals(slot.pick(shared), slot.pick(own), slot.name)
+        }
+    }
 }

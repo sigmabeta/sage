@@ -26,6 +26,8 @@ MaterialTheme(
 - `scale` multiplies each slot's font size and line height. Tracking, weight and family do not scale.
 - `base` replaces the shared scale with your own `Typography`; `brand`, `plain` and `scale` are applied
   to it the same way. `sageTypography(f, f, base = Typography())` is Material's own defaults in one family.
+- To keep one slot as your app has it, copy that slot of the result:
+  `it.copy(titleLarge = it.titleLarge.copy(lineHeight = 20.sp))`.
 
 ## Relation to `:android:ui:themes`
 
