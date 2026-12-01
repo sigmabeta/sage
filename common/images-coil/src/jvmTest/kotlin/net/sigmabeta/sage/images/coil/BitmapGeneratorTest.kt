@@ -87,7 +87,14 @@ class BitmapGeneratorTest {
     fun pixelsMatchTheRecordedArtwork() {
         // Recorded from the generators this one replaces; consumers' screenshot goldens depend on
         // these exact pixels, so a change here is a golden re-record, not a refactor.
-        data class Case(val seed: String, val width: Int?, val height: Int?, val hash: Int, val first: Int, val last: Int)
+        data class Case(
+            val seed: String,
+            val width: Int?,
+            val height: Int?,
+            val hash: Int,
+            val first: Int,
+            val last: Int,
+        )
         listOf(
             Case("cover/42", 24, 16, -1686940128, 1433366317, 1760456982),
             Case("generated://cover/42", 1, 1, -1060809092, -1060809123, -1060809123),
