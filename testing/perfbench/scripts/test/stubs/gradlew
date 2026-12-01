@@ -32,29 +32,45 @@ if [ "$task" = "bench" ]; then
   exit "${STUB_BENCH_RC:-0}"
 fi
 if [ "$task" = "cli" ]; then
+  # What a build that prints at configuration time does, even under -q: a line before the CLI's own
+  # output (and, with STUB_NOISE=2, one after it too).
+  [ -n "${STUB_NOISE:-}" ] && echo "Including firebase: false"
   set -- $cliargs
   cmd="$1"; shift
-  if [ "$cmd" = "baseline" ]; then
-    runs=""; out=""
-    while [ $# -gt 0 ]; do
-      case "$1" in --runs) runs="$2"; shift ;; --out) out="$2"; shift ;; esac
-      shift
-    done
-    [ "${STUB_BASELINE_REFUSE:-0}" = 1 ] && { echo "Refusing to merge: scenario sets differ"; exit 1; }
-    echo "Starting a Gradle Daemon (noise)"
-    cp "${runs%%,*}" "$out"
-    echo "Baseline: median of $(echo "$runs" | tr ',' '\n' | wc -l | tr -d ' ') runs"
-    echo "scenario_a  spread 1.0%"
-    exit 0
-  fi
-  if [ "$cmd" = "diff" ]; then
-    case "${STUB_DIFF:-held}" in
-      held) echo '{"geometric_mean":1.02,"threshold":0.95,"regressed":false,"axes":{}}' ;;
-      regressed) echo '{"geometric_mean":0.80,"threshold":0.95,"regressed":true,"axes":{}}' ;;
-      refused) echo "Refusing to compare: scenario sets differ (baseline has a, b; current has a)" ;;
-      fail) echo "boom" >&2; exit 1 ;;
+  out=""; refusal_out=""; summary_out=""; runs=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --runs) runs="$2"; shift ;;
+      --out) out="$2"; shift ;;
+      --refusal-out) refusal_out="$2"; shift ;;
+      --summary-out) summary_out="$2"; shift ;;
     esac
-    exit 0
+    shift
+  done
+  # emit <file> <text>: the CLI's stdout line, and the same text in the file when one was asked for.
+  emit() { echo "$2"; [ -z "$1" ] || printf '%s\n' "$2" >"$1"; }
+  rc=0
+  if [ "$cmd" = "baseline" ]; then
+    if [ "${STUB_BASELINE_REFUSE:-0}" = 1 ]; then
+      emit "$summary_out" "Refusing to merge: scenario sets differ"
+      rc=1
+    else
+      [ "${STUB_NOISE:-}" = 2 ] && echo "Starting a Gradle Daemon (noise)"
+      cp "${runs%%,*}" "$out"
+      summary="Baseline: median of $(echo "$runs" | tr ',' '\n' | wc -l | tr -d ' ') runs
+scenario_a  spread 1.0%"
+      echo "$summary"
+      [ -z "$summary_out" ] || printf '%s\n' "$summary" >"$summary_out"
+    fi
+  elif [ "$cmd" = "diff" ]; then
+    case "${STUB_DIFF:-held}" in
+      held) emit "$out" '{"geometric_mean":1.02,"threshold":0.95,"regressed":false,"axes":{}}' ;;
+      regressed) emit "$out" '{"geometric_mean":0.80,"threshold":0.95,"regressed":true,"axes":{}}' ;;
+      refused) emit "$refusal_out" "Refusing to compare: scenario sets differ (baseline has a, b; current has a)" ;;
+      fail) echo "boom" >&2; rc=1 ;;
+    esac
   fi
+  [ "${STUB_NOISE:-}" = 2 ] && echo "BUILD SUCCESSFUL in 1s (noise after the CLI output)"
+  exit "$rc"
 fi
 exit 0

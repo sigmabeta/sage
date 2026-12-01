@@ -3,6 +3,7 @@ package net.sigmabeta.sage.perfbench
 import java.io.File
 import java.nio.file.Files
 import kotlinx.serialization.encodeToString
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,6 +21,37 @@ class DiffCommandTest {
 
         assertTrue(readResult(file) is ResultRead.Incompatible)
     }
+
+    @Test
+    fun `a comparison writes the report file and no refusal file`() {
+        val dir = Files.createTempDirectory("perfbench-diff").toFile()
+        val args = diffArgs(dir, tempResult(result(10.0)), tempResult(result(10.0)))
+
+        runDiff(args)
+
+        assertTrue(args.outFile!!.readText().contains("\"geometric_mean\""))
+        assertFalse(args.refusalFile!!.exists())
+    }
+
+    @Test
+    fun `a refusal writes its reason and no report file`() {
+        val dir = Files.createTempDirectory("perfbench-diff").toFile()
+        val broken = Files.createTempFile("perfbench", ".json").toFile().apply { writeText("nope") }
+        val args = diffArgs(dir, tempResult(result(10.0)), broken)
+
+        runDiff(args)
+
+        assertFalse(args.outFile!!.exists())
+        assertTrue(args.refusalFile!!.readText().startsWith("Refusing to compare: "))
+    }
+
+    private fun diffArgs(dir: File, a: File, b: File) = DiffArgs(
+        baseline = a,
+        current = b,
+        json = true,
+        outFile = File(dir, "report.json"),
+        refusalFile = File(dir, "why.txt"),
+    )
 
     private fun result(uiP50: Double): PerfResult = PerfResult(
         generated = "2026-11-11T12:00:00+00:00",

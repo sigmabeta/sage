@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.perfbench
 
+import java.io.File
 import java.util.Locale
 import kotlin.system.exitProcess
 import kotlinx.serialization.encodeToString
@@ -19,23 +20,28 @@ fun runBaseline(args: BaselineArgs) {
             is ResultRead.Decoded -> read.result
 
             is ResultRead.Incompatible -> refuse(
+                args,
                 "Refusing to merge: ${read.file.absolutePath} is not a compatible perfbench result (${read.reason})",
             )
         }
     }
     val merged = when (val outcome = medianBaseline(recordings)) {
-        is BaselineOutcome.Refused -> refuse("Refusing to merge the recordings: ${outcome.reason.message}")
+        is BaselineOutcome.Refused -> refuse(args, "Refusing to merge the recordings: ${outcome.reason.message}")
         is BaselineOutcome.Merged -> outcome
     }
 
     args.outFile.absoluteFile.parentFile?.mkdirs()
     args.outFile.writeText(PerfbenchJson.encodeToString(merged.result))
 
-    println("Baseline: median of ${recordings.size} recording(s) → ${args.outFile.absolutePath}")
-    merged.spreads.groupBy { it.axis to it.metricLabel }.forEach { (axis, spreads) ->
-        println("  ${axis.first} — ${axis.second}: min / median / max (spread)")
-        spreads.forEach { println("    ${it.scenario}  ${spreadLine(it.values.filterNotNull())}") }
+    val summary = buildList {
+        add("Baseline: median of ${recordings.size} recording(s) → ${args.outFile.absolutePath}")
+        merged.spreads.groupBy { it.axis to it.metricLabel }.forEach { (axis, spreads) ->
+            add("  ${axis.first} — ${axis.second}: min / median / max (spread)")
+            spreads.forEach { add("    ${it.scenario}  ${spreadLine(it.values.filterNotNull())}") }
+        }
     }
+    summary.forEach(::println)
+    args.summaryFile?.writeLines(summary)
 }
 
 /** `min / median / max (spread %)` for one scenario's values across the recordings. */
@@ -55,7 +61,13 @@ internal fun spreadLine(values: List<Double>): String {
 
 private const val PERCENT = 100.0
 
-private fun refuse(message: String): Nothing {
+private fun refuse(args: BaselineArgs, message: String): Nothing {
     println(message)
+    args.summaryFile?.writeLines(listOf(message))
     exitProcess(1)
+}
+
+private fun File.writeLines(lines: List<String>) {
+    absoluteFile.parentFile?.mkdirs()
+    writeText(lines.joinToString("\n", postfix = "\n"))
 }

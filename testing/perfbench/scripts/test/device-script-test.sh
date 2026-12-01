@@ -47,7 +47,7 @@ assert_no_file() { if [ -e "$2" ]; then bad "$1: unexpected file $2"; else ok; f
 new_case() {
   CASE="$1"
   WRAPPER_EXTRA=""
-  CASE_DIR="$TMP/$CASE"
+  CASE_DIR="$TMP/$CASE${GOLDEN_NOISE:+-noise$GOLDEN_NOISE}"
   ROOT="$CASE_DIR/app"
   export STUB_DIR="$CASE_DIR/stub"
   mkdir -p "$ROOT/scripts/benchmark" "$STUB_DIR/dev" "$CASE_DIR/bin"
@@ -57,8 +57,9 @@ new_case() {
   chmod +x "$CASE_DIR/bin/adb" "$ROOT/gradlew"
   export STUB_ADDITIONAL_OUT="$ROOT/benchmark/build/outputs/connected_android_test_additional_output"
   export STUB_AXIS=ui
-  unset STUB_RESULT_SERIALS STUB_REFUSE_SERIALS STUB_BENCH_RC STUB_DIFF STUB_BASELINE_REFUSE
+  unset STUB_RESULT_SERIALS STUB_REFUSE_SERIALS STUB_BENCH_RC STUB_DIFF STUB_BASELINE_REFUSE STUB_NOISE
   unset SAGE_SAMPLE_PERF_BASELINE
+  [ -z "${GOLDEN_NOISE:-}" ] || export STUB_NOISE="$GOLDEN_NOISE"
   if [ -n "${LEGACY_DIR:-}" ]; then
     cp "$LEGACY_DIR/scripts/benchmark/device-common.sh" "$LEGACY_DIR/scripts/benchmark/device-ui.sh" \
       "$ROOT/scripts/benchmark/"
@@ -142,85 +143,102 @@ two_phones() {
   STUB_RESULT_SERIALS="FAKE0001 FAKE0002"; export STUB_RESULT_SERIALS
 }
 
+BASE_LABEL="Fake_Phone_1-arm64-v8a"
+
 # =============================================================================
 # golden cases: behaviour that must not change
 # =============================================================================
-new_case no_device
-record_step run
-golden_check
+# The golden cases, run once against a quiet build and again with a build that prints noise lines to
+# stdout around the CLI's own output (GOLDEN_NOISE=1: before it; 2: before and after). A noisy build
+# must not change a single byte of the script's behaviour, so the same golden files apply.
+run_golden_cases() {
+  new_case no_device
+  record_step run
+  golden_check
 
-new_case duplicate_transport
-add_device FAKE0001 "Fake Phone 1" arm64-v8a SAME-HW
-add_device FAKE0002 "Fake Phone 1" arm64-v8a SAME-HW
-record_step run
-golden_check
+  new_case duplicate_transport
+  add_device FAKE0001 "Fake Phone 1" arm64-v8a SAME-HW
+  add_device FAKE0002 "Fake Phone 1" arm64-v8a SAME-HW
+  record_step run
+  golden_check
 
-new_case first_run_records
-one_phone
-record_step first
-golden_check
+  new_case first_run_records
+  one_phone
+  record_step first
+  golden_check
 
-new_case gate_held
-one_phone
-export STUB_DIFF=held
-record_step record --record
-record_step gate
-golden_check
+  new_case gate_held
+  one_phone
+  export STUB_DIFF=held
+  record_step record --record
+  record_step gate
+  golden_check
 
-new_case gate_regressed
-one_phone
-record_step record --record
-STUB_DIFF=regressed; export STUB_DIFF
-record_step gate
-record_step gate-looser --threshold 0.5
-golden_check
+  new_case gate_regressed
+  one_phone
+  record_step record --record
+  STUB_DIFF=regressed; export STUB_DIFF
+  record_step gate
+  record_step gate-looser --threshold 0.5
+  golden_check
 
-new_case compare_refused
-one_phone
-record_step record --record
-STUB_DIFF=refused; export STUB_DIFF
-record_step gate
-golden_check
+  new_case compare_refused
+  one_phone
+  record_step record --record
+  STUB_DIFF=refused; export STUB_DIFF
+  record_step gate
+  golden_check
 
-new_case diff_failed
-one_phone
-record_step record --record
-STUB_DIFF=fail; export STUB_DIFF
-record_step gate
-golden_check
+  new_case diff_failed
+  one_phone
+  record_step record --record
+  STUB_DIFF=fail; export STUB_DIFF
+  record_step gate
+  golden_check
 
-new_case record_passes
-two_phones
-record_step record --record --record-runs 2
-golden_check
+  new_case record_passes
+  two_phones
+  record_step record --record --record-runs 2
+  golden_check
 
-new_case baseline_refused
-one_phone
-STUB_BASELINE_REFUSE=1; export STUB_BASELINE_REFUSE
-record_step record --record
-golden_check
+  new_case baseline_refused
+  one_phone
+  STUB_BASELINE_REFUSE=1; export STUB_BASELINE_REFUSE
+  record_step record --record
+  golden_check
 
-new_case partial_results
-two_phones
-STUB_RESULT_SERIALS="FAKE0001"
-STUB_REFUSE_SERIALS="FAKE0002"
-export STUB_RESULT_SERIALS STUB_REFUSE_SERIALS
-record_step first
-golden_check
+  new_case partial_results
+  two_phones
+  STUB_RESULT_SERIALS="FAKE0001"
+  STUB_REFUSE_SERIALS="FAKE0002"
+  export STUB_RESULT_SERIALS STUB_REFUSE_SERIALS
+  record_step first
+  golden_check
 
-new_case bench_task_fails_results_kept
-one_phone
-STUB_BENCH_RC=1; export STUB_BENCH_RC
-record_step first
-golden_check
+  new_case bench_task_fails_results_kept
+  one_phone
+  STUB_BENCH_RC=1; export STUB_BENCH_RC
+  record_step first
+  golden_check
 
-new_case usage_errors
-one_phone
-record_step bad-threshold --threshold 2
-record_step bad-record-runs --record-runs 0
-record_step unknown-option --frobnicate
-record_step stray-argument stray
-golden_check
+  new_case usage_errors
+  one_phone
+  record_step bad-threshold --threshold 2
+  record_step bad-record-runs --record-runs 0
+  record_step unknown-option --frobnicate
+  record_step stray-argument stray
+  golden_check
+
+}
+
+GOLDEN_NOISE=""
+run_golden_cases
+if [ -z "${LEGACY_DIR:-}" ]; then
+  for GOLDEN_NOISE in 1 2; do
+    run_golden_cases
+  done
+fi
+GOLDEN_NOISE=""
 
 # Regenerating goldens runs only the cases above, against the original script.
 if [ -n "${LEGACY_DIR:-}" ]; then exit 0; fi
@@ -228,7 +246,6 @@ if [ -n "${LEGACY_DIR:-}" ]; then exit 0; fi
 # =============================================================================
 # direct checks: new behaviour
 # =============================================================================
-BASE_LABEL="Fake_Phone_1-arm64-v8a"
 
 # -- the full run passes the iteration count and no scenario ------------------
 new_case iterations_default
@@ -251,6 +268,29 @@ run_wrapper --iterations=0
 assert_eq "iterations 0 is usage" 2 "$RC"
 run_wrapper --iterations x
 assert_eq "iterations x is usage" 2 "$RC"
+
+# -- a noisy build leaves the diff document exactly as the CLI wrote it ------
+new_case noisy_diff_document
+one_phone
+STUB_NOISE=2; export STUB_NOISE
+run_wrapper --record --record-runs 1
+STUB_DIFF=held; export STUB_DIFF
+run_wrapper
+assert_eq "noisy compare exit" 0 "$RC"
+assert_eq "noisy diff document" '{"geometric_mean":1.02,"threshold":0.95,"regressed":false,"axes":{}}' \
+  "$(cat "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/diff-ui.json")"
+assert_contains "noisy compare verdict" "$OUTPUT" "1.02x  ok"
+STUB_DIFF=refused; export STUB_DIFF
+run_wrapper
+assert_contains "refusal reason, not noise" "$OUTPUT" "cannot compare the ui axis — Refusing to compare: scenario sets differ"
+assert_not_contains "no firebase line in the flag" "$OUTPUT" "Including firebase"
+assert_no_file "a refusal leaves no diff" "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/diff-ui.json"
+run_wrapper --record
+assert_contains "noisy record summary" "$OUTPUT" "scenario_a  spread 1.0%"
+assert_not_contains "noise not in the record summary" "$OUTPUT" "Including firebase"
+STUB_BASELINE_REFUSE=1; export STUB_BASELINE_REFUSE
+run_wrapper --record
+assert_contains "refused merge reason" "$OUTPUT" "could not record the ui baseline — Refusing to merge: scenario sets differ"
 
 # -- a single scenario never touches the Baseline or the full run's artifacts --
 new_case single_scenario

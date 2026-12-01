@@ -9,12 +9,19 @@ import java.io.IOException
  * Each side is a `results-<axis>.json` file. [json] emits the machine-readable [DiffReport]
  * instead of the human table. [threshold] is the overall geometric-mean ratio below which the
  * verdict is "regressed".
+ *
+ * [outFile] and [refusalFile] are for scripts: a build that prints to stdout at configuration time
+ * (even under `-q`) can put noise ahead of the CLI's own output, so a consumer should read files.
+ * [outFile] receives the JSON [DiffReport] when the runs were compared; [refusalFile] receives the
+ * one-line refusal reason when they were not. Neither is written otherwise, and stdout is unchanged.
  */
 data class DiffArgs(
     val baseline: File,
     val current: File,
     val json: Boolean,
     val threshold: Double = DEFAULT_REGRESSION_THRESHOLD,
+    val outFile: File? = null,
+    val refusalFile: File? = null,
 )
 
 /** Parses `diff`'s arguments, rejecting anything the command cannot honour. */
@@ -47,6 +54,8 @@ fun parseDiffArgs(tokens: List<String>): DiffArgs {
         baseline = File(requireNotNull(values["a"]) { "diff needs --a <baseline>" }),
         current = File(requireNotNull(values["b"]) { "diff needs --b <current>" }),
         json = values["json"] == "true",
+        outFile = values["out"]?.let(::File),
+        refusalFile = values["refusal-out"]?.let(::File),
     )
 }
 
@@ -67,4 +76,4 @@ internal fun readResult(file: File): ResultRead =
         ResultRead.Incompatible(file, e.message ?: "unreadable perfbench result")
     }
 
-private val KNOWN_OPTIONS = setOf("a", "b", "json", "threshold")
+private val KNOWN_OPTIONS = setOf("a", "b", "json", "threshold", "out", "refusal-out")

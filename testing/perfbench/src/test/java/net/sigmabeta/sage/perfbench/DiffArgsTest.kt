@@ -49,4 +49,13 @@ class DiffArgsTest {
             }
         }
     }
+
+    @Test
+    fun `parses the file outputs for scripts`() {
+        val args = parseDiffArgs(listOf("--a", "a", "--b", "b", "--out", "r.json", "--refusal-out", "why.txt"))
+
+        assertEquals(File("r.json"), args.outFile)
+        assertEquals(File("why.txt"), args.refusalFile)
+        assertEquals(null, parseDiffArgs(listOf("--a", "a", "--b", "b")).outFile)
+    }
 }

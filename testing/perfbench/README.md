@@ -19,7 +19,7 @@ noise on stderr; pass `-q` and read stdout.
 
 ## Commands
 
-### `diff --a <baseline> --b <current> [--threshold <ratio>] [--json]`
+### `diff --a <baseline> --b <current> [--threshold <ratio>] [--json] [--out <report.json>] [--refusal-out <reason.txt>]`
 
 Compares every axis of two runs. Ratio = baseline ÷ current over each axis's primary cost, so above 1
 means B is better. The verdict is `regressed` when the overall geometric mean is below `--threshold`
@@ -30,16 +30,22 @@ or fixture hashes differ (including one side having none). A refusal prints one 
 JSON**, and still exits 0 (Gradle would flatten any exit code to 1), so a caller treats "no JSON" as
 "not comparable".
 
+**Scripts read files, not stdout.** An app's build can print its own lines at configuration time even
+under `-q`, ahead of the CLI's output. `--out` writes the JSON report to a file when the runs were
+compared; `--refusal-out` writes the one-line refusal when they were not. Exactly one of the two is
+written; stdout is unchanged. The device script uses these, so a noisy build cannot disable comparison.
+
 ```text
 Refusing to compare: fixture hash differs (baseline has none, current abc123) — the runs were not measured over the same fixture
 ```
 
-### `baseline --runs <a.json,b.json,...> --out <baseline.json>`
+### `baseline --runs <a.json,b.json,...> --out <baseline.json> [--summary-out <summary.txt>]`
 
 Merges one device's recordings (oldest first; the caller decides how many passes, default
 `DEFAULT_RECORD_PASSES` = 3) into a Baseline: per scenario, the whole entry of the recording with
 the median primary metric. Prints each scenario's spread. Refuses, writing nothing, if a recording
-is unreadable or the recordings are not comparable with each other.
+is unreadable or the recordings are not comparable with each other. `--summary-out` receives what
+it prints (the summary, or the refusal) for scripts, for the same reason as `diff --out`.
 
 ### `label --result <results.json>`
 
@@ -87,6 +93,10 @@ device-<axis>.sh [--record [--record-runs <n>]] [--threshold <ratio>] [--scenari
 refuses to start (low battery, locked screen) is named with the benchmark's own reason and fails the
 axis, but the other phones' documents and verdicts are kept.
 
+**CLI output:** the script runs `diff`/`baseline` with `--out`/`--refusal-out`/`--summary-out` into a
+scratch directory and reads those files; it never parses Gradle's stdout, which an app build may
+pollute. A non-zero Gradle exit is "diff failed"; no report plus a reason is "cannot compare".
+
 **Files:** `build/perfbench-device/<axis>/current/<device>/results-<axis>.json`, plus `diff-<axis>.json`
 only when a comparison happened (a refused or failed comparison leaves none). Device label =
 `<model>-<abi>` with characters outside `[A-Za-z0-9._-]` as `_`; Baselines live under
@@ -128,7 +138,8 @@ were. Exit 0 once every phone produced a document, 1 if one did not. It cannot b
 
 Two kinds of check. **Golden:** the behaviour that predates this script (skip, duplicate transport,
 first-run record, held, regressed, refused, failed diff, `--record` passes, refused merge, partial
-results, failing benchmark task, usage errors) must reproduce `scripts/test/golden/*.txt` exactly:
+results, failing benchmark task, usage errors; each also replayed with a stub build that prints noise
+lines around the CLI output) must reproduce `scripts/test/golden/*.txt` exactly:
 exit code, output, and the list of files left behind. Those were captured from sage-sample's original
 script on the same stubs. **Direct:** `--scenario`, `--iterations`, the wrapper variables and their
 checks.

@@ -15,13 +15,28 @@ private const val DECIMALS = 2
  * report a wrong number.
  */
 fun runDiff(args: DiffArgs) {
-    val baseline = readOrRefuse(args.baseline) ?: return
-    val current = readOrRefuse(args.current) ?: return
+    val baseline = readOrRefuse(args, args.baseline) ?: return
+    val current = readOrRefuse(args, args.current) ?: return
 
     when (val outcome = compareRuns(baseline, current, args.threshold)) {
-        is DiffOutcome.Refused -> println("Refusing to compare: ${outcome.reason.message}")
-        is DiffOutcome.Compared -> if (args.json) printJson(outcome.report) else printReport(args, outcome.report)
+        is DiffOutcome.Refused -> refuse(args, "Refusing to compare: ${outcome.reason.message}")
+
+        is DiffOutcome.Compared -> {
+            args.outFile?.writeReport(PerfbenchJson.encodeToString(outcome.report) + "\n")
+            if (args.json) printJson(outcome.report) else printReport(args, outcome.report)
+        }
     }
+}
+
+/** Prints a refusal and, when asked, leaves its reason in the refusal file. Never JSON. */
+private fun refuse(args: DiffArgs, line: String) {
+    println(line)
+    args.refusalFile?.writeReport(line + "\n")
+}
+
+private fun File.writeReport(text: String) {
+    absoluteFile.parentFile?.mkdirs()
+    writeText(text)
 }
 
 /**
@@ -34,11 +49,12 @@ private fun printJson(report: DiffReport) {
 }
 
 /** Reads a run, printing the refusal line and returning `null` when the file is not compatible. */
-private fun readOrRefuse(file: File): PerfResult? = when (val read = readResult(file)) {
+private fun readOrRefuse(args: DiffArgs, file: File): PerfResult? = when (val read = readResult(file)) {
     is ResultRead.Decoded -> read.result
 
     is ResultRead.Incompatible -> {
-        println(
+        refuse(
+            args,
             "Refusing to compare: ${read.file.absolutePath} is not a compatible perfbench result — " +
                 "re-record the baseline (${read.reason})",
         )

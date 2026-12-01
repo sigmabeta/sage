@@ -30,12 +30,18 @@ private fun printUsage() {
 
         Usage:
           perfbench diff --a <baseline> --b <current> [--threshold <ratio>] [--json]
-          perfbench baseline --runs <a.json,b.json,...> --out <baseline.json>
+                         [--out <report.json>] [--refusal-out <reason.txt>]
+          perfbench baseline --runs <a.json,b.json,...> --out <baseline.json> [--summary-out <summary.txt>]
           perfbench label --result <results.json>
 
         diff compares every axis of two runs. A run argument is a results-<axis>.json file. It
         refuses (printing why, and no JSON) to print a ratio that would be meaningless: when the
         scenario sets differ, or when the fixture hashes differ or only one run has one.
+
+        Scripts should read files instead of stdout, which a build can pollute with its own output
+        (Gradle prints configuration-time lines even under -q): --out writes the JSON report there
+        when the runs were compared, --refusal-out writes the refusal line there when they were not
+        (never both), and baseline's --summary-out writes the summary or refusal. Stdout is unchanged.
 
         The ratio is baseline ÷ current over each axis's primary cost, so above 1 means the
         current run is better. The verdict is "regressed" when the overall geometric mean falls

@@ -19,6 +19,15 @@ class BaselineArgsTest {
     }
 
     @Test
+    fun `parses the summary file for scripts`() {
+        val a = tempFile()
+
+        val args = parseBaselineArgs(listOf("--runs", a.path, "--out", "o.json", "--summary-out", "s.txt"))
+
+        assertEquals(File("s.txt"), args.summaryFile)
+    }
+
+    @Test
     fun `rejects a missing recording`() {
         assertThrows(IllegalArgumentException::class.java) {
             parseBaselineArgs(listOf("--runs", "/no/such/results.json", "--out", "out.json"))

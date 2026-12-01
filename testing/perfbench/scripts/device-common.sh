@@ -228,6 +228,12 @@ measure_axis() {
   done <<<"$(find "$ADDITIONAL_OUT" -name "$RESULT_FILE" -type f 2>/dev/null | sort)"
 }
 
+# A scratch dir for one CLI call's output files, outside the tree so no run leaves anything behind.
+cli_scratch_new() {
+  CLI_SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/perfbench.XXXXXX")" || die "cannot create a scratch directory"
+}
+cli_scratch_drop() { rm -rf "$CLI_SCRATCH"; CLI_SCRATCH=""; }
+
 # Records one device's baseline as the per-scenario median of its recordings in this run
 # (`perfbench baseline`), and keeps those recordings under <baseline>/records/ for provenance.
 # The merge writes to a temp file first, so a refused merge leaves the previous baseline in place.
@@ -240,13 +246,21 @@ record_baseline() {
     count=$((count + 1))
   done
   mkdir -p "$baseline"
+  # The summary (or the refusal) comes back in a file, never through stdout: a build can print its own
+  # lines at configuration time even under -q, and those would otherwise be read as the CLI's output.
   # </dev/null: never let the merge's Gradle run read the caller's stdin.
-  if ! summary="$(./gradlew -q --console=plain "$CLI_TASK" \
-    --args="baseline --runs $joined --out $baseline/$RESULT_FILE.new" </dev/null 2>/dev/null)"; then
+  cli_scratch_new
+  if ! ./gradlew -q --console=plain "$CLI_TASK" \
+    --args="baseline --runs $joined --out $baseline/$RESULT_FILE.new --summary-out $CLI_SCRATCH/summary.txt" \
+    </dev/null >/dev/null 2>&1; then
+    summary="$(cat "$CLI_SCRATCH/summary.txt" 2>/dev/null)"
+    cli_scratch_drop
     rm -f "$baseline/$RESULT_FILE.new"
     flag "$label: could not record the $AXIS baseline — $(printf '%s' "$summary" | grep -m1 '^Refusing' || echo 'perfbench baseline failed')"
     return 1
   fi
+  summary="$(cat "$CLI_SCRATCH/summary.txt" 2>/dev/null)"
+  cli_scratch_drop
   mv "$baseline/$RESULT_FILE.new" "$baseline/$RESULT_FILE"
   rm -rf "$baseline/records"
   mkdir -p "$baseline/records"
@@ -413,7 +427,7 @@ benchmark_device_main() {
   local compared=0
   local recorded=0
   local measured=0
-  local dir baseline label report mean
+  local dir baseline label report mean diff_rc refusal
   # A glob, not a read loop: the per-device diff runs Gradle, which would otherwise inherit the
   # loop's stdin and swallow the remaining entries.
   for dir in "$CURRENT"/*/; do
@@ -444,16 +458,24 @@ benchmark_device_main() {
     # device (e.g. "Pixel 6a - 13"), and its spaces would be split by Gradle's --args into bogus
     # positional arguments. $CURRENT/$label/$RESULT_FILE is the space-free copy made above.
     # </dev/null: never let the diff's Gradle run read the caller's stdin.
-    report="$(./gradlew -q --console=plain "$CLI_TASK" \
-      --args="diff --a $baseline/$RESULT_FILE --b $CURRENT/$label/$RESULT_FILE --json" </dev/null 2>/dev/null)"
-    if [ $? -ne 0 ]; then
+    # The report and a refusal's reason come back in files (see record_baseline): stdout is only for
+    # humans, and a noisy build must not be able to disable the comparison.
+    cli_scratch_new
+    ./gradlew -q --console=plain "$CLI_TASK" \
+      --args="diff --a $baseline/$RESULT_FILE --b $CURRENT/$label/$RESULT_FILE --json --out $CLI_SCRATCH/report.json --refusal-out $CLI_SCRATCH/refusal.txt" \
+      </dev/null >/dev/null 2>&1
+    diff_rc=$?
+    report="$(cat "$CLI_SCRATCH/report.json" 2>/dev/null)"
+    refusal="$(head -1 "$CLI_SCRATCH/refusal.txt" 2>/dev/null)"
+    cli_scratch_drop
+    if [ "$diff_rc" -ne 0 ]; then
       flag "$label: diff failed for the $AXIS axis"
       flagged=1
       continue
     fi
     if ! printf '%s' "$report" | jq -e '.geometric_mean' >/dev/null 2>&1; then
-      # No JSON: the harness refused to compare (scenario drift, fixture mismatch). Not a regression.
-      flag "$label: cannot compare the $AXIS axis — $(printf '%s' "$report" | head -1)"
+      # No report: the harness refused to compare (scenario drift, fixture mismatch). Not a regression.
+      flag "$label: cannot compare the $AXIS axis — ${refusal:-the perfbench CLI wrote neither a report nor a reason}"
       flagged=1
       continue
     fi
