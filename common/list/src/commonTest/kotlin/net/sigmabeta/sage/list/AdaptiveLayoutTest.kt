@@ -84,8 +84,10 @@ class AdaptiveLayoutTest {
     fun `a zero or negative column width is a list, not a crash`() {
         listOf(0, -1, Int.MIN_VALUE).forEach { w ->
             WidthClass.entries.forEach { width ->
-                assertEquals(AdaptiveLayout.List, adaptiveLayoutFor(ColumnType.Regular(w), width), "Regular($w) $width")
-                assertEquals(AdaptiveLayout.List, adaptiveLayoutFor(ColumnType.Staggered(w, true), width), "Staggered($w) $width")
+                val regular = adaptiveLayoutFor(ColumnType.Regular(w), width)
+                assertEquals(AdaptiveLayout.List, regular, "Regular($w) $width")
+                val staggered = adaptiveLayoutFor(ColumnType.Staggered(w, true), width)
+                assertEquals(AdaptiveLayout.List, staggered, "Staggered($w) $width")
             }
         }
     }
