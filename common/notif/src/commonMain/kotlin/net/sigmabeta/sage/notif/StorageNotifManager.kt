@@ -2,10 +2,13 @@ package net.sigmabeta.sage.notif
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
@@ -61,19 +64,30 @@ class StorageNotifManager<T, C>(
         val removedWhileLoading: Set<Long>?,
     )
 
-    private val held = MutableStateFlow(Held(NotifState<T, C>(), emptySet()))
-    private val mutableNotifState = MutableStateFlow(NotifState<T, C>())
-    override val notifState: StateFlow<NotifState<T, C>> = mutableNotifState.asStateFlow()
+    /**
+     * [NotifState] as seen through the one atomic value, rather than a second flow copied from it:
+     * a copy could publish out of order, and guarding one with a lock would hang a collector that
+     * changes notifications from inside an update.
+     */
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    private class HeldStateFlow<T, C>(private val held: StateFlow<Held<T, C>>) : StateFlow<NotifState<T, C>> {
+        override val value: NotifState<T, C> get() = held.value.state
 
-    // Held by whoever is copying [held] into [mutableNotifState]. Taking the latest value inside it
-    // means an older value can never overwrite a newer one, and the caller's own change is
-    // visible in [notifState] when its call returns.
-    private val publishing = MutableStateFlow(false)
+        override val replayCache: List<NotifState<T, C>> get() = listOf(value)
+
+        override suspend fun collect(collector: FlowCollector<NotifState<T, C>>): Nothing {
+            held.map { it.state }.distinctUntilChanged().collect(collector)
+            error("A StateFlow never completes")
+        }
+    }
+
+    private val held = MutableStateFlow(Held(NotifState<T, C>(), emptySet()))
+    override val notifState: StateFlow<NotifState<T, C>> = HeldStateFlow(held)
 
     init {
         scope.launch {
             var persisted = load()
-            mutableNotifState.collect { state ->
+            notifState.collect { state ->
                 if (state != persisted && save(state)) persisted = state
             }
         }
@@ -81,7 +95,6 @@ class StorageNotifManager<T, C>(
 
     override fun addNotif(notif: Notif<T, C>) {
         held.update { it.copy(state = it.state.copy(notifs = it.state.notifs + (notif.id to notif))) }
-        publish()
     }
 
     override fun removeNotif(id: Long) {
@@ -90,18 +103,6 @@ class StorageNotifManager<T, C>(
                 state = it.state.copy(notifs = it.state.notifs - id),
                 removedWhileLoading = it.removedWhileLoading?.plus(id),
             )
-        }
-        publish()
-    }
-
-    private fun publish() {
-        while (!publishing.compareAndSet(expect = false, update = true)) {
-            // Another thread is copying; its critical section is a single assignment.
-        }
-        try {
-            mutableNotifState.value = held.value.state
-        } finally {
-            publishing.value = false
         }
     }
 
@@ -116,7 +117,6 @@ class StorageNotifManager<T, C>(
                 removedWhileLoading = null,
             )
         }
-        publish()
         return stored
     }
 
@@ -128,17 +128,16 @@ class StorageNotifManager<T, C>(
             throw ex
         } catch (ex: Exception) {
             hatchet.e("Error reading notifs from storage: ${ex.message}")
-            return NotifState()
+            null
         }
+        return if (raw == null) NotifState() else decode(raw)
+    }
 
-        if (raw == null) return NotifState()
-
-        return try {
-            json.decodeFromString(stateSerializer, raw)
-        } catch (ex: IllegalArgumentException) {
-            hatchet.e("Error decoding notifs from storage: ${ex.message}")
-            NotifState()
-        }
+    private fun decode(raw: String): NotifState<T, C> = try {
+        json.decodeFromString(stateSerializer, raw)
+    } catch (ex: IllegalArgumentException) {
+        hatchet.e("Error decoding notifs from storage: ${ex.message}")
+        NotifState()
     }
 
     @Suppress("TooGenericExceptionCaught")
