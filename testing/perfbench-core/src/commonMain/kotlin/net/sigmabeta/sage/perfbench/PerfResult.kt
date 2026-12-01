@@ -65,7 +65,7 @@ data class GenericAxis(val type: String, val body: JsonObject) : Axis
 
 /** UI rendering/jank — one [UiResult] per scenario (e.g. Home's vertical scroll). */
 @Serializable
-@SerialName("ui")
+@SerialName(UI_CLASS)
 data class UiAxis(
     val config: UiAxisConfig,
     val results: List<UiResult>,
@@ -108,7 +108,7 @@ data class TraceSectionSum(
 
 /** App startup — one [StartupResult] per scenario (cold and warm launch). */
 @Serializable
-@SerialName("startup")
+@SerialName(STARTUP_CLASS)
 data class StartupAxis(
     val config: StartupAxisConfig,
     val results: List<StartupResult>,

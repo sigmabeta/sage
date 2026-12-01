@@ -14,8 +14,12 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 private const val CLASS_KEY = "class"
-internal const val UI_CLASS = "ui"
-internal const val STARTUP_CLASS = "startup"
+
+/** The `class` (and `PerfResult.axes` key) of the typed UI axis. */
+const val UI_CLASS = "ui"
+
+/** The `class` (and `PerfResult.axes` key) of the typed startup axis. */
+const val STARTUP_CLASS = "startup"
 
 /**
  * Reads and writes an [Axis] by its `class` key.

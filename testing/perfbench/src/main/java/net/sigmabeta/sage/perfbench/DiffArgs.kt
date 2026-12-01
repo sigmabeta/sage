@@ -26,25 +26,7 @@ data class DiffArgs(
 
 /** Parses `diff`'s arguments, rejecting anything the command cannot honour. */
 fun parseDiffArgs(tokens: List<String>): DiffArgs {
-    val values = LinkedHashMap<String, String>()
-    var i = 0
-    while (i < tokens.size) {
-        val token = tokens[i]
-        require(token.startsWith("--")) { "Unexpected argument '$token' (options must start with --)" }
-        val key = token.removePrefix("--")
-        if (key == "json") {
-            values[key] = "true"
-            i += 1
-        } else {
-            val value = tokens.getOrNull(i + 1)
-            require(value != null && !value.startsWith("--")) { "--$key needs a value" }
-            values[key] = value
-            i += 2
-        }
-    }
-    require(values.keys.all { it in KNOWN_OPTIONS }) {
-        "Unknown option(s): ${values.keys.filterNot { it in KNOWN_OPTIONS }.joinToString(", ")}"
-    }
+    val values = parseOptions(tokens, KNOWN_OPTIONS, flags = setOf("json"))
     val threshold = values["threshold"]?.let { raw ->
         raw.toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() }
             ?: throw IllegalArgumentException("--threshold needs a positive number, was '$raw'")

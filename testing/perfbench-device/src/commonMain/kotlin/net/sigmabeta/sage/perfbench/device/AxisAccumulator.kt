@@ -5,9 +5,11 @@ import net.sigmabeta.sage.perfbench.Axis
 import net.sigmabeta.sage.perfbench.DeviceFingerprint
 import net.sigmabeta.sage.perfbench.PerfConfig
 import net.sigmabeta.sage.perfbench.PerfResult
+import net.sigmabeta.sage.perfbench.STARTUP_CLASS
 import net.sigmabeta.sage.perfbench.StartupAxis
 import net.sigmabeta.sage.perfbench.StartupAxisConfig
 import net.sigmabeta.sage.perfbench.StartupResult
+import net.sigmabeta.sage.perfbench.UI_CLASS
 import net.sigmabeta.sage.perfbench.UiAxis
 import net.sigmabeta.sage.perfbench.UiAxisConfig
 import net.sigmabeta.sage.perfbench.UiResult
@@ -50,8 +52,8 @@ class AxisAccumulator<R>(
     }
 
     companion object {
-        const val UI_AXIS = "ui"
-        const val STARTUP_AXIS = "startup"
+        const val UI_AXIS = UI_CLASS
+        const val STARTUP_AXIS = STARTUP_CLASS
 
         fun ui(iterations: Int): AxisAccumulator<UiResult> =
             AxisAccumulator(UI_AXIS, UiResult::scenario) { UiAxis(UiAxisConfig(iterations), it) }
