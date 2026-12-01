@@ -32,4 +32,5 @@ tasks.register("buildLogicCheck") {
     group = "verification"
     description = "Runs the checks of the included sage-build-logic build."
     dependsOn(gradle.includedBuild("sage-build-logic").task(":convention:check"))
+    dependsOn(gradle.includedBuild("sage-build-logic").task(":settings:check"))
 }
