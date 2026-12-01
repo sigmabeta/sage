@@ -1,0 +1,125 @@
+name: Set up a SAGE build
+description: >-
+  Check out, install Java, optionally the Android SDK packages, and set up Gradle with optional
+  remote build-cache credentials. Every setting is an input; nothing is read from the caller's
+  environment.
+
+# Reference remotely at a pinned tag (see .github/README.md). The runner downloads this action
+# before any step runs, so a caller whose own submodule is not checked out yet can still use it.
+# Inside SAGE, ci.yml checks out first and calls it with `checkout: 'false'`.
+#
+# Every `run:` below receives inputs through `env:` and reads shell variables. An input is never
+# interpolated into a script.
+
+inputs:
+  checkout:
+    description: >-
+      'true' checks the repository out as the first step. 'false' when the caller already did,
+      which a local-path reference (`./.github/actions/setup`) requires.
+    default: 'true'
+  ref:
+    description: Ref, branch or commit to check out. Empty means the event's own.
+    default: ''
+  submodules:
+    description: "Checkout's `submodules`: 'false', 'true' or 'recursive'."
+    default: 'false'
+  fetch-depth:
+    description: "Checkout's `fetch-depth`; '0' fetches all history and tags."
+    default: '1'
+  lfs:
+    description: "Checkout's `lfs`: 'true' fetches Git LFS objects."
+    default: 'false'
+  java-version:
+    description: Java version to install.
+    default: '21'
+  java-distribution:
+    description: Java distribution to install.
+    default: 'temurin'
+  android-packages:
+    description: >-
+      Space-separated SDK packages to install, for example 'platform-tools platforms;android-37.0'.
+      Empty skips the Android SDK step. The packages are always passed explicitly, because the
+      installer's own default requests a package Google removed.
+    default: ''
+  gradle:
+    description: "'true' runs the Gradle setup step; 'false' skips it."
+    default: 'true'
+  cache-user:
+    description: Remote build-cache user. Empty (a fork's pull request, say) leaves the cache read-only.
+    default: ''
+  cache-password:
+    description: Remote build-cache password. Pass a secret; it is never echoed.
+    default: ''
+  cache-user-var:
+    description: Name of the environment variable the build reads the cache user from.
+    default: 'GRADLE_CACHE_USER'
+  cache-password-var:
+    description: Name of the environment variable the build reads the cache password from.
+    default: 'GRADLE_CACHE_PASSWORD'
+  env:
+    description: >-
+      Extra environment for later steps: one NAME=value per line. Not for secrets.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Check out
+      if: inputs.checkout == 'true'
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.ref }}
+        submodules: ${{ inputs.submodules }}
+        fetch-depth: ${{ inputs.fetch-depth }}
+        lfs: ${{ inputs.lfs }}
+
+    - name: Set up Java
+      uses: actions/setup-java@v4
+      with:
+        distribution: ${{ inputs.java-distribution }}
+        java-version: ${{ inputs.java-version }}
+
+    - name: Set up the Android SDK
+      if: inputs.android-packages != ''
+      uses: android-actions/setup-android@v3
+      with:
+        packages: ${{ inputs.android-packages }}
+
+    - name: Export the build environment
+      shell: bash
+      env:
+        CACHE_USER: ${{ inputs.cache-user }}
+        CACHE_PASSWORD: ${{ inputs.cache-password }}
+        CACHE_USER_VAR: ${{ inputs.cache-user-var }}
+        CACHE_PASSWORD_VAR: ${{ inputs.cache-password-var }}
+        EXTRA_ENV: ${{ inputs.env }}
+      run: |
+        set -euo pipefail
+        name_ok() { [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; }
+        # A fresh delimiter per value, so a value cannot end the block early and add variables.
+        export_var() {
+          local delimiter
+          delimiter="sage_$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+          { printf '%s<<%s\n' "$1" "$delimiter"; printf '%s\n' "$2"; printf '%s\n' "$delimiter"; } >> "$GITHUB_ENV"
+        }
+        if [ -n "$CACHE_USER" ] && [ -n "$CACHE_PASSWORD" ]; then
+          name_ok "$CACHE_USER_VAR" || { echo "::error::cache-user-var is not a variable name"; exit 1; }
+          name_ok "$CACHE_PASSWORD_VAR" || { echo "::error::cache-password-var is not a variable name"; exit 1; }
+          echo "::add-mask::$CACHE_USER"
+          echo "::add-mask::$CACHE_PASSWORD"
+          export_var "$CACHE_USER_VAR" "$CACHE_USER"
+          export_var "$CACHE_PASSWORD_VAR" "$CACHE_PASSWORD"
+        fi
+        while IFS= read -r line || [ -n "$line" ]; do
+          [ -n "$line" ] || continue
+          key="${line%%=*}"
+          if [ "$key" = "$line" ] || ! name_ok "$key"; then
+            echo "::error::env needs NAME=value lines; got a line that does not"
+            exit 1
+          fi
+          export_var "$key" "${line#*=}"
+        done <<< "$EXTRA_ENV"
+
+    - name: Set up Gradle
+      if: inputs.gradle == 'true'
+      uses: gradle/actions/setup-gradle@v4

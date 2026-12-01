@@ -46,6 +46,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `storage/common` | `net.sigmabeta.sage:common` | Storage interface; desktop file, browser and DataStore backends |
 | `time` | `net.sigmabeta.sage:time` | Injectable clock, duration and timestamp formatting (kotlinx-datetime) |
 | `viewmodel-factory` | `net.sigmabeta.sage:viewmodel-factory` | Opt-in Metro binding container for the `MetroViewModelFactory` with plain, assisted and manually-assisted provider maps |
+| `web-shell` | `net.sigmabeta.sage:web-shell` | Browser shell helpers, Compose-free: history bridge generic over the app's route (tagged state, ready and external-navigation guards, write-back suppression), Escape-key policy and listener, splash removal; `window.history` adapter in `jsMain` |
 | `ui/components` | `net.sigmabeta.sage:components` | Shared UI component model types |
 | `ui/component-library` | `net.sigmabeta.sage:component-library` | Drop-in debug component gallery: a pure `ListModel` catalog, a reducer for its live controls, and a style host |
 | `ui/composables` | `net.sigmabeta.sage:composables` | Shared Compose UI building blocks: `CollageLayout` and the `ListModel` renderer suite |
@@ -223,6 +224,12 @@ output-folder guard, submodule warnings, artifact collection) and keeps only its
 [`scripts/verify-lib.md`](scripts/verify-lib.md); its tests run with
 `/bin/bash scripts/tests/verify-lib-test.sh`.
 
+**Parallel worktrees of an app:** `scripts/worktree-add.sh`, `worktree-rm.sh` and
+`check-worktree-hygiene.sh` create, safely remove and check linked worktrees that contain the SAGE
+submodule, without ever touching the main checkout's submodule configuration. Apps call them from thin
+wrappers; see [`scripts/worktree-scripts.md`](scripts/worktree-scripts.md). Tests:
+`/bin/bash scripts/tests/worktree-scripts-test.sh`.
+
 ## How to Consume SAGE
 
 ### 1. Add SAGE as a submodule
@@ -317,6 +324,9 @@ After `checkout`, initialize the submodule before running Gradle:
 ```bash
 git submodule sync && git submodule update --init --recursive
 ```
+
+Or call the shared setup action and static-analysis workflow at a pinned tag, which check out with
+submodules and set up Java, the Android SDK and Gradle for you: see [.github/README.md](.github/README.md).
 
 ## Standalone Build
 

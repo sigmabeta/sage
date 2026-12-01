@@ -83,6 +83,7 @@ include(
     ":common:storage:common",
     ":common:time",
     ":common:viewmodel-factory",
+    ":common:web-shell",
     ":common:ui:component-library",
     ":common:ui:components",
     ":common:ui:composables",

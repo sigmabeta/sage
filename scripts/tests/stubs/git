@@ -1,0 +1,20 @@
+#!/bin/bash
+# Stub git placed first on PATH: records every call, then runs the real git (STUB_REAL_GIT).
+# A call whose arguments contain STUB_GIT_FAIL (a plain substring, e.g. "worktree remove") fails
+# with exit 1 instead, standing in for a git that refuses that operation (an old git that will not
+# remove a worktree with a submodule, a full disk, a network that is down).
+# STUB_GIT_HOOK, if set, is a shell command run once, just before the first such failure: it stands
+# in for something another process did in the meantime (it should use "$STUB_REAL_GIT", not git).
+echo "git $*" >>"$STUB_DIR/git.log"
+if [ -n "${STUB_GIT_FAIL:-}" ]; then
+  case " $* " in
+    *"$STUB_GIT_FAIL"*)
+      if [ -n "${STUB_GIT_HOOK:-}" ] && [ ! -e "$STUB_DIR/hook.done" ]; then
+        : >"$STUB_DIR/hook.done"
+        eval "$STUB_GIT_HOOK" >/dev/null 2>&1
+      fi
+      echo "stub git: refusing: $*" >&2
+      exit 1 ;;
+  esac
+fi
+exec "$STUB_REAL_GIT" "$@"
