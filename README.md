@@ -60,6 +60,13 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `ui/strings` | `net.sigmabeta.sage.android:strings` | Android string-resource implementation |
 | `ui/themes` | `net.sigmabeta.sage.android:themes` | `SageMaterial` / `SageMaterialMenu` composables — accepts `lightColors`, `darkColors`, and `typography` from the caller |
 
+### `testing/` — measurement tooling (JVM + Android, host CLI)
+
+| Module | Coordinates | Description |
+|--------|-------------|-------------|
+| `perfbench-core` | `net.sigmabeta.sage:perfbench-core` | Performance result schema, report math, comparison and Baseline merging (KMP) |
+| `perfbench` | `net.sigmabeta.sage:perfbench` | `perfbench` CLI: `diff`, `baseline`, `label`. Run with `./gradlew :testing:perfbench:run --args="…"`; checks: `./gradlew :testing:perfbench-core:check :testing:perfbench:check` |
+
 ### `fake/` — test doubles
 
 | Module | Coordinates | Description |
