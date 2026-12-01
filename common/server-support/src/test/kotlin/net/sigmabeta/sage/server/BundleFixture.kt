@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.server
 
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
@@ -39,7 +40,11 @@ internal val extensionRule = AssetRules.extensions("js", "mjs", "wasm", "css", "
 internal fun bundleFor(source: StaticSource, rule: AssetRule = extensionRule) = SpaBundle(
     source = source,
     assets = rule,
-    bundleMissingMessage = MISSING_BUNDLE,
+    missingBundle = MissingBundleResponse(
+        status = HttpStatusCode.ServiceUnavailable,
+        contentType = ContentType.Text.Plain,
+        body = MISSING_BUNDLE,
+    ),
 )
 
 /** Runs [block] against a server mounting the API 404 and the bundle over [dir], then cleans up. */

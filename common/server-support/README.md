@@ -47,7 +47,11 @@ routing {
         SpaBundle(
             source = ClasspathSource(classLoader, prefix = "static"), // or DirectorySource(path)
             assets = AssetRules.extensions("js", "mjs", "wasm", "css", "png", "json", "map"),
-            bundleMissingMessage = "The web bundle is not installed in this server.",
+            missingBundle = MissingBundleResponse(
+                status = HttpStatusCode.ServiceUnavailable,
+                contentType = ContentType.Text.Plain,
+                body = "The web bundle is not installed in this server.",
+            ),
         ),
     )
 }
@@ -61,7 +65,7 @@ For GET and HEAD, a request is answered in this order:
 3. A path the asset rule calls an asset, with no such file: 404 `Not found` (plain text). HTML for a
    missing script URL fails far from its cause.
 4. Anything else, directories included: the shell (`index.html`, `text/html`); when the bundle has
-   no shell, 503 with `bundleMissingMessage`.
+   no shell, `missingBundle`: its status, content type and body are all the app's.
 
 Other methods are not handled; Ktor answers 404 or 405. No cache headers are set.
 

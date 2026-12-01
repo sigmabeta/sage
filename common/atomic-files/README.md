@@ -11,7 +11,7 @@ source set only (it is not a `commonMain` dependency).
 | File | What it is |
 | --- | --- |
 | `AtomicFiles.kt` | `write(target, bytes or text, permissions?)` and `replace(tmp, target)`. |
-| `FileMover.kt` | The single filesystem operation used (`Files.move` by default); a seam for tests. |
+| `FileMover.kt` | The filesystem operations used (`Files` by default); a seam for tests. |
 
 ## How it works
 
@@ -20,7 +20,7 @@ source set only (it is not a `commonMain` dependency).
 3. The file moves over the target with `ATOMIC_MOVE`. If the filesystem throws `AtomicMoveNotSupportedException`, it moves with a plain `REPLACE_EXISTING` instead.
 4. The temporary file is deleted if it still exists, on success and on failure. A failed call leaves the old target as it was and rethrows the exception.
 
-**File mode.** With no `permissions`, the file is created like any ordinary new file, so it gets the mode the process umask gives (typically 0644), the same as `File.createTempFile` or `Files.createFile`. With `permissions`, the temporary file is created owner-only (0600) and the requested permissions are applied before the move.
+**File mode.** With no `permissions`, the file is created like any ordinary new file, so it gets the mode the process umask gives (typically 0644), the same as `File.createTempFile` or `Files.createFile`. With `permissions`, the temporary file is created owner-only (0600) and the requested permissions are applied before the move. If the filesystem rejects the change (some network and FUSE mounts), the write goes on and the file stays owner-only, so nobody else gets access that was not asked for.
 
 A reader that already has the old file open keeps its handle and its bytes.
 
