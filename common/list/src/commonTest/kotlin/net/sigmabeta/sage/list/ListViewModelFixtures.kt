@@ -1,10 +1,11 @@
 package net.sigmabeta.sage.list
 
-import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import net.sigmabeta.sage.analytics.Analytics
 import net.sigmabeta.sage.analytics.AnalyticsScreen
 import net.sigmabeta.sage.analytics.AnalyticsScreenId
@@ -50,7 +51,16 @@ internal open class BareListViewModel(
 
     fun setCountNow(count: Int) = updateStateNow { it.copy(count = count) }
 
-    fun clear() = viewModelScope.cancel()
+    fun emit(event: SageEvent) = emitEvent(event)
+
+    fun <T> collectInBackground(flow: Flow<T>): Job = flow.runInBackground()
+
+    /** Clears this the way its owner does when the screen goes away. */
+    fun clear() {
+        val store = ViewModelStore()
+        store.put("screen", this)
+        store.clear()
+    }
 }
 
 /** [BareListViewModel] with an injected derivation dispatcher. */
@@ -68,9 +78,13 @@ internal open class FullListViewModel(
     public override val analytics = RecordingAnalytics()
     override val screenIdentifier: AnalyticsScreenId? get() = screen
 
-    // An unrelated scope: the base must not depend on it to stop its work.
-    override val scheduler = object : SageScheduler {
-        override val dispatchers = SageDispatchers(dispatcher, dispatcher, dispatcher, dispatcher)
+    public override val scheduler: SageScheduler = schedulerWith(
+        SageDispatchers(dispatcher, dispatcher, dispatcher, dispatcher),
+    )
+
+    // Its scope is an unrelated one: the base must not depend on it to stop its work.
+    protected fun schedulerWith(dispatchers: SageDispatchers) = object : SageScheduler {
+        override val dispatchers = dispatchers
         override val coroutineScope = CoroutineScope(dispatcher)
         override val delayManager = object : DelayManager {
             override fun shouldDelay() = shouldDelay
@@ -95,6 +109,11 @@ internal class RecordingAnalytics : Analytics {
     override fun logAutoRefresh() = Unit
 
     override fun logError(failedOperationName: String, errorString: String, error: Throwable) = Unit
+}
+
+/** An app's own event type: typed, and no route string in sight. */
+internal open class AppEvent : SageEvent() {
+    data class Opened(val id: Long) : AppEvent()
 }
 
 /** Runs tasks on [delegate], recording [name] as the current thread while each one runs. */

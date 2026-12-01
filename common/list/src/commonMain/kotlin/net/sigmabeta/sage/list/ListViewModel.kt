@@ -4,23 +4,57 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import net.sigmabeta.sage.analytics.Analytics
 import net.sigmabeta.sage.analytics.AnalyticsScreenId
 import net.sigmabeta.sage.analytics.isInitAction
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.ui.StringProvider
 
+/**
+ * Base ViewModel for a list or grid screen: it owns the screen's [ListState], renders it off the main
+ * thread and funnels actions and events.
+ *
+ * A screen supplies [stringProvider], [initialState] and [handleAction]. Everything else is optional,
+ * and the base works with none of it: [analytics] with [screenIdentifier], [scheduler] with its
+ * dispatchers and delay manager, [loadDelayMillis] and [derivationDispatcher].
+ *
+ * ## Threads
+ *
+ * With a [scheduler], [handleAction] and [updateState] are posted to its main dispatcher. Without one
+ * they run on the caller's thread. Rows are derived on [derivationDispatcher] either way.
+ *
+ * ## Lifetime
+ *
+ * All work belongs to [viewModelScope], whatever scope [scheduler] carries. Once that is cancelled
+ * nothing is handled, updated, sent or derived, and no `Pause` is made up. Actions are still logged,
+ * because a host may send its last `Pause` after the ViewModel is cleared.
+ *
+ * The overridable properties are read on first use, not while this class is constructed, so a
+ * subclass can take them as constructor parameters. A class between this one and the screen must not
+ * read them while it is constructed.
+ */
 abstract class ListViewModel<StateType : ListState> :
     ViewModel(),
     ActionSink {
@@ -41,6 +75,9 @@ abstract class ListViewModel<StateType : ListState> :
 
     /** Supplies the main dispatcher that actions and updates are posted to. See [updateState]. */
     protected open val scheduler: SageScheduler? get() = null
+
+    /** How long [runInBackground] waits when a load is to be delayed. */
+    protected open val loadDelayMillis: Long get() = DEFAULT_LOAD_DELAY_MILLIS
 
     /** The state the screen opens with. Called once, on the first use of [state]. */
     protected abstract fun initialState(): StateType
@@ -87,7 +124,46 @@ abstract class ListViewModel<StateType : ListState> :
      * the next action must see.
      */
     protected fun updateStateNow(updater: (StateType) -> StateType) {
-        mutableState.update(updater)
+        if (viewModelScope.isActive) mutableState.update(updater)
+    }
+
+    private val mutableEvents = MutableSharedFlow<SageEvent>(
+        replay = 0,
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /**
+     * One-shot effects for the screen to act on: navigation, a snackbar, anything that must happen
+     * once. An app adds its own by extending [SageEvent].
+     *
+     * Nothing is replayed. An event goes to whoever is collecting when it is sent, in the order sent;
+     * with no collector it is dropped, so a screen that is shown again does not repeat it. One event
+     * may wait for a collector that is busy, and a newer one takes its place.
+     */
+    val uiEvents: SharedFlow<SageEvent> = mutableEvents.asSharedFlow()
+
+    /** Sends [event] to [uiEvents]. Never suspends and may be called from any thread. */
+    protected open fun emitEvent(event: SageEvent) {
+        if (viewModelScope.isActive) mutableEvents.tryEmit(event)
+    }
+
+    /**
+     * Collects this flow on [dispatcher] until the ViewModel is cleared.
+     *
+     * @param dispatcher by default the disk dispatcher of [scheduler], or [derivationDispatcher] when
+     *   there is none.
+     * @param shouldDelay whether to wait for [loadDelayMillis] first, by default what the delay
+     *   manager of [scheduler] says. Without a scheduler there is no delay.
+     */
+    protected fun <EmissionType> Flow<EmissionType>.runInBackground(
+        dispatcher: CoroutineDispatcher = scheduler?.dispatchers?.disk ?: derivationDispatcher,
+        shouldDelay: Boolean = scheduler?.delayManager?.shouldDelay() ?: false,
+    ): Job {
+        val delayMillis = if (shouldDelay) loadDelayMillis else 0L
+        return onStart { delay(delayMillis) }
+            .flowOn(dispatcher)
+            .launchIn(viewModelScope)
     }
 
     /**
@@ -133,10 +209,13 @@ abstract class ListViewModel<StateType : ListState> :
 
     private fun onMain(block: () -> Unit) {
         val main = scheduler?.dispatchers?.main
-        if (main == null) {
-            block()
-        } else {
-            viewModelScope.launch(main) { block() }
+        when {
+            main != null -> viewModelScope.launch(main) { block() }
+            viewModelScope.isActive -> block()
         }
+    }
+
+    private companion object {
+        const val DEFAULT_LOAD_DELAY_MILLIS = 5_000L
     }
 }
