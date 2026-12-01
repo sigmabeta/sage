@@ -25,7 +25,8 @@ kotlin {
                 api(projects.common.analytics)
             }
         }
-        named("commonTest") {
+        // Not commonTest: this module brings Compose, whose Skiko the Node test runner cannot load.
+        named("jvmSharedTest") {
             dependencies {
                 implementation(kotlin("test"))
             }
