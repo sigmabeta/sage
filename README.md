@@ -109,6 +109,11 @@ grid screens, the `api`/`fake`/`real`/`di` module split, and the sample as the r
 **Presenting screenshots to the user for review:** agents use `scripts/paparazzi-diff.sh`, following
 [Presenting screenshots for review](CODING_STANDARDS.md#presenting-screenshots-for-review).
 
+**Verifying an app the way CI does:** an app's `verify.sh` sources `scripts/verify-lib.sh` (runner,
+output-folder guard, submodule warnings, artifact collection) and keeps only its task table. See
+[`scripts/verify-lib.md`](scripts/verify-lib.md); its tests run with
+`/bin/bash scripts/tests/verify-lib-test.sh`.
+
 ## How to Consume SAGE
 
 ### 1. Add SAGE as a submodule

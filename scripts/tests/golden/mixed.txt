@@ -1,0 +1,77 @@
+exit: 1
+--- stdout
+Running 6 verification task(s); logs -> build/verification/logs
+──▶ ktlint           ./gradlew ktlintCheck --continue
+    PASS in Ns
+──▶ unit             ./gradlew test --continue
+    FAIL in Ns (see build/verification/logs/unit.log)
+──▶ shot             app_shot
+    FAIL in Ns (see build/verification/logs/shot.log)
+──▶ web              ./gradlew webTask
+    SKIP in Ns (see build/verification/logs/web.log)
+──▶ apk              ./gradlew assemble
+    PASS in Ns
+──▶ tool             echo hi there
+    PASS in Ns
+Collating artifacts -> build/verification
+
+Verification summary — DATE
+
+  TASK             RESULT     TIME
+  ----             ------     ----
+  ktlint           PASS Ns
+  unit             FAIL Ns
+  shot             FAIL Ns
+  web              SKIP Ns
+  apk              PASS Ns
+  tool             PASS Ns
+
+OVERALL: FAIL
+WARNING: sage submodule is not initialised — run 'git submodule update --init --recursive'
+WARNING: web was skipped — see build/verification/logs/web.log
+
+Artifacts under build/verification/:
+  logs/          full output per task (start here for any FAIL)
+  reports/       lint, static-analysis and HTML test reports (per module)
+  test-results/  JUnit XML (per module)
+  apk/           the APK
+  paparazzi/     screenshot diff images
+
+x verification failed — see build/verification/logs/ and the summary above
+--- stderr
+warning: sage submodule is not initialised — run 'git submodule update --init --recursive'
+--- summary.txt
+Verification summary — DATE
+
+  TASK             RESULT     TIME
+  ----             ------     ----
+  ktlint           PASS Ns
+  unit             FAIL Ns
+  shot             FAIL Ns
+  web              SKIP Ns
+  apk              PASS Ns
+  tool             PASS Ns
+
+OVERALL: FAIL
+WARNING: sage submodule is not initialised — run 'git submodule update --init --recursive'
+WARNING: web was skipped — see build/verification/logs/web.log
+
+Artifacts under build/verification/:
+  logs/          full output per task (start here for any FAIL)
+  reports/       lint, static-analysis and HTML test reports (per module)
+  test-results/  JUnit XML (per module)
+  apk/           the APK
+  paparazzi/     screenshot diff images
+--- files
+./.verify-lib-output
+./apk/app.apk
+./logs/apk.log
+./logs/ktlint.log
+./logs/shot.log
+./logs/tool.log
+./logs/unit.log
+./logs/web.log
+./paparazzi/mod-a/failures/diff.png
+./reports/mod-a/tests/index.html
+./summary.txt
+./test-results/mod-a/TEST-a.xml

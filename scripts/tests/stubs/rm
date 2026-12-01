@@ -1,0 +1,13 @@
+#!/bin/bash
+# Stub rm placed first on PATH: records every call, and really deletes only when every operand is
+# inside STUB_RM_SAFE (a throwaway directory) with no `..` in it. Anything else is recorded and left alone.
+echo "rm $*" >>"$STUB_DIR/rm.log"
+for a in "$@"; do
+  case "$a" in -*) continue ;; /*) full="$a" ;; *) full="$PWD/$a" ;; esac
+  case "$full" in
+    *..*) exit 0 ;;
+    "$STUB_RM_SAFE"/*) ;;
+    *) exit 0 ;;
+  esac
+done
+exec /bin/rm "$@"
