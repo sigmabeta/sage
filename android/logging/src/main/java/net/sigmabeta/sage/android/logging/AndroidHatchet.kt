@@ -10,13 +10,20 @@ import java.util.regex.Pattern
 /**
  * A [Hatchet] that writes to logcat, deriving its tag from the calling stack frame.
  *
- * Silent unless [enabled], which defaults to this module's [BuildConfig.DEBUG] so the app's
- * release builds emit nothing. Pass `enabled = true` to force output from a consumer that
+ * Emits nothing unless [enabled], which defaults to this module's [BuildConfig.DEBUG] so the
+ * app's release builds write nothing to logcat. Errors are recorded in [recentErrors] either way.
+ * Pass `enabled = true` to force output from a consumer that
  * resolves this module to its **release** variant and so would inherit `BuildConfig.DEBUG = false`
  * — e.g. the `:benchmark` module, whose `benchmark` build type is debuggable but whose dependency
  * on `:android:logging` matches the release variant (its `matchingFallbacks`).
  */
-class AndroidHatchet(private val enabled: Boolean = BuildConfig.DEBUG) : Hatchet {
+class AndroidHatchet internal constructor(
+    private val enabled: Boolean,
+    private val output: LogOutput,
+    private val stackOf: (Throwable) -> Array<StackTraceElement>,
+) : Hatchet {
+    constructor(enabled: Boolean = BuildConfig.DEBUG) : this(enabled, LogcatOutput, Throwable::getStackTrace)
+
     override fun v(message: String) {
         log(Log.VERBOSE, message)
     }
@@ -56,19 +63,21 @@ class AndroidHatchet(private val enabled: Boolean = BuildConfig.DEBUG) : Hatchet
      */
     @Suppress("ThrowingExceptionsWithoutMessageOrCause")
     private fun logInternal(severity: Int, message: String) {
-        if (!enabled) {
+        val recorded = severity >= Log.ERROR
+        // Resolving the tag walks the stack, so skip it when nothing will use the result.
+        if (!enabled && !recorded) {
             return
         }
 
-        val element = Throwable().stackTrace.firstOrNull { it.className !in fqcnIgnore }
+        val element = stackOf(Throwable()).firstOrNull { it.className !in fqcnIgnore }
         val tagPair = element?.let(::resolveTag)
-        val tag = tagPair?.formatted
-        val threadName = currentFormattedThreadName()
-        val string = "$threadName || $message"
 
-        emit(severity, tag, string)
+        if (enabled) {
+            val string = "${currentFormattedThreadName()} || $message"
+            emit(severity, tagPair?.formatted, string)
+        }
 
-        if (severity >= Log.ERROR) {
+        if (recorded) {
             recordError(message, tagPair?.raw ?: FALLBACK_TAG_RAW)
         }
     }
@@ -98,11 +107,7 @@ class AndroidHatchet(private val enabled: Boolean = BuildConfig.DEBUG) : Hatchet
     }
 
     private fun emitOne(severity: Int, tag: String?, line: String) {
-        if (severity == Log.ASSERT) {
-            Log.wtf(tag, line)
-        } else {
-            Log.println(severity, tag, line)
-        }
+        output.write(severity, tag, line)
     }
 
     private fun recordError(message: String, rawTag: String) {
@@ -176,5 +181,20 @@ class AndroidHatchet(private val enabled: Boolean = BuildConfig.DEBUG) : Hatchet
         private const val ELLIPSIS = "..."
         private const val FALLBACK_TAG_RAW = "SAGE"
         private val ANONYMOUS_CLASS = Pattern.compile("(\\$\\d+)+$")
+    }
+}
+
+/** Where [AndroidHatchet] sends finished lines. Internal so tests can observe output. */
+internal fun interface LogOutput {
+    fun write(severity: Int, tag: String?, line: String)
+}
+
+private object LogcatOutput : LogOutput {
+    override fun write(severity: Int, tag: String?, line: String) {
+        if (severity == Log.ASSERT) {
+            Log.wtf(tag, line)
+        } else {
+            Log.println(severity, tag, line)
+        }
     }
 }
