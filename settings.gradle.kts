@@ -99,6 +99,7 @@ include(
     ":testing:perfbench",
     ":testing:perfbench-device",
     ":testing:perfbench-core",
+    ":testing:test-support",
     ":android:analytics",
     ":android:connectivity",
     ":android:coroutines",
