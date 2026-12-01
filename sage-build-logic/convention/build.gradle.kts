@@ -48,6 +48,10 @@ dependencies {
     implementation(libs.compose.multiplatform.gradlePlugin)
 
     testImplementation(libs.kotlin.test.junit)
+    // The browser app plugin is applied to a test project, which needs the plugins it applies by id.
+    testRuntimeOnly(libs.detekt.gradlePlugin)
+    testImplementation(libs.kotlin.gradlePlugin)
+    testRuntimeOnly("org.jlleitschuh.gradle.ktlint:org.jlleitschuh.gradle.ktlint.gradle.plugin:${libs.versions.ktlintGradle.get()}")
 }
 
 gradlePlugin {
@@ -73,6 +77,18 @@ gradlePlugin {
         register("sageKmpJs") {
             id = "sage.kmp.js"
             implementationClass = "SageKmpJsPlugin"
+            version = "1.0"
+        }
+
+        register("sageJsApp") {
+            id = "sage.js.app"
+            implementationClass = "SageJsAppPlugin"
+            version = "1.0"
+        }
+
+        register("sageServerWeb") {
+            id = "sage.server.web"
+            implementationClass = "SageServerWebPlugin"
             version = "1.0"
         }
 
