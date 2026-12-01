@@ -69,11 +69,15 @@ Scaffold(
   optional icon (SAGE's menu and back glyphs by default); `TopBarLeading.None` draws nothing.
 - **Centred titles stay centred.** The title crossfade anchors both strings to the centre, so a
   longer title fading in over a shorter one does not drift left mid-animation.
-- **`ReExpandTopBarOnRouteChange`** brings a collapsed bar back when the key changes (tab switch,
-  push, pop). It does nothing on first composition or on a recomposition with the same key. The
-  animation is `BASE_TOP_BAR_EXPAND_MILLIS` times `LocalAnimationScale`, and snaps at scale 0. A
-  change mid-animation continues from the bar's current height. A caller that expands imperatively
-  (for example from a ViewModel) can use `TopBarScroll.snapToExpanded()` or `animateToExpanded()`.
+- **`ReExpandTopBarOnRouteChange`** brings a collapsed bar back on first composition and whenever
+  the key changes (tab switch, push, pop). The first run is deliberate: the bar's state is saved, so
+  after a configuration change it comes back collapsed and expands again. A recomposition with the
+  same key does nothing. The animation is the scroll behaviour's own snap spec, stretched by
+  `LocalAnimationScale`: a spring keeps its damping and threshold and takes stiffness over scale
+  squared, a tween's duration and delay are multiplied, and at scale 0 (or with no snap spec) the bar
+  snaps. A change mid-animation continues from the bar's current height. A caller that expands
+  imperatively (for example from a ViewModel) can use `TopBarScroll.snapToExpanded()` or
+  `animateToExpanded(scale)`.
 - `visible` shows or hides the bar with a vertical expand/fade; `centered` picks the centre-aligned
   Material bar; `SageTopBar(titleContent = ...)` lets the caller draw a richer title.
 

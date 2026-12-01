@@ -73,15 +73,18 @@ private const val MIN_SPRING_SCALE = 0.1f
  */
 internal fun AnimationSpec<Float>.scaledBy(scale: Float): AnimationSpec<Float> = when {
     scale == DEFAULT_ANIMATION_SCALE -> this
+
     this is SpringSpec -> {
         val floored = scale.coerceAtLeast(MIN_SPRING_SCALE)
         SpringSpec(dampingRatio, stiffness / (floored * floored), visibilityThreshold)
     }
+
     this is TweenSpec -> TweenSpec(
         durationMillis = (durationMillis * scale).roundToInt(),
         delay = (delay * scale).roundToInt(),
         easing = easing,
     )
+
     else -> this
 }
 
