@@ -13,6 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import org.junit.After
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -160,6 +161,43 @@ class AtomicFilesTest {
 
         assertEquals("old", Files.readString(target))
         assertEquals(listOf("out.txt"), names())
+    }
+
+    @Test
+    fun `without permissions the file gets the mode a normally created file gets`() {
+        val sibling = Files.createFile(dir.resolve("sibling"))
+        val target = dir.resolve("out.txt")
+
+        AtomicFiles.write(target, "x")
+
+        assertEquals(Files.getPosixFilePermissions(sibling), Files.getPosixFilePermissions(target))
+    }
+
+    @Test
+    fun `a target in a missing directory fails and leaves nothing behind`() {
+        val target = dir.resolve("missing").resolve("out.txt")
+
+        assertFailsWith<IOException> { AtomicFiles.write(target, "new") }
+
+        assertEquals(emptyList(), names())
+    }
+
+    @Test
+    fun `a target in an unwritable directory fails and leaves the old target intact`() {
+        val locked = Files.createDirectory(dir.resolve("locked"))
+        val target = locked.resolve("out.txt")
+        Files.writeString(target, "old")
+        Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("r-x------"))
+        try {
+            assumeTrue("directory permissions are not enforced for this user", !Files.isWritable(locked))
+
+            assertFailsWith<IOException> { AtomicFiles.write(target, "new") }
+
+            assertEquals("old", Files.readString(target))
+            assertEquals(listOf("out.txt"), Files.list(locked).use { s -> s.map { it.fileName.toString() }.toList() })
+        } finally {
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwx------"))
+        }
     }
 
     private fun names(): List<String> = Files.list(dir).use { s -> s.map { it.fileName.toString() }.sorted().toList() }

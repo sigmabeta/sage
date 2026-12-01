@@ -1,10 +1,13 @@
 package net.sigmabeta.sage.atomicfiles
 
 import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermission
+import java.nio.file.attribute.PosixFilePermissions
+import java.util.UUID
 
 /**
  * Writes files so a reader sees either the old content or the new content, never a partial file.
@@ -12,6 +15,11 @@ import java.nio.file.attribute.PosixFilePermission
  * Content goes to a temporary file in the target's own directory (so the final move never crosses
  * a filesystem), then moves over the target. A reader that already has the old file open keeps its
  * handle and its bytes. The temporary file never outlives a call, whether it succeeds or fails.
+ *
+ * File mode: with no `permissions`, the temporary file is created like any ordinary new file, so
+ * the result has the mode the process umask gives (typically 0644), the same as `File.createTempFile`
+ * or `Files.createFile` would. With `permissions`, the temporary file is created owner-only (0600)
+ * and the requested permissions are applied before the move, so no other user can read it first.
  */
 object AtomicFiles {
     private const val TEMP_PREFIX = ".tmp-"
@@ -60,7 +68,7 @@ object AtomicFiles {
         fill: (Path) -> Unit,
     ) {
         val directory = target.toAbsolutePath().parent
-        val tmp = Files.createTempFile(directory, TEMP_PREFIX, null)
+        val tmp = createTemp(directory, permissions != null)
         var staged = false
         try {
             fill(tmp)
@@ -71,6 +79,24 @@ object AtomicFiles {
             if (!staged) Files.deleteIfExists(tmp)
         }
         replace(tmp, target, mover)
+    }
+
+    /** Creates a uniquely named empty file in [directory], retrying on a name clash. */
+    private fun createTemp(directory: Path, ownerOnly: Boolean): Path {
+        while (true) {
+            val candidate = directory.resolve(TEMP_PREFIX + UUID.randomUUID())
+            try {
+                return if (ownerOnly) createOwnerOnly(candidate) else Files.createFile(candidate)
+            } catch (@Suppress("SwallowedException") e: FileAlreadyExistsException) {
+                // A clash with an existing name: pick another.
+            }
+        }
+    }
+
+    private fun createOwnerOnly(path: Path): Path = try {
+        Files.createFile(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+    } catch (@Suppress("SwallowedException") e: UnsupportedOperationException) {
+        Files.createFile(path)
     }
 
     /** Filesystems without POSIX attributes (Windows) have nothing to apply; that is not an error. */
