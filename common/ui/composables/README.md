@@ -36,6 +36,49 @@ ListScreen(
 It tags each row with its model type (for UI-test selection) and wraps it in a perf-measurement
 section.
 
+## Top bar
+
+`SageTopBar` is a collapsing top bar with a crossfading single-line title, a leading affordance and
+an `actions` slot. No Material experimental opt-in is needed to call it: the collapse state is a
+`TopBarScroll`, not Material's behaviour type.
+
+```kotlin
+val scroll = rememberTopBarScroll()
+ReExpandTopBarOnRouteChange(scroll, routeKey = currentRoute)
+
+Scaffold(
+    modifier = Modifier.topBarNestedScroll(scroll),
+    topBar = {
+        SageTopBar(
+            title = title,
+            scroll = scroll,
+            leading = if (canGoBack) {
+                TopBarLeading.Back(description = backText, onClick = onBack)
+            } else {
+                TopBarLeading.Menu(description = menuText, onClick = onMenu)
+            },
+            centered = false,
+            colors = TopBarColors(), // Unspecified keeps Material's defaults
+            actions = { /* IconButtons, a picker, ... */ },
+        )
+    },
+) { /* content */ }
+```
+
+- **Descriptions are parameters.** Each `TopBarLeading` carries its own accessibility text and an
+  optional icon (SAGE's menu and back glyphs by default); `TopBarLeading.None` draws nothing.
+- **Centred titles stay centred.** The title crossfade anchors both strings to the centre, so a
+  longer title fading in over a shorter one does not drift left mid-animation.
+- **`ReExpandTopBarOnRouteChange`** brings a collapsed bar back when the key changes (tab switch,
+  push, pop). It does nothing on first composition or on a recomposition with the same key. The
+  animation is `BASE_TOP_BAR_EXPAND_MILLIS` times `LocalAnimationScale`, and snaps at scale 0. A
+  change mid-animation continues from the bar's current height. A caller that expands imperatively
+  (for example from a ViewModel) can use `TopBarScroll.snapToExpanded()` or `animateToExpanded()`.
+- `visible` shows or hides the bar with a vertical expand/fade; `centered` picks the centre-aligned
+  Material bar; `SageTopBar(titleContent = ...)` lets the caller draw a richer title.
+
+The module's UI tests run on the JVM and (mirrored) on device: `./gradlew :common:ui:composables:jvmTest`.
+
 ## Customising the renderers
 
 Install both locals at once with `ProvideSageRenderers`:
