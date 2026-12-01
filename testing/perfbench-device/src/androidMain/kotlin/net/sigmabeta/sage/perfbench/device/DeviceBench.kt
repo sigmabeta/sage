@@ -26,6 +26,9 @@ import org.junit.Assume
 
 private const val SEED_TIMEOUT_MS = 30_000L
 
+/** How long a startup trace stays open after the content shows; it adds nothing to the measured time. */
+private const val TRACE_TAIL_MS = 500L
+
 /**
  * The device-side driver an app's benchmark classes call: one `@Test` per axis, handing it every
  * Scenario of that axis.
@@ -233,6 +236,9 @@ class DeviceBench(
                 // A blank first frame can let the first content compose after the launch is reported
                 // complete. Keep the trace open until it has, or reportFullyDrawn() lands outside the window.
                 device.wait(Until.hasObject(spec.awaitContent), spec.awaitContentTimeoutMs)
+                // The metric ends at the first frame after reportFullyDrawn(). Content can reach the
+                // accessibility tree before that frame ends, so a trace closed at once may not hold it.
+                Thread.sleep(TRACE_TAIL_MS)
             }
         }
         return startupResult(startupMeasurement(spec.id, testResult.toRawMetrics()))
