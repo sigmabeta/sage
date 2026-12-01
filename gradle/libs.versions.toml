@@ -176,6 +176,7 @@ jetbrains-compose-material3  = { module = "org.jetbrains.compose.material3:mater
 # is Android-only). Used by consumer app UIs to render the bottom nav bar / nav rail on both targets.
 jetbrains-compose-material3-adaptive-navigation-suite = { module = "org.jetbrains.compose.material3:material3-adaptive-navigation-suite", version.ref = "composeMultiplatformMaterial3" }
 jetbrains-compose-ui         = { module = "org.jetbrains.compose.ui:ui",                           version.ref = "composeMultiplatform" }
+jetbrains-compose-ui-test    = { module = "org.jetbrains.compose.ui:ui-test",                      version.ref = "composeMultiplatform" }
 # Material icons — `Icons.Default.X` + `Icons.AutoMirrored.Default.X`. The JetBrains fork mirrors
 # androidx.compose.material:material-icons-extended and builds for both Android and JVM/desktop.
 # JetBrains stopped publishing this artifact after 1.7.3 (same status as androidx — last released
@@ -295,6 +296,7 @@ sage-testing-perfbenchCore = { group = "net.sigmabeta.sage", name = "perfbench-c
 sage-testing-perfbenchDevice = { group = "net.sigmabeta.sage", name = "perfbench-device" }
 sage-testing-screenshotHarness = { group = "net.sigmabeta.sage", name = "screenshot-harness" }
 sage-testing-testSupport = { group = "net.sigmabeta.sage", name = "test-support" }
+sage-testing-uitestHarness = { group = "net.sigmabeta.sage", name = "uitest-harness" }
 sage-common-wakelocks = { group = "net.sigmabeta.sage", name = "wakelocks" }
 sage-common-debug = { group = "net.sigmabeta.sage", name = "debug" }
 sage-common-di = { group = "net.sigmabeta.sage", name = "di" }
@@ -381,6 +383,7 @@ sage-compose-resources = { id = "sage.compose.resources" }
 sage-compose-uitest = { id = "sage.compose.uitest" }
 sage-di = { id = "sage.di" }
 sage-di-worker-android = { id = "sage.di.worker.android" }
+sage-app-versioning = { id = "sage.app.versioning" }
 
 # VGLS plugin aliases — app/feature plugins stay in VGLS build-logic
 vgls-android-app = { id = "vgleadsheets.android.app", version = "1.0" }
