@@ -32,7 +32,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `events` | `net.sigmabeta.sage:events` | Event dispatcher |
 | `freeform` | `net.sigmabeta.sage:freeform` | Freeform / loosely-typed utilities |
 | `images` | `net.sigmabeta.sage:images` | Image loading abstractions |
-| `list` | `net.sigmabeta.sage:list` | List model types |
+| `list` | `net.sigmabeta.sage:list` | List model types and the `ListViewModel` base |
 | `logging` | `net.sigmabeta.sage:logging` | `Hatchet` logging abstraction |
 | `nav` | `net.sigmabeta.sage:nav` | Navigation destination types |
 | `notif` | `net.sigmabeta.sage:notif` | In-app notification manager persisted in `Storage`; title and category types are the app's |
@@ -73,6 +73,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `perfbench-core` | `net.sigmabeta.sage:perfbench-core` | Performance result schema, report math, comparison and Baseline merging (KMP) |
 | `perfbench` | `net.sigmabeta.sage:perfbench` | `perfbench` CLI: `diff`, `baseline`. Run with `./gradlew :testing:perfbench:run --args="…"`; checks: `./gradlew :testing:perfbench-core:check :testing:perfbench:check` |
 | `perfbench-device` | `net.sigmabeta.sage:perfbench-device` | On-device library for an app's `com.android.test` benchmark module: wake/lock, settled launches, no-fling gestures with position checks, macrobenchmark measurement, result writing (KMP; pure logic host-tested). Checks: `./gradlew :testing:perfbench-device:check` |
+| `test-support` | `net.sigmabeta.sage:test-support` | Fakes of SAGE interfaces for unit tests: string provider, analytics, in-memory `Storage` with failure switches, recording `Hatchet`, single-dispatcher `SageDispatchers`, main-dispatcher setup, `LCE` await helpers (KMP). Add it to test source sets only. Checks: `./gradlew :testing:test-support:check` |
 
 ### `fake/` — test doubles
 

@@ -12,6 +12,7 @@ kotlin {
         named("commonMain") {
             dependencies {
                 api(libs.kotlinx.collections.immutable)
+                api(libs.androidx.lifecycle.viewmodel)
                 api(projects.common.appcomm)
                 api(projects.common.analytics)
                 api(projects.common.coroutines)
