@@ -2,6 +2,8 @@
 # Stub adb for the device-script tests. Devices come from $STUB_DIR/devices (one fake serial per line)
 # and $STUB_DIR/dev/<serial>/{model,abi,serialno}. Every call is appended to $STUB_DIR/adb.log.
 echo "adb $*" >>"$STUB_DIR/adb.log"
+# A real `adb shell` reads its stdin and forwards it to the device; set this to behave like that.
+[ -z "${STUB_ADB_READS_STDIN:-}" ] || cat >/dev/null
 if [ "${1:-}" = "devices" ]; then
   echo "List of devices attached"
   while IFS= read -r s; do [ -n "$s" ] && printf '%s\tdevice\n' "$s"; done <"$STUB_DIR/devices"

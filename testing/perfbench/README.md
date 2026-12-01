@@ -75,6 +75,7 @@ benchmark_device_main "$@"
 | `ADDITIONAL_OUT` | required | Where AGP leaves the tests' additional output (absolute, or relative to `ROOT`). |
 | `CLI_TASK` | optional | Gradle task running the CLI above. Default `:sage:testing:perfbench:run`. |
 | `BASELINE_ENV_VAR` | optional | **Name** of the env var overriding the Baseline root. Default `SAGE_PERFBENCH_BASELINE`; the root defaults to `$ROOT/build/perfbench-baseline/device`. |
+| `PRE_RUN_HOOK` | optional | A command run once per device before its first measurement: a function the wrapper defines, or an executable's path (relative paths are read from `ROOT`). Unset by default; then nothing changes. See [A per-device setup hook](#a-per-device-setup-hook). |
 
 A missing required variable, or a malformed one, exits 2 naming it, before adb or Gradle is touched.
 
@@ -83,7 +84,7 @@ device-<axis>.sh [--record [--record-runs <n>]] [--threshold <ratio>] [--scenari
 ```
 
 **Exit codes:** 0 passed, or recorded, or a single Scenario measured · 1 failed or regressed · 2 usage ·
-3 skipped (no device, or one phone attached over two transports; a flag, not a failure). A phone that
+3 skipped (no device, one phone attached over two transports, or every device skipped by the setup hook; a flag, not a failure). A phone that
 refuses to start (low battery, locked screen) is named with the benchmark's own reason and fails the
 axis, but the other phones' documents and verdicts are kept.
 
@@ -120,6 +121,46 @@ Baseline … untouched"). It writes only under `build/perfbench-device/<axis>/sc
 log), leaving the Baseline, the last full run's `current/`, its `diff-<axis>.json` and its log as they
 were. Exit 0 once every phone produced a document, 1 if one did not. It cannot be combined with `--record`.
 
+### A per-device setup hook
+
+Some axes need the phone prepared before anything is measured: a data set pushed onto it, an app
+permission granted, a cache cleared. That setup belongs to the app, so the script only calls it.
+Set `PRE_RUN_HOOK` in the wrapper:
+
+```bash
+# scripts/benchmark/device-audio.sh (the app's wrapper)
+stage_dataset() {
+  local serial="$1" axis="$2" label="$3" out_dir="$4"
+  adb -s "$serial" shell rm -rf /sdcard/Download/dataset || return 1   # a failed push is this device's problem
+  adb -s "$serial" push "$ROOT/benchmark/dataset/." /sdcard/Download/dataset/ >/dev/null || return 1
+  echo "staged $label" >>"$out_dir/staging.log"
+}
+PRE_RUN_HOOK=stage_dataset
+source "$ROOT/sage/testing/perfbench/scripts/device-common.sh"
+benchmark_device_main "$@"
+```
+
+| | |
+|---|---|
+| **When** | Once per device per run (not once per `--record` pass; a `--scenario` run included), after the wake/lock commands and before Gradle starts. Never for `--help`, a usage error, no device, or a phone attached over two transports. |
+| **Called as** | `"$PRE_RUN_HOOK" <serial> <axis> <label> <out-dir>`; the same four values are in `PERFBENCH_SERIAL`, `PERFBENCH_AXIS`, `PERFBENCH_DEVICE_LABEL`, `PERFBENCH_OUT_DIR`, and `ANDROID_SERIAL` is set so a bare `adb` addresses that phone. `<out-dir>` is `build/perfbench-device/<axis>/` (or its `scenario-<id>/`), created for the hook's own files. |
+| **Environment** | stdin is `/dev/null` (a real `adb shell` would otherwise eat the device list); stdout and stderr are shown. It runs in a subshell: a function can use the wrapper's variables, but nothing it sets reaches the run. Devices are handled one at a time, in attach order. |
+| **Exit 0** | The device is ready. |
+| **Exit 3** | Skip this device: flagged, not a failure. The others are measured. If none is left, the run exits 3 and Gradle never starts. |
+| **Any other exit** | Setup failed for this device. It is named in the output, and nothing is recorded, compared or written to `current/` for it. The other devices are measured, then the run exits 1. If none is left, Gradle never starts and the run exits 1. |
+
+Gradle's test task fans out to every attached phone, so it still measures a device the hook failed or
+skipped; the script throws that document away instead of keeping it. A result label is
+`<model>-<abi>`, so when two phones of one model are attached and only one of them failed, their results
+cannot be told apart and the label's results are kept.
+
+A path that does not exist, or is not executable, exits 2 naming the variable before adb is touched.
+With the variable unset the script behaves exactly as before (the golden transcripts below are
+unchanged).
+
+A corpus the app pushes this way is the app's to describe: record what was pushed in the result's
+`fixture_hash`/`provenance`, and the diff refuses to compare runs over a different one.
+
 ### Tests
 
 `scripts/test/device-script-test.sh` runs the script under `/bin/bash` against stub `adb` and
@@ -136,7 +177,8 @@ results, failing benchmark task, usage errors; each also replayed with a stub bu
 lines around the CLI output) must reproduce `scripts/test/golden/*.txt` exactly:
 exit code, output, and the list of files left behind. Those were captured from the script's first version
 on the same stubs. **Direct:** `--scenario`, `--iterations`, the wrapper variables and their
-checks.
+checks, and the setup hook (its order, arguments and environment, failure and skip handling, paths
+with spaces, a stdin-reading `adb`, and that nothing runs for a refused run).
 
 Regenerating goldens (only if a contract is changed on purpose): put the original
 `device-common.sh` and `device-ui.sh` at `<dir>/scripts/benchmark/` and run
