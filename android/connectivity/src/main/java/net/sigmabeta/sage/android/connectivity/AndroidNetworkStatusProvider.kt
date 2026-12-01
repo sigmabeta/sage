@@ -12,6 +12,7 @@ import net.sigmabeta.sage.connectivity.NetworkStatus
 import net.sigmabeta.sage.connectivity.ProbingNetworkStatusProvider
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.Hatchet
+import java.io.IOException
 
 class AndroidNetworkStatusProvider(
     context: Context,
@@ -23,6 +24,7 @@ class AndroidNetworkStatusProvider(
     hatchet = hatchet,
     scope = CoroutineScope(SupervisorJob() + dispatchers.network),
     apiProbe = apiProbe,
+    isProbeFailure = { it is IOException },
 ) {
     private val connectivityManager =
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.logging.Hatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -38,13 +39,15 @@ class ProbingNetworkStatusProviderTest {
         override fun log(severity: Int, message: String) = Unit
     }
 
+    private class ProbeError(message: String) : Exception(message)
+
     /** A signal source the test drives by hand. */
     private class TestProvider(
         initial: NetworkStatus,
         hatchet: Hatchet,
         scope: CoroutineScope,
         apiProbe: suspend () -> Boolean,
-    ) : ProbingNetworkStatusProvider(initial, hatchet, scope, apiProbe) {
+    ) : ProbingNetworkStatusProvider(initial, hatchet, scope, apiProbe, { it is ProbeError }) {
         fun signal(new: NetworkStatus) = setStatus(new)
 
         fun probeNow() = launchProbe()
@@ -98,14 +101,24 @@ class ProbingNetworkStatusProviderTest {
     }
 
     @Test
-    fun `a probe that throws counts as a failure and is logged`() = runTest {
-        val provider = provider { error("no route") }
+    fun `a probe that throws an accepted error counts as a failure and is logged`() = runTest {
+        val provider = provider { throw ProbeError("no route") }
 
         provider.signal(NetworkStatus.ONLINE)
         advanceUntilIdle()
 
         assertEquals(NetworkStatus.ONLINE_API_UNREACHABLE, provider.status.value)
         assertEquals(listOf("API probe failed: no route"), hatchet.debug)
+    }
+
+    @Test
+    fun `any other exception from a probe propagates and changes nothing`() = runTest {
+        val provider = provider(NetworkStatus.ONLINE) { error("bug") }
+
+        assertFailsWith<IllegalStateException> { provider.checkApiAvailability() }
+
+        assertEquals(NetworkStatus.ONLINE, provider.status.value)
+        assertEquals(emptyList(), hatchet.debug)
     }
 
     @Test

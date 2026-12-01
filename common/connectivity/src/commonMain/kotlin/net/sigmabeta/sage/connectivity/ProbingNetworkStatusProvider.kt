@@ -20,12 +20,16 @@ import net.sigmabeta.sage.logging.Hatchet
  *
  * [initial] is what [status] reads before the first signal. Constructing the provider does not probe,
  * so a subclass that starts [NetworkStatus.ONLINE] calls [launchProbe] when it wants a first probe.
+ *
+ * An exception from [apiProbe] counts as a failed probe only if [isProbeFailure] accepts it (an I/O
+ * error, on platforms that have one); any other exception, and cancellation always, propagates.
  */
 abstract class ProbingNetworkStatusProvider(
     initial: NetworkStatus,
     private val hatchet: Hatchet,
     private val scope: CoroutineScope,
     private val apiProbe: suspend () -> Boolean,
+    private val isProbeFailure: (Exception) -> Boolean,
 ) : NetworkStatusProvider {
     private val _status = MutableStateFlow(initial)
     override val status: StateFlow<NetworkStatus> = _status.asStateFlow()
@@ -73,6 +77,7 @@ abstract class ProbingNetworkStatusProvider(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!isProbeFailure(e)) throw e
             hatchet.d("API probe failed: ${e.message}")
             false
         }
