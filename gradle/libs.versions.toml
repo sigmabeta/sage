@@ -377,6 +377,7 @@ sage-compose-resources = { id = "sage.compose.resources" }
 sage-compose-uitest = { id = "sage.compose.uitest" }
 sage-di = { id = "sage.di" }
 sage-di-worker-android = { id = "sage.di.worker.android" }
+sage-app-versioning = { id = "sage.app.versioning" }
 
 # VGLS plugin aliases — app/feature plugins stay in VGLS build-logic
 vgls-android-app = { id = "vgleadsheets.android.app", version = "1.0" }

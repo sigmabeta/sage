@@ -105,6 +105,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
 | `sage.di.worker.android` | Android modules contributing WorkManager workers | DI + Android WorkManager bindings |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
+| `sage.app.versioning` | App modules that call the app versioning helper (below) | none: puts the helper on the build script's classpath |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 
 ### What `sage.android` configures
@@ -163,7 +164,7 @@ The plugin turns off the Gradle test HTML and JUnit XML reports, which crash und
 
 ### App versioning (`net.sigmabeta.sage.plugins.versioning`)
 
-Not a plugin: classes of `sage-build-logic` that an app's `appVersioning { }` block calls from the
+Classes of `sage-build-logic` (apply `sage.app.versioning` to see them from an app's build script) that an app's `appVersioning { }` block calls from the
 `overrideVersionCode` and `overrideVersionName` lambdas of the `io.github.reactivecircus.app-versioning` plugin. A
 `VersionLayout` packs the version into an Int code in place-value slots (branch, platform, commit count, an optional
 pre-release tier, patch, minor, major), each with an exclusive capacity; the major takes what the Play maximum
