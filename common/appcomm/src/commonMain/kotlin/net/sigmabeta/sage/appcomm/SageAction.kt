@@ -14,6 +14,12 @@ open class SageAction {
     data object DeviceBack : SageAction()
     data object AppBack : SageAction()
 
+    /**
+     * Superseded: a snackbar click now reaches the sink as the event's own `clickAction`.
+     * Use `SnackbarHostState.showSageSnackbar` (`:common:ui:composables`), which sends that, and
+     * handle [SnackbarDismissed] for the dismissal. No receiver unwraps this action; it remains
+     * only until the last sender stops using it.
+     */
     data class SnackbarActionClicked(val action: SageAction) : SageAction()
     data class SnackbarDismissed(val action: SageAction) : SageAction()
 
