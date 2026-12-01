@@ -59,6 +59,7 @@ include(
     ":common:analytics",
     ":common:appcomm",
     ":common:appinfo",
+    ":common:atomic-files",
     ":common:connectivity",
     ":common:coroutines",
     ":common:debug",

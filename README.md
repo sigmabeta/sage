@@ -22,6 +22,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `analytics` | `net.sigmabeta.sage:analytics` | Analytics event abstraction |
 | `appcomm` | `net.sigmabeta.sage:appcomm` | App-wide communication bus (Moshi + KSP) |
 | `appinfo` | `net.sigmabeta.sage:appinfo` | App version / build info |
+| `atomic-files` | `net.sigmabeta.sage:atomic-files` | Atomic file writes for plain JVM code |
 | `connectivity` | `net.sigmabeta.sage:connectivity` | Network connectivity state |
 | `coroutines` | `net.sigmabeta.sage:coroutines` | Coroutine dispatcher providers |
 | `debug` | `net.sigmabeta.sage:debug` | Debug-only utilities |
