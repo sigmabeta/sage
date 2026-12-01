@@ -2,6 +2,8 @@ package net.sigmabeta.sage.testing.uitest
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStoreOwner
@@ -23,6 +25,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlin.time.measureTime
 
 class HostTest {
@@ -171,17 +175,30 @@ class HostTest {
     }
 
     @Test
-    fun theActionDelayIsARealPauseBeforeEachActionAndBeforeTheTestEnds() {
+    fun theActionDelayIsARealPauseBeforeEachAction() {
         var clicks = 0
-        val delayed = measureTime {
-            run.host(actionDelay = DELAY, content = { ClickableText("press") { clicks++ } }) {
-                click("press")
-                click("press")
-            }
+        run.host(
+            actionDelay = DELAY,
+            content = { ClickableText("press", Modifier.testTag("CtaListModel")) { clicks++ } },
+        ) {
+            val byText = measureTime { click("press") }
+            val byTag = measureTime { clickTag("CtaListModel") }
+            val byType = measureTime { clickCta("press") }
+            assertTrue(byText >= DELAY, "took $byText")
+            assertTrue(byTag >= DELAY, "took $byTag")
+            assertTrue(byType >= DELAY, "took $byType")
         }
 
-        assertEquals(2, clicks)
-        assertTrue(delayed >= DELAY * 3, "two clicks and the end should take three pauses, took $delayed")
+        assertEquals(3, clicks)
+    }
+
+    @Test
+    fun theActionDelayIsAlsoAPauseBeforeTheTestEnds() {
+        lateinit var bodyEnded: TimeMark
+        run.host(actionDelay = DELAY) { bodyEnded = TimeSource.Monotonic.markNow() }
+
+        val lingered = bodyEnded.elapsedNow()
+        assertTrue(lingered >= DELAY, "took $lingered")
     }
 
     @Test
@@ -194,7 +211,7 @@ class HostTest {
     }
 
     private companion object {
-        val DELAY = 200.milliseconds
+        val DELAY = 1_500.milliseconds
         val LONG_DELAY = 20_000.milliseconds
     }
 }
