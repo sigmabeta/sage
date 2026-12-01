@@ -46,7 +46,7 @@ verify__modules_with_tests() {
     | while read -r d; do
         case "$d" in */build/*) continue ;; esac
         case "$d" in ./*/src/*/*) continue ;; esac               # a source set directory itself, not a nested one
-        case "$d" in */src/android*Test | */src/androidInstrumentedTest) continue ;; esac   # run on a device, not here
+        case "$d" in */src/androidTest | */src/androidDeviceTest | */src/androidInstrumentedTest) continue ;; esac   # run on a device
         if [ -n "$(find "$d" -type f -print -quit)" ]; then m="${d%/src/*}"; echo "${m#./}"; fi
       done | sort -u
 }
