@@ -280,7 +280,7 @@ assert_file "add race: the other add's worktree survives" "$C/shared base/second
 assert_eq "add race: the other add's worktree is still registered" "2" "$(wt_list)"
 assert_no_file "add race: the failing add's own directory is gone" "$C/shared base/first"
 assert_eq "add race: the failing add's branch is gone" "" "$(g -C "$MAIN" branch --list worktree/first)"
-assert_eq "add race: the other add's branch is kept" "second-wt" "$(g -C "$MAIN" branch --list second-wt | tr -d ' *')"
+assert_eq "add race: the other add's branch is kept" "second-wt" "$(g -C "$MAIN" branch --list second-wt | tr -d " *+")"
 assert_eq "add race: the other worktree is healthy" "" "$(g -C "$C/shared base/second" status --porcelain)"
 
 # the branch is created by someone else between the check and `git worktree add -b`: it is not ours to delete
@@ -291,7 +291,7 @@ assert_ne "add branch race: exits non-zero" "0" "$RC"
 assert_eq "add branch race: a branch someone else created is not deleted" "racey" "$(g -C "$MAIN" branch --list racey | tr -d ' *')"
 # the branch this run created has since moved: it is not deleted either
 fixture addbranchmoved
-STUB_GIT_FAIL=" clone " STUB_GIT_HOOK="\"\$STUB_REAL_GIT\" -C \"$MAIN\" update-ref refs/heads/worktree/moved \"$PINB\"" \
+STUB_GIT_FAIL=" clone " STUB_GIT_HOOK="\"\$STUB_REAL_GIT\" -C \"$MAIN\" update-ref refs/heads/worktree/moved \"$(g -C "$MAIN" rev-parse old)\"" \
   WORKTREE_BASE="$BASE" run "$MAIN" "$ADD" moved
 assert_ne "add branch moved: exits non-zero" "0" "$RC"
 assert_eq "add branch moved: a branch that no longer points at the base is not deleted" "worktree/moved" "$(g -C "$MAIN" branch --list worktree/moved | tr -d ' *')"
@@ -544,6 +544,7 @@ g -C "$MAIN" worktree unlock "$WT"
 fixture rmfailclosed
 mkwt fc
 for failing in "status --porcelain" "rev-list" "ls-files" "stash list" "worktree list"; do
+  mkwt "fc-$(printf %s "$failing" | tr -c a-z _)"
   STUB_GIT_FAIL="$failing" run "$MAIN" "$RM" "$WT"
   assert_rc "rm fail closed: git '$failing' failing" 1
   assert_file "rm fail closed: '$failing' failing leaves the worktree" "$WT/app.txt"
@@ -615,6 +616,7 @@ assert_contains "rm refuse: names the submodule" "$ALL" "lib"
 assert_file "rm refuse: kept" "$WT/lib/f"
 g -C "$WT/lib" branch -q -D side
 
+mkwt sb1
 echo more >>"$WT/lib/f"
 g -C "$WT/lib" stash -q
 assert_eq "rm stash: the superproject sees nothing" "" "$(g -C "$WT" status --porcelain)"
@@ -623,6 +625,7 @@ assert_rc "rm refuse: a stash in the submodule's own git dir" 1
 assert_contains "rm refuse: says stash" "$ALL" "stash"
 g -C "$WT/lib" stash drop -q
 
+mkwt sb2
 g -C "$MAIN" config submodule.lib.ignore all
 g -C "$MAIN" config status.showUntrackedFiles no
 echo untracked >"$WT/lib/untracked-in-sub"
@@ -631,10 +634,12 @@ run "$MAIN" "$RM" "$WT"
 assert_rc "rm refuse: an untracked file in the submodule, hidden by submodule.<name>.ignore" 1
 assert_file "rm refuse: kept" "$WT/lib/untracked-in-sub"
 /bin/rm -f "$WT/lib/untracked-in-sub"
+mkwt sb3
 echo changed >>"$WT/lib/f"
 run "$MAIN" "$RM" "$WT"
 assert_rc "rm refuse: a tracked change in the submodule, hidden by submodule.<name>.ignore" 1
 g -C "$WT/lib" checkout -q -- f
+mkwt sb4
 echo untracked >"$WT/untracked-in-super"
 run "$MAIN" "$RM" "$WT"
 assert_rc "rm refuse: an untracked file in the superproject, hidden by status.showUntrackedFiles" 1
@@ -642,6 +647,7 @@ assert_rc "rm refuse: an untracked file in the superproject, hidden by status.sh
 g -C "$MAIN" config --unset submodule.lib.ignore
 g -C "$MAIN" config --unset status.showUntrackedFiles
 
+mkwt sb5
 # a submodule with no remote at all cannot count as pushed
 g -C "$WT/lib" remote remove origin
 run "$MAIN" "$RM" "$WT"
@@ -664,6 +670,7 @@ assert_not_contains "rm reverify: no recursive delete of it" "$(cat "$STUB_DIR/r
 # HOME, an ancestor of HOME, and an ancestor of the main checkout are never removed, even with --force
 fixture rmhome
 g -C "$MAIN" worktree add -q -b at-home "$HOME-wt" 2>/dev/null
+g -C "$MAIN" worktree add -q -b at-home2 "$HOME-wt2" 2>/dev/null
 ln -s "$HOME-wt" "$C/home-link"
 HOME="$HOME-wt" run "$C" "$RM" "$HOME-wt" --force
 assert_rc "rm refuse: HOME" 1
@@ -671,9 +678,9 @@ assert_contains "rm refuse: says HOME" "$ALL" "HOME"
 HOME="$HOME-wt" run "$C" "$RM" "$C/home-link" --force
 assert_rc "rm refuse: a symlink to HOME" 1
 assert_file "rm refuse: HOME kept" "$HOME-wt/app.txt"
-HOME="$HOME-wt/sub/dir" run "$C" "$RM" "$HOME-wt" --force
+HOME="$HOME-wt2/sub/dir" run "$C" "$RM" "$HOME-wt2" --force
 assert_rc "rm refuse: an ancestor of HOME" 1
-assert_file "rm refuse: the ancestor of HOME is kept" "$HOME-wt/app.txt"
+assert_file "rm refuse: the ancestor of HOME is kept" "$HOME-wt2/app.txt"
 assert_eq "rm refuse: nothing deleted for HOME" "" "$(cat "$STUB_DIR/rm.log")"
 g -C "$MAIN" worktree remove --force "$HOME-wt"
 

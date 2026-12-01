@@ -86,14 +86,27 @@ while [ ! -e "$p" ] && [ ! -L "$p" ] && [ "$p" != "/" ] && [ "$p" != "." ]; do
   p="$(dirname "$p")"
 done
 
-BRANCH_CREATED=0
+BRANCH_CREATED=0   # set only once `git worktree add -b` has succeeded: the branch is then ours
+OWN_DIR=0          # likewise for the directory
 DONE=0
+# On failure remove only what this run made. The worktree directory goes; the directories it had to
+# create above it go only while they are empty, so another add that has since put its worktree under
+# the same new base directory keeps it. The branch is deleted only if it still points at the commit
+# this run created it at (update-ref checks that atomically).
 cleanup() {
   [ "$DONE" = 1 ] && return 0
   echo "worktree-add failed; removing what it created" >&2
-  if [ -n "$TOP" ] && [ "$TOP" != "/" ]; then rm -rf "$TOP"; fi
+  if [ "$OWN_DIR" = 1 ]; then rm -rf -- "$DIR"; fi
   git -C "$MAIN" worktree prune >/dev/null 2>&1
-  if [ "$BRANCH_CREATED" = 1 ]; then git -C "$MAIN" branch -D "$BRANCH" >/dev/null 2>&1; fi
+  if [ -n "$TOP" ]; then
+    p="$(dirname "$DIR")"
+    while :; do
+      case "$p/" in "$TOP"/*) ;; *) break ;; esac
+      rmdir "$p" 2>/dev/null || break
+      p="$(dirname "$p")"
+    done
+  fi
+  if [ "$BRANCH_CREATED" = 1 ]; then git -C "$MAIN" update-ref -d "refs/heads/$BRANCH" "$BASE_SHA" >/dev/null 2>&1; fi
   return 0
 }
 trap cleanup EXIT
@@ -106,9 +119,11 @@ mkdir -p "$(dirname "$DIR")" || fail "cannot create $(dirname "$DIR")"
 if git -C "$MAIN" show-ref --verify --quiet "refs/heads/$BRANCH"; then
   echo "branch $BRANCH already exists; checking it out in the new worktree" >&2
   git -C "$MAIN" worktree add -q "$DIR" "$BRANCH" || fail "git worktree add failed"
+  OWN_DIR=1
 else
-  BRANCH_CREATED=1
   git -C "$MAIN" worktree add -q -b "$BRANCH" "$DIR" "$BASE_SHA" || fail "git worktree add failed"
+  OWN_DIR=1
+  BRANCH_CREATED=1
 fi
 
 while IFS= read -r f; do

@@ -20,7 +20,8 @@ wt_toplevel() {
   wt_physical "$top"
 }
 
-# wt_gitlinks <dir>: every submodule path recorded in <dir>'s index, one per line.
+# wt_gitlinks <dir>: every submodule path recorded in <dir>'s index, one per line. Fails (under
+# `set -o pipefail`) if git cannot list them, so a caller can tell "none" from "could not tell".
 wt_gitlinks() {
   git -C "$1" ls-files -s -z 2>/dev/null | tr '\0' '\n' | sed -n 's/^160000 [0-9a-f]* [0-9]*	//p'
 }

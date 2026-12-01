@@ -30,18 +30,31 @@ and checks out the pinned commit, so the shared config is not written at all.
 
 ## What `worktree-rm.sh` refuses
 
-Exit 1, nothing deleted, for a path that is: the main checkout; a submodule or a subdirectory or any
-directory that is not the top of a linked worktree; the worktree containing the current directory; or
-locked (`git worktree unlock` first; `--force` does not override a lock). Unless `--force` is given
-it also refuses a worktree with uncommitted changes, untracked files (ignored files such as
-`local.properties` do not count), commits that are neither pushed nor in another local branch, or
-submodule commits that no remote has. Paths with spaces work; a symlink to a worktree removes the
-worktree, not the link. The branch is kept.
+Exit 1, nothing deleted. **Even with `--force`**, for a path that is: the main checkout; a submodule,
+a subdirectory or any directory that is not the top of a linked worktree; the worktree containing the
+current directory; locked (`git worktree unlock` first); `/`, HOME or a directory containing HOME;
+or a directory containing the main checkout or another worktree of the repository (for instance one
+under an ignored `.worktrees/`): remove those first.
+
+**Unless `--force` is given**, also a worktree with uncommitted changes, untracked files (ignored files
+such as `local.properties` do not count), or commits that are neither pushed nor in another local
+branch; and, in each submodule, uncommitted or untracked changes (whatever `submodule.<name>.ignore` or
+`status.*` settings say), commits on HEAD or any local branch that no remote has (a submodule with no
+remote counts as unpushed), or a stash in its git dir. An *ignored* directory holding another git
+repository is not in `git status`, so the worktree is searched for `.git` outside the submodules and
+refused if one is found. Any git command that fails during these checks is a refusal (`could not check
+...; pass --force`), never "clean". Not checked: submodules nested inside a submodule.
+
+If git itself will not remove the worktree, the directory is deleted directly only if git still lists
+it as a linked worktree of the repository at that moment. Paths with spaces work; a symlink to a
+worktree removes the worktree, not the link. The branch is kept.
 
 ## What `worktree-add.sh` leaves behind on failure
 
-Nothing: the worktree directory and every parent directory it created are removed, the registration is
-pruned, and a branch the run created is deleted (an existing branch is never deleted).
+Nothing it made: its own worktree directory is removed, the registration pruned, and the parent
+directories it created are removed only while they are empty (another add that has since put a
+worktree under the same new base keeps it). A branch is deleted only if this run created it and it
+still points at the commit it was created at.
 
 ## Wrappers
 
