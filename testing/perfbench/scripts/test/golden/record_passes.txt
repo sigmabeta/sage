@@ -1,0 +1,31 @@
+=== record: --record --record-runs 2
+exit: 0
+On-device ui benchmark — 2 device(s): FAKE0001 FAKE0002
+==> Running the ui benchmark (UiScrollBenchmark) on all devices — pass 1 of 2
+> Task stub benchmark
+==> Running the ui benchmark (UiScrollBenchmark) on all devices — pass 2 of 2
+> Task stub benchmark
+    Fake_Phone_1-arm64-v8a   recorded (median of 2) → <CASE>/baselines/Fake_Phone_1-arm64-v8a/results-ui.json
+      scenario_a  spread 1.0%
+    Fake_Phone_2-armeabi-v7a recorded (median of 2) → <CASE>/baselines/Fake_Phone_2-armeabi-v7a/results-ui.json
+      scenario_a  spread 1.0%
+✔ recorded 2 ui baseline(s) — re-run without --record to gate — artifacts in <CASE>/app/build/perfbench-device/ui/
+--- files
+app/benchmark/build/outputs/connected_android_test_additional_output/connected/Fake Phone 1 - 13/results-ui.json
+app/benchmark/build/outputs/connected_android_test_additional_output/connected/Fake Phone 2 - 13/results-ui.json
+app/build/perfbench-device/ui/current/Fake_Phone_1-arm64-v8a/results-ui.json
+app/build/perfbench-device/ui/current/Fake_Phone_2-armeabi-v7a/results-ui.json
+app/build/perfbench-device/ui/last-run.log
+app/build/perfbench-device/ui/recordings/01/Fake_Phone_1-arm64-v8a/results-ui.json
+app/build/perfbench-device/ui/recordings/01/Fake_Phone_2-armeabi-v7a/results-ui.json
+app/build/perfbench-device/ui/recordings/02/Fake_Phone_1-arm64-v8a/results-ui.json
+app/build/perfbench-device/ui/recordings/02/Fake_Phone_2-armeabi-v7a/results-ui.json
+app/build/perfbench-device/ui/run-01.log
+app/build/perfbench-device/ui/run-02.log
+baselines/Fake_Phone_1-arm64-v8a/records/01-results-ui.json
+baselines/Fake_Phone_1-arm64-v8a/records/02-results-ui.json
+baselines/Fake_Phone_1-arm64-v8a/results-ui.json
+baselines/Fake_Phone_2-armeabi-v7a/records/01-results-ui.json
+baselines/Fake_Phone_2-armeabi-v7a/records/02-results-ui.json
+baselines/Fake_Phone_2-armeabi-v7a/results-ui.json
+

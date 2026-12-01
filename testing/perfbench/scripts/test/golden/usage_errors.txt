@@ -1,0 +1,24 @@
+=== bad-threshold: --threshold 2
+exit: 2
+error: --threshold must be a ratio in (0, 1] (was '2')
+--- files
+
+
+=== bad-record-runs: --record-runs 0
+exit: 2
+error: --record-runs must be a positive integer (was '0')
+--- files
+
+
+=== unknown-option: --frobnicate
+exit: 2
+error: unknown option: --frobnicate
+--- files
+
+
+=== stray-argument: stray
+exit: 2
+error: unexpected argument: stray
+--- files
+
+
