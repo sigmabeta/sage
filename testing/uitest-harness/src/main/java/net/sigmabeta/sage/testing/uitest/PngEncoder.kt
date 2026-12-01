@@ -85,4 +85,4 @@ private const val ALPHA_SHIFT = 24
 private const val RED_SHIFT = 16
 private const val GREEN_SHIFT = 8
 
-private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+private val PNG_SIGNATURE = "\u0089PNG\r\n\u001A\n".toByteArray(Charsets.ISO_8859_1)

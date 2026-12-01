@@ -55,7 +55,11 @@ class UiTestConfigTest {
 
     @Test
     fun `a blank value counts as unset`() {
-        val config = config("example.uitest", "sage.uitest.actionDelayMs" to " ", "example.uitest.actionDelayMs" to "20")
+        val config = config(
+            "example.uitest",
+            "sage.uitest.actionDelayMs" to " ",
+            "example.uitest.actionDelayMs" to "20",
+        )
 
         assertEquals(20.milliseconds, config.actionDelay)
     }

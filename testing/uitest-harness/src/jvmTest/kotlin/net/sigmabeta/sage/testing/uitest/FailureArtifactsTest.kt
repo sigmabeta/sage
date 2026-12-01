@@ -20,6 +20,10 @@ class FailureArtifactsTest {
 
     private fun written(dir: File = run.artifacts) = dir.list().orEmpty().sorted()
 
+    private fun filesOf(method: String) = listOf("$NAME.$method-semantics.txt", "$NAME.$method.png")
+
+    private fun dumpOf(method: String) = File(run.artifacts, "$NAME.$method-semantics.txt").readText()
+
     @Test
     fun passingTestWritesNothing() {
         run.host { }
@@ -32,8 +36,8 @@ class FailureArtifactsTest {
     fun failedAssertionDumpsTheSceneUnderTheTestsName() {
         run.failing(AssertionError("not there"))
 
-        assertEquals(listOf("$NAME.failedAssertionDumpsTheSceneUnderTheTestsName-semantics.txt", "$NAME.failedAssertionDumpsTheSceneUnderTheTestsName.png"), written())
-        val dump = File(run.artifacts, "$NAME.failedAssertionDumpsTheSceneUnderTheTestsName-semantics.txt").readText()
+        assertEquals(filesOf("failedAssertionDumpsTheSceneUnderTheTestsName"), written())
+        val dump = dumpOf("failedAssertionDumpsTheSceneUnderTheTestsName")
         assertTrue(
             dump.startsWith(
                 "Test:    $NAME.failedAssertionDumpsTheSceneUnderTheTestsName\nFailure: AssertionError: not there\n\n",
@@ -50,7 +54,7 @@ class FailureArtifactsTest {
         val thrown = assertFailsWith<AssertionError> { run.host { click("absent") } }
 
         assertContains(thrown.message.orEmpty(), "absent")
-        assertEquals(listOf("$NAME.failedVerbDumpsTheScene-semantics.txt", "$NAME.failedVerbDumpsTheScene.png"), written())
+        assertEquals(filesOf("failedVerbDumpsTheScene"), written())
     }
 
     @Test
@@ -84,7 +88,7 @@ class FailureArtifactsTest {
         val failure = IllegalStateException("broken content")
         run.failing(failure, content = { throw failure }, block = { error("the test must not run") })
 
-        val dump = File(run.artifacts, "$NAME.contentThatThrowsFailsTheTestAndIsReported-semantics.txt").readText()
+        val dump = dumpOf("contentThatThrowsFailsTheTestAndIsReported")
         assertContains(dump, "Failure: IllegalStateException: broken content")
         assertEquals(1, run.hatchet.errors.size)
     }
@@ -99,7 +103,7 @@ class FailureArtifactsTest {
             block = { click("break") },
         )
 
-        val dump = File(run.artifacts, "$NAME.contentThatThrowsMidTestFailsTheTestAndIsReported-semantics.txt").readText()
+        val dump = dumpOf("contentThatThrowsMidTestFailsTheTestAndIsReported")
         assertContains(dump, "Failure: IllegalStateException: broken content")
         assertEquals(1, run.hatchet.errors.size)
     }
@@ -109,7 +113,7 @@ class FailureArtifactsTest {
         val dir = File(run.artifacts, "not/yet/there")
         run.failing(AssertionError("not there"), artifactDir = dir)
 
-        assertEquals(listOf("$NAME.aMissingDirectoryIsCreated-semantics.txt", "$NAME.aMissingDirectoryIsCreated.png"), written(dir))
+        assertEquals(filesOf("aMissingDirectoryIsCreated"), written(dir))
     }
 
     @Test
@@ -130,7 +134,7 @@ class FailureArtifactsTest {
             Popup { Text("popup") }
         })
 
-        val dump = File(run.artifacts, "$NAME.aSceneThatCannotBeCapturedStillReportsTheTest-semantics.txt").readText()
+        val dump = dumpOf("aSceneThatCannotBeCapturedStillReportsTheTest")
         assertContains(dump, "Failure: AssertionError: not there")
         assertEquals(1, run.hatchet.errors.size)
     }

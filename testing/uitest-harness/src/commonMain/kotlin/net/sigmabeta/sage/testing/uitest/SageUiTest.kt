@@ -85,15 +85,21 @@ abstract class SageUiTest(protected val compose: ComposeUiTest) {
     internal var actionDelay: Duration = Duration.ZERO
 
     internal fun host() {
-        // A bare test scene provides neither owner; a window, or the app's navigation, does.
-        val provided = listOfNotNull(
-            LocalLifecycleOwner provides lifecycleOwner,
-            LocalViewModelStoreOwner provides viewModelStoreOwner,
-            LocalLogger provides hatchet,
-            viewModelFactory?.let { LocalMetroViewModelFactory provides it },
-        ).toTypedArray()
+        val factory = viewModelFactory
+        val logger = hatchet
         compose.setContent {
-            CompositionLocalProvider(*provided) { Content() }
+            // A bare test scene provides neither owner; a window, or the app's navigation, does.
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycleOwner,
+                LocalViewModelStoreOwner provides viewModelStoreOwner,
+                LocalLogger provides logger,
+            ) {
+                if (factory == null) {
+                    Content()
+                } else {
+                    CompositionLocalProvider(LocalMetroViewModelFactory provides factory) { Content() }
+                }
+            }
         }
         compose.waitForIdle()
         onHosted()
@@ -177,7 +183,7 @@ abstract class SageUiTest(protected val compose: ComposeUiTest) {
     inline fun <reified T : ListModel> scrollToItem(name: String) = scrollToItem(T::class, name)
 
     fun scrollToItem(type: KClass<out ListModel>, name: String) {
-        verticalScrollers().onFirst().performScrollToNode(row(type, name))
+        verticalScrollers().onFirst().performScrollToNode(row(type, listOf(name)))
         compose.waitForIdle()
     }
 
@@ -237,10 +243,10 @@ abstract class SageUiTest(protected val compose: ComposeUiTest) {
 
     /** Asserts that a row of model type [T] carrying every one of [texts] is on screen. */
     inline fun <reified T : ListModel> assertItemDisplayed(vararg texts: String) =
-        assertItemDisplayed(T::class, *texts)
+        assertItemDisplayed(T::class, texts.toList())
 
-    fun assertItemDisplayed(type: KClass<out ListModel>, vararg texts: String) {
-        compose.onNode(row(type, *texts)).assertIsDisplayed()
+    fun assertItemDisplayed(type: KClass<out ListModel>, texts: List<String>) {
+        compose.onNode(row(type, texts)).assertIsDisplayed()
     }
 
     fun assertCtaDisplayed(name: String) = assertItemDisplayed<CtaListModel>(name)
@@ -252,13 +258,13 @@ abstract class SageUiTest(protected val compose: ComposeUiTest) {
     fun assertIconNameItemDisplayed(name: String) = assertItemDisplayed<IconNameListModel>(name)
 
     fun assertIconNameCaptionItemDisplayed(name: String, caption: String? = null) =
-        assertItemDisplayed<IconNameCaptionListModel>(*listOfNotNull(name, caption).toTypedArray())
+        assertItemDisplayed(IconNameCaptionListModel::class, listOfNotNull(name, caption))
 
     fun assertNameCaptionItemDisplayed(name: String, caption: String? = null) =
-        assertItemDisplayed<NameCaptionListModel>(*listOfNotNull(name, caption).toTypedArray())
+        assertItemDisplayed(NameCaptionListModel::class, listOfNotNull(name, caption))
 
     fun assertNameCaptionValueItemDisplayed(name: String, caption: String? = null) =
-        assertItemDisplayed<NameCaptionValueListModel>(*listOfNotNull(name, caption).toTypedArray())
+        assertItemDisplayed(NameCaptionValueListModel::class, listOfNotNull(name, caption))
 
     fun assertSingleTextItemDisplayed(text: String) = assertItemDisplayed<SingleTextListModel>(text)
 
@@ -268,7 +274,7 @@ abstract class SageUiTest(protected val compose: ComposeUiTest) {
         compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
 
     // Most rows merge their text into the tagged node and some keep it on a descendant, so either counts.
-    private fun row(type: KClass<out ListModel>, vararg texts: String): SemanticsMatcher =
+    private fun row(type: KClass<out ListModel>, texts: List<String>): SemanticsMatcher =
         texts.fold(hasTestTag(type.tag)) { matcher, text ->
             matcher and (hasText(text) or hasAnyDescendant(hasText(text)))
         }
