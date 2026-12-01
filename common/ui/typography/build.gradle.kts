@@ -18,7 +18,8 @@ kotlin {
             }
         }
 
-        named("commonTest") {
+        // Not commonTest: Compose text types load Skiko, which the Node test runner cannot.
+        named("jvmSharedTest") {
             dependencies {
                 implementation(kotlin("test"))
             }
