@@ -123,6 +123,7 @@ run() {
   shift 2
   : >"$STUB_DIR/git.log"
   : >"$STUB_DIR/rm.log"
+  /bin/rm -f "$STUB_DIR/hook.done"
   (cd "$dir" && /bin/bash "$script" "$@") >"$TMP/out" 2>"$TMP/err"
   RC=$?
   OUT="$(cat "$TMP/out")"
@@ -267,6 +268,34 @@ WORKTREE_BASE="$BASE" run "$MAIN" "$ADD" noref
 assert_ne "add: main submodule not initialised fails" "0" "$RC"
 assert_contains "add: says to initialise it in the main checkout" "$ALL" "main checkout"
 assert_no_file "add: nothing left for an uninitialised main submodule" "$BASE/noref"
+
+# ---- a lost race or a concurrent add must not cost anyone else their work ----
+# Another add puts its worktree under the same new base directory while this one is running, then
+# this one fails: only this one's own directory goes, and the base directory stays with its tenant.
+fixture addrace
+STUB_GIT_FAIL=" clone " STUB_GIT_HOOK="\"\$STUB_REAL_GIT\" -C \"$MAIN\" worktree add -q -b second-wt \"$C/shared base/second\"" \
+  WORKTREE_BASE="$C/shared base" run "$MAIN" "$ADD" first
+assert_ne "add race: the failing add exits non-zero" "0" "$RC"
+assert_file "add race: the other add's worktree survives" "$C/shared base/second/app.txt"
+assert_eq "add race: the other add's worktree is still registered" "2" "$(wt_list)"
+assert_no_file "add race: the failing add's own directory is gone" "$C/shared base/first"
+assert_eq "add race: the failing add's branch is gone" "" "$(g -C "$MAIN" branch --list worktree/first)"
+assert_eq "add race: the other add's branch is kept" "second-wt" "$(g -C "$MAIN" branch --list second-wt | tr -d ' *')"
+assert_eq "add race: the other worktree is healthy" "" "$(g -C "$C/shared base/second" status --porcelain)"
+
+# the branch is created by someone else between the check and `git worktree add -b`: it is not ours to delete
+fixture addbranchrace
+STUB_GIT_FAIL="worktree add" STUB_GIT_HOOK="\"\$STUB_REAL_GIT\" -C \"$MAIN\" branch racey old" \
+  WORKTREE_BASE="$BASE" run "$MAIN" "$ADD" racey --branch racey
+assert_ne "add branch race: exits non-zero" "0" "$RC"
+assert_eq "add branch race: a branch someone else created is not deleted" "racey" "$(g -C "$MAIN" branch --list racey | tr -d ' *')"
+# the branch this run created has since moved: it is not deleted either
+fixture addbranchmoved
+STUB_GIT_FAIL=" clone " STUB_GIT_HOOK="\"\$STUB_REAL_GIT\" -C \"$MAIN\" update-ref refs/heads/worktree/moved \"$PINB\"" \
+  WORKTREE_BASE="$BASE" run "$MAIN" "$ADD" moved
+assert_ne "add branch moved: exits non-zero" "0" "$RC"
+assert_eq "add branch moved: a branch that no longer points at the base is not deleted" "worktree/moved" "$(g -C "$MAIN" branch --list worktree/moved | tr -d ' *')"
+assert_no_file "add branch moved: the directory is gone" "$BASE/moved"
 
 # ============================================================================
 # worktree-rm
@@ -510,6 +539,143 @@ assert_rc "rm refuse: a locked worktree, even with --force" 1
 assert_contains "rm refuse: says it is locked" "$ALL" "locked"
 assert_file "rm refuse: locked worktree kept" "$WT/app.txt"
 g -C "$MAIN" worktree unlock "$WT"
+
+# ---- fail closed: a git error while checking is a refusal, never "clean" ---------------------
+fixture rmfailclosed
+mkwt fc
+for failing in "status --porcelain" "rev-list" "ls-files" "stash list" "worktree list"; do
+  STUB_GIT_FAIL="$failing" run "$MAIN" "$RM" "$WT"
+  assert_rc "rm fail closed: git '$failing' failing" 1
+  assert_file "rm fail closed: '$failing' failing leaves the worktree" "$WT/app.txt"
+  assert_eq "rm fail closed: '$failing' failing deletes nothing" "" "$(cat "$STUB_DIR/rm.log")"
+done
+STUB_GIT_FAIL="status --porcelain" run "$MAIN" "$RM" "$WT"
+assert_contains "rm fail closed: says what could not be checked" "$ALL" "could not check"
+assert_contains "rm fail closed: names the way out" "$ALL" "--force"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm fail closed: the worktree is removable once git works" 0
+
+# ---- worktrees and repositories nested inside the target -----------------------------------
+fixture rmnested
+mkwt outer
+OUTER="$WT"
+echo ".worktrees/" >>"$MAIN/.git/info/exclude"
+g -C "$MAIN" worktree add -q -b inner-wt "$OUTER/.worktrees/inner" 2>/dev/null
+echo precious >"$OUTER/.worktrees/inner/inner-work"
+run "$MAIN" "$RM" "$OUTER"
+assert_rc "rm refuse: a linked worktree nested in an ignored directory" 1
+assert_contains "rm refuse: names the nested worktree" "$ALL" ".worktrees/inner"
+run "$MAIN" "$RM" "$OUTER" --force
+assert_rc "rm refuse: a nested linked worktree even with --force" 1
+assert_eq "rm refuse: the nested worktree's file survives" "precious" "$(cat "$OUTER/.worktrees/inner/inner-work")"
+assert_eq "rm refuse: nothing deleted for a nested worktree" "" "$(cat "$STUB_DIR/rm.log")"
+/bin/rm -f "$OUTER/.worktrees/inner/inner-work"
+run "$MAIN" "$RM" "$OUTER/.worktrees/inner" "$OUTER"
+assert_rc "rm: the nested worktree first, then the outer one that no longer contains it" 0
+assert_no_file "rm: nested worktree removed" "$OUTER/.worktrees/inner"
+assert_no_file "rm: outer worktree removed after it" "$OUTER"
+assert_eq "rm: only the main checkout is left" "1" "$(wt_list)"
+
+# any other repository with commits under the target: ignored ones are not in git status, so they are looked for
+fixture rmnestedrepo
+mkwt host
+echo ".cache/" >>"$MAIN/.git/info/exclude"
+mkdir -p "$WT/.cache"
+g init -q "$WT/.cache/other repo" 2>/dev/null
+echo mine >"$WT/.cache/other repo/work"
+g -C "$WT/.cache/other repo" add work
+g -C "$WT/.cache/other repo" commit -qm "only commit"
+assert_eq "rm nested repo: git status does not show the ignored repository" "" "$(g -C "$WT" status --porcelain)"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: an ignored nested git repository" 1
+assert_contains "rm refuse: says it is another repository" "$ALL" "another git repository"
+assert_file "rm refuse: the nested repository's work is kept" "$WT/.cache/other repo/work"
+run "$MAIN" "$RM" "$WT" --force
+assert_rc "rm: --force removes a worktree with an ignored nested repository" 0
+assert_no_file "rm: --force removed it" "$WT"
+# an ignored directory without a repository in it is just build output
+fixture rmignored
+mkwt plain
+echo ".build/" >>"$MAIN/.git/info/exclude"
+mkdir -p "$WT/.build/x"
+echo o >"$WT/.build/x/out"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm: ignored build output without a repository does not block removal" 0
+
+# ---- submodule work: every branch, the stash, and changes the superproject's settings hide --
+fixture rmsubwork
+mkwt sb
+g -C "$WT/lib" branch side
+g -C "$WT/lib" checkout -q side
+g -C "$WT/lib" commit -q --allow-empty -m "work on a branch"
+g -C "$WT/lib" checkout -q --detach "$PINB"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: a submodule branch that is not HEAD holds commits no remote has" 1
+assert_contains "rm refuse: names the submodule" "$ALL" "lib"
+assert_file "rm refuse: kept" "$WT/lib/f"
+g -C "$WT/lib" branch -q -D side
+
+echo more >>"$WT/lib/f"
+g -C "$WT/lib" stash -q
+assert_eq "rm stash: the superproject sees nothing" "" "$(g -C "$WT" status --porcelain)"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: a stash in the submodule's own git dir" 1
+assert_contains "rm refuse: says stash" "$ALL" "stash"
+g -C "$WT/lib" stash drop -q
+
+g -C "$MAIN" config submodule.lib.ignore all
+g -C "$MAIN" config status.showUntrackedFiles no
+echo untracked >"$WT/lib/untracked-in-sub"
+assert_eq "rm hidden: the superproject's settings hide the submodule's untracked file" "" "$(g -C "$WT" status --porcelain)"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: an untracked file in the submodule, hidden by submodule.<name>.ignore" 1
+assert_file "rm refuse: kept" "$WT/lib/untracked-in-sub"
+/bin/rm -f "$WT/lib/untracked-in-sub"
+echo changed >>"$WT/lib/f"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: a tracked change in the submodule, hidden by submodule.<name>.ignore" 1
+g -C "$WT/lib" checkout -q -- f
+echo untracked >"$WT/untracked-in-super"
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: an untracked file in the superproject, hidden by status.showUntrackedFiles" 1
+/bin/rm -f "$WT/untracked-in-super"
+g -C "$MAIN" config --unset submodule.lib.ignore
+g -C "$MAIN" config --unset status.showUntrackedFiles
+
+# a submodule with no remote at all cannot count as pushed
+g -C "$WT/lib" remote remove origin
+run "$MAIN" "$RM" "$WT"
+assert_rc "rm refuse: a submodule with no remotes is not silently pushed" 1
+assert_file "rm refuse: no-remote submodule kept" "$WT/lib/f"
+run "$MAIN" "$RM" "$WT" --force
+assert_rc "rm: --force removes it" 0
+
+# ---- only ever remove what git still lists as a linked worktree ------------------------------
+fixture rmreverify
+mkwt rv
+ADMIN="$(g -C "$WT" rev-parse --absolute-git-dir)"
+# git refuses to remove it, and by then its registration has gone (another process pruned it):
+# the directory is no longer ours to delete
+STUB_GIT_FAIL="worktree remove" STUB_GIT_HOOK="/bin/rm -rf \"$ADMIN\"" run "$MAIN" "$RM" "$WT"
+assert_rc "rm reverify: a worktree git no longer lists is not deleted" 1
+assert_file "rm reverify: the directory is kept" "$WT/app.txt"
+assert_not_contains "rm reverify: no recursive delete of it" "$(cat "$STUB_DIR/rm.log")" "$WT"
+
+# HOME, an ancestor of HOME, and an ancestor of the main checkout are never removed, even with --force
+fixture rmhome
+g -C "$MAIN" worktree add -q -b at-home "$HOME-wt" 2>/dev/null
+ln -s "$HOME-wt" "$C/home-link"
+HOME="$HOME-wt" run "$C" "$RM" "$HOME-wt" --force
+assert_rc "rm refuse: HOME" 1
+assert_contains "rm refuse: says HOME" "$ALL" "HOME"
+HOME="$HOME-wt" run "$C" "$RM" "$C/home-link" --force
+assert_rc "rm refuse: a symlink to HOME" 1
+assert_file "rm refuse: HOME kept" "$HOME-wt/app.txt"
+HOME="$HOME-wt/sub/dir" run "$C" "$RM" "$HOME-wt" --force
+assert_rc "rm refuse: an ancestor of HOME" 1
+assert_file "rm refuse: the ancestor of HOME is kept" "$HOME-wt/app.txt"
+assert_eq "rm refuse: nothing deleted for HOME" "" "$(cat "$STUB_DIR/rm.log")"
+g -C "$MAIN" worktree remove --force "$HOME-wt"
 
 # several paths: refused ones are reported, the rest still go
 fixture rmmany
