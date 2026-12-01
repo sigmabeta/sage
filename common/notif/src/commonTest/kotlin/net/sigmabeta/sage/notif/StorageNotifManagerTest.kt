@@ -112,7 +112,8 @@ class StorageNotifManagerTest {
     @Test
     fun `keys this version does not know are ignored`() = runTest {
         val storage = FakeStorage(
-            """{"extra":1,"notifs":{"1":{"id":1,"title":"SCAN_FAILED","description":"d","category":"ERROR","later":[1,2]}}}""",
+            """{"extra":1,"notifs":{"1":{"id":1,"title":"SCAN_FAILED","description":"d",""" +
+                """"category":"ERROR","later":[1,2]}}}""",
         )
         val manager = managerOver(storage)
         advanceUntilIdle()
@@ -373,12 +374,14 @@ class StorageNotifManagerTest {
             """{"notifs":{"1":{"id":1,"title":"SCAN_FAILED","description":"d1","category":"ERROR"}}}"""
 
         const val ONE_TIME_FIXTURE =
-            """{"notifs":{"1":{"id":1,"title":"SCAN_FAILED","description":"d1","category":"ERROR","isOneTime":true},""" +
+            """{"notifs":{"1":{"id":1,"title":"SCAN_FAILED","description":"d1","category":"ERROR",""" +
+                """"isOneTime":true},""" +
                 """"2":{"id":2,"title":"INSECURE_ORIGIN","description":"d2","category":"INFO"}}}"""
 
         const val ACTION_FIXTURE =
             """{"notifs":{"1":{"id":1,"title":"APP_UPDATE_DEFAULT","description":"d1","actionLabel":"Update",""" +
-                """"category":"APP_UPDATE","isOneTime":false,"action":{"type":"open","argIdOne":7,"argString":"text"}},""" +
+                """"category":"APP_UPDATE","isOneTime":false,""" +
+                """"action":{"type":"open","argIdOne":7,"argString":"text"}},""" +
                 """"3":{"id":3,"title":"SCAN_FAILED","description":"d3","actionLabel":"","category":"OTHER",""" +
                 """"isOneTime":false}}}"""
 

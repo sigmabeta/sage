@@ -97,7 +97,11 @@ internal class Harness(private val test: TestScope, pageSize: Int = PAGE_SIZE) {
                 assertNoDuplicateIds(it)
                 published += it
             }
-            .launchIn(CoroutineScope(test.backgroundScope.coroutineContext + UnconfinedTestDispatcher(test.testScheduler)))
+            .launchIn(
+                CoroutineScope(
+                    test.backgroundScope.coroutineContext + UnconfinedTestDispatcher(test.testScheduler),
+                ),
+            )
     }
 
     fun act(block: PagedWindowController<Row>.() -> Unit) {

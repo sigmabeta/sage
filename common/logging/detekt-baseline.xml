@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ClassNaming:ConsoleHatchet.kt$console</ID>
+  </CurrentIssues>
+</SmellBaseline>

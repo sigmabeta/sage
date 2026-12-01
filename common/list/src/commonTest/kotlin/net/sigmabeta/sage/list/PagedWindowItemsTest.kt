@@ -15,7 +15,8 @@ class PagedWindowItemsTest {
     @Test
     fun `rows are mapped in order with their index`() {
         val indices = mutableListOf<Int>()
-        val items = PagedWindow(content = content(11..13), start = 10).toListItems(TEST_PAGINATION, OPERATION) { i, row ->
+        val window = PagedWindow(content = content(11..13), start = 10)
+        val items = window.toListItems(TEST_PAGINATION, OPERATION) { i, row ->
             indices += i
             row.toListModel()
         }
