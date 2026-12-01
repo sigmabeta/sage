@@ -20,6 +20,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | Module | Coordinates | Description |
 |--------|-------------|-------------|
 | `analytics` | `net.sigmabeta.sage:analytics` | Analytics event abstraction |
+| `app-dirs` | `net.sigmabeta.sage:app-dirs` | Per-OS data and config directories for plain JVM code |
 | `appcomm` | `net.sigmabeta.sage:appcomm` | App-wide communication bus (Moshi + KSP) |
 | `appinfo` | `net.sigmabeta.sage:appinfo` | App version / build info |
 | `atomic-files` | `net.sigmabeta.sage:atomic-files` | Atomic file writes for plain JVM code |
