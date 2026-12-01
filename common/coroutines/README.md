@@ -1,6 +1,6 @@
 # `:common:coroutines`
 
-> Shared coroutine primitives: a dispatcher bundle and a couple of `Flow` helpers.
+> Shared coroutine primitives: a dispatcher bundle with platform sets, an app-scope factory, and a `Flow` helper.
 
 Two small multiplatform building blocks used anywhere SAGE schedules background
 work. A leaf module — it depends on nothing but `kotlinx-coroutines-core` (which
@@ -11,6 +11,9 @@ it re-exports via `api`).
 | File | What it is |
 | --- | --- |
 | `SageDispatchers.kt` | A `data class` bundling the four dispatchers the app uses: `computation`, `disk`, `network`, `main`. Inject this instead of touching `Dispatchers.*` directly so tests can swap in test dispatchers. |
+| `SageDispatchers.Companion.allDefault()` | Every work dispatcher on `Dispatchers.Default`, `main` on `Dispatchers.Main`. For platforms without a blocking IO pool (the browser). |
+| `SageDispatchers.Companion.jvm()` (`jvmSharedMain`) | `Default` for computation, `IO` for disk and network, `Main` for main. For Android and desktop. |
+| `AppCoroutineScope.kt` | `appCoroutineScope(dispatchers)`: the app-lifetime scope on the computation dispatcher, with a `SupervisorJob`, so one failing child does not cancel it or its siblings. |
 | `CustomFlows.kt` | `CustomFlows.emitOnInterval(intervalMillis) { … }` — a `Flow` that runs `emitter` and emits its result every `intervalMillis`, forever. |
 
 ## Why depend on this module
@@ -40,5 +43,7 @@ platform's real dispatchers and provided through DI.
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
-- **Source set:** `commonMain`
+- **Source sets:** `commonMain`, `jvmSharedMain`
 - **SAGE dependencies:** none (leaf) — re-exports `kotlinx-coroutines-core`
+
+DI bindings for these live in `:common:coroutines-bindings` (opt-in) and `:android:coroutines` (contributed).

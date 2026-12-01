@@ -1,0 +1,18 @@
+package net.sigmabeta.sage.coroutines.bindings
+
+import dev.zacsweers.metro.BindingContainer
+import dev.zacsweers.metro.Provides
+import dev.zacsweers.metro.SingleIn
+import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.di.AppScope
+
+/**
+ * Binds [SageDispatchers.allDefault], for platforms without a blocking IO pool (the browser).
+ * Not auto-contributed: a graph opts in by listing it in `bindingContainers`.
+ */
+@BindingContainer
+object AllDefaultDispatcherBindings {
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideDispatchers(): SageDispatchers = SageDispatchers.allDefault()
+}

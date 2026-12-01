@@ -14,5 +14,11 @@ kotlin {
                 api(libs.kotlinx.coroutines.core)
             }
         }
+        named("commonTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.kotlinx.coroutines.test)
+            }
+        }
     }
 }
