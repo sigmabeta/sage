@@ -220,6 +220,9 @@ When an agent presents screenshot changes to the user, it presents the montages
 A green build, lint and unit-test run is necessary, not sufficient. A change is done when the gates
 it touches have run on their target.
 
+- `scripts/verify.sh` is SAGE's gate: it must print `OVERALL: PASS` before a change is done, and CI
+  runs the same script. A gate that runs no tests is a failure, not a pass.
+
 - A regression test must fail on the unfixed code. Revert the fix locally, confirm the test goes red,
   then keep it.
 - Closed-set mappings get a table test that names every case; a typed intent mapped onto an existing

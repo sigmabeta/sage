@@ -9,15 +9,15 @@ kotlin {
     }
 
     sourceSets {
-        named("jvmSharedMain") {
+        named("commonTest") {
             dependencies {
-                implementation(projects.common.connectivity)
+                implementation(kotlin("test"))
             }
         }
 
-        named("jvmSharedTest") {
+        named("jvmSharedMain") {
             dependencies {
-                implementation(kotlin("test"))
+                implementation(projects.common.connectivity)
             }
         }
     }

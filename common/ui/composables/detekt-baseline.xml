@@ -1,0 +1,13 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>LongMethod:ExpandingDropdownListItem.kt$@Composable fun ExpandingDropdownListItem( model: DropdownSettingListModel, actionSink: ActionSink, modifier: Modifier, padding: PaddingValues, )</ID>
+    <ID>LongMethod:GridImage.kt$@Composable private fun GridImageContent( model: GridImageListModel, actionSink: ActionSink, modifier: Modifier, padding: PaddingValues, )</ID>
+    <ID>LongMethod:IconNameCaptionListItem.kt$@Composable @Suppress("LongParameterList") fun IconNameCaptionListItem( name: String, caption: String, icon: Icon, clickAction: SageAction, active: Boolean, actionSink: ActionSink, modifier: Modifier, padding: PaddingValues, )</ID>
+    <ID>LongMethod:NameCaptionCheckboxListItem.kt$@Composable fun NameCaptionCheckboxListItem( model: NameCaptionCheckboxListModel, actionSink: ActionSink, modifier: Modifier, padding: PaddingValues, )</ID>
+    <ID>LongMethod:NameCaptionValueListItem.kt$@Composable fun NameCaptionValueListItem( model: NameCaptionValueListModel, actionSink: ActionSink, modifier: Modifier, padding: PaddingValues, )</ID>
+    <ID>MagicNumber:CollageLayout.kt$3</ID>
+    <ID>ReturnCount:LoadingItem.kt$@Composable @Suppress("MagicNumber") fun LoadingItem( seed: Long, loadingType: LoadingType, modifier: Modifier, padding: PaddingValues, )</ID>
+  </CurrentIssues>
+</SmellBaseline>

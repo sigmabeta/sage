@@ -28,6 +28,10 @@ classes, no `:real`/`:di` split of its own) — consumers subclass `ListState` a
   each computing `numberOfColumns(WidthClass)`), `WidthClass.kt`
   (`COMPACT`/`MEDIUM`/`EXPANDED` average widths), `PaginationType.kt`
   (`None` vs `Paginating` → `Standard`/`Reactive`, with `loadingType`/`pageSize`).
+- **Paged window** — `PagedWindowController.kt` (opens a window over a paged
+  source and grows it in both directions), `PagedWindow.kt` (the immutable value a
+  `ListState` holds) and `PagedWindowItems.kt` (`PagedWindow.toListItems`). See
+  [Paging](#paging).
 - **Scheduling seams** — `SageScheduler.kt` (bundles `SageDispatchers`,
   a `CoroutineScope`, and a `DelayManager`), `DelayManager.kt`
   (`shouldDelay()`, used by background loading to inject debug load delays).
@@ -189,6 +193,72 @@ fun SongListScreen(modifier: Modifier = Modifier) {
 `metroViewModel<…>()` works because the app installs the contributed
 `metroViewModelFactory` through `LocalMetroViewModelFactory`; there is no
 per-screen graph accessor.
+
+## Paging
+
+`PagedWindowController` owns the window of a `PaginationType.Standard` screen. It needs a
+`CoroutineScope`, not a ViewModel. The screen supplies a fetch and an id, embeds the window in its
+state, and renders it:
+
+```kotlin
+data class SongListState(
+    val window: PagedWindow<Song> = PagedWindow(),
+) : ListState() {
+    override val paginationType = PaginationType.Standard(LoadingType.TEXT_CAPTION, PAGE_SIZE)
+
+    override fun toListItems(stringProvider: StringProvider) = when (val loaded = window.content) {
+        is LCE.Error -> error("songs", loaded.error)
+        is LCE.Content if loaded.data.isEmpty() -> listOf(emptyState(stringProvider))
+        is LCE.Content -> window.toListItems(paginationType, "songs") { _, song -> songRow(song) }
+        is LCE.Loading, LCE.Uninitialized -> loading("songs")
+    }
+}
+
+// In the ViewModel:
+private val paging = PagedWindowController<Song>(
+    scope = viewModelScope,
+    operationName = "songs",
+    pageSize = PAGE_SIZE,
+    idOf = { it.id },
+) { offset, limit -> withContext(dispatchers.disk) { LCE.Content(repo.songs(offset, limit)) } }
+
+init {
+    paging.windows.onEach { window -> updateState { it.copy(window = window) } }.launchIn(viewModelScope)
+    paging.open()
+}
+
+override fun handleAction(action: SageAction) {
+    if (paging.handleAction(action)) return // Init*, LoadMoreRequested, LoadPreviousRequested
+    // the screen's own actions
+}
+```
+
+What the tests pin:
+
+| Situation | Result |
+|---|---|
+| A trigger while any page is in flight | Dropped. One request runs at a time, in either direction |
+| A row whose id is already present | Dropped; an append keeps the copy on screen, a prepend the fetched one |
+| A later page fails, throws, or is `Loading`/`Uninitialized` | Rows stay, the loading flag clears, the next trigger retries the same page |
+| The first page fails or throws | `content` is the error; `open` retries |
+| The first page is `Loading`/`Uninitialized` | Stays loading until `open` is called again |
+| A page is short or empty | Paging ends in that direction |
+| An appended page has no new rows | Paging down ends |
+| A prepended page has no new rows | Continues up, ending at zero |
+| `open` while a page is in flight | That request is cancelled and its result ignored, even if it ignores cancellation |
+| The scope is cancelled | Never an error; rows stay |
+| `fetch` throws an `Error` | Reaches the scope's handler; the loading flag clears |
+| An offset or page number out of range | Clamped; `offset + limit` never exceeds `Int.MAX_VALUE` |
+
+Offsets count the rows fetched, not the rows kept, so `end` can exceed `start` plus the row count.
+`start + index` is a row's position in the source only while the source returns no duplicates.
+
+Every member may be called from any thread. State is one immutable value replaced by
+compare-and-set, with no locks and no assumed dispatcher. `fetch`, and the merging of its rows, run
+in the scope's context, so `fetch` moves its own blocking work elsewhere.
+
+The list screens emit a paging trigger when the scroll position *enters* an edge. A dropped trigger,
+or a failed page, is retried when the user leaves that edge and returns.
 
 ## Module facts
 
