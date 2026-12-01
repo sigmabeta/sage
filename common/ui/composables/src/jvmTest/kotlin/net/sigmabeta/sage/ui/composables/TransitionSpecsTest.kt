@@ -82,34 +82,23 @@ class TransitionSpecsTest {
     @Test
     fun tabSwitchScalesDuration() {
         tabTable.forEach { case ->
-            val spec = tabSwitchSpec(TabSwitchDirection.FROM_START, case.scale)
+            val spec = tabSwitchSpec(case.scale)
             assertEquals(case.millis, spec.durationMillis, "duration at ${case.scale}")
         }
     }
 
     @Test
     fun tabSwitchKeepsTheAuthoredMaxSlide() {
-        assertEquals(400.dp, tabSwitchSpec(TabSwitchDirection.FROM_START, 1f).maxExitSlide)
+        assertEquals(400.dp, tabSwitchSpec(1f).maxExitSlide)
         assertEquals(
             120.dp,
-            tabSwitchSpec(TabSwitchDirection.FROM_START, 1f, maxExitSlide = 120.dp).maxExitSlide,
+            tabSwitchSpec(1f, maxExitSlide = 120.dp).maxExitSlide,
         )
     }
 
-    private fun direction(from: Int, to: Int, followIndexOrder: Boolean) =
-        tabSwitchDirection(initialIndex = from, targetIndex = to, followIndexOrder = followIndexOrder)
-
     @Test
-    fun tabSwitchDirectionFollowsIndexOrderWhenAsked() {
-        assertEquals(TabSwitchDirection.FROM_END, direction(0, 2, true))
-        assertEquals(TabSwitchDirection.FROM_START, direction(2, 0, true))
-        assertEquals(TabSwitchDirection.FROM_START, direction(1, 1, true))
-    }
-
-    @Test
-    fun tabSwitchDirectionIsFixedByDefault() {
-        assertEquals(TabSwitchDirection.FROM_START, direction(0, 2, false))
-        assertEquals(TabSwitchDirection.FROM_START, direction(2, 0, false))
+    fun aTabAlwaysEntersFromTheStart() {
+        assertEquals(-400, tabSwitchSpec(1f).enterOffsetX(400))
     }
 
     @Test

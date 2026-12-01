@@ -137,8 +137,7 @@ AnimatedContent(targetState, transitionSpec = { screenTransition(ScreenDirection
 // Switching top-level tabs: the new tab slides in, the old one slides down and fades out.
 val density = LocalDensity.current
 AnimatedContent(tab, transitionSpec = {
-    val direction = tabSwitchDirection(initialIndex, targetIndex, followIndexOrder = false)
-    tabSwitchTransition(tabSwitchSpec(direction, scale), density)
+    tabSwitchTransition(tabSwitchSpec(scale), density)
 }) { ... }
 ```
 
@@ -152,8 +151,7 @@ AnimatedContent(tab, transitionSpec = {
 Durations multiply by the scale. A spring has no duration, so its stiffness divides by the scale
 squared, which stretches its period by the same factor. A scale of zero or less runs as fast as
 possible: durations floor at 1 ms, and the spring's scale floors at 0.01 so nothing divides by zero.
-A push enters from the end and a pop from the start. A tab switch enters from the start unless
-`tabSwitchDirection(..., followIndexOrder = true)` picks the side from the tabs' order.
+A push enters from the end and a pop from the start. A tab switch always enters from the start.
 
 ## Strings
 

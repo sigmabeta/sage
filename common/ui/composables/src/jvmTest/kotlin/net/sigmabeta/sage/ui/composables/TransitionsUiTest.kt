@@ -24,7 +24,6 @@ import kotlin.test.assertTrue
 class TransitionsUiTest {
     private var page by mutableStateOf(0)
     private var direction by mutableStateOf(ScreenDirection.PUSH)
-    private var tabDirection by mutableStateOf(TabSwitchDirection.FROM_START)
     private var scale by mutableStateOf(1f)
 
     private fun ComposeUiTest.pushPopHost() {
@@ -47,7 +46,7 @@ class TransitionsUiTest {
                 AnimatedContent(
                     targetState = page,
                     transitionSpec = {
-                        tabSwitchTransition(tabSwitchSpec(tabDirection, scale), density)
+                        tabSwitchTransition(tabSwitchSpec(scale), density)
                     },
                 ) { Box(Modifier.fillMaxSize().testTag("page-$it")) }
             }
@@ -82,25 +81,12 @@ class TransitionsUiTest {
     }
 
     @Test
-    fun tabSwitchEntersFromTheStartByDefault() = runComposeUiTest {
+    fun tabSwitchEntersFromTheStartInBothOrders() = runComposeUiTest {
         tabHost()
-        tabDirection = tabSwitchDirection(initialIndex = 0, targetIndex = 2, followIndexOrder = false)
         move(to = 2)
-        assertTrue(left(2) < 0f, "incoming tab enters from the start: ${left(2)}")
-    }
-
-    @Test
-    fun tabSwitchFollowsIndexOrder() = runComposeUiTest {
-        tabHost()
-        page = 1
+        assertTrue(left(2) < 0f, "a later tab enters from the start: ${left(2)}")
         mainClock.advanceTimeBy(1_000)
 
-        tabDirection = tabSwitchDirection(initialIndex = 1, targetIndex = 2, followIndexOrder = true)
-        move(to = 2)
-        assertTrue(left(2) > 0f, "a later tab enters from the end: ${left(2)}")
-        mainClock.advanceTimeBy(1_000)
-
-        tabDirection = tabSwitchDirection(initialIndex = 2, targetIndex = 0, followIndexOrder = true)
         move(to = 0)
         assertTrue(left(0) < 0f, "an earlier tab enters from the start: ${left(0)}")
     }

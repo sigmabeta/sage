@@ -31,9 +31,6 @@ import androidx.compose.ui.unit.dp
 /** Which way a screen moves through the back stack. */
 enum class ScreenDirection { PUSH, POP }
 
-/** Which side an incoming tab slides in from. */
-enum class TabSwitchDirection { FROM_START, FROM_END }
-
 /** Authored stiffness of a push or pop slide at scale one. */
 const val BASE_SLIDE_STIFFNESS: Float = Spring.StiffnessMediumLow
 
@@ -111,44 +108,22 @@ fun screenTransition(direction: ScreenDirection, scale: Float): ContentTransform
 
 /** The numbers behind one tab switch, with the animation scale already applied. */
 data class TabSwitchSpec(
-    val direction: TabSwitchDirection,
     val durationMillis: Int,
     val maxExitSlide: Dp,
 ) {
-    /** The incoming tab's horizontal offset at the start of the slide. */
-    fun enterOffsetX(fullWidth: Int): Int =
-        if (direction == TabSwitchDirection.FROM_START) -fullWidth else fullWidth
+    /** The incoming tab's horizontal offset at the start of the slide: always from the start edge. */
+    fun enterOffsetX(fullWidth: Int): Int = -fullWidth
 }
 
 /** The spec for a tab switch at [scale]. A [scale] of zero or less finishes in a millisecond. */
 fun tabSwitchSpec(
-    direction: TabSwitchDirection,
     scale: Float,
     baseMillis: Int = BASE_TAB_SWITCH_MILLIS,
     maxExitSlide: Dp = DEFAULT_TAB_SWITCH_MAX_SLIDE,
 ): TabSwitchSpec = TabSwitchSpec(
-    direction = direction,
     durationMillis = scaledMillis(baseMillis, scale),
     maxExitSlide = maxExitSlide,
 )
-
-/**
- * Which side the incoming tab enters from.
- *
- * With [followIndexOrder] off it always enters from the start, as every tab switch always has. With
- * it on, moving to a later tab enters from the end and moving to an earlier (or the same) one from
- * the start, so the motion matches the tabs' left-to-right order.
- */
-fun tabSwitchDirection(
-    initialIndex: Int,
-    targetIndex: Int,
-    followIndexOrder: Boolean,
-): TabSwitchDirection =
-    if (followIndexOrder && targetIndex > initialIndex) {
-        TabSwitchDirection.FROM_END
-    } else {
-        TabSwitchDirection.FROM_START
-    }
 
 /** The outgoing tab's downward travel: its full height, but no further than [maxSlidePx]. */
 fun tabExitOffsetY(fullHeight: Int, maxSlidePx: Int): Int = minOf(fullHeight, maxSlidePx)
