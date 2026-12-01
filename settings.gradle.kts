@@ -88,6 +88,7 @@ include(
     ":common:ui:perf-compose",
     ":common:ui:list-screens",
     ":common:ui:strings",
+    ":common:ui:typography",
     ":common:ui:voyager",
     ":testing:perfbench",
     ":testing:perfbench-device",
