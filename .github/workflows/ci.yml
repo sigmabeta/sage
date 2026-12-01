@@ -1,0 +1,70 @@
+name: CI
+
+# The gate is scripts/verify.sh: the same script a developer runs. The `js` job is separate because
+# Kotlin/JS is configured only under -Psage.js=true and is never built on a developer machine.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A local path needs the checkout above, so the action's own checkout is off here. The compile
+      # platform is not guaranteed on the runner image, hence the explicit packages.
+      - uses: ./.github/actions/setup
+        with:
+          checkout: 'false'
+          android-packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+      # jq and bash are preinstalled on ubuntu-latest; the shell tests need both.
+      - name: Verify
+        run: scripts/verify.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: verification
+          path: build/verification/
+          if-no-files-found: ignore
+
+  js:
+    # Kotlin/JS: tests, and a compile of every module with a JS target. CI-only.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          checkout: 'false'
+          android-packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+      # Kotlin/JS uses the system Node and Yarn (the root build disables the plugin's own download).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Yarn 1.x
+        run: npm install -g yarn@1.22.22
+      - name: JS tests and compile
+        run: >-
+          ./gradlew -Psage.js=true jsTest compileKotlinJs --continue
+          --build-cache --no-daemon --max-workers=2 --console=plain
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: js-reports
+          path: |
+            **/build/reports/**
+            **/build/test-results/**/TEST-*.xml
+          if-no-files-found: ignore

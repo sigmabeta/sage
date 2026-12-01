@@ -249,6 +249,7 @@ ktor-server-cors               = { group = "io.ktor", name = "ktor-server-cors",
 ktor-server-partial-content    = { group = "io.ktor", name = "ktor-server-partial-content",     version.ref = "ktor" }
 ktor-server-auto-head-response = { group = "io.ktor", name = "ktor-server-auto-head-response",  version.ref = "ktor" }
 ktor-server-call-logging       = { group = "io.ktor", name = "ktor-server-call-logging",        version.ref = "ktor" }
+ktor-server-test-host          = { group = "io.ktor", name = "ktor-server-test-host",           version.ref = "ktor" }
 ktor-serialization-kotlinx-json = { group = "io.ktor", name = "ktor-serialization-kotlinx-json", version.ref = "ktor" }
 
 # Ktor JS client (apps/js → server) — kotlinx-serialization JSON wire format, JS engine binding.
@@ -265,40 +266,56 @@ logback-classic                = { group = "ch.qos.logback", name = "logback-cla
 # name = last path segment of the module path so Gradle can substitute without explicit rules)
 vgls-common-appcomm = { group = "com.vgleadsheets", name = "appcomm" }
 sage-common-analytics = { group = "net.sigmabeta.sage", name = "analytics" }
+sage-common-app-dirs = { group = "net.sigmabeta.sage", name = "app-dirs" }
 sage-common-appcomm = { group = "net.sigmabeta.sage", name = "appcomm" }
 sage-common-appinfo = { group = "net.sigmabeta.sage", name = "appinfo" }
+sage-common-atomic-files = { group = "net.sigmabeta.sage", name = "atomic-files" }
 sage-common-connectivity = { group = "net.sigmabeta.sage", name = "connectivity" }
 sage-common-storage-common = { group = "net.sigmabeta.sage", name = "common" }
 sage-common-coroutines = { group = "net.sigmabeta.sage", name = "coroutines" }
+sage-common-coroutines-bindings = { group = "net.sigmabeta.sage", name = "coroutines-bindings" }
 sage-common-logging = { group = "net.sigmabeta.sage", name = "logging" }
 sage-common-nav = { group = "net.sigmabeta.sage", name = "nav" }
+sage-common-notif = { group = "net.sigmabeta.sage", name = "notif" }
 sage-common-time = { group = "net.sigmabeta.sage", name = "time" }
+sage-common-viewmodel-factory = { group = "net.sigmabeta.sage", name = "viewmodel-factory" }
+sage-common-web-shell = { group = "net.sigmabeta.sage", name = "web-shell" }
 sage-common-ui-iconsApi = { group = "net.sigmabeta.sage", name = "icons-api" }
 sage-common-ui-iconsReal = { group = "net.sigmabeta.sage", name = "icons-real" }
 sage-common-ui-perfCompose = { group = "net.sigmabeta.sage", name = "perf-compose" }
 sage-common-ui-component-library = { group = "net.sigmabeta.sage", name = "component-library" }
 sage-common-ui-composables = { group = "net.sigmabeta.sage", name = "composables" }
+sage-common-ui-desktopWindow = { group = "net.sigmabeta.sage", name = "desktop-window" }
+sage-common-ui-keyboardFocus = { group = "net.sigmabeta.sage", name = "keyboard-focus" }
 sage-common-ui-listScreens = { group = "net.sigmabeta.sage", name = "list-screens" }
+sage-common-ui-searchScreen = { group = "net.sigmabeta.sage", name = "search-screen" }
 sage-common-ui-strings = { group = "net.sigmabeta.sage", name = "strings" }
 sage-testing-perfbench = { group = "net.sigmabeta.sage", name = "perfbench" }
 sage-testing-perfbenchCore = { group = "net.sigmabeta.sage", name = "perfbench-core" }
 sage-testing-perfbenchDevice = { group = "net.sigmabeta.sage", name = "perfbench-device" }
+sage-testing-screenshotHarness = { group = "net.sigmabeta.sage", name = "screenshot-harness" }
+sage-testing-testSupport = { group = "net.sigmabeta.sage", name = "test-support" }
 sage-common-wakelocks = { group = "net.sigmabeta.sage", name = "wakelocks" }
 sage-common-debug = { group = "net.sigmabeta.sage", name = "debug" }
 sage-common-di = { group = "net.sigmabeta.sage", name = "di" }
 sage-common-events = { group = "net.sigmabeta.sage", name = "events" }
 sage-common-images = { group = "net.sigmabeta.sage", name = "images" }
+sage-common-images-coil = { group = "net.sigmabeta.sage", name = "images-coil" }
 sage-common-freeform = { group = "net.sigmabeta.sage", name = "freeform" }
 sage-common-list = { group = "net.sigmabeta.sage", name = "list" }
 sage-common-pdf = { group = "net.sigmabeta.sage", name = "pdf" }
 sage-common-perf = { group = "net.sigmabeta.sage", name = "perf" }
+sage-common-search = { group = "net.sigmabeta.sage", name = "search" }
 sage-common-settings-general = { group = "net.sigmabeta.sage", name = "general" }
 sage-common-settings-environment = { group = "net.sigmabeta.sage", name = "environment" }
 sage-common-ui-components = { group = "net.sigmabeta.sage", name = "components" }
+sage-common-ui-voyager = { group = "net.sigmabeta.sage", name = "voyager" }
+sage-common-ui-typography = { group = "net.sigmabeta.sage", name = "typography" }
 sage-android-analytics = { group = "net.sigmabeta.sage.android", name = "analytics" }
 sage-android-connectivity = { group = "net.sigmabeta.sage.android", name = "connectivity" }
 sage-android-coroutines = { group = "net.sigmabeta.sage.android", name = "coroutines" }
 sage-android-firebase = { group = "net.sigmabeta.sage.android", name = "firebase" }
+sage-android-first-content = { group = "net.sigmabeta.sage.android", name = "first-content" }
 sage-android-logging = { group = "net.sigmabeta.sage.android", name = "logging" }
 sage-android-resources = { group = "net.sigmabeta.sage.android", name = "resources" }
 sage-android-ui-colors = { group = "net.sigmabeta.sage.android", name = "colors" }
@@ -357,6 +374,7 @@ sage-kmp = { id = "sage.kmp" }
 sage-kmp-js = { id = "sage.kmp.js" }
 sage-compose-android = { id = "sage.compose.android" }
 sage-compose-kmp = { id = "sage.compose.kmp" }
+sage-compose-resources = { id = "sage.compose.resources" }
 sage-compose-uitest = { id = "sage.compose.uitest" }
 sage-di = { id = "sage.di" }
 sage-di-worker-android = { id = "sage.di.worker.android" }

@@ -10,7 +10,7 @@ fulfils the multiplatform `Hatchet` contract with the Android backend.
 
 | File | What it is |
 | --- | --- |
-| `AndroidHatchet.kt` | `Hatchet` impl writing to `Log.println`/`Log.wtf`. Auto-derives a 16-char logcat tag from the calling stack frame, prefixes a fixed-width thread name, chunks messages over 4000 chars, and keeps the last 16 `HatchetError`s in a ring buffer (`recentErrors`). Silent unless `enabled`, which defaults to `BuildConfig.DEBUG`. |
+| `AndroidHatchet.kt` | `StackTagHatchet` subclass writing to `Log.println`/`Log.wtf`. Auto-derives a 16-char logcat tag from the calling stack frame, prefixes a fixed-width thread name, chunks messages over 4000 chars, and keeps the last 16 `HatchetError`s in a ring buffer (`recentErrors`). Emits nothing unless `enabled` (defaults to `BuildConfig.DEBUG`), but still records errors into `recentErrors` so release builds can show an error log. |
 
 ## Why depend on this module
 
@@ -18,7 +18,7 @@ Depend on `:android:logging` from the Android app to get a concrete `Hatchet`.
 Other code depends on the `:common:logging` `Hatchet` interface; the Android app
 constructs and binds `AndroidHatchet` so logging lands in logcat. The
 `buildConfig = true` flag exists so the impl can read `BuildConfig.DEBUG` and
-suppress all output in release builds by default. There are no DI bindings here —
+suppress logcat output in release builds by default. There are no DI bindings here —
 construction/binding is left to the consumer.
 
 ## Using it

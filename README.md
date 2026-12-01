@@ -20,32 +20,46 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | Module | Coordinates | Description |
 |--------|-------------|-------------|
 | `analytics` | `net.sigmabeta.sage:analytics` | Analytics event abstraction |
+| `app-dirs` | `net.sigmabeta.sage:app-dirs` | Per-OS data and config directories for plain JVM code |
 | `appcomm` | `net.sigmabeta.sage:appcomm` | App-wide communication bus (Moshi + KSP) |
 | `appinfo` | `net.sigmabeta.sage:appinfo` | App version / build info |
+| `atomic-files` | `net.sigmabeta.sage:atomic-files` | Atomic file writes for plain JVM code |
 | `connectivity` | `net.sigmabeta.sage:connectivity` | Network connectivity state |
-| `coroutines` | `net.sigmabeta.sage:coroutines` | Coroutine dispatcher providers |
+| `coroutines` | `net.sigmabeta.sage:coroutines` | Dispatcher sets, app-scope factory with a `SupervisorJob` |
+| `coroutines-bindings` | `net.sigmabeta.sage:coroutines-bindings` | Opt-in Metro binding containers for dispatchers and the app scope |
 | `debug` | `net.sigmabeta.sage:debug` | Debug-only utilities |
 | `di` | `net.sigmabeta.sage:di` | DI marker / scope types |
 | `events` | `net.sigmabeta.sage:events` | Event dispatcher |
 | `freeform` | `net.sigmabeta.sage:freeform` | Freeform / loosely-typed utilities |
 | `images` | `net.sigmabeta.sage:images` | Image loading abstractions |
-| `list` | `net.sigmabeta.sage:list` | List model types |
+| `images-coil` | `net.sigmabeta.sage:images-coil` | The Coil-aware image module: seeded placeholder-bitmap generator, `generated://` fetcher, Hatchet-backed Coil logger |
+| `list` | `net.sigmabeta.sage:list` | List model types and the `ListViewModel` base |
 | `logging` | `net.sigmabeta.sage:logging` | `Hatchet` logging abstraction |
 | `nav` | `net.sigmabeta.sage:nav` | Navigation destination types |
+| `notif` | `net.sigmabeta.sage:notif` | In-app notification manager persisted in `Storage`; title and category types are the app's |
 | `pdf` | `net.sigmabeta.sage:pdf` | PDF config model types |
 | `perf` | `net.sigmabeta.sage:perf` | Performance monitoring abstraction |
+| `search` | `net.sigmabeta.sage:search` | Search query pipeline: debounce, minimum length, superseded-search cancellation, settled-results history gate |
+| `server-support` | `net.sigmabeta.sage:server-support` | Ktor server helpers for web apps: environment reader, loopback check, single-page static serving with caller-supplied asset rules, JSON 404 for unknown API paths (plain JVM) |
 | `settings/general` | `net.sigmabeta.sage:general` | General settings model |
 | `settings/environment` | `net.sigmabeta.sage:environment` | Environment/server settings |
-| `storage/common` | `net.sigmabeta.sage:common` | Storage abstractions |
-| `time` | `net.sigmabeta.sage:time` | Time/date utilities (ThreeTen) |
+| `storage/common` | `net.sigmabeta.sage:common` | Storage interface; desktop file, browser and DataStore backends |
+| `time` | `net.sigmabeta.sage:time` | Injectable clock, duration and timestamp formatting (kotlinx-datetime) |
+| `viewmodel-factory` | `net.sigmabeta.sage:viewmodel-factory` | Opt-in Metro binding container for the `MetroViewModelFactory` with plain, assisted and manually-assisted provider maps |
+| `web-shell` | `net.sigmabeta.sage:web-shell` | Browser shell helpers, Compose-free: history bridge generic over the app's route (tagged state, ready and external-navigation guards, write-back suppression), Escape-key policy and listener, splash removal; `window.history` adapter in `jsMain` |
 | `ui/components` | `net.sigmabeta.sage:components` | Shared UI component model types |
 | `ui/component-library` | `net.sigmabeta.sage:component-library` | Drop-in debug component gallery: a pure `ListModel` catalog, a reducer for its live controls, and a style host |
 | `ui/composables` | `net.sigmabeta.sage:composables` | Shared Compose UI building blocks: `CollageLayout` and the `ListModel` renderer suite |
+| `ui/desktop-window` | `net.sigmabeta.sage:desktop-window` | Compose Desktop window helpers: persisted window size, Back key and mouse-button routing, window-focus lifecycle owner, open-URL |
 | `ui/icons-api` | `net.sigmabeta.sage:icons-api` | Icon-set API (Compose-free) |
 | `ui/icons-real` | `net.sigmabeta.sage:icons-real` | Compose implementation of `icons-api` |
+| `ui/keyboard-focus` | `net.sigmabeta.sage:keyboard-focus` | Arrow keys move focus directionally on every Compose target that lacks it (desktop, web) |
 | `ui/list-screens` | `net.sigmabeta.sage:list-screens` | Shared Compose list/screen scaffolds |
 | `ui/perf-compose` | `net.sigmabeta.sage:perf-compose` | Compose performance instrumentation |
+| `ui/search-screen` | `net.sigmabeta.sage:search-screen` | Shared Compose search screen and field: adaptive grid, pill field, theme-aware status-bar scrim |
 | `ui/strings` | `net.sigmabeta.sage:strings` | String resource abstractions |
+| `ui/typography` | `net.sigmabeta.sage:typography` | Shared Material 3 type scale and builder: caller-supplied brand and plain fonts, a font scale, and an optional base `Typography` |
+| `ui/voyager` | `net.sigmabeta.sage:voyager` | The only Voyager-aware module: a per-screen `ViewModelStore` (passthrough on Android) and the screen lifecycle effect |
 
 ### `android/` — Android library modules
 
@@ -55,6 +69,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `connectivity` | `net.sigmabeta.sage.android:connectivity` | Android connectivity implementation |
 | `coroutines` | `net.sigmabeta.sage.android:coroutines` | Android coroutine dispatcher impl |
 | `firebase` | `net.sigmabeta.sage.android:firebase` | Firebase setup |
+| `first-content` | `net.sigmabeta.sage.android:first-content` | Once-only `reportFullyDrawn` reporter for a `ComponentActivity`, behind an enabled flag |
 | `logging` | `net.sigmabeta.sage.android:logging` | `AndroidHatchet` implementation |
 | `resources` | `net.sigmabeta.sage.android:resources` | Android resource utilities |
 | `ui/strings` | `net.sigmabeta.sage.android:strings` | Android string-resource implementation |
@@ -67,6 +82,8 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `perfbench-core` | `net.sigmabeta.sage:perfbench-core` | Performance result schema, report math, comparison and Baseline merging (KMP) |
 | `perfbench` | `net.sigmabeta.sage:perfbench` | `perfbench` CLI: `diff`, `baseline`. Run with `./gradlew :testing:perfbench:run --args="…"`; checks: `./gradlew :testing:perfbench-core:check :testing:perfbench:check` |
 | `perfbench-device` | `net.sigmabeta.sage:perfbench-device` | On-device library for an app's `com.android.test` benchmark module: wake/lock, settled launches, no-fling gestures with position checks, macrobenchmark measurement, result writing (KMP; pure logic host-tested). Checks: `./gradlew :testing:perfbench-device:check` |
+| `screenshot-harness` | `net.sigmabeta.sage:screenshot-harness` | Android test support for Paparazzi screenshot modules: device matrix and width mapping, parameterized `ScreenshotTest` base class, `ListScreenPreview`/`ScreenPreview`, `@DevicePreviews`, classpath Compose resource reader. Leaf screenshot modules only; never a runtime dependency. Checks: `./gradlew :testing:screenshot-harness:check` |
+| `test-support` | `net.sigmabeta.sage:test-support` | Fakes of SAGE interfaces for unit tests: string provider, analytics, in-memory `Storage` with failure switches, recording `Hatchet`, single-dispatcher `SageDispatchers`, main-dispatcher setup, `LCE` await helpers (KMP). Add it to test source sets only. Checks: `./gradlew :testing:test-support:check` |
 
 ### `fake/` — test doubles
 
@@ -88,6 +105,8 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.compose.kmp` | Multiplatform Compose modules | same as `sage.kmp` + Compose Multiplatform |
 | `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
 | `sage.di.worker.android` | Android modules contributing WorkManager workers | DI + Android WorkManager bindings |
+| `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
+| `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 
 ### What `sage.android` configures
 
@@ -97,6 +116,52 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 - Core library desugaring enabled
 - `detekt-config.yml` from repo root
 
+### What `sage.compose.resources` configures
+
+Apply it next to `sage.kmp` in a module whose `src/commonMain/composeResources` holds strings or fonts, and name the
+package of the generated `Res` class:
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.kmp)
+    alias(libs.plugins.sage.compose.kmp)
+    alias(libs.plugins.sage.compose.resources)
+}
+
+sageComposeResources {
+    resourcePackage("com.example.strings.generated.resources")
+}
+```
+
+It applies the Compose Multiplatform plugin, makes `Res` public and always generated in that package, and turns on
+Android resources for the module. Without that, AGP 9 never wires an output directory on the
+`copyAndroid<Component>ComposeResourcesToAndroidAssets` tasks: resources are missing at runtime (CMP-9547) and the
+device-test copy task fails with "Value not set". It also exposes the `composeResourcesElements` configuration, a jar
+of the prepared resources under `composeResources/<package>/`, which `sage.screenshot` modules consume with
+`resources(...)`. The module keeps its Android `namespace` and the `components-resources` dependency (`api` or
+`implementation`, as suits what it exposes).
+
+### What `sage.screenshot` configures
+
+The namespace (from the module path), Paparazzi, SAGE's `appcomm` and `list` (the project in SAGE's own build, the
+`net.sigmabeta.sage:<module>` coordinate in a build that includes SAGE), and the Paparazzi report workaround. The
+module says the rest through an extension:
+
+```kotlin
+plugins { id("sage.screenshot") }
+
+sageScreenshot {
+    previews(":core:ui:previews")          // implementation: the app's previews module
+    resources(":core:strings:real")        // testImplementation of each module's composeResourcesElements
+    implementation(projects.features.home) // anything else the tests render
+}
+```
+
+A resource module exposes `composeResourcesElements`, a jar of its `composeResources`, because Compose
+Multiplatform keeps an Android module's resources off the unit-test classpath and Paparazzi would render keys.
+The plugin turns off the Gradle test HTML and JUnit XML reports, which crash under Gradle 9 (cashapp/paparazzi#2111);
+`SageScreenshotModulePlugin.disablePaparazziTestReports` says when to remove that and how to check.
+
 ## Coding Standards
 
 App-architecture rules for code built on SAGE — KMP-first app modules, repository-backed list and
@@ -105,6 +170,26 @@ grid screens, the `api`/`fake`/`real`/`di` module split, and the sample as the r
 
 **Presenting screenshots to the user for review:** agents use `scripts/paparazzi-diff.sh`, following
 [Presenting screenshots for review](CODING_STANDARDS.md#presenting-screenshots-for-review).
+
+**The gate for SAGE itself:** `scripts/verify.sh` runs everything CI's `verify` job runs — the
+configuration check, ktlint and detekt, every module's JVM, Android host and plain JVM unit tests (it
+fails if a module with test sources ran none), the compile of every Android library, the build-logic
+checks and the shell tests — and ends with `OVERALL: PASS` or `OVERALL: FAIL`. Run it before a change
+is called done. In SAGE's own build detekt and ktlint analyse every Kotlin source set under `src`
+(commonMain, jvmSharedMain, jsMain, every test set), not only `src/main`; an app that includes SAGE keeps
+the narrower default. Existing detekt findings are listed in each module's `detekt-baseline.xml`. Modules are picked up by Gradle task name, so a new module needs no edit to the script.
+JavaScript compiles and tests only in CI (the `js` job, `-Psage.js=true`).
+
+**Verifying an app the way CI does:** an app's `verify.sh` sources `scripts/verify-lib.sh` (runner,
+output-folder guard, submodule warnings, artifact collection) and keeps only its task table. See
+[`scripts/verify-lib.md`](scripts/verify-lib.md); its tests run with
+`/bin/bash scripts/tests/verify-lib-test.sh`.
+
+**Parallel worktrees of an app:** `scripts/worktree-add.sh`, `worktree-rm.sh` and
+`check-worktree-hygiene.sh` create, safely remove and check linked worktrees that contain the SAGE
+submodule, without ever touching the main checkout's submodule configuration. Apps call them from thin
+wrappers; see [`scripts/worktree-scripts.md`](scripts/worktree-scripts.md). Tests:
+`/bin/bash scripts/tests/worktree-scripts-test.sh`.
 
 ## How to Consume SAGE
 
@@ -200,6 +285,9 @@ After `checkout`, initialize the submodule before running Gradle:
 ```bash
 git submodule sync && git submodule update --init --recursive
 ```
+
+Or call the shared setup action and static-analysis workflow at a pinned tag, which check out with
+submodules and set up Java, the Android SDK and Gradle for you: see [.github/README.md](.github/README.md).
 
 ## Standalone Build
 

@@ -2,6 +2,7 @@ package net.sigmabeta.sage.plugins.components
 
 import com.android.build.api.dsl.CommonExtension
 import io.gitlab.arturbosch.detekt.Detekt
+import io.gitlab.arturbosch.detekt.DetektCreateBaselineTask
 import io.gitlab.arturbosch.detekt.extensions.DetektExtension
 import org.gradle.api.JavaVersion
 import org.gradle.api.Project
@@ -78,6 +79,13 @@ private inline fun <reified T : KotlinTopLevelExtension> Project.configureKotlin
     }
 }
 
+/**
+ * Whether lint covers every Kotlin source set. Read as a Gradle property, which belongs to the build
+ * the project is in and is safe under isolated projects, unlike state hung on `Gradle`.
+ */
+private fun Project.analyseAllSources(): Boolean =
+    providers.gradleProperty("sage.analyseAllSources").orNull.toBoolean()
+
 internal fun Project.configureDetekt() {
     with(pluginManager) {
         apply("io.gitlab.arturbosch.detekt")
@@ -94,6 +102,17 @@ internal fun Project.configureDetekt() {
     // absolute-path entries, hence the path predicate.
     tasks.withType<Detekt>().configureEach {
         exclude { it.file.path.contains("/build/") }
+    }
+
+    // Detekt's default source is src/main, which leaves every multiplatform source set (commonMain,
+    // jvmMain, androidMain, jsMain, jvmSharedMain) and every test source set unchecked: the task
+    // reports NO-SOURCE. When the build asks for it (SAGE's own does, in gradle.properties),
+    // analyse every Kotlin file under src as text, so a new source set needs no wiring and a JS one
+    // needs no JS toolchain. Baselines are generated from the same files.
+    if (analyseAllSources()) {
+        val allKotlin = layout.projectDirectory.dir("src").asFileTree.matching { include("**/*.kt") }
+        tasks.withType<Detekt>().configureEach { setSource(allKotlin) }
+        tasks.withType<DetektCreateBaselineTask>().configureEach { setSource(allKotlin) }
     }
 }
 
@@ -121,5 +140,17 @@ internal fun Project.configureKtlint() {
 
     tasks.withType<BaseKtLintCheckTask>().configureEach {
         exclude { it.file.path.contains("/build/") }
+    }
+
+    // The JS source sets exist only under -Psage.js=true, so without it ktlint never sees them. When
+    // the build asks for every source set to be analysed (SAGE's own, see gradle.properties),
+    // check the JS directories as text with the matching common check: no JS toolchain needed.
+    if (analyseAllSources()) {
+        mapOf("jsMain" to "CommonMain", "jsTest" to "CommonTest").forEach { (dir, common) ->
+            val jsSources = layout.projectDirectory.dir("src/$dir")
+            tasks.matching { it.name == "runKtlintCheckOver${common}SourceSet" }.configureEach {
+                (this as BaseKtLintCheckTask).source(jsSources)
+            }
+        }
     }
 }

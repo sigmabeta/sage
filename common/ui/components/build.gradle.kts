@@ -9,6 +9,12 @@ kotlin {
     }
 
     sourceSets {
+        named("jvmTest") {
+            dependencies {
+                implementation(kotlin("test"))
+            }
+        }
+
         named("commonMain") {
             dependencies {
                 api(libs.kotlinx.collections.immutable)

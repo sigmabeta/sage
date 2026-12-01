@@ -21,6 +21,14 @@ gives you the state and model types).
   an `itemContent` slot, fires `SageAction.Resume` on title change, and applies a
   content-padding built from the navigation-bar inset plus `LocalListBottomInset`
   (bottom) and `LocalListSideInsets` (start/end).
+- **Adaptive host** — `AdaptiveListScreen.kt` renders a `ListScreen` or `GridScreen`
+  from the state's `ColumnType` at a `WidthClass` you pass in, using `adaptiveLayoutFor`
+  from `:common:list`. Zero or one column is a list, so a column wider than the
+  width class no longer throws. It forwards its arguments unchanged; lifecycle
+  effects, window measurement and insets stay with the caller. `WidthClassDp.kt` adds
+  `WidthClass.fromDp(Dp)` and the optional `currentWindowWidthClass()`, which reads
+  the window width (rounded to whole dp). An app that measures its content area
+  calls `WidthClass.fromDp` itself instead.
 - **Pagination** — `PaginationLazyState.kt` (an internal interface abstracting the
   slice of `LazyListState`/`LazyGridState` paging needs, with `asPaginationState()`
   adapters for each) and `PaginationEffects.kt` (the `snapshotFlow`-driven effects
@@ -85,9 +93,9 @@ fun SongListScreen(modifier: Modifier = Modifier) {
 }
 ```
 
-`SongListViewModel` is the Metro-contributed `androidx.lifecycle.ViewModel` from
-`:common:list`'s [Using it](../../list/README.md#using-it) example — there is no
-brain to pass in, and the ViewModel's `viewModelScope` owns the loading work.
+`SongListViewModel` is the Metro-contributed `ListViewModel` from `:common:list`'s
+[Using it](../../list/README.md#using-it) example; its `viewModelScope` owns the
+loading work.
 
 `ReorderableScreen` has the same shape but its `itemContent` additionally
 receives an `isDragging: Boolean` and a `dragHandle: Modifier` to attach to the

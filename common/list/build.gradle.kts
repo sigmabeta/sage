@@ -12,6 +12,7 @@ kotlin {
         named("commonMain") {
             dependencies {
                 api(libs.kotlinx.collections.immutable)
+                api(libs.androidx.lifecycle.viewmodel)
                 api(projects.common.appcomm)
                 api(projects.common.analytics)
                 api(projects.common.coroutines)
@@ -19,6 +20,12 @@ kotlin {
                 api(projects.common.nav)
                 api(projects.common.ui.strings)
                 implementation(projects.common.ui.components)
+            }
+        }
+        named("commonTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.kotlinx.coroutines.test)
             }
         }
     }
