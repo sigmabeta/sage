@@ -103,7 +103,10 @@ class DeviceBench(
         try {
             return section(id, "axis" to axis) { block() }
         } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
-            keepFailureArtifacts(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()), testName)
+            // Only for a failure outside the measured blocks, which keep their own (see keepingArtifacts).
+            if (!artifactFile(failureScreenshotName(testName)).exists()) {
+                keepFailureArtifacts(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()), testName)
+            }
             throw failure
         } finally {
             // From a `finally` so an exception mid-run still emits the end; only a process crash
@@ -111,6 +114,19 @@ class DeviceBench(
             logInfo(endTestLine(testName, elapsedMillis(start)))
         }
     }
+
+    /**
+     * Runs a setup or measured [block], keeping the screenshot and window dump at the moment it fails:
+     * by the time the failure leaves the macrobenchmark call, its teardown has killed the app, and the
+     * artifacts would show the launcher.
+     */
+    private inline fun <T> MacrobenchmarkScope.keepingArtifacts(testName: String, block: () -> T): T =
+        try {
+            block()
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
+            keepFailureArtifacts(device, testName)
+            throw failure
+        }
 
     private fun write(accumulator: AxisAccumulator<*>) {
         writeResult(
@@ -147,23 +163,27 @@ class DeviceBench(
             experimentalConfig = null,
             startupMode = StartupMode.WARM,
             setupBlock = {
-                lockPortrait(device)
-                pressHome()
-                if (!seeded) {
-                    seeded = true
-                    seed(spec.seed)
+                keepingArtifacts(spec.testName) {
+                    lockPortrait(device)
+                    pressHome()
+                    if (!seeded) {
+                        seeded = true
+                        seed(spec.seed)
+                    }
+                    spec.beforeEach?.invoke(this)
+                    val gestures = Gestures(this, spec.scrollerFinder)
+                    launchChecked(app, spec.start)
+                    awaitReady(spec.id, spec.testName, spec.ready, spec.start.label)
+                    spec.settleOn?.let { awaitSettled(gestures, it, spec.start.label) }
+                    // One unmeasured cycle loads the screen's images, so every measured iteration starts
+                    // from the same cache state instead of only the first one paying for the loads.
+                    spec.gesture(gestures, spec.warmUpCycles)
                 }
-                spec.beforeEach?.invoke(this)
-                val gestures = Gestures(this, spec.scrollerFinder)
-                launchChecked(app, spec.start)
-                awaitReady(spec.id, spec.testName, spec.ready, spec.start.label)
-                spec.settleOn?.let { awaitSettled(gestures, it, spec.start.label) }
-                // One unmeasured cycle loads the screen's images, so every measured iteration starts
-                // from the same cache state instead of only the first one paying for the loads.
-                spec.gesture(gestures, spec.warmUpCycles)
             },
         ) {
-            spec.gesture(Gestures(this, spec.scrollerFinder), spec.scrollCycles)
+            keepingArtifacts(spec.testName) {
+                spec.gesture(Gestures(this, spec.scrollerFinder), spec.scrollCycles)
+            }
         }
         return uiResult(uiMeasurement(spec.id, spec.traceSections, testResult.toRawMetrics()))
     }
@@ -185,29 +205,35 @@ class DeviceBench(
             experimentalConfig = null,
             startupMode = mode,
             setupBlock = {
-                lockPortrait(device)
-                if (!seeded) {
-                    seeded = true
-                    // The compilation reset reinstalls the app (its data goes with it), so anything
-                    // the seed stores has to be stored here, after the reset. Then put the app back
-                    // in the state the mode asks for: a COLD launch needs a dead process and cold caches.
-                    if (spec.seed != null) {
-                        seed(spec.seed)
-                        if (mode == StartupMode.COLD) {
-                            killProcess()
-                            dropKernelPageCache()
+                keepingArtifacts(spec.testName) {
+                    lockPortrait(device)
+                    if (!seeded) {
+                        seeded = true
+                        // The compilation reset reinstalls the app (its data goes with it), so anything
+                        // the seed stores has to be stored here, after the reset. Then put the app back
+                        // in the state the mode asks for: a COLD launch needs a dead process and cold caches.
+                        if (spec.seed != null) {
+                            seed(spec.seed)
+                            if (mode == StartupMode.COLD) {
+                                killProcess()
+                                dropKernelPageCache()
+                            }
                         }
                     }
+                    spec.beforeEach?.invoke(this)
+                    pressHome()
                 }
-                spec.beforeEach?.invoke(this)
-                pressHome()
             },
         ) {
-            // The launcher intent plus the app's launch extras: the same launch an unmeasured run makes.
-            startActivityAndWait { intent -> app.launchExtras.forEach { (key, value) -> intent.putExtra(key, value) } }
-            // A blank first frame can let the first content compose after the launch is reported
-            // complete. Keep the trace open until it has, or reportFullyDrawn() lands outside the window.
-            device.wait(Until.hasObject(spec.awaitContent), spec.awaitContentTimeoutMs)
+            keepingArtifacts(spec.testName) {
+                // The launcher intent plus the app's launch extras: the same launch an unmeasured run makes.
+                startActivityAndWait { intent ->
+                    app.launchExtras.forEach { (key, value) -> intent.putExtra(key, value) }
+                }
+                // A blank first frame can let the first content compose after the launch is reported
+                // complete. Keep the trace open until it has, or reportFullyDrawn() lands outside the window.
+                device.wait(Until.hasObject(spec.awaitContent), spec.awaitContentTimeoutMs)
+            }
         }
         return startupResult(startupMeasurement(spec.id, testResult.toRawMetrics()))
     }

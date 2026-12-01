@@ -101,11 +101,13 @@ fun writeResult(result: PerfResult) {
     }
 }
 
+internal fun failureScreenshotName(name: String): String = "failure-$name.png"
+
 /** Keeps what the device showed — a screenshot and the window dump — under `failure-<name>.{png,xml}`. */
 fun keepFailureArtifacts(device: UiDevice, name: String) {
     // The in-process dump does not depend on the uiautomator shell tool being able to reach the window.
     runCatching { device.dumpWindowHierarchy(artifactFile("failure-$name.xml")) }
-    runCatching { device.takeScreenshot(artifactFile("failure-$name.png")) }
+    runCatching { device.takeScreenshot(artifactFile(failureScreenshotName(name))) }
 }
 
 internal fun logInfo(message: String) {
