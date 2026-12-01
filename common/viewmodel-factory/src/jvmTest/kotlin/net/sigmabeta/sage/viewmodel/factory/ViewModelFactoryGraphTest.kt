@@ -29,7 +29,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotSame
 
 @Inject
-class PlainViewModel() : ViewModel()
+class PlainViewModel : ViewModel()
 
 private val ID_KEY = object : CreationExtras.Key<String> {}
 
