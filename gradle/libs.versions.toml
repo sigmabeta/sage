@@ -249,6 +249,7 @@ ktor-server-cors               = { group = "io.ktor", name = "ktor-server-cors",
 ktor-server-partial-content    = { group = "io.ktor", name = "ktor-server-partial-content",     version.ref = "ktor" }
 ktor-server-auto-head-response = { group = "io.ktor", name = "ktor-server-auto-head-response",  version.ref = "ktor" }
 ktor-server-call-logging       = { group = "io.ktor", name = "ktor-server-call-logging",        version.ref = "ktor" }
+ktor-server-test-host          = { group = "io.ktor", name = "ktor-server-test-host",           version.ref = "ktor" }
 ktor-serialization-kotlinx-json = { group = "io.ktor", name = "ktor-serialization-kotlinx-json", version.ref = "ktor" }
 
 # Ktor JS client (apps/js → server) — kotlinx-serialization JSON wire format, JS engine binding.
@@ -283,6 +284,8 @@ sage-common-ui-iconsReal = { group = "net.sigmabeta.sage", name = "icons-real" }
 sage-common-ui-perfCompose = { group = "net.sigmabeta.sage", name = "perf-compose" }
 sage-common-ui-component-library = { group = "net.sigmabeta.sage", name = "component-library" }
 sage-common-ui-composables = { group = "net.sigmabeta.sage", name = "composables" }
+sage-common-ui-desktopWindow = { group = "net.sigmabeta.sage", name = "desktop-window" }
+sage-common-ui-keyboardFocus = { group = "net.sigmabeta.sage", name = "keyboard-focus" }
 sage-common-ui-listScreens = { group = "net.sigmabeta.sage", name = "list-screens" }
 sage-common-ui-searchScreen = { group = "net.sigmabeta.sage", name = "search-screen" }
 sage-common-ui-strings = { group = "net.sigmabeta.sage", name = "strings" }
@@ -370,6 +373,7 @@ sage-kmp = { id = "sage.kmp" }
 sage-kmp-js = { id = "sage.kmp.js" }
 sage-compose-android = { id = "sage.compose.android" }
 sage-compose-kmp = { id = "sage.compose.kmp" }
+sage-compose-resources = { id = "sage.compose.resources" }
 sage-compose-uitest = { id = "sage.compose.uitest" }
 sage-di = { id = "sage.di" }
 sage-di-worker-android = { id = "sage.di.worker.android" }

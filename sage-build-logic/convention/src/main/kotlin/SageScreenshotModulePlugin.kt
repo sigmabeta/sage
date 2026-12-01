@@ -32,7 +32,7 @@ abstract class SageScreenshotExtension(private val project: Project) {
     fun resources(vararg paths: String) = paths.forEach { path ->
         project.dependencies.add(
             "testImplementation",
-            project.dependencies.project(mapOf("path" to path, "configuration" to RESOURCES_CONFIGURATION)),
+            project.dependencies.project(mapOf("path" to path, "configuration" to SAGE_COMPOSE_RESOURCES_ELEMENTS)),
         )
     }
 
@@ -45,10 +45,6 @@ abstract class SageScreenshotExtension(private val project: Project) {
 
     private fun Any.asDependency(handler: DependencyHandler): Any =
         if (this is String && startsWith(":")) handler.project(mapOf("path" to this)) else this
-
-    internal companion object {
-        const val RESOURCES_CONFIGURATION = "composeResourcesElements"
-    }
 }
 
 /**

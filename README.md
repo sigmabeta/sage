@@ -40,6 +40,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `pdf` | `net.sigmabeta.sage:pdf` | PDF config model types |
 | `perf` | `net.sigmabeta.sage:perf` | Performance monitoring abstraction |
 | `search` | `net.sigmabeta.sage:search` | Search query pipeline: debounce, minimum length, superseded-search cancellation, settled-results history gate |
+| `server-support` | `net.sigmabeta.sage:server-support` | Ktor server helpers for web apps: environment reader, loopback check, single-page static serving with caller-supplied asset rules, JSON 404 for unknown API paths (plain JVM) |
 | `settings/general` | `net.sigmabeta.sage:general` | General settings model |
 | `settings/environment` | `net.sigmabeta.sage:environment` | Environment/server settings |
 | `storage/common` | `net.sigmabeta.sage:common` | Storage interface; desktop file, browser and DataStore backends |
@@ -48,8 +49,10 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `ui/components` | `net.sigmabeta.sage:components` | Shared UI component model types |
 | `ui/component-library` | `net.sigmabeta.sage:component-library` | Drop-in debug component gallery: a pure `ListModel` catalog, a reducer for its live controls, and a style host |
 | `ui/composables` | `net.sigmabeta.sage:composables` | Shared Compose UI building blocks: `CollageLayout` and the `ListModel` renderer suite |
+| `ui/desktop-window` | `net.sigmabeta.sage:desktop-window` | Compose Desktop window helpers: persisted window size, Back key and mouse-button routing, window-focus lifecycle owner, open-URL |
 | `ui/icons-api` | `net.sigmabeta.sage:icons-api` | Icon-set API (Compose-free) |
 | `ui/icons-real` | `net.sigmabeta.sage:icons-real` | Compose implementation of `icons-api` |
+| `ui/keyboard-focus` | `net.sigmabeta.sage:keyboard-focus` | Arrow keys move focus directionally on every Compose target that lacks it (desktop, web) |
 | `ui/list-screens` | `net.sigmabeta.sage:list-screens` | Shared Compose list/screen scaffolds |
 | `ui/perf-compose` | `net.sigmabeta.sage:perf-compose` | Compose performance instrumentation |
 | `ui/search-screen` | `net.sigmabeta.sage:search-screen` | Shared Compose search screen and field: adaptive grid, pill field, theme-aware status-bar scrim |
@@ -101,6 +104,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.compose.kmp` | Multiplatform Compose modules | same as `sage.kmp` + Compose Multiplatform |
 | `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
 | `sage.di.worker.android` | Android modules contributing WorkManager workers | DI + Android WorkManager bindings |
+| `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 
 ### What `sage.android` configures
@@ -110,6 +114,31 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 - JVM 17 source/target compatibility
 - Core library desugaring enabled
 - `detekt-config.yml` from repo root
+
+### What `sage.compose.resources` configures
+
+Apply it next to `sage.kmp` in a module whose `src/commonMain/composeResources` holds strings or fonts, and name the
+package of the generated `Res` class:
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.kmp)
+    alias(libs.plugins.sage.compose.kmp)
+    alias(libs.plugins.sage.compose.resources)
+}
+
+sageComposeResources {
+    resourcePackage("com.example.strings.generated.resources")
+}
+```
+
+It applies the Compose Multiplatform plugin, makes `Res` public and always generated in that package, and turns on
+Android resources for the module. Without that, AGP 9 never wires an output directory on the
+`copyAndroid<Component>ComposeResourcesToAndroidAssets` tasks: resources are missing at runtime (CMP-9547) and the
+device-test copy task fails with "Value not set". It also exposes the `composeResourcesElements` configuration, a jar
+of the prepared resources under `composeResources/<package>/`, which `sage.screenshot` modules consume with
+`resources(...)`. The module keeps its Android `namespace` and the `components-resources` dependency (`api` or
+`implementation`, as suits what it exposes).
 
 ### What `sage.screenshot` configures
 
@@ -255,6 +284,9 @@ After `checkout`, initialize the submodule before running Gradle:
 ```bash
 git submodule sync && git submodule update --init --recursive
 ```
+
+Or call the shared setup action and static-analysis workflow at a pinned tag, which check out with
+submodules and set up Java, the Android SDK and Gradle for you: see [.github/README.md](.github/README.md).
 
 ## Standalone Build
 
