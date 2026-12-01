@@ -6,7 +6,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import net.sigmabeta.sage.atomicfiles.AtomicFiles
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.nio.file.attribute.PosixFilePermission
 import java.util.Properties
 import java.util.concurrent.ConcurrentHashMap
 
@@ -15,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Keys are namespaced by type (`string.` / `int.`), so a string key and an int key with the same
  * name stay separate. A save updates the in-memory flow first, so it is visible at once, then
- * rewrites the whole file through [AtomicFiles] (owner-only, as a temporary file would be), so a
+ * rewrites the whole file through [AtomicFiles] (ordinary file mode, from the process umask), so a
  * crash cannot leave a half-written file. Writes are serialized, and each one rewrites every
  * key, so quick saves of different keys all end up in the file.
  *
@@ -77,12 +76,11 @@ class PropertiesFileStorage(
 
         val bytes = ByteArrayOutputStream().also { props.store(it, header) }.toByteArray()
         file.parentFile?.mkdirs()
-        AtomicFiles.write(file.toPath(), bytes, OWNER_ONLY)
+        AtomicFiles.write(file.toPath(), bytes)
     }
 
     private companion object {
         const val STRING_PREFIX = "string."
         const val INT_PREFIX = "int."
-        val OWNER_ONLY = setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)
     }
 }

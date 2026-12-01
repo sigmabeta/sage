@@ -5,7 +5,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.runTest
@@ -87,12 +89,14 @@ abstract class StorageContractTest {
     @Test
     fun activeCollectorSeesLaterSaves() = runStorageTest {
         val storage = open()
-        val seen = mutableListOf<String?>()
-        val job = launch(callerDispatcher) { storage.savedStringFlow("theme").collect { seen += it } }
+        val seen = MutableStateFlow<List<String?>>(emptyList())
+        val job = launch(callerDispatcher) {
+            storage.savedStringFlow("theme").collect { value -> seen.update { it + value } }
+        }
         storage.saveString("theme", "one")
-        awaitTrue { "one" in seen.toList() }
+        awaitTrue { "one" in seen.value }
         storage.saveString("theme", "two")
-        awaitTrue { seen.toList().lastOrNull() == "two" }
+        awaitTrue { seen.value.lastOrNull() == "two" }
         job.cancel()
         close(storage)
     }

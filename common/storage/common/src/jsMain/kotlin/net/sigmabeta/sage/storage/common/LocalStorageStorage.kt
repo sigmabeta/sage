@@ -19,7 +19,7 @@ class LocalStorageStorage private constructor(private val inner: AreaStorage) : 
 
     init {
         window.addEventListener("storage", { event ->
-            val storageEvent = event as StorageEvent
+            val storageEvent = event.unsafeCast<StorageEvent>()
             // The event also fires for sessionStorage, which this class never uses; a null area
             // is treated as localStorage.
             val area = storageEvent.storageArea

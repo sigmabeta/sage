@@ -37,9 +37,8 @@ unchanged, and the desktop file stays readable by that old code:
 
 - **File.** Lines `string.<key>=<value>` and `int.<key>=<value>` in the encoding `Properties.store`
   writes (ISO-8859-1, `\uXXXX` for other characters, `\:` and `\=` escaped). Other lines and
-  non-numeric ints are ignored on load, and dropped on the next save. The file is written owner-only
-  (as the temporary file the old code moved into place was). The temporary file now comes from
-  `AtomicFiles` rather than `File.createTempFile`.
+  non-numeric ints are ignored on load, and are not written back on the next save. The file has the
+  ordinary mode the process umask gives (typically 0644).
 - **Browser.** A value is the plain text under `keyPrefix + key`; an int is its decimal text.
 - **DataStore.** The DataStore's own file, `stringPreferencesKey(key)` / `intPreferencesKey(key)`.
 
@@ -67,7 +66,7 @@ capabilities and checks them):
 | --- | --- | --- | --- |
 | Save visible in a flow when the call returns | yes | yes | **no**, once the DataStore has written it |
 | Same name as string and int | separate slots | **one slot**: `saveInt` also moves the string flow (to the int's text); `saveString` does not move the int flow | **one typed slot**: the later save replaces the other type's value, and the flow of the replaced type throws `ClassCastException` |
-| Successive saves of one key land in call order | yes | yes | **not guaranteed**: each save is its own coroutine on the disk dispatcher, which is multi-threaded in the apps |
+| Successive saves of one key land in call order | yes | yes | **not guaranteed** (existing behaviour): each save is its own coroutine on the disk dispatcher, which is multi-threaded in the apps |
 | Thread-safe | yes | no (one page thread) | yes |
 
 Do not rely on the rows where they differ; a key should have one type and be read after the

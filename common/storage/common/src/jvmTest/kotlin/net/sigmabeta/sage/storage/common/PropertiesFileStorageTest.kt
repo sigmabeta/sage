@@ -4,7 +4,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.attribute.PosixFilePermission
 import java.util.Properties
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
@@ -92,7 +91,7 @@ class PropertiesFileStorageTest {
     }
 
     @Test
-    fun anExistingFileKeepsItsUnrelatedKeysOnlyIfTheyAreOurs() = runBlocking {
+    fun unrelatedLinesAreDroppedOnTheNextSaveAsTheOldCodeDidIt() = runBlocking {
         file.writeText(written, Charsets.ISO_8859_1)
         val storage = PropertiesFileStorage(file, header = "Desktop settings")
         storage.saveInt("count", 43)
@@ -100,13 +99,19 @@ class PropertiesFileStorageTest {
         assertEquals(43, reread.savedIntFlow("count").first())
         assertEquals("dark", reread.savedStringFlow("theme").first())
         assertEquals(-7, reread.savedIntFlow("a:b=c").first())
+        val props = Properties()
+        file.inputStream().use(props::load)
+        assertNull(props.getProperty("other.ignored"))
+        assertNull(props.getProperty("int.garbage"))
+        assertEquals("43", props.getProperty("int.count"))
     }
 
     @Test
-    fun theFileIsOwnerOnlyLikeTheTempFileTheCopiesMoved() {
+    fun theFileModeIsTheOneFileCreateTempFileGives() {
         PropertiesFileStorage(file, header = "h").saveString("k", "v")
-        val permissions = Files.getPosixFilePermissions(file.toPath())
-        assertEquals(setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE), permissions)
+        val sibling = File.createTempFile("settings", ".tmp", dir)
+        val expected = Files.getPosixFilePermissions(sibling.toPath())
+        assertEquals(expected, Files.getPosixFilePermissions(file.toPath()))
     }
 
     @Test
