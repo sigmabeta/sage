@@ -1,0 +1,24 @@
+{
+    "axes": [
+        {
+            "axis": "startup",
+            "metric_label": "time to first content p50 (ms)",
+            "scenarios": [
+                {
+                    "scenario": "startup.cold",
+                    "baseline_metric": 427.344479,
+                    "current_metric": 437.149948,
+                    "ratio": 0.9775695524044761
+                },
+                {
+                    "scenario": "startup.warm",
+                    "baseline_metric": 200.64526,
+                    "current_metric": 195.989844,
+                    "ratio": 1.0237533532604883
+                }
+            ],
+            "geometric_mean": 1.0003949756568338
+        }
+    ],
+    "geometric_mean": 1.0003949756568338
+}

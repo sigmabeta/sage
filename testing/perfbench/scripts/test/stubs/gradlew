@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Stub gradlew for the device-script tests. Two kinds of call, told apart by the task name:
+#   *connected*       the benchmark task: writes results-<axis>.json for each serial in
+#                     $STUB_RESULT_SERIALS under $STUB_ADDITIONAL_OUT, the way AGP names the dirs
+#   *perfbench:run    the CLI: `baseline` copies the first run to --out; `diff` prints per $STUB_DIFF
+# Every call's arguments are appended to $STUB_DIR/gradle.log.
+echo "gradlew $*" >>"$STUB_DIR/gradle.log"
+task=""
+for a in "$@"; do
+  case "$a" in
+    *connected*) task=bench ;;
+    *perfbench:run) task=cli ;;
+    --args=*) cliargs="${a#--args=}" ;;
+  esac
+done
+if [ "$task" = "bench" ]; then
+  echo "> Task stub benchmark"
+  for s in ${STUB_RESULT_SERIALS:-}; do
+    model="$(cat "$STUB_DIR/dev/$s/model")"
+    abi="$(cat "$STUB_DIR/dev/$s/abi")"
+    d="$STUB_ADDITIONAL_OUT/connected/$model - 13"
+    mkdir -p "$d"
+    printf '{"machine":{"model":"%s","abi":"%s"},"axes":{}}\n' "$model" "$abi" >"$d/results-${STUB_AXIS:-ui}.json"
+  done
+  for s in ${STUB_REFUSE_SERIALS:-}; do
+    model="$(cat "$STUB_DIR/dev/$s/model")"
+    d="$STUB_ADDITIONAL_OUT/connected/$model - 13"
+    mkdir -p "$d"
+    echo "ERRORS (not suppressed): LOW-BATTERY Benchmark is running with a low battery" \
+      >"$d/additionaltestoutput.benchmark.message_1.txt"
+  done
+  exit "${STUB_BENCH_RC:-0}"
+fi
+if [ "$task" = "cli" ]; then
+  # What a build that prints at configuration time does, even under -q: a line before the CLI's own
+  # output (and, with STUB_NOISE=2, one after it too).
+  [ -n "${STUB_NOISE:-}" ] && echo "Including firebase: false"
+  set -- $cliargs
+  cmd="$1"; shift
+  out=""; refusal_out=""; summary_out=""; runs=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --runs) runs="$2"; shift ;;
+      --out) out="$2"; shift ;;
+      --refusal-out) refusal_out="$2"; shift ;;
+      --summary-out) summary_out="$2"; shift ;;
+    esac
+    shift
+  done
+  # emit <file> <text>: the CLI's stdout line, and the same text in the file when one was asked for.
+  emit() { echo "$2"; [ -z "$1" ] || printf '%s\n' "$2" >"$1"; }
+  rc=0
+  if [ "$cmd" = "baseline" ]; then
+    if [ "${STUB_BASELINE_REFUSE:-0}" = 1 ]; then
+      emit "$summary_out" "Refusing to merge: scenario sets differ"
+      rc=1
+    else
+      [ "${STUB_NOISE:-}" = 2 ] && echo "Starting a Gradle Daemon (noise)"
+      cp "${runs%%,*}" "$out"
+      summary="Baseline: median of $(echo "$runs" | tr ',' '\n' | wc -l | tr -d ' ') runs
+scenario_a  spread 1.0%"
+      echo "$summary"
+      [ -z "$summary_out" ] || printf '%s\n' "$summary" >"$summary_out"
+    fi
+  elif [ "$cmd" = "diff" ]; then
+    case "${STUB_DIFF:-held}" in
+      held) emit "$out" '{"geometric_mean":1.02,"threshold":0.95,"regressed":false,"axes":{}}' ;;
+      regressed) emit "$out" '{"geometric_mean":0.80,"threshold":0.95,"regressed":true,"axes":{}}' ;;
+      refused) emit "$refusal_out" "Refusing to compare: scenario sets differ (baseline has a, b; current has a)" ;;
+      # The CLI's real wording for a Fixture-hash refusal (DiffRefusal.FixtureHashMismatch).
+      fixture_differs) emit "$refusal_out" "Refusing to compare: fixture hash differs (baseline 1a2b3c, current 4d5e6f) — the runs were not measured over the same fixture" ;;
+      fixture_one_sided) emit "$refusal_out" "Refusing to compare: fixture hash differs (baseline has none, current 4d5e6f) — the runs were not measured over the same fixture" ;;
+      fail) echo "boom" >&2; rc=1 ;;
+    esac
+  fi
+  [ "${STUB_NOISE:-}" = 2 ] && echo "BUILD SUCCESSFUL in 1s (noise after the CLI output)"
+  exit "$rc"
+fi
+exit 0

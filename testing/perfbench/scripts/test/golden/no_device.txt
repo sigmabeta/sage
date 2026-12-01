@@ -1,0 +1,6 @@
+=== run: (no args)
+exit: 3
+flag: no device attached — attach a physical device (or fix adb authorization) and re-run
+--- files
+
+
