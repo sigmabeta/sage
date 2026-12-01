@@ -13,6 +13,8 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
 import io.ktor.server.routing.head
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * A single-page web bundle: [source] holds the files, [assets] says which paths are files, and
@@ -57,7 +59,7 @@ private suspend fun RoutingContext.serve(bundle: SpaBundle) {
         return
     }
     val path = clean.joinToString("/")
-    val file = if (path.isEmpty()) null else bundle.source.read(path)
+    val file = if (path.isEmpty()) null else bundle.readOffRequestThread(path)
     when {
         file != null -> respondFile(file, ContentType.defaultForFilePath(path))
 
@@ -67,6 +69,10 @@ private suspend fun RoutingContext.serve(bundle: SpaBundle) {
         else -> respondShell(bundle)
     }
 }
+
+/** Reading is blocking, so it must not hold the thread that serves requests. */
+private suspend fun SpaBundle.readOffRequestThread(path: String): ByteArray? =
+    withContext(Dispatchers.IO) { source.read(path) }
 
 /** Sends [bytes]; for HEAD the same status and headers go out without the body. */
 private suspend fun RoutingContext.respondFile(bytes: ByteArray, type: ContentType) {
@@ -83,7 +89,7 @@ private suspend fun RoutingContext.respondFile(bytes: ByteArray, type: ContentTy
 }
 
 private suspend fun RoutingContext.respondShell(bundle: SpaBundle) {
-    val shell = bundle.source.read(bundle.indexName)
+    val shell = bundle.readOffRequestThread(bundle.indexName)
     if (shell == null) {
         call.respondText(bundle.bundleMissingMessage, status = HttpStatusCode.ServiceUnavailable)
     } else {
