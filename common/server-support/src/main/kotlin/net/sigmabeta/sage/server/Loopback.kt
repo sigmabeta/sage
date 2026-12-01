@@ -2,6 +2,7 @@ package net.sigmabeta.sage.server
 
 private const val IPV4_PARTS = 4
 private const val IPV4_MAX_OCTET = 255
+private const val IPV4_MAX_DIGITS = 3
 private const val IPV4_LOOPBACK_FIRST_OCTET = 127
 private const val IPV6_LONG_LOOPBACK = "0:0:0:0:0:0:0:1"
 
@@ -42,9 +43,11 @@ private fun unbracket(host: String): String? {
 
 private fun isIpv4Loopback(host: String): Boolean {
     val parts = host.split('.')
-    if (parts.size != IPV4_PARTS) return false
-    val octets = parts.map { part -> part.takeIf { it.isDecimal() }?.toIntOrNull() ?: return false }
-    return octets.first() == IPV4_LOOPBACK_FIRST_OCTET && octets.all { it <= IPV4_MAX_OCTET }
+    val octets = parts.mapNotNull { part -> part.takeIf { it.isDecimal() }?.toIntOrNull() }
+    return parts.size == IPV4_PARTS &&
+        octets.size == IPV4_PARTS &&
+        octets.first() == IPV4_LOOPBACK_FIRST_OCTET &&
+        octets.all { it <= IPV4_MAX_OCTET }
 }
 
-private fun String.isDecimal(): Boolean = isNotEmpty() && length <= 3 && all { it in '0'..'9' }
+private fun String.isDecimal(): Boolean = isNotEmpty() && length <= IPV4_MAX_DIGITS && all { it in '0'..'9' }
