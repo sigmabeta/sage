@@ -106,6 +106,12 @@ gradlePlugin {
             version = "1.0"
         }
 
+        register("sageComposeResources") {
+            id = "sage.compose.resources"
+            implementationClass = "SageComposeResourcesModulePlugin"
+            version = "1.0"
+        }
+
         register("sageScreenshot") {
             id = "sage.screenshot"
             implementationClass = "SageScreenshotModulePlugin"

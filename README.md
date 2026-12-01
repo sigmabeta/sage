@@ -99,6 +99,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.compose.kmp` | Multiplatform Compose modules | same as `sage.kmp` + Compose Multiplatform |
 | `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
 | `sage.di.worker.android` | Android modules contributing WorkManager workers | DI + Android WorkManager bindings |
+| `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 
 ### What `sage.android` configures
@@ -108,6 +109,31 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 - JVM 17 source/target compatibility
 - Core library desugaring enabled
 - `detekt-config.yml` from repo root
+
+### What `sage.compose.resources` configures
+
+Apply it next to `sage.kmp` in a module whose `src/commonMain/composeResources` holds strings or fonts, and name the
+package of the generated `Res` class:
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.kmp)
+    alias(libs.plugins.sage.compose.kmp)
+    alias(libs.plugins.sage.compose.resources)
+}
+
+sageComposeResources {
+    resourcePackage("com.example.strings.generated.resources")
+}
+```
+
+It applies the Compose Multiplatform plugin, makes `Res` public and always generated in that package, and turns on
+Android resources for the module. Without that, AGP 9 never wires an output directory on the
+`copyAndroid<Component>ComposeResourcesToAndroidAssets` tasks: resources are missing at runtime (CMP-9547) and the
+device-test copy task fails with "Value not set". It also exposes the `composeResourcesElements` configuration, a jar
+of the prepared resources under `composeResources/<package>/`, which `sage.screenshot` modules consume with
+`resources(...)`. The module keeps its Android `namespace` and the `components-resources` dependency (`api` or
+`implementation`, as suits what it exposes).
 
 ### What `sage.screenshot` configures
 
