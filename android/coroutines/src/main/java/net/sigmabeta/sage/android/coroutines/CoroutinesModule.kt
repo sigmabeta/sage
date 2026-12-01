@@ -5,8 +5,9 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.coroutines.appCoroutineScope
+import net.sigmabeta.sage.coroutines.jvm
 import net.sigmabeta.sage.di.AppScope
 
 @BindingContainer
@@ -16,14 +17,9 @@ object CoroutinesModule {
     @Provides
     fun provideCoroutineScope(
         sageDispatchers: SageDispatchers
-    ): CoroutineScope = CoroutineScope(sageDispatchers.computation)
+    ): CoroutineScope = appCoroutineScope(sageDispatchers)
 
     @SingleIn(AppScope::class)
     @Provides
-    fun provideRegularDispatchers(): SageDispatchers = SageDispatchers(
-        computation = Dispatchers.Default,
-        disk = Dispatchers.IO,
-        network = Dispatchers.IO,
-        main = Dispatchers.Main
-    )
+    fun provideRegularDispatchers(): SageDispatchers = SageDispatchers.jvm()
 }
