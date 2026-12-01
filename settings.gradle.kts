@@ -57,11 +57,13 @@ rootProject.name = "SAGE"
 
 include(
     ":common:analytics",
+    ":common:app-dirs",
     ":common:appcomm",
     ":common:appinfo",
     ":common:atomic-files",
     ":common:connectivity",
     ":common:coroutines",
+    ":common:coroutines-bindings",
     ":common:debug",
     ":common:di",
     ":common:events",

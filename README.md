@@ -20,11 +20,13 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | Module | Coordinates | Description |
 |--------|-------------|-------------|
 | `analytics` | `net.sigmabeta.sage:analytics` | Analytics event abstraction |
+| `app-dirs` | `net.sigmabeta.sage:app-dirs` | Per-OS data and config directories for plain JVM code |
 | `appcomm` | `net.sigmabeta.sage:appcomm` | App-wide communication bus (Moshi + KSP) |
 | `appinfo` | `net.sigmabeta.sage:appinfo` | App version / build info |
 | `atomic-files` | `net.sigmabeta.sage:atomic-files` | Atomic file writes for plain JVM code |
 | `connectivity` | `net.sigmabeta.sage:connectivity` | Network connectivity state |
-| `coroutines` | `net.sigmabeta.sage:coroutines` | Coroutine dispatcher providers |
+| `coroutines` | `net.sigmabeta.sage:coroutines` | Dispatcher sets, app-scope factory with a `SupervisorJob` |
+| `coroutines-bindings` | `net.sigmabeta.sage:coroutines-bindings` | Opt-in Metro binding containers for dispatchers and the app scope |
 | `debug` | `net.sigmabeta.sage:debug` | Debug-only utilities |
 | `di` | `net.sigmabeta.sage:di` | DI marker / scope types |
 | `events` | `net.sigmabeta.sage:events` | Event dispatcher |

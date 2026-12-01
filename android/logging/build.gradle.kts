@@ -12,8 +12,5 @@ android {
 
 dependencies {
     api(projects.common.logging)
-}
-
-dependencies {
     testImplementation(libs.junit4)
 }
