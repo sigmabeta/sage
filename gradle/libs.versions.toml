@@ -283,6 +283,8 @@ sage-common-ui-iconsReal = { group = "net.sigmabeta.sage", name = "icons-real" }
 sage-common-ui-perfCompose = { group = "net.sigmabeta.sage", name = "perf-compose" }
 sage-common-ui-component-library = { group = "net.sigmabeta.sage", name = "component-library" }
 sage-common-ui-composables = { group = "net.sigmabeta.sage", name = "composables" }
+sage-common-ui-desktopWindow = { group = "net.sigmabeta.sage", name = "desktop-window" }
+sage-common-ui-keyboardFocus = { group = "net.sigmabeta.sage", name = "keyboard-focus" }
 sage-common-ui-listScreens = { group = "net.sigmabeta.sage", name = "list-screens" }
 sage-common-ui-searchScreen = { group = "net.sigmabeta.sage", name = "search-screen" }
 sage-common-ui-strings = { group = "net.sigmabeta.sage", name = "strings" }
