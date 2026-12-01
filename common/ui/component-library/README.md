@@ -11,26 +11,42 @@ empty and error states. Everything except `ComponentLibraryHost` is Compose-free
 ## Integration recipe
 
 ```kotlin
-// 1. State: hold the config; report the layout's columns; return the catalog.
-data class GalleryState(val config: ComponentLibraryConfig = ComponentLibraryConfig()) : ListState() {
-    override val columnType = config.layout.columnType
-    override fun toListItems(stringProvider: StringProvider) = componentLibraryItems(config, extraSamples = myRows)
-}
+// 1. State and ViewModel: ready-made. Pass your title and, optionally, your own rows.
+val state = ComponentLibraryState(
+    titleOf = { strings -> TitleBarModel(strings.getString(MyStringId.GALLERY), shouldShowBack = true) },
+    extraRowsOf = ::myRows, // (StringProvider) -> List<ListModel>; ids from componentLibraryExtraId
+)
+class GalleryViewModel(stringProvider: StringProvider) :
+    ComponentLibraryViewModel(stringProvider, state)
 
-// 2. ViewModel: forward gallery actions to the pure reducer. `updateState` stands for whatever
-//    state-update helper your base ViewModel provides; the name is yours.
-override fun handleAction(action: SageAction) {
-    when (action) {
-        is ComponentLibraryAction -> updateState { it.copy(config = it.config.reduce(action)) }
-        else -> Unit
+// 2. Screen: collect the ViewModel's rendered ListStateActual (every SAGE list VM exposes one) and
+//    wrap the app's list screen.
+val uiState by viewModel.uiStateActual.collectAsState()
+ComponentLibraryHost(uiState.listItems) { MyListScreen(viewModel) }
+```
+
+`ComponentLibraryState` reports the layout's column type and returns
+`componentLibraryItems(config, extraRowsOf(stringProvider))`. `ComponentLibraryViewModel` is a
+`ListViewModel` that forwards `ComponentLibraryAction`s to `reduce` and ignores every other action.
+Nothing is contributed to a DI graph: the app constructs the ViewModel or subclasses it, and owns its
+ViewModel key. What `ListViewModel` leaves optional (`analytics` with `screenIdentifier`, `scheduler`,
+`derivationDispatcher`, `loadDelayMillis`) is overridden in a subclass; so is any extra action:
+
+```kotlin
+class GalleryViewModel(stringProvider: StringProvider, override val analytics: Analytics) :
+    ComponentLibraryViewModel(stringProvider, state) {
+    override val screenIdentifier = MyScreens.GALLERY
+
+    init {
+        sendAction(SageAction.InitNoArgs)
     }
 }
-
-// 3. Screen: collect the ViewModel's rendered ListStateActual (every SAGE list VM exposes one) and
-//    wrap the app's list screen.
-val state by viewModel.uiStateActual.collectAsState()
-ComponentLibraryHost(state.listItems) { MyListScreen(viewModel) }
 ```
+
+`titleOf` and `extraRowsOf` are compared by reference (the state is a data class): keep each in one
+property rather than writing a new lambda per state. Apps that want the pure catalog only (no ViewModel)
+use `componentLibraryItems` and `reduce` directly, as before; the ViewModel adds no dependency, since
+`:common:list` was already an `api` dependency.
 
 No typed state flow is needed: `componentLibraryItems` appends the live style as the last item, an
 invisible `ComponentLibraryStyleListModel` carrier row, and `ComponentLibraryHost(items)` reads it
