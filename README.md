@@ -39,7 +39,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `perf` | `net.sigmabeta.sage:perf` | Performance monitoring abstraction |
 | `settings/general` | `net.sigmabeta.sage:general` | General settings model |
 | `settings/environment` | `net.sigmabeta.sage:environment` | Environment/server settings |
-| `storage/common` | `net.sigmabeta.sage:common` | Storage abstractions |
+| `storage/common` | `net.sigmabeta.sage:common` | Storage interface; desktop file, browser and DataStore backends |
 | `time` | `net.sigmabeta.sage:time` | Time/date utilities (ThreeTen) |
 | `viewmodel-factory` | `net.sigmabeta.sage:viewmodel-factory` | Opt-in Metro binding container for the `MetroViewModelFactory` with plain, assisted and manually-assisted provider maps |
 | `ui/components` | `net.sigmabeta.sage:components` | Shared UI component model types |
