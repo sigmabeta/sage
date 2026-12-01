@@ -14,14 +14,36 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+/** When a search runs and when it counts as worth remembering. Lengths are counted after trimming. */
 data class SearchTimings(
     val minQueryLength: Int = 3,
     val debounceMillis: Long = 300L,
     val historyRecordDelayMillis: Long = 3_000L,
 )
 
+/** The query whose results are on screen, or being fetched; [results] is null until the first one arrives. */
 data class SearchSubmission<out R>(val query: String, val results: R?)
 
+/**
+ * Turns typed text into searches, and settled searches into history.
+ *
+ * - Text is trimmed and debounced. A query shorter than the minimum is not searched and leaves the
+ *   results on screen alone; blank text clears at once.
+ * - A new query cancels the search before it, and a late result of that search is dropped.
+ * - A query is recorded once it has stayed submitted for the record delay **and** its results are
+ *   settled, so a slow search is recorded when it finishes. One that is superseded, cleared, failed
+ *   or empty is not. Skipping a query already in the history is up to [record].
+ *
+ * **Threading.** Not thread-safe. Call [setQuery] on the thread that [scope]'s dispatcher runs on,
+ * normally main.
+ *
+ * @param scope owns the debounce, the searches and the pending record; normally the ViewModel scope.
+ * @param search the results of a query, as they change.
+ * @param failure the result to show when [search] throws.
+ * @param isSettled whether a result is final. See [allSettled].
+ * @param hasContent whether a final result found anything. See [anyHasContent].
+ * @param record remembers a query.
+ */
 @OptIn(FlowPreview::class)
 class SearchPipeline<R : Any>(
     private val scope: CoroutineScope,
@@ -37,7 +59,10 @@ class SearchPipeline<R : Any>(
     private var searchJob: Job? = null
     private var recordJob: Job? = null
 
+    /** The text as typed. */
     val query: StateFlow<String> = queryFlow
+
+    /** What is being shown, or null when nothing is submitted. */
     val submission: StateFlow<SearchSubmission<R>?> = submissionFlow
 
     init {
@@ -50,6 +75,7 @@ class SearchPipeline<R : Any>(
         }
     }
 
+    /** Takes the field's new text; blank text clears the submission at once. */
     fun setQuery(text: String) {
         queryFlow.value = text
         if (text.isBlank()) clear()
