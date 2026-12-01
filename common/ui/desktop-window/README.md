@@ -78,17 +78,3 @@ sits behind `UrlBrowser` (AWT's `Desktop` by default), so nothing in the tests o
 All run headless (`java.awt.headless=true`) with no real window: the window state, key handler and
 open-link policy are plain unit tests; the text-field, mouse-button and focus-lifecycle cases drive
 Compose with `runComposeUiTest`.
-
-## What the existing copies did
-
-| Concern | Copy A (sample app) | Copy B (music app) | Copy C (sheet app) | Shared |
-|---|---|---|---|---|
-| Size keys / unit | `window.width`/`window.height`, whole dp | same | none | keys are a parameter, default as A/B |
-| Default size | 1000x800 | 800x600 | none | parameter |
-| Maximized / fullscreen / minimized sizes | not saved | **saved** | n/a | not saved (A) |
-| Stored size <= 0 | rejected | **restored as is** | n/a | rejected (A) |
-| Held Back keys on focus loss | cleared | **not cleared** | n/a | cleared (A) |
-| Escape/Backspace in a text field | Backspace stays with the field; Escape goes back | same | n/a | same |
-| Mouse side button | rising edge | rising edge | none | rising edge |
-| Open link | any URI, throws on bad one, silent if unsupported | same | same | `http`/`https` default, never throws, returns a result |
-| Focus lifecycle owner | RESUMED / STARTED / DESTROYED | none | focus as a flow in the app | A's owner |
