@@ -108,6 +108,10 @@ class SageScreenshotModulePlugin : Plugin<Project> {
      * golden's diff and no `NoSuchMethodError` or `NoClassDefFoundError` from
      * `app.cash.paparazzi.gradle.reporting`, the workaround is no longer needed. The failing run
      * matters: a run with only passing goldens also succeeds with the bug present.
+     *
+     * Checked on 2026-12-01 with Paparazzi 2.0.0-alpha05.1 on Gradle 9.6.0: with this function off, a
+     * module with one wrong golden failed with that golden's assertion and the HTML report was written,
+     * so the workaround looks removable; it stays until a consumer's CI confirms.
      */
     private fun Project.disablePaparazziTestReports() {
         tasks.withType<Test>().configureEach {
