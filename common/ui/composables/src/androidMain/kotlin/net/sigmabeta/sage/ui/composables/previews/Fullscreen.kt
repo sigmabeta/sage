@@ -16,11 +16,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
+/**
+ * A black, centred preview surface. [theme] wraps it; the default is SAGE's own preview theme, and an
+ * app passes its own theme to preview shared components in it.
+ */
 @Composable
 fun FullscreenBlack(
+    theme: @Composable (content: @Composable () -> Unit) -> Unit = { content -> SagePreview { content() } },
     content: @Composable BoxScope.() -> Unit
 ) {
-    SagePreview {
+    theme {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -31,13 +36,19 @@ fun FullscreenBlack(
     }
 }
 
+/**
+ * [count] copies of [content] in a scrolling column on the theme's background. [theme] wraps it and is
+ * told [darkTheme]; the default is SAGE's own preview theme, and an app passes its own.
+ */
 @Composable
 fun FullScreenOf(
     darkTheme: Boolean = false,
     count: Int = 20,
+    theme: @Composable (darkTheme: Boolean, content: @Composable () -> Unit) -> Unit =
+        { dark, content -> SagePreview(forceDark = dark) { content() } },
     content: @Composable (ColumnScope.(PaddingValues) -> Unit),
 ) {
-    SagePreview(forceDark = darkTheme) {
+    theme(darkTheme) {
         Column(
             modifier = Modifier
                 .fillMaxSize()

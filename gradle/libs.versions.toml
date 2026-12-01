@@ -288,6 +288,7 @@ sage-common-ui-strings = { group = "net.sigmabeta.sage", name = "strings" }
 sage-testing-perfbench = { group = "net.sigmabeta.sage", name = "perfbench" }
 sage-testing-perfbenchCore = { group = "net.sigmabeta.sage", name = "perfbench-core" }
 sage-testing-perfbenchDevice = { group = "net.sigmabeta.sage", name = "perfbench-device" }
+sage-testing-screenshotHarness = { group = "net.sigmabeta.sage", name = "screenshot-harness" }
 sage-testing-testSupport = { group = "net.sigmabeta.sage", name = "test-support" }
 sage-common-wakelocks = { group = "net.sigmabeta.sage", name = "wakelocks" }
 sage-common-debug = { group = "net.sigmabeta.sage", name = "debug" }

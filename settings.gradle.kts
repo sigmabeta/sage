@@ -92,6 +92,7 @@ include(
     ":testing:perfbench",
     ":testing:perfbench-device",
     ":testing:perfbench-core",
+    ":testing:screenshot-harness",
     ":testing:test-support",
     ":android:analytics",
     ":android:connectivity",
