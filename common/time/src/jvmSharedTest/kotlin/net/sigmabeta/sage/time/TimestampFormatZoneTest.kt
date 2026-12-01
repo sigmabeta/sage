@@ -25,7 +25,11 @@ class TimestampFormatZoneTest {
             Triple(yearStart, losAngeles, "2025-12-31 16:00:00"),
         )
         cases.forEach { (instant, zone, expected) ->
-            assertEquals(expected, formatTimestamp(instant, zone, TimestampFormats.DateTimeSeconds), "$instant in $zone")
+            assertEquals(
+                expected,
+                formatTimestamp(instant, zone, TimestampFormats.DateTimeSeconds),
+                "$instant in $zone",
+            )
         }
     }
 
