@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Stub ./gradlew: records its arguments, writes the report files a real build would leave behind,
+# and fails or "skips" (exit 3) when an argument is named in STUB_FAIL / STUB_SKIP.
+echo "gradlew $*" >>"$STUB_DIR/gradle.log"
+mkdir -p mod-a/build/reports/tests mod-a/build/test-results/test mod-a/build/paparazzi/failures sage/build/reports
+echo r >mod-a/build/reports/tests/index.html
+echo x >mod-a/build/test-results/test/TEST-a.xml
+echo p >mod-a/build/paparazzi/failures/diff.png
+echo s >sage/build/reports/submodule-only.txt
+for a in "$@"; do
+  for f in ${STUB_FAIL:-}; do [ "$a" = "$f" ] && exit 1; done
+  for s in ${STUB_SKIP:-}; do [ "$a" = "$s" ] && exit 3; done
+done
+exit 0
