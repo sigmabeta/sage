@@ -48,7 +48,7 @@ dependencies {
     implementation(libs.compose.multiplatform.gradlePlugin)
 
     testImplementation(libs.kotlin.test.junit)
-    // The app plugin tests apply the plugins to a ProjectBuilder project, which needs the same
+    // The app and browser-app plugin tests apply the plugins to a ProjectBuilder project, which needs the same
     // Gradle plugins the consuming build's root puts on the classpath.
     testImplementation(libs.android.gradlePlugin)
     testImplementation(libs.detekt.gradlePlugin)
@@ -98,6 +98,18 @@ gradlePlugin {
         register("sageAndroidBenchmark") {
             id = "sage.android.benchmark"
             implementationClass = "SageAndroidBenchmarkPlugin"
+            version = "1.0"
+        }
+
+        register("sageJsApp") {
+            id = "sage.js.app"
+            implementationClass = "SageJsAppPlugin"
+            version = "1.0"
+        }
+
+        register("sageServerWeb") {
+            id = "sage.server.web"
+            implementationClass = "SageServerWebPlugin"
             version = "1.0"
         }
 

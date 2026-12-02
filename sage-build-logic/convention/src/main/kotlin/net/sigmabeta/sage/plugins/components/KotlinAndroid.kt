@@ -170,14 +170,15 @@ internal fun Project.configureKtlint() {
         apply("org.jlleitschuh.gradle.ktlint")
     }
 
-    val ktlintToolVersion = extensions.getByType<VersionCatalogsExtension>()
-        .named("libs")
-        .findVersion("ktlintTool")
-        .get()
-        .requiredVersion
+    // A build without the catalog (a plugin test's project) keeps the ktlint plugin's own default.
+    val ktlintToolVersion = extensions.findByType(VersionCatalogsExtension::class.java)
+        ?.named("libs")
+        ?.findVersion("ktlintTool")
+        ?.get()
+        ?.requiredVersion
 
     extensions.configure<KtlintExtension> {
-        version.set(ktlintToolVersion)
+        if (ktlintToolVersion != null) version.set(ktlintToolVersion)
     }
 
     tasks.withType<BaseKtLintCheckTask>().configureEach {
