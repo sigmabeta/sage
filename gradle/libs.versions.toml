@@ -38,6 +38,8 @@ composeMultiplatformPlugin = "1.12.2"
 # separately to the latest 1.12 alpha that matches the CMP libs above.
 composeMultiplatformMaterial3 = "1.12.0-alpha03"
 detekt = "1.23.8"
+# Keep equal to the version in settings.gradle.kts, which cannot read this catalog.
+develocity = "4.4.2"
 ktlintGradle = "14.2.0"
 # Pins the ktlint engine used by the Gradle plugin to the version the old ktlint-check.sh
 # downloaded, so switching to Gradle doesn't change the active ruleset.
@@ -330,6 +332,7 @@ sage-android-wakelocks = { group = "net.sigmabeta.sage.android", name = "wakeloc
 # Dependencies of the included build-logic
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "androidGradlePlugin" }
 detekt-gradlePlugin = { group = "io.gitlab.arturbosch.detekt", name = "detekt-gradle-plugin", version.ref = "detekt" }
+develocity-gradlePlugin = { group = "com.gradle", name = "develocity-gradle-plugin", version.ref = "develocity" }
 firebase-crashlytics-gradlePlugin = { group = "com.google.firebase", name = "firebase-crashlytics-gradle", version.ref = "firebaseCrashlyticsPlugin" }
 firebase-performance-gradlePlugin = { group = "com.google.firebase", name = "perf-plugin", version.ref = "firebasePerfPlugin" }
 kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }

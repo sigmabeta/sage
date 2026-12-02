@@ -1,0 +1,62 @@
+# sage-settings
+
+The `sage.settings` settings plugin: the part of `settings.gradle.kts` every SAGE app repeats. It is a
+build of its own, not a project of `sage-build-logic`, because an app includes it through
+`pluginManagement`, and Gradle offers a build included that way only to builds that include it the same
+way. The convention plugins have to stay visible to SAGE's own build and to an app's `build-logic`.
+
+## Use
+
+```kotlin
+pluginManagement {
+    includeBuild("sage/sage-build-logic/sage-settings")
+}
+
+plugins {
+    id("sage.settings")
+}
+
+includeBuild("sage/sage-build-logic")
+includeBuild("sage")
+
+rootProject.name = "my-app"
+include(":apps:android")
+```
+
+There is no catalog alias: the plugin is what creates the catalog, so it resolves before any catalog exists.
+
+## What it does when applied
+
+| Setting | Value |
+|---|---|
+| `sage/local.properties` | A copy of the app's `local.properties`, so SAGE's Android modules find `sdk.dir`. Made only when the app has the file and SAGE has none; an existing copy is never changed. It is made before the settings script continues, and again whenever Gradle reuses a configuration cache entry, without making that entry stale. |
+| Plugin repositories | Google, Maven Central, the Gradle plugin portal, unless the app's `pluginManagement` lists its own: then exactly the app's list, in its order. |
+| Library repositories | Google and Maven Central; the app's own follow them. A repository declared in a project fails the build (`FAIL_ON_PROJECT_REPOS`). |
+| Catalog | `libs`, from `sage/gradle/libs.versions.toml`. An app adds its own catalogs under other names. |
+| Project accessors | `TYPESAFE_PROJECT_ACCESSORS` (`projects.features.home`). |
+
+It does not include builds or projects, and does not touch the local build cache.
+
+## Opt-in
+
+```kotlin
+sageSettings {
+    publishBuildScansOnCi()
+    remoteBuildCache("https://cache.example.com/cache/")
+}
+```
+
+- `publishBuildScansOnCi()` applies Develocity, accepts the terms of the free public Build Scan service
+  (scans.gradle.com) and publishes a scan of every build that runs with `CI` set, tagged `CI`. A local
+  build publishes nothing unless it runs with `--scan`. A public scan shows the build's tasks,
+  dependencies and console output to anyone with its link: leave this off in a private repository.
+- `remoteBuildCache(url)` reads the HTTP cache at `url` anonymously. A build pushes only when `CI` is set
+  and `GRADLE_CACHE_PASSWORD` holds the write password; the user is `GRADLE_CACHE_USER`, or `ci` when that
+  is unset or blank. The password is never printed.
+
+## Tests
+
+`src/test` runs real builds through Gradle TestKit: the copy and its effect on the configuration cache,
+repositories, catalog and accessors, and the opt-ins against a recording HTTP server on the loopback
+interface, so no test publishes a scan or reaches a real cache. SAGE's `buildLogicCheck` runs them
+(`./gradlew buildLogicCheck`); this build is included only when SAGE is the root build.
