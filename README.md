@@ -270,6 +270,13 @@ apply it there with `apply(from = "sage/gradle/js-toolchain.gradle.kts")`. It is
 a plugin applied in the root's `plugins {}` block puts the build-logic classpath into the root's class loader, which
 breaks every other project's versioned plugin alias. Yarn resolutions stay in the app.
 
+**Isolated projects and Kotlin/JS.** With `org.gradle.isolated-projects=true`, a build that enables the JS target
+(`-Psage.js=true`) fails at configuration with `Project ':x' cannot access 'Project.plugins' functionality on another
+project ':'`. The Kotlin Gradle plugin's `NpmResolverPlugin` applies the Node.js root plugin to the root project from
+each module that has a JS target, so the access is in Kotlin's plugin, not in SAGE's, and no SAGE plugin can avoid it.
+Run JS builds with isolated projects off for that invocation (`-Dorg.gradle.isolated-projects=false`); builds without
+`-Psage.js=true` are unaffected and keep it on.
+
 Web builds are verified by CI's web job; the plugin tests cover the build-info logic and the task wiring.
 
 ### What `sage.compose.uitest` configures
