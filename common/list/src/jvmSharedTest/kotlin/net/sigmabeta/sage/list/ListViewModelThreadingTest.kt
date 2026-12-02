@@ -3,15 +3,20 @@ package net.sigmabeta.sage.list
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.test.AfterTest
@@ -116,6 +121,50 @@ class ListViewModelThreadingTest {
         }
     }
 
+    @Test
+    fun `events sent from several threads at once all arrive`() = runBlocking<Unit> {
+        val viewModel = BareListViewModel()
+        val received = ConcurrentLinkedQueue<SageEvent>()
+        val subscribed = CountDownLatch(1)
+        val sendersDone = CountDownLatch(1)
+        // The collector is held on the first event until every sender has finished, so all the
+        // others are sent while it is busy.
+        val collector = launch(Dispatchers.Default) {
+            viewModel.uiEvents
+                .onSubscription { subscribed.countDown() }
+                .collect {
+                    if (received.isEmpty()) sendersDone.await()
+                    received += it
+                }
+        }
+        subscribed.await()
+
+        val start = CountDownLatch(1)
+        withContext(Dispatchers.IO) {
+            repeat(WRITERS) { writer ->
+                launch {
+                    start.await()
+                    repeat(EVENTS_PER_WRITER) { viewModel.emit(AppEvent.Opened(eventId(writer, it))) }
+                }
+            }
+            start.countDown()
+        }
+        sendersDone.countDown()
+        withTimeoutOrNull(TIMEOUT_MILLIS) {
+            while (received.size < WRITERS * EVENTS_PER_WRITER) delay(POLL_MILLIS)
+        }
+        collector.cancel()
+
+        assertEquals(WRITERS * EVENTS_PER_WRITER, received.size)
+        val ids = received.map { (it as AppEvent.Opened).id }
+        repeat(WRITERS) { writer ->
+            val sent = List(EVENTS_PER_WRITER) { eventId(writer, it) }
+            assertEquals(sent, ids.filter { it / WRITER_STRIDE == writer.toLong() })
+        }
+    }
+
+    private fun eventId(writer: Int, index: Int) = writer * WRITER_STRIDE + index
+
     private suspend fun ListViewModel<*>.awaitTitle(title: String) = withTimeout(TIMEOUT_MILLIS) {
         uiStateActual.first { it.title.title == title }
     }
@@ -126,5 +175,8 @@ class ListViewModelThreadingTest {
         const val UPDATES_PER_WRITER = 1_000
         const val OVERTAKING_WINDOW_MILLIS = 100L
         const val TIMEOUT_MILLIS = 10_000L
+        const val EVENTS_PER_WRITER = 500
+        const val WRITER_STRIDE = 1_000_000L
+        const val POLL_MILLIS = 10L
     }
 }

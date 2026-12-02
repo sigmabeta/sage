@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -127,23 +128,32 @@ abstract class ListViewModel<StateType : ListState> :
         if (viewModelScope.isActive) mutableState.update(updater)
     }
 
+    // An unbounded buffer with SUSPEND never overflows, so tryEmit always succeeds and never drops:
+    // events wait for a busy collector instead of replacing each other.
     private val mutableEvents = MutableSharedFlow<SageEvent>(
         replay = 0,
-        extraBufferCapacity = 1,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        extraBufferCapacity = Channel.UNLIMITED,
+        onBufferOverflow = BufferOverflow.SUSPEND,
     )
 
     /**
      * One-shot effects for the screen to act on: navigation, a snackbar, anything that must happen
      * once. An app adds its own by extending [SageEvent].
      *
-     * Nothing is replayed. An event goes to whoever is collecting when it is sent, in the order sent;
-     * with no collector it is dropped, so a screen that is shown again does not repeat it. One event
-     * may wait for a collector that is busy, and a newer one takes its place.
+     * Every event sent while a collector is subscribed reaches it, in the order sent. A collector
+     * that is busy, for instance one that sends more events while it handles one, finds the newer
+     * ones waiting when it is done. Each current collector receives every event.
+     *
+     * Nothing is replayed. An event sent while nobody collects is dropped, so a screen that is shown
+     * again does not repeat a stale navigation. A collector that subscribes late misses what was sent
+     * before it. One that must see the first events subscribes before they can be sent.
      */
     val uiEvents: SharedFlow<SageEvent> = mutableEvents.asSharedFlow()
 
-    /** Sends [event] to [uiEvents]. Never suspends and may be called from any thread. */
+    /**
+     * Sends [event] to [uiEvents]. Never suspends, never drops an event for a busy collector, and
+     * may be called from any thread.
+     */
     protected open fun emitEvent(event: SageEvent) {
         if (viewModelScope.isActive) mutableEvents.tryEmit(event)
     }
