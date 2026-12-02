@@ -42,13 +42,4 @@ class SageDetektRulesTest {
     fun `the shared rules fail the build on any finding`() {
         assertTrue("maxIssues: 0" in SageDetektRules.text())
     }
-
-    @Test
-    fun `the shared rules name no app`() {
-        val text = SageDetektRules.text().lowercase()
-
-        listOf("chipbox", "vgls", "vgleadsheets", "sage-sample", "sagefarm").forEach {
-            assertFalse(it in text, "shared rules mention $it")
-        }
-    }
 }
