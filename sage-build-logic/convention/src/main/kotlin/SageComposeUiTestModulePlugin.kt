@@ -1,10 +1,22 @@
+import com.android.build.api.dsl.KotlinMultiplatformAndroidDeviceTestCompilation
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryExtension
+import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import net.sigmabeta.sage.plugins.components.configureComposeCompiler
 import net.sigmabeta.sage.plugins.components.libs
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.plugins.ExtensionAware
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.configure
+import org.gradle.kotlin.dsl.create
+import org.gradle.kotlin.dsl.named
+import org.gradle.kotlin.dsl.newInstance
+import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.compose.ComposePlugin
 import org.jetbrains.compose.ExperimentalComposeLibrary
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
@@ -31,6 +43,11 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  *    other (KMP forbids it across the unit-test / instrumented-test trees), so the instrumented tree
  *    re-declares the same compose-test + instrumentation deps rather than inheriting them. The dir
  *    is kept off `androidHostTest` on purpose (no Android framework there → runComposeUiTest NPEs).
+ *  - Android resources, without which the device-test component has nowhere to put Compose
+ *    resources (see [enableAndroidResources]).
+ *  - What the run-time half (`:testing:uitest-harness`) reads: where failure artifacts go on the
+ *    desktop (`build/uitest-failures`), and the optional action delay, on both targets. See
+ *    [SageComposeUiTestExtension] for an app that already has its own name for the delay property.
  *
  * The app-specific harness deps (the DI graph's feature modules + fakes) stay in the module build.
  */
@@ -44,6 +61,7 @@ class SageComposeUiTestModulePlugin : Plugin<Project> {
             }
 
             configureComposeCompiler()
+            enableAndroidResources()
 
             // The compose dependency notations as plugin code sees them (the build-script `compose`
             // accessor isn't available here). Pinned to the Compose Gradle plugin's own version, so
@@ -90,6 +108,77 @@ class SageComposeUiTestModulePlugin : Plugin<Project> {
                     }
                 }
             }
+
+            val arguments = objects.newInstance<SageUiTestArguments>()
+            arguments.artifactDir.convention(layout.buildDirectory.dir("uitest-failures"))
+            tasks.named<Test>("jvmTest") {
+                jvmArgumentProviders.add(arguments)
+            }
+
+            extensions.create<SageComposeUiTestExtension>("sageComposeUiTest", target, arguments).readProperties(null)
         }
     }
 }
+
+/**
+ * What a UI-test module says about itself, as `sageComposeUiTest { }`.
+ *
+ * `-Psage.uitest.actionDelayMs=1500` inserts a real pause before each action and before a test
+ * ends, so that a run can be watched. It reaches the desktop tests as a system property and the
+ * device tests, which run in their own process, as an instrumentation argument.
+ */
+abstract class SageComposeUiTestExtension(
+    private val project: Project,
+    private val arguments: SageUiTestArguments,
+) {
+    /**
+     * Also accepts the delay as `<prefix>.actionDelayMs`, for an app whose scripts or habits use a
+     * name of its own. `sage.uitest.actionDelayMs` wins when both are set.
+     *
+     * A function rather than a property because AGP reads instrumentation arguments as a plain map
+     * while the build script runs, so this passes the value on at once instead of in `afterEvaluate`.
+     */
+    fun propertyPrefix(prefix: String) = readProperties(prefix)
+
+    internal fun readProperties(aliasPrefix: String?) {
+        // Gradle properties only: findProperty also walks the parent projects, which isolated projects forbids.
+        val delay = uiTestActionDelay(aliasPrefix) { project.providers.gradleProperty(it).orNull } ?: return
+        arguments.actionDelayMs.set(delay)
+        project.extensions.configure<KotlinMultiplatformExtension> {
+            targets.withType(KotlinMultiplatformAndroidLibraryTarget::class.java).configureEach {
+                compilations.withType(KotlinMultiplatformAndroidDeviceTestCompilation::class.java).configureEach {
+                    instrumentationRunnerArguments[ACTION_DELAY_KEY] = delay
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The desktop test JVM's arguments. A provider with declared inputs rather than `systemProperty`,
+ * which would make the checkout's absolute path part of every UI-test module's build cache key.
+ */
+abstract class SageUiTestArguments : CommandLineArgumentProvider {
+    @get:Internal
+    abstract val artifactDir: DirectoryProperty
+
+    @get:Input
+    @get:Optional
+    abstract val actionDelayMs: Property<String>
+
+    override fun asArguments(): List<String> = listOfNotNull(
+        "-D$ARTIFACT_DIR_KEY=${artifactDir.get().asFile.absolutePath}",
+        actionDelayMs.orNull?.let { "-D$ACTION_DELAY_KEY=$it" },
+    )
+}
+
+/** The action delay from Gradle properties: SAGE's name first, then the app's own; blank counts as unset. */
+internal fun uiTestActionDelay(aliasPrefix: String?, read: (String) -> String?): String? =
+    listOfNotNull(PROPERTY_PREFIX, aliasPrefix)
+        .firstNotNullOfOrNull { prefix -> read("$prefix.actionDelayMs")?.takeIf(String::isNotBlank) }
+
+private const val PROPERTY_PREFIX = "sage.uitest"
+
+// Read by :testing:uitest-harness, which must agree on both names.
+private const val ARTIFACT_DIR_KEY = "$PROPERTY_PREFIX.artifactDir"
+private const val ACTION_DELAY_KEY = "$PROPERTY_PREFIX.actionDelayMs"
