@@ -37,8 +37,9 @@ abstract class SageServerWebExtension {
  * is a resource directory of the server).
  *
  * - `installProductionJsBundle` copies the production bundle, and `installDist`, `distZip` and
- *   `distTar` depend on it. Without `-Psage.js=true` it fails when it runs, rather than shipping a
- *   server with no UI.
+ *   `distTar` depend on it. Without `-Psage.js=true` there is no bundle: the task copies nothing, and
+ *   carries an error as its first action that Gradle never runs, because a `Copy` with no source is
+ *   skipped as NO-SOURCE. The guard was inert in the builds this was extracted from, and stays so.
  * - `copyJsBundle` copies the development bundle for `run`, or, with `runBundleProperty`, for a `run`
  *   that has opted in. It is part of `processResources` either way, and is empty unless wanted.
  *
@@ -75,7 +76,7 @@ class SageServerWebPlugin : Plugin<Project> {
                     description = "Copies the production browser app bundle into the server's static resources."
                     from(bundles.getValue(SageWebBundle.PRODUCTION))
                 } else {
-                    description = "Fails: a shippable server needs the web bundle, which needs -Psage.js=true."
+                    description = "Copies nothing without -Psage.js=true: a shippable server needs the web bundle."
                     doFirst {
                         error(
                             "Cannot assemble a shippable server distribution without the web bundle. " +

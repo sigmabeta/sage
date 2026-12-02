@@ -186,7 +186,7 @@ class SageWebPluginsTest {
     }
 
     @Test
-    fun `without the browser app nothing refers to it and the shippable copy fails when it runs`() {
+    fun `without the browser app nothing refers to it, and the shippable copy keeps its error action`() {
         val server = builds(jsApplied = false, taskNames = listOf(":apps:server:run")).server
 
         assertEquals(emptySet(), server.taskNamed("copyJsBundle").dependencyPaths())

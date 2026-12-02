@@ -202,7 +202,9 @@ sageServerWeb {
 ```
 
 `installProductionJsBundle` copies the production bundle into `generated/static/static` and `installDist`, `distZip`
-and `distTar` depend on it. Without `-Psage.js=true` it fails when it runs, rather than ship a server with no UI.
+and `distTar` depend on it. Without `-Psage.js=true` there is no bundle and the task is skipped as NO-SOURCE, so a
+server distribution built that way has no UI. The task carries an error as its first action to prevent that, but Gradle
+never runs the actions of a `Copy` with no source, so the guard has never fired; it is kept as it was.
 `copyJsBundle` is part of `processResources` and is empty unless the development bundle is wanted.
 
 Kotlin/JS must use the Node and Yarn on the machine (Node 22 and Yarn 1.x), because the download adds project-level
