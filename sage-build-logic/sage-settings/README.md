@@ -30,7 +30,7 @@ There is no catalog alias: the plugin is what creates the catalog, so it resolve
 | Setting | Value |
 |---|---|
 | `sage/local.properties` | A copy of the app's `local.properties`, so SAGE's Android modules find `sdk.dir`. Made only when the app has the file and SAGE has none; an existing copy is never changed. It is made before the settings script continues, and again whenever Gradle reuses a configuration cache entry, without making that entry stale. |
-| Plugin repositories | Google, Maven Central, the Gradle plugin portal, unless the app's `pluginManagement` lists its own: then exactly the app's list, in its order. |
+| Plugin repositories | Google, Maven Central, then the Gradle plugin portal, in that order, unless the app's `pluginManagement` lists its own: then exactly the app's list, in its order. The portal comes last because Gradle reads a module's metadata from the first repository that has it and does not fall back to the next one when that repository then fails to serve the jar; the portal proxies Kotlin artifacts it can fail to serve. |
 | Library repositories | Google and Maven Central; the app's own follow them. A repository declared in a project fails the build (`FAIL_ON_PROJECT_REPOS`). |
 | Catalog | `libs`, from `sage/gradle/libs.versions.toml`. An app adds its own catalogs under other names. |
 | Project accessors | `TYPESAFE_PROJECT_ACCESSORS` (`projects.features.home`). |
