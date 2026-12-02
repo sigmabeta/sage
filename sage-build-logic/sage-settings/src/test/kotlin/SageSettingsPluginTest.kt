@@ -55,7 +55,7 @@ class SageSettingsPluginTest {
     }
 
     @Test
-    fun `plugins come from Google, Maven Central and the plugin portal`() {
+    fun `plugins come from Google, then Maven Central, then the plugin portal last`() {
         app(PRINT_PLUGIN_REPOSITORIES)
 
         assertContains(run("help").output, "plugins=[dl.google.com, repo.maven.apache.org, plugins.gradle.org]")
