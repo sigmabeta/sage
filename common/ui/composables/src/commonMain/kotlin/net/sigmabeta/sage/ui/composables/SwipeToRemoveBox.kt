@@ -12,6 +12,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.vector
@@ -22,7 +23,8 @@ private val SWIPE_REVEAL_PADDING = 24.dp
  * Wraps [content] so a right-to-left swipe removes it, invoking [onRemove] once the swipe is
  * confirmed. Reveals an error-tinted panel with a remove icon behind the row as it slides. The row
  * paints an opaque background while swiping so the reveal only shows in the gap the row opens, not
- * through the (otherwise transparent) row content.
+ * through the (otherwise transparent) row content. [backgroundColor] is that opaque colour; it
+ * defaults to the theme's surface, so pass the colour of whatever the row sits on if that differs.
  *
  * Renders any [DismissibleListModel]'s inner content; a host that also reorders rows can nest it
  * around [DraggableListItem] (swipe outermost, drag handle within), mirroring how SAGE's
@@ -32,6 +34,7 @@ private val SWIPE_REVEAL_PADDING = 24.dp
 fun SwipeToRemoveBox(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    backgroundColor: Color = MaterialTheme.colorScheme.surface,
     content: @Composable () -> Unit,
 ) {
     val dismissState = rememberSwipeToDismissBoxState(
@@ -51,7 +54,7 @@ fun SwipeToRemoveBox(
         modifier = modifier,
     ) {
         Box(
-            modifier = if (swiping) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier,
+            modifier = if (swiping) Modifier.background(backgroundColor) else Modifier,
         ) {
             content()
         }
