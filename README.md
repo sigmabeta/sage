@@ -106,6 +106,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
 | `sage.di.worker.android` | Android modules contributing WorkManager workers | DI + Android WorkManager bindings |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
+| `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](sage-build-logic/sage-settings/README.md)) | repositories, the `libs` catalog, project accessors, the SDK path for SAGE; opt-in CI Build Scans and remote cache |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 
 ### What `sage.android` configures
@@ -217,36 +218,36 @@ git submodule update --init --recursive
 
 ### 2. Wire into Gradle
 
-In `settings.gradle.kts` (paths are relative to the submodule directory `sage/`):
+In `settings.gradle.kts` (paths are relative to the submodule directory `sage/`), apply the `sage.settings`
+plugin. It copies `local.properties` (`sdk.dir`) into `sage/`, declares the repositories, creates the `libs`
+catalog from SAGE's `gradle/libs.versions.toml` and turns on typesafe project accessors:
 
 ```kotlin
-// Plugin resolution — must be top-level (not inside pluginManagement)
-includeBuild("sage/sage-build-logic")
+// The settings plugin is its own build, included here so that it resolves before any catalog exists.
+pluginManagement {
+    includeBuild("sage/sage-build-logic/sage-settings")
+}
 
-// Library modules — auto-substitution handles wiring; no explicit rules needed
+plugins {
+    id("sage.settings")
+}
+
+// Optional: publish a public Build Scan of CI builds, and use a remote build cache only CI pushes to.
+sageSettings {
+    publishBuildScansOnCi()
+    remoteBuildCache("https://cache.example.com/cache/")
+}
+
+// The convention plugins (sage.android, sage.kmp, ...), then the library modules: auto-substitution
+// handles the wiring.
+includeBuild("sage/sage-build-logic")
 includeBuild("sage")
 
-pluginManagement {
-    repositories {
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-    }
-}
-
-dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    versionCatalogs {
-        create("libs") {
-            from(files("sage/gradle/libs.versions.toml"))
-        }
-    }
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
+rootProject.name = "my-app"
 ```
+
+[`sage-build-logic/sage-settings/README.md`](sage-build-logic/sage-settings/README.md) says what each part
+does and what an app can still add itself.
 
 In your root `build.gradle.kts`, declare (but don't apply) the plugins needed by `sage.android` so their JARs land on the build-script classpath:
 
