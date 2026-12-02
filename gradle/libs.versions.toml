@@ -271,6 +271,7 @@ sage-common-appcomm = { group = "net.sigmabeta.sage", name = "appcomm" }
 sage-common-appinfo = { group = "net.sigmabeta.sage", name = "appinfo" }
 sage-common-atomic-files = { group = "net.sigmabeta.sage", name = "atomic-files" }
 sage-common-connectivity = { group = "net.sigmabeta.sage", name = "connectivity" }
+sage-common-server-support = { group = "net.sigmabeta.sage", name = "server-support" }
 sage-common-storage-common = { group = "net.sigmabeta.sage", name = "common" }
 sage-common-coroutines = { group = "net.sigmabeta.sage", name = "coroutines" }
 sage-common-coroutines-bindings = { group = "net.sigmabeta.sage", name = "coroutines-bindings" }
@@ -375,6 +376,7 @@ sage-kmp-js = { id = "sage.kmp.js" }
 sage-compose-android = { id = "sage.compose.android" }
 sage-compose-kmp = { id = "sage.compose.kmp" }
 sage-compose-resources = { id = "sage.compose.resources" }
+sage-screenshot = { id = "sage.screenshot" }
 sage-compose-uitest = { id = "sage.compose.uitest" }
 sage-di = { id = "sage.di" }
 sage-di-worker-android = { id = "sage.di.worker.android" }

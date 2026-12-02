@@ -63,21 +63,15 @@ class TopBarScroll internal constructor(
     }
 }
 
-/** Smallest scale a spring is stretched by, so its stiffness stays finite as the scale nears zero. */
-private const val MIN_SPRING_SCALE = 0.1f
-
 /**
  * This spec run [scale] times slower. A spring keeps its damping and threshold and takes its
- * stiffness over scale squared, as SAGE's transitions do; a tween's duration and delay are
+ * stiffness over scale squared, as SAGE's transitions do (see [scaledStiffness]); a tween's duration and delay are
  * multiplied; any other spec, and a scale of one, are returned unchanged.
  */
 internal fun AnimationSpec<Float>.scaledBy(scale: Float): AnimationSpec<Float> = when {
     scale == DEFAULT_ANIMATION_SCALE -> this
 
-    this is SpringSpec -> {
-        val floored = scale.coerceAtLeast(MIN_SPRING_SCALE)
-        SpringSpec(dampingRatio, stiffness / (floored * floored), visibilityThreshold)
-    }
+    this is SpringSpec -> SpringSpec(dampingRatio, scaledStiffness(stiffness, scale), visibilityThreshold)
 
     this is TweenSpec -> TweenSpec(
         durationMillis = (durationMillis * scale).roundToInt(),

@@ -76,7 +76,7 @@ Give them `dataId`s from `componentLibraryExtraId` (see Ids above).
 
 ## Why the labels are English literals
 
-This is a debug-only developer tool, like chipbox's gallery it was ported from, so its labels
+This is a debug-only developer tool, so its labels
 ("Controls", "Grid cell corner: 16 dp", ...) are plain English and add no `StringId`s to your string
 table. Don't ship it in a user-facing surface.
 

@@ -88,3 +88,11 @@ resources below a prefix; a resource that is a directory is not a file.
 
 `./gradlew :common:server-support:check`. The tests run Ktor's `testApplication` over a temp
 directory and a class loader on it, including traversal, symlink, directory and hostile-host cases.
+
+## Module facts
+
+- **Plugin:** `sage.jvm`
+- **Targets:** JVM only (Ktor's server)
+- **Source sets:** `main`, `test`
+- **Dependencies:** `ktor-server-core` (`api`: routes and content types are in public signatures); tests use
+  `ktor-server-test-host` and JUnit 4

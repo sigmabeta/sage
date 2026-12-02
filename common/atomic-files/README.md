@@ -32,3 +32,11 @@ AtomicFiles.write(path, json, permissions = PosixFilePermissions.fromString("rw-
 // When something else produces the temporary file:
 AtomicFiles.replace(staged, target)
 ```
+
+## Module facts
+
+- **Plugin:** `sage.jvm`
+- **Targets:** JVM only, so desktop, CLI and server code can use it directly; a KMP module depends on it from
+  its JVM source set
+- **Source sets:** `main`, `test`
+- **Dependencies:** none (leaf); tests use JUnit 4

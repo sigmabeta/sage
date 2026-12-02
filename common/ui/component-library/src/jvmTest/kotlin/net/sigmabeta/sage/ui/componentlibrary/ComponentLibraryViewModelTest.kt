@@ -18,6 +18,7 @@ import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.list.DelayManager
 import net.sigmabeta.sage.list.SageScheduler
+import net.sigmabeta.sage.testing.FakeStringProvider
 import net.sigmabeta.sage.ui.SageStringId
 import net.sigmabeta.sage.ui.StringProvider
 import kotlin.test.Test
@@ -26,13 +27,7 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ComponentLibraryViewModelTest {
-    private val strings = object : StringProvider {
-        override fun getString(string: SageStringId): String = string.toString()
-        override fun getStringOneArg(string: SageStringId, arg: String): String = string.toString()
-        override fun getStringOneInt(string: SageStringId, arg: Int): String = string.toString()
-        override fun getStringTwoArgs(string: SageStringId, first: String, second: String): String =
-            string.toString()
-    }
+    private val strings = FakeStringProvider.ids()
 
     private val extraRows: (StringProvider) -> List<ListModel> = { provider ->
         listOf(

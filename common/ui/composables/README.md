@@ -271,10 +271,15 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `ComposableMapping.kt` | `ListModel.Content` — the built-in renderer dispatch. |
 | `SageRenderers.kt` | `SageRenderers` / `SageRendererStyle` / `ListModelContent` and the `ProvideSageRenderers` local. |
 | `LocalSageStringProvider.kt` | `LocalSageStringProvider` and the `SageStringId.text*()` helpers. |
-| `ShowSageSnackbar.kt` | `SnackbarHostState.showSageSnackbar(event, duration)` — shows a `SageEvent.ShowSnackbar` and reports to its sink (see below). |
+| `ShowSageSnackbar.kt` | `SnackbarHostState.showSageSnackbar(event, duration)` — shows a `SageEvent.ShowSnackbar` and reports to its sink (see above). |
 | `Transitions.kt` | Push/pop and tab-switch transition specs and builders, scaled by the animation scale. |
-| `SharedElements.kt`, `ImageLabelChoreography.kt`, `AnimationScale.kt` | Shared-element / label-choreography plumbing and the animation-scale local. |
-| `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect`, `MenuActionIcon`, `FakeImage`, `TraceSection`, and the platform `expect`/`actual` gates. |
+| `SageTopBar.kt`, `TopBarScroll.kt` | The top bar and its collapse state: `rememberTopBarScroll`, `topBarNestedScroll`, `ReExpandTopBarOnRouteChange`. |
+| `SwipeToRemoveBox.kt` | `SwipeToRemoveBox(onRemove, modifier, backgroundColor, content)` (see above). |
+| `DismissibleListModel.kt`, `DraggableListModel.kt`, `DraggableListItem.kt` | Row models an app can swipe away or drag, and the drag-handle row. |
+| `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
+| `CrossfadeText.kt`, `StackFrameSummary.kt` | Text that crossfades when it changes; the one-line summary of a stack frame. |
+| `SharedElements.kt`, `ImageLabelChoreography.kt`, `AnimationScale.kt` | Shared-element / label-choreography plumbing; the animation-scale local and the duration and spring scaling. |
+| `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect`, `MenuActionIcon`, `FakeImage`, `TraceSection`, `LocalFirstContentReporter`, `LocalForceFakeImages`, and the platform `expect`/`actual` gates. |
 | `utils/` | `FocusAreaShape`, `ImageSize`, and small layout helpers. |
 | `previews/` | Constants the renderers share with their Android `@Preview` fixtures. |
 

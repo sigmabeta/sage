@@ -10,8 +10,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
 
 /**
- * One row of the type scale as two existing apps build it today. The literals are copied from
- * those apps' own type-scale token files and builders, not from this module.
+ * One row of the default type scale. The literals are the contract, written out independently of
+ * this module's own tokens.
  */
 private data class Slot(
     val name: String,
@@ -49,7 +49,7 @@ private val plainFamily = FontFamily.SansSerif
 
 class SageTypographyTest {
     @Test
-    fun atScaleOneEverySlotMatchesTheAppScale() {
+    fun atScaleOneEverySlotMatchesTheDefaultScale() {
         val built = sageTypography(brand = brandFamily, plain = plainFamily)
 
         slots.forEach { slot ->
@@ -84,7 +84,7 @@ class SageTypographyTest {
 
     @Test
     fun anAppSuppliedBaseIsUsedInPlaceOfTheDefaultScale() {
-        // How the sample app builds its type scale by hand: Material's own defaults in one family.
+        // Material's own defaults in one family.
         val family = FontFamily.Monospace
         val defaults = Typography()
         val expected = listOf(
@@ -123,7 +123,7 @@ class SageTypographyTest {
         assertEquals(first, second)
     }
 
-    /** An app whose large title has always had a 20sp line height keeps it by copying that one slot. */
+    /** An app that wants one slot different (here a 20sp line height) copies that one slot. */
     @Test
     fun anAppKeepsItsOwnSlotByCopyingIt() {
         val shared = sageTypography(brand = brandFamily, plain = plainFamily)

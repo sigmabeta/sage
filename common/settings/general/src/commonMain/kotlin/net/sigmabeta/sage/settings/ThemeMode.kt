@@ -4,8 +4,7 @@ package net.sigmabeta.sage.settings
  * The app theme a user picks: [LIGHT] or [DARK] pins that scheme, [SYSTEM] follows the OS.
  *
  * Persist it by [name] under a key of the app's choosing, with
- * [net.sigmabeta.sage.storage.common.enumFlow] and [net.sigmabeta.sage.storage.common.saveEnum],
- * or parse stored text with [fromStorageValue].
+ * [net.sigmabeta.sage.storage.common.enumFlow] and [net.sigmabeta.sage.storage.common.saveEnum].
  */
 enum class ThemeMode {
     LIGHT,
@@ -26,8 +25,5 @@ enum class ThemeMode {
 
     companion object {
         val DEFAULT: ThemeMode = SYSTEM
-
-        /** Parses stored [value], which is exactly an entry's name, falling back to [DEFAULT]. */
-        fun fromStorageValue(value: String?): ThemeMode = entries.firstOrNull { it.name == value } ?: DEFAULT
     }
 }

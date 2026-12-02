@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * only the first `reportFullyDrawn()`; a second one adds a log line and nothing else. The guard is
  * claimed before [report] runs, so a [report] that throws is not retried.
  */
-class OnceReporter(private val report: () -> Unit) : () -> Unit {
+internal class OnceReporter(private val report: () -> Unit) : () -> Unit {
     private val reported = AtomicBoolean(false)
 
     override fun invoke() {

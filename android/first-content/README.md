@@ -11,7 +11,7 @@ first `reportFullyDrawn()`, so every later call is wasted; this reports exactly 
 | File | What it is |
 | --- | --- |
 | `FirstContentReporter.kt` | `ComponentActivity.firstContentReporter(enabled)` — returns a `() -> Unit` that calls `reportFullyDrawn()` on its first invocation, or `null` when `enabled` is false. Provide the result to `LocalFirstContentReporter`. |
-| `OnceReporter.kt` | The once-only guard, free of any Activity so it is unit-tested on the host. Safe to call from several threads; a report that throws is not retried. |
+| `OnceReporter.kt` | Internal: the once-only guard, free of any Activity so it is unit-tested on the host. Safe to call from several threads; a report that throws is not retried. |
 
 ## Usage
 
@@ -24,3 +24,12 @@ class MainActivity : ComponentActivity() {
 Keep it as a per-instance property. A fresh activity instance (rotation, warm relaunch) builds a
 new reporter and reports again. The activity helper itself is a one-line wrapper and is not covered
 by a host test.
+
+## Module facts
+
+- **Plugin:** `sage.android`
+- **Targets:** Android only
+- **Source sets:** `main`, `test`
+- **Dependencies:** `androidx.activity` (`api`: the extension is on `ComponentActivity`); `:common:logging` comes
+  with `sage.android`; tests use JUnit 4
+- **Tests:** `OnceReporterTest` on the host

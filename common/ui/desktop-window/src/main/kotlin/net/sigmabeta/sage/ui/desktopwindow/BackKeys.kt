@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 fun isBackKey(key: Key): Boolean = key == Key.Escape || key == Key.Backspace
 
 /** Tracks the Back keys currently held down for one desktop window. */
-class HeldBackKeys {
+internal class HeldBackKeys {
     private val held = mutableSetOf<Key>()
 
     /** Records a KeyDown; true when this is a new press rather than auto-repeat. */

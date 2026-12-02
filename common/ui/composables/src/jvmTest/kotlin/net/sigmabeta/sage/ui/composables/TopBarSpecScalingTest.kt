@@ -35,6 +35,15 @@ class TopBarSpecScalingTest {
     }
 
     @Test
+    fun `a spring near scale zero is floored where a screen transition is`() {
+        for (scale in listOf(0.05f, 0.0001f)) {
+            val bar = (spring.scaledBy(scale) as SpringSpec<Float>).stiffness / spring.stiffness
+            val slide = screenTransitionSpec(ScreenDirection.PUSH, scale, baseStiffness = 1f).slideStiffness
+            assertEquals(slide, bar, slide * 0.001f, "scale $scale")
+        }
+    }
+
+    @Test
     fun `a tween scales its duration and delay`() {
         val scaled = tween.scaledBy(2f) as TweenSpec<Float>
         assertEquals(400, scaled.durationMillis)

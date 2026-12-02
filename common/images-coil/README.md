@@ -68,9 +68,10 @@ level to the matching `Severity`.
 
 ## Module facts
 
-- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp`
+- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + Compose Multiplatform (for the tests' per-OS Skia only)
+- **Source sets:** `commonMain`, `androidMain`, `jvmMain`, `jsMain`; `jvmSharedTest`, `jvmTest`
 - **Targets:** Android, JVM, JS (with `-Psage.js`)
 - **SAGE dependencies:** `:common:logging`, `:common:analytics` (both `api`)
 - **Other dependencies:** Coil core (`api`), Compose Multiplatform
-- **Tests:** JVM only (`jvmTest`): the generator draws with Skia and needs the desktop native
-  library. Logger tests are in `commonTest`.
+- **Tests:** the generator, fetcher and loading tests are JVM only (`jvmTest`): they draw with Skia and
+  need the desktop native library. The logger tests are in `jvmSharedTest`, over `:testing:test-support`.

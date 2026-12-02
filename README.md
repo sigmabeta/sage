@@ -149,7 +149,7 @@ The namespace (from the module path), Paparazzi, SAGE's `appcomm` and `list` (th
 module says the rest through an extension:
 
 ```kotlin
-plugins { id("sage.screenshot") }
+plugins { alias(libs.plugins.sage.screenshot) }
 
 sageScreenshot {
     previews(":core:ui:previews")          // implementation: the app's previews module

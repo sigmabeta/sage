@@ -50,10 +50,11 @@ class SageComposeResourcesModulePluginTest {
         val project = ProjectBuilder.builder().build()
         project.pluginManager.apply("base"); project.pluginManager.apply("sage.compose.resources")
 
-        val elements = project.configurations.getByName(SAGE_COMPOSE_RESOURCES_ELEMENTS)
+        val elements = project.configurations.getByName("composeResourcesElements")
         assertTrue(elements.isCanBeConsumed)
         assertTrue(!elements.isCanBeResolved)
-        assertEquals("composeResourcesElements", SAGE_COMPOSE_RESOURCES_ELEMENTS)
+        val consumable = project.configurations.filter { it.isCanBeConsumed && it.allArtifacts.files.any { f -> f.name.endsWith("-compose-resources.jar") } }
+        assertEquals(listOf("composeResourcesElements"), consumable.map { it.name })
         val artifact = assertNotNull(elements.allArtifacts.files.singleOrNull())
         assertTrue(artifact.name.endsWith("-compose-resources.jar"), artifact.name)
     }
