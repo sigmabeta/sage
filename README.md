@@ -119,6 +119,42 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 - Core library desugaring enabled
 - `detekt-config.yml` from repo root
 
+### Detekt rules
+
+Every base plugin (`sage.android`, `sage.jvm`, `sage.kmp`) reads the app's `detekt-config.yml` from the root
+directory. A build that sets nothing keeps exactly that: the file alone, with detekt's built-in defaults off, so
+bumping SAGE changes no findings. A file that lists only a few rules therefore runs only those.
+
+SAGE also ships a rule set (`sage-build-logic/convention/src/main/resources/net/sigmabeta/sage/detekt/sage-detekt-config.yml`,
+the one that includes the `ForbiddenImport` list of platform APIs newer than minSdk 26, such as `java.util.HexFormat`).
+A build opts in with one line in its root `gradle.properties`:
+
+```properties
+sage.detekt.sharedRules=true
+```
+
+Then each module's detekt runs on detekt's defaults, with SAGE's rule set over them and the app's own
+`detekt-config.yml` last, so the app's file overrides both property by property and only needs the rules it
+changes. Opt in together with `sage.analyseAllSources=true`, which makes detekt and ktlint read every Kotlin source
+set under `src` (a multiplatform module's `commonMain` is otherwise skipped, and detekt reports `NO-SOURCE`).
+
+- The first run reports findings. Record them rather than fixing them in the same change: `./gradlew detektBaseline
+  -Psage.detekt.sharedRules=true` writes each module's `detekt-baseline.xml`, and later runs fail only on new findings.
+- To switch the platform-API guard off, set it inactive in the app's file:
+
+  ```yaml
+  style:
+    ForbiddenImport:
+      active: false
+  ```
+
+- The app's file only needs the rules it changes, but an app that already has a full copy can keep it: its values
+  still win.
+- Opting in makes the plugin register a `sageDetektConfig` task in each module, which writes the shared rules to
+  `build/sage/detekt-config.yml` for detekt to read.
+
+SAGE's own build opts in; its `detekt-config.yml` holds only what it sets differently from the shared rules.
+
 ### What `sage.compose.resources` configures
 
 Apply it next to `sage.kmp` in a module whose `src/commonMain/composeResources` holds strings or fonts, and name the
