@@ -107,6 +107,7 @@ include(
     ":testing:perfbench-core",
     ":testing:screenshot-harness",
     ":testing:test-support",
+    ":testing:uitest-harness",
     ":android:analytics",
     ":android:connectivity",
     ":android:coroutines",
