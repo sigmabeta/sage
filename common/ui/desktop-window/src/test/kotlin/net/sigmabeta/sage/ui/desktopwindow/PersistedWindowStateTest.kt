@@ -96,7 +96,7 @@ class WindowStateRestoreTest {
     }
 
     @Test
-    fun `the default keys are the ones existing apps stored under`() {
+    fun `the default keys are window width and window height`() {
         val storage = FakeStorage(mapOf("window.width" to 900, "window.height" to 700))
 
         assertEquals(DpSize(900.dp, 700.dp), restoredWindowState(storage, DEFAULT).size)

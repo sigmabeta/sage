@@ -1,12 +1,10 @@
 package net.sigmabeta.sage.images.coil
 
 import coil3.util.Logger
-import net.sigmabeta.sage.analytics.Analytics
-import net.sigmabeta.sage.analytics.AnalyticsScreenId
-import net.sigmabeta.sage.appcomm.SageAction
-import net.sigmabeta.sage.appcomm.SageEvent
-import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.logging.Severity
+import net.sigmabeta.sage.testing.FakeAnalytics
+import net.sigmabeta.sage.testing.LogEntry
+import net.sigmabeta.sage.testing.RecordingHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -15,7 +13,7 @@ import kotlin.test.assertTrue
 
 class HatchetCoilLoggerTest {
     private val hatchet = RecordingHatchet()
-    private val analytics = RecordingAnalytics()
+    private val analytics = FakeAnalytics()
 
     private fun logger(level: Logger.Level = Logger.Level.Verbose) =
         HatchetCoilLogger(hatchet, analytics, level)
@@ -36,17 +34,17 @@ class HatchetCoilLoggerTest {
             Logger.Level.Error to Severity.ERROR,
         )
         expected.forEach { (level, severity) ->
-            hatchet.messages.clear()
             logger().log("tag", level, "plain message", null)
-            assertEquals(listOf(severity to "plain message"), hatchet.messages, level.name)
+            assertEquals(LogEntry(severity, "plain message"), hatchet.entries.last(), level.name)
         }
+        assertEquals(expected.size, hatchet.entries.size)
         assertTrue(analytics.errors.isEmpty())
     }
 
     @Test
     fun aBlankMessageIsStillLogged() {
         logger().log("tag", Logger.Level.Info, null, null)
-        assertEquals(listOf(Severity.INFO to "Somehow a blank message"), hatchet.messages)
+        assertEquals(listOf(LogEntry(Severity.INFO, "Somehow a blank message")), hatchet.entries)
     }
 
     @Test
@@ -54,63 +52,35 @@ class HatchetCoilLoggerTest {
         val failure = IllegalStateException("decode failed")
         logger().log("tag", Logger.Level.Debug, "Request failed", failure)
 
-        assertEquals(listOf(Severity.ERROR to "Request failed"), hatchet.messages)
+        assertEquals(listOf(LogEntry(Severity.ERROR, "Request failed")), hatchet.entries)
         val error = analytics.errors.single()
-        assertEquals("ImageLoading", error.operation)
-        assertEquals("Request failed", error.description)
-        assertSame(failure, error.cause)
+        assertEquals("ImageLoading", error.operationName)
+        assertEquals("Request failed", error.message)
+        assertSame(failure, error.error)
     }
 
     @Test
     fun aThrowableWithoutAMessageFallsBackToItsOwnMessage() {
         logger().log("tag", Logger.Level.Error, null, IllegalStateException("boom"))
-        assertEquals(listOf(Severity.ERROR to "boom"), hatchet.messages)
-        assertEquals("boom", analytics.errors.single().description)
+        assertEquals(listOf(LogEntry(Severity.ERROR, "boom")), hatchet.entries)
+        assertEquals("boom", analytics.errors.single().message)
     }
 
     @Test
     fun aThrowableWithNoMessageAtAllIsReportedAsUnknown() {
         val failure = RuntimeException()
         logger().log("tag", Logger.Level.Error, null, failure)
-        assertEquals(listOf(Severity.ERROR to "Unknown error."), hatchet.messages)
-        assertSame(failure, analytics.errors.single().cause)
+        assertEquals(listOf(LogEntry(Severity.ERROR, "Unknown error.")), hatchet.entries)
+        assertSame(failure, analytics.errors.single().error)
     }
 
     @Test
     fun aMessageNamingAnExceptionIsAnErrorEvenWithoutAThrowable() {
         logger().log("tag", Logger.Level.Warn, "java.io.IOException: closed", null)
 
-        assertEquals(listOf(Severity.ERROR to "java.io.IOException: closed"), hatchet.messages)
+        assertEquals(listOf(LogEntry(Severity.ERROR, "java.io.IOException: closed")), hatchet.entries)
         val error = analytics.errors.single()
-        assertIs<RuntimeException>(error.cause)
-        assertEquals("io.IOException: closed", error.cause.message)
-    }
-
-    private class RecordingHatchet : Hatchet {
-        val messages = mutableListOf<Pair<Int, String>>()
-
-        override fun v(message: String) = log(Severity.VERBOSE, message)
-        override fun d(message: String) = log(Severity.DEBUG, message)
-        override fun i(message: String) = log(Severity.INFO, message)
-        override fun w(message: String) = log(Severity.WARN, message)
-        override fun e(message: String) = log(Severity.ERROR, message)
-        override fun log(severity: Int, message: String) {
-            messages += severity to message
-        }
-    }
-
-    private class RecordingAnalytics : Analytics {
-        data class Reported(val operation: String, val description: String, val cause: Throwable)
-
-        val errors = mutableListOf<Reported>()
-
-        override fun logError(failedOperationName: String, errorString: String, error: Throwable) {
-            errors += Reported(failedOperationName, errorString, error)
-        }
-
-        override fun logScreenView(action: SageAction, screen: AnalyticsScreenId) = Unit
-        override fun logAction(action: SageAction, fromScreen: AnalyticsScreenId) = Unit
-        override fun logEvent(event: SageEvent) = Unit
-        override fun logAutoRefresh() = Unit
+        assertIs<RuntimeException>(error.error)
+        assertEquals("io.IOException: closed", error.error.message)
     }
 }

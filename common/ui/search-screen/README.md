@@ -22,6 +22,10 @@ An unsuffixed shared UI module. It draws; it owns no state. Pair it with the que
 
 - **Cursor.** A query that is set from outside (returning to the screen, a history entry) puts the cursor
   at its end. `onValueChange` is called only when the text changes, not for cursor moves.
+- **Lagging text.** The field keeps what was typed and the cursor while the host's `text` catches up:
+  earlier typed values coming back are ignored, and any other change is adopted. So a host can't refuse a
+  keystroke by leaving `text` as it was, but can answer with a different text. The clear button empties
+  the field at once; `onClear` must empty the host's text.
 - **Side insets.** The grid's content padding and the field both add `LocalListSideInsets` (from
   `:common:ui:list-screens`), so rows and the field clear a side cutout or a landscape navigation bar.
   Only the bottom of the navigation bar is added here, so the sides are not counted twice. The default

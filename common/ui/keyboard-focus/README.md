@@ -26,3 +26,10 @@ Box(Modifier.fillMaxSize().arrowKeyFocus()) { AppUi() }
 
 `jvmTest` drives a real column and row of focusable cells through `runComposeUiTest`: stepping,
 both edges, non-arrow keys and the key table.
+
+## Module facts
+
+- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
+- **Targets:** Android, JVM; JS when built with `-Psage.js`
+- **Source sets:** `commonMain`; `jvmTest`
+- **Dependencies:** Compose only (from `sage.compose.kmp`); no SAGE module

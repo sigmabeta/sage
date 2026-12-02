@@ -25,14 +25,14 @@ Window(
   window opens at its saved size with no jump. The position stays the platform's.
 - **The stored value is a contract.** Width and height are whole dp (rounded) stored with
   `saveInt` under `keys`; a window shows `DpSize(value.dp, ...)`. The keys and `defaultSize` are
-  parameters because apps differ in them.
+  parameters, so an app can keep what it has stored.
 - Only a floating, un-minimized window is saved. Maximized, fullscreen and minimized windows report
   the screen's bounds or whatever the platform does, and saving those reopens the next launch as a
   floating window the size of the display.
 - A size is never saved or restored if it is zero or less in either dimension (after rounding).
   `restoredWindowState` falls back to `defaultSize` for a missing, half-written or non-positive pair.
 - Saves wait for `debounceMs` (500) of stillness, so a drag is one write. A fresh window saves its
-  default size once it has held still, as the apps always have.
+  default size once it has held still.
 
 ## Back from the keyboard and the mouse
 
@@ -46,7 +46,7 @@ Window(onKeyEvent = back::onKeyEvent, /* ... */) {
 
 - Escape and Backspace are Back; no other key is. `onKeyEvent` is the bubble phase, so a focused text
   field consumes Backspace first and editing is unaffected. **Escape is not consumed by a text field
-  and still goes back**; that is how the existing apps behave and it is kept.
+  and still goes back.**
 - A press fires once; auto-repeat is ignored until the KeyUp.
 - A window that loses focus forgets held keys (`TrackWindowFocus`), because the KeyUp may be delivered
   to another window. Without it the first Back after switching away mid-press is lost.
@@ -78,3 +78,12 @@ sits behind `UrlBrowser` (AWT's `Desktop` by default), so nothing in the tests o
 All run headless (`java.awt.headless=true`) with no real window: the window state, key handler and
 open-link policy are plain unit tests; the text-field, mouse-button and focus-lifecycle cases drive
 Compose with `runComposeUiTest`.
+
+## Module facts
+
+- **Plugin:** `sage.jvm` + the Compose compiler + Compose Multiplatform (the last for the tests' desktop runtime
+  and UI test library)
+- **Targets:** JVM (desktop) only: every API here is Compose Desktop or AWT
+- **Source sets:** `main`, `test`
+- **Dependencies:** `:common:storage:common`, Compose UI and AndroidX lifecycle runtime (all `api`: in public
+  signatures); Compose runtime and coroutines (`implementation`)

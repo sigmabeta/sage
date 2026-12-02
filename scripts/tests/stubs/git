@@ -1,10 +1,11 @@
 #!/bin/bash
 # Stub git placed first on PATH: records every call, then runs the real git (STUB_REAL_GIT).
 # A call whose arguments contain STUB_GIT_FAIL (a plain substring, e.g. "worktree remove") fails
-# with exit 1 instead, standing in for a git that refuses that operation (an old git that will not
+# with exit 1 (or STUB_GIT_FAIL_RC) instead, standing in for a git that refuses that operation (an old git that will not
 # remove a worktree with a submodule, a full disk, a network that is down).
 # STUB_GIT_HOOK, if set, is a shell command run once, just before the first such failure: it stands
 # in for something another process did in the meantime (it should use "$STUB_REAL_GIT", not git).
+# STUB_GIT_NO_LOCKED=1 drops the `locked` lines from `worktree list --porcelain`, as git before 2.31 did.
 echo "git $*" >>"$STUB_DIR/git.log"
 if [ -n "${STUB_GIT_FAIL:-}" ]; then
   case " $* " in
@@ -14,7 +15,12 @@ if [ -n "${STUB_GIT_FAIL:-}" ]; then
         eval "$STUB_GIT_HOOK" >/dev/null 2>&1
       fi
       echo "stub git: refusing: $*" >&2
-      exit 1 ;;
+      exit "${STUB_GIT_FAIL_RC:-1}" ;;
+  esac
+fi
+if [ -n "${STUB_GIT_NO_LOCKED:-}" ]; then
+  case " $* " in
+    *"worktree list --porcelain"*) set -o pipefail; "$STUB_REAL_GIT" "$@" | grep -v '^locked'; exit ;;
   esac
 fi
 exec "$STUB_REAL_GIT" "$@"

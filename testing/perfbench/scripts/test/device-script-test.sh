@@ -14,12 +14,14 @@
 #   direct   the new behaviour (single Scenario, iterations, wrapper variables), asserted in place.
 #
 # Usage: device-script-test.sh                        run every check
+#        DEVICE_COMMON_UNDER_TEST=<file> ...         run against another copy of the script (used to
+#                                                    show the regression tests catch the old behaviour)
 #        LEGACY_DIR=<dir> device-script-test.sh       regenerate golden/ from the original script:
 #                                                     <dir>/scripts/benchmark/device-{common,ui}.sh
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-COMMON="$(cd "$HERE/.." && pwd)/device-common.sh"
+COMMON="${DEVICE_COMMON_UNDER_TEST:-$(cd "$HERE/.." && pwd)/device-common.sh}"
 GOLDEN="$HERE/golden"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -468,6 +470,7 @@ FAKE2_LABEL="Fake_Phone_2-armeabi-v7a"
 
 hook_case hook_runs_per_device_before_measuring
 two_phones
+unset ANDROID_SERIAL
 run_wrapper
 HOOK_LOG="$(cat "$STUB_DIR/hook.log")"
 assert_eq "hook full run exit" 0 "$RC"
@@ -481,7 +484,9 @@ assert_contains "hook stdin is empty" "$HOOK_LOG" "stdin=0 "
 assert_contains "hook output is shown" "$OUTPUT" "hook says hello for FAKE0002"
 assert_contains "hook can drive its own device through adb" "$(cat "$STUB_DIR/adb.log")" "adb -s FAKE0001 shell echo staged"
 assert_file "hook did not stop results" "$ROOT/build/perfbench-device/ui/current/$FAKE2_LABEL/results-ui.json"
-assert_not_contains "hook environment does not leak into the run" "$(env | grep ^PERFBENCH_ || true)" "PERFBENCH_"
+assert_not_contains "hook environment does not leak into the run" "$(cat "$STUB_DIR/gradle.env")" "PERFBENCH_"
+assert_not_contains "hook's ANDROID_SERIAL does not leak into the run" "$(cat "$STUB_DIR/gradle.env")" "ANDROID_SERIAL"
+assert_contains "the run's environment was captured" "$(cat "$STUB_DIR/gradle.env")" "STUB_DIR="
 
 # stdin: a real adb reads it, and the hook runs inside a loop over the device list
 hook_case hook_cannot_swallow_the_device_list
@@ -584,6 +589,54 @@ run_wrapper
 assert_eq "missing hook exit" 2 "$RC"
 assert_contains "missing hook named" "$OUTPUT" "PRE_RUN_HOOK is not an executable file or a function"
 assert_no_file "missing hook: adb untouched" "$STUB_DIR/adb.log"
+
+# A bare file name is read from ROOT, not from PATH, whatever PATH holds
+new_case hook_bare_name_is_read_from_root
+one_phone
+write_path_hook() {
+  printf '#!/bin/sh\necho "from PATH" >>"%s/hook.log"\n' "$STUB_DIR" >"$CASE_DIR/bin/stage-data"
+  chmod +x "$CASE_DIR/bin/stage-data"
+}
+WRAPPER_EXTRA='PRE_RUN_HOOK=stage-data'
+write_wrapper
+printf '#!/bin/sh\necho "from ROOT" >>"%s/hook.log"\n' "$STUB_DIR" >"$ROOT/stage-data"
+chmod +x "$ROOT/stage-data"
+run_wrapper
+assert_eq "bare hook name exit" 0 "$RC"
+assert_eq "bare hook name is read from ROOT" "from ROOT" "$(cat "$STUB_DIR/hook.log" 2>/dev/null)"
+rm -f "$STUB_DIR/hook.log"
+write_path_hook
+run_wrapper
+assert_eq "bare hook name: ROOT before PATH" "from ROOT" "$(cat "$STUB_DIR/hook.log" 2>/dev/null)"
+rm -f "$STUB_DIR/hook.log" "$STUB_DIR/adb.log"
+chmod -x "$ROOT/stage-data"
+run_wrapper
+assert_eq "bare hook name: not executable in ROOT is a usage error" 2 "$RC"
+assert_no_file "bare hook name: PATH's is not run instead" "$STUB_DIR/hook.log"
+rm -f "$ROOT/stage-data"
+run_wrapper
+assert_eq "bare hook name: PATH when ROOT has none" "from PATH" "$(cat "$STUB_DIR/hook.log" 2>/dev/null)"
+
+# A relative path with a directory in it
+new_case hook_relative_path_is_read_from_root
+one_phone
+WRAPPER_EXTRA='PRE_RUN_HOOK=scripts/stage.sh'
+write_wrapper
+printf '#!/bin/sh\necho "from ROOT" >>"%s/hook.log"\n' "$STUB_DIR" >"$ROOT/scripts/stage.sh"
+chmod +x "$ROOT/scripts/stage.sh"
+run_wrapper
+assert_eq "relative hook path is read from ROOT" "from ROOT" "$(cat "$STUB_DIR/hook.log" 2>/dev/null)"
+
+# A function beats a file of the same name in ROOT
+new_case hook_function_before_a_file
+one_phone
+WRAPPER_EXTRA='stage_it() { echo "function" >>"'"$STUB_DIR"'/hook.log"; }
+PRE_RUN_HOOK=stage_it'
+write_wrapper
+printf '#!/bin/sh\necho "from ROOT" >>"%s/hook.log"\n' "$STUB_DIR" >"$ROOT/stage_it"
+chmod +x "$ROOT/stage_it"
+run_wrapper
+assert_eq "a function beats a file in ROOT" "function" "$(cat "$STUB_DIR/hook.log" 2>/dev/null)"
 
 # A function defined by the wrapper works too (it runs in a subshell)
 new_case hook_as_a_function

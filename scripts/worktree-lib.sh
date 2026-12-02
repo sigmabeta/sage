@@ -46,5 +46,56 @@ EOF
   printf '%s\n' "${found:-$2}"
 }
 
+# wt_admin_root <main>: the directory that holds the admin dir of every linked worktree, as a real path.
+wt_admin_root() {
+  local common
+  common="$(git -C "$1" rev-parse --git-common-dir 2>/dev/null)" && [ -n "$common" ] || return 1
+  case "$common" in /*) ;; *) common="$1/$common" ;; esac
+  wt_physical "$common/worktrees"
+}
+
+# wt_admin_dir <main> <dir>: the admin dir (<git dir>/worktrees/<id>) of the linked worktree at <dir>,
+# which need not exist any more. Fails if there is none. Read from the admin dirs themselves: git's
+# own listing has no locked state before 2.31, and drops nothing that a missing directory would.
+wt_admin_dir() {
+  local root want admin entry
+  root="$(wt_admin_root "$1")" || return 1
+  want="$(wt_parent_physical "$2")" || return 1
+  for admin in "$root"/*; do
+    [ -f "$admin/gitdir" ] || continue
+    IFS= read -r entry <"$admin/gitdir" || [ -n "$entry" ] || continue
+    entry="${entry%/.git}"
+    case "$entry" in /*) ;; *) entry="$admin/$entry" ;; esac   # worktree.useRelativePaths
+    entry="$(wt_parent_physical "$entry")" || continue
+    if [ "$entry" = "$want" ]; then printf '%s\n' "$admin"; return 0; fi
+  done
+  return 1
+}
+
+# wt_parent_physical <path>: <path> with symlinks resolved, as far as its parent if it is missing.
+wt_parent_physical() {
+  local parent
+  wt_physical "$1" && return 0
+  parent="$(wt_physical "$(dirname "$1")")" || return 1
+  printf '%s/%s\n' "${parent%/}" "$(basename "$1")"
+}
+
+# wt_admin_locked <admin dir>: the worktree is locked (git's own marker, in every git version).
+wt_admin_locked() { [ -e "$1/locked" ] || [ -L "$1/locked" ]; }
+
+# wt_forget <main> <admin dir> <dir>: drop the registration of one worktree whose directory is gone.
+# Only that one, only while it still names <dir>, and never a locked one: `git worktree prune` would
+# take every worktree whose directory happens to be missing (an unmounted disk) with it.
+wt_forget() {
+  local root
+  [ -n "$2" ] && [ -d "$2" ] || return 0
+  if [ -e "$3" ] || wt_admin_locked "$2"; then return 1; fi
+  [ "$(wt_admin_dir "$1" "$3")" = "$2" ] || return 1
+  root="$(dirname "$2")"
+  rm -rf -- "$2" || return 1
+  rmdir "$root" 2>/dev/null   # like git: gone once the last worktree is
+  return 0
+}
+
 # wt_usage <script>: the script's header comment, from the line after the shebang to the first non-comment.
 wt_usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$1"; }

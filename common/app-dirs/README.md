@@ -39,3 +39,11 @@ passes the directory itself and skips this module.
 
 `AppDirHost` carries the OS name, home directory, environment lookup and property lookup.
 `AppDirHost.system()` reads the running JVM; a test builds its own, so no case reads the real machine.
+
+## Module facts
+
+- **Plugin:** `sage.jvm`
+- **Targets:** JVM only, so desktop, CLI and server code can use it directly; a KMP module depends on it from
+  its JVM source set
+- **Source sets:** `main`, `test`
+- **Dependencies:** none (leaf); tests use JUnit 4

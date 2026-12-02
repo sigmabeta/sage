@@ -29,6 +29,7 @@ kotlin {
         named("jvmSharedTest") {
             dependencies {
                 implementation(kotlin("test"))
+                implementation(projects.testing.testSupport)
             }
         }
         named("jvmTest") {

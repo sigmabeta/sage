@@ -15,16 +15,12 @@ import net.sigmabeta.sage.appcomm.SageEvent
  * without `actionDetails` has no sink, so nothing is sent either way. Cancelling the caller while
  * the snackbar shows removes it and sends nothing. Events queue in the host's order.
  *
- * [duration] defaults to Material's own choice: short for a plain message, indefinite when there
- * is an action button.
+ * [duration] is the app's choice. Material's own default is short for a plain message and indefinite
+ * when there is an action button.
  */
 suspend fun SnackbarHostState.showSageSnackbar(
     event: SageEvent.ShowSnackbar,
-    duration: SnackbarDuration = if (event.actionDetails == null) {
-        SnackbarDuration.Short
-    } else {
-        SnackbarDuration.Indefinite
-    },
+    duration: SnackbarDuration,
 ) {
     val details = event.actionDetails
     val result = showSnackbar(

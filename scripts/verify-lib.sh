@@ -335,7 +335,7 @@ verify_main() {
     case "$kind" in
       gradle)
         # shellcheck disable=SC2086
-        "$VERIFY_GRADLE" $cmd "${VERIFY_GRADLE_FLAGS[@]}" >"$log" 2>&1
+        "$VERIFY_GRADLE" $cmd ${VERIFY_GRADLE_FLAGS[@]+"${VERIFY_GRADLE_FLAGS[@]}"} >"$log" 2>&1
         rc=$?
         ;;
       shell | fn)

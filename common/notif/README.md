@@ -75,8 +75,9 @@ and `category` are the app's serialized values (an enum is its name).
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `kotlin.serialization`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
-- **Source sets:** `commonMain`; `commonTest`
+- **Source sets:** `commonMain`; `commonTest`, `jvmSharedTest`
 - **SAGE/module dependencies:** `:common:appcomm`, `:common:logging`, `:common:storage:common` (all `api`)
-- **Libraries:** `kotlinx-serialization-json`
+- **Libraries:** `kotlinx-serialization-core` (`api`), `kotlinx-serialization-json`
 - **Tests:** `StorageNotifManagerTest`, over a fake `Storage` that can hold back the first read, delay
-  saves and land them out of order, and fail. No real time.
+  saves and land them out of order, and fail; no real time. `StorageNotifManagerReentrancyTest` and
+  `StorageNotifManagerStressTest` (JVM and Android host) use real threads to hunt races.

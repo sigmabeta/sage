@@ -7,7 +7,8 @@
 # checkout's own: the new worktree borrows its objects instead of fetching them again, and is left at
 # the commit the base ref pins. The submodule is cloned directly, so the git config shared by every
 # worktree (.git/config) is never written. If anything fails, nothing is left behind: no directory,
-# no registration, and no branch that this run created.
+# no registration, and no branch that this run created. (The branch is made once the checkout has
+# succeeded, so a post-checkout hook of the new worktree runs with HEAD detached at the base.)
 #
 # Usage:
 #   worktree-add.sh <name> [base-ref] [options]
@@ -71,6 +72,10 @@ if [ -z "$MAIN" ]; then echo "not inside a git repository: $HERE_DIR" >&2; exit 
 BASE_SHA="$(git -C "$HERE_DIR" rev-parse --verify --quiet "${BASE:-HEAD}^{commit}")" \
   || { echo "unknown base ref: ${BASE:-HEAD}" >&2; exit 2; }
 BRANCH="${BRANCH:-$PREFIX$NAME}"
+if [ "$(git check-ref-format --branch "$BRANCH" 2>/dev/null)" != "$BRANCH" ]; then
+  echo "not a valid branch name: $BRANCH" >&2
+  exit 2
+fi
 if [ -z "$DIR" ]; then
   DIR="${WORKTREE_BASE:-$MAIN-worktrees}/$NAME"
 fi
@@ -86,18 +91,29 @@ while [ ! -e "$p" ] && [ ! -L "$p" ] && [ "$p" != "/" ] && [ "$p" != "." ]; do
   p="$(dirname "$p")"
 done
 
-BRANCH_CREATED=0   # set only once `git worktree add -b` has succeeded: the branch is then ours
+BRANCH_CREATED=0   # set only once this run has created the branch: the branch is then ours
 OWN_DIR=0          # likewise for the directory
 DONE=0
-# On failure remove only what this run made. The worktree directory goes; the directories it had to
-# create above it go only while they are empty, so another add that has since put its worktree under
-# the same new base directory keeps it. The branch is deleted only if it still points at the commit
-# this run created it at (update-ref checks that atomically).
+# On failure remove only what this run made. The worktree directory goes, with its own registration
+# and no other; the directories it had to create above it go only while they are empty, so another add
+# that has since put its worktree under the same new base directory keeps it. The branch is deleted
+# only if it still points at the commit this run created it at (update-ref checks that atomically).
+# A worktree that someone has locked in the meantime is left alone.
 cleanup() {
+  local admin
   [ "$DONE" = 1 ] && return 0
-  echo "worktree-add failed; removing what it created" >&2
-  if [ "$OWN_DIR" = 1 ]; then rm -rf -- "$DIR"; fi
-  git -C "$MAIN" worktree prune >/dev/null 2>&1
+  if [ "$OWN_DIR" = 1 ]; then
+    admin="$(wt_admin_dir "$MAIN" "$DIR")" || admin=""
+    if [ -n "$admin" ] && wt_admin_locked "$admin"; then
+      echo "worktree-add failed; $DIR is locked, so it is left as it is" >&2
+      return 0
+    fi
+    echo "worktree-add failed; removing what it created" >&2
+    rm -rf -- "$DIR"
+    wt_forget "$MAIN" "$admin" "$DIR" || echo "could not remove the registration $admin" >&2
+  else
+    echo "worktree-add failed; removing what it created" >&2
+  fi
   if [ -n "$TOP" ]; then
     p="$(dirname "$DIR")"
     while :; do
@@ -116,14 +132,20 @@ fail() { echo "$1" >&2; exit 1; }
 
 mkdir -p "$(dirname "$DIR")" || fail "cannot create $(dirname "$DIR")"
 
+# `git worktree add` can fail after it has made the directory and the registration (a post-checkout
+# hook, a filter). mkdir settles whose directory it is before that: it fails if anyone else made it.
+mkdir "$DIR" || fail "cannot create $DIR"
+OWN_DIR=1
 if git -C "$MAIN" show-ref --verify --quiet "refs/heads/$BRANCH"; then
   echo "branch $BRANCH already exists; checking it out in the new worktree" >&2
   git -C "$MAIN" worktree add -q "$DIR" "$BRANCH" || fail "git worktree add failed"
-  OWN_DIR=1
 else
-  git -C "$MAIN" worktree add -q -b "$BRANCH" "$DIR" "$BASE_SHA" || fail "git worktree add failed"
-  OWN_DIR=1
+  git -C "$MAIN" worktree add -q --detach "$DIR" "$BASE_SHA" || fail "git worktree add failed"
+  # The empty old value makes this fail, atomically, if the branch exists by now.
+  git -C "$MAIN" update-ref --create-reflog -m "branch: Created from $BASE_SHA" "refs/heads/$BRANCH" "$BASE_SHA" "" \
+    || fail "cannot create the branch $BRANCH"
   BRANCH_CREATED=1
+  git -C "$DIR" symbolic-ref HEAD "refs/heads/$BRANCH" || fail "cannot check out the branch $BRANCH"
 fi
 
 while IFS= read -r f; do

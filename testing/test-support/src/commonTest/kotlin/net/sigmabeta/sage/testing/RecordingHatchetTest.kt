@@ -65,6 +65,15 @@ class RecordingHatchetTest {
     }
 
     @Test
+    fun formattedShowsANumberThatIsNoLevel() {
+        val hatchet = RecordingHatchet()
+        hatchet.log(Severity.ASSERT, "a")
+        hatchet.log(42, "b")
+
+        assertEquals(listOf("a: a", "42: b"), hatchet.formatted)
+    }
+
+    @Test
     fun recentErrorsKeepsOnlyErrorsOldestFirst() {
         val hatchet = RecordingHatchet()
         hatchet.w("warn")

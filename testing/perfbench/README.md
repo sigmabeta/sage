@@ -75,7 +75,7 @@ benchmark_device_main "$@"
 | `ADDITIONAL_OUT` | required | Where AGP leaves the tests' additional output (absolute, or relative to `ROOT`). |
 | `CLI_TASK` | optional | Gradle task running the CLI above. Default `:sage:testing:perfbench:run`. |
 | `BASELINE_ENV_VAR` | optional | **Name** of the env var overriding the Baseline root. Default `SAGE_PERFBENCH_BASELINE`; the root defaults to `$ROOT/build/perfbench-baseline/device`. |
-| `PRE_RUN_HOOK` | optional | A command run once per device before its first measurement: a function the wrapper defines, or an executable's path (relative paths are read from `ROOT`). Unset by default; then nothing changes. See [A per-device setup hook](#a-per-device-setup-hook). |
+| `PRE_RUN_HOOK` | optional | A command run once per device before its first measurement: a function the wrapper defines, or an executable's path. A relative path, a bare file name included, is read from `ROOT`; a bare name that is not there is looked up on `PATH`. Unset by default; then nothing changes. See [A per-device setup hook](#a-per-device-setup-hook). |
 
 A missing required variable, or a malformed one, exits 2 naming it, before adb or Gradle is touched.
 

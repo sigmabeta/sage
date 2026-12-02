@@ -15,7 +15,7 @@ the Kotlin stdlib.
 | `BasicHatchet.kt` | Prints every level to stdout (`V: …`, `D: …`, …). Use in debug/CLI builds. |
 | `BluntHatchet.kt` | Prints nothing. Use in production. Still records the last 16 error-level messages. |
 | `HatchetError.kt` | One captured error: `timestamp`, `tag`, `thread`, `message`. |
-| `Severity.kt` | The severity ints (`VERBOSE`=2 … `ASSERT`=7, matching `android.util.Log`) and `isRecorded` (ERROR and above). |
+| `Severity.kt` | The severity ints (`VERBOSE`=2 … `ASSERT`=7, matching `android.util.Log`) `isRecorded` (ERROR and above) and `letter` (the level's letter in a log line). |
 | `RecentErrors.kt` | The thread-safe ring (default 16, oldest first, lock-free) every Hatchet records errors into. |
 | `RoutedHatchet.kt` | Sends each message to a callback and records errors with a fixed tag and thread. |
 | `StackTagHatchet.kt` (`src/main/java`) | Abstract JVM-family base: tag from the calling frame, fixed-width thread-name prefix, errors recorded even when disabled. Subclasses implement `write`. Frames of the base, any subclass and their nested/anonymous classes are skipped. |

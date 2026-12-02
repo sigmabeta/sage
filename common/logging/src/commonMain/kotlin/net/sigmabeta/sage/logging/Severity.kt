@@ -14,4 +14,14 @@ object Severity {
 
     /** Whether a Hatchet should keep a message of this severity in its recent errors. */
     fun isRecorded(severity: Int): Boolean = severity >= ERROR
+
+    /** The level's letter in a log line; anything that is not a level below [ASSERT] is `A`. */
+    fun letter(severity: Int): Char = when (severity) {
+        VERBOSE -> 'V'
+        DEBUG -> 'D'
+        INFO -> 'I'
+        WARN -> 'W'
+        ERROR -> 'E'
+        else -> 'A'
+    }
 }

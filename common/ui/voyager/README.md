@@ -47,3 +47,11 @@ previews.
 `jvmTest` drives the real Voyager `Navigator` and the effect through Compose UI tests
 (`runComposeUiTest`) on the desktop host. The Android actual is a one-line constant and the JS actual
 is the same code as JVM; neither is exercised by a test here.
+
+## Module facts
+
+- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
+- **Targets:** Android, JVM; JS when built with `-Psage.js`
+- **Source sets:** `commonMain`, `androidMain`, `jvmMain`, `jsMain`; `jvmTest`
+- **Dependencies:** `:common:appcomm` and Voyager's screen model (both `api`: in public signatures); AndroidX
+  lifecycle for Compose (`implementation`); tests use Voyager's navigator

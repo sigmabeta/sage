@@ -60,7 +60,12 @@ fun LCE<*>.isTerminal(): Boolean = this is LCE.Content || this is LCE.Error
 /** Whether this is [LCE.Content] holding at least one element. */
 fun LCE<Collection<*>>.hasContent(): Boolean = this is LCE.Content && data.isNotEmpty()
 
-private suspend fun rethrowIfCancelled(error: Throwable) {
+/**
+ * The rule [asLce] and [lceOf] apply to what they catch, for code that reports failures some other
+ * way: rethrows [error] if it is a cancellation, and returns if it is a failure to report. A
+ * [TimeoutCancellationException] is a failure while the caller is still active, as described at [asLce].
+ */
+suspend fun rethrowIfCancelled(error: Throwable) {
     if (error !is CancellationException) return
     // Throws the caller's own cancellation if it has been cancelled, including by a timeout
     // around it; otherwise a timeout from inside the block falls through to be reported.

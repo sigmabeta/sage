@@ -20,16 +20,7 @@ class BasicHatchet : Hatchet {
     }
 
     override fun log(severity: Int, message: String) {
-        println("${severity.toSeverityCharacter()}: $message")
+        println("${Severity.letter(severity)}: $message")
         if (Severity.isRecorded(severity)) errors.record(message)
-    }
-
-    private fun Int.toSeverityCharacter() = when (this) {
-        Severity.VERBOSE -> 'V'
-        Severity.DEBUG -> 'D'
-        Severity.INFO -> 'I'
-        Severity.WARN -> 'W'
-        Severity.ERROR -> 'E'
-        else -> 'A'
     }
 }

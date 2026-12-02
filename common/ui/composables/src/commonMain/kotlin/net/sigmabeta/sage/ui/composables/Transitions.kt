@@ -24,8 +24,7 @@ import androidx.compose.ui.unit.dp
  *
  * Every duration stretches by the animation scale, which a caller passes in (normally
  * `LocalAnimationScale.current`). The slide of a push or pop is a spring with no duration; its
- * period is proportional to `1 / sqrt(stiffness)`, so the stiffness is divided by the scale squared
- * to stretch it by the same factor and keep the slide and its fades finishing together.
+ * stiffness is scaled instead (see `scaledStiffness`), so the slide and its fades finish together.
  */
 
 /** Which way a screen moves through the back stack. */
@@ -39,13 +38,6 @@ const val BASE_TAB_SWITCH_MILLIS: Int = 210
 
 /** How far the outgoing tab travels downward, so on a tall screen it fades out rather than sliding its full height. */
 val DEFAULT_TAB_SWITCH_MAX_SLIDE: Dp = 400.dp
-
-/**
- * The smallest scale the slide spring is stretched by. A scale of zero means "no animation", and
- * dividing by it would hand the spring an infinite stiffness; this floor keeps it finite and makes
- * the slide settle within a frame or two instead.
- */
-private const val MIN_SPRING_SCALE: Float = 0.01f
 
 /** The numbers behind one push or pop, with the animation scale already applied. */
 data class ScreenTransitionSpec(
@@ -74,15 +66,12 @@ fun screenTransitionSpec(
     baseFadeInMillis: Int = BASE_FADE_IN_MILLIS,
     baseFadeOutMillis: Int = BASE_FADE_OUT_MILLIS,
     baseStiffness: Float = BASE_SLIDE_STIFFNESS,
-): ScreenTransitionSpec {
-    val springScale = scale.coerceAtLeast(MIN_SPRING_SCALE)
-    return ScreenTransitionSpec(
-        enterFromStart = direction == ScreenDirection.POP,
-        slideStiffness = baseStiffness / (springScale * springScale),
-        fadeInMillis = scaledMillis(baseFadeInMillis, scale),
-        fadeOutMillis = scaledMillis(baseFadeOutMillis, scale),
-    )
-}
+): ScreenTransitionSpec = ScreenTransitionSpec(
+    enterFromStart = direction == ScreenDirection.POP,
+    slideStiffness = scaledStiffness(baseStiffness, scale),
+    fadeInMillis = scaledMillis(baseFadeInMillis, scale),
+    fadeOutMillis = scaledMillis(baseFadeOutMillis, scale),
+)
 
 /**
  * The push/pop transition: both screens slide horizontally on a spring while the incoming one

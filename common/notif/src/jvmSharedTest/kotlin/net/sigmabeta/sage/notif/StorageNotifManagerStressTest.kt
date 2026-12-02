@@ -18,7 +18,6 @@ import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * Real threads and real time: these hunt races that the deterministic tests cannot reach, so they
@@ -156,7 +155,6 @@ class StorageNotifManagerStressTest {
             assertEquals(expected, idsIn(storage.stored))
             scope.cancel()
         }
-        assertTrue(true)
     }
 
     private companion object {

@@ -106,16 +106,49 @@ class PagedWindowRobustnessTest {
     }
 
     @Test
-    fun `an appended page of only duplicates stops paging`() = pagingTest {
+    fun `a full appended page of only duplicates keeps rows and the next trigger continues past it`() = pagingTest {
         opened(1..10)
 
         act { loadMore() }
+        // Ten rows were inserted above the window, so the next page is the one already shown.
         answer(content(1..10))
+        assertEquals((1..10).longs, ids)
+        assertTrue(window.hasMoreAfter)
+        assertEquals(20, window.end)
+        assertFalse(window.loadingMore)
+
+        act { loadMore() }
+        assertEquals(PageRequest(20, 10), lastRequest)
+        answer(content(11..20))
+        assertEquals((1..20).longs, ids)
+    }
+
+    @Test
+    fun `a short appended page of only duplicates stops paging`() = pagingTest {
+        opened(1..10)
+
+        act { loadMore() }
+        answer(content(1..9))
         repeat(3) { act { loadMore() } }
 
         assertEquals(2, requests.size)
         assertEquals((1..10).longs, ids)
-        assertFalse(window.loadingMore)
+    }
+
+    @Test
+    fun `a source that ignores the offset is asked once per trigger and never by itself`() = pagingTest {
+        opened(1..10)
+
+        for (trigger in 1..5) {
+            act { loadMore() }
+            answer(content(1..10))
+            testAdvance(60_000)
+
+            assertEquals(1 + trigger, requests.size)
+            assertEquals(PageRequest(10 * trigger, 10), lastRequest)
+            assertEquals((1..10).longs, ids)
+            assertFalse(window.loadingMore)
+        }
     }
 
     @Test

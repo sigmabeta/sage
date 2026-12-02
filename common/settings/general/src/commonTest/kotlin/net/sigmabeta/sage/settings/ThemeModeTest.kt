@@ -4,6 +4,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.storage.common.enumFlow
 import net.sigmabeta.sage.storage.common.saveEnum
+import net.sigmabeta.sage.testing.FakeStorage
+import net.sigmabeta.sage.testing.PendingSave
+import net.sigmabeta.sage.testing.SaveVisibility
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -33,31 +36,22 @@ class ThemeModeTest {
     }
 
     @Test
-    fun `every stored name parses`() {
-        assertEquals(ThemeMode.LIGHT, ThemeMode.fromStorageValue("LIGHT"))
-        assertEquals(ThemeMode.DARK, ThemeMode.fromStorageValue("DARK"))
-        assertEquals(ThemeMode.SYSTEM, ThemeMode.fromStorageValue("SYSTEM"))
-    }
-
-    @Test
-    fun `missing, unknown and wrong-case values parse as the default`() {
-        listOf(null, "", "BOGUS", "light", "Dark", "system", "0", "1", "2", " DARK").forEach {
-            assertEquals(ThemeMode.SYSTEM, ThemeMode.fromStorageValue(it), "'$it'")
-        }
-    }
-
-    @Test
     fun `stored through the enum helpers it keeps the name and falls back to the default`() = runTest {
-        // Any key works: the apps use different ones for the same setting.
+        // The key is the app's, so any key works.
+        assertEquals(listOf("LIGHT", "DARK", "SYSTEM"), ThemeMode.entries.map { it.name })
         listOf("setting.theme.mode", "setting.display.theme", "setting.appearance.theme").forEach { key ->
             ThemeMode.entries.forEach { mode ->
-                val storage = MapStorage()
+                val storage = FakeStorage(saveVisibility = SaveVisibility.DEFERRED)
                 storage.saveEnum(key, mode)
-                assertEquals(mapOf(key to mode.name), storage.stored)
+                assertEquals(listOf(PendingSave(key, mode.name)), storage.pendingSaves)
+                storage.flushSaves()
                 assertEquals(mode, storage.enumFlow(key, ThemeMode.DEFAULT).first())
             }
-            assertEquals(ThemeMode.SYSTEM, MapStorage().enumFlow(key, ThemeMode.DEFAULT).first())
-            assertEquals(ThemeMode.SYSTEM, MapStorage(mapOf(key to "dark")).enumFlow(key, ThemeMode.DEFAULT).first())
+            assertEquals(ThemeMode.SYSTEM, FakeStorage().enumFlow(key, ThemeMode.DEFAULT).first())
+            listOf("", "BOGUS", "light", "Dark", "dark", "system", "0", "1", "2", " DARK").forEach {
+                val storage = FakeStorage(mapOf(key to it))
+                assertEquals(ThemeMode.SYSTEM, storage.enumFlow(key, ThemeMode.DEFAULT).first(), "'$it'")
+            }
         }
     }
 }
