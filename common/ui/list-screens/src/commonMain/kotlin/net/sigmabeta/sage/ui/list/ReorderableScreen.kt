@@ -2,24 +2,14 @@ package net.sigmabeta.sage.ui.list
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.list.ListStateActual
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
  * Single-column sibling of [ListScreen] / [GridScreen] whose rows can be reordered by drag.
@@ -62,63 +52,26 @@ fun ReorderableScreen(
         }
     }
 
-    // Local mirror of the canonical order, mutated live during a drag for smooth visuals.
-    // Keyed on state.listItems: when the reducer re-emits (post-Reorder, or any other change)
-    // this rebuilds from its order, so the reducer remains the source of truth.
-    val items = remember(state.listItems) { state.listItems.toMutableStateList() }
+    // The state mirrors state.listItems and is rebuilt whenever the reducer emits, so the reducer
+    // remains the source of truth; a completed drag emits one net Reorder on drop.
+    val reorderState = rememberReorderableListState(
+        source = state.listItems,
+        onReorder = { from, to -> actionSink.sendAction(SageAction.Reorder(from, to)) },
+    )
 
-    // (dataId, indexAtDragStart) for the row currently being dragged; null when idle. Used to
-    // emit one net Reorder on drop instead of one per intermediate swap.
-    val dragStart = remember { mutableStateOf<Pair<Long, Int>?>(null) }
-
-    val listState = rememberLazyListState()
-    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-        items.add(to.index, items.removeAt(from.index))
-    }
-    val haptic = LocalHapticFeedback.current
-
-    val contentPadding = listContentPadding()
-
-    LazyColumn(
-        state = listState,
-        contentPadding = contentPadding,
-        modifier = modifier
-            .fillMaxSize()
-    ) {
-        itemsIndexed(
-            items = items,
-            key = { _, item -> item.dataId },
-            contentType = { _, item -> item.layoutId() }
-        ) { index, item ->
-            ReorderableItem(reorderState, key = item.dataId) { isDragging ->
-                val dragHandle = Modifier.draggableHandle(
-                    onDragStarted = {
-                        dragStart.value = item.dataId to index
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    },
-                    onDragStopped = {
-                        val start = dragStart.value
-                        dragStart.value = null
-                        if (start != null) {
-                            val finalIndex = items.indexOfFirst { it.dataId == start.first }
-                            if (finalIndex >= 0 && finalIndex != start.second) {
-                                actionSink.sendAction(SageAction.Reorder(start.second, finalIndex))
-                            }
-                        }
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    },
-                )
-
-                itemContent(
-                    item,
-                    actionSink,
-                    showDebug,
-                    isDragging,
-                    dragHandle,
-                    Modifier,
-                    PaddingValues(horizontal = sideMargin),
-                )
-            }
-        }
+    ReorderableColumn(
+        state = reorderState,
+        contentPadding = listContentPadding(),
+        modifier = modifier.fillMaxSize(),
+    ) { item, isDragging, dragHandle ->
+        itemContent(
+            item,
+            actionSink,
+            showDebug,
+            isDragging,
+            dragHandle,
+            Modifier,
+            PaddingValues(horizontal = sideMargin),
+        )
     }
 }

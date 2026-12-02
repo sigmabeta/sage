@@ -84,6 +84,7 @@ Reusable Android infrastructure for sigmabeta apps. Consumed via Gradle composit
 | `perfbench-device` | `net.sigmabeta.sage:perfbench-device` | On-device library for an app's `com.android.test` benchmark module: wake/lock, settled launches, no-fling gestures with position checks, macrobenchmark measurement, result writing (KMP; pure logic host-tested). Checks: `./gradlew :testing:perfbench-device:check` |
 | `screenshot-harness` | `net.sigmabeta.sage:screenshot-harness` | Android test support for Paparazzi screenshot modules: device matrix and width mapping, parameterized `ScreenshotTest` base class, `ListScreenPreview`/`ScreenPreview`, `@DevicePreviews`, classpath Compose resource reader. Leaf screenshot modules only; never a runtime dependency. Checks: `./gradlew :testing:screenshot-harness:check` |
 | `test-support` | `net.sigmabeta.sage:test-support` | Fakes of SAGE interfaces for unit tests: string provider, analytics, in-memory `Storage` with failure switches, recording `Hatchet`, single-dispatcher `SageDispatchers`, main-dispatcher setup, `LCE` await helpers (KMP). Add it to test source sets only. Checks: `./gradlew :testing:test-support:check` |
+| `uitest-harness` | `net.sigmabeta.sage:uitest-harness` | Run-time half of `sage.compose.uitest`: hosts an app's content on the desktop JVM or a device, writes a screenshot and semantics dump on failure, and has the app-independent verbs (KMP: Android + JVM). Add it to test source sets only. Checks: `./gradlew :testing:uitest-harness:check` |
 
 ### `fake/` — test doubles
 
@@ -105,7 +106,9 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.compose.kmp` | Multiplatform Compose modules | same as `sage.kmp` + Compose Multiplatform |
 | `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
 | `sage.di.worker.android` | Android modules contributing WorkManager workers | DI + Android WorkManager bindings |
+| `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory and action delay |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
+| `sage.app.versioning` | App modules that call the app versioning helper (below) | none: puts the helper on the build script's classpath |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 | `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo`, bundle variants |
 | `sage.server.web` | A server that hosts the browser app's bundle | Copies the bundle into static resources; `installDist`/`distZip`/`distTar` ship the production one |
@@ -210,6 +213,28 @@ breaks every other project's versioned plugin alias. Yarn resolutions stay in th
 
 Web builds are verified by CI's web job; the plugin tests cover the build-info logic and the task wiring.
 
+### What `sage.compose.uitest` configures
+
+Apply it next to `sage.kmp`. Specs live in `src/jvmTest/kotlin`, and `androidDeviceTest` compiles the same files,
+because the two test trees cannot depend on each other: declare a spec's dependencies in both. Besides the Compose
+test libraries and the device-test component it turns on Android resources (without which the device tree fails at
+`copyAndroidDeviceTestComposeResourcesToAndroidAssets` with "Value not set"), and passes two values to the run-time
+half, `:testing:uitest-harness`:
+
+- `sage.uitest.artifactDir`, set to `build/uitest-failures` for `jvmTest`;
+- `sage.uitest.actionDelayMs`, only when given as `-Psage.uitest.actionDelayMs=1500`, for `jvmTest` as a system
+  property and for the device tests as an instrumentation argument.
+
+An app that already has its own name for the delay keeps it working next to SAGE's, which wins:
+
+```kotlin
+sageComposeUiTest {
+    propertyPrefix("example.uitest") // also reads -Pexample.uitest.actionDelayMs
+}
+```
+
+Spec names cannot hold spaces while `minSdk` is below 30: they compile, but the device-test APK does not build.
+
 ### What `sage.screenshot` configures
 
 The namespace (from the module path), Paparazzi, SAGE's `appcomm` and `list` (the project in SAGE's own build, the
@@ -230,6 +255,44 @@ A resource module exposes `composeResourcesElements`, a jar of its `composeResou
 Multiplatform keeps an Android module's resources off the unit-test classpath and Paparazzi would render keys.
 The plugin turns off the Gradle test HTML and JUnit XML reports, which crash under Gradle 9 (cashapp/paparazzi#2111);
 `SageScreenshotModulePlugin.disablePaparazziTestReports` says when to remove that and how to check.
+
+### App versioning (`net.sigmabeta.sage.plugins.versioning`)
+
+Classes of `sage-build-logic` (apply `sage.app.versioning` to see them from an app's build script) that an app's `appVersioning { }` block calls from the
+`overrideVersionCode` and `overrideVersionName` lambdas of the `io.github.reactivecircus.app-versioning` plugin. A
+`VersionLayout` packs the version into an Int code in place-value slots (branch, platform, commit count, an optional
+pre-release tier, patch, minor, major), each with an exclusive capacity; the major takes what the Play maximum
+(2,100,000,000) leaves. A component outside its capacity, an unreadable tag or a code past the maximum fails the build
+with a message naming the component.
+
+```kotlin
+overrideVersionCode { gitTag, providers, _ ->
+    AppVersioning.versionCode(
+        VersionLayout(
+            minorCapacity = 10, patchCapacity = 100, prerelease = null, commitCapacity = 100,
+            platform = 1, platformCapacity = 10, branchCapacity = 10,
+            tagParsing = TagParsing.Strict,
+            counting = CommitCounting.FromLineStart,
+            branches = BranchRules(listOf("RELEASE_BRANCH", "GITHUB_REF_NAME"), mapOf("release" to 9, "beta" to 8), default = 7),
+        ),
+        gitTag.rawTagName, gitTag.commitsSinceLatestTag, providers,
+    )
+}
+overrideVersionName { gitTag, _, _ -> AppVersioning.versionName(gitTag.rawTagName, gitTag.commitsSinceLatestTag) }
+```
+
+- **Build the layout inside the lambda.** One built at script level makes the lambda capture the whole script, which
+  the configuration cache can't serialize.
+- **Counting.** `FromLatestTag` counts commits since the latest tag. A pre-release tag cut inside a release line resets
+  that count, which can lower the code, and a published code that goes down is rejected. `FromLineStart` counts from the
+  first tag of the line (`major.minor.patch` and its pre-releases), so it can't.
+- **Pre-release tier.** `PrereleaseTier` gives each label (`alpha`, `beta`, `rc`) a band of slots, with the final
+  release above them all. Without a tier a tag's suffix is dropped and two pre-releases differ only by commit count.
+- **Tags.** `Lenient` reads what it can and takes the rest as 0, so a tag that is no version (`prerelease`) reads as the
+  final release 0.0.0; `Strict` fails the build on a tag that isn't `<major>.<minor>.<patch>[-suffix]`.
+- **Branch.** `BranchRules` takes the first non-blank of its environment variables; a workflow triggered by another
+  workflow sees the default branch in the ref variable, so name a variable the workflow sets.
+- A shipped layout is frozen: changing a capacity or band moves published codes. Check: `./gradlew buildLogicCheck`.
 
 ## Coding Standards
 
