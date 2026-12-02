@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.atomicfiles
 
+import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
@@ -20,6 +21,8 @@ import java.util.UUID
  * the result has the mode the process umask gives (typically 0644), the same as `File.createTempFile`
  * or `Files.createFile` would. With `permissions`, the temporary file is created owner-only (0600)
  * and the requested permissions are applied before the move, so no other user can read it first.
+ * A filesystem that rejects the change (some network and FUSE mounts) does not fail the write: the
+ * file stays owner-only, so nobody else gets access that was not asked for.
  */
 object AtomicFiles {
     private const val TEMP_PREFIX = ".tmp-"
@@ -73,7 +76,7 @@ object AtomicFiles {
         try {
             fill(tmp)
             // Before the move, so the target is never visible with the wrong access.
-            if (permissions != null) applyPermissions(tmp, permissions)
+            if (permissions != null) applyPermissions(tmp, permissions, mover)
             staged = true
         } finally {
             if (!staged) Files.deleteIfExists(tmp)
@@ -99,12 +102,17 @@ object AtomicFiles {
         Files.createFile(path)
     }
 
-    /** Filesystems without POSIX attributes (Windows) have nothing to apply; that is not an error. */
-    private fun applyPermissions(path: Path, permissions: Set<PosixFilePermission>) {
+    /**
+     * Filesystems without POSIX attributes (Windows) have nothing to apply, and some reject the change;
+     * neither is worth losing the content for. The file is owner-only until this succeeds.
+     */
+    private fun applyPermissions(path: Path, permissions: Set<PosixFilePermission>, mover: FileMover) {
         try {
-            Files.setPosixFilePermissions(path, permissions)
+            mover.setPermissions(path, permissions)
         } catch (@Suppress("SwallowedException") e: UnsupportedOperationException) {
             // Intentionally ignored: see above.
+        } catch (@Suppress("SwallowedException") e: IOException) {
+            // Likewise.
         }
     }
 }

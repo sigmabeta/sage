@@ -10,6 +10,8 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.server.routing.routing
+import io.ktor.server.testing.testApplication
 import java.nio.file.Files
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
@@ -111,6 +113,29 @@ class SpaBundleTest {
                 assertEquals(MISSING_BUNDLE, response.bodyAsText(), path)
             }
             assertEquals(HttpStatusCode.NotFound, client.get("/missing.js").status)
+        }
+    }
+
+    @Test
+    fun `the whole missing-bundle response is the app's`() {
+        val missing = MissingBundleResponse(
+            status = HttpStatusCode.NotFound,
+            contentType = ContentType.Application.Json,
+            body = """{"error":"niet geïnstalleerd"}""",
+        )
+        testApplication {
+            routing {
+                spaBundle(SpaBundle(DirectorySource(BundleDir().root), extensionRule, missing))
+            }
+            val get = client.get("/library/game/42")
+            assertEquals(HttpStatusCode.NotFound, get.status)
+            assertEquals(ContentType.Application.Json, get.type())
+            assertEquals("""{"error":"niet geïnstalleerd"}""", get.bodyAsText(Charsets.UTF_8))
+
+            val head = client.head("/library/game/42")
+            assertEquals(HttpStatusCode.NotFound, head.status)
+            assertEquals(ContentType.Application.Json, head.type())
+            assertEquals("", head.bodyAsText())
         }
     }
 

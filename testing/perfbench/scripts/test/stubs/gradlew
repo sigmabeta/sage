@@ -3,7 +3,8 @@
 #   *connected*       the benchmark task: writes results-<axis>.json for each serial in
 #                     $STUB_RESULT_SERIALS under $STUB_ADDITIONAL_OUT, the way AGP names the dirs
 #   *perfbench:run    the CLI: `baseline` copies the first run to --out; `diff` prints per $STUB_DIFF
-# Every call's arguments are appended to $STUB_DIR/gradle.log.
+# Every call's arguments are appended to $STUB_DIR/gradle.log, its environment to $STUB_DIR/gradle.env.
+env >>"$STUB_DIR/gradle.env"
 echo "gradlew $*" >>"$STUB_DIR/gradle.log"
 task=""
 for a in "$@"; do

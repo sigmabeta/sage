@@ -3,6 +3,7 @@ package net.sigmabeta.sage.atomicfiles
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.CopyOption
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -74,6 +75,26 @@ class AtomicFilesTest {
 
         assertEquals(wanted, seenAtMove)
         assertEquals(wanted, Files.getPosixFilePermissions(target))
+    }
+
+    @Test
+    fun `a permission change the filesystem rejects does not abort the write or leave the file open to others`() {
+        val target = dir.resolve("out.txt")
+        Files.writeString(target, "old")
+        val mover = object : FileMover {
+            override fun move(source: Path, target: Path, options: Array<out CopyOption>) {
+                FileMover.Default.move(source, target, options)
+            }
+
+            override fun setPermissions(path: Path, permissions: Set<PosixFilePermission>) =
+                throw FileSystemException(path.toString(), null, "Operation not permitted")
+        }
+
+        AtomicFiles.write(target, "new", PosixFilePermissions.fromString("rw-r--r--"), mover)
+
+        assertEquals("new", Files.readString(target))
+        assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(target))
+        assertEquals(listOf("out.txt"), names())
     }
 
     @Test

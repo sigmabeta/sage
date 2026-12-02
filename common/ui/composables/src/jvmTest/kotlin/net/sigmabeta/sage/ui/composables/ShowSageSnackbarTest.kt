@@ -38,7 +38,7 @@ class ShowSageSnackbarTest {
 
     @Test
     fun `a click sends the click action itself`() = runTest(UnconfinedTestDispatcher()) {
-        val job = launch { host.showSageSnackbar(event()) }
+        val job = launch { host.showSageSnackbar(event(), DURATION) }
 
         assertNotNull(host.currentSnackbarData).performAction()
         job.join()
@@ -48,7 +48,7 @@ class ShowSageSnackbarTest {
 
     @Test
     fun `a dismissal sends the wrapped dismissal`() = runTest(UnconfinedTestDispatcher()) {
-        val job = launch { host.showSageSnackbar(event()) }
+        val job = launch { host.showSageSnackbar(event(), DURATION) }
 
         assertNotNull(host.currentSnackbarData).dismiss()
         job.join()
@@ -58,7 +58,7 @@ class ShowSageSnackbarTest {
 
     @Test
     fun `a snackbar without action details sends nothing on dismissal`() = runTest(UnconfinedTestDispatcher()) {
-        val job = launch { host.showSageSnackbar(event(withAction = false)) }
+        val job = launch { host.showSageSnackbar(event(withAction = false), DURATION) }
 
         val data = assertNotNull(host.currentSnackbarData)
         assertNull(data.visuals.actionLabel)
@@ -70,7 +70,7 @@ class ShowSageSnackbarTest {
 
     @Test
     fun `the message and dismiss action reach the host`() = runTest(UnconfinedTestDispatcher()) {
-        val job = launch { host.showSageSnackbar(event(withDismissAction = true)) }
+        val job = launch { host.showSageSnackbar(event(withDismissAction = true), DURATION) }
 
         val visuals = assertNotNull(host.currentSnackbarData).visuals
         assertEquals("Saved", visuals.message)
@@ -81,34 +81,22 @@ class ShowSageSnackbarTest {
     }
 
     @Test
-    fun `the duration defaults to short without an action and indefinite with one`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val plain = launch { host.showSageSnackbar(event(withAction = false)) }
-            val plainData = assertNotNull(host.currentSnackbarData)
-            assertEquals(SnackbarDuration.Short, plainData.visuals.duration)
-            plainData.dismiss()
-            plain.join()
+    fun `the duration reaches the host, with and without an action`() = runTest(UnconfinedTestDispatcher()) {
+        for (duration in SnackbarDuration.entries) {
+            for (withAction in listOf(true, false)) {
+                val job = launch { host.showSageSnackbar(event(withAction = withAction), duration) }
 
-            val actionable = launch { host.showSageSnackbar(event()) }
-            val actionData = assertNotNull(host.currentSnackbarData)
-            assertEquals(SnackbarDuration.Indefinite, actionData.visuals.duration)
-            actionData.dismiss()
-            actionable.join()
+                val data = assertNotNull(host.currentSnackbarData)
+                assertEquals(duration, data.visuals.duration)
+                data.dismiss()
+                job.join()
+            }
         }
-
-    @Test
-    fun `an explicit duration wins`() = runTest(UnconfinedTestDispatcher()) {
-        val job = launch { host.showSageSnackbar(event(), duration = SnackbarDuration.Short) }
-
-        val data = assertNotNull(host.currentSnackbarData)
-        assertEquals(SnackbarDuration.Short, data.visuals.duration)
-        data.dismiss()
-        job.join()
     }
 
     @Test
     fun `cancelling while showing sends nothing`() = runTest(UnconfinedTestDispatcher()) {
-        val job = launch { host.showSageSnackbar(event()) }
+        val job = launch { host.showSageSnackbar(event(), DURATION) }
         assertNotNull(host.currentSnackbarData)
 
         job.cancel()
@@ -131,8 +119,8 @@ class ShowSageSnackbarTest {
             ),
             source = "test",
         )
-        val firstJob = launch(start = CoroutineStart.UNDISPATCHED) { host.showSageSnackbar(event()) }
-        val secondJob = launch(start = CoroutineStart.UNDISPATCHED) { host.showSageSnackbar(second) }
+        val firstJob = launch(start = CoroutineStart.UNDISPATCHED) { host.showSageSnackbar(event(), DURATION) }
+        val secondJob = launch(start = CoroutineStart.UNDISPATCHED) { host.showSageSnackbar(second, DURATION) }
 
         assertEquals("Saved", host.currentSnackbarData?.visuals?.message)
         host.currentSnackbarData?.performAction()
@@ -146,6 +134,7 @@ class ShowSageSnackbarTest {
     }
 
     private companion object {
+        val DURATION = SnackbarDuration.Short
         val ClickAction = SageAction.InitWithId(7)
     }
 }

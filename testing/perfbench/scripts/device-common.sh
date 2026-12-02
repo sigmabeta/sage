@@ -21,8 +21,9 @@
 #                           (default "SAGE_PERFBENCH_BASELINE"); the baseline root defaults to
 #                           $ROOT/build/perfbench-baseline/device
 #     PRE_RUN_HOOK          a command run once per device before its first measurement (see below):
-#                           a function the wrapper defines, or the path of an executable (relative
-#                           paths are read from ROOT). Unset: no hook, and the run is unchanged.
+#                           a function the wrapper defines, or the path of an executable. A relative
+#                           path, a bare file name included, is read from ROOT; a bare name that is
+#                           not there is looked up on PATH. Unset: no hook, and the run is unchanged.
 #
 # Pre-run hook: per-device setup that belongs to the app, such as pushing a data set onto the phone.
 #   when      once per device per run (not per --record pass; a --scenario run included), after the
@@ -151,11 +152,31 @@ configure_device_script() {
   DIFF_FILE="diff-$AXIS.json"
   cd "$ROOT" || usage "cannot enter ROOT: $ROOT"
 
-  # A relative hook path is read against ROOT (the wrapper's own place), not the caller's directory.
+  resolve_pre_run_hook
+}
+
+# Checks PRE_RUN_HOOK and makes a path in it absolute. A function wins; then a relative path, a bare
+# file name included, is read against ROOT (the wrapper's own place), not the caller's directory; then
+# a bare name is looked up on PATH. Something at the ROOT path that can't be run is an error, so a
+# forgotten chmod never runs another program of that name.
+resolve_pre_run_hook() {
+  local path
   PRE_RUN_HOOK="${PRE_RUN_HOOK:-}"
-  if [ -n "$PRE_RUN_HOOK" ] && ! command -v "$PRE_RUN_HOOK" >/dev/null 2>&1; then
-    usage "device-common.sh: PRE_RUN_HOOK is not an executable file or a function (was '$PRE_RUN_HOOK')"
+  [ -n "$PRE_RUN_HOOK" ] || return 0
+  declare -F "$PRE_RUN_HOOK" >/dev/null 2>&1 && return 0
+  case "$PRE_RUN_HOOK" in
+    /*) path="$PRE_RUN_HOOK" ;;
+    *) path="$ROOT/$PRE_RUN_HOOK" ;;
+  esac
+  if [ -f "$path" ] && [ -x "$path" ]; then
+    PRE_RUN_HOOK="$path"
+    return 0
   fi
+  case "$PRE_RUN_HOOK" in
+    */*) ;;
+    *) if [ ! -e "$path" ] && command -v "$PRE_RUN_HOOK" >/dev/null 2>&1; then return 0; fi ;;
+  esac
+  usage "device-common.sh: PRE_RUN_HOOK is not an executable file or a function (was '$PRE_RUN_HOOK')"
 }
 
 # Devices the pre-run hook kept out of the run, and the result labels that follow from it.

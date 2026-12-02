@@ -46,13 +46,10 @@ class RecordingHatchet(private val ring: RecentErrors = RecentErrors()) : Hatche
         if (Severity.isRecorded(severity)) ring.record(message)
     }
 
-    private fun letter(severity: Int): String = when (severity) {
-        Severity.VERBOSE -> "v"
-        Severity.DEBUG -> "d"
-        Severity.INFO -> "i"
-        Severity.WARN -> "w"
-        Severity.ERROR -> "e"
-        Severity.ASSERT -> "a"
-        else -> severity.toString()
-    }
+    private fun letter(severity: Int): String =
+        if (severity in Severity.VERBOSE..Severity.ASSERT) {
+            Severity.letter(severity).lowercase()
+        } else {
+            severity.toString()
+        }
 }

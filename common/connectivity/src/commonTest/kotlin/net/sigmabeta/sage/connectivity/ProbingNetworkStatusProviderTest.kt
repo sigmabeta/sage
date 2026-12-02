@@ -11,6 +11,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.logging.Severity
+import net.sigmabeta.sage.testing.RecordingHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -18,27 +20,6 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProbingNetworkStatusProviderTest {
-    private class RecordingHatchet : Hatchet {
-        val verbose = mutableListOf<String>()
-        val debug = mutableListOf<String>()
-
-        override fun v(message: String) {
-            verbose += message
-        }
-
-        override fun d(message: String) {
-            debug += message
-        }
-
-        override fun i(message: String) = Unit
-
-        override fun w(message: String) = Unit
-
-        override fun e(message: String) = Unit
-
-        override fun log(severity: Int, message: String) = Unit
-    }
-
     private class ProbeError(message: String) : Exception(message)
 
     /** A signal source the test drives by hand. */
@@ -108,7 +89,7 @@ class ProbingNetworkStatusProviderTest {
         advanceUntilIdle()
 
         assertEquals(NetworkStatus.ONLINE_API_UNREACHABLE, provider.status.value)
-        assertEquals(listOf("API probe failed: no route"), hatchet.debug)
+        assertEquals(listOf("API probe failed: no route"), hatchet.messagesAt(Severity.DEBUG))
     }
 
     @Test
@@ -118,7 +99,7 @@ class ProbingNetworkStatusProviderTest {
         assertFailsWith<IllegalStateException> { provider.checkApiAvailability() }
 
         assertEquals(NetworkStatus.ONLINE, provider.status.value)
-        assertEquals(emptyList(), hatchet.debug)
+        assertEquals(emptyList(), hatchet.messagesAt(Severity.DEBUG))
     }
 
     @Test
@@ -181,7 +162,7 @@ class ProbingNetworkStatusProviderTest {
         advanceUntilIdle()
 
         assertEquals(1, probes)
-        assertEquals(listOf("OFFLINE -> ONLINE"), hatchet.verbose)
+        assertEquals(listOf("OFFLINE -> ONLINE"), hatchet.messagesAt(Severity.VERBOSE))
     }
 
     @Test
@@ -198,7 +179,7 @@ class ProbingNetworkStatusProviderTest {
                 "ONLINE -> ONLINE_API_UNREACHABLE",
                 "ONLINE_API_UNREACHABLE -> OFFLINE",
             ),
-            hatchet.verbose,
+            hatchet.messagesAt(Severity.VERBOSE),
         )
     }
 
@@ -215,7 +196,7 @@ class ProbingNetworkStatusProviderTest {
         advanceUntilIdle()
 
         assertEquals(NetworkStatus.OFFLINE, provider.status.value)
-        assertEquals(emptyList(), hatchet.debug)
+        assertEquals(emptyList(), hatchet.messagesAt(Severity.DEBUG))
     }
 
     @Test
@@ -310,7 +291,7 @@ class ProbingNetworkStatusProviderTest {
         advanceUntilIdle()
 
         assertEquals(NetworkStatus.ONLINE, provider.status.value)
-        assertEquals(emptyList(), hatchet.debug)
+        assertEquals(emptyList(), hatchet.messagesAt(Severity.DEBUG))
     }
 
     @Test
@@ -322,6 +303,6 @@ class ProbingNetworkStatusProviderTest {
 
         assertTrue(check.isCompleted)
         assertEquals(NetworkStatus.ONLINE, provider.status.value)
-        assertEquals(emptyList(), hatchet.debug)
+        assertEquals(emptyList(), hatchet.messagesAt(Severity.DEBUG))
     }
 }

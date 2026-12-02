@@ -30,6 +30,14 @@ internal fun Project.configureAndroidCompose(
     }
 }
 
+/**
+ * The Compose switch of an application module, without the library plugin's dependencies, compiler
+ * stability configuration or reports: the apps differ on those, so they stay in the module.
+ */
+internal fun configureAndroidComposeApp(commonExtension: CommonExtension) {
+    commonExtension.buildFeatures.compose = true
+}
+
 private fun Project.configureKotlinCompose() {
     // Compose-compiler config (stability conf + reports/metrics) is shared with the Multiplatform
     // path (SageComposeKmpModulePlugin) via this helper.

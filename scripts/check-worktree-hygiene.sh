@@ -23,7 +23,8 @@
 #   --repo <dir>       the checkout to check when no dir is given (default: the current one)
 #
 # dir defaults to the top of the current checkout. Exit 0 when everything passes, 1 on any
-# failure, 2 on a usage error.
+# failure, 2 on a usage error (an unknown check name included). A git command that fails fails its
+# check, and so does a worktree that git lists but whose directory is missing.
 #
 set -uo pipefail
 
@@ -55,6 +56,15 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+rest="$CHECKS,"
+while [ -n "$rest" ]; do
+  case "${rest%%,*}" in
+    stash|clean|submodule|stray) ;;
+    *) echo "unknown check in --checks: '${rest%%,*}' (know: stash,clean,submodule,stray)" >&2; exit 2 ;;
+  esac
+  rest="${rest#*,}"
+done
+
 DIR="${DIR:-${REPO:-$PWD}}"
 if [ ! -d "$DIR" ]; then echo "no such directory: $DIR" >&2; exit 2; fi
 if ! git -C "$DIR" rev-parse --git-dir >/dev/null 2>&1; then echo "not a git worktree: $DIR" >&2; exit 2; fi
@@ -71,8 +81,9 @@ wants() { case ",$CHECKS," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 
 check_stash() {
   local stash
-  stash="$(git -C "$1" stash list 2>/dev/null || true)"
-  if [ -n "$stash" ]; then
+  if ! stash="$(git -C "$1" stash list 2>/dev/null)"; then
+    bad "could not check for stash entries"
+  elif [ -n "$stash" ]; then
     bad "git stash is not empty — the stash is shared across linked worktrees; drop or pop it first"
     printf '%s\n' "$stash" | sed 's/^/       /'
   else
@@ -81,33 +92,47 @@ check_stash() {
 }
 
 check_clean() {
-  local status branch
-  status="$(git -C "$1" status --porcelain 2>/dev/null || true)"
-  if [ -n "$status" ]; then
+  local status rc
+  if ! status="$(git -C "$1" status --porcelain 2>/dev/null)"; then
+    bad "could not check the working tree status"
+  elif [ -n "$status" ]; then
     bad "working tree is dirty"
     printf '%s\n' "$status" | head -20 | sed 's/^/       /'
   else
     ok "working tree clean"
   fi
-  branch="$(git -C "$1" rev-parse --abbrev-ref HEAD 2>/dev/null)"
-  if [ "$branch" = "HEAD" ]; then warn "detached HEAD — check out the ticket branch before committing"; fi
+  git -C "$1" symbolic-ref -q HEAD >/dev/null 2>&1
+  rc=$?
+  case "$rc" in
+    0) ;;
+    1) warn "detached HEAD — check out the ticket branch before committing" ;;
+    *) bad "could not check which branch is checked out" ;;
+  esac
 }
 
 check_submodules() {
   local d="$1" subs="$SUBS" s st pin on
-  [ -n "$subs" ] || subs="$(wt_gitlinks "$d")"
+  if [ -z "$subs" ] && ! subs="$(wt_gitlinks "$d")"; then
+    bad "could not list the submodules"
+    return 0
+  fi
   while IFS= read -r s; do
     [ -n "$s" ] || continue
     if [ ! -e "$d/$s/.git" ]; then warn "submodule $s not initialised"; continue; fi
-    st="$(git -C "$d" submodule status -- "$s" 2>/dev/null | cut -c1)"
+    if ! st="$(git -C "$d" submodule status -- "$s" 2>/dev/null)" || [ -z "$st" ]; then
+      bad "could not check the status of submodule $s"
+      continue
+    fi
     case "$st" in
-      "-"|"+"|"U") bad "submodule $s is uninitialised, out of date, or conflicted" ;;
+      "-"*|"+"*|"U"*) bad "submodule $s is uninitialised, out of date, or conflicted" ;;
       *) ok "submodule $s matches the commit recorded for it" ;;
     esac
-    pin="$(wt_pin "$d" "$s")"
-    if [ -n "$pin" ]; then
-      on="$(git -C "$d/$s" branch -r --contains "$pin" 2>/dev/null)"
-      if [ -n "$on" ]; then
+    if ! pin="$(wt_pin "$d" "$s")"; then
+      bad "could not read the commit recorded for submodule $s"
+    elif [ -n "$pin" ]; then
+      if ! on="$(git -C "$d/$s" branch -r --contains "$pin" 2>/dev/null)"; then
+        bad "$s: could not check whether the pinned submodule commit ${pin:0:8} is on a remote branch"
+      elif [ -n "$on" ]; then
         ok "$s: pinned submodule commit is on a remote branch"
       else
         bad "$s: pinned submodule commit ${pin:0:8} is not on any remote branch — a CI checkout would fail"
@@ -121,6 +146,7 @@ EOF
 check_stray() {
   local d="$1" name
   [ -n "$STRAYS" ] || return 0
+  if [ -z "$MAIN" ]; then bad "could not find the main checkout"; return 0; fi
   [ "$d" != "$MAIN" ] || return 0
   while IFS= read -r name; do
     [ -n "$name" ] || continue
@@ -134,7 +160,10 @@ EOF
 }
 
 if [ "$ALL" = 1 ]; then
-  DIRS="$(git -C "$DIR" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')"
+  if ! DIRS="$(git -C "$DIR" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')"; then
+    bad "could not list the worktrees"
+    DIRS=""
+  fi
 else
   DIRS="$DIR"
 fi
@@ -145,6 +174,7 @@ while IFS= read -r d; do
   [ -n "$d" ] || continue
   echo
   echo "worktree: $d"
+  if [ ! -d "$d" ]; then bad "the directory is missing, but git still lists the worktree"; continue; fi
   echo "branch:   $(git -C "$d" rev-parse --abbrev-ref HEAD 2>/dev/null)"
   if wants clean; then check_clean "$d"; fi
   if wants submodule; then check_submodules "$d"; fi

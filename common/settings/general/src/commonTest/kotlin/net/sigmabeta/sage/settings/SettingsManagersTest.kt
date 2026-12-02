@@ -3,6 +3,10 @@ package net.sigmabeta.sage.settings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import net.sigmabeta.sage.storage.common.Storage
+import net.sigmabeta.sage.testing.FakeStorage
+import net.sigmabeta.sage.testing.PendingSave
+import net.sigmabeta.sage.testing.SaveVisibility
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -14,7 +18,7 @@ private class BooleanCase(
     val name: String,
     val key: String,
     val default: Boolean,
-    val open: (MapStorage) -> Setting,
+    val open: (Storage) -> Setting,
 )
 
 private fun debug(
@@ -89,9 +93,9 @@ class SettingsManagersTest {
     fun `a write stores lowercase text under the key and nothing else`() {
         cases.forEach { case ->
             listOf(true, false).forEach { value ->
-                val storage = MapStorage()
+                val storage = FakeStorage(saveVisibility = SaveVisibility.DEFERRED)
                 case.open(storage).write(value)
-                assertEquals(mapOf(case.key to value.toString()), storage.stored, case.name)
+                assertEquals(listOf(PendingSave(case.key, value.toString())), storage.pendingSaves, case.name)
             }
         }
     }
@@ -99,7 +103,7 @@ class SettingsManagersTest {
     @Test
     fun `a write is seen by the flow`() = runTest {
         cases.forEach { case ->
-            val storage = MapStorage()
+            val storage = FakeStorage()
             val setting = case.open(storage)
             setting.write(!case.default)
             assertEquals(!case.default, setting.read().first(), case.name)
@@ -107,5 +111,5 @@ class SettingsManagersTest {
     }
 
     private suspend fun read(case: BooleanCase, stored: Map<String, String>): Boolean =
-        case.open(MapStorage(stored)).read().first()
+        case.open(FakeStorage(stored)).read().first()
 }

@@ -21,6 +21,14 @@ gives you the state and model types).
   an `itemContent` slot, fires `SageAction.Resume` on title change, and applies a
   content-padding built from the navigation-bar inset plus `LocalListBottomInset`
   (bottom) and `LocalListSideInsets` (start/end).
+- **Reorderable parts** — `ReorderableScreen` is built from two pieces an app can use
+  without the screen scaffold: `rememberReorderableListState(source, onReorder, listState,
+  leadingItemCount)` (a live mirror of `source`, rebuilt whenever `source` changes, plus the
+  drag bookkeeping; a finished drag calls `onReorder(from, to)` once, or not at all if the row
+  ended where it began) and `ReorderableColumn(state, modifier, contentPadding, leadingContent,
+  itemContent)` (the keyed `LazyColumn`, drag handle and haptics). `leadingContent` adds
+  non-reorderable rows ahead of the draggable ones; declare how many in `leadingItemCount` so
+  the reported indices stay relative to `source`. `ReorderMath.kt` holds the index arithmetic.
 - **Adaptive host** — `AdaptiveListScreen.kt` renders a `ListScreen` or `GridScreen`
   from the state's `ColumnType` at a `WidthClass` you pass in, using `adaptiveLayoutFor`
   from `:common:list`. Zero or one column is a list, so a column wider than the

@@ -48,6 +48,13 @@ dependencies {
     implementation(libs.compose.multiplatform.gradlePlugin)
 
     testImplementation(libs.kotlin.test.junit)
+    // The app and browser-app plugin tests apply the plugins to a ProjectBuilder project, which needs the same
+    // Gradle plugins the consuming build's root puts on the classpath.
+    testImplementation(libs.android.gradlePlugin)
+    testImplementation(libs.detekt.gradlePlugin)
+    testImplementation("org.jlleitschuh.gradle.ktlint:org.jlleitschuh.gradle.ktlint.gradle.plugin:${libs.versions.ktlintGradle.get()}")
+    testImplementation(libs.kotlin.gradlePlugin)
+    testImplementation(libs.kotlin.compose.compiler.gradlePlugin)
 }
 
 gradlePlugin {
@@ -73,6 +80,36 @@ gradlePlugin {
         register("sageKmpJs") {
             id = "sage.kmp.js"
             implementationClass = "SageKmpJsPlugin"
+            version = "1.0"
+        }
+
+        register("sageAndroidApp") {
+            id = "sage.android.app"
+            implementationClass = "SageAndroidAppPlugin"
+            version = "1.0"
+        }
+
+        register("sageComposeAndroidApp") {
+            id = "sage.compose.android.app"
+            implementationClass = "SageComposeAndroidAppPlugin"
+            version = "1.0"
+        }
+
+        register("sageAndroidBenchmark") {
+            id = "sage.android.benchmark"
+            implementationClass = "SageAndroidBenchmarkPlugin"
+            version = "1.0"
+        }
+
+        register("sageJsApp") {
+            id = "sage.js.app"
+            implementationClass = "SageJsAppPlugin"
+            version = "1.0"
+        }
+
+        register("sageServerWeb") {
+            id = "sage.server.web"
+            implementationClass = "SageServerWebPlugin"
             version = "1.0"
         }
 
@@ -109,6 +146,12 @@ gradlePlugin {
         register("sageComposeResources") {
             id = "sage.compose.resources"
             implementationClass = "SageComposeResourcesModulePlugin"
+            version = "1.0"
+        }
+
+        register("sageAppVersioning") {
+            id = "sage.app.versioning"
+            implementationClass = "SageAppVersioningPlugin"
             version = "1.0"
         }
 

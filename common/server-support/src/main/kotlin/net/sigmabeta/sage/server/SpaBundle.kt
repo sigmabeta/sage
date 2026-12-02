@@ -3,8 +3,10 @@ package net.sigmabeta.sage.server
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.charset
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.defaultForFilePath
+import io.ktor.http.withCharset
 import io.ktor.server.request.httpMethod
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
@@ -20,14 +22,21 @@ import kotlinx.coroutines.withContext
  * A single-page web bundle: [source] holds the files, [assets] says which paths are files, and
  * [indexName] is the shell served for every other path that is not a file in the bundle.
  *
- * [bundleMissingMessage] is the plain-text body of the 503 sent for an app route when the bundle
- * has no shell, so an operator learns that the bundle was never installed.
+ * [missingBundle] is sent for an app route when the bundle has no shell, so an operator learns that
+ * the bundle was never installed.
  */
 class SpaBundle(
     val source: StaticSource,
     val assets: AssetRule,
-    val bundleMissingMessage: String,
+    val missingBundle: MissingBundleResponse,
     val indexName: String = "index.html",
+)
+
+/** The whole answer to an app route when the bundle has no shell; HEAD gets it without the [body]. */
+class MissingBundleResponse(
+    val status: HttpStatusCode,
+    val contentType: ContentType,
+    val body: String,
 )
 
 private const val TAIL = "path"
@@ -39,7 +48,7 @@ private const val TAIL = "path"
  * - A path naming a file in the bundle gets the file, typed from its name.
  * - A path that is an asset by [SpaBundle.assets] but is not in the bundle is a 404, never the
  *   shell: HTML sent for a script URL fails far from its cause.
- * - Any other path gets the shell, or a 503 when the bundle has none.
+ * - Any other path gets the shell, or [SpaBundle.missingBundle] when the bundle has none.
  * - A path with a `..` segment, a backslash or a NUL byte is a 404 whatever it names.
  *
  * Install [apiNotFound] too, in the same routing block, so unknown API paths do not reach the shell.
@@ -75,23 +84,35 @@ private suspend fun SpaBundle.readOffRequestThread(path: String): ByteArray? =
     withContext(Dispatchers.IO) { source.read(path) }
 
 /** Sends [bytes]; for HEAD the same status and headers go out without the body. */
-private suspend fun RoutingContext.respondFile(bytes: ByteArray, type: ContentType) {
+private suspend fun RoutingContext.respondFile(
+    bytes: ByteArray,
+    type: ContentType,
+    status: HttpStatusCode = HttpStatusCode.OK,
+) {
     if (call.request.httpMethod == HttpMethod.Head) {
         call.respond(
             object : OutgoingContent.NoContent() {
+                override val status = status
                 override val contentType = type
                 override val contentLength = bytes.size.toLong()
             },
         )
     } else {
-        call.respondBytes(bytes, type)
+        call.respondBytes(bytes, type, status)
     }
 }
 
 private suspend fun RoutingContext.respondShell(bundle: SpaBundle) {
     val shell = bundle.readOffRequestThread(bundle.indexName)
     if (shell == null) {
-        call.respondText(bundle.bundleMissingMessage, status = HttpStatusCode.ServiceUnavailable)
+        val missing = bundle.missingBundle
+        // Sent as UTF-8, and says so, unless the app's type names a charset.
+        val type = if (missing.contentType.charset() == null && missing.contentType.match(ContentType.Text.Any)) {
+            missing.contentType.withCharset(Charsets.UTF_8)
+        } else {
+            missing.contentType
+        }
+        respondFile(missing.body.toByteArray(type.charset() ?: Charsets.UTF_8), type, missing.status)
     } else {
         respondFile(shell, ContentType.Text.Html)
     }

@@ -11,13 +11,6 @@ kotlin {
     }
 
     sourceSets {
-        named("jvmTest") {
-            dependencies {
-                implementation(kotlin("test"))
-                implementation(libs.kotlinx.coroutines.test)
-            }
-        }
-
         named("commonMain") {
             dependencies {
                 // Re-exported so consumers get SAGE's ListModel vocabulary, the string/action seams
@@ -44,6 +37,7 @@ kotlin {
         named("jvmTest") {
             dependencies {
                 implementation(kotlin("test"))
+                implementation(libs.kotlinx.coroutines.test)
             }
         }
     }

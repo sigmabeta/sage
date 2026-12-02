@@ -464,6 +464,15 @@ rm -f "$STUB_DIR/gradle.log"
 run_case --web ktlint
 assert_not_contains "an opt-in flag does not widen an explicit filter" "$(gradle_log)" "webTask"
 
+# an app may clear the flags: bash 3.2 calls an empty array unbound under `set -u`
+new_case no_gradle_flags
+sed 's/^VERIFY_TASKS=(/VERIFY_GRADLE_FLAGS=()\
+VERIFY_TASKS=(/' "$ROOT/scripts/ci/verify.sh" >"$TMP/wrapper" && cat "$TMP/wrapper" >"$ROOT/scripts/ci/verify.sh"
+run_case ktlint
+assert_eq "empty VERIFY_GRADLE_FLAGS" "0" "$RC"
+assert_contains "empty VERIFY_GRADLE_FLAGS: the task still runs" "$(gradle_log)" "ktlintCheck --continue"
+assert_not_contains "empty VERIFY_GRADLE_FLAGS: no flags added" "$(gradle_log)" "--build-cache"
+
 new_case rerun
 run_case --rerun ktlint
 assert_contains "--rerun adds --rerun-tasks" "$(gradle_log)" "--rerun-tasks"

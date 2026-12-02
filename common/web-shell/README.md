@@ -15,6 +15,8 @@ Compose-free on purpose, so `commonTest` also runs under Node in CI. Every decis
 | `BrowserHistoryBridge.kt` | `BrowserHistoryBridge<R>`: the bridge. The app supplies `encode: (R) -> String?`, `decode: (String) -> R?`, a `fallback` route and a `stateTag`. |
 | `QueryParameter.kt` | `preserveQueryParameter(name, search)`: a URL decoration that keeps a query parameter the page was opened with on every URL the bridge writes. |
 | `EscapeKey.kt` | `isBackKey(KeyPress)`: Escape, unless an `input` or `textarea` is its target. |
+| `KeyPress.kt` | What the Escape policy needs from a key event: the key and the tag name of its target. |
+| `Removable.kt` | Something on the page that can be taken off it: what `removeSplash` looks up. |
 | `Splash.kt` | `removeSplash(id, lookup)`: idempotent removal of the launch splash. |
 | `jsMain/WindowHistory.kt` | `BrowserHistory` over `window.history` / `window.location`. |
 | `jsMain/EscapeListener.kt` | `installEscapeListener { … }` on `window`; returns a remover. |

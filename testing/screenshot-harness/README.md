@@ -82,3 +82,13 @@ fun ListScreenPreview(state: ListState, darkTheme: Boolean, syntheticWidthClass:
 `./gradlew :testing:screenshot-harness:check`. The tests need no device and do not render: they cover the
 matrix, the width mapping, the golden names, the string provider and the resource reader. Rendering is
 covered by an app's own goldens.
+
+## Module facts
+
+- **Plugin:** `sage.android` + `sage.compose.android`
+- **Targets:** Android only (Paparazzi)
+- **Source sets:** `main`, `test`
+- **SAGE dependencies:** `:common:list`, `:common:appcomm`, `:common:ui:strings` (all `api`: in public signatures);
+  `:common:ui:components`, `:common:ui:composables`, `:common:ui:list-screens` (`implementation`)
+- **Other dependencies:** Paparazzi runtime, JUnit 4, Compose resources, Material 3 and the preview annotations
+  (all `api`)

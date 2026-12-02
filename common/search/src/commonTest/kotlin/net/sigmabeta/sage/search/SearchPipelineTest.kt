@@ -1,9 +1,11 @@
 package net.sigmabeta.sage.search
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +17,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -239,6 +242,49 @@ class SearchPipelineTest {
         assertEquals(SearchSubmission<Out>("abd", Out.Rows(listOf("ok"))), p.submission.value)
     }
 
+    @Test
+    fun `a cancellation thrown by the search itself is not a failure`() = runTest {
+        behavior = { q ->
+            if (q == "abc") flow { throw CancellationException("gone") } else flowOf(Out.Rows(listOf("ok")))
+        }
+        val p = pipeline()
+        type(p, "abc", thenWait = 300)
+        assertEquals(SearchSubmission<Out>("abc", null), p.submission.value)
+        type(p, "abd", thenWait = 300)
+        assertEquals(SearchSubmission<Out>("abd", Out.Rows(listOf("ok"))), p.submission.value)
+    }
+
+    @Test
+    fun `a timeout inside the search is a failure`() = runTest {
+        behavior = {
+            flow { emit(withTimeout(1_000) { CompletableDeferred<Out>().await() }) }
+        }
+        val p = pipeline()
+        type(p, "abc", thenWait = 2_000)
+        val failed = p.submission.value?.results as Out.Failed
+        assertTrue(failed.cause is TimeoutCancellationException)
+    }
+
+    @Test
+    fun `a search that throws before returning its flow becomes a failed result and the pipeline keeps working`() =
+        runTest {
+            val boom = IllegalStateException("boom")
+            val scope = CoroutineScope(coroutineContext[kotlin.coroutines.ContinuationInterceptor]!! + Job())
+            val p = SearchPipeline<Out>(
+                scope = scope,
+                search = { q -> if (q == "abc") throw boom else flowOf(Out.Rows(listOf("ok"))) },
+                failure = { _, cause -> Out.Failed(cause) },
+                isSettled = { true },
+                hasContent = { true },
+                record = {},
+            )
+            type(p, "abc", thenWait = 300)
+            assertEquals(SearchSubmission<Out>("abc", Out.Failed(boom)), p.submission.value)
+            type(p, "abd", thenWait = 300)
+            assertEquals(SearchSubmission<Out>("abd", Out.Rows(listOf("ok"))), p.submission.value)
+            scope.cancel()
+        }
+
     // --- clearing -------------------------------------------------------------------------
 
     @Test
@@ -406,6 +452,70 @@ class SearchPipelineTest {
         advanceTimeBy(10_000)
         runCurrent()
         assertEquals(listOf("abc"), recorded)
+    }
+
+    @Test
+    fun `an edit undone before its debounce fires does not lose the record`() = runTest {
+        val p = pipeline()
+        type(p, "abc", thenWait = 300)
+        p.setQuery("abcd")
+        advanceTimeBy(100)
+        type(p, "abc", thenWait = 2_899) // 2,999 ms after the submission
+        assertEquals(emptyList(), recorded)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(listOf("abc"), recorded)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(listOf("abc"), recorded)
+    }
+
+    @Test
+    fun `a query returned to after a too-short one is recorded the delay after its return`() = runTest {
+        val p = pipeline()
+        type(p, "abc", thenWait = 300)
+        type(p, "ab", thenWait = 1_000)
+        type(p, "abc", thenWait = 300)
+        advanceTimeBy(2_999)
+        runCurrent()
+        assertEquals(emptyList(), recorded)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(listOf("abc"), recorded)
+        assertEquals(listOf("abc"), searched)
+    }
+
+    @Test
+    fun `a recorded query returned to is not recorded again`() = runTest {
+        val p = pipeline()
+        type(p, "abc", thenWait = 300)
+        advanceTimeBy(10_000)
+        type(p, "ab", thenWait = 1_000)
+        type(p, "abc", thenWait = 60_000)
+        assertEquals(listOf("abc"), recorded)
+    }
+
+    @Test
+    fun `a record under way is neither cut short nor repeated by leaving the query and returning`() = runTest {
+        val written = mutableListOf<String>()
+        val p = SearchPipeline<Out>(
+            scope = backgroundScope,
+            search = behavior,
+            failure = { _, cause -> Out.Failed(cause) },
+            isSettled = { true },
+            hasContent = { true },
+            record = {
+                recorded += it
+                delay(5_000)
+                written += it
+            },
+        )
+        type(p, "abc", thenWait = 300)
+        advanceTimeBy(3_500) // the record has started
+        type(p, "ab", thenWait = 1_000)
+        type(p, "abc", thenWait = 60_000)
+        assertEquals(listOf("abc"), recorded)
+        assertEquals(listOf("abc"), written)
     }
 
     @Test

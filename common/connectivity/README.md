@@ -24,8 +24,7 @@ via DI. `NetworkUnavailableException` touches `java.io.IOException`, so it lives
 
 Depend on `:common:connectivity` when code must gate work on connectivity —
 deciding whether to make an API call, surfacing offline state in the UI, or
-classifying request failures. Depend on this `:api` module for the types; the
-app wires a concrete `NetworkStatusProvider` via DI.
+classifying request failures. The app wires a concrete `NetworkStatusProvider` via DI.
 
 ## Using it
 
@@ -43,7 +42,7 @@ class Fetcher(private val network: NetworkStatusProvider) {
 
 ## Module facts
 
-- **Plugin:** `sage.kmp`
-- **Targets:** Android + JVM + JS (JS actual is not compiled in local checks)
-- **Source set:** `commonMain` (status types, `HttpException` expect) + `src/main/java` (`jvmSharedMain`, `IOException` actual and `NetworkUnavailableException`) + `jsMain`
-- **SAGE/module dependencies:** `api(:common:coroutines)`, `api(:common:logging)`
+- **Plugin:** `sage.kmp` + `sage.kmp.js`
+- **Targets:** Android + JVM; JS when built with `-Psage.js` (never in local checks)
+- **Source sets:** `commonMain` (status types, the probing state machine, `HttpException` expect) + `src/main/java` (`jvmSharedMain`, `IOException` actual and `NetworkUnavailableException`) + `jsMain`; `commonTest`, `jvmSharedTest`
+- **SAGE/module dependencies:** `:common:coroutines`, `:common:logging` (both `api`); tests use `:testing:test-support`

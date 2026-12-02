@@ -250,8 +250,8 @@ What the tests pin:
 | The first page fails or throws | `content` is the error; `open` retries |
 | The first page is `Loading`/`Uninitialized` | Stays loading until `open` is called again |
 | A page is short or empty | Paging ends in that direction |
-| An appended page has no new rows | Paging down ends |
-| A prepended page has no new rows | Continues up, ending at zero |
+| A full page has no new rows | Paging continues past it on the next trigger; up, it ends at zero |
+| A source ignores the offset | One request per trigger, never one by itself |
 | `open` while a page is in flight | That request is cancelled and its result ignored, even if it ignores cancellation |
 | The scope is cancelled | Never an error; rows stay |
 | `fetch` throws an `Error` | Reaches the scope's handler; the loading flag clears |

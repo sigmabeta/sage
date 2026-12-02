@@ -12,6 +12,7 @@ import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.provideDelegate
+import org.gradle.kotlin.dsl.register
 import org.gradle.kotlin.dsl.withType
 import org.jlleitschuh.gradle.ktlint.KtlintExtension
 import org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask
@@ -24,7 +25,21 @@ internal fun Project.configureKotlinAndroid(
     commonExtension: CommonExtension,
 ) {
     configureAndroidLibraryDefaults(commonExtension)
-    configureKotlin<KotlinAndroidProjectExtension>()
+    configureKotlin<KotlinAndroidProjectExtension>(libraryOptions = true)
+}
+
+/**
+ * The Kotlin and Android defaults of an application or benchmark module: SDK levels, Java 17, JVM
+ * target 17, detekt and ktlint. Unlike [configureKotlinAndroid] it leaves the NDK version, the
+ * warnings-as-errors switch, the coroutines opt-in and the test fork count to the module, because
+ * the apps differ on them. Everything is set when the plugin is applied, so the module's own
+ * script overrides it by assigning afterwards.
+ */
+internal fun Project.configureKotlinAndroidApp(
+    commonExtension: CommonExtension,
+) {
+    configureAndroidLibraryDefaults(commonExtension, ndkVersion = null)
+    configureKotlin<KotlinAndroidProjectExtension>(libraryOptions = false)
 }
 
 /**
@@ -34,10 +49,13 @@ internal fun Project.configureKotlinAndroid(
  */
 internal fun Project.configureAndroidLibraryDefaults(
     commonExtension: CommonExtension,
+    ndkVersion: String? = "29.0.14206865",
 ) {
     commonExtension.apply {
         compileSdk = 37
-        ndkVersion = "29.0.14206865"
+        if (ndkVersion != null) {
+            this.ndkVersion = ndkVersion
+        }
 
         defaultConfig.minSdk = 26
 
@@ -54,10 +72,12 @@ internal fun Project.configureKotlinJvm() {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    configureKotlin<KotlinJvmProjectExtension>()
+    configureKotlin<KotlinJvmProjectExtension>(libraryOptions = true)
 }
 
-private inline fun <reified T : KotlinTopLevelExtension> Project.configureKotlin() = configure<T> {
+private inline fun <reified T : KotlinTopLevelExtension> Project.configureKotlin(
+    libraryOptions: Boolean,
+) = configure<T> {
     configureDetekt()
     configureKtlint()
 
@@ -68,14 +88,18 @@ private inline fun <reified T : KotlinTopLevelExtension> Project.configureKotlin
         else -> TODO("Unsupported project extension $this ${T::class}")
     }.apply {
         jvmTarget.set(JvmTarget.JVM_17)
-        allWarningsAsErrors.set(warningsAsErrors.toBoolean())
-        freeCompilerArgs.add(
-            "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
-        )
+        if (libraryOptions) {
+            allWarningsAsErrors.set(warningsAsErrors.toBoolean())
+            freeCompilerArgs.add(
+                "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
+            )
+        }
     }
 
-    tasks.withType<Test> {
-        maxParallelForks = (Runtime.getRuntime().availableProcessors() / 3).coerceAtLeast(1)
+    if (libraryOptions) {
+        tasks.withType<Test> {
+            maxParallelForks = (Runtime.getRuntime().availableProcessors() / 3).coerceAtLeast(1)
+        }
     }
 }
 
@@ -91,8 +115,26 @@ internal fun Project.configureDetekt() {
         apply("io.gitlab.arturbosch.detekt")
     }
 
+    // Opt-in: `sage.detekt.sharedRules=true` layers SAGE's shared rules under the app's file. Without it
+    // the setup is the one apps have always had, so bumping SAGE alone changes no findings.
+    val setup = detektSetup(providers.gradleProperty("sage.detekt.sharedRules").orNull)
+    val sharedConfig = if (DetektConfigLayer.Shared in setup.layers) {
+        tasks.register<SageDetektConfigTask>("sageDetektConfig") {
+            outputFile.set(layout.buildDirectory.file("sage/detekt-config.yml"))
+        }
+    } else {
+        null
+    }
+
     extensions.configure<DetektExtension> {
-        config.setFrom("${rootDir.absolutePath}/detekt-config.yml")
+        config.setFrom()
+        setup.layers.forEach { layer ->
+            when (layer) {
+                DetektConfigLayer.App -> config.from("${rootDir.absolutePath}/detekt-config.yml")
+                DetektConfigLayer.Shared -> config.from(requireNotNull(sharedConfig).flatMap { it.outputFile })
+            }
+        }
+        buildUponDefaultConfig = setup.buildUponDefaultConfig
         baseline = file("detekt-baseline.xml")
     }
 
@@ -128,14 +170,15 @@ internal fun Project.configureKtlint() {
         apply("org.jlleitschuh.gradle.ktlint")
     }
 
-    val ktlintToolVersion = extensions.getByType<VersionCatalogsExtension>()
-        .named("libs")
-        .findVersion("ktlintTool")
-        .get()
-        .requiredVersion
+    // A build without the catalog (a plugin test's project) keeps the ktlint plugin's own default.
+    val ktlintToolVersion = extensions.findByType(VersionCatalogsExtension::class.java)
+        ?.named("libs")
+        ?.findVersion("ktlintTool")
+        ?.get()
+        ?.requiredVersion
 
     extensions.configure<KtlintExtension> {
-        version.set(ktlintToolVersion)
+        if (ktlintToolVersion != null) version.set(ktlintToolVersion)
     }
 
     tasks.withType<BaseKtLintCheckTask>().configureEach {

@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>UnusedPrivateProperty:StringGenerator.kt$StringGenerator$wordIndex</ID>
+  </CurrentIssues>
+</SmellBaseline>

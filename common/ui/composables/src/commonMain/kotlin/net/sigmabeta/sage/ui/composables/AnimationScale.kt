@@ -34,3 +34,19 @@ const val BASE_FADE_OUT_MILLIS: Int = 140
  */
 fun scaledMillis(baseMillis: Int, scale: Float): Int =
     (baseMillis * scale).roundToInt().coerceAtLeast(1)
+
+/**
+ * The smallest scale a spring is stretched by. A scale of zero means "no animation", and dividing by
+ * it would hand the spring an infinite stiffness; this floor keeps it finite and makes the spring
+ * settle within a frame or two instead.
+ */
+private const val MIN_SPRING_SCALE: Float = 0.01f
+
+/**
+ * The stiffness that makes a spring of [baseStiffness] run [scale] times slower. A spring has no
+ * duration; its period is proportional to `1 / sqrt(stiffness)`, so this divides by the scale squared.
+ */
+internal fun scaledStiffness(baseStiffness: Float, scale: Float): Float {
+    val floored = scale.coerceAtLeast(MIN_SPRING_SCALE)
+    return baseStiffness / (floored * floored)
+}

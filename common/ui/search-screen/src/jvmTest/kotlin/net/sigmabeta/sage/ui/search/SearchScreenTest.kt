@@ -13,7 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,6 +30,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -35,6 +39,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.launch
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.ui.list.LocalListSideInsets
@@ -123,6 +128,143 @@ class SearchScreenTest {
             waitForIdle()
             onNodeWithContentDescription("Clear").assertIsDisplayed()
         }
+
+    // --- a host whose text lags behind the field ---------------------------------------------
+
+    private fun ComposeUiTest.shown(): String =
+        onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+
+    @Test
+    fun `text inserted mid-string survives a host that answers two frames late`() = runComposeUiTest {
+        var text by mutableStateOf("hello")
+        setContent {
+            val scope = rememberCoroutineScope()
+            MaterialTheme {
+                TestField(text) { typed ->
+                    scope.launch {
+                        repeat(2) { withFrameNanos { } }
+                        text = typed
+                    }
+                }
+            }
+        }
+        onNode(hasSetTextAction()).performTextInputSelection(TextRange(2))
+        onNode(hasSetTextAction()).performTextInput("X")
+        waitForIdle()
+        assertEquals("heXllo", text)
+        assertEquals("heXllo", shown())
+        assertEquals(TextRange(3), selection())
+    }
+
+    @Test
+    fun `two fast keystrokes survive echoes that arrive after both`() = runComposeUiTest {
+        var text by mutableStateOf("hello")
+        val typed = mutableListOf<String>()
+        setContent { MaterialTheme { TestField(text) { typed += it } } }
+        onNode(hasSetTextAction()).performTextInputSelection(TextRange(0))
+        onNode(hasSetTextAction()).performTextInput("a")
+        onNode(hasSetTextAction()).performTextInput("b")
+        assertEquals(listOf("ahello", "abhello"), typed.toList())
+        for (echo in typed.toList()) {
+            text = echo
+            waitForIdle()
+            assertEquals("abhello", shown())
+            assertEquals(TextRange(2), selection())
+        }
+        // and back in step: the next outside change is adopted
+        text = "ahello"
+        waitForIdle()
+        assertEquals("ahello", shown())
+        assertEquals(TextRange(6), selection())
+    }
+
+    @Test
+    fun `an external clear while echoes are pending is adopted`() = runComposeUiTest {
+        var text by mutableStateOf("hello")
+        val typed = mutableListOf<String>()
+        setContent { MaterialTheme { TestField(text) { typed += it } } }
+        onNode(hasSetTextAction()).performTextInput("a")
+        onNode(hasSetTextAction()).performTextInput("b")
+        text = "helloa"
+        waitForIdle()
+        assertEquals("helloab", shown())
+        text = ""
+        waitForIdle()
+        assertEquals("", shown())
+        assertEquals(TextRange(0), selection())
+    }
+
+    @Test
+    fun `an external query while echoes are pending is adopted with the cursor at its end`() = runComposeUiTest {
+        var text by mutableStateOf("hello")
+        setContent { MaterialTheme { TestField(text) } }
+        onNode(hasSetTextAction()).performTextInputSelection(TextRange(0))
+        onNode(hasSetTextAction()).performTextInput("a")
+        text = "from history"
+        waitForIdle()
+        assertEquals("from history", shown())
+        assertEquals(TextRange(12), selection())
+    }
+
+    @Test
+    fun `a value typed twice is echoed in order without disturbing the field`() = runComposeUiTest {
+        var text by mutableStateOf("")
+        val typed = mutableListOf<String>()
+        setContent { MaterialTheme { TestField(text) { typed += it } } }
+        onNode(hasSetTextAction()).performTextInput("a")
+        onNode(hasSetTextAction()).performTextInput("b")
+        onNode(hasSetTextAction()).performTextReplacement("a")
+        assertEquals(listOf("a", "ab", "a"), typed.toList())
+        for (echo in typed.toList()) {
+            text = echo
+            waitForIdle()
+            assertEquals("a", shown())
+        }
+    }
+
+    @Test
+    fun `an outside change to a value typed a while ago is adopted even if the host skipped its echo`() =
+        runComposeUiTest {
+            var text by mutableStateOf("")
+            setContent { MaterialTheme { TestField(text) } }
+            onNode(hasSetTextAction()).performTextInput("a")
+            onNode(hasSetTextAction()).performTextInput("b")
+            onNode(hasSetTextAction()).performTextReplacement("a")
+            text = "a" // the host caught up at once
+            waitForIdle()
+            mainClock.advanceTimeBy(5_000)
+            text = "ab"
+            waitForIdle()
+            assertEquals("ab", shown())
+        }
+
+    @Test
+    fun `text typed after the clear button survives a host that clears late`() = runComposeUiTest {
+        var text by mutableStateOf("abc")
+        val typed = mutableListOf<String>()
+        setContent {
+            MaterialTheme {
+                SearchField(text, "Search", "Clear", "Back", { typed += it }, { typed += "" }, {})
+            }
+        }
+        onNodeWithContentDescription("Clear").performClick()
+        onNode(hasSetTextAction()).performTextInput("x")
+        assertEquals(listOf("", "x"), typed.toList())
+        for (echo in typed.toList()) {
+            text = echo
+            waitForIdle()
+            assertEquals("x", shown())
+        }
+    }
+
+    @Test
+    fun `the hint and the clear button follow what the field shows, not a lagging host`() = runComposeUiTest {
+        setContent { MaterialTheme { TestField("") } }
+        onNode(hasSetTextAction()).performTextInput("x")
+        waitForIdle()
+        onNodeWithText("Search").assertDoesNotExist()
+        onNodeWithContentDescription("Clear").assertIsDisplayed()
+    }
 
     // --- screen -------------------------------------------------------------------------
 

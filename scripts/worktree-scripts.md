@@ -8,7 +8,7 @@ app's own parameters, the way an app's `verify.sh` wraps `verify-lib.sh`.
 |---|---|
 | `worktree-add.sh <name> [base-ref]` | A build-ready worktree: copies `local.properties` (and any `--copy`), and populates each submodule as a reference clone of the main checkout's, at the commit the base ref pins. |
 | `worktree-rm.sh [--force] <path>...` | Removes linked worktrees, including ones with a submodule, after checking that no work would be lost. |
-| `check-worktree-hygiene.sh [dir]` | Fails on a shared stash, a dirty tree, a submodule that is out of date or pinned to a commit no remote has, and (named per app) stray directories in linked worktrees. |
+| `check-worktree-hygiene.sh [dir]` | Fails on a shared stash, a dirty tree, a submodule that is out of date or pinned to a commit no remote has, and (named per app) stray directories in linked worktrees. A check that git could not complete fails, and so does a listed worktree whose directory is missing. |
 
 They run under bash 3.2 (macOS) and bash 5, on macOS and Linux, and need only git. Each prints its
 full options with `--help`. `worktree-lib.sh` holds the few helpers they share.
@@ -19,7 +19,10 @@ A submodule's configuration (`submodule.<name>.url`, `.active`) lives in the git
 checkout and every linked worktree **share**. Any submodule command that deletes it, run from a linked
 worktree, deletes it for the main checkout too: its submodule then reads as uninitialised, and its
 directory is emptied on the next update. So `worktree-rm.sh` only ever runs `git worktree remove
---force`, or, if git refuses, deletes the directory and runs `git worktree prune`. The tests build a
+--force`, or, if git refuses, deletes the directory and that worktree's own registration (its directory
+under `.git/worktrees/`). Neither script runs `git worktree prune`: it is repository-wide, and would
+drop the registration of any worktree whose directory is missing for the moment, along with the
+submodule git dirs kept there. The tests build a
 real repository with a real submodule and two linked worktrees, remove one (also with git's own removal
 forced to fail), and check that the main checkout's submodule is still initialised, its config present,
 its files intact.
@@ -41,20 +44,26 @@ such as `local.properties` do not count), or commits that are neither pushed nor
 branch; and, in each submodule, uncommitted or untracked changes (whatever `submodule.<name>.ignore` or
 `status.*` settings say), commits on HEAD or any local branch that no remote has (a submodule with no
 remote counts as unpushed), or a stash in its git dir. An *ignored* directory holding another git
-repository is not in `git status`, so the worktree is searched for `.git` outside the submodules and
-refused if one is found. Any git command that fails during these checks is a refusal (`could not check
-...; pass --force`), never "clean". Not checked: submodules nested inside a submodule.
+repository is not in `git status`, so the worktree is searched for any `.git` that is not one of its
+submodules (or nested in one) and refused if one is found. The commit and stash checks cover every
+submodule git dir the worktree owns, nested ones and ones whose checkout is gone included. Any git command
+that fails during these checks is a refusal (`could not check ...; pass --force`), never "clean".
 
 If git itself will not remove the worktree, the directory is deleted directly only if git still lists
-it as a linked worktree of the repository at that moment. Paths with spaces work; a symlink to a
+it as a linked worktree of the repository at that moment, it is not locked by then, and (unless
+`--force`) all of the checks above pass again. Paths with spaces work; a symlink to a
 worktree removes the worktree, not the link. The branch is kept.
 
 ## What `worktree-add.sh` leaves behind on failure
 
-Nothing it made: its own worktree directory is removed, the registration pruned, and the parent
+Nothing it made, also when `git worktree add` itself fails part-way (a post-checkout hook, a filter):
+its own worktree directory and registration are removed, and the parent
 directories it created are removed only while they are empty (another add that has since put a
 worktree under the same new base keeps it). A branch is deleted only if this run created it and it
-still points at the commit it was created at.
+still points at the commit it was created at. A worktree that was locked in the meantime is left alone.
+
+To know whose the branch is, the script creates it once the checkout has succeeded, so a post-checkout
+hook of a new worktree runs with HEAD detached at the base commit.
 
 ## Wrappers
 

@@ -12,7 +12,7 @@ boolean settings as read/write pairs, plus the `ThemeMode` choice. Reads come ba
 | File | What it is |
 | --- | --- |
 | `GeneralSettingsManager.kt` | App-wide prefs: `getKeepScreenOn`/`setKeepScreenOn` (default `true`) and `getNeedsAutoMigrate`/`setNeedsAutoMigrate` (default `true`). |
-| `ThemeMode.kt` | `LIGHT` / `DARK` / `SYSTEM`. `darkOverride` is the nullable flag `ThemedSystemBars.setDarkTheme` takes (true dark, false light, null follows the system); `isDark(systemDark)` resolves it; `fromStorageValue` parses stored text. |
+| `ThemeMode.kt` | `LIGHT` / `DARK` / `SYSTEM`. `darkOverride` is the nullable flag `ThemedSystemBars.setDarkTheme` takes (true dark, false light, null follows the system); `isDark(systemDark)` resolves it. |
 | `DebugSettingsManager.kt` | Debug-build toggles: show-debug-options, use-fake-api, delay-loading-ops, show-snackbars, and show-render-overlay — each a `get…(): Flow<Boolean>` / `set…(value)` pair, all defaulting to `false`. |
 
 ## Why depend on this module

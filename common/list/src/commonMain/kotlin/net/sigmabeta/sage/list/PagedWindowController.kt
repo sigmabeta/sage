@@ -27,9 +27,10 @@ import net.sigmabeta.sage.appcomm.lceOf
  * - **Failure keeps rows.** When a later page fails, throws, or is not a result, the rows stay, its
  *   loading flag clears, and the next trigger requests the same page again. A failed first page
  *   becomes the content. Cancelling [scope] is never reported as an error.
- * - **End of content.** A page shorter than requested, or empty, ends paging in that direction.
- *   An appended page with no new rows ends it too, so a source that ignores the offset cannot be
- *   paged forever. A prepended one does not, since paging up always ends at zero.
+ * - **End of content.** A page shorter than requested, or empty, ends paging in that direction. A
+ *   full page with no new rows does not: the offset moves past it, and the next trigger fetches on.
+ *   The controller never requests a page by itself, so a source that ignores the offset is asked
+ *   once per trigger.
  *
  * Offsets follow the rows fetched rather than the rows kept, so duplicates never make a page repeat.
  * `offset + limit` never exceeds [Int.MAX_VALUE].
@@ -188,10 +189,8 @@ class PagedWindowController<T>(
         return when (request.direction) {
             Direction.Initial -> grownDown(page.distinctBy(idOf), request.offset, page.size, isFull)
 
-            Direction.Append -> {
-                val rows = (existing + page).distinctBy(idOf)
-                grownDown(rows, request.offset, page.size, isFull && rows.size > existing.size)
-            }
+            Direction.Append ->
+                grownDown((existing + page).distinctBy(idOf), request.offset, page.size, isFull)
 
             Direction.Prepend -> copy(
                 content = LCE.Content((page + existing).distinctBy(idOf)),
