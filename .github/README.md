@@ -12,7 +12,7 @@ SAGE's own `ci.yml` uses the setup action by local path, so every CI run here ex
 
 ## Who checks out
 
-The setup action does, by default. A remote reference (`uses: <owner>/sage/.github/actions/setup@ci-v1`)
+The setup action does, by default. A remote reference (`uses: <owner>/sage/.github/actions/setup@v1`)
 is downloaded by the runner before any step of the job runs, so it does not need the caller's
 checkout, and so does not need the caller's SAGE submodule, which is not there until checkout has
 initialised it. The action therefore owns checkout, with `submodules`, `fetch-depth`, `lfs` and
@@ -36,7 +36,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: <owner>/sage/.github/actions/setup@ci-v1
+      - uses: <owner>/sage/.github/actions/setup@v1
         with:
           submodules: recursive
           fetch-depth: '0'
@@ -53,7 +53,7 @@ jobs:
   static-analysis:
     permissions:
       contents: read
-    uses: <owner>/sage/.github/workflows/static-analysis.yml@ci-v1
+    uses: <owner>/sage/.github/workflows/static-analysis.yml@v1
     with:
       submodules: recursive
       fetch-depth: '0'
@@ -104,17 +104,23 @@ pieces do not choose for it; its own adoption does.
 
 ## Tags
 
-A tag `ci-vN` names a state of the action and the workflow. Apps pin it, so a change to either
+A tag `vN` names a state of the action and the workflow. Apps pin it, so a change to either
 reaches an app only when the app takes the bump.
 
 - **Needs a new tag:** any change to `.github/actions/setup/`, to `.github/workflows/static-analysis.yml`,
   or to a third-party action version pinned inside them. Publish after merge, from the merged commit.
 - **Does not:** `ci.yml`, tests, and docs.
 - **Compatible change** (a new input with a default that keeps today's behaviour): the next
-  number, same `ci-vN` scheme. Apps move when they want the input.
+  number, same `vN` scheme. Apps move when they want the input.
 - **Breaking change** (a removed or renamed input, a changed default): the next number, and the
   commit message says what an app must change.
 - Never move or delete a published tag.
+- The tag is a bare `vN`, not `ci-vN`, because Dependabot decides whether a tag is a version with
+  `GitCommitChecker::VERSION_REGEX` (dependabot-core, `common/lib/dependabot/git_commit_checker.rb`), which
+  accepts `v<digits>` only when the `v` is at the very start, and its github_actions
+  `Version.remove_leading_v` (`github_actions/lib/dependabot/github_actions/version.rb`) strips only a leading
+  `v` or a `<path>/v` prefix. `ci-v1` matches neither, so Dependabot would never propose `ci-v2`.
+- `ci-v1` stays published, at the same commit as `v1`, for references made before the switch.
 
 Dependabot keeps the reference up to date. An app that calls either piece remotely needs this
 (`directory: "/"` is the documented value for workflow files):
@@ -134,12 +140,9 @@ Actions using the GitHub repository syntax, such as `actions/checkout@v6` or
 locally (for example, `./.github/actions/foo.yml`)." (Supported ecosystems and repositories,
 "GitHub Actions".) It also says that references to reusable workflows are kept up to date.
 
-**Not confirmed by that documentation:** it does not state that a reference with a path
-(`owner/repo/.github/actions/setup@ci-v1`) is updated, nor how Dependabot picks the newest tag in a
-repository that also carries other tags. Nothing here tested it either. The first app to adopt
-should check that Dependabot opens a bump when a newer `ci-vN` exists, and if it proposes an
-unrelated tag, pin by commit with a trailing `# ci-vN` comment (the documentation says Dependabot
-updates that comment) and ignore other versions in the app's `dependabot.yml`.
+**Still unconfirmed:** whether Dependabot bumps a reference with a path
+(`owner/sage/.github/actions/setup@v1`). The first `v2` will show it. If it doesn't, pin by commit with a
+trailing `# vN` comment (the documentation says Dependabot updates that comment).
 
 ## Reading SAGE's actions from an app
 
