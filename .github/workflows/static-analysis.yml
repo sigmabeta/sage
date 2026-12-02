@@ -7,7 +7,7 @@ name: Static analysis
 #     static-analysis:
 #       permissions:
 #         contents: read
-#       uses: <owner>/sage/.github/workflows/static-analysis.yml@ci-v1
+#       uses: <owner>/sage/.github/workflows/static-analysis.yml@v1
 #       with:
 #         submodules: recursive
 #         fetch-depth: '0'
