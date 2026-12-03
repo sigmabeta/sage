@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -183,6 +184,29 @@ class PageStripTest {
 
         assertFalse(strip.state.isZoomed)
         assertEquals(focusedWhileZoomed, strip.state.focusedPage)
+    }
+
+    @Test
+    fun `a key while zoomed shows the page that was under the centre whole`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 0)
+        val pageWidth = onNodeWithContentDescription("page 1").fetchSemanticsNode().size.width.toFloat()
+        val viewportWidth = onNodeWithTag(VIEWPORT).fetchSemanticsNode().size.width.toFloat()
+        zoomIn(strip, 2f)
+        // Pan so the viewport's centre is just inside Page 3's left edge, at zoom 2.
+        val wanted = (2.1f * pageWidth) * 2f - viewportWidth / 2f
+        strip.scope.launch {
+            strip.state.zoomableState.panBy(Offset(strip.state.scrollOffset - wanted, 0f), SnapSpec())
+        }
+        waitForIdle()
+        assertEquals(2, strip.state.focusedPage, "page 3 is under the centre")
+        strip.focusChanges.clear()
+
+        press(Key.DirectionRight)
+
+        assertFalse(strip.state.isZoomed)
+        assertEquals(2, strip.state.focusedPage)
+        assertTrue(isFullyVisible(2), "page 3 is fully visible")
+        assertEquals(emptyList(), strip.focusChanges.toList(), "no Turn happened")
     }
 
     @Test

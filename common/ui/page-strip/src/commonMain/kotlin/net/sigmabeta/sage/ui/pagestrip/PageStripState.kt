@@ -79,9 +79,19 @@ class PageStripState internal constructor(
         moveTo(target, tween(TURN_DURATION_MS, easing = FastOutSlowInEasing))
     }
 
-    /** Animates back to the fitted size. */
+    /**
+     * Animates back to the fitted size, then places the Focused page (the Page that was under the
+     * centre) as [placePage] says, so it ends fully visible.
+     */
     suspend fun resetZoom() {
-        zoomableState.resetZoom()
+        val scroll = currentScroll()
+        if (scroll == null) {
+            zoomableState.resetZoom()
+            return
+        }
+        val target = placePage(scroll.layout.copy(zoom = 1f), focusedPage)
+        holding(target) { zoomableState.resetZoom() }
+        moveTo(target, tween(TURN_DURATION_MS, easing = FastOutSlowInEasing))
     }
 
     /** How far the strip is scrolled, in zoomed strip pixels; 0 before it is shown. */
@@ -119,10 +129,15 @@ class PageStripState internal constructor(
      */
     private suspend fun moveTo(target: StripPosition, animationSpec: AnimationSpec<Offset>) {
         val start = currentScroll() ?: return
-        inFlight = target
         setFocusedPage(target.focusedPage)
+        holding(target) { zoomableState.panBy(Offset(start.offset - target.offset, 0f), animationSpec) }
+    }
+
+    /** Runs [move] with [target] as [inFlight], so the pans and zooms it makes don't refocus. */
+    private suspend fun holding(target: StripPosition, move: suspend () -> Unit) {
+        inFlight = target
         try {
-            zoomableState.panBy(Offset(start.offset - target.offset, 0f), animationSpec)
+            move()
         } finally {
             if (inFlight === target) {
                 inFlight = null
