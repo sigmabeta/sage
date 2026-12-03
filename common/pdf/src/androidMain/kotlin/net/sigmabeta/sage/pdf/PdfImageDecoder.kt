@@ -12,6 +12,7 @@ import net.sigmabeta.sage.logging.Hatchet
 class PdfImageDecoder(
     private val hatchet: Hatchet,
     private val trace: PdfRenderTrace,
+    private val failureHandler: PdfRenderFailureHandler,
     private val result: SourceFetchResult,
     private val options: Options,
 ) : Decoder {
@@ -31,7 +32,7 @@ class PdfImageDecoder(
 
         val pdfFile = source.file()
 
-        val drawable = PdfToBitmapRenderer(hatchet, trace)
+        val drawable = PdfToBitmapRenderer(hatchet, trace, failureHandler)
             .renderToBitmap(
                 pdfFile,
                 metadata.pageNumber,
@@ -49,6 +50,7 @@ class PdfImageDecoder(
     class Factory(
         private val hatchet: Hatchet,
         private val trace: PdfRenderTrace = PdfRenderTrace.None,
+        private val failureHandler: PdfRenderFailureHandler = PdfRenderFailureHandler.None,
     ) : Decoder.Factory {
         override fun create(
             result: SourceFetchResult,
@@ -57,6 +59,7 @@ class PdfImageDecoder(
         ) = PdfImageDecoder(
             hatchet,
             trace,
+            failureHandler,
             result,
             options,
         )

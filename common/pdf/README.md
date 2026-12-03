@@ -19,6 +19,7 @@ disk caching and choosing between variants of a document stay in the app.
 | `computePageBitmapSize` | common | Fits a page inside max bounds at a zoom. |
 | `PdfImageDecoder`, `PdfToBitmapRenderer`, `BitmapRenderer` | android | One page through `android.graphics.pdf.PdfRenderer`. |
 | `PdfRenderTrace` | android | Optional hook around each render. Defaults to none. |
+| `PdfRenderFailureHandler` | common | `fun interface` `onRenderFailed(file: okio.Path, cause)`, called by the Android page renderer before it rethrows. SAGE never deletes or changes the file; the app decides (delete it so the next request re-downloads, report it). Defaults to `None`. |
 | `PdfBoxImageDecoder` | jvm | One page through PDFBox, as a skia bitmap. |
 | `DocumentRegionDecoder` | common | Every Page side by side as one virtual image: `pageCount`, `pageAspectRatio`, `imageSize`, `decodeRegion(region, sampleSize)`. Outside the document is transparent. |
 | `DocumentRegionDecoderSource` | common | `fun interface` `suspend open(config): DocumentRegionDecoder`, for a whole document. A fake opens from the config alone. |
@@ -33,7 +34,7 @@ val loader = ImageLoader.Builder(context)
     .components {
         add(PdfImageKeyer(hook = { config -> selectedPart.apiId }))   // what else makes an entry unique
         add(PdfImageFetcher.Factory(fileSource = { config -> download(config) }, FileSystem.SYSTEM))
-        add(PdfImageDecoder.Factory(hatchet))                         // android; PdfBoxImageDecoder.Factory on desktop
+        add(PdfImageDecoder.Factory(hatchet, failureHandler = { file, _ -> … }))  // android; PdfBoxImageDecoder.Factory on desktop
     }
     .build()
 

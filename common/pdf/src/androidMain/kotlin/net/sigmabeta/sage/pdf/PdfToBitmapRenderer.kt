@@ -6,7 +6,6 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.core.graphics.createBitmap
 import net.sigmabeta.sage.logging.Hatchet
-import okio.FileSystem
 import okio.Path
 import kotlin.system.measureTimeMillis
 
@@ -14,6 +13,7 @@ import kotlin.system.measureTimeMillis
 class PdfToBitmapRenderer(
     private val hatchet: Hatchet,
     private val trace: PdfRenderTrace = PdfRenderTrace.None,
+    private val failureHandler: PdfRenderFailureHandler = PdfRenderFailureHandler.None,
 ) : BitmapRenderer {
     private var smallBitmap: Bitmap? = null
     private var fileDescriptor: ParcelFileDescriptor? = null
@@ -96,11 +96,7 @@ class PdfToBitmapRenderer(
             return resultBitmap
         } catch (ex: Exception) {
             hatchet.e("Failed to read PDF: ${ex.message}")
-            // TODO Deleting a file that fails to render is the app's caching policy, not this renderer's.
-            if (FileSystem.SYSTEM.exists(pdfFile)) {
-                FileSystem.SYSTEM.delete(pdfFile)
-                hatchet.w("Deleted PDF file at $pdfFile")
-            }
+            failureHandler.onRenderFailed(pdfFile, ex)
             throw ex
         }
     }
