@@ -70,6 +70,36 @@ class DocumentRegionDecoderTest {
         assertEquals(expected.blue / 255f, argb.blue, 0.02f, "blue")
     }
 
+    /** One 200 x 300 pt page with only a small black mark in its top-left corner, like ink on no paper. */
+    private fun inkOnlyPdf(): Path {
+        val file = File.createTempFile("ink", ".pdf").apply { deleteOnExit() }
+        PDDocument().use { document ->
+            val page = PDPage(PDRectangle(PAGE_WIDTH.toFloat(), PAGE_HEIGHT.toFloat()))
+            document.addPage(page)
+            PDPageContentStream(document, page).use { content ->
+                content.setNonStrokingColor(AwtColor.BLACK)
+                content.addRect(0f, PAGE_HEIGHT - 20f, 20f, 20f)
+                content.fill()
+            }
+            document.save(file)
+        }
+        return file.toOkioPath()
+    }
+
+    @Test
+    fun aPageWithoutPaperLeavesItsBlankAreasTransparent() = runTest {
+        val path = inkOnlyPdf()
+        PdfBoxDocumentRegionDecoderFactory(
+            fileSource = { PdfFile(path, fromNetwork = false) },
+            scale = 1f,
+        ).open(config()).use { decoder ->
+            val bitmap = decoder.decodeRegion(IntRect(0, 0, PAGE_WIDTH, PAGE_HEIGHT), sampleSize = 1)
+
+            assertColour(AwtColor.BLACK, bitmap.pixel(5, 5))
+            assertEquals(0f, Color(bitmap.pixel(PAGE_WIDTH / 2, PAGE_HEIGHT / 2)).alpha, 0.01f, "blank alpha")
+        }
+    }
+
     @Test
     fun layoutIsAllPagesSideBySide() = runTest {
         open().use { decoder ->

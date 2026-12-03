@@ -57,6 +57,10 @@ internal class PdfBoxDocumentRegionDecoder private constructor(
             lock.withRender {
                 val graphics = image.createGraphics()
                 try {
+                    // renderPageToGraphics clears the page with the background colour first, and a new
+                    // Graphics2D's background is opaque black. Clear to transparent so a page without
+                    // paper stays transparent, like the per-page decoder's output.
+                    graphics.background = java.awt.Color(0, 0, 0, 0)
                     graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
                     graphics.setRenderingHint(
                         RenderingHints.KEY_INTERPOLATION,
