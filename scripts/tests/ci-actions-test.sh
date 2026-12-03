@@ -66,13 +66,15 @@ docs = { 'action.yml' => action, 'static-analysis.yml' => workflow, 'ci.yml' => 
 check(action.dig('runs', 'using') == 'composite', 'the setup action is a composite action')
 action_inputs = action['inputs'] || {}
 %w[checkout ref submodules fetch-depth lfs java-version java-distribution android-packages gradle
-   cache-user cache-password cache-user-var cache-password-var env].each do |name|
+   cache-user cache-password cache-user-var cache-password-var env maven-mirror].each do |name|
   check(action_inputs.key?(name), "setup action has input #{name}")
 end
 check(action_inputs.dig('submodules', 'default') == 'false', 'submodules default to off')
 check(action_inputs.dig('fetch-depth', 'default') == '1', 'fetch-depth defaults to the checkout default')
 check(action_inputs.dig('checkout', 'default') == 'true', 'the action checks out unless told not to')
 check(action_inputs.dig('android-packages', 'default') == '', 'the Android SDK is opt-in')
+check(action_inputs.dig('maven-mirror', 'default').to_s.start_with?('https://'), 'the Maven Central mirror defaults to an https URL')
+check(File.exist?(File.join(File.dirname(action_path), 'maven-central-mirror.init.gradle')), 'the mirror init script is checked in beside the action')
 
 steps_of(action).each do |step|
   next unless step['run']

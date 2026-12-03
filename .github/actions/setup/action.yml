@@ -60,6 +60,12 @@ inputs:
     description: >-
       Extra environment for later steps: one NAME=value per line. Not for secrets.
     default: ''
+  maven-mirror:
+    description: >-
+      https URL of a full Maven Central mirror, tried before Maven Central by every Gradle build in
+      the job (Maven Central stays the fallback). Hosted-runner IPs are rate-limited by Maven
+      Central, which answers 429. Empty turns this off.
+    default: 'https://maven-central.storage-download.googleapis.com/maven2/'
 
 runs:
   using: composite
@@ -123,3 +129,26 @@ runs:
     - name: Set up Gradle
       if: inputs.gradle == 'true'
       uses: gradle/actions/setup-gradle@v4
+
+    # After the Gradle setup, which may manage ~/.gradle. The init script is a checked-in file next
+    # to this action; it is copied, not generated.
+    - name: Put the Maven Central mirror first
+      if: inputs.maven-mirror != ''
+      shell: bash
+      env:
+        MAVEN_MIRROR: ${{ inputs.maven-mirror }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        case "$MAVEN_MIRROR" in
+          https://?*) ;;
+          *) echo "::error::maven-mirror must be an https:// URL, or empty to turn it off"; exit 1 ;;
+        esac
+        case "$MAVEN_MIRROR" in
+          *[[:space:]]*) echo "::error::maven-mirror must not contain whitespace"; exit 1 ;;
+        esac
+        init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+        mkdir -p "$init_dir"
+        cp "$ACTION_PATH/maven-central-mirror.init.gradle" "$init_dir/maven-central-mirror.init.gradle"
+        delimiter="sage_$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+        { printf 'SAGE_MAVEN_MIRROR_URL<<%s\n' "$delimiter"; printf '%s\n' "$MAVEN_MIRROR"; printf '%s\n' "$delimiter"; } >> "$GITHUB_ENV"
