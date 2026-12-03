@@ -50,6 +50,12 @@ public data class PageStripLayout(
     /** The x where [page] starts, in zoomed strip coordinates. */
     public fun pageStart(page: Int): Float = page * pageWidth
 
+    /** True when the whole of [page] is inside the viewport when the strip sits at [offset]. */
+    fun isFullyVisible(page: Int, offset: Float): Boolean {
+        val start = pageStart(page)
+        return start >= offset - EPSILON && start + pageWidth <= offset + viewportWidth + EPSILON
+    }
+
     /**
      * Clamps [offset] to `[0, stripWidth - viewportWidth]`. A strip no wider than the viewport is
      * centred instead: the result is then the negative offset `-(viewportWidth - stripWidth) / 2`

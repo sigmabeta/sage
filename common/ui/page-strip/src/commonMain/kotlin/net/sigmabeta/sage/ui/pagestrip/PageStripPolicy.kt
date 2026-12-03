@@ -22,8 +22,22 @@ public fun turn(
     focusedPage: Int,
     direction: TurnDirection,
 ): StripPosition {
+    val target = turnTarget(layout, offset, focusedPage, direction)
+    val centred = layout.pageStart(target) + layout.pageWidth / 2f - layout.viewportWidth / 2f
+    return StripPosition(layout.clampOffset(centred), target)
+}
+
+private fun turnTarget(
+    layout: PageStripLayout,
+    offset: Float,
+    focusedPage: Int,
+    direction: TurnDirection,
+): Int {
     val step = if (direction == TurnDirection.FORWARD) 1 else -1
-    val target = focusedPage + step
-    val placed = layout.clampOffset(layout.pageStart(target))
-    return StripPosition(placed, target)
+    if (!layout.isWide) return focusedPage + step
+    var candidate = focusedPage + step
+    while (candidate in 0 until layout.pageCount && layout.isFullyVisible(candidate, offset)) {
+        candidate += step
+    }
+    return candidate
 }
