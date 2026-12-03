@@ -16,10 +16,15 @@ kotlin {
         named("commonMain") {
             dependencies {
                 api(projects.common.images)
-                // The fetcher, keyer and metadata are Coil types; Coil and okio are multiplatform.
-                api(libs.coil.kt.core)
                 api(libs.okio)
                 api(projects.common.logging)
+            }
+        }
+        named("jvmSharedMain") {
+            dependencies {
+                // The Coil fetcher, keyer and metadata are Android and desktop only: Coil's JS build
+                // can't load in the JS target's Node tests, so it stays out of commonMain.
+                api(libs.coil.kt.core)
             }
         }
         named("androidMain") {

@@ -13,9 +13,9 @@ disk caching and choosing between variants of a document stay in the app.
 | --- | --- | --- |
 | `PdfConfigById` | common | Addresses a page: `documentId`, `pageNumber?`, `isAltSelected`, `pdfSize`, `maxWidth?`, `maxHeight?`, `cacheVersion`. |
 | `PdfFileSource` / `PdfFile` | common | `fun interface` `suspend getPdf(config): PdfFile(path: okio.Path, fromNetwork: Boolean)`. `fromNetwork` becomes Coil's `DataSource`. |
-| `PdfImageFetcher` (+ `Factory`) | common | Coil `Fetcher<PdfConfigById>`. Needs a width, height and page number. Takes the `okio.FileSystem` the source's paths live on. |
-| `PdfMetadata` | common | Page and size the fetcher hands to a decoder. |
-| `PdfImageKeyer` / `PdfCacheKeyHook` | common | Coil `Keyer`. Key is `pdf-<documentId>-<hook>-alt=…-<page>-<w>-<h>-v=<cacheVersion>`. |
+| `PdfImageFetcher` (+ `Factory`) | android + jvm | Coil `Fetcher<PdfConfigById>`. Needs a width, height and page number. Takes the `okio.FileSystem` the source's paths live on. |
+| `PdfMetadata` | android + jvm | Page and size the fetcher hands to a decoder. |
+| `PdfImageKeyer` / `PdfCacheKeyHook` | android + jvm / common | Coil `Keyer`. Key is `pdf-<documentId>-<hook>-alt=…-<page>-<w>-<h>-v=<cacheVersion>`. |
 | `computePageBitmapSize` | common | Fits a page inside max bounds at a zoom. |
 | `PdfImageDecoder`, `PdfToBitmapRenderer`, `BitmapRenderer` | android | One page through `android.graphics.pdf.PdfRenderer`. |
 | `PdfRenderTrace` | android | Optional hook around each render. Defaults to none. |
@@ -53,4 +53,4 @@ cache entries. The default hook adds nothing.
   and the JVM tests need Skia's native library.
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`. The JS target gets the common code only.
 - **SAGE/module dependencies:** `:common:images` (`PdfSize`), `:common:logging`
-- **Libraries:** Coil core, okio and coroutines (common), PDFBox (jvm), core-ktx (android)
+- **Libraries:** okio and coroutines (common), Coil core (android + jvm), PDFBox (jvm), core-ktx (android)
