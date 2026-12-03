@@ -62,7 +62,7 @@ val DecoderState.decoderOrNull: DocumentRegionDecoder?
 
 ### Behaviour
 
-- Swipes scroll freely. Pinch, trackpad pinch or ctrl+scroll zoom the whole strip, up to `maxZoom`.
+- Swipes scroll freely. Pinch on a touch screen, or the mouse wheel with ctrl, cmd or alt held, zooms the whole strip, up to `maxZoom`. (Compose Desktop delivers no trackpad pinch gestures.)
 - Left/Right and PageUp/PageDown Turn on key-down. A Turn animates for 250 ms and lands where `turn`
   says; its target is focused as it starts, and a Turn during another counts from where that one lands.
   A Turn while zoomed (`isZoomed`: more than 1% past the fitted size) only resets the zoom, then places

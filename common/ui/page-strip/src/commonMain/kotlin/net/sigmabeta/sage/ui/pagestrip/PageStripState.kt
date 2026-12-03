@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import me.saket.telephoto.ExperimentalTelephotoApi
+import me.saket.telephoto.zoomable.HardwareShortcutsSpec
 import me.saket.telephoto.zoomable.ZoomSpec
 import me.saket.telephoto.zoomable.ZoomableContentLocation
 import me.saket.telephoto.zoomable.ZoomableState
@@ -219,7 +220,10 @@ fun rememberPageStripState(
     maxZoom: Float = DEFAULT_MAX_ZOOM,
 ): PageStripState {
     val focusedPage = rememberSaveable { mutableIntStateOf(initialPage) }
-    val zoomableState = rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = maxZoom))
+    val zoomableState = rememberZoomableState(
+        zoomSpec = ZoomSpec(maxZoomFactor = maxZoom),
+        hardwareShortcutsSpec = HardwareShortcutsSpec(shortcutDetector = PageStripShortcutDetector),
+    )
     val state = remember(zoomableState) {
         zoomableState.contentScale = ContentScale.None
         zoomableState.contentAlignment = Alignment.Center

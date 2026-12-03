@@ -44,7 +44,7 @@ import kotlin.math.roundToInt
 /**
  * Every Page of a document side by side in one horizontal strip, panned and zoomed as one surface.
  *
- * - Swipes and drags scroll freely; pinch, trackpad pinch or ctrl+scroll zoom the whole strip.
+ * - Swipes and drags scroll freely; pinch, or the wheel with ctrl, cmd or alt, zooms the whole strip.
  * - Left/Right and PageUp/PageDown Turn (see [PageStripState.turn]). The strip asks for keyboard
  *   focus when it is first shown.
  * - A tap calls [onTap], and a double tap zooms. The strip draws no controls of its own. Controls

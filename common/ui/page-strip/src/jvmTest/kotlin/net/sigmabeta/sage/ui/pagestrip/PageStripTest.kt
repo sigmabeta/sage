@@ -22,6 +22,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.pressKey
@@ -212,6 +213,55 @@ class PageStripTest {
         assertEquals(emptyList(), strip.focusChanges.toList(), "no Turn happened")
     }
 
+    /** Scrolls the mouse wheel up (towards zooming in) over the strip while [modifier] is held. */
+    private fun ComposeUiTest.scrollWheelWith(modifier: Key?) {
+        val viewport = onNodeWithTag(VIEWPORT)
+        if (modifier != null) viewport.performKeyInput { keyDown(modifier) }
+        viewport.performMouseInput {
+            moveTo(center)
+            repeat(WHEEL_NOTCHES) { scroll(-1f) }
+        }
+        if (modifier != null) viewport.performKeyInput { keyUp(modifier) }
+        mainClock.advanceTimeBy(TURN_SETTLE_MS)
+        waitForIdle()
+    }
+
+    @Test
+    fun `alt and the wheel zoom in`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 2)
+
+        scrollWheelWith(Key.AltLeft)
+
+        assertTrue(strip.state.isZoomed)
+    }
+
+    @Test
+    fun `ctrl and the wheel zoom in`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 2)
+
+        scrollWheelWith(Key.CtrlLeft)
+
+        assertTrue(strip.state.isZoomed)
+    }
+
+    @Test
+    fun `cmd and the wheel zoom in`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 2)
+
+        scrollWheelWith(Key.MetaLeft)
+
+        assertTrue(strip.state.isZoomed)
+    }
+
+    @Test
+    fun `the wheel alone does not zoom`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 2)
+
+        scrollWheelWith(modifier = null)
+
+        assertFalse(strip.state.isZoomed)
+    }
+
     @Test
     fun `zooming in asks the decoder for finer tiles`() = runComposeUiTest {
         val strip = showStrip(initialPage = 2)
@@ -353,5 +403,8 @@ class PageStripTest {
         const val TURN_SETTLE_MS = 400L
 
         const val VIEWPORT = "viewport"
+
+        /** Wheel notches per zoom gesture in the tests. */
+        const val WHEEL_NOTCHES = 3
     }
 }
