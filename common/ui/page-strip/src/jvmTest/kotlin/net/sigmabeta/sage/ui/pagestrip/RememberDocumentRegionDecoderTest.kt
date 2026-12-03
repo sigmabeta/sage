@@ -16,6 +16,7 @@ import okio.Path
 import okio.Path.Companion.toPath
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
@@ -93,6 +94,37 @@ class RememberDocumentRegionDecoderTest {
         setContent { remembered = rememberDocumentRegionDecoder(source, config) }
         waitForIdle()
 
-        assertEquals(DecoderState.Failed(broken), remembered)
+        val failed = assertIs<DecoderState.Failed>(remembered)
+        assertEquals(broken, failed.cause)
+    }
+
+    @Test
+    fun `retrying a failed open opens the document again`() = runComposeUiTest {
+        val factory = RecordingFactory()
+        var attempts = 0
+        val source = DocumentRegionDecoderSource { config ->
+            if (attempts++ == 0) throw IllegalStateException("No network.")
+            factory.open(config)
+        }
+        var remembered: DecoderState? = null
+        setContent { remembered = rememberDocumentRegionDecoder(source, config) }
+        waitForIdle()
+        assertIs<DecoderState.Failed>(remembered).retry()
+        waitForIdle()
+
+        assertEquals(2, attempts)
+        assertEquals(DecoderState.Ready(factory.opened.single()), remembered)
+    }
+
+    @Test
+    fun `a retry that fails again is reported as a new failure`() = runComposeUiTest {
+        val source = DocumentRegionDecoderSource { throw IllegalStateException("Still no network.") }
+        var remembered: DecoderState? = null
+        setContent { remembered = rememberDocumentRegionDecoder(source, config) }
+        waitForIdle()
+        assertIs<DecoderState.Failed>(remembered).retry()
+        waitForIdle()
+
+        assertIs<DecoderState.Failed>(remembered)
     }
 }
