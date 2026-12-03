@@ -15,6 +15,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -184,6 +185,21 @@ class PageStripTest {
 
         val finer = strip.decoder.requests.filter { it.sampleSize < coarsest }
         assertTrue(finer.isNotEmpty(), "asked for a sample size below $coarsest: ${strip.decoder.requests}")
+    }
+
+    @Test
+    fun `swiping to the next page focuses it and reports it`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 1)
+
+        // Drag left by about a Page, slowly enough not to fling far.
+        onNodeWithTag(VIEWPORT).performTouchInput {
+            swipeLeft(startX = centerX + 120f, endX = centerX - 120f, durationMillis = 1000)
+        }
+        mainClock.advanceTimeBy(TAP_SETTLE_MS)
+        waitForIdle()
+
+        assertEquals(2, strip.state.focusedPage)
+        assertEquals(listOf(2), strip.focusChanges.toList())
     }
 
     @Test
