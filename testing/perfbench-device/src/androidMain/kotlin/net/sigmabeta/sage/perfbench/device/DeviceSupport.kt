@@ -59,7 +59,7 @@ fun probeEnvironment(targetPackage: String): DeviceEnvironment {
     )
 }
 
-/** The app's versionName, so a baseline is visibly tied to the build it measured. */
+/** The app's versionName, so a result is visibly tied to the build it measured. */
 @Suppress("DEPRECATION")
 private fun appVersion(context: Context, targetPackage: String): String =
     runCatching { context.packageManager.getPackageInfo(targetPackage, 0).versionName }.getOrNull() ?: UNKNOWN

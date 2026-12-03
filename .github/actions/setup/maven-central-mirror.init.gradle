@@ -1,0 +1,71 @@
+// Puts a Maven Central mirror ahead of Maven Central in every build of the invocation.
+//
+// Installed by the setup action's `maven-mirror` input into <GRADLE_USER_HOME>/init.d. The mirror's
+// URL arrives in SAGE_MAVEN_MIRROR_URL; with it unset or empty this script does nothing.
+//
+// Hosted runners share IPs that Maven Central rate-limits (429). A mirror tried first takes the
+// load; Maven Central stays behind it as the fallback, so an artifact the mirror lacks still resolves.
+//
+// Groovy rather than Kotlin DSL: an init script is compiled on every build, and Groovy's dynamic
+// access to the settings and project handlers needs no generated accessors and compiles faster.
+
+def mirrorUrl = System.getenv('SAGE_MAVEN_MIRROR_URL')
+if (mirrorUrl == null || mirrorUrl.trim().isEmpty()) {
+    return
+}
+mirrorUrl = mirrorUrl.trim()
+
+def mirrorName = 'sageMavenCentralMirror'
+def centralUrls = [
+    'https://repo.maven.apache.org/maven2',
+    'https://repo1.maven.org/maven2',
+] as Set
+
+def isCentral = { repo ->
+    if (!(repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository)) {
+        return false
+    }
+    def url = repo.url?.toString()
+    url != null && centralUrls.contains(url.endsWith('/') ? url.substring(0, url.length() - 1) : url)
+}
+
+// Per build: the lifecycle line is logged once, on the first insertion.
+def announced = [] as Set
+
+def hook = { handler, gradle ->
+    def mirror = { central ->
+        if (handler.findByName(mirrorName) != null) {
+            return
+        }
+        def created = handler.maven {
+            name = mirrorName
+            url = mirrorUrl
+        }
+        // `maven {}` appends; move it to sit immediately before Maven Central.
+        handler.remove(created)
+        handler.add(handler.indexOf(central), created)
+        if (announced.add(gradle.identityPath.toString())) {
+            logger.lifecycle("sage: Maven Central mirror ahead of Maven Central in ${gradle.identityPath}")
+        }
+    }
+    handler.matching { isCentral(it) }.all { central -> mirror(central) }
+}
+
+gradle.beforeSettings { settings ->
+    def g = settings.gradle
+    hook(settings.pluginManagement.repositories, g)
+    hook(settings.buildscript.repositories, g)
+    hook(settings.dependencyResolutionManagement.repositories, g)
+}
+
+def forProject = { project ->
+    hook(project.buildscript.repositories, project.gradle)
+    // Reading the handler adds nothing: under FAIL_ON_PROJECT_REPOS or PREFER_SETTINGS a project
+    // with no repositories of its own gets no mirror.
+    hook(project.repositories, project.gradle)
+}
+if (gradle.hasProperty('lifecycle')) {
+    gradle.lifecycle.beforeProject { forProject(it) }
+} else {
+    gradle.beforeProject { forProject(it) }
+}

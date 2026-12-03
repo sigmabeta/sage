@@ -1,12 +1,18 @@
-=== bad-threshold: --threshold 2
+=== record: --record
 exit: 2
-error: --threshold must be a ratio in (0, 1] (was '2')
+error: unknown option: --record
 --- files
 
 
-=== bad-record-runs: --record-runs 0
+=== record-runs: --record-runs 3
 exit: 2
-error: --record-runs must be a positive integer (was '0')
+error: unknown option: --record-runs
+--- files
+
+
+=== threshold: --threshold 0.9
+exit: 2
+error: unknown option: --threshold
 --- files
 
 

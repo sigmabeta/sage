@@ -67,8 +67,8 @@ class AxisAccumulator<R>(
 class AxisOutcome<R>(val results: List<R>, val failures: List<Pair<String, Throwable>>) {
     /**
      * The results, but only if every Scenario completed. Any failure throws, listing each one, so
-     * the caller never gets a partial set to write: a document with some Scenarios missing could be
-     * recorded as a first Baseline or pass a comparison as merely flagged.
+     * the caller never gets a partial set to write: a document with some Scenarios missing would
+     * read as a complete measurement.
      */
     fun completedOrThrow(): List<R> {
         if (failures.isNotEmpty()) {

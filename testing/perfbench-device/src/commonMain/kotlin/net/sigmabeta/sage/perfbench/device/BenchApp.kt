@@ -14,8 +14,8 @@ import kotlinx.serialization.json.JsonObject
  *   activities do not declare the default category.
  * @property launchExtras string extras added to every launch (an app's benchmark-only hooks, such as
  *   asking it to sign in a demo account).
- * @property fixtureHash names the data a run measured; comparing runs with different hashes is
- *   refused. Null for an app whose data is deterministic. Read when a result is written.
+ * @property fixtureHash names the data a run measured, so a reader can tell whether two runs did
+ *   the same work. Null for an app whose data is deterministic. Read when a result is written.
  * @property provenance the app's free-form record of where the run came from; never interpreted.
  */
 class BenchApp(

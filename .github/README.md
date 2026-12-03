@@ -82,6 +82,7 @@ Both take the same settings. The setup action's names are the workflow's with th
 | `cache-user`, `cache-password` | empty | Remote build-cache credentials. Empty (a fork's pull request) leaves the cache read-only. |
 | `cache-user-var`, `cache-password-var` | `GRADLE_CACHE_USER`, `GRADLE_CACHE_PASSWORD` | The environment variables the app's build reads them from. |
 | `env` | empty | Extra environment, one `NAME=value` per line. Not for secrets. |
+| `maven-mirror` | `https://maven-central.storage-download.googleapis.com/maven2/` | A Maven Central mirror that every Gradle build in the job (root, included, plugin-management and buildscript classpaths) tries before Maven Central, which stays the fallback. Hosted-runner IPs are rate-limited by Maven Central (`429 Too Many Requests`). `''` turns it off. Needs `https://`. The workflow carries an inlined copy of the action's init script (`maven-central-mirror.init.gradle`), since it cannot read the action's directory; `ci-actions-test.sh` fails if the copies differ. |
 | `checkout`, `ref`, `gradle` | `true`, empty, `true` | Setup action only: skip checkout, check out another ref, skip the Gradle step. |
 | `tasks`, `gradle-args` | `ktlintCheck detekt`, `--continue --build-cache --no-daemon --max-workers=2` | Workflow only. Split on spaces and run as `./gradlew $tasks $gradle-args`. |
 | `pre-script`, `post-script` | empty | Workflow only. Bash run before and after Gradle, for an app's own checks. They are code from the caller's own file. |
