@@ -1,16 +1,20 @@
 package net.sigmabeta.sage.ui.pagestrip
 
+import androidx.compose.animation.core.SnapSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -18,6 +22,8 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,6 +38,7 @@ import kotlin.test.assertTrue
 class PageStripTest {
     private class Strip(val decoder: FlatColourDecoder) {
         lateinit var state: PageStripState
+        lateinit var scope: CoroutineScope
         val focusChanges = mutableStateListOf<Int>()
         var taps = 0
     }
@@ -40,6 +47,7 @@ class PageStripTest {
         val strip = Strip(decoder)
         setContent {
             strip.state = rememberPageStripState(initialPage, onFocusedPageChange = { strip.focusChanges += it })
+            strip.scope = rememberCoroutineScope()
             Box(Modifier.size(400.dp, 300.dp).testTag(VIEWPORT)) {
                 PageStrip(
                     state = strip.state,
@@ -149,6 +157,46 @@ class PageStripTest {
         assertFalse(state.canTurnBackward)
     }
 
+    private fun ComposeUiTest.zoomIn(strip: Strip, factor: Float) {
+        strip.scope.launch { strip.state.zoomableState.zoomTo(factor, animationSpec = SnapSpec()) }
+        waitForIdle()
+    }
+
+    @Test
+    fun `a key while zoomed resets the zoom and does not turn`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 2)
+        zoomIn(strip, 2f)
+        assertTrue(strip.state.isZoomed)
+        val focusedWhileZoomed = strip.state.focusedPage
+
+        press(Key.DirectionRight)
+
+        assertFalse(strip.state.isZoomed)
+        assertEquals(focusedWhileZoomed, strip.state.focusedPage)
+    }
+
+    @Test
+    fun `zooming in asks the decoder for finer tiles`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 2)
+        val coarsest = strip.decoder.requests.minOf { it.sampleSize }
+
+        zoomIn(strip, DEFAULT_MAX_ZOOM)
+
+        val finer = strip.decoder.requests.filter { it.sampleSize < coarsest }
+        assertTrue(finer.isNotEmpty(), "asked for a sample size below $coarsest: ${strip.decoder.requests}")
+    }
+
+    @Test
+    fun `a tap reaches the caller`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 2)
+
+        onNodeWithTag(VIEWPORT).performTouchInput { click() }
+        mainClock.advanceTimeBy(TAP_SETTLE_MS)
+        waitForIdle()
+
+        assertEquals(1, strip.taps)
+    }
+
     /** How far [page]'s centre is from the viewport's centre, horizontally. */
     private fun ComposeUiTest.distanceFromCentre(page: Int): Dp {
         val viewport = onNodeWithTag(VIEWPORT).getUnclippedBoundsInRoot()
@@ -173,6 +221,9 @@ class PageStripTest {
 
     private companion object {
         const val HALF_TURN_MS = 125L
+
+        /** Longer than the wait for a second tap of a double tap. */
+        const val TAP_SETTLE_MS = 1000L
 
         /** Longer than a Turn's animation. */
         const val TURN_SETTLE_MS = 400L
