@@ -66,13 +66,15 @@ docs = { 'action.yml' => action, 'static-analysis.yml' => workflow, 'ci.yml' => 
 check(action.dig('runs', 'using') == 'composite', 'the setup action is a composite action')
 action_inputs = action['inputs'] || {}
 %w[checkout ref submodules fetch-depth lfs java-version java-distribution android-packages gradle
-   cache-user cache-password cache-user-var cache-password-var env].each do |name|
+   cache-user cache-password cache-user-var cache-password-var env maven-mirror].each do |name|
   check(action_inputs.key?(name), "setup action has input #{name}")
 end
 check(action_inputs.dig('submodules', 'default') == 'false', 'submodules default to off')
 check(action_inputs.dig('fetch-depth', 'default') == '1', 'fetch-depth defaults to the checkout default')
 check(action_inputs.dig('checkout', 'default') == 'true', 'the action checks out unless told not to')
 check(action_inputs.dig('android-packages', 'default') == '', 'the Android SDK is opt-in')
+check(action_inputs.dig('maven-mirror', 'default').to_s.start_with?('https://'), 'the Maven Central mirror defaults to an https URL')
+check(File.exist?(File.join(File.dirname(action_path), 'maven-central-mirror.init.gradle')), 'the mirror init script is checked in beside the action')
 
 steps_of(action).each do |step|
   next unless step['run']
@@ -138,6 +140,24 @@ export = lambda do |doc|
 end
 check(!export.call(action).nil? && export.call(action) == export.call(workflow),
       'the environment-export script is identical in the composite and the workflow')
+
+check(workflow_inputs.dig('maven-mirror', 'default') == action_inputs.dig('maven-mirror', 'default'),
+      'the workflow and the composite default maven-mirror to the same URL')
+mirror_script = lambda do |doc|
+  step = steps_of(doc).find { |s| s['name'] == 'Put the Maven Central mirror first' }
+  step && step['run']
+end
+workflow_mirror = mirror_script.call(workflow).to_s
+inlined = workflow_mirror[/<<'SAGE_INIT_EOF'\n(.*?)^SAGE_INIT_EOF$/m, 1]
+init_file = File.join(File.dirname(action_path), 'maven-central-mirror.init.gradle')
+check(!inlined.nil? && inlined == File.read(init_file),
+      'the init script inlined in the workflow is identical to maven-central-mirror.init.gradle')
+check(!mirror_script.call(action).nil? && workflow_mirror.include?('SAGE_MAVEN_MIRROR_URL<<'),
+      'both setups export SAGE_MAVEN_MIRROR_URL')
+wf_steps = steps_of(workflow)
+mirror_at = wf_steps.index { |s| s['name'] == 'Put the Maven Central mirror first' }
+gradle_at = wf_steps.index { |s| s['uses'] == 'gradle/actions/setup-gradle@v4' }
+check(mirror_at && gradle_at && mirror_at > gradle_at, 'the workflow installs the mirror after its Gradle setup')
 
 # ---- SAGE's own CI uses the composite ----------------------------------------------------------
 ci_uses = steps_of(ci).map { |s| s['uses'] }.compact
