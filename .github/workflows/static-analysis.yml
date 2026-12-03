@@ -65,6 +65,12 @@ on:
         description: 'Extra environment for the job: one NAME=value per line. Not for secrets.'
         type: string
         default: ''
+      maven-mirror:
+        description: >-
+          https URL of a full Maven Central mirror, tried before Maven Central (which stays the
+          fallback). Hosted-runner IPs are rate-limited by Maven Central. Empty turns this off.
+        type: string
+        default: 'https://maven-central.storage-download.googleapis.com/maven2/'
       cache-user-var:
         description: Name of the environment variable the build reads the cache user from.
         type: string
@@ -149,6 +155,99 @@ jobs:
             export_var "$key" "${line#*=}"
           done <<< "$EXTRA_ENV"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Put the Maven Central mirror first
+        if: inputs.maven-mirror != ''
+        shell: bash
+        env:
+          MAVEN_MIRROR: ${{ inputs.maven-mirror }}
+        run: |
+          set -euo pipefail
+          case "$MAVEN_MIRROR" in
+            https://?*) ;;
+            *) echo "::error::maven-mirror must be an https:// URL, or empty to turn it off"; exit 1 ;;
+          esac
+          case "$MAVEN_MIRROR" in
+            *[[:space:]]*) echo "::error::maven-mirror must not contain whitespace"; exit 1 ;;
+          esac
+          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$init_dir"
+          # A copy of .github/actions/setup/maven-central-mirror.init.gradle (the workflow cannot read
+          # the action's directory); ci-actions-test.sh fails if the two differ.
+          cat > "$init_dir/maven-central-mirror.init.gradle" <<'SAGE_INIT_EOF'
+          // Puts a Maven Central mirror ahead of Maven Central in every build of the invocation.
+          //
+          // Installed by the setup action's `maven-mirror` input into <GRADLE_USER_HOME>/init.d. The mirror's
+          // URL arrives in SAGE_MAVEN_MIRROR_URL; with it unset or empty this script does nothing.
+          //
+          // Hosted runners share IPs that Maven Central rate-limits (429). A mirror tried first takes the
+          // load; Maven Central stays behind it as the fallback, so an artifact the mirror lacks still resolves.
+          //
+          // Groovy rather than Kotlin DSL: an init script is compiled on every build, and Groovy's dynamic
+          // access to the settings and project handlers needs no generated accessors and compiles faster.
+
+          def mirrorUrl = System.getenv('SAGE_MAVEN_MIRROR_URL')
+          if (mirrorUrl == null || mirrorUrl.trim().isEmpty()) {
+              return
+          }
+          mirrorUrl = mirrorUrl.trim()
+
+          def mirrorName = 'sageMavenCentralMirror'
+          def centralUrls = [
+              'https://repo.maven.apache.org/maven2',
+              'https://repo1.maven.org/maven2',
+          ] as Set
+
+          def isCentral = { repo ->
+              if (!(repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository)) {
+                  return false
+              }
+              def url = repo.url?.toString()
+              url != null && centralUrls.contains(url.endsWith('/') ? url.substring(0, url.length() - 1) : url)
+          }
+
+          // Per build: the lifecycle line is logged once, on the first insertion.
+          def announced = [] as Set
+
+          def hook = { handler, gradle ->
+              def mirror = { central ->
+                  if (handler.findByName(mirrorName) != null) {
+                      return
+                  }
+                  def created = handler.maven {
+                      name = mirrorName
+                      url = mirrorUrl
+                  }
+                  // `maven {}` appends; move it to sit immediately before Maven Central.
+                  handler.remove(created)
+                  handler.add(handler.indexOf(central), created)
+                  if (announced.add(gradle.identityPath.toString())) {
+                      logger.lifecycle("sage: Maven Central mirror ahead of Maven Central in ${gradle.identityPath}")
+                  }
+              }
+              handler.matching { isCentral(it) }.all { central -> mirror(central) }
+          }
+
+          gradle.beforeSettings { settings ->
+              def g = settings.gradle
+              hook(settings.pluginManagement.repositories, g)
+              hook(settings.buildscript.repositories, g)
+              hook(settings.dependencyResolutionManagement.repositories, g)
+          }
+
+          def forProject = { project ->
+              hook(project.buildscript.repositories, project.gradle)
+              // Reading the handler adds nothing: under FAIL_ON_PROJECT_REPOS or PREFER_SETTINGS a project
+              // with no repositories of its own gets no mirror.
+              hook(project.repositories, project.gradle)
+          }
+          if (gradle.hasProperty('lifecycle')) {
+              gradle.lifecycle.beforeProject { forProject(it) }
+          } else {
+              gradle.beforeProject { forProject(it) }
+          }
+          SAGE_INIT_EOF
+          delimiter="sage_$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+          { printf 'SAGE_MAVEN_MIRROR_URL<<%s\n' "$delimiter"; printf '%s\n' "$MAVEN_MIRROR"; printf '%s\n' "$delimiter"; } >> "$GITHUB_ENV"
       - name: Pre-script
         if: inputs.pre-script != ''
         shell: bash
