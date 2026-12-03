@@ -96,6 +96,7 @@ include(
     ":common:ui:icons-api",
     ":common:ui:icons-real",
     ":common:ui:keyboard-focus",
+    ":common:ui:page-strip",
     ":common:ui:perf-compose",
     ":common:ui:list-screens",
     ":common:ui:search-screen",
