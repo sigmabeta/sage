@@ -23,6 +23,7 @@ public fun turn(
     direction: TurnDirection,
 ): StripPosition {
     val target = turnTarget(layout, offset, focusedPage, direction)
+    if (target !in 0 until layout.pageCount) return StripPosition(offset, focusedPage)
     return StripPosition(layout.clampOffset(placementOffset(layout, target, direction)), target)
 }
 
