@@ -9,13 +9,13 @@ plugins {
 }
 
 dependencies {
-    // WindowState and LifecycleOwner appear in public signatures.
+    // WindowState, LifecycleOwner and StateFlow appear in public signatures.
     api(libs.jetbrains.compose.ui)
     api(libs.androidx.lifecycle.runtimeCompose)
+    api(libs.kotlinx.coroutines.core)
     api(projects.common.storage.common)
 
     implementation(libs.jetbrains.compose.runtime)
-    implementation(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.junit4)
     testImplementation(libs.kotlin.test.junit)

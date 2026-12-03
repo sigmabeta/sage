@@ -1,10 +1,10 @@
 # `:common:ui:desktop-window`
 
 > The window plumbing every Compose Desktop app repeats: a window size that survives restarts, Back
-> from the keyboard and the mouse side button, a lifecycle that follows window focus, and opening a
+> from the keyboard and the mouse side button, window focus as a flow and a lifecycle, and opening a
 > link in the browser.
 
-Plain JVM; it depends on Compose Desktop, `:common:storage:common` and AndroidX lifecycle, and
+Plain JVM; it depends on Compose Desktop, `:common:storage:common`, AndroidX lifecycle and coroutines, and
 nothing else. Arrow-key focus is not here: it also serves the browser build, so it lives in
 `:common:ui:keyboard-focus`.
 
@@ -53,11 +53,33 @@ Window(onKeyEvent = back::onKeyEvent, /* ... */) {
 - `backMouseButton` fires on the rising edge of the mouse side button, once per physical press.
   Desktop only: on Android the platform already sends Back as a key.
 
-## Window focus lifecycle
+## Window focus
 
-`rememberWindowFocusLifecycleOwner()` returns a `LifecycleOwner` that is `RESUMED` while the window
-has focus, `STARTED` while it does not, and `DESTROYED` when it leaves composition. Hand it to the
-screen lifecycle of the shell.
+`WindowFocus` holds whether a window has focus as a `StateFlow<Boolean>`. It is a plain object, so
+create it at app start, before any window, and hand `focused` to services that should only work
+while the user is looking:
+
+```kotlin
+// App start, alongside the dependency graph:
+val windowFocus = WindowFocus()
+val poller = StatusPoller(active = windowFocus.focused) // any StateFlow<Boolean> consumer
+
+application {
+    Window(onCloseRequest = ::exitApplication) {
+        windowFocus.TrackWindowFocus() // feeds it from this window
+        val lifecycleOwner = rememberWindowFocusLifecycleOwner(windowFocus)
+        // ...
+    }
+}
+```
+
+- `focused` starts `false`, and returns to `false` when the window leaves composition. Use one
+  holder per window. `setFocused` sets it by hand (tests, or a non-Compose window).
+- `rememberWindowFocusLifecycleOwner(windowFocus)` returns a `LifecycleOwner` driven by the same
+  holder: `RESUMED` while focused, `STARTED` while not, and `DESTROYED` when it leaves composition.
+  Hand it to the screen lifecycle of the shell. It reads the holder only; `TrackWindowFocus` feeds it.
+- `rememberWindowFocusLifecycleOwner()` without arguments does both for an app that needs focus only
+  inside Compose.
 
 ## Opening a link
 
@@ -76,8 +98,10 @@ sits behind `UrlBrowser` (AWT's `Desktop` by default), so nothing in the tests o
 ## Tests
 
 All run headless (`java.awt.headless=true`) with no real window: the window state, key handler and
-open-link policy are plain unit tests; the text-field, mouse-button and focus-lifecycle cases drive
-Compose with `runComposeUiTest`.
+open-link policy are plain unit tests; the text-field, mouse-button, window-focus and focus-lifecycle
+cases drive Compose with `runComposeUiTest`. `WindowFocusTest` pins the holder's start state, that
+`TrackWindowFocus` follows the window and reports unfocused once it leaves, and that the lifecycle
+owner built on a holder follows it.
 
 ## Module facts
 
@@ -85,5 +109,5 @@ Compose with `runComposeUiTest`.
   and UI test library)
 - **Targets:** JVM (desktop) only: every API here is Compose Desktop or AWT
 - **Source sets:** `main`, `test`
-- **Dependencies:** `:common:storage:common`, Compose UI and AndroidX lifecycle runtime (all `api`: in public
-  signatures); Compose runtime and coroutines (`implementation`)
+- **Dependencies:** `:common:storage:common`, Compose UI, AndroidX lifecycle runtime and coroutines (all `api`:
+  in public signatures); Compose runtime (`implementation`)
