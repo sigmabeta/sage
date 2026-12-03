@@ -8,6 +8,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import net.sigmabeta.sage.images.PdfSize
 import net.sigmabeta.sage.pdf.DocumentRegionDecoder
 import net.sigmabeta.sage.pdf.DocumentRegionDecoderFactory
+import net.sigmabeta.sage.pdf.DocumentRegionDecoderSource
 import net.sigmabeta.sage.pdf.PdfConfigById
 import net.sigmabeta.sage.pdf.PdfFile
 import net.sigmabeta.sage.pdf.PdfFileSource
@@ -87,11 +88,9 @@ class RememberDocumentRegionDecoderTest {
     @Test
     fun `a failure to open is reported, not thrown`() = runComposeUiTest {
         val broken = IllegalStateException("No network.")
-        val factory = object : DocumentRegionDecoderFactory(LOCAL_FILE) {
-            override suspend fun openFile(path: Path, scale: Float): DocumentRegionDecoder = throw broken
-        }
+        val source = DocumentRegionDecoderSource { throw broken }
         var remembered: DecoderState? = null
-        setContent { remembered = rememberDocumentRegionDecoder(factory, config) }
+        setContent { remembered = rememberDocumentRegionDecoder(source, config) }
         waitForIdle()
 
         assertEquals(DecoderState.Failed(broken), remembered)

@@ -21,7 +21,8 @@ disk caching and choosing between variants of a document stay in the app.
 | `PdfRenderTrace` | android | Optional hook around each render. Defaults to none. |
 | `PdfBoxImageDecoder` | jvm | One page through PDFBox, as a skia bitmap. |
 | `DocumentRegionDecoder` | common | Every Page side by side as one virtual image: `pageCount`, `pageAspectRatio`, `imageSize`, `decodeRegion(region, sampleSize)`. Outside the document is transparent. |
-| `DocumentRegionDecoderFactory` | common | `open(config)` for a whole document (`pageNumber` must be null). `scale` is pixels per PDF point, default 4. |
+| `DocumentRegionDecoderSource` | common | `fun interface` `suspend open(config): DocumentRegionDecoder`, for a whole document. A fake opens from the config alone. |
+| `DocumentRegionDecoderFactory` | common | The `DocumentRegionDecoderSource` over a PDF file: `open(config)` for a whole document (`pageNumber` must be null). `scale` is pixels per PDF point, default 4. |
 | `PdfRendererDocumentRegionDecoderFactory` | android | The decoder over `PdfRenderer`. Not testable on the host; covered by a device gate. |
 | `PdfBoxDocumentRegionDecoderFactory` | jvm | The decoder over PDFBox, tested on the host. |
 

@@ -16,7 +16,7 @@ inside telephoto's `zoomable`, the same on Android and desktop.
 | `PageStripPolicy.kt` | `TurnDirection`, `StripPosition(offset, focusedPage)`, and the policy functions `turn`, `canTurn`, `placePage` and `focusAfterScroll`. |
 | `PageStrip.kt` | The `PageStrip` composable. |
 | `PageStripState.kt` | `PageStripState` and `rememberPageStripState`. |
-| `RememberDocumentRegionDecoder.kt` | `rememberDocumentRegionDecoder(factory, config)`: opens and closes the document for a strip, as a `DecoderState`. |
+| `RememberDocumentRegionDecoder.kt` | `rememberDocumentRegionDecoder(source, config)`: opens and closes the document for a strip, as a `DecoderState`. |
 | `DecoderState.kt` | `DecoderState` (`Loading`, `Ready(decoder)`, `Failed(cause)`) and `decoderOrNull`. |
 | `StripTiling.kt` | Internal tiling maths: `sampleSizeFor`, `visibleRegion`, `tilesCovering`, `baseTiles`. |
 | `TileCache.kt` | Internal: decodes, caches, cancels and drops tiles. |
@@ -24,7 +24,7 @@ inside telephoto's `zoomable`, the same on Android and desktop.
 ## Using it
 
 ```kotlin
-val decoder = rememberDocumentRegionDecoder(factory, config.copy(pageNumber = null))
+val decoder = rememberDocumentRegionDecoder(source, config.copy(pageNumber = null))
 if (decoder is DecoderState.Failed) return ErrorMessage(decoder.cause)
 val state = rememberPageStripState(initialPage = 0, onFocusedPageChange = { page -> … })
 PageStrip(state, decoder.decoderOrNull, onTap = { toggleControls() }, pageDescription = { "page ${it + 1}" })
@@ -33,9 +33,9 @@ PageStrip(state, decoder.decoderOrNull, onTap = { toggleControls() }, pageDescri
 Button(enabled = state.canTurnForward, onClick = { scope.launch { state.turn(TurnDirection.FORWARD) } })
 ```
 
-`factory` is the platform `DocumentRegionDecoderFactory` from `:common:pdf`
-(`PdfRendererDocumentRegionDecoderFactory` on Android, `PdfBoxDocumentRegionDecoderFactory` on
-desktop). `rememberDocumentRegionDecoder` returns a `DecoderState`: `Loading`, `Ready(decoder)` or
+`source` is a `DocumentRegionDecoderSource` from `:common:pdf`: in an app, the platform
+`DocumentRegionDecoderFactory` (`PdfRendererDocumentRegionDecoderFactory` on Android,
+`PdfBoxDocumentRegionDecoderFactory` on desktop); in a test, any lambda that opens a fake. `rememberDocumentRegionDecoder` returns a `DecoderState`: `Loading`, `Ready(decoder)` or
 `Failed(cause)`; a failure to open is reported, never thrown. A null decoder means loading, and the strip
 draws nothing. Any `DocumentRegionDecoder` works,
 for example a flat-colour fake in tests.
@@ -54,7 +54,7 @@ for example a flat-colour fake in tests.
 }
 @Composable fun rememberPageStripState(initialPage: Int, onFocusedPageChange: (Int) -> Unit,
     maxZoom: Float = DEFAULT_MAX_ZOOM): PageStripState
-@Composable fun rememberDocumentRegionDecoder(factory: DocumentRegionDecoderFactory,
+@Composable fun rememberDocumentRegionDecoder(source: DocumentRegionDecoderSource,
     config: PdfConfigById): DecoderState
 sealed interface DecoderState { Loading; Ready(decoder); Failed(cause) }
 val DecoderState.decoderOrNull: DocumentRegionDecoder?
