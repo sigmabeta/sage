@@ -118,8 +118,7 @@ private fun StripContent(
     fittedPage: Size,
     pageDescription: (Int) -> String,
 ) {
-    val scope = rememberCoroutineScope()
-    val tiles = remember(decoder) { TileCache(decoder, scope) }
+    val tiles = remember(decoder) { TileCache(decoder) }
     val virtualPerContentPx = decoder.imageSize.height / fittedPage.height
     val base = remember(decoder) { baseTiles(decoder.imageSize, decoder.pageCount) }
     val wanted by remember(decoder, fittedPage) {
@@ -127,8 +126,9 @@ private fun StripContent(
             base + sharpTiles(state, decoder, fittedPage.height, virtualPerContentPx, base.first().sampleSize)
         }
     }
+    // Decodes run in this effect, so a new decoder cancels the old one's decodes.
     LaunchedEffect(tiles) {
-        snapshotFlow { wanted }.collect { tiles.request(it) }
+        snapshotFlow { wanted }.collect { tiles.request(it, scope = this@LaunchedEffect) }
     }
 
     Layout(

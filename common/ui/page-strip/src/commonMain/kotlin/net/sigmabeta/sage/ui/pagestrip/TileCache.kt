@@ -11,15 +11,12 @@ import net.sigmabeta.sage.pdf.DocumentRegionDecoder
 /**
  * The decoded tiles of one document, keyed by region and sample size.
  *
- * [request] keeps exactly the tiles asked for: it starts decodes for missing ones in [scope] (the
- * decoder works off the main thread), cancels decodes of tiles no longer wanted, and drops bitmaps
- * that went off screen or are at a stale sample size. A tile whose decode failed is not retried
- * while it stays wanted.
+ * [request] keeps exactly the tiles asked for. It starts decodes for missing ones in the scope it is
+ * given, so cancelling that scope stops them all; the decoder works off the main thread. It cancels
+ * decodes of tiles no longer wanted, and drops bitmaps that went off screen or are at a stale sample
+ * size. A tile whose decode failed is not retried while it stays wanted.
  */
-internal class TileCache(
-    private val decoder: DocumentRegionDecoder,
-    private val scope: CoroutineScope,
-) {
+internal class TileCache(private val decoder: DocumentRegionDecoder) {
     /** Decoded tiles, observable so drawing follows decodes. */
     val bitmaps = mutableStateMapOf<Tile, ImageBitmap>()
 
@@ -27,7 +24,7 @@ internal class TileCache(
 
     private val failed = mutableSetOf<Tile>()
 
-    fun request(wanted: List<Tile>) {
+    fun request(wanted: List<Tile>, scope: CoroutineScope) {
         val wantedSet = wanted.toSet()
         decoding.keys.filter { it !in wantedSet }.forEach { decoding.remove(it)?.cancel() }
         bitmaps.keys.filter { it !in wantedSet }.forEach { bitmaps.remove(it) }
