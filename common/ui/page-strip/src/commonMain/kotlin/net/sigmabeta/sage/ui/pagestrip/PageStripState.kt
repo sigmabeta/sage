@@ -1,0 +1,175 @@
+package net.sigmabeta.sage.ui.pagestrip
+
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.SnapSpec
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.ContentScale
+import me.saket.telephoto.zoomable.ZoomSpec
+import me.saket.telephoto.zoomable.ZoomableState
+import me.saket.telephoto.zoomable.rememberZoomableState
+
+/**
+ * The state of a [PageStrip]: the Focused page, whether the strip is zoomed, and the Turn controls.
+ *
+ * Create one with [rememberPageStripState]. Its Turn properties are false until the strip has a
+ * document and a non-zero viewport.
+ */
+@Stable
+class PageStripState internal constructor(
+    focusedPageState: MutableIntState,
+    internal val zoomableState: ZoomableState,
+) {
+    private var focusedPageState by focusedPageState
+
+    /** The 0-based Focused page. */
+    val focusedPage: Int get() = focusedPageState
+
+    internal var onFocusedPageChange: (Int) -> Unit = {}
+
+    /** What the strip lays out: set by [PageStrip] once it has a document and a viewport. */
+    internal var shape: StripShape? by mutableStateOf(null)
+
+    /** True while the strip moves itself, so the move does not count as a user scroll. */
+    private var isMovingItself = false
+
+    private var lastScroll: Scroll? = null
+
+    /** True when the strip is zoomed in past its fitted size. */
+    val isZoomed: Boolean by derivedStateOf {
+        val transformation = zoomableState.contentTransformation
+        transformation.isSpecified && transformation.scaleMetadata.userZoom > 1f + ZOOMED_TOLERANCE
+    }
+
+    /** True when a forward [turn] would move the strip. */
+    val canTurnForward: Boolean by derivedStateOf { canTurnIn(TurnDirection.FORWARD) }
+
+    /** True when a backward [turn] would move the strip. */
+    val canTurnBackward: Boolean by derivedStateOf { canTurnIn(TurnDirection.BACKWARD) }
+
+    /**
+     * Turns one step in [direction], animating for about 250 ms to where [turn] lands, and focuses
+     * the target Page. While zoomed, a Turn only resets the zoom.
+     */
+    suspend fun turn(direction: TurnDirection) {
+        if (isZoomed) {
+            resetZoom()
+            return
+        }
+        val scroll = currentScroll() ?: return
+        val target = turn(scroll.layout, scroll.offset, focusedPage, direction)
+        moveTo(target, tween(TURN_DURATION_MS, easing = FastOutSlowInEasing))
+    }
+
+    /** Animates back to the fitted size. */
+    suspend fun resetZoom() {
+        zoomableState.resetZoom()
+    }
+
+    /** Places the Focused page as [placePage] says, without animating: on opening and after a resize. */
+    internal suspend fun placeFocusedPage() {
+        val scroll = currentScroll() ?: return
+        moveTo(placePage(scroll.layout, focusedPage), SnapSpec())
+    }
+
+    /** Called with every new pan or zoom; updates the Focused page as [focusAfterScroll] says. */
+    internal fun onScrolled() {
+        val scroll = currentScroll() ?: return
+        val previous = lastScroll
+        lastScroll = scroll
+        if (isMovingItself || previous == null) return
+        // Compare in the new zoom's coordinates: the same content x at the viewport's left edge.
+        val previousOffset = previous.offset * scroll.layout.zoom / previous.layout.zoom
+        setFocusedPage(focusAfterScroll(scroll.layout, previousOffset, scroll.offset, focusedPage))
+    }
+
+    private suspend fun moveTo(target: StripPosition, animationSpec: AnimationSpec<Offset>) {
+        val start = currentScroll() ?: return
+        isMovingItself = true
+        try {
+            zoomableState.panBy(Offset(start.offset - target.offset, 0f), animationSpec)
+        } finally {
+            isMovingItself = false
+            lastScroll = currentScroll()
+        }
+        setFocusedPage(target.focusedPage)
+    }
+
+    private fun setFocusedPage(page: Int) {
+        if (page == focusedPageState) return
+        focusedPageState = page
+        onFocusedPageChange(page)
+    }
+
+    private fun canTurnIn(direction: TurnDirection): Boolean {
+        val scroll = currentScroll() ?: return false
+        return canTurn(scroll.layout, scroll.offset, focusedPage, direction)
+    }
+
+    /** The strip's layout at the current zoom and its offset, or null before it is shown. */
+    private fun currentScroll(): Scroll? {
+        val shape = shape ?: return null
+        val transformation = zoomableState.contentTransformation
+        if (!transformation.isSpecified) return null
+        val layout = PageStripLayout(
+            pageCount = shape.pageCount,
+            pageAspect = shape.pageAspect,
+            viewportWidth = shape.viewport.width,
+            viewportHeight = shape.viewport.height,
+            zoom = transformation.scale.scaleX,
+        )
+        return Scroll(layout, -transformation.offset.x)
+    }
+
+    private class Scroll(val layout: PageStripLayout, val offset: Float)
+
+    internal companion object {
+        /** How long a Turn animates. */
+        const val TURN_DURATION_MS = 250
+
+        /** How far past the fitted size counts as zoomed. */
+        const val ZOOMED_TOLERANCE = 0.01f
+    }
+}
+
+/** The document's shape and the viewport, in pixels: what the strip needs to lay itself out. */
+internal data class StripShape(val pageCount: Int, val pageAspect: Float, val viewport: Size)
+
+/**
+ * Remembers a [PageStripState] that opens on [initialPage] and calls [onFocusedPageChange] whenever
+ * the Focused page changes, whether by a Turn, a scroll or a zoom.
+ *
+ * @param maxZoom the deepest zoom, as a multiple of the fitted size.
+ */
+@Composable
+fun rememberPageStripState(
+    initialPage: Int,
+    onFocusedPageChange: (Int) -> Unit,
+    maxZoom: Float = DEFAULT_MAX_ZOOM,
+): PageStripState {
+    val focusedPage = rememberSaveable { mutableIntStateOf(initialPage) }
+    val zoomableState = rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = maxZoom))
+    val state = remember(zoomableState) {
+        zoomableState.contentScale = ContentScale.None
+        zoomableState.contentAlignment = Alignment.Center
+        PageStripState(focusedPage, zoomableState)
+    }
+    state.onFocusedPageChange = onFocusedPageChange
+    return state
+}
+
+/** The default deepest zoom: four times the fitted size, matching the region decoder's default scale. */
+const val DEFAULT_MAX_ZOOM = 4f
