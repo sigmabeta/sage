@@ -49,7 +49,6 @@ firebasePerfPlugin = "2.0.2"
 gitVersion = "1.6.0"
 gradlePublisher = "4.1.2"
 gmsPlugin = "4.6.0"
-hilt-work = "1.4.0"
 jankStatsVersion = "1.0.0"
 junit4 = "4.13.2"
 kotlin = "2.4.21"
@@ -128,8 +127,6 @@ androidx-constraint-layout = { group = "androidx.constraintlayout", name = "cons
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "androidxCore" }
 androidx-core-splash = { group = "androidx.core", name = "core-splashscreen", version.ref = "splash" }
 androidx-dataStore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "androidxDataStore" }
-androidx-hilt-compiler = { group = "androidx.hilt", name = "hilt-compiler", version.ref = "hilt-work" }
-androidx-hilt-work = { group = "androidx.hilt", name = "hilt-work", version.ref = "hilt-work" }
 androidx-lifecycle-common = { group = "androidx.lifecycle", name = "lifecycle-common", version.ref = "androidxLifecycle" }
 androidx-lifecycle-runtimeCompose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "androidxLifecycle" }
 androidx-lifecycle-viewmodel = { group = "androidx.lifecycle", name = "lifecycle-viewmodel", version.ref = "androidxLifecycle" }
@@ -373,5 +370,4 @@ sage-compose-resources = { id = "sage.compose.resources" }
 sage-screenshot = { id = "sage.screenshot" }
 sage-compose-uitest = { id = "sage.compose.uitest" }
 sage-di = { id = "sage.di" }
-sage-di-worker-android = { id = "sage.di.worker.android" }
 sage-app-versioning = { id = "sage.app.versioning" }

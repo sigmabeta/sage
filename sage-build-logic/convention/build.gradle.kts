@@ -137,12 +137,6 @@ gradlePlugin {
             version = "1.0"
         }
 
-        register("sageDiWorkerAndroid") {
-            id = "sage.di.worker.android"
-            implementationClass = "SageDiWorkerAndroidModulePlugin"
-            version = "1.0"
-        }
-
         register("sageComposeResources") {
             id = "sage.compose.resources"
             implementationClass = "SageComposeResourcesModulePlugin"
