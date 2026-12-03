@@ -54,7 +54,10 @@ internal class PdfBoxDocumentRegionDecoder(
                 val graphics = image.createGraphics()
                 try {
                     graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                    graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+                    graphics.setRenderingHint(
+                        RenderingHints.KEY_INTERPOLATION,
+                        RenderingHints.VALUE_INTERPOLATION_BICUBIC,
+                    )
                     val original = graphics.transform
                     for (page in pages) {
                         graphics.transform = original

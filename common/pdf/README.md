@@ -20,6 +20,10 @@ disk caching and choosing between variants of a document stay in the app.
 | `PdfImageDecoder`, `PdfToBitmapRenderer`, `BitmapRenderer` | android | One page through `android.graphics.pdf.PdfRenderer`. |
 | `PdfRenderTrace` | android | Optional hook around each render. Defaults to none. |
 | `PdfBoxImageDecoder` | jvm | One page through PDFBox, as a skia bitmap. |
+| `DocumentRegionDecoder` | common | Every Page side by side as one virtual image: `pageCount`, `pageAspectRatio`, `imageSize`, `decodeRegion(region, sampleSize)`. Outside the document is transparent. |
+| `DocumentRegionDecoderFactory` | common | `open(config)` for a whole document (`pageNumber` must be null). `scale` is pixels per PDF point, default 4. |
+| `PdfRendererDocumentRegionDecoderFactory` | android | The decoder over `PdfRenderer`. Not testable on the host; covered by a device gate. |
+| `PdfBoxDocumentRegionDecoderFactory` | jvm | The decoder over PDFBox, tested on the host. |
 
 ## Using it
 
@@ -46,4 +50,4 @@ cache entries. The default hook adds nothing.
   tests get Skia's native library; there is no Compose code)
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`. The JS target gets the common code only.
 - **SAGE/module dependencies:** `:common:images` (`PdfSize`), `:common:logging`
-- **Libraries:** Coil core and okio (common), PDFBox (jvm), core-ktx (android)
+- **Libraries:** Coil core, okio and coroutines (common), PDFBox (jvm), core-ktx (android)

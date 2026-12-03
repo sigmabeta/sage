@@ -135,10 +135,10 @@ class DocumentRegionDecoderTest {
     fun partsOfTheRegionOutsideTheDocumentAreTransparent() = runTest {
         open().use { decoder ->
             val total = decoder.imageSize
-            val bitmap = decoder.decodeRegion(IntRect(total.width - 20, total.height - 20, total.width + 20, total.height + 20), 1)
+            val corner = IntRect(total.width - 20, total.height - 20, total.width + 20, total.height + 20)
+            val bitmap = decoder.decodeRegion(corner, sampleSize = 1)
 
             assertColour(blue, bitmap.pixel(5, 5))
-            assertEquals(0, Color(bitmap.pixel(30, 30)).alpha.toInt())
             assertEquals(0, bitmap.pixel(30, 30) ushr 24)
         }
     }
@@ -146,7 +146,10 @@ class DocumentRegionDecoderTest {
     @Test
     fun aPageNumberInTheConfigIsRejectedBecauseTheWholeDocumentIsOpened() = runTest {
         val path = fixturePdf()
-        val factory = PdfBoxDocumentRegionDecoderFactory(fileSource = { PdfFile(path, fromNetwork = false) }, scale = 1f)
+        val factory = PdfBoxDocumentRegionDecoderFactory(
+            fileSource = { PdfFile(path, fromNetwork = false) },
+            scale = 1f,
+        )
 
         assertFailsWith<IllegalArgumentException> { factory.open(config(pageNumber = 1)) }
     }
