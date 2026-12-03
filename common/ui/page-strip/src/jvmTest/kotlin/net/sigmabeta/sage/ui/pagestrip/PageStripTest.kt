@@ -11,7 +11,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
@@ -211,6 +215,31 @@ class PageStripTest {
         waitForIdle()
 
         assertEquals(1, strip.taps)
+    }
+
+    private fun ComposeUiTest.scroller() =
+        onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange))
+
+    @Test
+    fun `the strip is announced as a horizontal scroller that can scroll both ways`() = runComposeUiTest {
+        showStrip(initialPage = 2)
+
+        val range = scroller().fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
+
+        assertTrue(range.value() > 0f, "scrolled away from the start: ${range.value()}")
+        assertTrue(range.value() < range.maxValue(), "short of the end: ${range.value()} of ${range.maxValue()}")
+    }
+
+    @Test
+    fun `a semantic scroll pans the strip and moves the focus`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 1)
+        val pageWidth = onNodeWithContentDescription("page 2").fetchSemanticsNode().size.width.toFloat()
+
+        scroller().performSemanticsAction(SemanticsActions.ScrollBy) { it(pageWidth, 0f) }
+        waitForIdle()
+
+        assertEquals(2, strip.state.focusedPage)
+        assertTrue(isFullyVisible(2), "page 3 is fully visible")
     }
 
     /** How far [page]'s centre is from the viewport's centre, horizontally. */

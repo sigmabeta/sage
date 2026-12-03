@@ -26,7 +26,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.horizontalScrollAxisRange
+import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
@@ -95,6 +98,17 @@ fun PageStrip(
                 true
             }
             .focusRequester(focusRequester)
+            // Announced as a horizontal scroller, so accessibility services and UI automation see one.
+            .semantics {
+                horizontalScrollAxisRange = ScrollAxisRange(
+                    value = { state.scrollOffset },
+                    maxValue = { state.maxScrollOffset },
+                )
+                scrollBy { x, _ ->
+                    scope.launch { state.scrollBy(x) }
+                    true
+                }
+            }
             .zoomable(state.zoomableState, onClick = { currentOnTap() }),
     ) {
         if (decoder != null && shape != null && fittedPage != null) {

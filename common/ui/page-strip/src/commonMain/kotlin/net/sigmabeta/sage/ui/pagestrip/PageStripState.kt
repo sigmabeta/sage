@@ -79,6 +79,18 @@ class PageStripState internal constructor(
         zoomableState.resetZoom()
     }
 
+    /** How far the strip is scrolled, in zoomed strip pixels; 0 before it is shown. */
+    internal val scrollOffset: Float get() = currentScroll()?.offset?.coerceAtLeast(0f) ?: 0f
+
+    /** The furthest the strip can scroll, in zoomed strip pixels; 0 before it is shown or when it fits. */
+    internal val maxScrollOffset: Float
+        get() = currentScroll()?.layout?.let { it.stripWidth - it.viewportWidth }?.coerceAtLeast(0f) ?: 0f
+
+    /** Scrolls by [dx] pixels, as a drag would (positive moves towards the end), and refocuses after it. */
+    internal suspend fun scrollBy(dx: Float) {
+        zoomableState.panBy(Offset(-dx, 0f), SnapSpec())
+    }
+
     /** Places the Focused page as [placePage] says, without animating: on opening and after a resize. */
     internal suspend fun placeFocusedPage() {
         val scroll = currentScroll() ?: return

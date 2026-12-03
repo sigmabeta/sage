@@ -65,6 +65,9 @@ for example a flat-colour fake in tests.
 - Each Page is a transparent semantics node with `pageDescription(page)` as its content description,
   inside the zoomed content, so its bounds follow pan and zoom. The default description is English;
   an app passes its own localised text.
+- The strip is announced as a horizontal scroller: a `horizontalScrollAxisRange` (the zoomed offset and its
+  maximum) and a `scrollBy` action that pans like a drag. Accessibility services and UI automation (for
+  example UiAutomator's `By.scrollable(true)`) find it by these.
 
 ## Coordinates
 
@@ -115,5 +118,5 @@ position = placePage(resizedLayout, position.focusedPage)             // resize 
   tile grid coverage and edges, base layer).
 - `jvmTest` drives `PageStrip` over a flat-colour fake decoder in a desktop Compose UI test: opening
   on a Page, key Turns and their 250 ms animation, `canTurn` at the ends and before loading, a zoomed
-  key press, finer tiles when zoomed, focus after a swipe, and taps. It also covers
+  key press, finer tiles when zoomed, focus after a swipe, taps, and the scroll semantics. It also covers
   `rememberDocumentRegionDecoder` opening and closing.
