@@ -63,6 +63,10 @@ public data class PageStripLayout(
         return start >= offset - EPSILON && start + pageWidth <= offset + viewportWidth + EPSILON
     }
 
+    /** The Page under the centre of the viewport when the strip sits at [offset]. */
+    fun pageUnderViewportCentre(offset: Float): Int =
+        floor((offset + viewportWidth / 2f) / pageWidth).toInt().coerceIn(0, pageCount - 1)
+
     /**
      * Clamps [offset] to `[0, stripWidth - viewportWidth]`. A strip no wider than the viewport is
      * centred instead: the result is then the negative offset `-(viewportWidth - stripWidth) / 2`
