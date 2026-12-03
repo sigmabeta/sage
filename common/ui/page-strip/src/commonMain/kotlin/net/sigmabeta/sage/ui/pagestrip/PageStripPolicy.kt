@@ -23,9 +23,27 @@ public fun turn(
     direction: TurnDirection,
 ): StripPosition {
     val target = turnTarget(layout, offset, focusedPage, direction)
-    val centred = layout.pageStart(target) + layout.pageWidth / 2f - layout.viewportWidth / 2f
-    return StripPosition(layout.clampOffset(centred), target)
+    return StripPosition(layout.clampOffset(placementOffset(layout, target, direction)), target)
 }
+
+/**
+ * The unclamped offset that places [target] after a Turn in [direction]: with an even number of
+ * Pages fitting fully, the edge [target] shares with the Page the Turn came from is centred;
+ * otherwise [target] itself is centred.
+ */
+private fun placementOffset(layout: PageStripLayout, target: Int, direction: TurnDirection): Float {
+    val centreX = if (layout.fullyVisibleCount.isEvenAndPositive()) {
+        when (direction) {
+            TurnDirection.FORWARD -> layout.pageStart(target)
+            TurnDirection.BACKWARD -> layout.pageStart(target + 1)
+        }
+    } else {
+        layout.pageStart(target) + layout.pageWidth / 2f
+    }
+    return centreX - layout.viewportWidth / 2f
+}
+
+private fun Int.isEvenAndPositive() = this > 0 && this % 2 == 0
 
 private fun turnTarget(
     layout: PageStripLayout,

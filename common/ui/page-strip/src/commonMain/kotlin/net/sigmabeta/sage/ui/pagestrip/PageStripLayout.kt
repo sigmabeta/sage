@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.ui.pagestrip
 
+import kotlin.math.floor
 import kotlin.math.min
 
 /**
@@ -46,6 +47,12 @@ public data class PageStripLayout(
      * it does not depend on [zoom].
      */
     val isWide: Boolean = viewportWidth > viewportHeight * pageAspect + EPSILON
+
+    /**
+     * How many Pages fit fully in the viewport side by side: `floor(viewportWidth / pageWidth)`,
+     * allowing for float error.
+     */
+    val fullyVisibleCount: Int = floor((viewportWidth + EPSILON) / pageWidth).toInt()
 
     /** The x where [page] starts, in zoomed strip coordinates. */
     public fun pageStart(page: Int): Float = page * pageWidth
