@@ -64,7 +64,9 @@ val DecoderState.decoderOrNull: DocumentRegionDecoder?
 
 - Swipes scroll freely. Pinch, trackpad pinch or ctrl+scroll zoom the whole strip, up to `maxZoom`.
 - Left/Right and PageUp/PageDown Turn on key-down. A Turn animates for 250 ms and lands where `turn`
-  says. A Turn while zoomed (`isZoomed`: more than 1% past the fitted size) only resets the zoom.
+  says; its target is focused as it starts, and a Turn during another counts from where that one lands.
+  A Turn while zoomed (`isZoomed`: more than 1% past the fitted size) only resets the zoom, then places
+  the Focused page (the one under the centre) with `placePage`.
 - The Focused page follows `focusAfterScroll` on every pan or zoom, `placePage(initialPage)` on opening
   and `placePage(focusedPage)` after a resize; each change calls `onFocusedPageChange`.
 - The strip asks for keyboard focus when first shown. Taps call `onTap` and a double tap zooms; the strip
@@ -125,6 +127,8 @@ position = placePage(resizedLayout, position.focusedPage)             // resize 
   zoomed, the opening and post-resize positions, and the tiling maths (sample size, visible region,
   tile grid coverage and edges, base layer).
 - `jvmTest` drives `PageStrip` over a flat-colour fake decoder in a desktop Compose UI test: opening
-  on a Page, key Turns and their 250 ms animation, `canTurn` at the ends and before loading, a zoomed
-  key press, finer tiles when zoomed, focus after a swipe, taps, and the scroll semantics. It also covers
+  on a Page, key Turns and their 250 ms animation, two quick Turns, `canTurn` at the ends and before
+  loading, a zoomed key press (it resets the zoom and keeps the Focused page whole), a resize, finer tiles
+  when zoomed, focus after a swipe, taps, and the scroll semantics. `TileCacheTest` covers a tile wanted
+  again while its old decode winds down. It also covers
   `rememberDocumentRegionDecoder` opening, closing and reporting a failure to open.
