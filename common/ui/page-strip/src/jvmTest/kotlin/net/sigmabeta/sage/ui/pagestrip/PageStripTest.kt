@@ -8,12 +8,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -71,7 +76,107 @@ class PageStripTest {
         assertFalse(isFullyVisible(4), "page 5 is not")
     }
 
+    private fun ComposeUiTest.press(key: Key) {
+        onNodeWithTag(VIEWPORT).performKeyInput { pressKey(key) }
+        mainClock.advanceTimeBy(TURN_SETTLE_MS)
+        waitForIdle()
+    }
+
+    @Test
+    fun `right and page down turn forward and report the new focus`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 1)
+
+        press(Key.DirectionRight)
+
+        assertEquals(2, strip.state.focusedPage)
+        assertTrue(isFullyVisible(2), "page 3 is fully visible")
+
+        press(Key.PageDown)
+
+        assertEquals(3, strip.state.focusedPage)
+        assertTrue(isFullyVisible(3), "page 4 is fully visible")
+        assertEquals(listOf(2, 3), strip.focusChanges.toList())
+    }
+
+    @Test
+    fun `left and page up turn backward`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 3)
+
+        press(Key.DirectionLeft)
+        press(Key.PageUp)
+
+        assertEquals(1, strip.state.focusedPage)
+        assertTrue(isFullyVisible(1), "page 2 is fully visible")
+        assertEquals(listOf(2, 1), strip.focusChanges.toList())
+    }
+
+    @Test
+    fun `there is no turning back from the first page`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 0)
+
+        assertFalse(strip.state.canTurnBackward)
+        assertTrue(strip.state.canTurnForward)
+    }
+
+    @Test
+    fun `there is no turning forward from the last page`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 4)
+
+        assertTrue(strip.state.canTurnBackward)
+        assertFalse(strip.state.canTurnForward)
+    }
+
+    @Test
+    fun `turning forward onto the last page ends the forward turns`() = runComposeUiTest {
+        val strip = showStrip(initialPage = 3)
+
+        press(Key.DirectionRight)
+
+        assertEquals(4, strip.state.focusedPage)
+        assertFalse(strip.state.canTurnForward)
+    }
+
+    @Test
+    fun `nothing can turn before the document loads`() = runComposeUiTest {
+        lateinit var state: PageStripState
+        setContent {
+            state = rememberPageStripState(initialPage = 2, onFocusedPageChange = {})
+            PageStrip(state, decoder = null, onTap = {}, modifier = Modifier.size(400.dp, 300.dp))
+        }
+        waitForIdle()
+
+        assertFalse(state.canTurnForward)
+        assertFalse(state.canTurnBackward)
+    }
+
+    /** How far [page]'s centre is from the viewport's centre, horizontally. */
+    private fun ComposeUiTest.distanceFromCentre(page: Int): Dp {
+        val viewport = onNodeWithTag(VIEWPORT).getUnclippedBoundsInRoot()
+        val bounds = onNodeWithContentDescription("page ${page + 1}").getUnclippedBoundsInRoot()
+        return abs(((bounds.left + bounds.right) - (viewport.left + viewport.right)).value / 2).dp
+    }
+
+    @Test
+    fun `a turn animates for about a quarter of a second`() = runComposeUiTest {
+        showStrip(initialPage = 1)
+        mainClock.autoAdvance = false
+
+        onNodeWithTag(VIEWPORT).performKeyInput { pressKey(Key.DirectionRight) }
+        mainClock.advanceTimeBy(HALF_TURN_MS)
+
+        assertTrue(distanceFromCentre(2) > 10.dp, "page 3 is still on its way to the centre")
+
+        mainClock.advanceTimeBy(TURN_SETTLE_MS)
+
+        assertTrue(distanceFromCentre(2) < 1.dp, "page 3 has landed in the centre")
+    }
+
     private companion object {
+        const val HALF_TURN_MS = 125L
+
+        /** Longer than a Turn's animation. */
+        const val TURN_SETTLE_MS = 400L
+
         const val VIEWPORT = "viewport"
     }
 }
