@@ -16,7 +16,8 @@ inside telephoto's `zoomable`, the same on Android and desktop.
 | `PageStripPolicy.kt` | `TurnDirection`, `StripPosition(offset, focusedPage)`, and the policy functions `turn`, `canTurn`, `placePage` and `focusAfterScroll`. |
 | `PageStrip.kt` | The `PageStrip` composable. |
 | `PageStripState.kt` | `PageStripState` and `rememberPageStripState`. |
-| `RememberDocumentRegionDecoder.kt` | `rememberDocumentRegionDecoder(factory, config)`: opens and closes the document for a strip. |
+| `RememberDocumentRegionDecoder.kt` | `rememberDocumentRegionDecoder(factory, config)`: opens and closes the document for a strip, as a `DecoderState`. |
+| `DecoderState.kt` | `DecoderState` (`Loading`, `Ready(decoder)`, `Failed(cause)`) and `decoderOrNull`. |
 | `StripTiling.kt` | Internal tiling maths: `sampleSizeFor`, `visibleRegion`, `tilesCovering`, `baseTiles`. |
 | `TileCache.kt` | Internal: decodes, caches, cancels and drops tiles. |
 
@@ -24,8 +25,9 @@ inside telephoto's `zoomable`, the same on Android and desktop.
 
 ```kotlin
 val decoder = rememberDocumentRegionDecoder(factory, config.copy(pageNumber = null))
+if (decoder is DecoderState.Failed) return ErrorMessage(decoder.cause)
 val state = rememberPageStripState(initialPage = 0, onFocusedPageChange = { page -> … })
-PageStrip(state, decoder, onTap = { toggleControls() }, pageDescription = { "page ${it + 1}" })
+PageStrip(state, decoder.decoderOrNull, onTap = { toggleControls() }, pageDescription = { "page ${it + 1}" })
 
 // Turn controls drawn by the caller:
 Button(enabled = state.canTurnForward, onClick = { scope.launch { state.turn(TurnDirection.FORWARD) } })
@@ -33,7 +35,9 @@ Button(enabled = state.canTurnForward, onClick = { scope.launch { state.turn(Tur
 
 `factory` is the platform `DocumentRegionDecoderFactory` from `:common:pdf`
 (`PdfRendererDocumentRegionDecoderFactory` on Android, `PdfBoxDocumentRegionDecoderFactory` on
-desktop). A null decoder means loading, and the strip draws nothing. Any `DocumentRegionDecoder` works,
+desktop). `rememberDocumentRegionDecoder` returns a `DecoderState`: `Loading`, `Ready(decoder)` or
+`Failed(cause)`; a failure to open is reported, never thrown. A null decoder means loading, and the strip
+draws nothing. Any `DocumentRegionDecoder` works,
 for example a flat-colour fake in tests.
 
 ### Public API
@@ -51,7 +55,9 @@ for example a flat-colour fake in tests.
 @Composable fun rememberPageStripState(initialPage: Int, onFocusedPageChange: (Int) -> Unit,
     maxZoom: Float = DEFAULT_MAX_ZOOM): PageStripState
 @Composable fun rememberDocumentRegionDecoder(factory: DocumentRegionDecoderFactory,
-    config: PdfConfigById): DocumentRegionDecoder?
+    config: PdfConfigById): DecoderState
+sealed interface DecoderState { Loading; Ready(decoder); Failed(cause) }
+val DecoderState.decoderOrNull: DocumentRegionDecoder?
 ```
 
 ### Behaviour
@@ -121,4 +127,4 @@ position = placePage(resizedLayout, position.focusedPage)             // resize 
 - `jvmTest` drives `PageStrip` over a flat-colour fake decoder in a desktop Compose UI test: opening
   on a Page, key Turns and their 250 ms animation, `canTurn` at the ends and before loading, a zoomed
   key press, finer tiles when zoomed, focus after a swipe, taps, and the scroll semantics. It also covers
-  `rememberDocumentRegionDecoder` opening and closing.
+  `rememberDocumentRegionDecoder` opening, closing and reporting a failure to open.
