@@ -474,7 +474,7 @@ dependencies {
 ```
 
 > **Note:** SAGE imports the shared version catalog, so you get all library version aliases
-> (`libs.hilt`, `libs.androidx.compose.bom`, etc.) without maintaining a separate TOML file.
+> (`libs.kotlinx.coroutines.core`, `libs.androidx.compose.bom`, etc.) without maintaining a separate TOML file.
 
 ### 3. CI setup
 
