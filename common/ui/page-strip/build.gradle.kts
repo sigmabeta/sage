@@ -1,5 +1,7 @@
 plugins {
     alias(libs.plugins.sage.kmp)
+    alias(libs.plugins.sage.compose.kmp)
+    alias(libs.plugins.sage.compose.uitest)
 }
 
 kotlin {
@@ -8,6 +10,14 @@ kotlin {
     }
 
     sourceSets {
+        named("commonMain") {
+            dependencies {
+                // The strip's image source: the whole-document region decoder and its factory.
+                api(projects.common.pdf)
+                // One zoomable surface for pan and zoom. Only this module depends on telephoto.
+                implementation(libs.telephoto.zoomable)
+            }
+        }
         named("commonTest") {
             dependencies {
                 implementation(kotlin("test"))
