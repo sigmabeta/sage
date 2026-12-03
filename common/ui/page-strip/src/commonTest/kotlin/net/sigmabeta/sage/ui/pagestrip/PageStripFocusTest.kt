@@ -75,4 +75,19 @@ class PageStripFocusTest {
         // Centre at x = 200, inside Page 0.
         assertEquals(0, focusAfterScroll(zoomed, previousOffset = 1000f, newOffset = 0f, focusedPage = 1))
     }
+
+    @Test
+    fun aZoomWithinOnePercentOfTheFittedSizeCountsAsNotZoomed() {
+        // At zoom 1.005 a Page is 402 wide, so none fits whole and none is revealed.
+        val barelyZoomed = PageStripLayout(
+            pageCount = 5,
+            pageAspect = 0.5f,
+            viewportWidth = 400f,
+            viewportHeight = 1000f,
+            zoom = 1.005f,
+        )
+
+        // Zoomed, the Page under the centre (x = 1200, Page 2) would be focused; not zoomed, Page 1 stays.
+        assertEquals(1, focusAfterScroll(barelyZoomed, previousOffset = 400f, newOffset = 1000f, focusedPage = 1))
+    }
 }

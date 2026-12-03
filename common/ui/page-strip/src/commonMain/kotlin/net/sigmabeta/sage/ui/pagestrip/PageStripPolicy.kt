@@ -59,8 +59,9 @@ fun placePage(layout: PageStripLayout, page: Int): StripPosition {
 /**
  * The Focused page after the strip scrolls from [previousOffset] to [newOffset].
  *
- * Zoomed in ([PageStripLayout.zoom] above 1), it is the Page under the centre of the viewport,
- * whatever was focused before. Otherwise it is the Page that most recently became fully visible:
+ * Zoomed in ([PageStripLayout.zoom] more than 1% past 1, see [isZoomedIn]), it is the Page under the
+ * centre of the viewport, whatever was focused before. Otherwise it is the Page that most recently
+ * became fully visible:
  * of the Pages fully visible at [newOffset] but not at [previousOffset], the one furthest in the
  * scroll direction. When no Page became fully visible, [focusedPage] is kept.
  */
@@ -70,7 +71,7 @@ fun focusAfterScroll(
     newOffset: Float,
     focusedPage: Int,
 ): Int {
-    if (layout.zoom > 1f + ZOOM_TOLERANCE) return layout.pageUnderViewportCentre(newOffset)
+    if (isZoomedIn(layout.zoom)) return layout.pageUnderViewportCentre(newOffset)
     val revealed = (0 until layout.pageCount).filter { page ->
         layout.isFullyVisible(page, newOffset) && !layout.isFullyVisible(page, previousOffset)
     }
@@ -81,7 +82,14 @@ fun focusAfterScroll(
     }
 }
 
-private const val ZOOM_TOLERANCE = 0.001f
+/**
+ * True when [zoom] is more than 1% past the fitted size. Every "zoomed" decision uses this, so the
+ * focus rule and [PageStripState.isZoomed] agree.
+ */
+internal fun isZoomedIn(zoom: Float): Boolean = zoom > 1f + ZOOMED_TOLERANCE
+
+/** How far past the fitted size counts as zoomed. */
+private const val ZOOMED_TOLERANCE = 0.01f
 
 /**
  * True exactly when a [turn] in [direction] would change the offset or the Focused page. False at

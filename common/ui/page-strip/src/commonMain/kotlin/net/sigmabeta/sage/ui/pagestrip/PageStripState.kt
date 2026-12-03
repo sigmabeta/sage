@@ -54,7 +54,7 @@ class PageStripState internal constructor(
     /** True when the strip is zoomed in past its fitted size. */
     val isZoomed: Boolean by derivedStateOf {
         val transformation = zoomableState.contentTransformation
-        transformation.isSpecified && transformation.scaleMetadata.userZoom > 1f + ZOOMED_TOLERANCE
+        transformation.isSpecified && isZoomedIn(transformation.scaleMetadata.userZoom)
     }
 
     /** True when a forward [turn] would move the strip. */
@@ -162,9 +162,6 @@ class PageStripState internal constructor(
     internal companion object {
         /** How long a Turn animates. */
         const val TURN_DURATION_MS = 250
-
-        /** How far past the fitted size counts as zoomed. */
-        const val ZOOMED_TOLERANCE = 0.01f
     }
 }
 
