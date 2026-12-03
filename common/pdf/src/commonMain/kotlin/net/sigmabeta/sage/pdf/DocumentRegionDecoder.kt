@@ -14,6 +14,10 @@ import androidx.compose.ui.unit.IntSize
  * Open one through [DocumentRegionDecoderFactory]. Implementations serialise their own decoding, so
  * [decodeRegion] is safe to call from several coroutines, and they decode off the caller's thread.
  *
+ * [close] never blocks, so it is safe on the main thread. A decode in flight finishes, and the document
+ * is closed as it ends. A [decodeRegion] called after [close] throws
+ * [kotlinx.coroutines.CancellationException].
+ *
  * Known risk: nothing here depends on a third-party viewer's internals. The Android implementation
  * drives `android.graphics.pdf.PdfRenderer`, which cannot run on a host JVM, so only the desktop
  * implementation is covered by host tests. The Android path is covered by a device gate.

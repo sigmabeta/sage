@@ -6,8 +6,6 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okio.Path
 import org.apache.pdfbox.Loader
@@ -26,19 +24,25 @@ class PdfBoxDocumentRegionDecoderFactory(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : DocumentRegionDecoderFactory(fileSource, scale) {
     override suspend fun openFile(path: Path, scale: Float): DocumentRegionDecoder =
-        withContext(dispatcher) { PdfBoxDocumentRegionDecoder(path, scale, dispatcher) }
+        withContext(dispatcher) { PdfBoxDocumentRegionDecoder.open(path, scale, dispatcher) }
 }
 
-internal class PdfBoxDocumentRegionDecoder(
-    path: Path,
+/**
+ * @param beforeRender runs under the lock before each render; a test seam for pausing mid-render.
+ */
+internal class PdfBoxDocumentRegionDecoder private constructor(
+    private val document: PDDocument,
+    private val geometry: StripGeometry,
     private val scale: Float,
     private val dispatcher: CoroutineDispatcher,
+    private val beforeRender: () -> Unit,
 ) : DocumentRegionDecoder {
-    // PDDocument is not thread-safe, so every touch of it holds the mutex.
-    private val mutex = Mutex()
-    private val document: PDDocument = Loader.loadPDF(path.toFile())
+    // PDDocument is not thread-safe, so every touch of it holds the lock.
+    private val lock = RenderLock(release = document::close)
     private val renderer = PDFRenderer(document)
-    private val geometry = document.pageGeometry(scale)
+
+    /** True once the document is closed. */
+    val isDocumentClosed: Boolean get() = document.document.isClosed
 
     override val pageCount = geometry.pageCount
     override val pageAspectRatio = geometry.pageAspectRatio
@@ -50,7 +54,7 @@ internal class PdfBoxDocumentRegionDecoder(
         val pages = geometry.pagesIntersecting(region)
 
         withContext(dispatcher) {
-            mutex.withLock {
+            lock.withRender {
                 val graphics = image.createGraphics()
                 try {
                     graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -58,6 +62,7 @@ internal class PdfBoxDocumentRegionDecoder(
                         RenderingHints.KEY_INTERPOLATION,
                         RenderingHints.VALUE_INTERPOLATION_BICUBIC,
                     )
+                    beforeRender()
                     val original = graphics.transform
                     for (page in pages) {
                         graphics.transform = original
@@ -86,13 +91,22 @@ internal class PdfBoxDocumentRegionDecoder(
         return image.toComposeImageBitmap()
     }
 
-    override fun close() {
-        // Waiting for the lock here would need a coroutine; closing mid-render is the caller's bug.
-        document.close()
-    }
+    /** Doesn't wait: a render in flight closes the document as it ends. */
+    override fun close() = lock.close()
 
-    private companion object {
-        fun PDDocument.pageGeometry(scale: Float): StripGeometry {
+    companion object {
+        /** Opens [path], blocking; call it off the main thread. */
+        fun open(
+            path: Path,
+            scale: Float,
+            dispatcher: CoroutineDispatcher,
+            beforeRender: () -> Unit = {},
+        ): PdfBoxDocumentRegionDecoder {
+            val document = Loader.loadPDF(path.toFile())
+            return PdfBoxDocumentRegionDecoder(document, document.pageGeometry(scale), scale, dispatcher, beforeRender)
+        }
+
+        private fun PDDocument.pageGeometry(scale: Float): StripGeometry {
             val box = getPage(0).cropBox
             val rotated = getPage(0).rotation % HALF_TURN != 0
             val widthPts = if (rotated) box.height else box.width
@@ -104,6 +118,6 @@ internal class PdfBoxDocumentRegionDecoder(
             )
         }
 
-        const val HALF_TURN = 180
+        private const val HALF_TURN = 180
     }
 }

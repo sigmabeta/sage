@@ -11,9 +11,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okio.Path
 import kotlin.math.roundToInt
@@ -33,14 +30,16 @@ internal class PdfRendererDocumentRegionDecoder(
     private val scale: Float,
     private val dispatcher: CoroutineDispatcher,
 ) : DocumentRegionDecoder {
-    // PdfRenderer allows one open page at a time, so every page access holds the mutex.
-    private val mutex = Mutex()
     private val descriptor = ParcelFileDescriptor.open(path.toFile(), ParcelFileDescriptor.MODE_READ_ONLY)
     private val renderer = PdfRenderer(descriptor)
     private val geometry = renderer.pageGeometry(scale)
 
-    @Volatile
-    private var closed = false
+    // PdfRenderer allows one open page at a time, so every page access holds the lock. Closing under it
+    // avoids "Current page not closed".
+    private val lock = RenderLock {
+        renderer.close()
+        descriptor.close()
+    }
 
     override val pageCount = geometry.pageCount
     override val pageAspectRatio = geometry.pageAspectRatio
@@ -53,8 +52,7 @@ internal class PdfRendererDocumentRegionDecoder(
         val pages = geometry.pagesIntersecting(region)
 
         withContext(dispatcher) {
-            mutex.withLock {
-                check(!closed) { "Decoder is closed." }
+            lock.withRender {
                 for (page in pages) {
                     val matrix = Matrix().apply {
                         postScale(scale / sampleSize, scale / sampleSize)
@@ -73,18 +71,8 @@ internal class PdfRendererDocumentRegionDecoder(
         return bitmap.asImageBitmap()
     }
 
-    override fun close() {
-        // Waits for a render in flight: closing under the page lock avoids "Current page not closed".
-        runBlocking {
-            mutex.withLock {
-                if (!closed) {
-                    closed = true
-                    renderer.close()
-                    descriptor.close()
-                }
-            }
-        }
-    }
+    /** Doesn't wait: a render in flight closes the renderer as it ends. */
+    override fun close() = lock.close()
 
     private companion object {
         fun PdfRenderer.pageGeometry(scale: Float): StripGeometry {
