@@ -71,7 +71,7 @@ class PdfToBitmapRenderer(
                     newRenderer
                 }
 
-                require(pageNumber <= localPdfRenderer.pageCount) {
+                require(pageNumber < localPdfRenderer.pageCount) {
                     "PDF only has ${localPdfRenderer.pageCount} pages, can't render page $pageNumber."
                 }
 
@@ -97,6 +97,7 @@ class PdfToBitmapRenderer(
             return resultBitmap
         } catch (ex: Exception) {
             hatchet.e("Failed to read PDF: ${ex.message}")
+            // TODO Deleting a file that fails to render is the app's caching policy, not this renderer's.
             if (FileSystem.SYSTEM.exists(pdfFile)) {
                 FileSystem.SYSTEM.delete(pdfFile)
                 hatchet.w("Deleted PDF file at $pdfFile")
