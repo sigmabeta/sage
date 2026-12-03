@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import net.sigmabeta.sage.pdf.DocumentRegionDecoder
 
@@ -44,7 +45,9 @@ internal class TileCache(private val decoder: DocumentRegionDecoder) {
         } catch (error: Exception) {
             failed += tile
         } finally {
-            decoding.remove(tile)
+            // A cancelled decode can finish after a newer one for the same tile started: leave that one.
+            val self = currentCoroutineContext()[Job]
+            if (decoding[tile] === self) decoding.remove(tile)
         }
     }
 }
