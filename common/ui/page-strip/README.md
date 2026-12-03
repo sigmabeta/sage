@@ -1,10 +1,12 @@
 # `:common:ui:page-strip`
 
-> The rules of a page-strip viewer: where a Turn lands and which Page is the Focused page.
+> A page-strip viewer: every Page of a document in one horizontal strip that pans and zooms as one
+> surface, plus the pure rules for where a Turn lands and which Page is the Focused page.
 
 A page-strip viewer shows a Sheet as one horizontal strip of Pages, each sized to fit whole in the
-viewport. This module holds the policy for that strip as pure functions, so the rules can be tested
-without a UI and a composable only has to animate to their results. It has no Compose dependency.
+viewport. The policy lives in pure functions, so the rules are tested without a UI; the `PageStrip`
+composable only animates to their results. It draws its own tiles from a `DocumentRegionDecoder`
+inside telephoto's `zoomable`, the same on Android and desktop.
 
 ## Contents
 
@@ -12,6 +14,57 @@ without a UI and a composable only has to animate to their results. It has no Co
 | --- | --- |
 | `PageStripLayout.kt` | `data class PageStripLayout(pageCount, pageAspect, viewportWidth, viewportHeight, zoom = 1f)`: the strip's geometry (`pageWidth`, `stripWidth`, `isWide`, `fullyVisibleCount`) and queries on it (`pageStart`, `isFullyVisible`, `pageUnderViewportCentre`, `clampOffset`). |
 | `PageStripPolicy.kt` | `TurnDirection`, `StripPosition(offset, focusedPage)`, and the policy functions `turn`, `canTurn`, `placePage` and `focusAfterScroll`. |
+| `PageStrip.kt` | The `PageStrip` composable. |
+| `PageStripState.kt` | `PageStripState` and `rememberPageStripState`. |
+| `RememberDocumentRegionDecoder.kt` | `rememberDocumentRegionDecoder(factory, config)`: opens and closes the document for a strip. |
+| `StripTiling.kt` | Internal tiling maths: `sampleSizeFor`, `visibleRegion`, `tilesCovering`, `baseTiles`. |
+| `TileCache.kt` | Internal: decodes, caches, cancels and drops tiles. |
+
+## Using it
+
+```kotlin
+val decoder = rememberDocumentRegionDecoder(factory, config.copy(pageNumber = null))
+val state = rememberPageStripState(initialPage = 0, onFocusedPageChange = { page -> … })
+PageStrip(state, decoder, onTap = { toggleControls() }, pageDescription = { "page ${it + 1}" })
+
+// Turn controls drawn by the caller:
+Button(enabled = state.canTurnForward, onClick = { scope.launch { state.turn(TurnDirection.FORWARD) } })
+```
+
+`factory` is the platform `DocumentRegionDecoderFactory` from `:common:pdf`
+(`PdfRendererDocumentRegionDecoderFactory` on Android, `PdfBoxDocumentRegionDecoderFactory` on
+desktop). A null decoder means loading, and the strip draws nothing. Any `DocumentRegionDecoder` works,
+for example a flat-colour fake in tests.
+
+### Public API
+
+```kotlin
+@Composable fun PageStrip(state: PageStripState, decoder: DocumentRegionDecoder?, onTap: () -> Unit,
+    modifier: Modifier = Modifier, pageDescription: (Int) -> String = { "page ${it + 1}" })
+
+@Stable class PageStripState {
+    val focusedPage: Int; val isZoomed: Boolean
+    val canTurnForward: Boolean; val canTurnBackward: Boolean
+    suspend fun turn(direction: TurnDirection)   // while zoomed, only resets the zoom
+    suspend fun resetZoom()
+}
+@Composable fun rememberPageStripState(initialPage: Int, onFocusedPageChange: (Int) -> Unit,
+    maxZoom: Float = DEFAULT_MAX_ZOOM): PageStripState
+@Composable fun rememberDocumentRegionDecoder(factory: DocumentRegionDecoderFactory,
+    config: PdfConfigById): DocumentRegionDecoder?
+```
+
+### Behaviour
+
+- Swipes scroll freely. Pinch, trackpad pinch or ctrl+scroll zoom the whole strip, up to `maxZoom`.
+- Left/Right and PageUp/PageDown Turn on key-down. A Turn animates for 250 ms and lands where `turn`
+  says. A Turn while zoomed (`isZoomed`: more than 1% past the fitted size) only resets the zoom.
+- The Focused page follows `focusAfterScroll` on every pan or zoom, `placePage(initialPage)` on opening
+  and `placePage(focusedPage)` after a resize; each change calls `onFocusedPageChange`.
+- The strip asks for keyboard focus when first shown. Taps call `onTap`; the strip draws no controls.
+- Each Page is a transparent semantics node with `pageDescription(page)` as its content description,
+  inside the zoomed content, so its bounds follow pan and zoom. The default description is English;
+  an app passes its own localised text.
 
 ## Coordinates
 
@@ -22,8 +75,8 @@ without a UI and a composable only has to animate to their results. It has no Co
 - Offsets are clamped to `[0, stripWidth - viewportWidth]`. A strip no wider than the viewport is
   centred, which shows up as the negative offset `-(viewportWidth - stripWidth) / 2`.
 - Pages are 0-based.
-
-## Using it
+- The composable hands telephoto the strip at its fitted size, top-left aligned and unscaled, so
+  telephoto's `contentTransformation` maps directly: `zoom = scale.scaleX`, `offset = -offset.x`.
 
 ```kotlin
 val layout = PageStripLayout(pageCount, pageAspect, viewportWidth, viewportHeight)
@@ -33,18 +86,34 @@ val focus = focusAfterScroll(layout, previousOffset, newOffset, position.focused
 position = placePage(resizedLayout, position.focusedPage)             // resize or rotation
 ```
 
-Enable the Turn controls with `canTurn`, which is true exactly when a Turn would change the offset or
-the Focused page.
+## Tiling
+
+- The decoder's virtual image is the whole strip. `virtualPxPerScreenPx = imageSize.height /
+  (fittedStripHeight * zoom)`, and the sample size is the largest power of two at most that, at least 1.
+- A base layer of one tile per Page, at the sample size that brings a Page within 512 px, is decoded
+  once and always drawn, so a pan never shows blank.
+- When the zoom needs a finer sample size than the base layer's, the visible region (from the
+  transformation, plus a quarter-tile margin) is covered by a fixed grid of 512-px tiles
+  (`512 * sampleSize` virtual px each), drawn over the base layer.
+- Tiles are cached by (region, sample size). Tiles that leave the screen or go stale on a zoom change
+  are dropped and their decodes cancelled. The decoder decodes off the main thread.
 
 ## Module facts
 
-- **Plugin:** `sage.kmp`
+- **Plugins:** `sage.kmp`, `sage.compose.kmp`, `sage.compose.uitest`
 - **Targets:** Android + JVM
-- **Source set:** `commonMain`; tests in `commonTest` (run as `jvmTest`)
-- **Dependencies:** none
+- **Source sets:** `commonMain`; pure tests in `commonTest`, Compose UI tests in `jvmTest` (mirrored
+  to `androidDeviceTest`)
+- **Dependencies:** `:common:pdf` (api; the decoder types), `me.saket.telephoto:zoomable` (pan and
+  zoom). Telephoto is a dependency of this module only.
 
 ## Tests
 
-`commonTest` pins narrow and wide Turns with odd and even counts of fully visible Pages, clamping at
-both ends, short strips and one-Page Sheets, `canTurn` at the ends, focus after a scroll and while
-zoomed, and the opening and post-resize positions.
+- `commonTest` pins narrow and wide Turns with odd and even counts of fully visible Pages, clamping at
+  both ends, short strips and one-Page Sheets, `canTurn` at the ends, focus after a scroll and while
+  zoomed, the opening and post-resize positions, and the tiling maths (sample size, visible region,
+  tile grid coverage and edges, base layer).
+- `jvmTest` drives `PageStrip` over a flat-colour fake decoder in a desktop Compose UI test: opening
+  on a Page, key Turns and their 250 ms animation, `canTurn` at the ends and before loading, a zoomed
+  key press, finer tiles when zoomed, focus after a swipe, and taps. It also covers
+  `rememberDocumentRegionDecoder` opening and closing.

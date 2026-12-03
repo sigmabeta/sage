@@ -2,6 +2,7 @@ package net.sigmabeta.sage.ui.pagestrip
 
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -36,11 +37,12 @@ internal class TileCache(
             .forEach { tile -> decoding[tile] = scope.launch { decode(tile) } }
     }
 
-    @Suppress("TooGenericExceptionCaught") // A bad region must not take the viewer down; the base layer stays.
+    // A region that fails to decode must not take the viewer down: the base layer stays in its place.
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
     private suspend fun decode(tile: Tile) {
         try {
             bitmaps[tile] = decoder.decodeRegion(tile.region, tile.sampleSize)
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             failed += tile

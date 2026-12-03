@@ -121,9 +121,9 @@ class PageStripState internal constructor(
 
     /** The strip's layout at the current zoom and its offset, or null before it is shown. */
     private fun currentScroll(): Scroll? {
-        val shape = shape ?: return null
+        val shape = shape
         val transformation = zoomableState.contentTransformation
-        if (!transformation.isSpecified) return null
+        if (shape == null || !transformation.isSpecified) return null
         val layout = PageStripLayout(
             pageCount = shape.pageCount,
             pageAspect = shape.pageAspect,

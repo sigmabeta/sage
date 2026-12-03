@@ -110,7 +110,12 @@ class StripTilingTest {
             regions.forEach { region ->
                 val tiles = tilesCovering(region, sampleSize, image, margin = 0)
                 val union = tiles.map { it.region }.reduce { a, b ->
-                    IntRect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
+                    IntRect(
+                        minOf(a.left, b.left),
+                        minOf(a.top, b.top),
+                        maxOf(a.right, b.right),
+                        maxOf(a.bottom, b.bottom),
+                    )
                 }
                 val area = tiles.sumOf { it.region.width.toLong() * it.region.height }
 

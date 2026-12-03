@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -137,7 +138,7 @@ private fun StripContent(
             }
         },
         modifier = Modifier.drawBehind {
-            (wanted).forEach { tile ->
+            wanted.forEach { tile ->
                 tiles.bitmaps[tile]?.let { drawTile(tile, it, virtualPerContentPx) }
             }
         },
@@ -165,10 +166,13 @@ private fun sharpTiles(
 ): List<Tile> {
     val transformation = state.zoomableState.contentTransformation
     val viewport = state.shape?.viewport
-    if (!transformation.isSpecified || viewport == null) return emptyList()
     val scale = transformation.scale.scaleX
-    val sampleSize = sampleSizeFor(decoder.imageSize.height, fittedHeight, scale)
-    if (sampleSize >= baseSampleSize) return emptyList()
+    val sampleSize = if (transformation.isSpecified) {
+        sampleSizeFor(decoder.imageSize.height, fittedHeight, scale)
+    } else {
+        baseSampleSize
+    }
+    if (viewport == null || sampleSize >= baseSampleSize) return emptyList()
     val region = visibleRegion(viewport, scale, transformation.offset, virtualPerContentPx, decoder.imageSize)
     return tilesCovering(region, sampleSize, decoder.imageSize, margin = TILE_SIZE * sampleSize / MARGIN_DIVISOR)
 }
@@ -176,7 +180,7 @@ private fun sharpTiles(
 /** A quarter of a tile beyond each edge of the viewport is decoded ahead of a pan. */
 private const val MARGIN_DIVISOR = 4
 
-private fun DrawScope.drawTile(tile: Tile, bitmap: androidx.compose.ui.graphics.ImageBitmap, virtualPerContentPx: Float) {
+private fun DrawScope.drawTile(tile: Tile, bitmap: ImageBitmap, virtualPerContentPx: Float) {
     val left = (tile.region.left / virtualPerContentPx).roundToInt()
     val top = (tile.region.top / virtualPerContentPx).roundToInt()
     val right = (tile.region.right / virtualPerContentPx).roundToInt()
