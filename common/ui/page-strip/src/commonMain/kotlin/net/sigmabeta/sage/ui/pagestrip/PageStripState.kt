@@ -43,8 +43,11 @@ class PageStripState internal constructor(
     /** What the strip lays out: set by [PageStrip] once it has a document and a viewport. */
     internal var shape: StripShape? by mutableStateOf(null)
 
-    /** True while the strip moves itself, so the move does not count as a user scroll. */
-    private var isMovingItself = false
+    /**
+     * Where the strip is moving itself to, or null when it isn't. While set, pans and zooms do not
+     * count as user scrolls, and a new Turn starts from here.
+     */
+    private var inFlight: StripPosition? = null
 
     private var lastScroll: Scroll? = null
 
@@ -70,7 +73,9 @@ class PageStripState internal constructor(
             return
         }
         val scroll = currentScroll() ?: return
-        val target = turn(scroll.layout, scroll.offset, focusedPage, direction)
+        // A Turn during another Turn's animation counts from where that one lands, not from mid-way.
+        val from = inFlight ?: StripPosition(scroll.offset, focusedPage)
+        val target = turn(scroll.layout, from.offset, from.focusedPage, direction)
         moveTo(target, tween(TURN_DURATION_MS, easing = FastOutSlowInEasing))
     }
 
@@ -102,22 +107,28 @@ class PageStripState internal constructor(
         val scroll = currentScroll() ?: return
         val previous = lastScroll
         lastScroll = scroll
-        if (isMovingItself || previous == null) return
+        if (inFlight != null || previous == null) return
         // Compare in the new zoom's coordinates: the same content x at the viewport's left edge.
         val previousOffset = previous.offset * scroll.layout.zoom / previous.layout.zoom
         setFocusedPage(focusAfterScroll(scroll.layout, previousOffset, scroll.offset, focusedPage))
     }
 
+    /**
+     * Moves the strip to [target], which becomes the Focused page at once. A newer move cancels this
+     * one (telephoto runs one pan at a time) and takes over [inFlight].
+     */
     private suspend fun moveTo(target: StripPosition, animationSpec: AnimationSpec<Offset>) {
         val start = currentScroll() ?: return
-        isMovingItself = true
+        inFlight = target
+        setFocusedPage(target.focusedPage)
         try {
             zoomableState.panBy(Offset(start.offset - target.offset, 0f), animationSpec)
         } finally {
-            isMovingItself = false
-            lastScroll = currentScroll()
+            if (inFlight === target) {
+                inFlight = null
+                lastScroll = currentScroll()
+            }
         }
-        setFocusedPage(target.focusedPage)
     }
 
     private fun setFocusedPage(page: Int) {

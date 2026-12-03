@@ -48,12 +48,17 @@ class PageStripTest {
         var taps = 0
     }
 
-    private fun ComposeUiTest.showStrip(initialPage: Int, decoder: FlatColourDecoder = FlatColourDecoder()): Strip {
+    private fun ComposeUiTest.showStrip(
+        initialPage: Int,
+        decoder: FlatColourDecoder = FlatColourDecoder(),
+        width: Dp = 400.dp,
+        height: Dp = 300.dp,
+    ): Strip {
         val strip = Strip(decoder)
         setContent {
             strip.state = rememberPageStripState(initialPage, onFocusedPageChange = { strip.focusChanges += it })
             strip.scope = rememberCoroutineScope()
-            Box(Modifier.size(400.dp, 300.dp).testTag(VIEWPORT)) {
+            Box(Modifier.size(width, height).testTag(VIEWPORT)) {
                 PageStrip(
                     state = strip.state,
                     decoder = strip.decoder,
@@ -264,7 +269,32 @@ class PageStripTest {
         assertTrue(distanceFromCentre(2) < 1.dp, "page 3 has landed in the centre")
     }
 
+    @Test
+    fun `two quick turns move two pages`() = runComposeUiTest {
+        // Portrait: narrow, so each Turn moves exactly one Page.
+        val strip = showStrip(
+            initialPage = 0,
+            decoder = FlatColourDecoder(pageCount = 4),
+            width = 300.dp,
+            height = 500.dp,
+        )
+        mainClock.autoAdvance = false
+
+        onNodeWithTag(VIEWPORT).performKeyInput { pressKey(Key.DirectionRight) }
+        mainClock.advanceTimeBy(QUICK_REPEAT_MS)
+        onNodeWithTag(VIEWPORT).performKeyInput { pressKey(Key.DirectionRight) }
+        mainClock.advanceTimeBy(TURN_SETTLE_MS * 2)
+        waitForIdle()
+
+        assertEquals(2, strip.state.focusedPage)
+        assertTrue(isFullyVisible(2), "page 3 is fully visible")
+        assertTrue(distanceFromCentre(2) < 1.dp, "page 3 has landed in the centre")
+    }
+
     private companion object {
+        /** Well inside a Turn's animation. */
+        const val QUICK_REPEAT_MS = 100L
+
         const val HALF_TURN_MS = 125L
 
         /** Longer than the wait for a second tap of a double tap. */
