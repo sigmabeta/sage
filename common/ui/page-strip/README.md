@@ -61,7 +61,9 @@ for example a flat-colour fake in tests.
   says. A Turn while zoomed (`isZoomed`: more than 1% past the fitted size) only resets the zoom.
 - The Focused page follows `focusAfterScroll` on every pan or zoom, `placePage(initialPage)` on opening
   and `placePage(focusedPage)` after a resize; each change calls `onFocusedPageChange`.
-- The strip asks for keyboard focus when first shown. Taps call `onTap`; the strip draws no controls.
+- The strip asks for keyboard focus when first shown. Taps call `onTap` and a double tap zooms; the strip
+  draws no controls. A control drawn over the strip must consume the release of each tap it handles,
+  or the strip counts it too, and two quick taps on a button zoom the strip.
 - Each Page is a transparent semantics node with `pageDescription(page)` as its content description,
   inside the zoomed content, so its bounds follow pan and zoom. The default description is English;
   an app passes its own localised text.

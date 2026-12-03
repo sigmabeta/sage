@@ -47,7 +47,9 @@ import kotlin.math.roundToInt
  * - Swipes and drags scroll freely; pinch, trackpad pinch or ctrl+scroll zoom the whole strip.
  * - Left/Right and PageUp/PageDown Turn (see [PageStripState.turn]). The strip asks for keyboard
  *   focus when it is first shown.
- * - A tap calls [onTap]. The strip draws no controls of its own.
+ * - A tap calls [onTap], and a double tap zooms. The strip draws no controls of its own. Controls
+ *   drawn over it must consume the release of every tap they handle: the strip counts an unconsumed
+ *   release towards its own tap and double tap, so two quick taps on a button would also zoom.
  * - Each Page is a semantics node with [pageDescription] as its content description, and its bounds
  *   follow the pan and zoom, so a test can tell which Pages are fully visible.
  *
