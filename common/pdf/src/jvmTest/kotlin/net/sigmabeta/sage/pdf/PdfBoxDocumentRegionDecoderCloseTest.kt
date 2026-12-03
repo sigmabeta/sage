@@ -21,7 +21,10 @@ import kotlin.test.assertTrue
 class PdfBoxDocumentRegionDecoderCloseTest {
     private fun onePagePdf(): File = File.createTempFile("one", ".pdf").apply {
         deleteOnExit()
-        PDDocument().use { it.addPage(PDPage()); it.save(this) }
+        PDDocument().use { document ->
+            document.addPage(PDPage())
+            document.save(this)
+        }
     }
 
     private val region = IntRect(0, 0, 10, 10)
@@ -53,7 +56,11 @@ class PdfBoxDocumentRegionDecoderCloseTest {
 
     @Test
     fun closingWhileIdleClosesAtOnceAndLaterDecodesAreCancelled(): Unit = runBlocking {
-        val decoder = PdfBoxDocumentRegionDecoder.open(onePagePdf().toOkioPath(), scale = 1f, dispatcher = Dispatchers.IO)
+        val decoder = PdfBoxDocumentRegionDecoder.open(
+            path = onePagePdf().toOkioPath(),
+            scale = 1f,
+            dispatcher = Dispatchers.IO,
+        )
 
         decoder.close()
 

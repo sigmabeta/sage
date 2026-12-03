@@ -42,3 +42,6 @@ internal class StripGeometry(
 
     fun pageOffsetY(region: IntRect, sampleSize: Int): Float = -region.top / sampleSize.toFloat()
 }
+
+/** Why a document with no pages can't be opened as a strip. */
+internal const val NO_PAGES = "The document has no pages."

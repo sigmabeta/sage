@@ -154,6 +154,19 @@ class DocumentRegionDecoderTest {
         assertFailsWith<IllegalArgumentException> { factory.open(config(pageNumber = 1)) }
     }
 
+    @Test
+    fun aDocumentWithNoPagesIsRejected() = runTest {
+        val file = File.createTempFile("empty", ".pdf").apply { deleteOnExit() }
+        PDDocument().use { it.save(file) }
+        val factory = PdfBoxDocumentRegionDecoderFactory(
+            fileSource = { PdfFile(file.toOkioPath(), fromNetwork = false) },
+            scale = 1f,
+        )
+
+        val error = assertFailsWith<IllegalArgumentException> { factory.open(config()) }
+        assertEquals("The document has no pages.", error.message)
+    }
+
     private companion object {
         const val PAGE_WIDTH = 200
         const val PAGE_HEIGHT = 300

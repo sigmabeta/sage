@@ -103,10 +103,17 @@ internal class PdfBoxDocumentRegionDecoder private constructor(
             beforeRender: () -> Unit = {},
         ): PdfBoxDocumentRegionDecoder {
             val document = Loader.loadPDF(path.toFile())
-            return PdfBoxDocumentRegionDecoder(document, document.pageGeometry(scale), scale, dispatcher, beforeRender)
+            val geometry = try {
+                document.pageGeometry(scale)
+            } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
+                document.close()
+                throw failure
+            }
+            return PdfBoxDocumentRegionDecoder(document, geometry, scale, dispatcher, beforeRender)
         }
 
         private fun PDDocument.pageGeometry(scale: Float): StripGeometry {
+            require(numberOfPages > 0) { NO_PAGES }
             val box = getPage(0).cropBox
             val rotated = getPage(0).rotation % HALF_TURN != 0
             val widthPts = if (rotated) box.height else box.width

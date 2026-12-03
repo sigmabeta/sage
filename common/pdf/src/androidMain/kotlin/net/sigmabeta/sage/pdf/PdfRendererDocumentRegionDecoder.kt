@@ -22,17 +22,16 @@ class PdfRendererDocumentRegionDecoderFactory(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : DocumentRegionDecoderFactory(fileSource, scale) {
     override suspend fun openFile(path: Path, scale: Float): DocumentRegionDecoder =
-        withContext(dispatcher) { PdfRendererDocumentRegionDecoder(path, scale, dispatcher) }
+        withContext(dispatcher) { PdfRendererDocumentRegionDecoder.open(path, scale, dispatcher) }
 }
 
-internal class PdfRendererDocumentRegionDecoder(
-    path: Path,
+internal class PdfRendererDocumentRegionDecoder private constructor(
+    private val descriptor: ParcelFileDescriptor,
+    private val renderer: PdfRenderer,
+    private val geometry: StripGeometry,
     private val scale: Float,
     private val dispatcher: CoroutineDispatcher,
 ) : DocumentRegionDecoder {
-    private val descriptor = ParcelFileDescriptor.open(path.toFile(), ParcelFileDescriptor.MODE_READ_ONLY)
-    private val renderer = PdfRenderer(descriptor)
-    private val geometry = renderer.pageGeometry(scale)
 
     // PdfRenderer allows one open page at a time, so every page access holds the lock. Closing under it
     // avoids "Current page not closed".
@@ -74,8 +73,24 @@ internal class PdfRendererDocumentRegionDecoder(
     /** Doesn't wait: a render in flight closes the renderer as it ends. */
     override fun close() = lock.close()
 
-    private companion object {
-        fun PdfRenderer.pageGeometry(scale: Float): StripGeometry {
+    companion object {
+        /** Opens [path], blocking; call it off the main thread. Nothing stays open if it throws. */
+        fun open(path: Path, scale: Float, dispatcher: CoroutineDispatcher): PdfRendererDocumentRegionDecoder {
+            val descriptor = ParcelFileDescriptor.open(path.toFile(), ParcelFileDescriptor.MODE_READ_ONLY)
+            var renderer: PdfRenderer? = null
+            try {
+                renderer = PdfRenderer(descriptor)
+                val geometry = renderer.pageGeometry(scale)
+                return PdfRendererDocumentRegionDecoder(descriptor, renderer, geometry, scale, dispatcher)
+            } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
+                renderer?.close()
+                descriptor.close()
+                throw failure
+            }
+        }
+
+        private fun PdfRenderer.pageGeometry(scale: Float): StripGeometry {
+            require(pageCount > 0) { NO_PAGES }
             val (widthPts, heightPts) = openPage(0).use { it.width to it.height }
             return StripGeometry(
                 pageCount = pageCount,
