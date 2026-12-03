@@ -1,0 +1,15 @@
+=== run: (no args)
+exit: 0
+On-device ui benchmark — 2 device(s): FAKE0001 FAKE0002
+==> Running the ui benchmark (UiScrollBenchmark) on all devices
+> Task stub benchmark
+    Fake_Phone_1-arm64-v8a   measured
+    Fake_Phone_2-armeabi-v7a measured
+✔ measured the ui axis on 2 device(s) — artifacts in <CASE>/app/build/perfbench-device/ui/
+--- files
+app/benchmark/build/outputs/connected_android_test_additional_output/connected/Fake Phone 1 - 13/results-ui.json
+app/benchmark/build/outputs/connected_android_test_additional_output/connected/Fake Phone 2 - 13/results-ui.json
+app/build/perfbench-device/ui/current/Fake_Phone_1-arm64-v8a/results-ui.json
+app/build/perfbench-device/ui/current/Fake_Phone_2-armeabi-v7a/results-ui.json
+app/build/perfbench-device/ui/last-run.log
+
