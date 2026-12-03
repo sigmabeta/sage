@@ -1,5 +1,7 @@
 package net.sigmabeta.sage.ui.pagestrip
 
+import kotlin.math.abs
+
 /** Which way a Turn goes along the strip. */
 public enum class TurnDirection { FORWARD, BACKWARD }
 
@@ -25,6 +27,20 @@ public fun turn(
     val target = turnTarget(layout, offset, focusedPage, direction)
     if (target !in 0 until layout.pageCount) return StripPosition(offset, focusedPage)
     return StripPosition(layout.clampOffset(placementOffset(layout, target, direction)), target)
+}
+
+/**
+ * True exactly when a [turn] in [direction] would change the offset or the Focused page. False at
+ * either end of the Sheet, for a one-Page Sheet and for a strip that fits entirely.
+ */
+fun canTurn(
+    layout: PageStripLayout,
+    offset: Float,
+    focusedPage: Int,
+    direction: TurnDirection,
+): Boolean {
+    val result = turn(layout, offset, focusedPage, direction)
+    return result.focusedPage != focusedPage || abs(result.offset - offset) > PageStripLayout.EPSILON
 }
 
 /**
