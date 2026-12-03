@@ -4,7 +4,10 @@ import androidx.compose.animation.core.SnapSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -291,6 +294,28 @@ class PageStripTest {
         mainClock.advanceTimeBy(TURN_SETTLE_MS)
 
         assertTrue(distanceFromCentre(2) < 1.dp, "page 3 has landed in the centre")
+    }
+
+    @Test
+    fun `a resize keeps the focused page focused and whole`() = runComposeUiTest {
+        val strip = Strip(FlatColourDecoder())
+        var width by mutableStateOf(400.dp)
+        setContent {
+            strip.state = rememberPageStripState(initialPage = 3, onFocusedPageChange = { strip.focusChanges += it })
+            Box(Modifier.size(width, 300.dp).testTag(VIEWPORT)) {
+                PageStrip(strip.state, strip.decoder, onTap = {}, modifier = Modifier.fillMaxSize())
+            }
+        }
+        waitForIdle()
+
+        for (newWidth in listOf(700.dp, 250.dp, 1000.dp, 400.dp)) {
+            width = newWidth
+            waitForIdle()
+
+            assertEquals(3, strip.state.focusedPage, "focus at width $newWidth")
+            assertTrue(isFullyVisible(3), "page 4 is fully visible at width $newWidth")
+        }
+        assertEquals(emptyList(), strip.focusChanges.toList())
     }
 
     @Test

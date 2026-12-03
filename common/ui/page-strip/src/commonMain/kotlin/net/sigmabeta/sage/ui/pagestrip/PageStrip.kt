@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.launch
-import me.saket.telephoto.zoomable.ZoomableContentLocation
 import me.saket.telephoto.zoomable.zoomable
 import net.sigmabeta.sage.pdf.DocumentRegionDecoder
 import kotlin.math.min
@@ -75,14 +74,7 @@ fun PageStrip(
     val fittedPage = shape?.let(::fittedPageSize)
 
     LaunchedEffect(shape) {
-        state.shape = shape
-        if (shape == null || fittedPage == null) return@LaunchedEffect
-        state.zoomableState.setContentLocation(
-            ZoomableContentLocation.unscaledAndTopLeftAligned(
-                Size(fittedPage.width * shape.pageCount, fittedPage.height),
-            ),
-        )
-        state.placeFocusedPage()
+        state.reshape(shape, fittedPage?.let { Size(it.width * shape.pageCount, it.height) })
     }
     LaunchedEffect(state) {
         snapshotFlow { state.zoomableState.contentTransformation }.collect { state.onScrolled() }
