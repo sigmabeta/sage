@@ -11,7 +11,6 @@ androidxComposeCompiler = "1.5.15"
 androidxCore = "1.19.1"
 androidxConstraint = "2.2.2"
 androidxDataStore = "1.3.0"
-androidxHiltNavigationCompose = "1.4.0"
 androidxLifecycle = "2.11.0"
 androidxNavigation = "2.10.2"
 androidXTest = "1.7.0"
@@ -50,8 +49,6 @@ firebasePerfPlugin = "2.0.2"
 gitVersion = "1.6.0"
 gradlePublisher = "4.1.2"
 gmsPlugin = "4.6.0"
-hilt = "2.60.1"
-hilt-work = "1.4.0"
 jankStatsVersion = "1.0.0"
 junit4 = "4.13.2"
 kotlin = "2.4.21"
@@ -130,11 +127,6 @@ androidx-constraint-layout = { group = "androidx.constraintlayout", name = "cons
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "androidxCore" }
 androidx-core-splash = { group = "androidx.core", name = "core-splashscreen", version.ref = "splash" }
 androidx-dataStore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "androidxDataStore" }
-androidx-hilt-navigation = { group = "androidx.hilt", name = "hilt-navigation", version.ref = "androidxHiltNavigationCompose" }
-androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version.ref = "androidxHiltNavigationCompose" }
-androidx-hilt-lifecycle-viewmodel-compose = { group = "androidx.hilt", name = "hilt-lifecycle-viewmodel-compose", version.ref = "androidxHiltNavigationCompose" }
-androidx-hilt-compiler = { group = "androidx.hilt", name = "hilt-compiler", version.ref = "hilt-work" }
-androidx-hilt-work = { group = "androidx.hilt", name = "hilt-work", version.ref = "hilt-work" }
 androidx-lifecycle-common = { group = "androidx.lifecycle", name = "lifecycle-common", version.ref = "androidxLifecycle" }
 androidx-lifecycle-runtimeCompose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "androidxLifecycle" }
 androidx-lifecycle-viewmodel = { group = "androidx.lifecycle", name = "lifecycle-viewmodel", version.ref = "androidxLifecycle" }
@@ -156,15 +148,6 @@ firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
 firebase-performance = { group = "com.google.firebase", name = "firebase-perf" }
-hilt = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
-hilt-core = { group = "com.google.dagger", name = "hilt-core", version.ref = "hilt" }
-hilt-compiler = { group = "com.google.dagger", name = "hilt-android-compiler", version.ref = "hilt" }
-# Plain Dagger (Hilt's underlying engine). Dagger and Hilt always ship the same
-# version. Used by the headless JVM app, which assembles its own @Component
-# rather than running Hilt — Hilt is Android-only by design.
-dagger = { group = "com.google.dagger", name = "dagger", version.ref = "hilt" }
-dagger-compiler = { group = "com.google.dagger", name = "dagger-compiler", version.ref = "hilt" }
-hilt-testing = { group = "com.google.dagger", name = "hilt-android-testing", version.ref = "hilt" }
 
 # JetBrains Compose Multiplatform — platform-agnostic UI libs that build for both Android
 # (alongside androidx-compose-*) and JVM/desktop. The per-OS Skia native artifact is pulled
@@ -267,7 +250,6 @@ logback-classic                = { group = "ch.qos.logback", name = "logback-cla
 
 # SAGE module coordinates — group:name matches auto-substitution (group set in root build.gradle.kts,
 # name = last path segment of the module path so Gradle can substitute without explicit rules)
-vgls-common-appcomm = { group = "com.vgleadsheets", name = "appcomm" }
 sage-common-analytics = { group = "net.sigmabeta.sage", name = "analytics" }
 sage-common-app-dirs = { group = "net.sigmabeta.sage", name = "app-dirs" }
 sage-common-appcomm = { group = "net.sigmabeta.sage", name = "appcomm" }
@@ -343,8 +325,8 @@ compose-multiplatform-gradlePlugin = { module = "org.jetbrains.compose:compose-g
 kotlin-serialization-gradlePlugin = { group = "org.jetbrains.kotlin.plugin.serialization", name = "org.jetbrains.kotlin.plugin.serialization.gradle.plugin", version.ref = "kotlin" }
 
 # Metro DI extensions — the core runtime is auto-added by the dev.zacsweers.metro Gradle
-# plugin; metrox-viewmodel + metrox-viewmodel-compose are the @HiltViewModel / hiltViewModel()
-# replacement (see docs/metro-migration.md).
+# plugin; metrox-viewmodel + metrox-viewmodel-compose provide ViewModel injection
+# (@ViewModelKey contributions resolved with metroViewModel()).
 metrox-viewmodel = { group = "dev.zacsweers.metro", name = "metrox-viewmodel", version.ref = "metro" }
 metrox-viewmodel-compose = { group = "dev.zacsweers.metro", name = "metrox-viewmodel-compose", version.ref = "metro" }
 # Used by sage-build-logic: SageDiModulePlugin applies the Metro plugin and SageFeatureRealPlugin
@@ -363,7 +345,6 @@ firebase-perf = { id = "com.google.firebase.firebase-perf", version.ref = "fireb
 git-version = { id = "io.github.reactivecircus.app-versioning", version.ref = "gitVersion" }
 gradle-publisher = { id = "com.github.triplet.play", version.ref = "gradlePublisher" }
 gms = { id = "com.google.gms.google-services", version.ref = "gmsPlugin" }
-hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
@@ -389,11 +370,4 @@ sage-compose-resources = { id = "sage.compose.resources" }
 sage-screenshot = { id = "sage.screenshot" }
 sage-compose-uitest = { id = "sage.compose.uitest" }
 sage-di = { id = "sage.di" }
-sage-di-worker-android = { id = "sage.di.worker.android" }
 sage-app-versioning = { id = "sage.app.versioning" }
-
-# VGLS plugin aliases — app/feature plugins stay in VGLS build-logic
-vgls-android-app = { id = "vgleadsheets.android.app", version = "1.0" }
-vgls-compose-android-app = { id = "vgleadsheets.compose.android.app", version = "1.0" }
-vgls-feature-android = { id = "vgleadsheets.feature.android", version = "1.0" }
-vgls-feature-compose-android = { id = "vgleadsheets.feature.compose.android", version = "1.0" }
