@@ -1,6 +1,10 @@
 plugins {
     alias(libs.plugins.sage.kmp)
     alias(libs.plugins.sage.kmp.js)
+    // Only for `compose.desktop.currentOs`: the decoder tests need the per-OS Skia native library.
+    // No Compose code lives here; the compiler plugin is what the Compose Gradle plugin requires.
+    alias(libs.plugins.sage.compose.kmp)
+    alias(libs.plugins.compose.multiplatform)
 }
 
 kotlin {
@@ -11,7 +15,30 @@ kotlin {
     sourceSets {
         named("commonMain") {
             dependencies {
-                implementation(projects.common.images)
+                api(projects.common.images)
+                // The fetcher, keyer and metadata are Coil types; Coil and okio are multiplatform.
+                api(libs.coil.kt.core)
+                api(libs.okio)
+                api(projects.common.logging)
+            }
+        }
+        named("androidMain") {
+            dependencies {
+                implementation(libs.androidx.core.ktx)
+            }
+        }
+        named("jvmMain") {
+            dependencies {
+                // Desktop has no android PdfRenderer, so PDFBox (pure JVM) renders the page.
+                implementation(libs.pdfbox)
+            }
+        }
+        named("jvmTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.kotlinx.coroutines.test)
+                implementation(libs.pdfbox)
+                implementation(compose.desktop.currentOs)
             }
         }
     }
