@@ -30,6 +30,21 @@ public fun turn(
 }
 
 /**
+ * The position for opening the Sheet at [page], and for keeping the Focused page fully visible
+ * after a resize or rotation (pass the new [layout] and the Focused page).
+ *
+ * [page] is placed as a forward Turn would place it: centred, or with an even number of Pages
+ * fitting fully, with its left edge (the one it shares with the previous Page) centred. The
+ * offset is then clamped. A [page] outside the Sheet is clamped to the nearest Page, and it
+ * becomes the Focused page.
+ */
+fun placePage(layout: PageStripLayout, page: Int): StripPosition {
+    val target = page.coerceIn(0, layout.pageCount - 1)
+    val offset = placementOffset(layout, target, TurnDirection.FORWARD)
+    return StripPosition(layout.clampOffset(offset), target)
+}
+
+/**
  * True exactly when a [turn] in [direction] would change the offset or the Focused page. False at
  * either end of the Sheet, for a one-Page Sheet and for a strip that fits entirely.
  */
