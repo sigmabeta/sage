@@ -7,7 +7,8 @@ import okio.Path
  * (`PdfRendererDocumentRegionDecoderFactory` on Android, `PdfBoxDocumentRegionDecoderFactory` on
  * desktop) supply the renderer; callers only use [open].
  *
- * @param scale virtual pixels per PDF point. The default of 4 matches the deepest zoom of the viewer.
+ * @param scale virtual pixels per PDF point: the sharpest the document can be drawn. With the default
+ *   of 4, a page stays sharp until it is drawn at more than 4 screen pixels per point.
  */
 abstract class DocumentRegionDecoderFactory(
     private val fileSource: PdfFileSource,

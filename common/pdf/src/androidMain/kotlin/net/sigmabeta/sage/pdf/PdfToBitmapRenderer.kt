@@ -86,7 +86,6 @@ class PdfToBitmapRenderer(
                 resultBitmap = largeBitmap.copy(Bitmap.Config.ALPHA_8, false)
                 smallBitmap = resultBitmap
                 largeBitmap.recycle()
-                // delay(2L * min(width, height))
 
                 hatchet.v("Result bitmap size: ${resultBitmap.byteCount / 1_024 / 1_024f} MiB.")
 

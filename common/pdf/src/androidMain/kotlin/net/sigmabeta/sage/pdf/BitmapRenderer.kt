@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import okio.Path
 
 interface BitmapRenderer {
-    @Suppress("TooGenericExceptionCaught")
     suspend fun renderToBitmap(
         pdfFile: Path?,
         pageNumber: Int,

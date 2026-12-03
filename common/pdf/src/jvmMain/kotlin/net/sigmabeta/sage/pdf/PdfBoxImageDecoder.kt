@@ -21,7 +21,8 @@ import java.awt.image.BufferedImage
  * Desktop equivalent of the android [PdfImageDecoder]: renders a single PDF page to pixels for Coil.
  * Android uses [android.graphics.pdf.PdfRenderer]; the JVM target has none, so
  * PDFBox rasterises the page to a [BufferedImage] which is copied into a skia [Bitmap] and wrapped as
- * a [coil3.Image]. The desktop viewer is non-zooming, so this one-shot full-page render is enough.
+ * a [coil3.Image]. It renders the whole page once, at the requested size, which suits thumbnails and
+ * page images; a zoomable viewer decodes regions through [PdfBoxDocumentRegionDecoderFactory] instead.
  */
 class PdfBoxImageDecoder(
     private val hatchet: Hatchet,
@@ -55,8 +56,8 @@ class PdfBoxImageDecoder(
             )
 
             hatchet.d("Rendering page ${metadata.pageNumber} of $pdfFile at scale $scale")
-            // ARGB (not RGB): VGLS sheets have a transparent page background — the app supplies the
-            // backdrop (as on Android). ImageType.RGB would bake in a white page fill.
+            // ARGB (not RGB): a document with a transparent page background stays transparent, and the
+            // app supplies the backdrop (as on Android). ImageType.RGB would bake in a white page fill.
             PDFRenderer(document).renderImage(metadata.pageNumber, scale, ImageType.ARGB)
         }
 

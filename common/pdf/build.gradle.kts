@@ -1,8 +1,8 @@
 plugins {
     alias(libs.plugins.sage.kmp)
     alias(libs.plugins.sage.kmp.js)
-    // Only for `compose.desktop.currentOs`: the decoder tests need the per-OS Skia native library.
-    // No Compose code lives here; the compiler plugin is what the Compose Gradle plugin requires.
+    // The region decoder's API uses Compose UI types (ImageBitmap, IntRect, IntSize), and the decoder
+    // tests need the per-OS Skia native library (`compose.desktop.currentOs`). There are no composables.
     alias(libs.plugins.sage.compose.kmp)
     alias(libs.plugins.compose.multiplatform)
 }
