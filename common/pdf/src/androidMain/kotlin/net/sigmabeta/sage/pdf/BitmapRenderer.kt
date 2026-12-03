@@ -1,0 +1,14 @@
+package net.sigmabeta.sage.pdf
+
+import android.graphics.Bitmap
+import okio.Path
+
+interface BitmapRenderer {
+    suspend fun renderToBitmap(
+        pdfFile: Path?,
+        pageNumber: Int,
+        width: Int = 160,
+        height: Int = 160,
+        zoom: Float,
+    ): Bitmap
+}

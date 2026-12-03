@@ -3,7 +3,7 @@ package net.sigmabeta.sage.pdf
 import net.sigmabeta.sage.images.PdfSize
 
 data class PdfConfigById(
-    val songId: Long,
+    val documentId: Long,
     val pageNumber: Int?,
     val isAltSelected: Boolean,
     val pdfSize: PdfSize,

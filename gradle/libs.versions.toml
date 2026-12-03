@@ -222,7 +222,7 @@ voyager-screenmodel = { module = "cafe.adriel.voyager:voyager-screenmodel", vers
 voyager-tab-navigator = { module = "cafe.adriel.voyager:voyager-tab-navigator", version.ref = "voyager" }
 voyager-transitions = { module = "cafe.adriel.voyager:voyager-transitions", version.ref = "voyager" }
 webview = { group = "io.github.kevinnzou", name = "compose-webview", version.ref = "webview" }
-zoomable-image-coil3 = { group = "me.saket.telephoto", name = "zoomable-image-coil3", version.ref = "zoomable" }
+telephoto-zoomable = { group = "me.saket.telephoto", name = "zoomable", version.ref = "zoomable" }
 
 # Ktor server (apps/server) — Netty engine, JSON content negotiation, status pages for clean
 # error responses, CORS for the dev-server cross-origin setup, partial-content for Range
@@ -274,6 +274,7 @@ sage-common-ui-composables = { group = "net.sigmabeta.sage", name = "composables
 sage-common-ui-desktopWindow = { group = "net.sigmabeta.sage", name = "desktop-window" }
 sage-common-ui-keyboardFocus = { group = "net.sigmabeta.sage", name = "keyboard-focus" }
 sage-common-ui-listScreens = { group = "net.sigmabeta.sage", name = "list-screens" }
+sage-common-ui-pageStrip = { group = "net.sigmabeta.sage", name = "page-strip" }
 sage-common-ui-searchScreen = { group = "net.sigmabeta.sage", name = "search-screen" }
 sage-common-ui-strings = { group = "net.sigmabeta.sage", name = "strings" }
 sage-testing-perfbenchCore = { group = "net.sigmabeta.sage", name = "perfbench-core" }
