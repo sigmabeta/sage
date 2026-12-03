@@ -11,7 +11,7 @@ interface lives in `:common:appcomm`, the wiring is supplied here.
 
 | File | What it is |
 | --- | --- |
-| `EventDispatcherReal.kt` | `EventDispatcher` impl. Holds a mutable set of `EventSink`s; `sendEvent` logs the event via `Analytics` then forwards it to each sink. `addEventSink`/`removeEventSink` manage the set. |
+| `EventDispatcherReal.kt` | `EventDispatcher` impl. `sendEvent` logs the event via `Analytics` then forwards it to each registered `EventSink`. Thread-safe: the sinks are an immutable set swapped atomically, and a send delivers to its snapshot outside any lock. |
 
 ## Why depend on this module
 
@@ -33,9 +33,26 @@ dispatcher.addEventSink(mySink)
 dispatcher.sendEvent(SomeSageEvent)
 ```
 
+## Threading
+
+`sendEvent`, `addEventSink` and `removeEventSink` may be called from any thread. Sinks run
+on the sending thread, in registration order, and may add or remove sinks (themselves
+included) while handling an event. A change applies to sends that start after it returns:
+a sink removed during a delivery may still get the event in flight, but nothing sent after
+`removeEventSink` returns.
+
+## Tests
+
+- `EventDispatcherRealTest` (commonTest): fan-out, removal of another sink or of itself
+  during delivery, a sink added during delivery, duplicate registration.
+- `EventDispatcherRealConcurrencyTest` (jvmSharedTest): sender threads racing threads that
+  register and unregister sinks; no exception, and every sink receives every event sent
+  while it was registered.
+
 ## Module facts
 
 - **Plugin:** `sage.kmp`
 - **Targets:** Android + JVM
-- **Source set:** `commonMain` (deps declared on the `jvmSharedMain` source set)
+- **Source set:** `commonMain` (deps declared on the `jvmSharedMain` source set); tests in
+  `commonTest` and `jvmSharedTest`
 - **SAGE/module dependencies:** `:common:analytics`, `:common:appcomm`

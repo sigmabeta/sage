@@ -14,5 +14,11 @@ kotlin {
                 api(projects.common.appcomm)
             }
         }
+
+        named("commonTest") {
+            dependencies {
+                implementation(kotlin("test"))
+            }
+        }
     }
 }
