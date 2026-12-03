@@ -10,16 +10,16 @@ import kotlinx.serialization.json.JsonObject
  * One perfbench run: the fingerprint-scoped document a device axis writes as `results-<axis>.json`.
  *
  * One file carries every axis measured by a single invocation, keyed by axis name under [axes].
- * Results are never merged across runs — the file is the unit a baseline diff compares against, so
- * the top-level [machine] block applies to all axes in it.
+ * Results are never merged across runs, so the top-level [machine] block applies to all axes in it.
  *
  * There is deliberately no corpus block: an app pins what it measured with [fixtureHash] instead.
  *
- * [fixtureHash] is optional. When either run carries one, two runs are comparable only if both do
- * and the values are equal (see [compareRuns]); an app whose data is deterministic leaves it unset.
- * [provenance] is an app's own free-form record of where the run came from (commits, build flags,
- * corpus facts). SAGE never interprets it: it is read and written back untouched. Both fields are
- * left out of the file when unset, so documents written before they existed keep their exact shape.
+ * [fixtureHash] is optional: it names the data the run measured, so a reader can tell whether two
+ * runs did the same work. SAGE carries it and never interprets it; an app whose data is
+ * deterministic leaves it unset. [provenance] is an app's own free-form record of where the run
+ * came from (commits, build flags, corpus facts). SAGE never interprets it: it is read and written
+ * back untouched. Both fields are left out of the file when unset, so documents written before
+ * they existed keep their exact shape.
  */
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -55,11 +55,8 @@ sealed interface Axis
  * An axis SAGE has no schema for: an app-defined `class` (e.g. an audio axis) and the rest of its
  * JSON object, exactly as read.
  *
- * It can still be compared and baselined if the app declares how, in a `primary_metric` entry of
- * [body]: `{"label": "render wall median (s)", "field": "median", "id_field": "path"}`. Each entry
- * of the axis's `results` array is then keyed by its `id_field` string (default `scenario`) and
- * costed by its numeric `field` (lower is better). An axis without that entry is carried along but
- * takes no part in comparison.
+ * Whatever the body holds (a `primary_metric` declaration, nested objects, fields added later) is
+ * written back exactly as it was read; SAGE reads none of it.
  */
 data class GenericAxis(val type: String, val body: JsonObject) : Axis
 
@@ -84,8 +81,8 @@ data class UiAxisConfig(
  * iterations — the frame-time distribution a jank investigation reads. [jankPercent] is the share
  * of frames that missed their deadline (a positive `frameOverrunMs`), `null` on devices that can't
  * report frame overrun. [traceSections] carries the labelled trace sums the scenario was told to
- * watch (`GridImage`, `CrossfadeImage`), so a regression in the work *behind* a frame is visible
- * next to the frame-time percentiles.
+ * watch (`GridImage`, `CrossfadeImage`), so a change in the work *behind* a frame is visible next
+ * to the frame-time percentiles.
  */
 @Serializable
 data class UiResult(

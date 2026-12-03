@@ -1,17 +1,7 @@
 plugins {
-    alias(libs.plugins.sage.jvm)
-    alias(libs.plugins.kotlin.serialization)
-}
-
-// A measurement tool, not a shipped app: an explicit `run` task rather than the `application`
-// plugin (no distribution or start scripts). Devices measure; this CLI only reads, compares and
-// merges their result documents.
-tasks.register<JavaExec>("run") {
-    group = "application"
-    description = "Run the perfbench CLI (diff, baseline)."
-    mainClass.set("net.sigmabeta.sage.perfbench.MainKt")
-    classpath = sourceSets["main"].runtimeClasspath
-    standardInput = System.`in`
+    // No Kotlin here: the module holds the shared on-device benchmark script and its test. `base`
+    // supplies the `check` lifecycle task the script test hangs off.
+    base
 }
 
 // The device script (scripts/device-common.sh) is plain bash, tested against stub adb and gradlew
@@ -29,9 +19,3 @@ val deviceScriptTest = tasks.register<Exec>("deviceScriptTest") {
 }
 
 tasks.named("check") { dependsOn(deviceScriptTest) }
-
-dependencies {
-    implementation(projects.testing.perfbenchCore)
-
-    testImplementation(libs.junit4)
-}

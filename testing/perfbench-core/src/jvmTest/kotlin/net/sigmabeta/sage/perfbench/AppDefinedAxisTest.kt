@@ -5,7 +5,6 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,46 +38,13 @@ class AppDefinedAxisTest {
     }
 
     @Test
-    fun `an axis that declares its primary metric is compared by it`() {
-        val compared = assertIs<DiffOutcome.Compared>(compareRuns(decode(DOCUMENT), decode(DOCUMENT_FASTER)))
-        val audio = compared.report.axes.single { it.axis == "audio" }
-
-        assertEquals("render wall median (s)", audio.metricLabel)
-        assertEquals(listOf("a.nsf", "b.nsf"), audio.scenarios.map { it.scenario })
-        assertEquals(2.0, audio.scenarios.first().ratio, 1e-9)
-        assertEquals(1.0, audio.scenarios.last().ratio, 1e-9)
-    }
-
-    @Test
-    fun `an entry without a measurement is carried but not compared, and still counts in the scenario set`() {
+    fun `a declared primary metric is carried in the axis body untouched`() {
         val audio = decode(DOCUMENT).axes.getValue("audio") as GenericAxis
 
-        assertEquals(setOf("a.nsf", "b.nsf", "broken.nsf"), audio.entriesById().keys)
-        assertEquals(setOf("a.nsf", "b.nsf"), audio.primaryMetric()!!.values.keys)
-    }
-
-    @Test
-    fun `an axis with no declared primary metric is carried but never compared`() {
-        val undeclared = decode(DOCUMENT.replace(Regex("\"primary_metric\": \\{[^}]*\\},"), ""))
-        val other = decode(DOCUMENT_FASTER.replace(Regex("\"primary_metric\": \\{[^}]*\\},"), ""))
-
-        assertNull((undeclared.axes.getValue("audio") as GenericAxis).primaryMetric())
-        val compared = assertIs<DiffOutcome.Compared>(compareRuns(undeclared, other))
-        assertEquals(listOf("ui"), compared.report.axes.map { it.axis })
-    }
-
-    @Test
-    fun `a baseline takes the median recording's whole entry for an app-defined axis`() {
-        val recordings = listOf(9.0, 7.0, 8.0).mapIndexed { index, wall ->
-            decode(DOCUMENT.replace("\"median\": 1.0,", "\"median\": $wall, \"note\": \"pass $index\","))
-        }
-
-        val merged = assertIs<BaselineOutcome.Merged>(medianBaseline(recordings))
-
-        val entry = (merged.result.axes.getValue("audio") as GenericAxis).entriesById().getValue("a.nsf")
-        assertEquals(8.0, entry.jsonObject.getValue("median").toString().toDouble(), 0.0)
-        assertEquals("\"pass 2\"", entry.jsonObject.getValue("note").toString())
-        assertEquals(setOf("audio", "ui"), merged.spreads.map { it.axis }.toSet())
+        assertEquals(
+            """{"label":"render wall median (s)","field":"median","id_field":"path"}""",
+            audio.body.getValue("primary_metric").toString(),
+        )
     }
 
     @Test
@@ -98,10 +64,20 @@ class AppDefinedAxisTest {
         assertTrue(!json.contains("fixture_hash"))
     }
 
+    @Test
+    fun `a fixture hash round-trips as written`() {
+        val result = decode(DOCUMENT).copy(fixtureHash = "1a2b3c")
+
+        val back = PerfbenchJson.decodeFromString<PerfResult>(PerfbenchJson.encodeToString(result))
+
+        assertEquals("1a2b3c", back.fixtureHash)
+        assertTrue(PerfbenchJson.encodeToString(result).contains("\"fixture_hash\": \"1a2b3c\""))
+    }
+
     private fun decode(json: String): PerfResult = PerfbenchJson.decodeFromString(json)
 
     private companion object {
-        fun document(aMedian: String): String = """
+        val DOCUMENT = """
             {
                 "generated": "2026-11-11T12:00:00+00:00",
                 "config": { "scenarios": ["ui.scroll", "a.nsf", "b.nsf"] },
@@ -123,7 +99,7 @@ class AppDefinedAxisTest {
                         "config": { "sample_seconds": 30, "repeats": 3 },
                         "primary_metric": { "label": "render wall median (s)", "field": "median", "id_field": "path" },
                         "results": [
-                            { "path": "a.nsf", "rtf": 30.0, "cpu_s": 0.9, "median": $aMedian, "samples": [1.0, 1.0] },
+                            { "path": "a.nsf", "rtf": 30.0, "cpu_s": 0.9, "median": 1.0, "samples": [1.0, 1.0] },
                             { "path": "b.nsf", "rtf": 30.0, "median": 2.0, "samples": [2.0] },
                             { "path": "broken.nsf", "error": "unsupported" }
                         ]
@@ -132,8 +108,5 @@ class AppDefinedAxisTest {
                 "provenance": { "app_commit": "deadbeef", "flags": ["x", "y"], "nested": { "n": 1 } }
             }
         """.trimIndent()
-
-        val DOCUMENT = document("1.0")
-        val DOCUMENT_FASTER = document("0.5")
     }
 }

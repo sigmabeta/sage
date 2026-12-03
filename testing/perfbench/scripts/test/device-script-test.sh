@@ -7,17 +7,16 @@
 # the oldest this script has to run on. All devices and serials are fake.
 #
 # Two kinds of check:
-#   golden   behaviour that existed before this script moved into SAGE: exit code, output, and the
-#            files left behind must equal golden/<case>.txt. Those files were captured from the
-#            original app-local script on these same stubs (see "Regenerating" in the README), so
-#            a drift in a verdict line, exit code, file name or location fails here.
-#   direct   the new behaviour (single Scenario, iterations, wrapper variables), asserted in place.
+#   golden   whole transcripts: exit code, output, and the files left behind must equal
+#            golden/<case>.txt, so a drift in a per-device line, a final line, an exit code, a file
+#            name or a location fails here.
+#   direct   single behaviours (single Scenario, iterations, wrapper variables, the pre-run hook),
+#            asserted in place.
 #
 # Usage: device-script-test.sh                        run every check
-#        DEVICE_COMMON_UNDER_TEST=<file> ...         run against another copy of the script (used to
-#                                                    show the regression tests catch the old behaviour)
-#        LEGACY_DIR=<dir> device-script-test.sh       regenerate golden/ from the original script:
-#                                                     <dir>/scripts/benchmark/device-{common,ui}.sh
+#        DEVICE_COMMON_UNDER_TEST=<file> ...         run against another copy of the script
+#        UPDATE_GOLDEN=1 device-script-test.sh        rewrite golden/ from the script under test, then
+#                                                     review every changed file before committing it
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,7 +48,7 @@ assert_no_file() { if [ -e "$2" ]; then bad "$1: unexpected file $2"; else ok; f
 new_case() {
   CASE="$1"
   WRAPPER_EXTRA=""
-  CASE_DIR="$TMP/$CASE${GOLDEN_NOISE:+-noise$GOLDEN_NOISE}"
+  CASE_DIR="$TMP/$CASE"
   ROOT="$CASE_DIR/app"
   export STUB_DIR="$CASE_DIR/stub"
   mkdir -p "$ROOT/scripts/benchmark" "$STUB_DIR/dev" "$CASE_DIR/bin"
@@ -59,17 +58,8 @@ new_case() {
   chmod +x "$CASE_DIR/bin/adb" "$ROOT/gradlew"
   export STUB_ADDITIONAL_OUT="$ROOT/benchmark/build/outputs/connected_android_test_additional_output"
   export STUB_AXIS=ui
-  unset STUB_RESULT_SERIALS STUB_REFUSE_SERIALS STUB_BENCH_RC STUB_DIFF STUB_BASELINE_REFUSE STUB_NOISE
-  unset EXAMPLE_PERF_BASELINE
-  [ -z "${GOLDEN_NOISE:-}" ] || export STUB_NOISE="$GOLDEN_NOISE"
-  if [ -n "${LEGACY_DIR:-}" ]; then
-    cp "$LEGACY_DIR/scripts/benchmark/device-common.sh" "$LEGACY_DIR/scripts/benchmark/device-ui.sh" \
-      "$ROOT/scripts/benchmark/"
-  else
-    write_wrapper
-  fi
-  # The baseline root is pinned inside the case dir so no run can touch a real baseline.
-  export EXAMPLE_PERF_BASELINE="$CASE_DIR/baselines"
+  unset STUB_RESULT_SERIALS STUB_REFUSE_SERIALS STUB_BENCH_RC
+  write_wrapper
 }
 
 # The wrapper an app writes: sets its variables, sources SAGE's script, calls the entry point.
@@ -83,7 +73,6 @@ AXIS="ui"
 TEST_CLASS="com.example.app.benchmark.UiScrollBenchmark"
 BENCHMARK_TASK=":benchmark:connectedBenchmarkAndroidTest"
 ADDITIONAL_OUT="benchmark/build/outputs/connected_android_test_additional_output"
-BASELINE_ENV_VAR="EXAMPLE_PERF_BASELINE"
 ${WRAPPER_EXTRA:-}
 source "$COMMON"
 benchmark_device_main "\$@"
@@ -108,7 +97,7 @@ run_wrapper() {
 }
 
 files_listing() {
-  (cd "$CASE_DIR" && find app/build app/benchmark baselines -type f 2>/dev/null | LC_ALL=C sort)
+  (cd "$CASE_DIR" && find app/build app/benchmark -type f 2>/dev/null | LC_ALL=C sort)
 }
 
 # record_step <label> <args…> — golden transcript of one invocation.
@@ -120,10 +109,10 @@ record_step() {
   TRANSCRIPT="$TRANSCRIPT=== $label: ${*:-(no args)}"$'\n'"exit: $RC"$'\n'"$OUTPUT"$'\n'"--- files"$'\n'"$(files_listing)"$'\n\n'
 }
 
-# golden_check — compare (or, with LEGACY_DIR, write) the transcript for this case.
+# golden_check — compare (or, with UPDATE_GOLDEN=1, write) the transcript for this case.
 golden_check() {
   local file="$GOLDEN/$CASE.txt"
-  if [ -n "${LEGACY_DIR:-}" ]; then
+  if [ -n "${UPDATE_GOLDEN:-}" ]; then
     mkdir -p "$GOLDEN"
     printf '%s' "$TRANSCRIPT" >"$file"
     echo "wrote $file"
@@ -146,108 +135,68 @@ two_phones() {
 }
 
 BASE_LABEL="Fake_Phone_1-arm64-v8a"
+FAKE2_LABEL="Fake_Phone_2-armeabi-v7a"
 
 # =============================================================================
-# golden cases: behaviour that must not change
+# golden cases: whole transcripts
 # =============================================================================
-# The golden cases, run once against a quiet build and again with a build that prints noise lines to
-# stdout around the CLI's own output (GOLDEN_NOISE=1: before it; 2: before and after). A noisy build
-# must not change a single byte of the script's behaviour, so the same golden files apply.
-run_golden_cases() {
-  new_case no_device
-  record_step run
-  golden_check
+new_case no_device
+record_step run
+golden_check
 
-  new_case duplicate_transport
-  add_device FAKE0001 "Fake Phone 1" arm64-v8a SAME-HW
-  add_device FAKE0002 "Fake Phone 1" arm64-v8a SAME-HW
-  record_step run
-  golden_check
+new_case duplicate_transport
+add_device FAKE0001 "Fake Phone 1" arm64-v8a SAME-HW
+add_device FAKE0002 "Fake Phone 1" arm64-v8a SAME-HW
+record_step run
+golden_check
 
-  new_case first_run_records
-  one_phone
-  record_step first
-  golden_check
+new_case measured
+two_phones
+record_step run
+golden_check
 
-  new_case gate_held
-  one_phone
-  export STUB_DIFF=held
-  record_step record --record
-  record_step gate
-  golden_check
+new_case partial_results
+two_phones
+STUB_RESULT_SERIALS="FAKE0001"
+STUB_REFUSE_SERIALS="FAKE0002"
+export STUB_RESULT_SERIALS STUB_REFUSE_SERIALS
+record_step run
+golden_check
 
-  new_case gate_regressed
-  one_phone
-  record_step record --record
-  STUB_DIFF=regressed; export STUB_DIFF
-  record_step gate
-  record_step gate-looser --threshold 0.5
-  golden_check
+new_case bench_task_fails_results_kept
+one_phone
+STUB_BENCH_RC=1; export STUB_BENCH_RC
+record_step run
+golden_check
 
-  new_case compare_refused
-  one_phone
-  record_step record --record
-  STUB_DIFF=refused; export STUB_DIFF
-  record_step gate
-  golden_check
+new_case usage_errors
+one_phone
+record_step record --record
+record_step record-runs --record-runs 3
+record_step threshold --threshold 0.9
+record_step unknown-option --frobnicate
+record_step stray-argument stray
+golden_check
 
-  new_case diff_failed
-  one_phone
-  record_step record --record
-  STUB_DIFF=fail; export STUB_DIFF
-  record_step gate
-  golden_check
-
-  new_case record_passes
-  two_phones
-  record_step record --record --record-runs 2
-  golden_check
-
-  new_case baseline_refused
-  one_phone
-  STUB_BASELINE_REFUSE=1; export STUB_BASELINE_REFUSE
-  record_step record --record
-  golden_check
-
-  new_case partial_results
-  two_phones
-  STUB_RESULT_SERIALS="FAKE0001"
-  STUB_REFUSE_SERIALS="FAKE0002"
-  export STUB_RESULT_SERIALS STUB_REFUSE_SERIALS
-  record_step first
-  golden_check
-
-  new_case bench_task_fails_results_kept
-  one_phone
-  STUB_BENCH_RC=1; export STUB_BENCH_RC
-  record_step first
-  golden_check
-
-  new_case usage_errors
-  one_phone
-  record_step bad-threshold --threshold 2
-  record_step bad-record-runs --record-runs 0
-  record_step unknown-option --frobnicate
-  record_step stray-argument stray
-  golden_check
-
-}
-
-GOLDEN_NOISE=""
-run_golden_cases
-if [ -z "${LEGACY_DIR:-}" ]; then
-  for GOLDEN_NOISE in 1 2; do
-    run_golden_cases
-  done
-fi
-GOLDEN_NOISE=""
-
-# Regenerating goldens runs only the cases above, against the original script.
-if [ -n "${LEGACY_DIR:-}" ]; then exit 0; fi
+# Rewriting goldens runs only the cases above.
+if [ -n "${UPDATE_GOLDEN:-}" ]; then exit 0; fi
 
 # =============================================================================
-# direct checks: new behaviour
+# direct checks
 # =============================================================================
+
+# -- one line per measured device, and nothing but the benchmark task runs ----
+new_case measured_lines
+two_phones
+run_wrapper
+assert_eq "measured exit" 0 "$RC"
+assert_eq "one measured line per device" "$BASE_LABEL $FAKE2_LABEL" \
+  "$(printf '%s\n' "$OUTPUT" | sed -n -E 's/^[[:space:]]*([^[:space:]]+)[[:space:]]+measured[[:space:]]*$/\1/p' | tr '\n' ' ' | sed 's/ $//')"
+assert_eq "only the benchmark task ran" 1 "$(grep -c . "$STUB_DIR/gradle.log")"
+assert_eq "only result documents are kept" \
+  "$BASE_LABEL/results-ui.json $FAKE2_LABEL/results-ui.json" \
+  "$(cd "$ROOT/build/perfbench-device/ui/current" && find . -type f | sed 's#^\./##' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+assert_contains "final line" "$OUTPUT" "measured the ui axis on 2 device(s)"
 
 # -- the full run passes the iteration count and no scenario ------------------
 new_case iterations_default
@@ -260,7 +209,6 @@ assert_contains "test class passed" "$(cat "$STUB_DIR/gradle.log")" \
   "-Pandroid.testInstrumentationRunnerArguments.class=com.example.app.benchmark.UiScrollBenchmark"
 assert_not_contains "no scenario argument on a full run" "$(cat "$STUB_DIR/gradle.log")" "perfbench.scenario"
 assert_contains "benchmark task" "$(cat "$STUB_DIR/gradle.log")" ":benchmark:connectedBenchmarkAndroidTest"
-assert_contains "default CLI task" "$(cat "$STUB_DIR/gradle.log")" "gradlew -q --console=plain :sage:testing:perfbench:run"
 
 new_case iterations_flag
 one_phone
@@ -271,81 +219,32 @@ assert_eq "iterations 0 is usage" 2 "$RC"
 run_wrapper --iterations x
 assert_eq "iterations x is usage" 2 "$RC"
 
-# -- a noisy build leaves the diff document exactly as the CLI wrote it ------
-new_case noisy_diff_document
-one_phone
-STUB_NOISE=2; export STUB_NOISE
-run_wrapper --record --record-runs 1
-STUB_DIFF=held; export STUB_DIFF
-run_wrapper
-assert_eq "noisy compare exit" 0 "$RC"
-assert_eq "noisy diff document" '{"geometric_mean":1.02,"threshold":0.95,"regressed":false,"axes":{}}' \
-  "$(cat "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/diff-ui.json")"
-assert_contains "noisy compare verdict" "$OUTPUT" "1.02x  ok"
-STUB_DIFF=refused; export STUB_DIFF
-run_wrapper
-assert_contains "refusal reason, not noise" "$OUTPUT" "cannot compare the ui axis — Refusing to compare: scenario sets differ"
-assert_not_contains "no firebase line in the flag" "$OUTPUT" "Including firebase"
-assert_no_file "a refusal leaves no diff" "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/diff-ui.json"
-run_wrapper --record
-assert_contains "noisy record summary" "$OUTPUT" "scenario_a  spread 1.0%"
-assert_not_contains "noise not in the record summary" "$OUTPUT" "Including firebase"
-STUB_BASELINE_REFUSE=1; export STUB_BASELINE_REFUSE
-run_wrapper --record
-assert_contains "refused merge reason" "$OUTPUT" "could not record the ui baseline — Refusing to merge: scenario sets differ"
-
-# -- a Fixture-hash refusal is a flag, not a regression: no diff file, Baseline untouched ----
-for fixture_case in fixture_differs:"baseline 1a2b3c, current 4d5e6f" fixture_one_sided:"baseline has none, current 4d5e6f"; do
-  new_case "refused_${fixture_case%%:*}"
-  one_phone
-  run_wrapper --record --record-runs 1
-  FIXTURE_BASELINE="$CASE_DIR/baselines/$BASE_LABEL/results-ui.json"
-  baseline_before="$(cksum <"$FIXTURE_BASELINE")"
-  STUB_DIFF="${fixture_case%%:*}"; export STUB_DIFF
-  run_wrapper
-  assert_contains "${fixture_case%%:*} is shown as a refusal" "$OUTPUT" \
-    "cannot compare the ui axis — Refusing to compare: fixture hash differs (${fixture_case#*:})"
-  assert_not_contains "${fixture_case%%:*} is not a regression" "$OUTPUT" "regressed"
-  assert_no_file "${fixture_case%%:*} leaves no diff" "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/diff-ui.json"
-  assert_eq "${fixture_case%%:*} leaves the Baseline untouched" "$baseline_before" "$(cksum <"$FIXTURE_BASELINE")"
-  unset STUB_DIFF
-done
-
-# -- a single scenario never touches the Baseline or the full run's artifacts --
+# -- a single scenario never touches the full run's artifacts -----------------
 new_case single_scenario
 one_phone
-run_wrapper --record --record-runs 1
-STUB_DIFF=held; export STUB_DIFF
 run_wrapper
-assert_eq "full gate exit" 0 "$RC"
-BASELINE="$CASE_DIR/baselines/$BASE_LABEL/results-ui.json"
+assert_eq "full run exit" 0 "$RC"
 CUR="$ROOT/build/perfbench-device/ui/current/$BASE_LABEL"
-assert_file "baseline exists" "$BASELINE"
-assert_file "full diff exists" "$CUR/diff-ui.json"
-before_sum="$(cat "$BASELINE" "$CUR/diff-ui.json" "$CUR/results-ui.json" "$ROOT/build/perfbench-device/ui/last-run.log" | cksum)"
-before_cli="$(grep -c 'perfbench:run' "$STUB_DIR/gradle.log")"
-STUB_DIFF=regressed; export STUB_DIFF # would fail the run if a comparison happened
+assert_file "full result exists" "$CUR/results-ui.json"
+before_sum="$(cat "$CUR/results-ui.json" "$ROOT/build/perfbench-device/ui/last-run.log" | cksum)"
 run_wrapper --scenario home_scroll --iterations 3
 assert_eq "scenario exit" 0 "$RC"
-assert_contains "says not compared" "$OUTPUT" "NOT compared with the Baseline"
-assert_contains "says baseline untouched" "$OUTPUT" "Baseline and the last full run's diff are untouched"
+assert_contains "says the full run is untouched" "$OUTPUT" "the last full run's results are untouched"
 assert_contains "scenario arg" "$(cat "$STUB_DIR/gradle.log")" \
   "-Pandroid.testInstrumentationRunnerArguments.net.sigmabeta.sage.perfbench.scenario=home_scroll"
 assert_contains "iterations with scenario" "$(cat "$STUB_DIR/gradle.log")" "perfbench.iterations=3"
-after_sum="$(cat "$BASELINE" "$CUR/diff-ui.json" "$CUR/results-ui.json" "$ROOT/build/perfbench-device/ui/last-run.log" | cksum)"
-assert_eq "baseline, diff, current result and log unchanged" "$before_sum" "$after_sum"
-assert_eq "no CLI (diff/baseline) call for a scenario run" "$before_cli" "$(grep -c 'perfbench:run' "$STUB_DIR/gradle.log")"
+after_sum="$(cat "$CUR/results-ui.json" "$ROOT/build/perfbench-device/ui/last-run.log" | cksum)"
+assert_eq "full run's result and log unchanged" "$before_sum" "$after_sum"
 SC="$ROOT/build/perfbench-device/ui/scenario-home_scroll"
 assert_file "scenario result" "$SC/current/$BASE_LABEL/results-ui.json"
 assert_file "scenario log" "$SC/last-run.log"
-assert_no_file "no diff for a scenario run" "$SC/current/$BASE_LABEL/diff-ui.json"
-assert_contains "scenario output path" "$OUTPUT" "scenario-home_scroll/current/$BASE_LABEL/results-ui.json"
+assert_contains "scenario output path" "$OUTPUT" "measured scenario home_scroll → <CASE>/app/build/perfbench-device/ui/scenario-home_scroll/current/$BASE_LABEL/results-ui.json"
 
-new_case single_scenario_first_run_records_nothing
+new_case single_scenario_writes_only_its_own_dir
 one_phone
 run_wrapper --scenario only_one
-assert_eq "scenario with no Baseline exit" 0 "$RC"
-assert_no_file "a scenario run does not become the Baseline" "$CASE_DIR/baselines"
+assert_eq "scenario alone exit" 0 "$RC"
+assert_no_file "no full-run current/ from a scenario run" "$ROOT/build/perfbench-device/ui/current"
 
 new_case single_scenario_no_result
 add_device FAKE0001 "Fake Phone 1" arm64-v8a
@@ -355,9 +254,6 @@ assert_contains "names the phone" "$OUTPUT" "Fake_Phone_1-arm64-v8a: no ui resul
 
 new_case scenario_usage
 one_phone
-run_wrapper --scenario a --record
-assert_eq "--scenario with --record" 2 "$RC"
-assert_contains "explains why" "$OUTPUT" "--scenario cannot be combined with --record"
 run_wrapper --scenario 'a b'
 assert_eq "scenario id with a space" 2 "$RC"
 run_wrapper --scenario
@@ -367,32 +263,27 @@ assert_eq "--scenario= form" 0 "$RC"
 assert_contains "scenario= value used" "$(cat "$STUB_DIR/gradle.log")" "perfbench.scenario=x_1.y"
 
 # -- the wrapper variables -----------------------------------------------------
-new_case custom_variables
+# A wrapper written for an earlier version of this script may still set variables it no longer
+# reads (even with values that version refused). They are ignored: the run is unchanged.
+new_case old_wrapper_variables_are_ignored
 one_phone
 WRAPPER_EXTRA='CLI_TASK=":tools:perfbench:run"
-BASELINE_ENV_VAR="MY_APP_BASELINE"
-ADDITIONAL_OUT="'"$STUB_ADDITIONAL_OUT"'"'
+BASELINE_ENV_VAR="NOT A NAME"'
 write_wrapper
-unset EXAMPLE_PERF_BASELINE
-export MY_APP_BASELINE="$CASE_DIR/elsewhere"
 run_wrapper
-assert_eq "custom variables exit" 0 "$RC"
-assert_file "baseline under the custom env var's root" "$CASE_DIR/elsewhere/$BASE_LABEL/results-ui.json"
-assert_contains "custom CLI task used" "$(cat "$STUB_DIR/gradle.log")" ":tools:perfbench:run"
-assert_not_contains "default CLI task not used" "$(cat "$STUB_DIR/gradle.log")" ":sage:testing:perfbench:run"
-unset MY_APP_BASELINE
+assert_eq "old wrapper variables exit" 0 "$RC"
+assert_contains "old wrapper still measures" "$OUTPUT" "measured the ui axis on 1 device(s)"
+assert_eq "old wrapper: only the benchmark task ran" 1 "$(grep -c . "$STUB_DIR/gradle.log")"
+assert_eq "old wrapper: nothing written outside app/build/perfbench-device" "" \
+  "$(cd "$ROOT/build" && find . -mindepth 1 -maxdepth 1 ! -name perfbench-device)"
 
-new_case default_baseline_location
+new_case ADDITIONAL_OUT_absolute
 one_phone
-WRAPPER_EXTRA='unset BASELINE_ENV_VAR'
+WRAPPER_EXTRA='ADDITIONAL_OUT="'"$STUB_ADDITIONAL_OUT"'"'
 write_wrapper
-unset EXAMPLE_PERF_BASELINE
 run_wrapper
-assert_file "default baseline root under ROOT/build" "$ROOT/build/perfbench-baseline/device/$BASE_LABEL/results-ui.json"
-export SAGE_PERFBENCH_BASELINE="$CASE_DIR/default-env"
-run_wrapper --record --record-runs 1
-assert_file "default env var name honoured" "$CASE_DIR/default-env/$BASE_LABEL/results-ui.json"
-unset SAGE_PERFBENCH_BASELINE
+assert_eq "absolute ADDITIONAL_OUT exit" 0 "$RC"
+assert_file "absolute ADDITIONAL_OUT result kept" "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/results-ui.json"
 
 # ROOT is the wrapper's, not the script's location: the wrapper sources the script from outside ROOT
 # (COMMON is not under the app root in these tests) and everything still lands under ROOT.
@@ -415,20 +306,14 @@ for var in ROOT AXIS TEST_CLASS BENCHMARK_TASK ADDITIONAL_OUT; do
   assert_no_file "missing $var: adb untouched" "$STUB_DIR/adb.log"
 done
 
-new_case bad_baseline_env_name
-one_phone
-WRAPPER_EXTRA='BASELINE_ENV_VAR="NOT A NAME"'
-write_wrapper
-run_wrapper
-assert_eq "bad env var name exit" 2 "$RC"
-
-# -- help documents the new options -------------------------------------------
+# -- help documents the options -------------------------------------------------
 new_case help
 run_wrapper -h
 assert_eq "help exit" 0 "$RC"
 assert_contains "help --scenario" "$OUTPUT" "--scenario <id>"
 assert_contains "help --iterations" "$OUTPUT" "--iterations <n>"
-assert_contains "help env var" "$OUTPUT" "EXAMPLE_PERF_BASELINE   baseline root"
+assert_not_contains "help has no --record" "$OUTPUT" "--record"
+assert_not_contains "help has no --threshold" "$OUTPUT" "--threshold"
 
 # -- no device work happens before the skip -----------------------------------
 new_case skip_touches_nothing
@@ -466,8 +351,6 @@ hook_case() {
   write_wrapper
   unset STUB_HOOK_FAIL STUB_HOOK_SKIP STUB_ADB_READS_STDIN
 }
-FAKE2_LABEL="Fake_Phone_2-armeabi-v7a"
-
 hook_case hook_runs_per_device_before_measuring
 two_phones
 unset ANDROID_SERIAL
@@ -503,23 +386,17 @@ run_wrapper --scenario home_scroll
 assert_contains "scenario run hook output dir" "$(cat "$STUB_DIR/hook.log")" \
   "|$ROOT/build/perfbench-device/ui/scenario-home_scroll]"
 
-hook_case hook_runs_once_per_device_not_per_pass
-one_phone
-run_wrapper --record --record-runs 3
-assert_eq "recording passes call the hook once" 1 "$(grep -c . "$STUB_DIR/hook.log")"
-
 hook_case hook_failure_aborts_only_that_device
 two_phones
 STUB_HOOK_FAIL="FAKE0002"; export STUB_HOOK_FAIL
-run_wrapper --record --record-runs 1
+run_wrapper
 assert_eq "hook failure fails the run" 1 "$RC"
 assert_contains "hook failure is reported with the device" "$OUTPUT" "$FAKE2_LABEL: pre-run hook failed (exit 1)"
 assert_contains "hook's own message is kept" "$OUTPUT" "hook says no for FAKE0002"
 assert_contains "the verdict names it" "$OUTPUT" "pre-run hook failed on $FAKE2_LABEL"
-assert_file "the other device is measured and recorded" "$CASE_DIR/baselines/$BASE_LABEL/results-ui.json"
+assert_file "the other device is measured" "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/results-ui.json"
+assert_contains "the other device has its measured line" "$OUTPUT" "$BASE_LABEL"
 assert_no_file "no result for the failed device" "$ROOT/build/perfbench-device/ui/current/$FAKE2_LABEL"
-assert_no_file "no recording for the failed device" "$ROOT/build/perfbench-device/ui/recordings/01/$FAKE2_LABEL"
-assert_no_file "no baseline for the failed device" "$CASE_DIR/baselines/$FAKE2_LABEL"
 assert_not_contains "not reported again as a missing result" "$OUTPUT" "no ui result"
 unset STUB_HOOK_FAIL
 
@@ -535,10 +412,11 @@ unset STUB_HOOK_FAIL
 hook_case hook_exit_3_skips_that_device
 two_phones
 STUB_HOOK_SKIP="FAKE0002"; export STUB_HOOK_SKIP
-run_wrapper --record --record-runs 1
+run_wrapper
 assert_eq "a skipped device is not a failure" 0 "$RC"
 assert_contains "the skip is flagged" "$OUTPUT" "$FAKE2_LABEL: skipped by the pre-run hook (exit 3)"
-assert_file "the other device is recorded" "$CASE_DIR/baselines/$BASE_LABEL/results-ui.json"
+assert_contains "the final line is flagged" "$OUTPUT" "flagged: measured the ui axis on 1 device(s)"
+assert_file "the other device is measured" "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/results-ui.json"
 assert_no_file "no result for the skipped device" "$ROOT/build/perfbench-device/ui/current/$FAKE2_LABEL"
 assert_not_contains "not reported as a missing result" "$OUTPUT" "no ui result"
 unset STUB_HOOK_SKIP
@@ -564,7 +442,7 @@ hook_case hook_not_run_for_help
 one_phone
 run_wrapper -h
 assert_no_file "help runs no hook" "$STUB_DIR/hook.log"
-run_wrapper --threshold 2
+run_wrapper --iterations 0
 assert_eq "validation failure exit" 2 "$RC"
 assert_no_file "validation failure runs no hook" "$STUB_DIR/hook.log"
 

@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
  * The physical device a result was measured on, plus the app build it measured.
  *
  * There is only one fingerprint class — every result comes from a real Android device.
- * [appVersion] makes a baseline visibly tied to the build it was recorded from without needing a
+ * [appVersion] makes a result visibly tied to the build it was recorded from without needing a
  * git process in the build.
  */
 @Serializable
