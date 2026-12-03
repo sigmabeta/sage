@@ -41,7 +41,7 @@ private const val TRACE_TAIL_MS = 500L
  *   completed. A failed Scenario (including one that did not return to its starting position)
  *   keeps its screenshot and window dump in additional test output; the remaining Scenarios still
  *   run, for diagnostics, but then the test fails and no result file exists, so a device script
- *   sees the device as missing rather than a partial document being recorded as a Baseline.
+ *   sees the device as missing rather than keeping a partial document as a complete one.
  */
 @SuppressLint("RestrictedApi")
 @OptIn(ExperimentalMetricApi::class, ExperimentalBenchmarkConfigApi::class)

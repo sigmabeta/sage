@@ -60,8 +60,8 @@ out at the landing wait.
 `results-<axis>.json` is written only when **every selected Scenario completed**. If any fails (including
 one that did not return to its starting position) the Scenarios after it still run, for diagnostics, but
 the test then fails and **no result file exists** (a stale one is deleted at the start). A device script
-therefore sees that phone as missing and exits 1, instead of a partial document being recorded as a first
-Baseline or passing a comparison as merely flagged. The failed Scenario keeps `failure-<testName>.png` (a
+therefore sees that phone as missing and exits 1, instead of keeping a partial document as if it
+were a complete measurement. The failed Scenario keeps `failure-<testName>.png` (a
 screenshot) and `failure-<testName>.xml` (the window dump) in the additional test output.
 
 ## What a consumer supplies
