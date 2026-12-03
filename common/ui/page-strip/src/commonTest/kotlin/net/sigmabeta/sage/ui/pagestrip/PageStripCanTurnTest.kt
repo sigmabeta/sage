@@ -7,7 +7,12 @@ import kotlin.test.assertTrue
 /** Pages are 0-based. A page aspect of 0.5 with a viewport 1000 tall gives 500-wide Pages. */
 class PageStripCanTurnTest {
     private val narrow = PageStripLayout(pageCount = 3, pageAspect = 0.5f, viewportWidth = 400f, viewportHeight = 1000f)
-    private val wideTwoFit = PageStripLayout(pageCount = 4, pageAspect = 0.5f, viewportWidth = 1000f, viewportHeight = 1000f)
+    private val wideTwoFit = PageStripLayout(
+        pageCount = 4,
+        pageAspect = 0.5f,
+        viewportWidth = 1000f,
+        viewportHeight = 1000f,
+    )
 
     @Test
     fun bothDirectionsAreOpenInTheMiddleOfTheSheet() {

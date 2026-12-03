@@ -6,7 +6,12 @@ import kotlin.test.assertEquals
 /** Pages are 0-based. A page aspect of 0.5 with a viewport 1000 tall gives 500-wide Pages. */
 class PageStripFocusTest {
     /** One and a half Pages fit, so a scroll can leave one Page fully visible and the next peeking. */
-    private val oneAndAHalf = PageStripLayout(pageCount = 6, pageAspect = 0.5f, viewportWidth = 750f, viewportHeight = 1000f)
+    private val oneAndAHalf = PageStripLayout(
+        pageCount = 6,
+        pageAspect = 0.5f,
+        viewportWidth = 750f,
+        viewportHeight = 1000f,
+    )
 
     @Test
     fun aPageThatBecomesFullyVisibleWhileTheNextPeeksIsFocused() {

@@ -20,7 +20,7 @@ import kotlin.math.min
  * @property viewportHeight the viewport's height.
  * @property zoom the zoom factor; 1 means each Page fits whole in the viewport.
  */
-public data class PageStripLayout(
+data class PageStripLayout(
     val pageCount: Int,
     val pageAspect: Float,
     val viewportWidth: Float,
@@ -55,7 +55,7 @@ public data class PageStripLayout(
     val fullyVisibleCount: Int = floor((viewportWidth + EPSILON) / pageWidth).toInt()
 
     /** The x where [page] starts, in zoomed strip coordinates. */
-    public fun pageStart(page: Int): Float = page * pageWidth
+    fun pageStart(page: Int): Float = page * pageWidth
 
     /** True when the whole of [page] is inside the viewport when the strip sits at [offset]. */
     fun isFullyVisible(page: Int, offset: Float): Boolean {
@@ -72,7 +72,7 @@ public data class PageStripLayout(
      * centred instead: the result is then the negative offset `-(viewportWidth - stripWidth) / 2`
      * whatever [offset] was.
      */
-    public fun clampOffset(offset: Float): Float =
+    fun clampOffset(offset: Float): Float =
         if (stripWidth <= viewportWidth + EPSILON) {
             -(viewportWidth - stripWidth) / 2f
         } else {

@@ -3,7 +3,7 @@ package net.sigmabeta.sage.ui.pagestrip
 import kotlin.math.abs
 
 /** Which way a Turn goes along the strip. */
-public enum class TurnDirection { FORWARD, BACKWARD }
+enum class TurnDirection { FORWARD, BACKWARD }
 
 /**
  * Where the strip sits and which Page is the Focused page.
@@ -12,13 +12,25 @@ public enum class TurnDirection { FORWARD, BACKWARD }
  *   centred (see [PageStripLayout.clampOffset]).
  * @property focusedPage the 0-based Focused page.
  */
-public data class StripPosition(val offset: Float, val focusedPage: Int)
+data class StripPosition(val offset: Float, val focusedPage: Int)
 
 /**
  * The position a Turn in [direction] lands on, starting at [offset] with [focusedPage] focused.
- * The target becomes the Focused page. When no Turn is possible the input is returned unchanged.
+ *
+ * - Target: in a narrow viewport ([PageStripLayout.isWide] false) it is the Page next to
+ *   [focusedPage], even from a part-scrolled position. In a wide one it is the first Page past
+ *   [focusedPage] in [direction] that isn't fully visible at [offset], so a Turn always moves
+ *   something.
+ * - Placement: with an odd number of Pages fitting fully ([PageStripLayout.fullyVisibleCount]),
+ *   the target is centred. With an even number, the edge between the target and its neighbour on
+ *   the side the Turn came from is centred: the target's left edge going forward, its right edge
+ *   going backward. The offset is then clamped with [PageStripLayout.clampOffset].
+ * - The target becomes the Focused page.
+ *
+ * When there is no target inside the Sheet, the input is returned unchanged. Turning while zoomed
+ * is left to the caller; the arithmetic still runs in zoomed coordinates.
  */
-public fun turn(
+fun turn(
     layout: PageStripLayout,
     offset: Float,
     focusedPage: Int,
