@@ -229,19 +229,76 @@ device_label_for() {
   printf '%s-%s' "$model" "$abi" | tr -c 'A-Za-z0-9._-' '_'
 }
 
-# The benchmark's own explanation for a device that produced no document. A macrobenchmark
-# device-state refusal (LOW-BATTERY, a locked screen) writes its reason into that device's message
-# file, which is the only place the cause survives the failed Gradle task.
+# The benchmark's own explanation for a device that produced no document, given the device's raw
+# ro.product.model and (optionally) its adb serial. Two places hold it, tried in this order:
+#   1. A macrobenchmark device-state refusal (LOW-BATTERY, a locked screen) writes its reason into
+#      that device's message file under $ADDITIONAL_OUT.
+#   2. Any other failing test (e.g. a startup trace that cannot be analysed) writes no message
+#      file; AGP records it only in that device's JUnit XML, in a sibling tree of $ADDITIONAL_OUT:
+#      .../androidTest-results/<kind>/<variant>/TEST-<model> - <release>.xml
 device_note() {
-  local model="$1" dir file note
+  local model="$1" serial="${2:-}" dir file note
   [ -n "$model" ] || return 0
   dir="$(find "$ADDITIONAL_OUT" -maxdepth 4 -type d -name "$model - *" 2>/dev/null | head -1)"
-  [ -n "$dir" ] || return 0
-  file="$(find "$dir" -maxdepth 1 -name 'additionaltestoutput.benchmark.message_*' 2>/dev/null | head -1)"
+  if [ -n "$dir" ]; then
+    file="$(find "$dir" -maxdepth 1 -name 'additionaltestoutput.benchmark.message_*' 2>/dev/null | head -1)"
+    if [ -n "$file" ]; then
+      note="$(grep -m1 -E 'ERRORS \(not suppressed\)|low battery|Unable to|java\.lang\.' "$file" 2>/dev/null |
+        tr -d '\r' | cut -c1-200)"
+      if [ -n "$note" ]; then
+        printf '%s' "$note"
+        return 0
+      fi
+    fi
+  fi
+  junit_failure_note "$model" "$serial"
+}
+
+# The first failing test's "<test name>: <first line of its failure>" from the device's JUnit XML,
+# or nothing. The variant segment is not hard-coded. Several attached devices can share a model and
+# so a file-name pattern; the XML's `device` property (the serial, ':' written as '_') tells them
+# apart, and with more than one candidate and no match nothing is guessed.
+junit_failure_note() {
+  local model="$1" serial="$2" results want f candidates="" count=0 file="" dev
+  results="$(dirname "$ADDITIONAL_OUT")/androidTest-results"
+  [ -d "$results" ] || return 0
+  want="$(printf '%s' "$serial" | tr ':' '_')"
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    candidates="$candidates$f"$'\n'
+    count=$((count + 1))
+    dev="$(sed -n -E 's/.*<property name="device" value="([^"]*)".*/\1/p' "$f" 2>/dev/null | head -1)"
+    if [ -n "$want" ] && [ "$dev" = "$want" ]; then
+      file="$f"
+      break
+    fi
+    # A lone file with no device property cannot be told apart from anything: it is the one.
+    if [ "$count" -eq 1 ] && [ -z "$dev" ]; then file="$f"; fi
+  done <<<"$(find "$results" -type f -name "TEST-$model - *.xml" 2>/dev/null | LC_ALL=C sort)"
   [ -n "$file" ] || return 0
-  note="$(grep -m1 -E 'ERRORS \(not suppressed\)|low battery|Unable to|java\.lang\.' "$file" 2>/dev/null |
-    tr -d '\r' | cut -c1-200)"
-  printf '%s' "$note"
+  awk '
+    /<testcase / {
+      name = $0
+      sub(/.*<testcase( [^>]*)? name="/, "", name); sub(/".*/, "", name)
+    }
+    /<(failure|error)([ >\/]|$)/ {
+      line = $0
+      msg = ""
+      if (match(line, /message="[^"]*"/)) msg = substr(line, RSTART + 9, RLENGTH - 10)
+      sub(/^.*<(failure|error)[^>]*>/, "", line)
+      sub(/<\/(failure|error)>.*$/, "", line)
+      if (line == "" || line ~ /^[ \t]*$/) line = msg
+      gsub(/&lt;/, "<", line); gsub(/&gt;/, ">", line); gsub(/&quot;/, "\"", line); gsub(/&amp;/, "\\&", line)
+      printf "%s: %s", name, line
+      exit
+    }
+  ' "$file" 2>/dev/null | tr -d '\r' | cut -c1-200
+}
+
+# Whether a device's note says the phone itself refused (battery, locked or sleeping screen), the
+# only causes "charge and unlock" is the right advice for.
+note_is_device_state() {
+  printf '%s' "$1" | grep -qiE 'battery|unlock|locked|keyguard|lock screen'
 }
 
 # `timeout` is GNU coreutils; macOS ships none by default. It only bounds the cheap hardware-id
@@ -273,7 +330,9 @@ measure_axis() {
     "-Pandroid.testInstrumentationRunnerArguments.$ARG_ITERATIONS=$ITERATIONS"
   )
   [ -z "$SCENARIO" ] || gradle_args+=("-Pandroid.testInstrumentationRunnerArguments.$ARG_SCENARIO=$SCENARIO")
-  rm -rf "$ADDITIONAL_OUT"
+  # AGP's per-device JUnit XML lives in a sibling tree; clear it too, so a failure read after the run
+  # is this run's and never an earlier run's (deleting beats comparing mtimes: no clock to trust).
+  rm -rf "$ADDITIONAL_OUT" "$(dirname "$ADDITIONAL_OUT")/androidTest-results"
   # tee needs the run dir to exist; on a fresh checkout nothing has created it yet, and under pipefail
   # a failed tee would read as a failed benchmark.
   mkdir -p "$RUN_DIR"
@@ -452,20 +511,26 @@ benchmark_device_main() {
   local missing=0
   local missing_labels=""
   local model note
+  local unexplained=0
   while IFS= read -r s; do
     [ -n "$s" ] || continue
     model="$(bounded_probe adb -s "$s" shell getprop ro.product.model 2>/dev/null | tr -d '\r')"
     label="$(device_label_for "$s")"
     [ -f "$CURRENT/$label/$RESULT_FILE" ] && continue
-    note="$(device_note "$model")"
+    note="$(device_note "$model" "$s")"
     flag "$label: no $AXIS result — ${note:-the benchmark produced no document for this device}"
     missing=$((missing + 1))
+    if [ -z "$note" ] || note_is_device_state "$note"; then unexplained=1; fi
     missing_labels="$missing_labels $label"
   done <<<"$ready"
 
   # ---- verdict -------------------------------------------------------------
   if [ "$missing" -gt 0 ]; then
-    echo "${R}${B}x no $AXIS result from${missing_labels}${Z} — charge and unlock the device(s) and re-run"
+    if [ "$unexplained" -eq 1 ]; then
+      echo "${R}${B}x no $AXIS result from${missing_labels}${Z} — charge and unlock the device(s) and re-run"
+    else
+      echo "${R}${B}x no $AXIS result from${missing_labels}${Z} — see the flags above for each device's failure"
+    fi
     return "$EXIT_FAIL"
   fi
   if [ -n "$HOOK_FAILED_LABELS" ]; then

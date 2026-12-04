@@ -27,6 +27,29 @@ if [ "$task" = "bench" ]; then
     echo "ERRORS (not suppressed): LOW-BATTERY Benchmark is running with a low battery" \
       >"$d/additionaltestoutput.benchmark.message_1.txt"
   done
+  # A test that failed: AGP writes the per-device JUnit XML (no message file, no document) in a
+  # sibling tree of the additional output. $STUB_FAIL_SERIALS lists the serials; the failure text is
+  # $STUB_FAIL_TEXT. STUB_STALE_XML_DIR, when set, is left untouched (a file a previous run wrote).
+  for s in ${STUB_FAIL_SERIALS:-}; do
+    model="$(cat "$STUB_DIR/dev/$s/model")"
+    r="$(dirname "$STUB_ADDITIONAL_OUT")/androidTest-results/connected/benchmark"
+    mkdir -p "$r"
+    cat >"$r/TEST-$model - 13.xml" <<XML
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="1" failures="1" errors="0" skipped="0" time="0.000">
+  <testsuite name="com.example.app.benchmark.UiScrollBenchmark" tests="1" failures="1" errors="0" skipped="0" time="1.5">
+    <properties>
+      <property name="device" value="$(printf '%s' "$s" | tr ':' '_')" />
+    </properties>
+    <testcase name="homeScroll" classname="com.example.app.benchmark.UiScrollBenchmark" time="1.5">
+      <failure>${STUB_FAIL_TEXT:-java.lang.IllegalStateException: no frames recorded for $s}
+	at com.example.Fake.method(Fake.kt:1)
+	at com.example.Fake.other(Fake.kt:2)</failure>
+    </testcase>
+  </testsuite>
+</testsuites>
+XML
+  done
   exit "${STUB_BENCH_RC:-0}"
 fi
 exit 0

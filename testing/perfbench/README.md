@@ -44,7 +44,11 @@ device-<axis>.sh [--scenario <id>] [--iterations <n>]
 **Output:** one line per device that produced a document, `    <label>  measured`, then a final line
 (`✔ measured the <axis> axis on <n> device(s) — artifacts in …`, or a `flagged:` variant when the setup
 hook skipped a device). A device with no document gets a `flag: <label>: no <axis> result — <reason>`
-line instead.
+line instead. `<reason>` is the benchmark's own refusal (low battery, locked screen) or, when a test
+failed instead, `<test name>: <first line of its failure>` from that device's JUnit XML under
+`androidTest-results/` (next to the additional-output directory; the run clears it first). The verdict
+says "charge and unlock the device(s) and re-run" only when a device had no known cause or a battery/lock
+cause; otherwise it points at the flags.
 
 **Exit codes:** 0 every ready device produced a result · 1 a device produced no result, or the setup hook
 failed on one · 2 usage · 3 skipped (no device, one phone attached over two transports, or every device
