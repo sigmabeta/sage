@@ -5,17 +5,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ListModel
+import net.sigmabeta.sage.components.LoadingItemListModel
 
 /**
  * Scroll-driven paging signals for a lazy list/grid whose state opts into pagination. Nearing the
- * bottom emits [SageAction.LoadMoreRequested]; nearing the top emits [SageAction.LoadPreviousRequested].
+ * bottom emits [SageAction.LoadMoreRequested], and so does each change in the number of loaded rows
+ * while the bottom is still in view; nearing the top emits [SageAction.LoadPreviousRequested].
  *
  * Appending below the viewport doesn't move it, so load-more needs no compensation. Prepending
  * above the viewport would shift everything down, so before requesting a previous page we capture
@@ -34,14 +38,20 @@ internal fun PaginationEffects(
     var anchorOffset by remember { mutableStateOf(0) }
     var anchorIndex by remember { mutableStateOf(-1) }
 
+    val currentItems by rememberUpdatedState(items)
+
+    // Keyed on the loaded row count, not a near-the-end edge: a first page that still fits the
+    // viewport stays near the end, and must ask again when it lands. Loader rows are left out of
+    // the count, so a page that adds no rows (end of data, or a failure) never asks again.
     LaunchedEffect(scrollState) {
         snapshotFlow {
             val total = scrollState.totalItemsCount
             val last = scrollState.lastVisibleItemIndexOrNull ?: -1
-            total > 0 && last >= total - LOAD_MORE_THRESHOLD
+            val loaded = currentItems.count { it !is LoadingItemListModel }
+            loaded.takeIf { it > 0 && total > 0 && last >= total - LOAD_MORE_THRESHOLD }
         }
             .distinctUntilChanged()
-            .filter { it }
+            .filterNotNull()
             .collect { actionSink.sendAction(SageAction.LoadMoreRequested) }
     }
 
