@@ -33,7 +33,7 @@ be unit-tested on the JVM without a device; the driver lives in `androidMain`.
 | Scenarios | `UiSpec`, `StartupSpec`, `Ready`, `Seed` | (data) |
 | Driver | `DeviceBench` (`ui(specs)`, `startup(specs)`) | device |
 | Gestures | `Gestures`, `ScrollerFinder`, `Stroke`, `outAndBack`, `StrokeDirection`, `ScrollerKind` | strokes: yes |
-| Position checks | `Position`, `positionOf`, `positionDiff`, `checkReturned`, `SettleTracker` | yes |
+| Position checks | `Position`, `Label`, `Bounds`, `positionOf`, `positionDiff`, `checkReturned`, `SettleTracker` | yes |
 | Metrics | `RawMetrics`, `uiMeasurement`, `startupMeasurement` (percentiles come from perfbench-core) | yes |
 | Results | `AxisAccumulator`, `AxisOutcome`, `runScenarios`, `writeResult` | yes |
 | Device plumbing | `launchChecked` (a seed's launch: wakes the screen, fails on an `am start` error), `wakeScreen`, `lockPortrait`, `probeEnvironment`, `artifactFile`, `keepFailureArtifacts`, progress lines | device |
@@ -155,7 +155,7 @@ class StartupBenchmark {
 }
 ```
 
-`Gestures` also exposes `stroke`, `position` and `checkReturned` for a workload `cycle` does not cover (for
+`Gestures` also exposes `stroke`, `position`, `settledPosition` and `checkReturned` for a workload `cycle` does not cover (for
 example, reveal a nested row, scroll it, then return the outer list). Setup order for a `UiSpec`, every
 iteration: wake and lock portrait, home, (first iteration: seed), `beforeEach`, launch, `Ready` wait,
 settle wait, `warmUpCycles` unmeasured gesture cycles. The measured block runs the gesture `scrollCycles` times.
@@ -169,7 +169,15 @@ Each cost a device run to find.
   warm-up began, so reading it too early failed the warm-up cycle with a node "only now" or an offset a few
   pixels off. `SettleTracker` polls the scroller's position fingerprint every 200 ms, returns once it has not
   changed for 1 s, and gives up at 20 s, writing the last two differing positions into the failure. Each
-  change is logged (`[bench] settle …`). Tolerances are unchanged.
+  change is logged (`[bench] settle …`). Tolerances are unchanged. `Gestures.settledPosition` runs it; `cycle`
+  also takes its start through it, since a read straight after a stroke can mix frames (a row's bounds
+  already moved, its cards not yet).
+- **Whole labels only.** A position counts only labels whose visible bounds lie inside the scroller and
+  clear of both its ends along the scroll axis. A label cut off at an end reports the clip, not where it
+  is; a node outside the scroller (composed below a list, above a tab bar) reports its unclipped bounds,
+  because UiAutomator leaves them as they are when they miss the scroller. A check that disagrees is
+  retaken once after a settle before it fails. A start with no whole label has nothing to compare: the
+  check logs `[bench] position … nothing to compare` and passes.
 - **Wake.** A sleeping phone shows its lock screen and a deep link launched behind it never lands. Every
   setup and every launch wakes the screen and runs `wm dismiss-keyguard`; a secured lock screen still fails
   the landing wait, with the window dump showing it.

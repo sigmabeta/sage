@@ -43,14 +43,56 @@ class Gestures(
     }
 
     /** Where [scroller] is now. Fails when it shows nothing to read, since then no position could be checked. */
-    fun position(scroller: ScrollerKind): Position = withScroller(scroller, ::positionOf)
+    fun position(scroller: ScrollerKind): Position = withScroller(scroller) { positionOf(it, scroller) }
+
+    /**
+     * Where [scroller] is once it holds still: polls [position] until a [SettleTracker] reports no
+     * change for its quiet time. Each change seen is logged under [where], so a run shows what was
+     * still moving; on a timeout the failure names the last two distinct positions.
+     *
+     * A read straight after a stroke can mix frames: the accessibility tree updates a scroller's
+     * bounds and its children's at different times, so one read put a row's cards 536 px below
+     * the row they sit in.
+     */
+    fun settledPosition(scroller: ScrollerKind, where: String): Position {
+        val clockStart = System.nanoTime()
+        val tracker = SettleTracker(startMs = 0)
+        while (true) {
+            val reading = runCatching { position(scroller) }.getOrNull()
+            val step = tracker.observe(elapsedMillis(clockStart), reading)
+            step.change?.let { logInfo("$BENCH_LABEL settle $where $it") }
+            when (val state = step.state) {
+                SettleState.Settled -> return checkNotNull(reading)
+
+                SettleState.Waiting -> Thread.sleep(SettleTracker.SETTLE_POLL_MS)
+
+                is SettleState.TimedOut -> error(
+                    "Screen '$where' kept changing for ${SettleTracker.SETTLE_TIMEOUT_MS} ms and never " +
+                        "held still for ${SettleTracker.SETTLE_QUIET_MS} ms: " +
+                        if (state.last != null && state.previous != null) {
+                            positionDiff(state.previous, state.last)
+                        } else {
+                            "no readable position"
+                        },
+                )
+            }
+        }
+    }
 
     /**
      * Fails unless [scroller] shows exactly what it showed at [start]: the same texts at the same
-     * offsets. Keeps the screen the check disagreed with, like a missed landing does.
+     * offsets. A read that disagrees is retaken once the scroller has settled, so a list still
+     * settling from the last stroke is not mistaken for one that drifted. Keeps the screen the check
+     * disagreed with, like a missed landing does. An empty [start] has nothing to compare: logged, not
+     * failed.
      */
     fun checkReturned(scroller: ScrollerKind, what: String, start: Position, whenChecked: String) {
-        val now = position(scroller)
+        if (start.isEmpty()) {
+            logInfo("$BENCH_LABEL position $what showed no whole label at the start, nothing to compare $whenChecked")
+            return
+        }
+        var now = position(scroller)
+        if (now != start) now = settledPosition(scroller, what)
         if (now != start) keepFailureArtifacts(device, "position")
         checkReturned(what, start, now, whenChecked)
     }
@@ -70,7 +112,7 @@ class Gestures(
         outPercent: Float = DEFAULT_OUT_PERCENT,
         returnPercent: Float = DEFAULT_RETURN_PERCENT,
     ) {
-        val start = position(scroller)
+        val start = settledPosition(scroller, what)
         val strokes = outAndBack(direction, pages, outPercent, returnPercent)
         repeat(cycles) { cycle ->
             strokes.forEach { stroke(scroller, it) }
@@ -106,18 +148,17 @@ class Gestures(
         throw lastStale ?: error("The scroller went stale $GESTURE_ATTEMPTS times")
     }
 
-    private fun positionOf(scroller: UiObject2): Position {
-        val origin = scroller.visibleBounds
+    private fun positionOf(scroller: UiObject2, kind: ScrollerKind): Position {
+        val viewport = scroller.visibleBounds.toBounds()
         val nodes = scroller.findObjects(By.text(ANY_TEXT)) + scroller.findObjects(By.desc(ANY_TEXT))
         val labels = nodes.mapNotNull { node ->
-            runCatching {
-                val bounds = node.visibleBounds
-                Label(node.text ?: node.contentDescription, bounds.left, bounds.top)
-            }.getOrNull()
+            runCatching { Label(node.text ?: node.contentDescription, node.visibleBounds.toBounds()) }.getOrNull()
         }
-        return positionOf(origin.left, origin.top, labels)
+        return positionOf(viewport, kind, labels)
     }
 }
+
+private fun Rect.toBounds(): Bounds = Bounds(left, top, right, bottom)
 
 private fun StrokeDirection.toDirection(): Direction = when (this) {
     StrokeDirection.UP -> Direction.UP

@@ -177,7 +177,7 @@ class DeviceBench(
                     val gestures = Gestures(this, spec.scrollerFinder)
                     launchChecked(app, spec.start)
                     awaitReady(spec.id, spec.testName, spec.ready, spec.start.label)
-                    spec.settleOn?.let { awaitSettled(gestures, it, spec.start.label) }
+                    spec.settleOn?.let { gestures.settledPosition(it, spec.start.label) }
                     // One unmeasured cycle loads the screen's images, so every measured iteration starts
                     // from the same cache state instead of only the first one paying for the loads.
                     spec.gesture(gestures, spec.warmUpCycles)
@@ -279,37 +279,6 @@ class DeviceBench(
             }
         }
         device.waitForIdle()
-    }
-
-    /**
-     * Polls [kind]'s position until a [SettleTracker] reports it held still. Each change seen is
-     * logged, so a run shows what was still moving; on a timeout the failure names the last two
-     * distinct positions (the caller's failure handling keeps the dump and screenshot).
-     */
-    private fun awaitSettled(gestures: Gestures, kind: ScrollerKind, where: String) {
-        val clockStart = System.nanoTime()
-        val tracker = SettleTracker(startMs = 0)
-        while (true) {
-            val now = elapsedMillis(clockStart)
-            val reading = runCatching { gestures.position(kind) }.getOrNull()
-            val step = tracker.observe(now, reading)
-            step.change?.let { logInfo("$BENCH_LABEL settle $where $it") }
-            when (val state = step.state) {
-                SettleState.Settled -> return
-
-                SettleState.Waiting -> Thread.sleep(SettleTracker.SETTLE_POLL_MS)
-
-                is SettleState.TimedOut -> error(
-                    "Screen '$where' kept changing for ${SettleTracker.SETTLE_TIMEOUT_MS} ms and never " +
-                        "held still for ${SettleTracker.SETTLE_QUIET_MS} ms: " +
-                        if (state.last != null && state.previous != null) {
-                            positionDiff(state.previous, state.last)
-                        } else {
-                            "no readable position"
-                        },
-                )
-            }
-        }
     }
 
     private companion object {
