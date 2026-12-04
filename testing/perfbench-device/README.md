@@ -33,6 +33,7 @@ be unit-tested on the JVM without a device; the driver lives in `androidMain`.
 | Scenarios | `UiSpec`, `StartupSpec`, `Ready`, `Seed` | (data) |
 | Driver | `DeviceBench` (`ui(specs)`, `startup(specs)`) | device |
 | Gestures | `Gestures`, `ScrollerFinder`, `Stroke`, `outAndBack`, `StrokeDirection`, `ScrollerKind` | strokes: yes |
+| Reveals | `Gestures.reveal`, `Reveal`, `UndoOutcome`, `placementOf`, `Placement`, `RevealView` | yes |
 | Position checks | `Position`, `Label`, `Bounds`, `positionOf`, `positionDiff`, `checkReturned`, `SettleTracker` | yes |
 | Metrics | `RawMetrics`, `uiMeasurement`, `startupMeasurement` (percentiles come from perfbench-core) | yes |
 | Results | `AxisAccumulator`, `AxisOutcome`, `runScenarios`, `writeResult` | yes |
@@ -155,7 +156,7 @@ class StartupBenchmark {
 }
 ```
 
-`Gestures` also exposes `stroke`, `position`, `settledPosition` and `checkReturned` for a workload `cycle` does not cover (for
+`Gestures` also exposes `reveal`, `stroke`, `position`, `settledPosition` and `checkReturned` for a workload `cycle` does not cover (for
 example, reveal a nested row, scroll it, then return the outer list). Setup order for a `UiSpec`, every
 iteration: wake and lock portrait, home, (first iteration: seed), `beforeEach`, launch, `Ready` wait,
 settle wait, `warmUpCycles` unmeasured gesture cycles. The measured block runs the gesture `scrollCycles` times.
@@ -205,23 +206,29 @@ Each cost a device run to find.
 
 ## A scroll gesture from the primitives
 
-A gesture that is more than one list scrolling is app code, built on `position`, `stroke`, `cycle` and
-`checkReturned`:
+A gesture that is more than one list scrolling is app code, built on `reveal`, `position`, `stroke`,
+`cycle` and `checkReturned`:
 
 ```kotlin
 gesture = { cycles ->
-    val top = position(ScrollerKind.VERTICAL)
-    stroke(ScrollerKind.VERTICAL, Stroke(StrokeDirection.DOWN, 0.6f))
+    val row = reveal(ScrollerKind.HORIZONTAL, "Home's image row", percent = 0.6f, returnPercent = 0.8f)
     cycle(ScrollerKind.HORIZONTAL, cycles, "Home's image row", outPercent = 0.7f, returnPercent = 0.9f)
-    stroke(ScrollerKind.VERTICAL, Stroke(StrokeDirection.UP, 0.8f))
-    checkReturned(ScrollerKind.VERTICAL, "Home", top, "after the image-row cycles")
+    row.undo()
 }
 ```
+
+`reveal` strokes the outer list toward its end only while the target (a `BySelector`, or a nested
+scroller found by the screen's `ScrollerFinder`) is not shown whole, so a screen tall enough to show it
+is not scrolled at all. `undo` strokes back once per stroke out and checks the list returned to where
+the reveal found it; it does nothing when the reveal did not move, and logs `[bench] reveal … no
+scroller to return with` instead of failing when the list stopped being scrollable (a collapsing top
+bar can grow the viewport until the content fits, and Compose then drops the list's scroll action).
+A fixed `stroke` out and back would fail there with `No vertical scrollable container`.
 
 ## Module facts
 
 - **Plugin:** `sage.kmp`; **Targets:** Android + JVM (the JVM target exists to host-test the pure logic).
-- **Source sets:** `commonMain` (options, specs, stroke/settle/position logic, metric extraction),
+- **Source sets:** `commonMain` (options, specs, stroke/settle/position/reveal logic, metric extraction),
   `androidMain` (the UiAutomator/macrobenchmark driver), `jvmTest`.
 - **Dependencies:** `:testing:perfbench-core` (`api`: the result schema is part of a Scenario's
   types); AndroidX test ext-junit, runner, UiAutomator and macrobenchmark-junit4 (all `api`: Scenarios

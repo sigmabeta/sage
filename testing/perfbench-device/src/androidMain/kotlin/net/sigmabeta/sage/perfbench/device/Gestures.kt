@@ -4,6 +4,7 @@ import android.graphics.Rect
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
@@ -118,6 +119,72 @@ class Gestures(
             strokes.forEach { stroke(scroller, it) }
             checkReturned(scroller, what, start, "after cycle ${cycle + 1} of $cycles")
         }
+    }
+
+    /**
+     * Brings the node [target] selects into view in [scroller], only if it is not already shown whole:
+     * strokes toward the end until it is, then returns a [Reveal] whose [Reveal.undo] strokes back only
+     * if this moved. A screen tall enough to show the target, or one whose content fits so it has no
+     * scroller, is left alone. [what] names the target in logs and failures.
+     */
+    fun reveal(
+        target: BySelector,
+        what: String,
+        scroller: ScrollerKind = ScrollerKind.VERTICAL,
+        percent: Float = DEFAULT_OUT_PERCENT,
+        returnPercent: Float = DEFAULT_RETURN_PERCENT,
+    ): Reveal = revealWith(scroller, what, percent, returnPercent) { device.findObject(target) }
+
+    /**
+     * [reveal] for a nested scroller of kind [target], found by this screen's [ScrollerFinder]: the row
+     * a following [cycle] on [target] drives, when nothing else selects it.
+     */
+    fun reveal(
+        target: ScrollerKind,
+        what: String,
+        scroller: ScrollerKind = ScrollerKind.VERTICAL,
+        percent: Float = DEFAULT_OUT_PERCENT,
+        returnPercent: Float = DEFAULT_RETURN_PERCENT,
+    ): Reveal {
+        require(target != scroller) { "A scroller cannot reveal itself" }
+        return revealWith(scroller, what, percent, returnPercent) {
+            runCatching { finder.find(device, target) }.getOrNull()
+        }
+    }
+
+    private fun revealWith(
+        scroller: ScrollerKind,
+        what: String,
+        percent: Float,
+        returnPercent: Float,
+        findTarget: () -> UiObject2?,
+    ): Reveal = reveal(DeviceRevealDriver(scroller, what, findTarget), scroller, what, percent, returnPercent)
+
+    private fun hasScroller(kind: ScrollerKind): Boolean = runCatching { finder.find(device, kind) }.isSuccess
+
+    /** [RevealDriver] over this screen: each look waits for the scroller to hold still first. */
+    private inner class DeviceRevealDriver(
+        private val scroller: ScrollerKind,
+        private val what: String,
+        private val findTarget: () -> UiObject2?,
+    ) : RevealDriver {
+        override fun look(): RevealView {
+            if (!hasScroller(scroller)) return RevealView(viewport = null, target = targetBounds())
+            settledPosition(scroller, what)
+            return withScroller(scroller) { RevealView(it.visibleBounds.toBounds(), targetBounds()) }
+        }
+
+        override fun hasScroller(): Boolean = hasScroller(scroller)
+
+        override fun stroke(stroke: Stroke) = this@Gestures.stroke(scroller, stroke)
+
+        override fun settledPosition(): Position = settledPosition(scroller, what)
+
+        override fun checkReturned(start: Position) = checkReturned(scroller, what, start, "after the reveal's return")
+
+        override fun log(message: String) = logInfo(message)
+
+        private fun targetBounds(): Bounds? = runCatching { findTarget()?.visibleBounds?.toBounds() }.getOrNull()
     }
 
     /**
