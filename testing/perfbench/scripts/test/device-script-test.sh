@@ -58,7 +58,7 @@ new_case() {
   chmod +x "$CASE_DIR/bin/adb" "$ROOT/gradlew"
   export STUB_ADDITIONAL_OUT="$ROOT/benchmark/build/outputs/connected_android_test_additional_output"
   export STUB_AXIS=ui
-  unset STUB_RESULT_SERIALS STUB_REFUSE_SERIALS STUB_BENCH_RC
+  unset STUB_RESULT_SERIALS STUB_REFUSE_SERIALS STUB_BENCH_RC STUB_FAIL_SERIALS STUB_FAIL_TEXT
   write_wrapper
 }
 
@@ -305,6 +305,68 @@ for var in ROOT AXIS TEST_CLASS BENCHMARK_TASK ADDITIONAL_OUT; do
   assert_no_file "missing $var: gradle untouched" "$STUB_DIR/gradle.log"
   assert_no_file "missing $var: adb untouched" "$STUB_DIR/adb.log"
 done
+
+# -- a failing test names itself; the "charge and unlock" advice is only for device-state causes ---
+# A failing instrumentation test writes no message file, only a JUnit XML in androidTest-results.
+CAUSE="java.lang.IllegalStateException: no frames recorded for FAKE0002"
+new_case failing_test_is_named
+two_phones
+STUB_RESULT_SERIALS="FAKE0001"; STUB_FAIL_SERIALS="FAKE0002"; export STUB_RESULT_SERIALS STUB_FAIL_SERIALS
+run_wrapper
+assert_eq "failing test exit" 1 "$RC"
+assert_contains "the failure is in that device's flag" "$OUTPUT" \
+  "flag: $FAKE2_LABEL: no ui result — homeScroll: $CAUSE"
+assert_eq "one line, no stack trace" 0 "$(printf '%s\n' "$OUTPUT" | grep -c 'at com.example.Fake')"
+assert_contains "a device that measured is unaffected" "$OUTPUT" "$BASE_LABEL"
+assert_not_contains "measured device is not flagged" "$OUTPUT" "$BASE_LABEL: no ui result"
+assert_file "measured device kept" "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/results-ui.json"
+assert_not_contains "no charge-and-unlock advice for a test failure" "$OUTPUT" "charge and unlock"
+assert_contains "neutral hint instead" "$OUTPUT" "see the flags above"
+
+new_case failing_tests_do_not_cross_models
+two_phones
+STUB_RESULT_SERIALS=""; STUB_FAIL_SERIALS="FAKE0001 FAKE0002"; export STUB_RESULT_SERIALS STUB_FAIL_SERIALS
+run_wrapper
+assert_contains "phone 1 has its own cause" "$OUTPUT" "$BASE_LABEL: no ui result — homeScroll: java.lang.IllegalStateException: no frames recorded for FAKE0001"
+assert_contains "phone 2 has its own cause" "$OUTPUT" "$FAKE2_LABEL: no ui result — homeScroll: java.lang.IllegalStateException: no frames recorded for FAKE0002"
+
+new_case failing_tests_same_model_told_apart_by_device_property
+add_device FAKE0001 "Fake Phone 1" arm64-v8a
+add_device FAKE0002 "Fake Phone 1" arm64-v8a
+STUB_RESULT_SERIALS=""; STUB_FAIL_SERIALS="FAKE0002"; export STUB_RESULT_SERIALS STUB_FAIL_SERIALS
+# Same model, so same file name: the second write wins, and its device property names FAKE0002.
+run_wrapper
+assert_contains "the device named in the XML gets the cause" "$OUTPUT" "no ui result — homeScroll: java.lang.IllegalStateException: no frames recorded for FAKE0002"
+assert_eq "the cause is given to one device only" 1 "$(printf '%s\n' "$OUTPUT" | grep -c 'no ui result — homeScroll')"
+assert_eq "FAKE0001 (first flag) has none, FAKE0002 (second) has it" "no document for this device|homeScroll" \
+  "$(printf '%s\n' "$OUTPUT" | grep '^flag:' | sed -n -E 's/.*(no document for this device|homeScroll).*/\1/p' | tr '\n' '|' | sed 's/|$//')"
+assert_contains "the other device has no known cause" "$OUTPUT" "no document for this device"
+assert_contains "an unexplained device keeps the generic advice" "$OUTPUT" "charge and unlock"
+
+new_case generic_hint_only_without_a_cause
+two_phones
+STUB_RESULT_SERIALS=""; STUB_REFUSE_SERIALS="FAKE0001"; STUB_FAIL_SERIALS="FAKE0002"
+export STUB_RESULT_SERIALS STUB_REFUSE_SERIALS STUB_FAIL_SERIALS
+run_wrapper
+assert_contains "a battery refusal keeps the advice" "$OUTPUT" "charge and unlock"
+new_case test_failure_with_no_xml_keeps_generic_advice
+one_phone
+STUB_RESULT_SERIALS=""; export STUB_RESULT_SERIALS
+run_wrapper
+assert_contains "no cause" "$OUTPUT" "no document for this device"
+assert_contains "advice for an unexplained device" "$OUTPUT" "charge and unlock"
+
+# A stale XML from an earlier run is cleared before the run starts, so it is never read: the
+# run writes none, and the earlier file's failure must not appear.
+new_case stale_xml_is_not_used
+one_phone
+STUB_RESULT_SERIALS=""; export STUB_RESULT_SERIALS
+STALE="$(dirname "$STUB_ADDITIONAL_OUT")/androidTest-results/connected/benchmark"
+mkdir -p "$STALE"
+printf '<testcase name="old">\n<failure>java.lang.Error: stale cause</failure>\n</testcase>\n' >"$STALE/TEST-Fake Phone 1 - 13.xml"
+run_wrapper
+assert_not_contains "stale XML not used" "$OUTPUT" "stale cause"
+assert_no_file "stale XML removed" "$STALE/TEST-Fake Phone 1 - 13.xml"
 
 # -- help documents the options -------------------------------------------------
 new_case help
