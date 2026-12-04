@@ -1,25 +1,45 @@
 package net.sigmabeta.sage.perfbench.device
 
 /**
- * Where a scroller is: the texts and content descriptions it shows with their offsets from its own
- * top-left corner, sorted. It is a position fingerprint, not a content check: two reads at the same
+ * Where a scroller is: the texts and content descriptions it shows whole, with their offsets from its
+ * own top-left corner, sorted. It is a position fingerprint, not a content check: two reads at the same
  * scroll offset are equal, and any offset change moves at least one entry.
  */
 typealias Position = List<String>
 
 private const val DIFF_ENTRIES = 6
 
-/** One visible label and its bounds, in screen coordinates. */
-data class Label(val text: String, val left: Int, val top: Int)
+/** A rectangle in screen coordinates: a label's or a scroller's visible bounds. */
+data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+/** One label and its visible bounds, in screen coordinates. */
+data class Label(val text: String, val bounds: Bounds)
 
 /**
- * Builds the [Position] of a scroller whose top-left is at ([originLeft], [originTop]).
+ * Builds the [Position] of a scroller scrolling along [axis] whose visible bounds are [viewport].
  * Fails when [labels] is empty, since then no position could be checked.
+ *
+ * Only labels shown whole count. A label cut off by either end of the scroller along [axis] has its
+ * visible bounds clipped to that end, so its offset says where the clip is, not where the label is.
+ * A label outside [viewport] is a node composed off-screen or not yet disposed: UiAutomator reports
+ * its unclipped bounds when they miss the scroller entirely. Both come and go as a list settles, so
+ * either would fail a check on a list that did return. The result is empty when no label is whole.
  */
-fun positionOf(originLeft: Int, originTop: Int, labels: List<Label>): Position {
-    val entries = labels.map { "${it.text}@${it.left - originLeft},${it.top - originTop}" }.sorted()
-    check(entries.isNotEmpty()) { "The scroller shows no text to locate it by" }
-    return entries
+fun positionOf(viewport: Bounds, axis: ScrollerKind, labels: List<Label>): Position {
+    check(labels.isNotEmpty()) { "The scroller shows no text to locate it by" }
+    return labels.filter { viewport.showsWhole(it.bounds, axis) }
+        .map { "${it.text}@${it.bounds.left - viewport.left},${it.bounds.top - viewport.top}" }
+        .sorted()
+}
+
+private fun Bounds.showsWhole(label: Bounds, axis: ScrollerKind): Boolean {
+    val inside = label.left >= left && label.top >= top && label.right <= right && label.bottom <= bottom &&
+        label.left < label.right && label.top < label.bottom
+    val clearOfEnds = when (axis) {
+        ScrollerKind.VERTICAL -> label.top > top && label.bottom < bottom
+        ScrollerKind.HORIZONTAL -> label.left > left && label.right < right
+    }
+    return inside && clearOfEnds
 }
 
 /** The entries only [start] or only [now] has, for a failed position check's message. */
@@ -28,8 +48,10 @@ fun positionDiff(start: Position, now: Position, entries: Int = DIFF_ENTRIES): S
 
 /**
  * Fails unless [now] equals [start]: a pass that starts anywhere else measures a different
- * workload. [what] names the surface and [whenChecked] the moment, for the message.
+ * workload. [what] names the surface and [whenChecked] the moment, for the message. An empty [start]
+ * showed no whole label, so there is nothing to compare and the check passes; the caller logs it.
  */
 fun checkReturned(what: String, start: Position, now: Position, whenChecked: String) {
+    if (start.isEmpty()) return
     check(now == start) { "$what did not return to where it started $whenChecked: ${positionDiff(start, now)}" }
 }
