@@ -15,9 +15,13 @@ class SageSettingsExtensionTest {
     val folder = TemporaryFolder()
 
     private val server = RecordingServer()
+    private val other = RecordingServer()
 
     @AfterTest
-    fun stopServer() = server.close()
+    fun stopServer() {
+        server.close()
+        other.close()
+    }
 
     @Test
     fun `a local build reads the remote cache anonymously and never pushes`() {
@@ -86,6 +90,91 @@ class SageSettingsExtensionTest {
     }
 
     @Test
+    fun `GRADLE_CACHE_URL turns the remote cache on without a call, read-only locally`() {
+        configuredCacheApp()
+
+        build(PASSWORD + url(server))
+
+        assertTrue(server.requests.isNotEmpty())
+        assertOnlyRead()
+        assertEquals(setOf(null), server.requests.map { it.credentials }.toSet())
+    }
+
+    @Test
+    fun `the sage buildCache url property turns the remote cache on without a call`() {
+        configuredCacheApp()
+        write("gradle.properties", "sage.buildCache.url=${server.url}")
+
+        build(CI)
+
+        assertTrue(server.requests.isNotEmpty())
+        assertOnlyRead()
+    }
+
+    @Test
+    fun `a configured cache follows the same push rules on CI`() {
+        configuredCacheApp()
+
+        build(CI + PASSWORD + url(server) + ("GRADLE_CACHE_USER" to "writer"))
+
+        assertEquals(listOf("writer:$SECRET"), pushes())
+    }
+
+    @Test
+    fun `the variable wins over the property`() {
+        configuredCacheApp()
+        write("gradle.properties", "sage.buildCache.url=${other.url}")
+
+        build(url(server))
+
+        assertTrue(server.requests.isNotEmpty())
+        assertTrue(other.requests.isEmpty())
+    }
+
+    @Test
+    fun `a blank variable counts as unset and the property applies`() {
+        configuredCacheApp()
+        write("gradle.properties", "sage.buildCache.url=${server.url}")
+
+        build(mapOf("GRADLE_CACHE_URL" to " "))
+
+        assertTrue(server.requests.isNotEmpty())
+    }
+
+    @Test
+    fun `a configured URL wins over the one passed to remoteBuildCache`() {
+        app(
+            """
+            sageSettings { remoteBuildCache("${other.url}") }
+            buildCache { remote<HttpBuildCache> { isAllowInsecureProtocol = true } }
+            """,
+            imports = "import org.gradle.caching.http.HttpBuildCache",
+        )
+
+        build(CI + PASSWORD + url(server))
+
+        assertEquals(listOf("ci:$SECRET"), pushes())
+        assertTrue(other.requests.isEmpty())
+    }
+
+    @Test
+    fun `the configured URL wins over the call when it comes from the property too`() {
+        app(
+            """
+            sageSettings { remoteBuildCache("${other.url}") }
+            buildCache { remote<HttpBuildCache> { isAllowInsecureProtocol = true } }
+            """,
+            imports = "import org.gradle.caching.http.HttpBuildCache",
+        )
+        write("gradle.properties", "sage.buildCache.url=${server.url}")
+
+        build()
+
+        assertTrue(server.requests.isNotEmpty())
+        assertTrue(other.requests.isEmpty())
+    }
+
+    @Test
     fun `an app that opts in publishes its Build Scan on CI`() {
         buildScanApp(optIn = true)
 
@@ -148,6 +237,14 @@ class SageSettingsExtensionTest {
         imports = "import org.gradle.caching.http.HttpBuildCache",
     )
 
+    /** An app that names no cache itself; the test servers speak plain HTTP. */
+    private fun configuredCacheApp() = app(
+        "buildCache { remote<HttpBuildCache> { isAllowInsecureProtocol = true } }",
+        imports = "import org.gradle.caching.http.HttpBuildCache",
+    )
+
+    private fun url(server: RecordingServer) = mapOf("GRADLE_CACHE_URL" to server.url)
+
     /** Sends any scan to the local server; the rest of the Develocity configuration is the plugin's. */
     private fun buildScanApp(optIn: Boolean) = app(
         """
@@ -202,7 +299,7 @@ class SageSettingsExtensionTest {
             .withProjectDir(folder.root)
             .withPluginClasspath()
             // The build that runs these tests may itself run on CI.
-            .withEnvironment(System.getenv() - "CI" - "GRADLE_CACHE_USER" - "GRADLE_CACHE_PASSWORD" + environment)
+            .withEnvironment(System.getenv() - "CI" - "GRADLE_CACHE_URL" - "GRADLE_CACHE_USER" - "GRADLE_CACHE_PASSWORD" + environment)
             .withArguments("make", "--build-cache", "--stacktrace", *arguments)
 
     private companion object {

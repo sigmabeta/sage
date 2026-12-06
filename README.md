@@ -110,7 +110,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
 | `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory and action delay |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
-| `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](sage-build-logic/sage-settings/README.md)) | repositories, the `libs` catalog, project accessors, the SDK path for SAGE; opt-in CI Build Scans and remote cache |
+| `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](sage-build-logic/sage-settings/README.md)) | repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
 | `sage.app.versioning` | App modules that call the app versioning helper (below) | none: puts the helper on the build script's classpath |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 | `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo`, bundle variants |
@@ -428,10 +428,10 @@ plugins {
     id("sage.settings")
 }
 
-// Optional: publish a public Build Scan of CI builds, and use a remote build cache only CI pushes to.
+// Optional: publish a public Build Scan of CI builds. The remote build cache needs no code: it is on
+// whenever GRADLE_CACHE_URL or the sage.buildCache.url property names one (see the sage-settings README).
 sageSettings {
     publishBuildScansOnCi()
-    remoteBuildCache("https://cache.example.com/cache/")
 }
 
 // The convention plugins (sage.android, sage.kmp, ...), then the library modules: auto-substitution
