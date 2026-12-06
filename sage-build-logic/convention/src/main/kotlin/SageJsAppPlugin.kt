@@ -1,6 +1,9 @@
 import io.gitlab.arturbosch.detekt.extensions.DetektExtension
 import net.sigmabeta.sage.plugins.components.configureKtlint
 import net.sigmabeta.sage.plugins.components.useSystemNode
+import net.sigmabeta.sage.plugins.versioning.AppPlatform
+import net.sigmabeta.sage.plugins.versioning.AppVersion
+import net.sigmabeta.sage.plugins.versioning.appVersionSource
 import net.sigmabeta.sage.plugins.web.GenerateWebBuildInfo
 import net.sigmabeta.sage.plugins.web.SageWebBundle
 import net.sigmabeta.sage.plugins.web.firstNonBlank
@@ -61,8 +64,8 @@ class SageJsAppPlugin : Plugin<Project> {
             val app = extensions.create<SageJsAppExtension>("sageJsApp")
             app.overrideEnvironmentPrefix.convention("SAGE_WEB_BUILD")
             app.overridePropertyPrefix.convention("sage.web.build")
-            app.fallbackVersionName.convention("0.0.0-web")
-            app.fallbackVersionCode.convention(0)
+            app.fallbackVersionName.convention(AppVersion.FALLBACK.name)
+            app.fallbackVersionCode.convention(AppVersion.FALLBACK.code)
             app.fallbackBranch.convention("unknown")
             app.fallbackCommit.convention("unknown")
 
@@ -100,7 +103,7 @@ class SageJsAppPlugin : Plugin<Project> {
     private fun Project.registerGenerateWebBuildInfo(app: SageJsAppExtension): TaskProvider<GenerateWebBuildInfo> {
         val projectPath = path
         return tasks.register<GenerateWebBuildInfo>("generateWebBuildInfo") {
-            description = "Generates WebBuildInfo.kt from deterministic inputs or git describe/branch/commit time for AppInfo."
+            description = "Generates WebBuildInfo.kt from overrides, or the latest git tag and branch/commit/time, for AppInfo."
             group = "build"
             packageName.set(app.buildInfoPackage)
             taskPath.set("$projectPath:generateWebBuildInfo")
@@ -116,6 +119,8 @@ class SageJsAppPlugin : Plugin<Project> {
             branchOverride.set(override("BRANCH", "branch"))
             commitOverride.set(override("COMMIT", "commit"))
             timeMsOverride.set(override("TIME_MS", "timeMs"))
+            // The same tag-derived version as Android and desktop, with the web platform digit.
+            tagVersion.set(appVersionSource(AppPlatform.Web))
 
             fallbackVersionName.set(app.fallbackVersionName)
             fallbackVersionCode.set(app.fallbackVersionCode)

@@ -1,3 +1,4 @@
+import net.sigmabeta.sage.plugins.versioning.AppVersion
 import net.sigmabeta.sage.plugins.web.GitReader
 import net.sigmabeta.sage.plugins.web.ProcessGitReader
 import net.sigmabeta.sage.plugins.web.WebBuildInfo
@@ -25,9 +26,9 @@ class WebBuildInfoTest {
         return GitReader { args -> table[args.toList()] }
     }
 
+    private val tagged = AppVersion(name = "1.2.0.3", code = 120990337, packageVersion = "1.2.0", fromTag = true)
+
     private val fullGit = fakeGit(
-        listOf("describe", "--tags", "--always", "--dirty") to "v1.2-3-gabc1234",
-        listOf("rev-list", "--count", "HEAD") to "42",
         listOf("rev-parse", "--abbrev-ref", "HEAD") to "main",
         listOf("rev-parse", "--short", "HEAD") to "abc1234",
         listOf("log", "-1", "--format=%ct") to "1700000000",
@@ -35,23 +36,23 @@ class WebBuildInfoTest {
 
     @Test
     fun `without git or overrides every value falls back`() {
-        val info = resolveWebBuildInfo(noOverrides, noGit, WebBuildInfoFallbacks())
+        val info = resolveWebBuildInfo(noOverrides, AppVersion.FALLBACK, noGit, WebBuildInfoFallbacks())
 
-        assertEquals(WebBuildInfo("0.0.0-web", 0, null, "unknown", "unknown"), info)
+        assertEquals(WebBuildInfo("0.0.0", 0, null, "unknown", "unknown"), info)
     }
 
     @Test
     fun `the fallbacks are parameters`() {
         val fallbacks = WebBuildInfoFallbacks(versionName = "0.0.0-dev", versionCode = 1, branch = "web", commit = "none")
 
-        assertEquals(WebBuildInfo("0.0.0-dev", 1, null, "web", "none"), resolveWebBuildInfo(noOverrides, noGit, fallbacks))
+        assertEquals(WebBuildInfo("0.0.0-dev", 1, null, "web", "none"), resolveWebBuildInfo(noOverrides, AppVersion.FALLBACK, noGit, fallbacks))
     }
 
     @Test
-    fun `git supplies every value it can, and the time is converted to milliseconds`() {
-        val info = resolveWebBuildInfo(noOverrides, fullGit, WebBuildInfoFallbacks())
+    fun `git supplies every value it can, the version from the latest tag, and the time in milliseconds`() {
+        val info = resolveWebBuildInfo(noOverrides, tagged, fullGit, WebBuildInfoFallbacks())
 
-        assertEquals(WebBuildInfo("v1.2-3-gabc1234", 42, 1_700_000_000_000L, "main", "abc1234"), info)
+        assertEquals(WebBuildInfo("1.2.0.3", 120990337, 1_700_000_000_000L, "main", "abc1234"), info)
     }
 
     @Test
@@ -64,16 +65,16 @@ class WebBuildInfoTest {
             timeMs = "1234",
         )
 
-        assertEquals(WebBuildInfo("9.9.9", 7, 1234L, "release", "feedbee"), resolveWebBuildInfo(overrides, fullGit, WebBuildInfoFallbacks()))
+        assertEquals(WebBuildInfo("9.9.9", 7, 1234L, "release", "feedbee"), resolveWebBuildInfo(overrides, tagged, fullGit, WebBuildInfoFallbacks()))
     }
 
     @Test
     fun `an override that is not a number falls through to git`() {
         val overrides = WebBuildInfoOverrides(versionCode = "seven", timeMs = "soon")
 
-        val info = resolveWebBuildInfo(overrides, fullGit, WebBuildInfoFallbacks())
+        val info = resolveWebBuildInfo(overrides, tagged, fullGit, WebBuildInfoFallbacks())
 
-        assertEquals(42, info.versionCode)
+        assertEquals(120990337, info.versionCode)
         assertEquals(1_700_000_000_000L, info.buildTimeMs)
     }
 
@@ -81,7 +82,20 @@ class WebBuildInfoTest {
     fun `a build without git still honours overrides`() {
         val overrides = WebBuildInfoOverrides(versionName = "2.0", branch = "ci")
 
-        assertEquals(WebBuildInfo("2.0", 0, null, "ci", "unknown"), resolveWebBuildInfo(overrides, noGit, WebBuildInfoFallbacks()))
+        assertEquals(
+            WebBuildInfo("2.0", 0, null, "ci", "unknown"),
+            resolveWebBuildInfo(overrides, AppVersion.FALLBACK, noGit, WebBuildInfoFallbacks()),
+        )
+    }
+
+    @Test
+    fun `a version that is the no-tag fallback counts as absent and the build's own fallback applies`() {
+        val fallbacks = WebBuildInfoFallbacks(versionName = "0.0.0-dev", versionCode = 1)
+
+        val info = resolveWebBuildInfo(noOverrides, AppVersion.FALLBACK.copy(name = "ignored", code = 5), fullGit, fallbacks)
+
+        assertEquals("0.0.0-dev", info.versionName)
+        assertEquals(1, info.versionCode)
     }
 
     @Test

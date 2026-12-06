@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.plugins.web
 
+import net.sigmabeta.sage.plugins.versioning.AppVersion
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.Property
@@ -45,7 +46,7 @@ data class WebBuildInfoOverrides(
 
 /** What a value becomes when neither an override nor git can supply it. */
 data class WebBuildInfoFallbacks(
-    val versionName: String = "0.0.0-web",
+    val versionName: String = AppVersion.FALLBACK.name,
     val versionCode: Int = 0,
     val branch: String = "unknown",
     val commit: String = "unknown",
@@ -59,27 +60,31 @@ data class WebBuildInfo(
     val commit: String,
 )
 
-/** Each value comes from its override, else from git, else from [fallbacks]. */
+/**
+ * Each value comes from its override, else from git, else from [fallbacks]. The version name and code come from
+ * git through [tagVersion], the standard tag-derived version every platform shares; one that is not
+ * [AppVersion.fromTag] counts as absent.
+ */
 fun resolveWebBuildInfo(
     overrides: WebBuildInfoOverrides,
+    tagVersion: AppVersion?,
     git: GitReader,
     fallbacks: WebBuildInfoFallbacks,
-): WebBuildInfo = WebBuildInfo(
-    versionName = overrides.versionName.usable()
-        ?: git.read("describe", "--tags", "--always", "--dirty")
-        ?: fallbacks.versionName,
-    versionCode = overrides.versionCode.usable()?.toIntOrNull()
-        ?: git.read("rev-list", "--count", "HEAD")?.toIntOrNull()
-        ?: fallbacks.versionCode,
-    branch = overrides.branch.usable()
-        ?: git.read("rev-parse", "--abbrev-ref", "HEAD")
-        ?: fallbacks.branch,
-    commit = overrides.commit.usable()
-        ?: git.read("rev-parse", "--short", "HEAD")
-        ?: fallbacks.commit,
-    buildTimeMs = overrides.timeMs.usable()?.toLongOrNull()
-        ?: git.read("log", "-1", "--format=%ct")?.toLongOrNull()?.times(1000L),
-)
+): WebBuildInfo {
+    val tagged = tagVersion?.takeIf { it.fromTag }
+    return WebBuildInfo(
+        versionName = overrides.versionName.usable() ?: tagged?.name ?: fallbacks.versionName,
+        versionCode = overrides.versionCode.usable()?.toIntOrNull() ?: tagged?.code ?: fallbacks.versionCode,
+        branch = overrides.branch.usable()
+            ?: git.read("rev-parse", "--abbrev-ref", "HEAD")
+            ?: fallbacks.branch,
+        commit = overrides.commit.usable()
+            ?: git.read("rev-parse", "--short", "HEAD")
+            ?: fallbacks.commit,
+        buildTimeMs = overrides.timeMs.usable()?.toLongOrNull()
+            ?: git.read("log", "-1", "--format=%ct")?.toLongOrNull()?.times(1000L),
+    )
+}
 
 private fun String?.usable(): String? = this?.takeIf { it.isNotBlank() }
 
@@ -150,6 +155,10 @@ abstract class GenerateWebBuildInfo : DefaultTask() {
     @get:Optional
     abstract val timeMsOverride: Property<String>
 
+    /** The standard tag-derived version of the web platform ([appVersion]). */
+    @get:Input
+    abstract val tagVersion: Property<AppVersion>
+
     @get:Input
     abstract val fallbackVersionName: Property<String>
 
@@ -167,14 +176,17 @@ abstract class GenerateWebBuildInfo : DefaultTask() {
 
     @TaskAction
     fun generate() {
+        val overrides = WebBuildInfoOverrides(
+            versionName = versionNameOverride.orNull,
+            versionCode = versionCodeOverride.orNull,
+            branch = branchOverride.orNull,
+            commit = commitOverride.orNull,
+            timeMs = timeMsOverride.orNull,
+        )
+        val tag = tagVersion.get()
         val info = resolveWebBuildInfo(
-            overrides = WebBuildInfoOverrides(
-                versionName = versionNameOverride.orNull,
-                versionCode = versionCodeOverride.orNull,
-                branch = branchOverride.orNull,
-                commit = commitOverride.orNull,
-                timeMs = timeMsOverride.orNull,
-            ),
+            overrides = overrides,
+            tagVersion = tag,
             git = ProcessGitReader(repositoryRoot.get().asFile),
             fallbacks = WebBuildInfoFallbacks(
                 versionName = fallbackVersionName.get(),
@@ -183,6 +195,12 @@ abstract class GenerateWebBuildInfo : DefaultTask() {
                 commit = fallbackCommit.get(),
             ),
         )
+        if (!tag.fromTag && overrides.versionName.isNullOrBlank()) {
+            logger.warn(
+                "No git tag is reachable from HEAD (no tags, a shallow clone, or no .git), and no version override is " +
+                    "set: the web build is versioned ${info.versionName}.",
+            )
+        }
         val target = File(outputDirectory.get().asFile, webBuildInfoPath(packageName.get()))
         target.parentFile.mkdirs()
         target.writeText(renderWebBuildInfo(packageName.get(), taskPath.get(), info))
