@@ -317,7 +317,9 @@ class PageStripTest {
         val strip = showStrip(initialPage = 1)
         val pageWidth = onNodeWithContentDescription("page 2").fetchSemanticsNode().size.width.toFloat()
 
-        scroller().performSemanticsAction(SemanticsActions.ScrollBy) { it(pageWidth, 0f) }
+        scroller().performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy ->
+            assertTrue(scrollBy(pageWidth, 0f), "the strip takes the scroll")
+        }
         waitForIdle()
 
         assertEquals(2, strip.state.focusedPage)

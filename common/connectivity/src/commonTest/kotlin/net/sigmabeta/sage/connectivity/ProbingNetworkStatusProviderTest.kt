@@ -297,7 +297,7 @@ class ProbingNetworkStatusProviderTest {
     @Test
     fun `a probe that throws cancellation is not reported as a failure`() = runTest {
         val provider = provider(NetworkStatus.ONLINE) { throw CancellationException("stop") }
-        val check = launch { runCatching { provider.checkApiAvailability() } }
+        val check = launch { val _ = runCatching { provider.checkApiAvailability() } }
 
         advanceUntilIdle()
 

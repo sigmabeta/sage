@@ -152,10 +152,10 @@ class SageTopBarTest {
         mainClock.autoAdvance = false
         shown = true
         mainClock.advanceTimeByFrame()
-        assertTrue(scroll!!.collapsedFraction > 0.5f, "restored collapsed: ${scroll!!.collapsedFraction}")
+        assertTrue(scroll.collapsedFraction > 0.5f, "restored collapsed: ${scroll.collapsedFraction}")
 
         mainClock.advanceTimeBy(2_000)
-        assertEquals(0f, scroll!!.collapsedFraction, 0.001f)
+        assertEquals(0f, scroll.collapsedFraction, 0.001f)
     }
 
     @Test
