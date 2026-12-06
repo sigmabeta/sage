@@ -68,7 +68,8 @@ on:
       maven-mirror:
         description: >-
           https URL of a full Maven Central mirror, tried before Maven Central (which stays the
-          fallback). Hosted-runner IPs are rate-limited by Maven Central. Empty turns this off.
+          fallback) and before the Gradle Plugin Portal, including the implicit one. Hosted-runner
+          IPs are rate-limited by Maven Central. Empty turns this off.
         type: string
         default: 'https://maven-central.storage-download.googleapis.com/maven2/'
       cache-user-var:
