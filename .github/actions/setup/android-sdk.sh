@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+#
+# Android SDK packages for the setup action and the static-analysis workflow. Three modes, each run
+# from the repository root:
+#
+#   resolve  reads ANDROID_PACKAGES (the `android-packages` input) and writes the step outputs
+#            `packages`, `native` and `native-key`. The sentinel `sage` reads SAGE's SDK spec,
+#            sage/gradle/android-sdk.properties in an app or gradle/android-sdk.properties in SAGE
+#            itself; any other value is the package list. `native` is the spec's native-packages,
+#            set only when the repository has CMake sources of its own (outside sage/).
+#   locate   reads NATIVE and writes `native-paths`: where those packages live under the SDK root.
+#   install  reads NATIVE and installs it with sdkmanager.
+#
+# The spec is key=value lines, `#` comments; values are space-separated sdkmanager ids. It is read
+# line by line, never sourced, and every id must match a strict character set. Values reach this
+# script through the environment only.
+#
+# The static-analysis workflow carries an inlined copy (it cannot read the action's directory);
+# scripts/tests/ci-actions-test.sh fails if the two differ.
+set -euo pipefail
+
+SENTINEL='sage'
+SPEC_FILES=('sage/gradle/android-sdk.properties' 'gradle/android-sdk.properties')
+
+fail() {
+  echo "::error::$1"
+  exit 1
+}
+
+# An sdkmanager id: `;`-separated components of letters, digits, `.`, `_` and `-`, none of them
+# only dots (the components become a path under the SDK root).
+id_ok() {
+  local re='^[A-Za-z0-9._-]+(;[A-Za-z0-9._-]+)*$' dots='^\.+$' part
+  local -a parts=()
+  [[ "$1" =~ $re ]] || return 1
+  IFS=';' read -r -a parts <<< "$1"
+  for part in "${parts[@]}"; do
+    if [[ "$part" =~ $dots ]]; then
+      return 1
+    fi
+  done
+}
+
+# Splits $1 on whitespace into the global array IDS, failing on any id that is not id_ok.
+ids_of() {
+  local word
+  IDS=()
+  read -r -a IDS <<< "${1//$'\n'/ }" || true
+  for word in ${IDS[@]+"${IDS[@]}"}; do
+    id_ok "$word" || fail "'$word' is not an Android SDK package id"
+  done
+}
+
+# A fresh delimiter per value, so a value cannot end the block early and add outputs.
+output() {
+  local delimiter
+  delimiter="sage_$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+  { printf '%s<<%s\n' "$1" "$delimiter"; printf '%s\n' "$2"; printf '%s\n' "$delimiter"; } >> "$GITHUB_OUTPUT"
+}
+
+trim() {
+  local s="$1"
+  s="${s#"${s%%[![:space:]]*}"}"
+  s="${s%"${s##*[![:space:]]}"}"
+  printf '%s' "$s"
+}
+
+resolve() {
+  local requested="${ANDROID_PACKAGES:-}"
+  local -a packages=() native=()
+  if [ -z "$requested" ]; then
+    :
+  elif [ "$requested" != "$SENTINEL" ]; then
+    ids_of "$requested"
+    packages=(${IDS[@]+"${IDS[@]}"})
+  else
+    local spec='' candidate
+    for candidate in "${SPEC_FILES[@]}"; do
+      if [ -f "$candidate" ]; then
+        spec="$candidate"
+        break
+      fi
+    done
+    [ -n "$spec" ] || fail "android-packages is '$SENTINEL' but neither ${SPEC_FILES[*]} exists. Check SAGE out (submodules), or pass the packages."
+    local line key value spec_packages='' spec_native=''
+    while IFS= read -r line || [ -n "$line" ]; do
+      line="$(trim "${line%$'\r'}")"
+      case "$line" in '' | '#'*) continue ;; esac
+      [ "${line%%=*}" != "$line" ] || fail "$spec: expected key=value, got a line without '='"
+      key="$(trim "${line%%=*}")"
+      value="$(trim "${line#*=}")"
+      case "$key" in
+        packages) spec_packages="$value" ;;
+        native-packages) spec_native="$value" ;;
+        *) ;; # keys for other readers of the spec
+      esac
+    done < "$spec"
+    ids_of "$spec_packages"
+    packages=(${IDS[@]+"${IDS[@]}"})
+    [ "${#packages[@]}" -gt 0 ] || fail "$spec has no packages= line"
+    ids_of "$spec_native"
+    native=(${IDS[@]+"${IDS[@]}"})
+    local cmake_files
+    cmake_files="$(git ls-files -- '*CMakeLists.txt' ':!sage')" || fail "git ls-files failed; the native check needs a checkout"
+    if [ -z "$cmake_files" ]; then
+      native=()
+    fi
+    echo "SDK packages from $spec: ${packages[*]}"
+    if [ "${#native[@]}" -gt 0 ]; then
+      echo "CMake sources found; native packages: ${native[*]}"
+    else
+      echo "No native packages to install."
+    fi
+  fi
+  output packages "${packages[*]+"${packages[*]}"}"
+  output native "${native[*]+"${native[*]}"}"
+  if [ "${#native[@]}" -gt 0 ]; then
+    # The exact ids, so a version bump in the spec misses the cache and installs afresh.
+    output native-key "sage-android-native-${RUNNER_OS:-unknown}-$(IFS=-; printf '%s' "${native[*]}")"
+  else
+    output native-key ''
+  fi
+}
+
+locate() {
+  local -a native=()
+  ids_of "${NATIVE:-}"
+  native=(${IDS[@]+"${IDS[@]}"})
+  local root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+  [ -n "$root" ] || fail "neither ANDROID_SDK_ROOT nor ANDROID_HOME is set; cannot locate the native packages"
+  local id paths=''
+  for id in ${native[@]+"${native[@]}"}; do
+    paths+="${root%/}/${id//;//}"$'\n'
+  done
+  output native-paths "${paths%$'\n'}"
+}
+
+install() {
+  local -a native=()
+  ids_of "${NATIVE:-}"
+  native=(${IDS[@]+"${IDS[@]}"})
+  [ "${#native[@]}" -gt 0 ] || return 0
+  sdkmanager "${native[@]}"
+}
+
+case "${1:-}" in
+  resolve) resolve ;;
+  locate) locate ;;
+  install) install ;;
+  *) fail "usage: android-sdk.sh resolve|locate|install" ;;
+esac
