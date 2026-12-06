@@ -11,8 +11,12 @@ import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 /** The operating system a jpackage format is built on, as Compose reads its per-OS settings. */
 enum class PackageOs { Linux, MacOs, Windows }
 
+/**
+ * The OS this build runs on, read from `os.name` the way Compose reads it (its `currentOS`): `Mac OS X` is macOS,
+ * a name starting `Win` is Windows, anything else is Linux (where Compose fails on a name it doesn't know).
+ */
 fun hostPackageOs(osName: String = System.getProperty("os.name").orEmpty()): PackageOs = when {
-    osName.startsWith("Mac", ignoreCase = true) || osName.startsWith("Darwin", ignoreCase = true) -> PackageOs.MacOs
+    osName.equals("Mac OS X", ignoreCase = true) -> PackageOs.MacOs
     osName.startsWith("Win", ignoreCase = true) -> PackageOs.Windows
     else -> PackageOs.Linux
 }
@@ -73,7 +77,9 @@ fun explicitPackageBuildVersion(
 
 /**
  * Versions the Compose desktop application's jpackage tasks from [packageVersion] where the app's
- * `nativeDistributions` block sets no version of its own.
+ * `nativeDistributions` block sets no version of its own. Like Compose, it sets the macOS build version
+ * (`packageBuildVersion`, which only the macOS `Info.plist` reads) only when [host] is macOS; elsewhere Compose
+ * leaves it unset and so does this.
  *
  * The DSL's `packageVersion` is a plain String, so it can't hold a provider without running git while the build
  * configures. Each [AbstractJPackageTask] has a `packageVersion` (and macOS `packageBuildVersion`) property of its
@@ -85,15 +91,15 @@ fun explicitPackageBuildVersion(
  * Call it once the Compose plugin is applied. It reads the DSL only inside the jpackage tasks' configuration, so a
  * module that uses Compose without `compose.desktop.application` gets no application from it.
  */
-internal fun Project.packageVersionFrom(packageVersion: Provider<String>) {
+internal fun Project.packageVersionFrom(packageVersion: Provider<String>, host: PackageOs = hostPackageOs()) {
     afterEvaluate {
         tasks.withType(AbstractJPackageTask::class.java).configureEach {
             val distributions = project.extensions.getByType(ComposeExtension::class.java)
                 .extensions.getByType(DesktopExtension::class.java)
                 .application.nativeDistributions
-            if (explicitPackageVersion(distributions, targetFormat) == null) {
+            if (explicitPackageVersion(distributions, targetFormat, host) == null) {
                 this.packageVersion.set(packageVersion)
-                if (explicitPackageBuildVersion(distributions, targetFormat) == null) {
+                if (host == PackageOs.MacOs && explicitPackageBuildVersion(distributions, targetFormat, host) == null) {
                     packageBuildVersion.set(packageVersion)
                 }
             }

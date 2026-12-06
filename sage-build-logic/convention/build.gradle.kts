@@ -79,6 +79,19 @@ tasks.test {
         .withPropertyName("androidSdkSpec")
 }
 
+// Compose reads the host from `os.name` and configures macOS-only jpackage settings only on macOS. The desktop
+// plugin tests run once more with the host read as Linux, so a check on any machine covers the Linux behaviour.
+// Only `os.name` changes, so this simulates Compose's and SAGE's reading of the host, not a Linux machine.
+val testAsLinuxHost = tasks.register<Test>("testAsLinuxHost") {
+    description = "Runs the desktop app plugin tests with the host read as Linux."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter { includeTestsMatching("SageDesktopAppPluginTest") }
+    systemProperty("os.name", "Linux")
+}
+tasks.check { dependsOn(testAsLinuxHost) }
+
 gradlePlugin {
     plugins {
         register("sageAndroid") {

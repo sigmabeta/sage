@@ -69,6 +69,16 @@ class SageDesktopAppPluginTest {
 
     private fun Project.jpackage(name: String): AbstractJPackageTask = tasks.getByName(name) as AbstractJPackageTask
 
+    /**
+     * Whether Compose, by its own reading of the host, configures the macOS-only task settings, such as the build
+     * version. It registers every format's tasks on every host, but sets those only on macOS.
+     */
+    private val composeOnMac: Boolean = composeCurrentOs() == "MacOS"
+
+    /** Compose's own `currentOS` (`Linux`, `Windows` or `MacOS`), which is internal to it, so read reflectively. */
+    private fun composeCurrentOs(): String =
+        (Class.forName("org.jetbrains.compose.internal.utils.OsUtilsKt").getMethod("getCurrentOS").invoke(null) as Enum<*>).name
+
     @Test
     fun `the plugin applies the versioning plugin and sets the build info defaults`() {
         val project = desktopApp()
@@ -146,7 +156,14 @@ class SageDesktopAppPluginTest {
         assertEquals("2.4.0", deb.packageVersion.get())
         assertEquals("2.4.0", project.jpackage("packageMsi").packageVersion.get())
         assertEquals("2.4.0", project.jpackage("packageDmg").packageVersion.get())
-        assertEquals("2.4.0", project.jpackage("packageDmg").packageBuildVersion.get())
+        if (composeOnMac) {
+            assertEquals("2.4.0", project.jpackage("packageDmg").packageBuildVersion.get())
+            assertEquals("2.4.0", project.jpackage("packageDeb").packageBuildVersion.get())
+        } else {
+            // Compose leaves the macOS build version unset off macOS, and so does SAGE.
+            assertFalse(project.jpackage("packageDmg").packageBuildVersion.isPresent)
+            assertFalse(project.jpackage("packageDeb").packageBuildVersion.isPresent)
+        }
         assertEquals("2.4.0", project.jpackage("createDistributable").packageVersion.get())
     }
 
@@ -173,7 +190,12 @@ class SageDesktopAppPluginTest {
         assertEquals("2.3.0", project.jpackage("packageRpm").packageVersion.get())
         assertEquals("5.0.0", project.jpackage("packageMsi").packageVersion.get())
         assertEquals("2.3.0", project.jpackage("packageDmg").packageVersion.get())
-        assertEquals("77", project.jpackage("packageDmg").packageBuildVersion.get())
+        if (composeOnMac) {
+            assertEquals("77", project.jpackage("packageDmg").packageBuildVersion.get())
+        } else {
+            // Compose doesn't apply macOS settings off macOS, and SAGE must not fill the gap with its own value.
+            assertFalse(project.jpackage("packageDmg").packageBuildVersion.isPresent)
+        }
     }
 
     @Test
@@ -202,9 +224,17 @@ class SageDesktopAppPluginTest {
     }
 
     @Test
-    fun `the host OS is read from the os name`() {
+    fun `the host OS is read from the os name as Compose reads it`() {
         assertEquals(PackageOs.MacOs, hostPackageOs("Mac OS X"))
+        assertEquals(PackageOs.MacOs, hostPackageOs("mac os x"))
         assertEquals(PackageOs.Windows, hostPackageOs("Windows 11"))
         assertEquals(PackageOs.Linux, hostPackageOs("Linux"))
+        val compose = when (val os = composeCurrentOs()) {
+            "Linux" -> PackageOs.Linux
+            "Windows" -> PackageOs.Windows
+            "MacOS" -> PackageOs.MacOs
+            else -> error("Compose reads the host as $os")
+        }
+        assertEquals(compose, hostPackageOs(), "SAGE and Compose must agree on this host")
     }
 }
