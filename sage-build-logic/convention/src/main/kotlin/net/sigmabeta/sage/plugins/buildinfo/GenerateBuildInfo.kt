@@ -1,0 +1,194 @@
+package net.sigmabeta.sage.plugins.buildinfo
+
+import net.sigmabeta.sage.plugins.versioning.AppPlatform
+import net.sigmabeta.sage.plugins.versioning.AppVersion
+import net.sigmabeta.sage.plugins.versioning.appVersionSource
+import org.gradle.api.DefaultTask
+import org.gradle.api.Project
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.TaskProvider
+import org.gradle.api.tasks.UntrackedTask
+import java.io.File
+
+/**
+ * The part of an app convention's extension (`sageJsApp`, `sageDesktopApp`) that configures its generated
+ * build info object.
+ */
+interface BuildInfoSettings {
+    /** The package of the generated object. */
+    val buildInfoPackage: Property<String>
+
+    /**
+     * Prefix of the environment variables that override the build info: `<prefix>_VERSION`,
+     * `<prefix>_VERSION_CODE`, `<prefix>_BRANCH`, `<prefix>_COMMIT` and `<prefix>_TIME_MS`. They are
+     * for builds without `.git`, such as a container build whose context leaves it out.
+     */
+    val overrideEnvironmentPrefix: Property<String>
+
+    /**
+     * Prefix of the Gradle properties that override the build info: `<prefix>.version`,
+     * `<prefix>.versionCode`, `<prefix>.branch`, `<prefix>.commit` and `<prefix>.timeMs`. The
+     * environment variable wins when both are set.
+     */
+    val overridePropertyPrefix: Property<String>
+
+    /** What the build info says when neither an override nor git supplies it. */
+    val fallbackVersionName: Property<String>
+    val fallbackVersionCode: Property<Int>
+    val fallbackBranch: Property<String>
+    val fallbackCommit: Property<String>
+}
+
+/** Sets the conventions every app's build info shares; only the override prefixes differ by platform. */
+fun BuildInfoSettings.defaults(environmentPrefix: String, propertyPrefix: String) {
+    overrideEnvironmentPrefix.convention(environmentPrefix)
+    overridePropertyPrefix.convention(propertyPrefix)
+    fallbackVersionName.convention(AppVersion.FALLBACK.name)
+    fallbackVersionCode.convention(AppVersion.FALLBACK.code)
+    fallbackBranch.convention("unknown")
+    fallbackCommit.convention("unknown")
+}
+
+/**
+ * Writes `<objectName>.kt`, an app build's identity. It runs every time, so a commit made since the last build is
+ * reflected; the Kotlin compile that consumes the file stays up to date when the content is byte-identical.
+ */
+@UntrackedTask(because = "Reads git, which is not a declared input, and is cheap.")
+abstract class GenerateBuildInfo : DefaultTask() {
+    /** The name of the generated object, e.g. `WebBuildInfo`. */
+    @get:Internal
+    protected abstract val objectName: String
+
+    /** The platform the build info describes, named in the warnings. */
+    @get:Internal
+    protected abstract val platform: AppPlatform
+
+    /** How the generated object declares its values. */
+    @get:Internal
+    protected abstract val values: BuildInfoValues
+
+    /** The package of the generated object. */
+    @get:Input
+    abstract val packageName: Property<String>
+
+    /** The task path named in the generated file's header. */
+    @get:Input
+    abstract val taskPath: Property<String>
+
+    /** The directory git is run in. */
+    @get:Internal
+    abstract val repositoryRoot: DirectoryProperty
+
+    @get:Input
+    @get:Optional
+    abstract val versionNameOverride: Property<String>
+
+    @get:Input
+    @get:Optional
+    abstract val versionCodeOverride: Property<String>
+
+    @get:Input
+    @get:Optional
+    abstract val branchOverride: Property<String>
+
+    @get:Input
+    @get:Optional
+    abstract val commitOverride: Property<String>
+
+    @get:Input
+    @get:Optional
+    abstract val timeMsOverride: Property<String>
+
+    /** The standard tag-derived version of [platform]. */
+    @get:Input
+    abstract val tagVersion: Property<AppVersion>
+
+    @get:Input
+    abstract val fallbackVersionName: Property<String>
+
+    @get:Input
+    abstract val fallbackVersionCode: Property<Int>
+
+    @get:Input
+    abstract val fallbackBranch: Property<String>
+
+    @get:Input
+    abstract val fallbackCommit: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val overrides = BuildInfoOverrides(
+            versionName = versionNameOverride.orNull,
+            versionCode = versionCodeOverride.orNull,
+            branch = branchOverride.orNull,
+            commit = commitOverride.orNull,
+            timeMs = timeMsOverride.orNull,
+        )
+        val tag = tagVersion.get()
+        val info = resolveBuildInfo(
+            overrides = overrides,
+            tagVersion = tag,
+            git = ProcessGitReader(repositoryRoot.get().asFile),
+            fallbacks = BuildInfoFallbacks(
+                versionName = fallbackVersionName.get(),
+                versionCode = fallbackVersionCode.get(),
+                branch = fallbackBranch.get(),
+                commit = fallbackCommit.get(),
+            ),
+        )
+        buildInfoWarning(platform, overrides, tag, info)?.let { warning -> logger.warn(warning) }
+        val target = File(outputDirectory.get().asFile, buildInfoPath(packageName.get(), objectName))
+        target.parentFile.mkdirs()
+        target.writeText(renderBuildInfo(packageName.get(), objectName, taskPath.get(), info, values))
+    }
+}
+
+/**
+ * Registers [name], a [T] that generates into `build/generated/<outputName>` from [settings]: each override is the
+ * first non-blank of its environment variable and its Gradle property, and the tag version is [platform]'s. Nothing
+ * here reads git or an override while the build configures.
+ */
+fun <T : GenerateBuildInfo> Project.registerGenerateBuildInfo(
+    name: String,
+    type: Class<T>,
+    settings: BuildInfoSettings,
+    platform: AppPlatform,
+    outputName: String,
+    configure: T.() -> Unit = {},
+): TaskProvider<T> {
+    val projectPath = path
+    return tasks.register(name, type) {
+        group = "build"
+        packageName.set(settings.buildInfoPackage)
+        taskPath.set(if (projectPath == ":") ":$name" else "$projectPath:$name")
+        repositoryRoot.set(isolated.rootProject.projectDirectory)
+        outputDirectory.set(layout.buildDirectory.dir("generated/$outputName"))
+
+        fun override(environment: String, property: String) = firstNonBlank(
+            providers.environmentVariable(settings.overrideEnvironmentPrefix.map { "${it}_$environment" }),
+            providers.gradleProperty(settings.overridePropertyPrefix.map { "$it.$property" }),
+        )
+        versionNameOverride.set(override("VERSION", "version"))
+        versionCodeOverride.set(override("VERSION_CODE", "versionCode"))
+        branchOverride.set(override("BRANCH", "branch"))
+        commitOverride.set(override("COMMIT", "commit"))
+        timeMsOverride.set(override("TIME_MS", "timeMs"))
+        // The same tag-derived version as every other platform, with this platform's digit.
+        tagVersion.set(appVersionSource(platform))
+
+        fallbackVersionName.set(settings.fallbackVersionName)
+        fallbackVersionCode.set(settings.fallbackVersionCode)
+        fallbackBranch.set(settings.fallbackBranch)
+        fallbackCommit.set(settings.fallbackCommit)
+        configure()
+    }
+}

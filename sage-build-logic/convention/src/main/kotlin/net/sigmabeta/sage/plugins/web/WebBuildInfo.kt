@@ -1,216 +1,34 @@
 package net.sigmabeta.sage.plugins.web
 
+import net.sigmabeta.sage.plugins.buildinfo.BuildInfo
+import net.sigmabeta.sage.plugins.buildinfo.BuildInfoOverrides
+import net.sigmabeta.sage.plugins.buildinfo.BuildInfoValues
+import net.sigmabeta.sage.plugins.buildinfo.GenerateBuildInfo
+import net.sigmabeta.sage.plugins.buildinfo.buildInfoPath
+import net.sigmabeta.sage.plugins.buildinfo.buildInfoWarning
+import net.sigmabeta.sage.plugins.buildinfo.renderBuildInfo
+import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import net.sigmabeta.sage.plugins.versioning.AppVersion
-import org.gradle.api.DefaultTask
-import org.gradle.api.file.DirectoryProperty
-import org.gradle.api.provider.Property
-import org.gradle.api.provider.Provider
-import org.gradle.api.tasks.Input
-import org.gradle.api.tasks.Internal
-import org.gradle.api.tasks.Optional
-import org.gradle.api.tasks.OutputDirectory
-import org.gradle.api.tasks.TaskAction
-import org.gradle.api.tasks.UntrackedTask
-import java.io.File
 
-/** Runs git and returns its trimmed output, or null when git fails, prints nothing or is missing. */
-fun interface GitReader {
-    fun read(vararg args: String): String?
-}
-
-/** Reads from the real `git` executable, run in [directory]. */
-class ProcessGitReader(
-    private val directory: File,
-    private val executable: String = "git",
-) : GitReader {
-    override fun read(vararg args: String): String? = try {
-        val process = ProcessBuilder(listOf(executable) + args)
-            .directory(directory)
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-        if (process.waitFor() == 0) output.ifBlank { null } else null
-    } catch (_: Exception) {
-        null
-    }
-}
-
-/** Values supplied by the build itself, for checkouts that have no `.git`. Blank is the same as absent. */
-data class WebBuildInfoOverrides(
-    val versionName: String? = null,
-    val versionCode: String? = null,
-    val branch: String? = null,
-    val commit: String? = null,
-    val timeMs: String? = null,
-)
-
-/** What a value becomes when neither an override nor git can supply it. */
-data class WebBuildInfoFallbacks(
-    val versionName: String = AppVersion.FALLBACK.name,
-    val versionCode: Int = 0,
-    val branch: String = "unknown",
-    val commit: String = "unknown",
-)
-
-data class WebBuildInfo(
-    val versionName: String,
-    val versionCode: Int,
-    val buildTimeMs: Long?,
-    val branch: String,
-    val commit: String,
-)
-
-/**
- * Each value comes from its override, else from git, else from [fallbacks]. The version name and code come from
- * git through [tagVersion], the standard tag-derived version every platform shares; one that is not
- * [AppVersion.fromTag] counts as absent.
- */
-fun resolveWebBuildInfo(
-    overrides: WebBuildInfoOverrides,
-    tagVersion: AppVersion?,
-    git: GitReader,
-    fallbacks: WebBuildInfoFallbacks,
-): WebBuildInfo {
-    val tagged = tagVersion?.takeIf { it.fromTag }
-    return WebBuildInfo(
-        versionName = overrides.versionName.usable() ?: tagged?.name ?: fallbacks.versionName,
-        versionCode = overrides.versionCode.usable()?.toIntOrNull() ?: tagged?.code ?: fallbacks.versionCode,
-        branch = overrides.branch.usable()
-            ?: git.read("rev-parse", "--abbrev-ref", "HEAD")
-            ?: fallbacks.branch,
-        commit = overrides.commit.usable()
-            ?: git.read("rev-parse", "--short", "HEAD")
-            ?: fallbacks.commit,
-        buildTimeMs = overrides.timeMs.usable()?.toLongOrNull()
-            ?: git.read("log", "-1", "--format=%ct")?.toLongOrNull()?.times(1000L),
-    )
-}
-
-private fun String?.usable(): String? = this?.takeIf { it.isNotBlank() }
-
-/**
- * What the web build should warn about, or null: no tag and no version override, or a tag-derived code of 0 that
- * no code override replaces. A value an override supplies is never warned about.
- */
-fun webVersionWarning(overrides: WebBuildInfoOverrides, tagVersion: AppVersion, info: WebBuildInfo): String? = when {
-    !tagVersion.fromTag && overrides.versionName.usable() == null ->
-        "No git tag is reachable from HEAD (no tags, a shallow clone, or no .git), and no version override is " +
-            "set: the web build is versioned ${info.versionName}."
-    tagVersion.codeProblem != null && overrides.versionCode.usable()?.toIntOrNull() == null ->
-        "The web build is versioned ${info.versionName}. ${tagVersion.codeProblem}"
-    else -> null
-}
-
-/** [primary] unless it is absent or blank, else [secondary] unless it is absent or blank. */
-fun firstNonBlank(primary: Provider<String>, secondary: Provider<String>): Provider<String> =
-    primary.map { it.takeIf(String::isNotBlank) }.orElse(secondary.map { it.takeIf(String::isNotBlank) })
+/** What the web build should warn about, or null; see [buildInfoWarning]. */
+fun webVersionWarning(overrides: BuildInfoOverrides, tagVersion: AppVersion, info: BuildInfo): String? =
+    buildInfoWarning(AppPlatform.Web, overrides, tagVersion, info)
 
 /** Where the generated file goes under its source root. */
-fun webBuildInfoPath(packageName: String): String = packageName.replace('.', '/') + "/WebBuildInfo.kt"
-
-private fun kotlinString(value: String): String = value
-    .replace("\\", "\\\\")
-    .replace("\"", "\\\"")
-    .replace("$", "\\$")
-    .replace("\n", "\\n")
-    .replace("\r", "\\r")
-
-/** The Kotlin source of the `WebBuildInfo` object, byte for byte the same for the same inputs. */
-fun renderWebBuildInfo(packageName: String, generatedBy: String, info: WebBuildInfo): String = buildString {
-    appendLine("package $packageName")
-    appendLine()
-    appendLine("/** Generated by $generatedBy — do not edit. */")
-    appendLine("internal object WebBuildInfo {")
-    appendLine("    const val VERSION_NAME: String = \"${kotlinString(info.versionName)}\"")
-    appendLine("    const val VERSION_CODE: Int = ${info.versionCode}")
-    appendLine("    val BUILD_TIME_MS: Long? = ${info.buildTimeMs?.let { "${it}L" } ?: "null"}")
-    appendLine("    const val BUILD_BRANCH: String = \"${kotlinString(info.branch)}\"")
-    appendLine("    const val BUILD_COMMIT: String = \"${kotlinString(info.commit)}\"")
-    appendLine("}")
-}
+fun webBuildInfoPath(packageName: String): String = buildInfoPath(packageName, WEB_BUILD_INFO)
 
 /**
- * Writes `WebBuildInfo.kt`, the browser app's build identity. It runs every time, so a commit made
- * since the last build is reflected; the Kotlin compile that consumes the file stays up to date when
- * the content is byte-identical.
+ * The Kotlin source of the `WebBuildInfo` object, byte for byte the same for the same inputs. Its values stay
+ * `const`, as the browser apps have always compiled against them.
  */
-@UntrackedTask(because = "Reads git, which is not a declared input, and is cheap.")
-abstract class GenerateWebBuildInfo : DefaultTask() {
-    /** The package of the generated object. */
-    @get:Input
-    abstract val packageName: Property<String>
+fun renderWebBuildInfo(packageName: String, generatedBy: String, info: BuildInfo): String =
+    renderBuildInfo(packageName, WEB_BUILD_INFO, generatedBy, info, BuildInfoValues.Const)
 
-    /** The task path named in the generated file's header. */
-    @get:Input
-    abstract val taskPath: Property<String>
+private const val WEB_BUILD_INFO = "WebBuildInfo"
 
-    /** The directory git is run in. */
-    @get:Internal
-    abstract val repositoryRoot: DirectoryProperty
-
-    @get:Input
-    @get:Optional
-    abstract val versionNameOverride: Property<String>
-
-    @get:Input
-    @get:Optional
-    abstract val versionCodeOverride: Property<String>
-
-    @get:Input
-    @get:Optional
-    abstract val branchOverride: Property<String>
-
-    @get:Input
-    @get:Optional
-    abstract val commitOverride: Property<String>
-
-    @get:Input
-    @get:Optional
-    abstract val timeMsOverride: Property<String>
-
-    /** The standard tag-derived version of the web platform ([appVersion]). */
-    @get:Input
-    abstract val tagVersion: Property<AppVersion>
-
-    @get:Input
-    abstract val fallbackVersionName: Property<String>
-
-    @get:Input
-    abstract val fallbackVersionCode: Property<Int>
-
-    @get:Input
-    abstract val fallbackBranch: Property<String>
-
-    @get:Input
-    abstract val fallbackCommit: Property<String>
-
-    @get:OutputDirectory
-    abstract val outputDirectory: DirectoryProperty
-
-    @TaskAction
-    fun generate() {
-        val overrides = WebBuildInfoOverrides(
-            versionName = versionNameOverride.orNull,
-            versionCode = versionCodeOverride.orNull,
-            branch = branchOverride.orNull,
-            commit = commitOverride.orNull,
-            timeMs = timeMsOverride.orNull,
-        )
-        val tag = tagVersion.get()
-        val info = resolveWebBuildInfo(
-            overrides = overrides,
-            tagVersion = tag,
-            git = ProcessGitReader(repositoryRoot.get().asFile),
-            fallbacks = WebBuildInfoFallbacks(
-                versionName = fallbackVersionName.get(),
-                versionCode = fallbackVersionCode.get(),
-                branch = fallbackBranch.get(),
-                commit = fallbackCommit.get(),
-            ),
-        )
-        webVersionWarning(overrides, tag, info)?.let { warning -> logger.warn(warning) }
-        val target = File(outputDirectory.get().asFile, webBuildInfoPath(packageName.get()))
-        target.parentFile.mkdirs()
-        target.writeText(renderWebBuildInfo(packageName.get(), taskPath.get(), info))
-    }
+/** Writes `WebBuildInfo.kt`, the browser app's build identity, for `sage.js.app`. */
+abstract class GenerateWebBuildInfo : GenerateBuildInfo() {
+    override val objectName: String = WEB_BUILD_INFO
+    override val platform: AppPlatform = AppPlatform.Web
+    override val values: BuildInfoValues = BuildInfoValues.Const
 }

@@ -20,6 +20,13 @@ kotlin {
     }
 }
 
+// The builds SageDesktopAppBuildTest runs see the plugin's runtime classpath, plus the Kotlin and Compose compiler
+// plugins, which the convention only compiles against (a consuming build's root brings them).
+val testKitPlugins: Configuration = configurations.create("testKitPlugins")
+tasks.pluginUnderTestMetadata {
+    pluginClasspath.from(testKitPlugins)
+}
+
 dependencies {
     compileOnly(libs.android.gradlePlugin)
     compileOnly(libs.detekt.gradlePlugin)
@@ -58,6 +65,10 @@ dependencies {
     testImplementation("org.jlleitschuh.gradle.ktlint:org.jlleitschuh.gradle.ktlint.gradle.plugin:${libs.versions.ktlintGradle.get()}")
     testImplementation(libs.kotlin.gradlePlugin)
     testImplementation(libs.kotlin.compose.compiler.gradlePlugin)
+    // SageDesktopAppBuildTest runs real builds, which the configuration cache checks for git run while configuring.
+    testImplementation(gradleTestKit())
+    testKitPlugins(libs.kotlin.gradlePlugin)
+    testKitPlugins(libs.kotlin.compose.compiler.gradlePlugin)
 }
 
 // AndroidSdkSpecTest reads SAGE's SDK spec (relative to this project, its working directory); declaring
@@ -151,6 +162,12 @@ gradlePlugin {
         register("sageComposeResources") {
             id = "sage.compose.resources"
             implementationClass = "SageComposeResourcesModulePlugin"
+            version = "1.0"
+        }
+
+        register("sageDesktopApp") {
+            id = "sage.desktop.app"
+            implementationClass = "SageDesktopAppPlugin"
             version = "1.0"
         }
 
