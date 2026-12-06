@@ -370,15 +370,15 @@ Gradle applies a plugin once, so the convention's settings stay. An app's own `a
 convention and overrides it property by property: a block that sets only `overrideVersionCode` keeps the standard name.
 `./gradlew :apps:android:printAppVersionInfoForRelease` shows the result.
 
-**Linked worktrees.** The plugin fails ("is not a git root directory") where the root project's `.git` is not a
-directory, as in a `git worktree add` checkout, whose `.git` is a file. There the convention switches the plugin off
-once the app's script has run and versions the same variants itself: the same `git describe --tags --long` (with the
-app's `tagFilter`), the same reading of its output, and the app's own `overrideVersionCode` / `overrideVersionName`, so
-a commit gets the same code and name in either checkout (`LinkedCheckoutVersioningTest`). A release with no tag
-reachable fails with the same message, and a code the layout can't pack fails too, both when a task needs the
-version, never at configuration. The plugin then logs "Android App Versioning plugin is disabled.", and
-`printAppVersionInfoFor<Variant>` does not exist there. Two plugin features have no counterpart in a linked
-worktree: `fetchTagsWhenNoneExistsLocally` (a worktree shares the main checkout's tags) and Groovy customizers.
+**Linked worktrees.** The plugin runs `git describe` in the root project directory, which works in any checkout,
+but it also watches `<root>/.git/refs` and `<root>/.git/HEAD` and fails ("is not a git root directory") when they
+don't exist, as in a `git worktree add` checkout, whose `.git` is a file. There the convention points the plugin's
+task at the shared `refs` (branches and tags) and the worktree's own `HEAD`, so the plugin runs unchanged: same tag,
+code and name as the main checkout, and the task reruns on a new commit (on a branch or detached) or a new tag. Every
+plugin feature keeps working there, `printAppVersionInfoFor<Variant>`, customizers, `tagFilter` and
+`fetchTagsWhenNoneExistsLocally` included. An app that sets `gitRootDirectory` or `bareGitRepoDirectory` itself keeps
+its setting. Without any `.git` (a source archive), a release fails saying the build "has no .git" and must be built
+from a git clone or a worktree of one (`SageAndroidAppVersioningWiringTest`).
 
 #### Desktop
 
