@@ -53,6 +53,9 @@ dependencies {
     // by id AND reads its ComposePlugin.Dependencies (compose.desktop.currentOs), so the
     // plugin classes must be on the convention plugin's runtime classpath.
     implementation(libs.compose.multiplatform.gradlePlugin)
+    // Overrides the Hot Reload plugin version the Compose plugin bundles (it only prefers its own);
+    // see `composeHotReload` in the catalog.
+    implementation(libs.compose.hotReload.gradlePlugin)
     // implementation, not compileOnly: SageAndroidAppPlugin applies "io.github.reactivecircus.app-versioning"
     // by id and configures its extension, so every app gets versioning without declaring the plugin.
     implementation(libs.appVersioning.gradlePlugin)

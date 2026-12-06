@@ -36,6 +36,10 @@ composeMultiplatformPlugin = "1.12.2"
 # CMP material3 has no stable release in the 1.12 line either (it is alpha-only), so it is pinned
 # separately to the latest 1.12 alpha that matches the CMP libs above.
 composeMultiplatformMaterial3 = "1.12.0-alpha03"
+# Compose Hot Reload, which the Compose Multiplatform Gradle plugin applies with it. The plugin only
+# prefers its bundled 1.2.0, so this newer one on the build-logic classpath wins; 1.3.0 is the first
+# without Gradle 9.8+ deprecations (Configuration.setVisible, a non-Named attribute value).
+composeHotReload = "1.3.0"
 detekt = "1.23.8"
 # Keep equal to the version in settings.gradle.kts, which cannot read this catalog.
 develocity = "4.4.2"
@@ -324,6 +328,7 @@ kotlin-compose-compiler-gradlePlugin = { module = "org.jetbrains.kotlin:compose-
 # The JetBrains Compose Gradle plugin jar, on the build-logic classpath so a convention plugin can
 # apply `org.jetbrains.compose` and read its `compose.desktop.currentOs` dependency.
 compose-multiplatform-gradlePlugin = { module = "org.jetbrains.compose:compose-gradle-plugin", version.ref = "composeMultiplatformPlugin" }
+compose-hotReload-gradlePlugin = { module = "org.jetbrains.compose.hot-reload:hot-reload-gradle-plugin", version.ref = "composeHotReload" }
 kotlin-serialization-gradlePlugin = { group = "org.jetbrains.kotlin.plugin.serialization", name = "org.jetbrains.kotlin.plugin.serialization.gradle.plugin", version.ref = "kotlin" }
 
 # Metro DI extensions — the core runtime is auto-added by the dev.zacsweers.metro Gradle
