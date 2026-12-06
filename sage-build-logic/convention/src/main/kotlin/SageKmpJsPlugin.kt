@@ -1,3 +1,4 @@
+import net.sigmabeta.sage.plugins.components.useSystemNode
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
@@ -21,6 +22,9 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  * apply `sage.kmp` and is unaffected by the gate.
  *
  * Modules deliberately kept off the web build (JVM/Android-only impls) simply don't apply this.
+ *
+ * When the gate is open it also pins the module's Kotlin/JS environment to the system Node rather
+ * than a downloaded one.
  */
 class SageKmpJsPlugin : Plugin<Project> {
     override fun apply(target: Project) {
@@ -28,6 +32,7 @@ class SageKmpJsPlugin : Plugin<Project> {
             val jsEnabled = providers.gradleProperty("sage.js").orNull.toBoolean()
             if (!jsEnabled) return
 
+            useSystemNode()
             pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
                 extensions.configure<KotlinMultiplatformExtension> {
                     js { nodejs() }

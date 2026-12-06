@@ -4,6 +4,7 @@ import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.tasks.Copy
 import org.gradle.testfixtures.ProjectBuilder
+import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsEnvSpec
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -11,6 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SageWebPluginsTest {
@@ -120,6 +122,39 @@ class SageWebPluginsTest {
         // Nothing is set in this JVM under those names, so every override is absent.
         assertFalse(task.versionNameOverride.isPresent)
         assertFalse(task.timeMsOverride.isPresent)
+    }
+
+    @Test
+    fun `the browser app uses the system Node instead of downloading one`() {
+        val js = builds().js
+
+        assertFalse(js.extensions.getByType(NodeJsEnvSpec::class.java).download.get())
+    }
+
+    // sage.kmp.js
+
+    private fun kmpJsLibrary(projectProperties: Map<String, String>): Project {
+        val dir = Files.createTempDirectory("kmp-js").toFile().also { it.deleteOnExit() }
+        File(dir, "gradle.properties").writeText(projectProperties.entries.joinToString("\n") { "${it.key}=${it.value}" })
+        val root = ProjectBuilder.builder().withProjectDir(dir).withName("app").build()
+        val library = ProjectBuilder.builder().withParent(root).withName("library").withProjectDir(File(dir, "library")).build()
+        library.pluginManager.apply("org.jetbrains.kotlin.multiplatform")
+        library.pluginManager.apply("sage.kmp.js")
+        return library
+    }
+
+    @Test
+    fun `with sage js set, a JS library uses the system Node instead of downloading one`() {
+        val library = kmpJsLibrary(mapOf("sage.js" to "true"))
+
+        assertFalse(library.extensions.getByType(NodeJsEnvSpec::class.java).download.get())
+    }
+
+    @Test
+    fun `without sage js, a JS library gets no Kotlin JS environment`() {
+        val library = kmpJsLibrary(emptyMap())
+
+        assertNull(library.extensions.findByType(NodeJsEnvSpec::class.java))
     }
 
     // sage.server.web

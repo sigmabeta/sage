@@ -10,10 +10,11 @@
 // build-logic classpath into the root's class loader, and every other project's versioned plugin alias
 // then fails with "already on the classpath with an unknown version".
 //
-// The switch has to be set on the root: the root extension drives each project's environment, and a
-// project's own plugin could not reach the root under isolated projects. Nothing here configures
-// unless a JS target exists, so builds without `-Psage.js=true` are unaffected. Yarn resolutions and
-// any other root-level npm settings stay with the build.
+// This script covers only the root project's own NodeJsEnvSpec and the root Yarn environment. Each JS
+// project's NodeJsEnvSpec defaults to downloading Node and the root cannot change that, so the JS
+// convention plugins (`sage.kmp.js` and `sage.js.app`) switch the download off per project. Nothing
+// here configures unless a JS target exists, so builds without `-Psage.js=true` are unaffected. Yarn
+// resolutions and any other root-level npm settings stay with the build.
 //
 // A script applied with `apply(from)` is compiled without the Kotlin plugin on its classpath, so the
 // Kotlin/JS types are reached by name, through the root's own class loader, where they already are.
@@ -46,13 +47,6 @@ fun Any.call(method: String, vararg arguments: Any): Any? =
 whenApplied("nodejs.NodeJsPlugin", "nodejs.NodeJsEnvSpec") { spec ->
     @Suppress("UNCHECKED_CAST")
     (spec.call("getDownload") as Property<Boolean>).set(false)
-}
-// Each project's NodeJsEnvSpec takes its `download` convention from the ROOT NodeJsRootExtension's
-// deprecated field, not from the root project's NodeJsEnvSpec above. Without this every JS project
-// still resolves node to ~/.gradle/nodejs/... even though the setup task is skipped. It is the only
-// global switch.
-whenApplied("nodejs.NodeJsRootPlugin", "nodejs.NodeJsRootExtension") { extension ->
-    extension.call("setDownload", false)
 }
 whenApplied("yarn.YarnPlugin", "yarn.YarnRootEnvSpec") { spec ->
     @Suppress("UNCHECKED_CAST")
