@@ -54,8 +54,8 @@ class StandardVersionName : (GitTag, ProviderFactory, VariantInfo) -> String, Se
  * - other variants keep [DEBUG_VERSION_CODE] and [DEBUG_VERSION_NAME] from `defaultConfig`;
  * - a release variant built where no tag is reachable (no tags, or a shallow clone) fails with a clear message
  *   instead of shipping the plugin's silent fallback of code 0 and an empty name;
- * - in a checkout whose `.git` is not a directory (a linked worktree), where the plugin fails, SAGE versions the
- *   variants itself with the same result ([configureLinkedCheckoutVersioning]).
+ * - in a checkout whose `.git` is a file (a linked worktree), where the plugin would fail, its task is pointed at
+ *   the checkout's git files ([gitCheckout], [useCheckout]); without git at all it fails with a message that says so.
  *
  * An app that applies the plugin itself, by id or by catalog alias, gets the same plugin instance (Gradle applies
  * a plugin once). An app with its own `appVersioning { }` block overrides these settings property by property,
@@ -84,18 +84,21 @@ internal fun Project.configureStandardAppVersioning() {
         }
     }
 
-    if (isLinkedCheckout(isolated.rootProject.projectDirectory.asFile)) {
-        configureLinkedCheckoutVersioning()
-        return
-    }
+    val checkout = gitCheckout(isolated.rootProject.projectDirectory.asFile)
+    val project = this
 
-    // Registered after the plugin's own onVariants (it hooks the application plugin as soon as it is applied),
-    // so this sees the generate task the plugin registered for the variant and replaces its code with a checked one.
+    // Registered after the plugin's own onVariants (it hooks the application plugin as soon as it is applied), so
+    // this sees the generate task the plugin registered for each variant it versions, and its configure action
+    // runs after the plugin's own.
     extensions.configure<ApplicationAndroidComponentsExtension> {
-        onVariants(selector().withBuildType("release")) { variant ->
+        onVariants(selector().all()) { variant ->
             val taskName = generateTaskName(variant.name)
-            if (taskName !in tasks.names) return@onVariants
-            val generate = tasks.named(taskName, GenerateAppVersionInfo::class.java)
+            if (taskName !in project.tasks.names) return@onVariants
+            val versioning = project.extensions.getByType(AppVersioningExtension::class.java)
+            val generate = project.tasks.named(taskName, GenerateAppVersionInfo::class.java)
+            generate.configure { useCheckout(checkout, versioning) }
+
+            if (variant.buildType != RELEASE_BUILD_TYPE) return@onVariants
             val variantName = variant.name
             val code = generate.flatMap { it.versionCodeFile }.map { file ->
                 checkReleaseVersionCode(file.asFile.readText().trim().toInt(), variantName)
@@ -116,51 +119,6 @@ fun checkReleaseVersionCode(code: Int, variantName: String): Int {
             "tags, e.g. actions/checkout with fetch-depth: 0), or tag the commit."
     }
     return code
-}
-
-/**
- * Versioning where the plugin can't run ([isLinkedCheckout]): the plugin is switched off once the app's script has
- * run, and SAGE gives each variant the plugin would have versioned the same code and name, from the same
- * `git describe` and the app's own customizers ([releaseVersionFromDescribe]). An app that switched the plugin off
- * itself stays unversioned.
- */
-private fun Project.configureLinkedCheckoutVersioning() {
-    val project = this
-    val repositoryRoot = isolated.rootProject.projectDirectory
-    var enabledByApp = true
-
-    extensions.configure<ApplicationAndroidComponentsExtension> {
-        // After the app's script, before the plugin's onVariants reads `enabled`.
-        finalizeDsl {
-            val versioning = project.extensions.getByType(AppVersioningExtension::class.java)
-            enabledByApp = versioning.enabled.get()
-            versioning.enabled.set(false)
-        }
-
-        onVariants(selector().all()) { variant ->
-            if (!enabledByApp) return@onVariants
-            val versioning = project.extensions.getByType(AppVersioningExtension::class.java)
-            val release = variant.buildType == RELEASE_BUILD_TYPE
-            if (versioning.releaseBuildOnly.get() && !release) return@onVariants
-
-            val describe = project.providers.of(GitDescribeSource::class.java) {
-                parameters.repositoryRoot.set(repositoryRoot)
-                parameters.tagFilter.set(versioning.tagFilter)
-            }
-            val version = releaseVersionFromDescribe(
-                describe = describe,
-                providers = project.providers,
-                code = versioning.versionCodeCustomizer(),
-                name = versioning.versionNameCustomizer(),
-                variant = VariantInfo(variant.buildType.orEmpty(), variant.flavorName.orEmpty(), variant.name),
-                release = release,
-            )
-            variant.outputs.forEach { output ->
-                output.versionCode.set(version.code)
-                output.versionName.set(version.name)
-            }
-        }
-    }
 }
 
 private const val RELEASE_BUILD_TYPE = "release"

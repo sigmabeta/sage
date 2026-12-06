@@ -7,6 +7,7 @@ import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ValueSource
 import org.gradle.api.provider.ValueSourceParameters
+import java.io.File
 import java.io.Serializable
 
 /**
@@ -97,6 +98,21 @@ fun appVersionWarning(version: AppVersion, platform: AppPlatform): String? = whe
             "build is versioned ${version.name}."
     version.codeProblem != null -> "The ${platform.name.lowercase()} build is versioned ${version.name}. ${version.codeProblem}"
     else -> null
+}
+
+/**
+ * `git describe --tags --long` in [directory]: the command the app-versioning plugin runs to find the latest tag and
+ * the commits since it. Null when git fails or prints nothing.
+ */
+internal fun gitDescribe(directory: File): String? = try {
+    val process = ProcessBuilder("git", "describe", "--tags", "--long")
+        .directory(directory)
+        .redirectError(ProcessBuilder.Redirect.DISCARD)
+        .start()
+    val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+    if (process.waitFor() == 0) output.ifBlank { null } else null
+} catch (_: java.io.IOException) {
+    null
 }
 
 /**
