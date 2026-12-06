@@ -258,7 +258,9 @@ up (Material's own default) is the app's choice.
 ## Swipe to remove
 
 `SwipeToRemoveBox(onRemove, modifier, backgroundColor, content)` lets a right-to-left swipe remove a
-row, calling `onRemove` on confirmation and revealing an error-tinted panel behind it. While
+row, revealing an error-tinted panel behind it. `onRemove` is called once, after the row settles
+swiped away (so a UI test must advance the clock or wait for idle), and not again if the row is
+rebuilt from saved state while still swiped away. While
 swiping, the row paints `backgroundColor` (default: the theme surface) so the reveal only shows in
 the gap; pass the colour the row normally sits on if it is not the surface. Key the rows of a
 lazy list by id so a removed row's swipe state is not handed to the row that takes its place.

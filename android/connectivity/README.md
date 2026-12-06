@@ -11,7 +11,8 @@ via a caller-supplied probe.
 
 | File | What it is |
 | --- | --- |
-| `AndroidNetworkStatusProvider.kt` | `NetworkStatusProvider` impl built on `ProbingNetworkStatusProvider` (starts `OFFLINE`; the probe state machine lives in `:common:connectivity`). Registers a default/`NET_CAPABILITY_INTERNET` `NetworkCallback`, seeds initial state from `activeNetwork`, and maps `NetworkCapabilities` to `NetworkStatus` (OFFLINE / ONLINE_NO_INTERNET / ONLINE / ONLINE_API_UNREACHABLE). When ONLINE it runs the supplied `apiProbe` (mutex-guarded, on `dispatchers.network`) to distinguish reachable from unreachable; `checkApiAvailability()` re-probes on demand. Handles API-level differences (M/N). |
+| `AndroidNetworkStatusProvider.kt` | `NetworkStatusProvider` impl built on `ProbingNetworkStatusProvider` (starts `OFFLINE`; the probe state machine lives in `:common:connectivity`). Seeds initial state from `activeNetwork`, registers a default-network `NetworkCallback`, and maps `NetworkCapabilities` to `NetworkStatus` (OFFLINE without `NET_CAPABILITY_INTERNET`, ONLINE_NO_INTERNET without `NET_CAPABILITY_VALIDATED`, otherwise ONLINE or ONLINE_API_UNREACHABLE). When ONLINE it runs the supplied `apiProbe` (mutex-guarded, on `dispatchers.network`) to distinguish reachable from unreachable; `checkApiAvailability()` re-probes on demand. |
+| `AndroidManifest.xml` | Declares `ACCESS_NETWORK_STATE`, which the provider's `ConnectivityManager` calls need. It merges into the app manifest, so the app does not declare it itself. |
 
 ## Why depend on this module
 
