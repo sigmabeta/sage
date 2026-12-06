@@ -50,7 +50,7 @@ dependencies {
     // modules already bring via their own plugins blocks).
     implementation(libs.paparazzi)
     // implementation, not compileOnly: SageComposeUiTestModulePlugin applies "org.jetbrains.compose"
-    // by id AND reads its ComposePlugin.Dependencies (compose.uiTest / desktop.currentOs), so the
+    // by id AND reads its ComposePlugin.Dependencies (compose.desktop.currentOs), so the
     // plugin classes must be on the convention plugin's runtime classpath.
     implementation(libs.compose.multiplatform.gradlePlugin)
     // implementation, not compileOnly: SageAndroidAppPlugin applies "io.github.reactivecircus.app-versioning"
