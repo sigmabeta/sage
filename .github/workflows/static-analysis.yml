@@ -174,13 +174,17 @@ jobs:
           # A copy of .github/actions/setup/maven-central-mirror.init.gradle (the workflow cannot read
           # the action's directory); ci-actions-test.sh fails if the two differ.
           cat > "$init_dir/maven-central-mirror.init.gradle" <<'SAGE_INIT_EOF'
-          // Puts a Maven Central mirror ahead of Maven Central in every build of the invocation.
+          // Puts a Maven Central mirror ahead of Maven Central and the Gradle Plugin Portal in every build of
+          // the invocation.
           //
           // Installed by the setup action's `maven-mirror` input into <GRADLE_USER_HOME>/init.d. The mirror's
           // URL arrives in SAGE_MAVEN_MIRROR_URL; with it unset or empty this script does nothing.
           //
           // Hosted runners share IPs that Maven Central rate-limits (429). A mirror tried first takes the
           // load; Maven Central stays behind it as the fallback, so an artifact the mirror lacks still resolves.
+          // The Plugin Portal redirects Maven-Central-hosted artifacts to Maven Central, so the mirror goes
+          // ahead of the portal too, including the portal Gradle uses when a build declares no plugin
+          // repositories.
           //
           // Groovy rather than Kotlin DSL: an init script is compiled on every build, and Groovy's dynamic
           // access to the settings and project handlers needs no generated accessors and compiles faster.
@@ -192,24 +196,27 @@ jobs:
           mirrorUrl = mirrorUrl.trim()
 
           def mirrorName = 'sageMavenCentralMirror'
-          def centralUrls = [
+          // Maven Central, and the Gradle Plugin Portal (`gradlePluginPortal()` is a Maven repository at the
+          // portal URL without the trailing slash).
+          def mirroredUrls = [
               'https://repo.maven.apache.org/maven2',
               'https://repo1.maven.org/maven2',
+              'https://plugins.gradle.org/m2',
           ] as Set
 
-          def isCentral = { repo ->
+          def isMirrored = { repo ->
               if (!(repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository)) {
                   return false
               }
               def url = repo.url?.toString()
-              url != null && centralUrls.contains(url.endsWith('/') ? url.substring(0, url.length() - 1) : url)
+              url != null && mirroredUrls.contains(url.endsWith('/') ? url.substring(0, url.length() - 1) : url)
           }
 
           // Per build: the lifecycle line is logged once, on the first insertion.
           def announced = [] as Set
 
           def hook = { handler, gradle ->
-              def mirror = { central ->
+              def mirror = { target ->
                   if (handler.findByName(mirrorName) != null) {
                       return
                   }
@@ -217,14 +224,14 @@ jobs:
                       name = mirrorName
                       url = mirrorUrl
                   }
-                  // `maven {}` appends; move it to sit immediately before Maven Central.
+                  // `maven {}` appends; move it to sit immediately before the first mirrored repository.
                   handler.remove(created)
-                  handler.add(handler.indexOf(central), created)
+                  handler.add(handler.indexOf(target), created)
                   if (announced.add(gradle.identityPath.toString())) {
-                      logger.lifecycle("sage: Maven Central mirror ahead of Maven Central in ${gradle.identityPath}")
+                      logger.lifecycle("sage: Maven Central mirror ahead of ${target.name} in ${gradle.identityPath}")
                   }
               }
-              handler.matching { isCentral(it) }.all { central -> mirror(central) }
+              handler.matching { isMirrored(it) }.all { target -> mirror(target) }
           }
 
           gradle.beforeSettings { settings ->
@@ -232,6 +239,21 @@ jobs:
               hook(settings.pluginManagement.repositories, g)
               hook(settings.buildscript.repositories, g)
               hook(settings.dependencyResolutionManagement.repositories, g)
+          }
+
+          // A build whose settings declare no plugin repositories resolves its project plugins from an implicit
+          // Plugin Portal that never appears in the handler, so the hook above has nothing to insert before.
+          // Declaring the portal explicitly keeps the same source and lets the hook put the mirror ahead of it.
+          // settingsEvaluated runs once the settings script (and its pluginManagement block) has finished and
+          // before any project build script resolves its plugins; at beforeSettings the build has not declared
+          // its repositories yet, so an empty handler there says nothing. A handler the build filled itself
+          // is left alone. Not covered: plugins in the settings script's own `plugins {}`
+          // block, which resolve while the script runs, from the implicit portal when it declares none.
+          gradle.settingsEvaluated { settings ->
+              def plugins = settings.pluginManagement.repositories
+              if (plugins.isEmpty()) {
+                  plugins.gradlePluginPortal()
+              }
           }
 
           def forProject = { project ->
