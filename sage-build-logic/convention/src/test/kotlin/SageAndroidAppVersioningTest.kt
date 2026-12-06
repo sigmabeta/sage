@@ -2,6 +2,7 @@ import com.android.build.api.dsl.ApplicationExtension
 import io.github.reactivecircus.appversioning.AppVersioningExtension
 import io.github.reactivecircus.appversioning.GitTag
 import io.github.reactivecircus.appversioning.VariantInfo
+import io.github.reactivecircus.appversioning.tasks.GenerateAppVersionInfo
 import net.sigmabeta.sage.plugins.versioning.APP_VERSIONING_PLUGIN_ID
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import net.sigmabeta.sage.plugins.versioning.AppVersioning
@@ -117,6 +118,17 @@ class SageAndroidAppVersioningTest {
     fun `the check finds the task the plugin registers for the variant`() {
         assertEquals("generateAppVersionInfoForRelease", generateTaskName("release"))
         assertEquals("generateAppVersionInfoForFreeRelease", generateTaskName("freeRelease"))
+    }
+
+    @Test
+    fun `the branch variables are inputs of the generate task, so a build on another branch never reuses its code`() {
+        val project = sageTestProject("sage.android.app")
+        val task = project.tasks.register("generateAppVersionInfoForRelease", GenerateAppVersionInfo::class.java).get()
+
+        assertEquals(
+            setOf("branchVariable.SAGE_BRANCH", "branchVariable.GITHUB_REF_NAME"),
+            task.inputs.properties.keys.filter { it.startsWith("branchVariable.") }.toSet(),
+        )
     }
 
     @Test

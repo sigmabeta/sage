@@ -73,6 +73,15 @@ internal fun Project.configureStandardAppVersioning() {
         overrideVersionName(StandardVersionName())
     }
 
+    // The plugin's task is cacheable but reads the branch variables without declaring them, so a build of the
+    // same commit on another branch would reuse a code with the wrong branch digit, from the build cache or as
+    // up to date. Declaring them makes the branch part of the task's inputs.
+    tasks.withType(GenerateAppVersionInfo::class.java).configureEach {
+        AppVersioning.STANDARD_BRANCH_VARIABLES.forEach { name ->
+            inputs.property("branchVariable.$name", providers.environmentVariable(name).orElse(""))
+        }
+    }
+
     // Registered after the plugin's own onVariants (it hooks the application plugin as soon as it is applied),
     // so this sees the generate task the plugin registered for the variant and replaces its code with a checked one.
     extensions.configure<ApplicationAndroidComponentsExtension> {
