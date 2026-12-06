@@ -47,7 +47,9 @@ dependencies {
     // plugin classes must be on the convention plugin's runtime classpath.
     implementation(libs.compose.multiplatform.gradlePlugin)
 
-    testImplementation(libs.kotlin.test.junit)
+    // Gradle's embedded Kotlin, not the catalog's: build-logic compiles and runs on the Kotlin that
+    // ships with Gradle, which can't read the metadata of a newer kotlin-test/stdlib.
+    testImplementation(kotlin("test-junit", embeddedKotlinVersion))
     // The app and browser-app plugin tests apply the plugins to a ProjectBuilder project, which needs the same
     // Gradle plugins the consuming build's root puts on the classpath.
     testImplementation(libs.android.gradlePlugin)
