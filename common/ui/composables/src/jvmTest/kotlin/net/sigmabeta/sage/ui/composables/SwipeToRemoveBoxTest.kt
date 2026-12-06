@@ -107,15 +107,37 @@ class SwipeToRemoveBoxTest {
         onNodeWithTag(tag).captureToImage().toPixelMap()[x, y]
 
     @Test
-    fun `swiping past the threshold calls onRemove`() = runComposeUiTest {
+    fun `swiping past the threshold calls onRemove once`() = runComposeUiTest {
         var removed = 0
         renderSingle(onRemove = { removed++ })
 
         dragLeft("box", 0.9f, release = true)
 
-        // A host that keeps the row (this one) sees the confirmation repeat while the state settles;
-        // the list tests below, whose host removes the row, see it exactly once.
-        assertTrue(removed >= 1)
+        // Exactly once even though this host keeps the row: it stays settled away, and a recomposition
+        // must not report the same removal again.
+        assertEquals(1, removed)
+        mainClock.advanceTimeBy(1_000)
+        assertEquals(1, removed)
+    }
+
+    @Test
+    fun `a new onRemove after the swipe does not report the removal again`() = runComposeUiTest {
+        val calls = mutableListOf<Int>()
+        var generation by mutableStateOf(0)
+        setContent {
+            MaterialTheme {
+                Box(Modifier.width(WIDTH.dp).height(HEIGHT.dp).testTag("box")) {
+                    val current = generation
+                    SwipeToRemoveBox(onRemove = { calls += current }) { Box(Modifier.fillMaxSize()) }
+                }
+            }
+        }
+
+        dragLeft("box", 0.9f, release = true)
+        generation++
+        waitForIdle()
+
+        assertEquals(listOf(0), calls)
     }
 
     @Test
