@@ -51,13 +51,13 @@ gradlePublisher = "4.1.2"
 gmsPlugin = "4.6.0"
 jankStatsVersion = "1.0.0"
 junit4 = "4.13.2"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 kotlinxCollections = "0.5.2"
 kotlinxCoroutines = "1.11.0"
 kotlinxDatetime = "0.8.0"
 kotlinxSerialization = "1.13.0"
 # Ktor — HTTP server (apps/server) + JS client (apps/js → server). 3.x is built for K2 and works
-# on Kotlin 2.4.x. Server uses ktor-server-netty + content-negotiation + partial-content (Range)
+# on Kotlin 2.5.x. Server uses ktor-server-netty + content-negotiation + partial-content (Range)
 # + status-pages + cors + call-logging; client uses ktor-client-js + content-negotiation.
 ktor = "3.6.1"
 # Logback — SLF4J backend Ktor uses for its own logging. Classic, not slim, since this is a
@@ -68,7 +68,7 @@ ksp = "2.3.14"
 material = "1.14.0"
 mavericks = "3.1.1"
 media3 = "1.11.1"
-metro = "1.6.0"
+metro = "1.6.1"
 # Mordant — terminal styling + interactive widgets (the arrow-key select list) for the JVM CLI
 # app (:apps:cli). The plain `mordant` artifact resolves to `mordant-jvm`, which pulls all three
 # JVM terminal backends (JNA / FFM / GraalVM); JNA is the one that works on the Java 17 toolchain

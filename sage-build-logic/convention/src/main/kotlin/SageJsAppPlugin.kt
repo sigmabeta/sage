@@ -1,5 +1,6 @@
 import io.gitlab.arturbosch.detekt.extensions.DetektExtension
 import net.sigmabeta.sage.plugins.components.configureKtlint
+import net.sigmabeta.sage.plugins.components.useSystemNode
 import net.sigmabeta.sage.plugins.web.GenerateWebBuildInfo
 import net.sigmabeta.sage.plugins.web.SageWebBundle
 import net.sigmabeta.sage.plugins.web.firstNonBlank
@@ -44,7 +45,8 @@ abstract class SageJsAppExtension {
 /**
  * The module of a browser (Kotlin/JS) application: the multiplatform plugin with one browser
  * executable target, ktlint and detekt over `jsMain`, the generated `WebBuildInfo` object, and the
- * bundle exposed as a variant that `sage.server.web` consumes.
+ * bundle exposed as a variant that `sage.server.web` consumes. The module's Kotlin/JS environment
+ * is pinned to the system Node rather than a downloaded one.
  *
  * The raw multiplatform plugin is applied, not `sage.kmp`: that convention adds JVM and Android
  * targets a single-target executable does not want. Compose, DI and serialization plugins stay in
@@ -64,6 +66,7 @@ class SageJsAppPlugin : Plugin<Project> {
             app.fallbackBranch.convention("unknown")
             app.fallbackCommit.convention("unknown")
 
+            useSystemNode()
             pluginManager.apply("org.jetbrains.kotlin.multiplatform")
             configureKtlint()
             pluginManager.apply("io.gitlab.arturbosch.detekt")

@@ -37,7 +37,7 @@ class SageKmpModulePlugin : Plugin<Project> {
                 apply("io.gitlab.arturbosch.detekt")
             }
 
-            val warningsAsErrors: String? by project
+            val warningsAsErrors = findProperty("warningsAsErrors") as String?
 
             extensions.configure<KotlinMultiplatformExtension> {
                 jvm()
