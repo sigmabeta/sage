@@ -46,6 +46,9 @@ dependencies {
     // by id AND reads its ComposePlugin.Dependencies (compose.uiTest / desktop.currentOs), so the
     // plugin classes must be on the convention plugin's runtime classpath.
     implementation(libs.compose.multiplatform.gradlePlugin)
+    // implementation, not compileOnly: SageAndroidAppPlugin applies "io.github.reactivecircus.app-versioning"
+    // by id and configures its extension, so every app gets versioning without declaring the plugin.
+    implementation(libs.appVersioning.gradlePlugin)
 
     testImplementation(libs.kotlin.test.junit)
     // The app and browser-app plugin tests apply the plugins to a ProjectBuilder project, which needs the same
@@ -55,6 +58,14 @@ dependencies {
     testImplementation("org.jlleitschuh.gradle.ktlint:org.jlleitschuh.gradle.ktlint.gradle.plugin:${libs.versions.ktlintGradle.get()}")
     testImplementation(libs.kotlin.gradlePlugin)
     testImplementation(libs.kotlin.compose.compiler.gradlePlugin)
+}
+
+// AndroidSdkSpecTest reads SAGE's SDK spec (relative to this project, its working directory); declaring
+// it as an input reruns the test when only the spec changes.
+tasks.test {
+    inputs.file(layout.projectDirectory.file("../../gradle/android-sdk.properties"))
+        .withPathSensitivity(PathSensitivity.NONE)
+        .withPropertyName("androidSdkSpec")
 }
 
 gradlePlugin {

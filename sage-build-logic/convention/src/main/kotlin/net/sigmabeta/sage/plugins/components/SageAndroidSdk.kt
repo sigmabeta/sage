@@ -1,0 +1,22 @@
+package net.sigmabeta.sage.plugins.components
+
+/**
+ * The Android SDK packages the conventions build against: the one place they are set. CI installs the
+ * same packages from `gradle/android-sdk.properties`, and a build-logic test fails when the two disagree,
+ * so a bump here must also change that file.
+ */
+object SageAndroidSdk {
+    const val COMPILE_SDK = 37
+
+    /**
+     * AGP 9.5.1's own default and minimum (`ToolsRevisionUtils.DEFAULT_BUILD_TOOLS_REVISION`, equal to
+     * `MIN_BUILD_TOOLS_REV`). Pinning it to AGP's choice changes nothing in the build; it only makes the
+     * version CI installs explicit. Raise it with AGP.
+     */
+    const val BUILD_TOOLS = "36.0.0"
+
+    /** The libraries' NDK. An application module picks its own. */
+    const val NDK = "29.0.14206865"
+
+    const val MIN_SDK = 26
+}

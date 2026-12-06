@@ -1,4 +1,5 @@
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryExtension
+import net.sigmabeta.sage.plugins.components.SageAndroidSdk
 import net.sigmabeta.sage.plugins.components.configureDetekt
 import net.sigmabeta.sage.plugins.components.configureKtlint
 import net.sigmabeta.sage.plugins.components.configureUniqueArchiveBaseName
@@ -45,8 +46,9 @@ class SageKmpModulePlugin : Plugin<Project> {
                 (this as ExtensionAware).extensions.configure(
                     KotlinMultiplatformAndroidLibraryExtension::class.java,
                 ) {
-                    compileSdk = 37
-                    minSdk = 26
+                    compileSdk = SageAndroidSdk.COMPILE_SDK
+                    buildToolsVersion = SageAndroidSdk.BUILD_TOOLS
+                    minSdk = SageAndroidSdk.MIN_SDK
                     // Enable the JVM-host (not on-device) test component for the Android target.
                     // Every shared module has a commonTest source set; without this AGP can't run
                     // those tests against the Android target and warns once per module at configure
