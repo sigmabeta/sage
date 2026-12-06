@@ -46,6 +46,9 @@ dependencies {
     // by id AND reads its ComposePlugin.Dependencies (compose.uiTest / desktop.currentOs), so the
     // plugin classes must be on the convention plugin's runtime classpath.
     implementation(libs.compose.multiplatform.gradlePlugin)
+    // implementation, not compileOnly: SageAndroidAppPlugin applies "io.github.reactivecircus.app-versioning"
+    // by id and configures its extension, so every app gets versioning without declaring the plugin.
+    implementation(libs.appVersioning.gradlePlugin)
 
     testImplementation(libs.kotlin.test.junit)
     // The app and browser-app plugin tests apply the plugins to a ProjectBuilder project, which needs the same
