@@ -111,7 +111,8 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory and action delay |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
 | `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](sage-build-logic/sage-settings/README.md)) | repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
-| `sage.app.versioning` | App modules that read the standard version (desktop) or call the versioning helpers | `sageAppVersion` extension; the helpers on the build script's classpath |
+| `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension; `printAppVersion`; the helpers on the build script's classpath |
+| `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion` |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 | `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo`, bundle variants |
 | `sage.server.web` | A server that hosts the browser app's bundle | Copies the bundle into static resources; `installDist`/`distZip`/`distTar` ship the production one |
@@ -279,6 +280,77 @@ Run JS builds with isolated projects off for that invocation (`-Dorg.gradle.isol
 
 Web builds are verified by CI's web job; the plugin tests cover the build-info logic and the task wiring.
 
+### What `sage.desktop.app` configures
+
+`sage.desktop.app` is the module of a desktop app. It gives the app its [version](#app-versioning) with nothing to
+declare: it applies `sage.app.versioning`, generates a `DesktopBuildInfo` object, and versions the jpackage tasks. It
+applies no Kotlin, Compose or packaging plugin, so the module keeps `sage.jvm`, the Compose plugins and its
+`compose.desktop.application {}` block (if it packages at all).
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.jvm)
+    alias(libs.plugins.sage.desktop.app)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.compose.multiplatform)
+}
+
+sageDesktopApp {
+    buildInfoPackage.set("com.example.desktop")
+    // Optional, as in sageJsApp. Default prefixes: SAGE_DESKTOP_BUILD, sage.desktop.build.
+    overrideEnvironmentPrefix.set("MYAPP_DESKTOP_BUILD")
+    overridePropertyPrefix.set("myapp.desktop.build")
+    fallbackBranch.set("desktop")
+}
+
+compose.desktop.application {
+    mainClass = "com.example.desktop.MainKt"
+    nativeDistributions {
+        targetFormats(TargetFormat.Deb, TargetFormat.Dmg, TargetFormat.Msi)
+        packageName = "myapp"
+        // No packageVersion: sage.desktop.app sets it.
+    }
+}
+```
+
+**`DesktopBuildInfo`.** `generateDesktopBuildInfo` writes it into the module's main Kotlin source set (`main` under
+`org.jetbrains.kotlin.jvm`, `jvmMain` under `org.jetbrains.kotlin.multiplatform`):
+
+```kotlin
+package com.example.desktop
+
+internal object DesktopBuildInfo {
+    val VERSION_NAME: String = "3.1.0-beta02.4"
+    val VERSION_CODE: Int = 310320427
+    val BUILD_TIME_MS: Long? = 1700000000000L  // the commit's time; null without git
+    val BUILD_BRANCH: String = "main"
+    val BUILD_COMMIT: String = "abc1234"
+}
+```
+
+Read it like any object, e.g. `AppInfo(versionName = DesktopBuildInfo.VERSION_NAME, ...)`. The fields and their
+resolution are `WebBuildInfo`'s: each value comes from its override (`<prefix>_VERSION`, `_VERSION_CODE`, `_BRANCH`,
+`_COMMIT`, `_TIME_MS` in the environment, else the `<prefix>.version`, `.versionCode`, `.branch`, `.commit`, `.timeMs`
+Gradle properties), else from git, else from the fallback. The version from git is the standard one with the desktop
+platform digit 2, and the build warns when it falls back. Unlike `WebBuildInfo`'s, the values are plain `val`s, not
+`const`: a `const` is inlined into every file that reads it, so each new commit would recompile all of them; a `val`
+leaves only the generated file to recompile.
+
+**The package version.** When `org.jetbrains.compose` is applied, every jpackage task (`createDistributable`,
+`package<Format>`, and the release ones) gets `packageVersion`, and on macOS `packageBuildVersion`, from
+`sageAppVersion.desktop`'s `packageVersion`: the tag's numeric `MAJOR.MINOR.PATCH`. The DSL's
+`nativeDistributions.packageVersion` is a plain String, which would run git while the build configures, so the
+plugin sets the tasks' own properties instead, after Compose has configured them, and git runs only when a packaging
+task needs the value.
+
+A version the app sets itself wins, format by format, in Compose's own order: the format's
+(`linux.debPackageVersion`, `macOS.dmgPackageVersion`, …), else its OS's (`linux.packageVersion`, …), else
+`nativeDistributions.packageVersion`. A macOS build version (`macOS.packageBuildVersion`,
+`macOS.dmgPackageBuildVersion`, …) likewise wins for the build version only. `project.version` does not count.
+
+Nothing here runs git while the build configures, and it all works with the configuration cache;
+`SageDesktopAppBuildTest` checks both with real builds.
+
 ### What `sage.compose.uitest` configures
 
 Apply it next to `sage.kmp`. Specs live in `src/jvmTest/kotlin`, and `androidDeviceTest` compiles the same files,
@@ -382,24 +454,14 @@ worktree: `fetchTagsWhenNoneExistsLocally` (a worktree shares the main checkout'
 
 #### Desktop
 
-There is no desktop-app convention to carry this, so `sage.app.versioning` adds a `sageAppVersion` extension. In the
-desktop app's `apps/jvm/build.gradle.kts`:
+`sage.desktop.app` versions the desktop app: `DesktopBuildInfo` holds the name and the code with platform digit 2, and
+the jpackage tasks get the package version, with nothing to declare (see
+[What `sage.desktop.app` configures](#what-sagedesktopapp-configures)). `packageVersion` drops the pre-release
+label, and is at least `1.0.0` because macOS refuses a major of 0.
 
-```kotlin
-plugins {
-    alias(libs.plugins.sage.app.versioning)
-}
-
-val appVersion = sageAppVersion.desktop  // Provider<AppVersion>: name, code (platform digit 2), packageVersion
-
-compose.desktop.application.nativeDistributions {
-    packageVersion = appVersion.get().packageVersion  // numeric MAJOR.MINOR.PATCH, as jpackage requires
-}
-```
-
-Pass `appVersion.map { it.name }` to whatever shows the version in the app (a generated source file, a resource or a
-system property). `packageVersion` drops the pre-release label, and is at least `1.0.0` because macOS refuses a major
-of 0.
+A module that needs the version elsewhere reads `sageAppVersion.desktop` (`Provider<AppVersion>`: `name`, `code`,
+`packageVersion`), which `sage.app.versioning` adds; map it into a task input rather than calling `get()` while the
+build configures.
 
 #### Web
 
@@ -407,6 +469,35 @@ of 0.
 overrides still win: `<prefix>_VERSION` / `<prefix>_VERSION_CODE` environment variables, then the `<prefix>.version` /
 `<prefix>.versionCode` properties (see [What `sage.js.app` configures](#what-sagejsapp-and-sageserverweb-configure)),
 for builds without `.git`.
+
+#### Printing a version for CI
+
+`sage.app.versioning` (and so `sage.desktop.app`) registers `printAppVersion`, which prints one platform's standard
+version as `key=value` lines:
+
+```sh
+$ ./gradlew -q :apps:jvm:printAppVersion --platform=web
+name=3.1.0-beta02.4
+code=310320437
+packageVersion=3.1.0
+```
+
+`--platform` is `android`, `desktop` or `web`. Name the task by its path, or every module that has it prints. Any
+module that applies either plugin works; the desktop app module is the usual one. Running it configures the build
+as any task does, but compiles and runs nothing else, and needs no `-Psage.js=true`, so the web version comes without
+Kotlin/JS. It reads git when it runs, never while configuring, and works with the configuration cache. Without a tag
+it prints the fallback, as the builds do (the warning is hidden by `-q`). Android's line is the standard layout's
+reading; an app that customizes `appVersioning {}` has `printAppVersionInfoForRelease` for its own.
+
+A container build without `.git` takes the web version this way, as build arguments that become the overrides
+above. In a GitHub Actions step:
+
+```yaml
+- id: version
+  run: ./gradlew -q :apps:jvm:printAppVersion --platform=web >> "$GITHUB_OUTPUT"
+# then, for the image: MYAPP_BUILD_VERSION=${{ steps.version.outputs.name }}
+#                      MYAPP_BUILD_VERSION_CODE=${{ steps.version.outputs.code }}
+```
 
 #### Without a tag, or a tag the code can't hold
 
@@ -419,7 +510,8 @@ builds included, so they never fail on it; the build logs one warning saying why
 | The layout can't pack the tag (100+ commits past it, an unknown label, a minor or patch of 10+) | `<tag>.<commits>` | 0 | the tag's numbers |
 | The tag doesn't read as `<major>[.<minor>[.<patch>]][-<label>]` (`v1.2`, `prerelease`) | `<tag>.<commits>` | 0 | `1.0.0` |
 
-On the web, a version or version code override replaces the value and silences its warning.
+On the desktop and the web, a version or version code override replaces the build info's value and silences its
+warning.
 
 #### The helpers
 
