@@ -49,15 +49,16 @@ internal fun Project.configureKotlinAndroidApp(
  */
 internal fun Project.configureAndroidLibraryDefaults(
     commonExtension: CommonExtension,
-    ndkVersion: String? = "29.0.14206865",
+    ndkVersion: String? = SageAndroidSdk.NDK,
 ) {
     commonExtension.apply {
-        compileSdk = 37
+        compileSdk = SageAndroidSdk.COMPILE_SDK
+        buildToolsVersion = SageAndroidSdk.BUILD_TOOLS
         if (ndkVersion != null) {
             this.ndkVersion = ndkVersion
         }
 
-        defaultConfig.minSdk = 26
+        defaultConfig.minSdk = SageAndroidSdk.MIN_SDK
 
         compileOptions.apply {
             sourceCompatibility = JavaVersion.VERSION_17

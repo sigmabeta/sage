@@ -119,7 +119,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 ### What `sage.android` configures
 
 - `com.android.library` + `org.jetbrains.kotlin.android` + `io.gitlab.arturbosch.detekt`
-- compileSdk 37, minSdk 26
+- compileSdk 37, build tools 36.0.0, NDK 29.0.14206865, minSdk 26 (see [Android SDK packages](#android-sdk-packages))
 - JVM 17 source/target compatibility
 - Core library desugaring enabled
 - `detekt-config.yml` from repo root
@@ -485,6 +485,17 @@ git submodule sync && git submodule update --init --recursive
 
 Or call the shared setup action and static-analysis workflow at a pinned tag, which check out with
 submodules and set up Java, the Android SDK and Gradle for you: see [.github/README.md](.github/README.md).
+
+#### Android SDK packages
+
+[`gradle/android-sdk.properties`](gradle/android-sdk.properties) lists the `sdkmanager` packages a SAGE app's CI
+installs, space-separated: `packages` for every build, `native-packages` (NDK, CMake) for builds with native code. In
+an app it is `sage/gradle/android-sdk.properties`.
+
+The conventions read compileSdk, the build tools and the library NDK from one object, `SageAndroidSdk` in
+`sage-build-logic`; `AndroidSdkSpecTest` fails `buildLogicCheck` when the file and the object disagree, so bump both
+together. The build tools are pinned to AGP's own default (36.0.0 for AGP 9.5.1), so pinning changes nothing but makes
+the installed version explicit; raise it with AGP.
 
 ## Standalone Build
 

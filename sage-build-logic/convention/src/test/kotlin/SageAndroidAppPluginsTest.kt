@@ -1,14 +1,8 @@
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.dsl.TestExtension
 import org.gradle.api.Project
-import org.gradle.api.artifacts.VersionCatalog
-import org.gradle.api.artifacts.VersionCatalogsExtension
-import org.gradle.api.artifacts.VersionConstraint
-import org.gradle.testfixtures.ProjectBuilder
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
-import java.lang.reflect.Proxy
-import java.util.Optional
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -17,23 +11,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class SageAndroidAppPluginsTest {
-    private fun project(vararg plugins: String): Project =
-        ProjectBuilder.builder().build().also { project ->
-            // A project built in a test has no version catalog; the plugins read the ktlint version from it.
-            project.extensions.add(VersionCatalogsExtension::class.java, "versionCatalogs", catalogWithKtlint("1.8.0"))
-            plugins.forEach { project.pluginManager.apply(it) }
-        }
-
-    private inline fun <reified T> stub(crossinline answer: (String, Array<Any?>?) -> Any?): T =
-        Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, args ->
-            answer(method.name, args)
-        } as T
-
-    private fun catalogWithKtlint(version: String): VersionCatalogsExtension {
-        val constraint = stub<VersionConstraint> { name, _ -> if (name == "getRequiredVersion") version else "" }
-        val catalog = stub<VersionCatalog> { name, _ -> if (name == "findVersion") Optional.of(constraint) else null }
-        return stub { name, _ -> if (name == "named") catalog else null }
-    }
+    private fun project(vararg plugins: String): Project = sageTestProject(*plugins)
 
     @Test
     fun `the application plugin sets the SDK levels and Java 17`() {

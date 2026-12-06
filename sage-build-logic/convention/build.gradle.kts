@@ -57,6 +57,14 @@ dependencies {
     testImplementation(libs.kotlin.compose.compiler.gradlePlugin)
 }
 
+// AndroidSdkSpecTest reads SAGE's SDK spec (relative to this project, its working directory); declaring
+// it as an input reruns the test when only the spec changes.
+tasks.test {
+    inputs.file(layout.projectDirectory.file("../../gradle/android-sdk.properties"))
+        .withPathSensitivity(PathSensitivity.NONE)
+        .withPropertyName("androidSdkSpec")
+}
+
 gradlePlugin {
     plugins {
         register("sageAndroid") {
