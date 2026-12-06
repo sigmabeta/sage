@@ -18,8 +18,8 @@ import org.jlleitschuh.gradle.ktlint.KtlintExtension
 import org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
+import org.jetbrains.kotlin.gradle.dsl.KotlinBaseExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
-import org.jetbrains.kotlin.gradle.dsl.KotlinTopLevelExtension
 
 internal fun Project.configureKotlinAndroid(
     commonExtension: CommonExtension,
@@ -76,7 +76,7 @@ internal fun Project.configureKotlinJvm() {
     configureKotlin<KotlinJvmProjectExtension>(libraryOptions = true)
 }
 
-private inline fun <reified T : KotlinTopLevelExtension> Project.configureKotlin(
+private inline fun <reified T : KotlinBaseExtension> Project.configureKotlin(
     libraryOptions: Boolean,
 ) = configure<T> {
     configureDetekt()
