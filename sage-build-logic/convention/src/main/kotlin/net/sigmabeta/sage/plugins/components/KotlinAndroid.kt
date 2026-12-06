@@ -81,7 +81,7 @@ private inline fun <reified T : KotlinTopLevelExtension> Project.configureKotlin
     configureDetekt()
     configureKtlint()
 
-    val warningsAsErrors: String? by project
+    val warningsAsErrors = findProperty("warningsAsErrors") as String?
     when (this) {
         is KotlinAndroidProjectExtension -> compilerOptions
         is KotlinJvmProjectExtension -> compilerOptions
