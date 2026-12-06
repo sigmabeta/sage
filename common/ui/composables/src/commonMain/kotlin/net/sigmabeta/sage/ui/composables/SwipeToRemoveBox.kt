@@ -11,8 +11,11 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,7 +50,19 @@ fun SwipeToRemoveBox(
     // SwipeToDismissBox re-runs onDismiss whenever the callback's identity changes while the row is
     // settled away, so hand it one stable lambda that always calls the latest onRemove.
     val currentOnRemove by rememberUpdatedState(onRemove)
-    val onDismiss = remember { { _: SwipeToDismissBoxValue -> currentOnRemove() } }
+    // The dismiss state is saveable, so a row rebuilt from saved state comes back settled away and
+    // SwipeToDismissBox fires onDismiss again. Remember, saveably, that this removal was reported. The
+    // flag never needs clearing: SwipeToDismissBox stops dragging once a row settles away, and this
+    // composable never resets its state, so a row can be removed only once.
+    var reported by rememberSaveable { mutableStateOf(false) }
+    val onDismiss = remember {
+        { _: SwipeToDismissBoxValue ->
+            if (!reported) {
+                reported = true
+                currentOnRemove()
+            }
+        }
+    }
 
     SwipeToDismissBox(
         state = dismissState,
