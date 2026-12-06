@@ -2,6 +2,7 @@ package net.sigmabeta.sage.testing
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
@@ -39,6 +40,7 @@ class DispatchersSupportTest {
         assertTrue(dispatchers.main is TestDispatcher)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun setUpMainDispatcherRoutesDispatchersMainToTheGivenOne() = runTest {
         val dispatcher = UnconfinedTestDispatcher()
@@ -61,6 +63,7 @@ class DispatchersSupportTest {
         assertTrue(ran)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun withMainDispatcherInstallsForTheBlockAndResetsAfter() = runTest {
         val dispatcher = StandardTestDispatcher()

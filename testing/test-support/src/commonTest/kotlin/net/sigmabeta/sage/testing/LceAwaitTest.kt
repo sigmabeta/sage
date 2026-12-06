@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.testing
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -16,6 +17,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LceAwaitTest {
     @Test
     fun awaitContentReturnsTheDataOnceItArrivesAfterLoading() = runTest {

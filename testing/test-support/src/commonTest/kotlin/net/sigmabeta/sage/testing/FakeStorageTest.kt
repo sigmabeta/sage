@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.testing
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -14,6 +15,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** What the fake does beyond the relation cases: seeding, failure switches, deferral. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class FakeStorageTest {
     @Test
     fun initialValuesAreReadableAsTheirTextAndAsAnIntWhenTheyParse() = runTest {

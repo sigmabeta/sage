@@ -20,7 +20,7 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 /**
  * Kotlin Multiplatform convention for shared core modules that must run in both the Android app
  * and the JVM target. Mirrors [SageJvmModulePlugin]/[SageAndroidModulePlugin] (JVM 17, detekt,
- * warnings-as-errors, coroutines opt-in) but produces a single multiplatform artifact with a
+ * warnings-as-errors) but produces a single multiplatform artifact with a
  * `jvm()` target and an Android library target (AGP 9's `com.android.kotlin.multiplatform.library`
  * — `com.android.library` is no longer compatible with the KMP plugin).
  *
@@ -63,7 +63,6 @@ class SageKmpModulePlugin : Plugin<Project> {
 
                 compilerOptions {
                     allWarningsAsErrors.set(warningsAsErrors.toBoolean())
-                    freeCompilerArgs.add("-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi")
                 }
 
                 applyJvmSharedHierarchy()

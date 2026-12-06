@@ -91,9 +91,6 @@ private inline fun <reified T : KotlinTopLevelExtension> Project.configureKotlin
         jvmTarget.set(JvmTarget.JVM_17)
         if (libraryOptions) {
             allWarningsAsErrors.set(warningsAsErrors.toBoolean())
-            freeCompilerArgs.add(
-                "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
-            )
         }
     }
 

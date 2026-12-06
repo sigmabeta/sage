@@ -16,8 +16,9 @@ kotlin {
             dependencies {
                 // Re-exported: every consumer needs the generated serializers to read the file.
                 api(libs.kotlinx.serialization.json)
-                // SAGE's KMP convention opts every module into coroutines' experimental API; the
-                // artifact keeps that opt-in marker resolvable on this module's compile classpath.
+                // Was here only to resolve the coroutines opt-in the KMP convention used to add to
+                // every module; nothing in this module needs it now. Kept so the published
+                // artifact's dependencies do not change in the same release.
                 api(libs.kotlinx.coroutines.core)
             }
         }
