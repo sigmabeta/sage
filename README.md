@@ -249,6 +249,24 @@ as errors.
 The conventions add no compiler opt-ins. Code that uses an experimental API such as
 `kotlinx.coroutines.ExperimentalCoroutinesApi` opts in where it uses it, with `@OptIn` on the narrowest declaration.
 
+#### Updating an app
+
+An app moving to this build (with `warningsAsErrors=true` and `org.gradle.warning.mode=fail`) checks these:
+
+- Don't declare the Compose Multiplatform plugin at the app's root, neither as
+  `alias(libs.plugins.compose.multiplatform) apply false` nor without a version. Doing so puts the plugin's
+  preferred Compose Hot Reload (1.2.0) on the root classpath, which shadows SAGE's 1.3.0 pin and brings back
+  Gradle deprecations that fail the build under `org.gradle.warning.mode=fail`. Apply the plugin only in the
+  modules that use it.
+- Remove `kotlin.mpp.applyDefaultHierarchyTemplate=false`. The SAGE KMP conventions apply a hierarchy template
+  explicitly, and KGP reads the property only in a module where no template was applied, so it has no effect
+  there. Keep it only if the app has KMP modules of its own that don't use a SAGE convention and wire their
+  source sets with `dependsOn` by hand.
+- SAGE no longer sets `android.disallowKotlinSourceSets=false`. An app that uses KSP tests whether it still
+  needs the property, and removes it if not.
+- `SwipeToRemoveBox` now calls `onRemove` after the row's settle animation, not when the swipe is released. An
+  app's UI tests advance the clock or wait for idle before asserting on the removal.
+
 ### What `sage.compose.resources` configures
 
 Apply it next to `sage.kmp` in a module whose `src/commonMain/composeResources` holds strings or fonts, and name the
