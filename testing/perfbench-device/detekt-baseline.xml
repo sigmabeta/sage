@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>StringShouldBeRawString:AxisAccumulatorTest.kt:AxisAccumulatorTest$"\"fixture_hash\": \"hash1\"" in json || "\"fixture_hash\":\"hash1\"" in json</ID>
+  </CurrentIssues>
+</SmellBaseline>

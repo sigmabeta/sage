@@ -2,9 +2,9 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MagicNumber:GridImageSize.kt$GridImageSize.Large$512</ID>
-    <ID>MagicNumber:GridImageSize.kt$GridImageSize.Medium$384</ID>
-    <ID>MagicNumber:GridImageSize.kt$GridImageSize.Small$192</ID>
-    <ID>MagicNumber:GridImageSize.kt$GridImageSize.XLarge$784</ID>
+    <ID>MagicNumber:GridImageSize.kt:GridImageSize.Large$512</ID>
+    <ID>MagicNumber:GridImageSize.kt:GridImageSize.Medium$384</ID>
+    <ID>MagicNumber:GridImageSize.kt:GridImageSize.Small$192</ID>
+    <ID>MagicNumber:GridImageSize.kt:GridImageSize.XLarge$784</ID>
   </CurrentIssues>
 </SmellBaseline>

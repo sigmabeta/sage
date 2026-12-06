@@ -2,6 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>TooGenericExceptionCaught:ProbingNetworkStatusProvider.kt$ProbingNetworkStatusProvider$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ProbingNetworkStatusProvider.kt:ProbingNetworkStatusProvider$e: Exception</ID>
   </CurrentIssues>
 </SmellBaseline>

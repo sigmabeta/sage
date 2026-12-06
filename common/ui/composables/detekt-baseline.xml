@@ -2,18 +2,12 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>LongMethod:ExpandingDropdownListItem.kt$@Composable fun ExpandingDropdownListItem( model: DropdownSettingListModel, actionSink: ActionSink, modifier: Modifier, padding: PaddingValues, )</ID>
-    <ID>LongMethod:GridImage.kt$@Composable private fun GridImageContent( model: GridImageListModel, actionSink: ActionSink, modifier: Modifier, padding: PaddingValues, )</ID>
-    <ID>LongMethod:IconNameCaptionListItem.kt$@Composable @Suppress("LongParameterList") fun IconNameCaptionListItem( name: String, caption: String, icon: Icon, clickAction: SageAction, active: Boolean, actionSink: ActionSink, modifier: Modifier, padding: PaddingValues, )</ID>
-    <ID>LongMethod:NameCaptionCheckboxListItem.kt$@Composable fun NameCaptionCheckboxListItem( model: NameCaptionCheckboxListModel, actionSink: ActionSink, modifier: Modifier, padding: PaddingValues, )</ID>
-    <ID>LongMethod:NameCaptionValueListItem.kt$@Composable fun NameCaptionValueListItem( model: NameCaptionValueListModel, actionSink: ActionSink, modifier: Modifier, padding: PaddingValues, )</ID>
-    <ID>MagicNumber:CollageLayout.kt$3</ID>
-    <ID>ReturnCount:LoadingItem.kt$@Composable @Suppress("MagicNumber") fun LoadingItem( seed: Long, loadingType: LoadingType, modifier: Modifier, padding: PaddingValues, )</ID>
-    <ID>UnusedParameter:HorizontalScrollerPreviews.kt$rng: Random</ID>
-    <ID>UnusedParameter:LoadingItemPreviews.kt$stringGen: StringGenerator</ID>
-    <ID>UnusedPrivateProperty:LoadingItemPreviews.kt$private const val PAGE_ASPECT_RATIO = 0.77272725f</ID>
-    <ID>UnusedPrivateProperty:LoadingItemPreviews.kt$private const val PAGE_MIN_WIDTH = 300</ID>
-    <ID>UnusedPrivateProperty:SectionHeader.kt$private val SectionHeaderShape = RoundedCornerShape(4.dp)</ID>
-    <ID>UnusedPrivateProperty:Subsection.kt$i</ID>
+    <ID>LongMethod:ExpandingDropdownListItem.kt:@Composable fun ExpandingDropdownListItem</ID>
+    <ID>LongMethod:GridImage.kt:@Composable private fun GridImageContent</ID>
+    <ID>LongMethod:IconNameCaptionListItem.kt:@Composable @Suppress("LongParameterList") fun IconNameCaptionListItem</ID>
+    <ID>LongMethod:NameCaptionCheckboxListItem.kt:@Composable fun NameCaptionCheckboxListItem</ID>
+    <ID>LongMethod:NameCaptionValueListItem.kt:@Composable fun NameCaptionValueListItem</ID>
+    <ID>MagicNumber:CollageLayout.kt:3</ID>
+    <ID>ReturnCount:LoadingItem.kt:@Composable @Suppress("MagicNumber") fun LoadingItem</ID>
   </CurrentIssues>
 </SmellBaseline>

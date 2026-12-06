@@ -2,11 +2,11 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>FunctionNaming:IcCrossOut24dp.kt$fun SageMaterialVectors.IcCrossOut24dp( colors: Map&lt;CrossOutColor, Color&gt; = emptyMap(), ): ImageVector</ID>
-    <ID>FunctionNaming:IcCrossOutError24dp.kt$fun SageMaterialVectors.IcCrossOutError24dp( colors: Map&lt;CrossOutErrorColor, Color&gt; = emptyMap(), ): ImageVector</ID>
-    <ID>FunctionNaming:IcCrossOutMenu24dp.kt$fun SageMaterialVectors.IcCrossOutMenu24dp( colors: Map&lt;CrossOutMenuColor, Color&gt; = emptyMap(), ): ImageVector</ID>
-    <ID>MatchingDeclarationName:IcCrossOut24dp.kt$CrossOutColor</ID>
-    <ID>MatchingDeclarationName:IcCrossOutError24dp.kt$CrossOutErrorColor</ID>
-    <ID>MatchingDeclarationName:IcCrossOutMenu24dp.kt$CrossOutMenuColor</ID>
+    <ID>FunctionNaming:IcCrossOut24dp.kt:fun SageMaterialVectors.IcCrossOut24dp: ImageVector</ID>
+    <ID>FunctionNaming:IcCrossOutError24dp.kt:fun SageMaterialVectors.IcCrossOutError24dp: ImageVector</ID>
+    <ID>FunctionNaming:IcCrossOutMenu24dp.kt:fun SageMaterialVectors.IcCrossOutMenu24dp: ImageVector</ID>
+    <ID>MatchingDeclarationName:IcCrossOut24dp.kt:CrossOutColor</ID>
+    <ID>MatchingDeclarationName:IcCrossOutError24dp.kt:CrossOutErrorColor</ID>
+    <ID>MatchingDeclarationName:IcCrossOutMenu24dp.kt:CrossOutMenuColor</ID>
   </CurrentIssues>
 </SmellBaseline>

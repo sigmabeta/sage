@@ -1,0 +1,10 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>StringShouldBeRawString:AppDefinedAxisTest.kt:AppDefinedAxisTest$"\"class\": \"audio\","</ID>
+    <ID>StringShouldBeRawString:AppDefinedAxisTest.kt:AppDefinedAxisTest$"\"fixture_hash\": \"1a2b3c\""</ID>
+    <ID>StringShouldBeRawString:PerfResultSerializationTest.kt:PerfResultSerializationTest$"\"class\": \"startup\""</ID>
+    <ID>StringShouldBeRawString:PerfResultSerializationTest.kt:PerfResultSerializationTest$"\"class\": \"ui\""</ID>
+  </CurrentIssues>
+</SmellBaseline>

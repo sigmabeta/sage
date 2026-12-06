@@ -2,16 +2,16 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>LongMethod:ComponentLibraryItems.kt$private fun listItems(config: ComponentLibraryConfig): List&lt;ListModel&gt;</ID>
-    <ID>MaxLineLength:ComponentLibraryHost.kt$*</ID>
-    <ID>MaxLineLength:ComponentLibraryItems.kt$add(ConfirmationListModel(id = id(15), header = content.title(0), bodyText = content.caption(0), confirmLabel = content.title(1)))</ID>
-    <ID>MaxLineLength:ComponentLibraryItems.kt$add(DismissibleListModel(content = SingleTextListModel(content.title(10), SageAction.Noop, dataId = id(21)), dismissAction = SageAction.Noop))</ID>
-    <ID>MaxLineLength:ComponentLibraryItems.kt$add(LabelRatingStarListModel(label = content.title(8), value = STAR_RATING, clickAction = SageAction.Noop, dataId = id(12)))</ID>
-    <ID>MaxLineLength:ComponentLibraryItems.kt$add(LabelValueListModel(label = content.title(5), value = content.name(2), clickAction = SageAction.Noop, dataId = id(10)))</ID>
-    <ID>MaxLineLength:ComponentLibraryItems.kt$add(LoadingItemListModel(loadingType = type, loadOperationName = "gallery-${type.name}", loadPositionOffset = 0))</ID>
-    <ID>MaxLineLength:ComponentLibraryItemsTest.kt$ComponentLibraryItemsTest$SingleTextListModel(name = "App row one", clickAction = net.sigmabeta.sage.appcomm.SageAction.Noop, dataId = 42L)</ID>
-    <ID>MaxLineLength:ComponentLibraryItemsTest.kt$ComponentLibraryItemsTest$assertEquals(1 + StyleToken.entries.size, dropdowns.count { it.settingId.startsWith("cl-layout") || it.settingId.startsWith("cl-style-") })</ID>
-    <ID>MaxLineLength:ComponentLibraryItemsTest.kt$ComponentLibraryItemsTest$componentLibraryItems(ComponentLibraryConfig(), listOf(collidingExplicit, collidingExplicit.copy(dataId = 7)))</ID>
-    <ID>MaxLineLength:ComponentLibraryItemsTest.kt$ComponentLibraryItemsTest$val rows = (0 until 5).map { SingleTextListModel("Row $it", SageAction.Noop, dataId = componentLibraryExtraId(it)) }</ID>
+    <ID>LongMethod:ComponentLibraryItems.kt:private fun listItems: List&lt;ListModel&gt;</ID>
+    <ID>MaxLineLength:ComponentLibraryHost.kt:*</ID>
+    <ID>MaxLineLength:ComponentLibraryItems.kt:add(ConfirmationListModel(id = id(15), header = content.title(0), bodyText = content.caption(0), confirmLabel = content.title(1)))</ID>
+    <ID>MaxLineLength:ComponentLibraryItems.kt:add(DismissibleListModel(content = SingleTextListModel(content.title(10), SageAction.Noop, dataId = id(21)), dismissAction = SageAction.Noop))</ID>
+    <ID>MaxLineLength:ComponentLibraryItems.kt:add(LabelRatingStarListModel(label = content.title(8), value = STAR_RATING, clickAction = SageAction.Noop, dataId = id(12)))</ID>
+    <ID>MaxLineLength:ComponentLibraryItems.kt:add(LabelValueListModel(label = content.title(5), value = content.name(2), clickAction = SageAction.Noop, dataId = id(10)))</ID>
+    <ID>MaxLineLength:ComponentLibraryItems.kt:add(LoadingItemListModel(loadingType = type, loadOperationName = "gallery-${type.name}", loadPositionOffset = 0))</ID>
+    <ID>MaxLineLength:ComponentLibraryItemsTest.kt:ComponentLibraryItemsTest$SingleTextListModel(name = "App row one", clickAction = net.sigmabeta.sage.appcomm.SageAction.Noop, dataId = 42L)</ID>
+    <ID>MaxLineLength:ComponentLibraryItemsTest.kt:ComponentLibraryItemsTest$assertEquals(1 + StyleToken.entries.size, dropdowns.count { it.settingId.startsWith("cl-layout") || it.settingId.startsWith("cl-style-") })</ID>
+    <ID>MaxLineLength:ComponentLibraryItemsTest.kt:ComponentLibraryItemsTest$componentLibraryItems(ComponentLibraryConfig(), listOf(collidingExplicit, collidingExplicit.copy(dataId = 7)))</ID>
+    <ID>MaxLineLength:ComponentLibraryItemsTest.kt:ComponentLibraryItemsTest$val rows = (0 until 5).map { SingleTextListModel("Row $it", SageAction.Noop, dataId = componentLibraryExtraId(it)) }</ID>
   </CurrentIssues>
 </SmellBaseline>

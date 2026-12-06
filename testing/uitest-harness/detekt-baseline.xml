@@ -1,0 +1,8 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>StringShouldBeRawString:FailureArtifacts.kt:"Test: $testName\n" + "Failure: ${failure::class.simpleName}: ${failure.message}\n\n" + tree</ID>
+    <ID>StringShouldBeRawString:FailureArtifactsTest.kt:FailureArtifactsTest$"Test: $NAME.failedAssertionDumpsTheSceneUnderTheTestsName\nFailure: AssertionError: not there\n\n"</ID>
+  </CurrentIssues>
+</SmellBaseline>

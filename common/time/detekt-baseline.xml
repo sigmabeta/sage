@@ -2,7 +2,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MatchingDeclarationName:ClockFormat.kt$ClockHours</ID>
-    <ID>MatchingDeclarationName:TimestampFormat.kt$TimestampFormats</ID>
+    <ID>MatchingDeclarationName:ClockFormat.kt:ClockHours</ID>
+    <ID>MatchingDeclarationName:TimestampFormat.kt:TimestampFormats</ID>
   </CurrentIssues>
 </SmellBaseline>
