@@ -55,13 +55,18 @@ private fun Project.sageLintConfig(): File {
         // Projects configure in parallel; write a private copy and move it into place in one step.
         target.parentFile.mkdirs()
         val temporary = File.createTempFile("sage-lint", ".xml", target.parentFile)
-        temporary.writeText(text)
-        Files.move(
-            temporary.toPath(),
-            target.toPath(),
-            StandardCopyOption.REPLACE_EXISTING,
-            StandardCopyOption.ATOMIC_MOVE,
-        )
+        try {
+            temporary.writeText(text)
+            Files.move(
+                temporary.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } finally {
+            // Gone after a successful move; left behind only if the write or move threw.
+            Files.deleteIfExists(temporary.toPath())
+        }
     }
     return target
 }
