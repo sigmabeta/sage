@@ -10,7 +10,7 @@ class SageJvmModulePlugin : Plugin<Project> {
         with(target) {
             with(pluginManager) {
                 apply("org.jetbrains.kotlin.jvm")
-                apply("io.gitlab.arturbosch.detekt")
+                apply("dev.detekt")
             }
 
             configureKotlinJvm()

@@ -54,7 +54,7 @@ class SageAndroidAppPluginsTest {
     fun `the application plugin brings detekt and ktlint`() {
         val project = project("sage.android.app")
 
-        assertTrue(project.pluginManager.hasPlugin("io.gitlab.arturbosch.detekt"))
+        assertTrue(project.pluginManager.hasPlugin("dev.detekt"))
         assertTrue(project.pluginManager.hasPlugin("org.jlleitschuh.gradle.ktlint"))
     }
 
@@ -132,7 +132,7 @@ class SageAndroidAppPluginsTest {
     fun `the benchmark plugin brings detekt and ktlint`() {
         val project = project("sage.android.benchmark")
 
-        assertTrue(project.pluginManager.hasPlugin("io.gitlab.arturbosch.detekt"))
+        assertTrue(project.pluginManager.hasPlugin("dev.detekt"))
         assertTrue(project.pluginManager.hasPlugin("org.jlleitschuh.gradle.ktlint"))
     }
 

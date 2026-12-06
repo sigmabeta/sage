@@ -40,7 +40,9 @@ composeMultiplatformMaterial3 = "1.12.0-alpha03"
 # prefers its bundled 1.2.0, so this newer one on the build-logic classpath wins; 1.3.0 is the first
 # without Gradle 9.8+ deprecations (Configuration.setVisible, a non-Named attribute value).
 composeHotReload = "1.3.0"
-detekt = "1.23.8"
+# 2.0 alpha on purpose: the 1.x plugin calls ReportingExtension.file(String), which Gradle deprecates
+# and removes in Gradle 10. 2.x moved to the dev.detekt group and plugin id.
+detekt = "2.0.0-alpha.7"
 # Keep equal to the version in settings.gradle.kts, which cannot read this catalog.
 develocity = "4.4.2"
 ktlintGradle = "14.2.0"
@@ -317,7 +319,7 @@ sage-android-wakelocks = { group = "net.sigmabeta.sage.android", name = "wakeloc
 
 # Dependencies of the included build-logic
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "androidGradlePlugin" }
-detekt-gradlePlugin = { group = "io.gitlab.arturbosch.detekt", name = "detekt-gradle-plugin", version.ref = "detekt" }
+detekt-gradlePlugin = { group = "dev.detekt", name = "detekt-gradle-plugin", version.ref = "detekt" }
 # On the build-logic classpath so sage.android.app can apply io.github.reactivecircus.app-versioning itself.
 appVersioning-gradlePlugin = { group = "io.github.reactivecircus.appversioning", name = "app-versioning-gradle-plugin", version.ref = "gitVersion" }
 develocity-gradlePlugin = { group = "com.gradle", name = "develocity-gradle-plugin", version.ref = "develocity" }
@@ -346,7 +348,7 @@ android-library = { id = "com.android.library", version.ref = "androidGradlePlug
 android-test = { id = "com.android.test", version.ref = "androidGradlePlugin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatformPlugin" }
-detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }
 firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "firebaseCrashlyticsPlugin" }
 firebase-perf = { id = "com.google.firebase.firebase-perf", version.ref = "firebasePerfPlugin" }
 git-version = { id = "io.github.reactivecircus.app-versioning", version.ref = "gitVersion" }

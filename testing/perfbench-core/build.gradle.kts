@@ -34,5 +34,5 @@ kotlin {
 // The KMP convention registers detekt per source set, and the plain `detekt` task has no source here,
 // so `check` would pass without analysing anything. Hang the real ones off it.
 tasks.named("check") {
-    dependsOn("detektMetadataCommonMain", "detektJvmMain", "detektJvmTest")
+    dependsOn("detektCommonMainSourceSet", "detektMainJvm", "detektTestJvm")
 }

@@ -1,4 +1,4 @@
-import io.gitlab.arturbosch.detekt.extensions.DetektExtension
+import dev.detekt.gradle.extensions.DetektExtension
 import net.sigmabeta.sage.plugins.buildinfo.BuildInfoSettings
 import net.sigmabeta.sage.plugins.buildinfo.defaults
 import net.sigmabeta.sage.plugins.buildinfo.registerGenerateBuildInfo
@@ -47,7 +47,7 @@ class SageJsAppPlugin : Plugin<Project> {
             useSystemNode()
             pluginManager.apply("org.jetbrains.kotlin.multiplatform")
             configureKtlint()
-            pluginManager.apply("io.gitlab.arturbosch.detekt")
+            pluginManager.apply("dev.detekt")
             extensions.configure<DetektExtension> {
                 config.setFrom("${rootDir.absolutePath}/detekt-config.yml")
                 source.setFrom(files("src/jsMain/kotlin"))

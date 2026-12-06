@@ -2,32 +2,11 @@
 # (sage-build-logic/convention/src/main/resources/net/sigmabeta/sage/detekt/sage-detekt-config.yml),
 # which sits on detekt's defaults. Only what SAGE sets differently from that set is listed here.
 # Apps that include SAGE have their own file of the same shape.
+#
+# The public-surface rules (ForbiddenPublicDataClass, LibraryCodeMustSpecifyReturnType,
+# LibraryEntitiesShouldNotBePublic) are not here: they live in detekt's separate `libraries` rule set
+# plugin (dev.detekt:detekt-rules-libraries), which SAGE does not load. Detekt 1 ignored them under
+# `style` for the same reason, so they have never run.
 naming:
-  BooleanPropertyNaming:
-    ignoreOverridden: true
-  ConstructorParameterNaming:
-    ignoreOverridden: true
-  FunctionNaming:
-    ignoreOverridden: true
-  FunctionParameterNaming:
-    ignoreOverridden: true
   MemberNameEqualsClassName:
     ignoreOverridden: true
-  VariableNaming:
-    ignoreOverridden: true
-
-potential-bugs:
-  IgnoredReturnValue:
-    restrictToAnnotatedMethods: true
-
-# SAGE is a library: its public surface is checked, which the apps' files leave off.
-style:
-  ForbiddenPublicDataClass:
-    active: true
-    ignorePackages:
-      - '*.internal'
-      - '*.internal.*'
-  LibraryCodeMustSpecifyReturnType:
-    active: true
-  LibraryEntitiesShouldNotBePublic:
-    active: true

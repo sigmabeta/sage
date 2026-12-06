@@ -1,9 +1,9 @@
 package net.sigmabeta.sage.plugins.components
 
 import com.android.build.api.dsl.CommonExtension
-import io.gitlab.arturbosch.detekt.Detekt
-import io.gitlab.arturbosch.detekt.DetektCreateBaselineTask
-import io.gitlab.arturbosch.detekt.extensions.DetektExtension
+import dev.detekt.gradle.Detekt
+import dev.detekt.gradle.DetektCreateBaselineTask
+import dev.detekt.gradle.extensions.DetektExtension
 import org.gradle.api.JavaVersion
 import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalogsExtension
@@ -109,7 +109,7 @@ private fun Project.analyseAllSources(): Boolean =
 
 internal fun Project.configureDetekt() {
     with(pluginManager) {
-        apply("io.gitlab.arturbosch.detekt")
+        apply("dev.detekt")
     }
 
     // Opt-in: `sage.detekt.sharedRules=true` layers SAGE's shared rules under the app's file. Without it
@@ -131,8 +131,8 @@ internal fun Project.configureDetekt() {
                 DetektConfigLayer.Shared -> config.from(requireNotNull(sharedConfig).flatMap { it.outputFile })
             }
         }
-        buildUponDefaultConfig = setup.buildUponDefaultConfig
-        baseline = file("detekt-baseline.xml")
+        buildUponDefaultConfig.set(setup.buildUponDefaultConfig)
+        baseline.set(layout.projectDirectory.file("detekt-baseline.xml"))
     }
 
     // Compose-resource / KSP codegen registers generated sources (Res.kt, *Strings*.kt,

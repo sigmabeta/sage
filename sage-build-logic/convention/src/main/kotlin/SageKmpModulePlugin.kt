@@ -40,7 +40,7 @@ class SageKmpModulePlugin : Plugin<Project> {
             with(pluginManager) {
                 apply("org.jetbrains.kotlin.multiplatform")
                 apply("com.android.kotlin.multiplatform.library")
-                apply("io.gitlab.arturbosch.detekt")
+                apply("dev.detekt")
             }
 
             extensions.configure<KotlinMultiplatformExtension> {
