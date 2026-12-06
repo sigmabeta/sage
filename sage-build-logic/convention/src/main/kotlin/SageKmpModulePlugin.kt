@@ -1,7 +1,9 @@
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryExtension
 import net.sigmabeta.sage.plugins.components.SageAndroidSdk
 import net.sigmabeta.sage.plugins.components.configureDetekt
+import net.sigmabeta.sage.plugins.components.configureKotlinWarningsAsErrors
 import net.sigmabeta.sage.plugins.components.configureKtlint
+import net.sigmabeta.sage.plugins.components.configureLint
 import net.sigmabeta.sage.plugins.components.configureUniqueArchiveBaseName
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -41,8 +43,6 @@ class SageKmpModulePlugin : Plugin<Project> {
                 apply("io.gitlab.arturbosch.detekt")
             }
 
-            val warningsAsErrors = findProperty("warningsAsErrors") as String?
-
             extensions.configure<KotlinMultiplatformExtension> {
                 jvm()
 
@@ -59,11 +59,10 @@ class SageKmpModulePlugin : Plugin<Project> {
                     // hierarchy below puts under `jvmSharedTest`. CI is unaffected — it invokes
                     // `jvmTest` explicitly, not `check`.
                     withHostTest { }
+                    configureLint(lint)
                 }
 
-                compilerOptions {
-                    allWarningsAsErrors.set(warningsAsErrors.toBoolean())
-                }
+                configureKotlinWarningsAsErrors(this)
 
                 applyJvmSharedHierarchy()
             }

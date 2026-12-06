@@ -17,6 +17,9 @@ java {
 kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_21
+        // Always, not behind the `warningsAsErrors` property the conventions read: the build logic is
+        // SAGE's own code, and a warning here reaches every app's configuration.
+        allWarningsAsErrors = true
     }
 }
 

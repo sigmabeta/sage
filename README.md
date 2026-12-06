@@ -172,11 +172,37 @@ macrobenchmark module repeat. They set it when applied, so the module's own `and
 | `sage.compose.android.app` | `sage.android.app`, the Compose compiler plugin and `buildFeatures.compose` |
 | `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 17, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release` |
 
-Unlike the library plugins they leave the NDK version, warnings-as-errors, the coroutines opt-in and the test fork
-count to the module, and `sage.compose.android.app` adds no dependencies and no stability configuration. The module
-keeps its `namespace`, application id, signing, build config fields, proguard files, `targetProjectPath`
-(benchmark), and the app's own `benchmark` build type (which inherits the release type's settings, so it is declared
-after them). A module that wants the library plugins' coroutines opt-in, say, adds it itself.
+Unlike the library plugins they leave the NDK version and the test fork count to the module, and
+`sage.compose.android.app` adds no dependencies and no stability configuration. Like them, they apply the
+[`warningsAsErrors`](#warnings-as-errors) switch and SAGE's lint configuration. The module keeps its `namespace`,
+application id, signing, build config fields, proguard files, `targetProjectPath` (benchmark), and the
+app's own `benchmark` build type (which inherits the release type's settings, so it is declared after them).
+
+### Warnings as errors
+
+One Gradle property makes warnings fail the build, in every module a SAGE convention configures:
+
+```properties
+warningsAsErrors=true
+```
+
+- Kotlin: `allWarningsAsErrors` on every compilation of `sage.android`, `sage.jvm`, `sage.kmp` (and so
+  `sage.compose.*`, `sage.screenshot`, `sage.compose.uitest`, `sage.kmp.js`), `sage.android.app`,
+  `sage.compose.android.app`, `sage.android.benchmark` and `sage.js.app`.
+- Android lint, in the same Android modules: `warningsAsErrors`, with `abortOnError` always on. Lint reads SAGE's
+  configuration (`sage-build-logic/convention/src/main/resources/net/sigmabeta/sage/lint/sage-lint.xml`, written to
+  `.gradle/sage/sage-lint.xml` because lint takes a file), which ignores findings in third-party binaries no module
+  can fix, each scoped to the artifact: `TrustAllX509TrustManager` in Bouncy Castle's `bcpkix-jdk18on` jar (on the
+  lint classpath through Paparazzi) and `ObsoleteLintCustomCheck` for androidx.lifecycle's bundled lint checks. A
+  module that sets its own `lint { lintConfig = ... }` replaces it.
+
+SAGE's own build sets it in `gradle.properties`. An app that includes SAGE reads its own `gradle.properties`, so it
+sets the property there; without it, warnings stay warnings. Everything is set when the plugin is applied, so a
+module can still turn either half off in its own script. `sage-build-logic` itself always compiles with warnings
+as errors.
+
+The conventions add no compiler opt-ins. Code that uses an experimental API such as
+`kotlinx.coroutines.ExperimentalCoroutinesApi` opts in where it uses it, with `@OptIn` on the narrowest declaration.
 
 ### What `sage.compose.resources` configures
 

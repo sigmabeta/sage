@@ -1,8 +1,11 @@
 import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.dsl.CommonExtension
 import com.android.build.api.dsl.TestExtension
 import org.gradle.api.Project
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
+import java.io.File
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -12,6 +15,16 @@ import kotlin.test.assertTrue
 
 class SageAndroidAppPluginsTest {
     private fun project(vararg plugins: String): Project = sageTestProject(*plugins)
+
+    /** A project whose build reads [properties] as its gradle.properties. */
+    private fun projectWith(properties: String, vararg plugins: String): Project =
+        sageTestProjectIn(directory = projectDir(properties), gitInit = true, *plugins)
+
+    private fun projectDir(properties: String): File =
+        Files.createTempDirectory("sage-app-plugin").toFile().apply {
+            deleteOnExit()
+            resolve("gradle.properties").writeText(properties)
+        }
 
     @Test
     fun `the application plugin sets the SDK levels and Java 17`() {
@@ -121,5 +134,28 @@ class SageAndroidAppPluginsTest {
 
         assertTrue(project.pluginManager.hasPlugin("io.gitlab.arturbosch.detekt"))
         assertTrue(project.pluginManager.hasPlugin("org.jlleitschuh.gradle.ktlint"))
+    }
+
+    @Test
+    fun `warningsAsErrors makes Kotlin and lint warnings fail an app and a benchmark module`() {
+        listOf("sage.android.app", "sage.android.benchmark").forEach { plugin ->
+            val project = projectWith(properties = "warningsAsErrors=true", plugin)
+
+            val kotlin = project.extensions.getByType(KotlinAndroidProjectExtension::class.java)
+            assertTrue(kotlin.compilerOptions.allWarningsAsErrors.get(), plugin)
+            val lint = (project.extensions.getByName("android") as CommonExtension).lint
+            assertTrue(lint.warningsAsErrors, plugin)
+            assertTrue(lint.abortOnError, plugin)
+            assertEquals("sage-lint.xml", lint.lintConfig?.name, plugin)
+        }
+    }
+
+    @Test
+    fun `without warningsAsErrors warnings stay warnings`() {
+        val project = project("sage.android.app")
+
+        val kotlin = project.extensions.getByType(KotlinAndroidProjectExtension::class.java)
+        assertFalse(kotlin.compilerOptions.allWarningsAsErrors.get())
+        assertFalse(project.extensions.getByType(ApplicationExtension::class.java).lint.warningsAsErrors)
     }
 }

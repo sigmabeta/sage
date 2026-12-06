@@ -2,6 +2,7 @@ import io.gitlab.arturbosch.detekt.extensions.DetektExtension
 import net.sigmabeta.sage.plugins.buildinfo.BuildInfoSettings
 import net.sigmabeta.sage.plugins.buildinfo.defaults
 import net.sigmabeta.sage.plugins.buildinfo.registerGenerateBuildInfo
+import net.sigmabeta.sage.plugins.components.configureKotlinWarningsAsErrors
 import net.sigmabeta.sage.plugins.components.configureKtlint
 import net.sigmabeta.sage.plugins.components.useSystemNode
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
@@ -55,6 +56,7 @@ class SageJsAppPlugin : Plugin<Project> {
             val generateWebBuildInfo = registerGenerateWebBuildInfo(app)
 
             extensions.configure<KotlinMultiplatformExtension> {
+                configureKotlinWarningsAsErrors(this)
                 js {
                     browser {
                         commonWebpackConfig {

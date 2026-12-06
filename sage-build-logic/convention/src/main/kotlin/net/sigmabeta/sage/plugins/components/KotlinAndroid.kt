@@ -16,9 +16,11 @@ import org.gradle.kotlin.dsl.register
 import org.gradle.kotlin.dsl.withType
 import org.jlleitschuh.gradle.ktlint.KtlintExtension
 import org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask
+import org.jetbrains.kotlin.gradle.dsl.HasConfigurableKotlinCompilerOptions
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinBaseExtension
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmCompilerOptions
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 
 internal fun Project.configureKotlinAndroid(
@@ -30,10 +32,10 @@ internal fun Project.configureKotlinAndroid(
 
 /**
  * The Kotlin and Android defaults of an application or benchmark module: SDK levels, Java 17, JVM
- * target 17, detekt and ktlint. Unlike [configureKotlinAndroid] it leaves the NDK version, the
- * warnings-as-errors switch, the coroutines opt-in and the test fork count to the module, because
- * the apps differ on them. Everything is set when the plugin is applied, so the module's own
- * script overrides it by assigning afterwards.
+ * target 17, detekt, ktlint, lint and the warnings-as-errors switch. Unlike [configureKotlinAndroid]
+ * it leaves the NDK version and the test fork count to the module, because the apps differ on them.
+ * Everything is set when the plugin is applied, so the module's own script overrides it by
+ * assigning afterwards.
  */
 internal fun Project.configureKotlinAndroidApp(
     commonExtension: CommonExtension,
@@ -43,9 +45,8 @@ internal fun Project.configureKotlinAndroidApp(
 }
 
 /**
- * Android library DSL defaults shared by the Android and KMP conventions: SDK levels, NDK, and
- * Java 17 source/target. The KMP convention reuses this for its `androidTarget()` while driving
- * Kotlin compiler options through the multiplatform extension instead of [configureKotlin].
+ * Android DSL defaults shared by the library, application and benchmark conventions: SDK levels,
+ * NDK, Java 17 source/target and lint (see [configureLint]).
  */
 internal fun Project.configureAndroidLibraryDefaults(
     commonExtension: CommonExtension,
@@ -64,6 +65,8 @@ internal fun Project.configureAndroidLibraryDefaults(
             sourceCompatibility = JavaVersion.VERSION_17
             targetCompatibility = JavaVersion.VERSION_17
         }
+
+        configureLint(lint)
     }
 }
 
@@ -82,17 +85,13 @@ private inline fun <reified T : KotlinBaseExtension> Project.configureKotlin(
     configureDetekt()
     configureKtlint()
 
-    val warningsAsErrors = findProperty("warningsAsErrors") as String?
-    when (this) {
-        is KotlinAndroidProjectExtension -> compilerOptions
-        is KotlinJvmProjectExtension -> compilerOptions
+    val kotlin: HasConfigurableKotlinCompilerOptions<KotlinJvmCompilerOptions> = when (this) {
+        is KotlinAndroidProjectExtension -> this
+        is KotlinJvmProjectExtension -> this
         else -> TODO("Unsupported project extension $this ${T::class}")
-    }.apply {
-        jvmTarget.set(JvmTarget.JVM_17)
-        if (libraryOptions) {
-            allWarningsAsErrors.set(warningsAsErrors.toBoolean())
-        }
     }
+    kotlin.compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+    configureKotlinWarningsAsErrors(kotlin)
 
     if (libraryOptions) {
         tasks.withType<Test> {
