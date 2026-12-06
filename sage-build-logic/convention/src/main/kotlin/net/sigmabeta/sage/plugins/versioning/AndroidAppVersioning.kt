@@ -53,7 +53,9 @@ class StandardVersionName : (GitTag, ProviderFactory, VariantInfo) -> String, Se
  * - release variants take the standard layout's code (Android platform digit) and `<tag>.<commits>` name;
  * - other variants keep [DEBUG_VERSION_CODE] and [DEBUG_VERSION_NAME] from `defaultConfig`;
  * - a release variant built where no tag is reachable (no tags, or a shallow clone) fails with a clear message
- *   instead of shipping the plugin's silent fallback of code 0 and an empty name.
+ *   instead of shipping the plugin's silent fallback of code 0 and an empty name;
+ * - in a checkout whose `.git` is a file (a linked worktree), where the plugin would fail, its task is pointed at
+ *   the checkout's git files ([gitCheckout], [useCheckout]); without git at all it fails with a message that says so.
  *
  * An app that applies the plugin itself, by id or by catalog alias, gets the same plugin instance (Gradle applies
  * a plugin once). An app with its own `appVersioning { }` block overrides these settings property by property,
@@ -82,13 +84,21 @@ internal fun Project.configureStandardAppVersioning() {
         }
     }
 
-    // Registered after the plugin's own onVariants (it hooks the application plugin as soon as it is applied),
-    // so this sees the generate task the plugin registered for the variant and replaces its code with a checked one.
+    val checkout = gitCheckout(isolated.rootProject.projectDirectory.asFile)
+    val project = this
+
+    // Registered after the plugin's own onVariants (it hooks the application plugin as soon as it is applied), so
+    // this sees the generate task the plugin registered for each variant it versions, and its configure action
+    // runs after the plugin's own.
     extensions.configure<ApplicationAndroidComponentsExtension> {
-        onVariants(selector().withBuildType("release")) { variant ->
+        onVariants(selector().all()) { variant ->
             val taskName = generateTaskName(variant.name)
-            if (taskName !in tasks.names) return@onVariants
-            val generate = tasks.named(taskName, GenerateAppVersionInfo::class.java)
+            if (taskName !in project.tasks.names) return@onVariants
+            val versioning = project.extensions.getByType(AppVersioningExtension::class.java)
+            val generate = project.tasks.named(taskName, GenerateAppVersionInfo::class.java)
+            generate.configure { useCheckout(checkout, versioning) }
+
+            if (variant.buildType != RELEASE_BUILD_TYPE) return@onVariants
             val variantName = variant.name
             val code = generate.flatMap { it.versionCodeFile }.map { file ->
                 checkReleaseVersionCode(file.asFile.readText().trim().toInt(), variantName)
@@ -110,3 +120,5 @@ fun checkReleaseVersionCode(code: Int, variantName: String): Int {
     }
     return code
 }
+
+private const val RELEASE_BUILD_TYPE = "release"

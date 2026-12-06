@@ -101,6 +101,21 @@ fun appVersionWarning(version: AppVersion, platform: AppPlatform): String? = whe
 }
 
 /**
+ * `git describe --tags --long` in [directory]: the command the app-versioning plugin runs to find the latest tag and
+ * the commits since it. Null when git fails or prints nothing.
+ */
+internal fun gitDescribe(directory: File): String? = try {
+    val process = ProcessBuilder("git", "describe", "--tags", "--long")
+        .directory(directory)
+        .redirectError(ProcessBuilder.Redirect.DISCARD)
+        .start()
+    val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+    if (process.waitFor() == 0) output.ifBlank { null } else null
+} catch (_: java.io.IOException) {
+    null
+}
+
+/**
  * Runs `git describe --tags --long` in the repository and turns it into an [AppVersion]. A value source, so the
  * configuration cache reruns it on reuse and a new commit or tag is never served stale.
  */
@@ -111,18 +126,7 @@ abstract class AppVersionSource : ValueSource<AppVersion, AppVersionSource.Param
     }
 
     override fun obtain(): AppVersion =
-        appVersionFromDescribe(describe(parameters.repositoryRoot.get().asFile), parameters.platform.get(), System::getenv)
-
-    private fun describe(directory: File): String? = try {
-        val process = ProcessBuilder("git", "describe", "--tags", "--long")
-            .directory(directory)
-            .redirectError(ProcessBuilder.Redirect.DISCARD)
-            .start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }
-        if (process.waitFor() == 0) output else null
-    } catch (_: java.io.IOException) {
-        null
-    }
+        appVersionFromDescribe(gitDescribe(parameters.repositoryRoot.get().asFile), parameters.platform.get(), System::getenv)
 }
 
 /**

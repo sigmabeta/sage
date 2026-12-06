@@ -370,6 +370,16 @@ Gradle applies a plugin once, so the convention's settings stay. An app's own `a
 convention and overrides it property by property: a block that sets only `overrideVersionCode` keeps the standard name.
 `./gradlew :apps:android:printAppVersionInfoForRelease` shows the result.
 
+**Linked worktrees.** The plugin runs `git describe` in the root project directory, which works in any checkout,
+but it also watches `<root>/.git/refs` and `<root>/.git/HEAD` and fails ("is not a git root directory") when they
+don't exist, as in a `git worktree add` checkout, whose `.git` is a file. There the convention points the plugin's
+task at the shared `refs` (branches and tags) and the worktree's own `HEAD`, so the plugin runs unchanged: same tag,
+code and name as the main checkout, and the task reruns on a new commit (on a branch or detached) or a new tag. Every
+plugin feature keeps working there, `printAppVersionInfoFor<Variant>`, customizers, `tagFilter` and
+`fetchTagsWhenNoneExistsLocally` included. An app that sets `gitRootDirectory` or `bareGitRepoDirectory` itself keeps
+its setting. Without any `.git` (a source archive), a release fails saying the build "has no .git" and must be built
+from a git clone or a worktree of one (`SageAndroidAppVersioningWiringTest`).
+
 #### Desktop
 
 There is no desktop-app convention to carry this, so `sage.app.versioning` adds a `sageAppVersion` extension. In the
