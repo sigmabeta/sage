@@ -22,9 +22,7 @@ kotlin {
 dependencies {
     implementation(libs.develocity.gradlePlugin)
 
-    // Gradle's embedded Kotlin, not the catalog's: build-logic compiles and runs on the Kotlin that
-    // ships with Gradle, which can't read the metadata of a newer kotlin-test/stdlib.
-    testImplementation(kotlin("test-junit", embeddedKotlinVersion))
+    testImplementation(libs.kotlin.test.junit)
     testImplementation(gradleTestKit())
 }
 
