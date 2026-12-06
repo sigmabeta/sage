@@ -1,6 +1,8 @@
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import net.sigmabeta.sage.plugins.versioning.AppVersion
+import net.sigmabeta.sage.plugins.versioning.PrintAppVersion
 import net.sigmabeta.sage.plugins.versioning.appVersion
+import net.sigmabeta.sage.plugins.versioning.appVersionSource
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.provider.Provider
@@ -29,5 +31,13 @@ abstract class SageAppVersionExtension @Inject constructor(private val project: 
 class SageAppVersioningPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         target.extensions.create("sageAppVersion", SageAppVersionExtension::class.java, target)
+        // `./gradlew -q :<module>:printAppVersion --platform=web` prints name=, code= and packageVersion= lines.
+        target.tasks.register("printAppVersion", PrintAppVersion::class.java) {
+            description = "Prints the standard version of one platform (--platform=android|desktop|web) as key=value lines."
+            group = "help"
+            android.set(target.appVersionSource(AppPlatform.Android))
+            desktop.set(target.appVersionSource(AppPlatform.Desktop))
+            web.set(target.appVersionSource(AppPlatform.Web))
+        }
     }
 }
