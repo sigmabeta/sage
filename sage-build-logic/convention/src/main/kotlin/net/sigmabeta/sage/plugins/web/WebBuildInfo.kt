@@ -88,6 +88,19 @@ fun resolveWebBuildInfo(
 
 private fun String?.usable(): String? = this?.takeIf { it.isNotBlank() }
 
+/**
+ * What the web build should warn about, or null: no tag and no version override, or a tag-derived code of 0 that
+ * no code override replaces. A value an override supplies is never warned about.
+ */
+fun webVersionWarning(overrides: WebBuildInfoOverrides, tagVersion: AppVersion, info: WebBuildInfo): String? = when {
+    !tagVersion.fromTag && overrides.versionName.usable() == null ->
+        "No git tag is reachable from HEAD (no tags, a shallow clone, or no .git), and no version override is " +
+            "set: the web build is versioned ${info.versionName}."
+    tagVersion.codeProblem != null && overrides.versionCode.usable()?.toIntOrNull() == null ->
+        "The web build is versioned ${info.versionName}. ${tagVersion.codeProblem}"
+    else -> null
+}
+
 /** [primary] unless it is absent or blank, else [secondary] unless it is absent or blank. */
 fun firstNonBlank(primary: Provider<String>, secondary: Provider<String>): Provider<String> =
     primary.map { it.takeIf(String::isNotBlank) }.orElse(secondary.map { it.takeIf(String::isNotBlank) })
@@ -195,12 +208,7 @@ abstract class GenerateWebBuildInfo : DefaultTask() {
                 commit = fallbackCommit.get(),
             ),
         )
-        if (!tag.fromTag && overrides.versionName.isNullOrBlank()) {
-            logger.warn(
-                "No git tag is reachable from HEAD (no tags, a shallow clone, or no .git), and no version override is " +
-                    "set: the web build is versioned ${info.versionName}.",
-            )
-        }
+        webVersionWarning(overrides, tag, info)?.let { warning -> logger.warn(warning) }
         val target = File(outputDirectory.get().asFile, webBuildInfoPath(packageName.get()))
         target.parentFile.mkdirs()
         target.writeText(renderWebBuildInfo(packageName.get(), taskPath.get(), info))

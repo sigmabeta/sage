@@ -327,8 +327,9 @@ The plugin turns off the Gradle test HTML and JUnit XML reports, which crash und
 Every SAGE app is versioned the same way on every platform, from its latest git tag, with no per-app setup.
 
 **Tags.** `<major>[.<minor>[.<patch>]][-<label>]`, e.g. `3.1.0`, `3.1`, `3.1.0-beta02`. The label is `alphaNN`,
-`betaNN` or `rcNN`; any other label fails the build. A missing number reads as 0, so does a tag that is no version
-at all (`prerelease` reads as the final release 0.0.0).
+`betaNN` or `rcNN`; any other label fails an Android release build (desktop and web: see
+[Without a tag, or a tag the code can't hold](#without-a-tag-or-a-tag-the-code-cant-hold)). A missing number reads as 0.
+On Android so does a tag that is no version at all (`prerelease` reads as the final release 0.0.0).
 
 **Name.** `<tag>.<commits since the tag>`: `3.1.0-beta02.4`.
 
@@ -347,8 +348,8 @@ at all (`prerelease` reads as the final release 0.0.0).
 So `3.1.0-beta02` with 4 commits on `beta` is `310320418` on Android. Every alpha ranks below every beta, every beta
 below every rc and every rc below the final release of the same version, so the code only goes up.
 
-- **The 100-commit limit.** At most 99 commits may follow a tag: the hundredth fails the build, since it would run into
-  the pre-release digits. Tag again before then.
+- **The 100-commit limit.** At most 99 commits may follow a tag: the hundredth would run into the pre-release digits.
+  It fails an Android release build; desktop and web builds go on with code 0 and a warning. Tag again before then.
 - **Branch.** The first non-blank of `SAGE_BRANCH` and `GITHUB_REF_NAME`. A push needs neither set by hand. Set
   `SAGE_BRANCH` to the branch being released in a workflow triggered by another workflow (`workflow_run`), where
   `GITHUB_REF_NAME` names the default branch.
@@ -397,10 +398,18 @@ overrides still win: `<prefix>_VERSION` / `<prefix>_VERSION_CODE` environment va
 `<prefix>.versionCode` properties (see [What `sage.js.app` configures](#what-sagejsapp-and-sageserverweb-configure)),
 for builds without `.git`.
 
-#### Without a tag
+#### Without a tag, or a tag the code can't hold
 
-With no tag reachable (no tags, a shallow clone, no `.git`), desktop and web are `0.0.0` with code 0 (package version
-`1.0.0`) and the build logs a warning saying so; Android release builds fail, as above.
+Android release builds fail in each case below, as above. Desktop and web resolve their version on every build, dev
+builds included, so they never fail on it; the build logs one warning saying why instead:
+
+| Case | Name | Code | Package version |
+|---|---|---|---|
+| No tag reachable (no tags, a shallow clone, no `.git`) | `0.0.0` | 0 | `1.0.0` |
+| The layout can't pack the tag (100+ commits past it, an unknown label, a minor or patch of 10+) | `<tag>.<commits>` | 0 | the tag's numbers |
+| The tag doesn't read as `<major>[.<minor>[.<patch>]][-<label>]` (`v1.2`, `prerelease`) | `<tag>.<commits>` | 0 | `1.0.0` |
+
+On the web, a version or version code override replaces the value and silences its warning.
 
 #### The helpers
 

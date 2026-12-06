@@ -8,6 +8,7 @@ import net.sigmabeta.sage.plugins.web.firstNonBlank
 import net.sigmabeta.sage.plugins.web.renderWebBuildInfo
 import net.sigmabeta.sage.plugins.web.resolveWebBuildInfo
 import net.sigmabeta.sage.plugins.web.webBuildInfoPath
+import net.sigmabeta.sage.plugins.web.webVersionWarning
 import org.gradle.testfixtures.ProjectBuilder
 import java.io.File
 import java.nio.file.Files
@@ -96,6 +97,39 @@ class WebBuildInfoTest {
 
         assertEquals("0.0.0-dev", info.versionName)
         assertEquals(1, info.versionCode)
+    }
+
+    @Test
+    fun `a tag whose code cannot be packed keeps its name and versions the web build 0, with one warning`() {
+        val unpackable = AppVersion("3.0.0.100", 0, "3.0.0", fromTag = true, codeProblem = "100 commits past tag '3.0.0': using 0.")
+
+        val info = resolveWebBuildInfo(noOverrides, unpackable, fullGit, WebBuildInfoFallbacks())
+
+        assertEquals("3.0.0.100", info.versionName)
+        assertEquals(0, info.versionCode)
+        val warning = webVersionWarning(noOverrides, unpackable, info)
+        assertTrue(warning != null && "3.0.0.100" in warning && "100 commits past tag '3.0.0'" in warning, warning)
+    }
+
+    @Test
+    fun `a version code override silences the unpackable-code warning`() {
+        val unpackable = AppVersion("3.0.0.100", 0, "3.0.0", fromTag = true, codeProblem = "100 commits past tag '3.0.0': using 0.")
+        val overrides = WebBuildInfoOverrides(versionCode = "7")
+
+        val info = resolveWebBuildInfo(overrides, unpackable, fullGit, WebBuildInfoFallbacks())
+
+        assertEquals(7, info.versionCode)
+        assertNull(webVersionWarning(overrides, unpackable, info))
+    }
+
+    @Test
+    fun `no tag warns unless a version name override is set, and a packable tag never warns`() {
+        val fallback = resolveWebBuildInfo(noOverrides, AppVersion.FALLBACK, noGit, WebBuildInfoFallbacks())
+        assertTrue(webVersionWarning(noOverrides, AppVersion.FALLBACK, fallback)?.startsWith("No git tag") == true)
+
+        val named = WebBuildInfoOverrides(versionName = "2.0")
+        assertNull(webVersionWarning(named, AppVersion.FALLBACK, resolveWebBuildInfo(named, AppVersion.FALLBACK, noGit, WebBuildInfoFallbacks())))
+        assertNull(webVersionWarning(noOverrides, tagged, resolveWebBuildInfo(noOverrides, tagged, fullGit, WebBuildInfoFallbacks())))
     }
 
     @Test

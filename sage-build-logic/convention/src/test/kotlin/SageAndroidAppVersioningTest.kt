@@ -57,6 +57,18 @@ class SageAndroidAppVersioningTest {
     }
 
     @Test
+    fun `an Android release still fails on a code the layout cannot pack`() {
+        val providers = sageTestProject().providers
+
+        assertFailsWith<IllegalArgumentException> {
+            StandardVersionCode(AppPlatform.Android)(GitTag("3.0.0", 100, "abc1234"), providers, release)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            StandardVersionCode(AppPlatform.Android)(GitTag("3.0.0-preview1", 0, "abc1234"), providers, release)
+        }
+    }
+
+    @Test
     fun `debug builds fall back to version code 1 and name 0 1 0`() {
         val android = sageTestProject("sage.android.app").extensions.getByType(ApplicationExtension::class.java)
 

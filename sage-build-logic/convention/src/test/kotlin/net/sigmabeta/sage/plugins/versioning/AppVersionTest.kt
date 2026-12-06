@@ -6,7 +6,8 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AppVersionTest {
@@ -54,9 +55,65 @@ class AppVersionTest {
     }
 
     @Test
-    fun `a tag the standard layout cannot pack fails as it does on Android`() {
-        assertFailsWith<IllegalArgumentException> { appVersionFromDescribe("3.0.0-100-gabc1234", AppPlatform.Desktop, noBranch) }
-        assertFailsWith<IllegalArgumentException> { appVersionFromDescribe("3.0.0-preview1-0-gabc1234", AppPlatform.Web, noBranch) }
+    fun `the hundredth commit past a tag keeps the name and package version and takes code 0, without failing`() {
+        val version = appVersionFromDescribe("3.0.0-100-gabc1234", AppPlatform.Desktop, noBranch)
+
+        assertEquals("3.0.0.100", version.name)
+        assertEquals("3.0.0", version.packageVersion)
+        assertEquals(0, version.code)
+        assertTrue(version.fromTag)
+        val problem = assertNotNull(version.codeProblem)
+        assertTrue("100 commits past tag '3.0.0'" in problem && "using 0" in problem, problem)
+    }
+
+    @Test
+    fun `an unknown pre-release label keeps the name and package version and takes code 0, without failing`() {
+        val version = appVersionFromDescribe("3.0.0-preview1-4-gabc1234", AppPlatform.Web, noBranch)
+
+        assertEquals("3.0.0-preview1.4", version.name)
+        assertEquals("3.0.0", version.packageVersion)
+        assertEquals(0, version.code)
+        val problem = assertNotNull(version.codeProblem)
+        assertTrue("4 commits past tag '3.0.0-preview1'" in problem && "preview1" in problem && "using 0" in problem, problem)
+    }
+
+    @Test
+    fun `a component past its capacity takes code 0 too`() {
+        val version = appVersionFromDescribe("3.10.0-0-gabc1234", AppPlatform.Desktop, noBranch)
+
+        assertEquals(0, version.code)
+        assertEquals("3.10.0", version.packageVersion)
+        assertNotNull(version.codeProblem)
+    }
+
+    @Test
+    fun `a tag that does not read as a version keeps the name and takes the fallback numbers`() {
+        for (tag in listOf("v1.2", "prerelease", "release-candidate", "1.x")) {
+            val version = appVersionFromDescribe("$tag-3-gabc1234", AppPlatform.Desktop, noBranch)
+
+            assertEquals("$tag.3", version.name, tag)
+            assertEquals(AppVersion.FALLBACK.code, version.code, tag)
+            assertEquals(AppVersion.FALLBACK.packageVersion, version.packageVersion, tag)
+            assertTrue(version.fromTag, tag)
+            val problem = assertNotNull(version.codeProblem, tag)
+            assertTrue("'$tag'" in problem, problem)
+        }
+    }
+
+    @Test
+    fun `a packable tag has no problem to report`() {
+        assertNull(appVersionFromDescribe("3.0.1-beta02-13-gabc1234", AppPlatform.Desktop, noBranch).codeProblem)
+        assertNull(appVersionWarning(appVersionFromDescribe("3.0.1-13-gabc1234", AppPlatform.Desktop, noBranch), AppPlatform.Desktop))
+    }
+
+    @Test
+    fun `the warning names the platform, the version and why the code is 0`() {
+        val unpackable = appVersionFromDescribe("3.0.0-100-gabc1234", AppPlatform.Desktop, noBranch)
+        val warning = assertNotNull(appVersionWarning(unpackable, AppPlatform.Desktop))
+        assertTrue("desktop" in warning && "3.0.0.100" in warning && "100 commits past tag '3.0.0'" in warning, warning)
+
+        val noTag = assertNotNull(appVersionWarning(AppVersion.FALLBACK, AppPlatform.Web))
+        assertTrue("No git tag" in noTag && "web" in noTag, noTag)
     }
 
     // The value source runs the real git against a real repository.
@@ -96,6 +153,22 @@ class AppVersionTest {
         assertTrue(desktop.fromTag)
         // The branch digit depends on the CI variables of the machine running the test.
         assertEquals(21099022, desktop.code / 10)
+    }
+
+    @Test
+    fun `the provider does not fail a hundred commits past a tag`() {
+        val dir = repository()
+        git(dir, "init", "-q")
+        commit(dir, "tagged")
+        git(dir, "tag", "2.1.0")
+        repeat(100) { commit(dir, "after $it") }
+
+        val web = versionOf(dir, AppPlatform.Web)
+
+        assertEquals("2.1.0.100", web.name)
+        assertEquals("2.1.0", web.packageVersion)
+        assertEquals(0, web.code)
+        assertNotNull(web.codeProblem)
     }
 
     @Test
