@@ -7,7 +7,6 @@ import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ValueSource
 import org.gradle.api.provider.ValueSourceParameters
-import java.io.File
 import java.io.Serializable
 
 /**
@@ -111,18 +110,7 @@ abstract class AppVersionSource : ValueSource<AppVersion, AppVersionSource.Param
     }
 
     override fun obtain(): AppVersion =
-        appVersionFromDescribe(describe(parameters.repositoryRoot.get().asFile), parameters.platform.get(), System::getenv)
-
-    private fun describe(directory: File): String? = try {
-        val process = ProcessBuilder("git", "describe", "--tags", "--long")
-            .directory(directory)
-            .redirectError(ProcessBuilder.Redirect.DISCARD)
-            .start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }
-        if (process.waitFor() == 0) output else null
-    } catch (_: java.io.IOException) {
-        null
-    }
+        appVersionFromDescribe(gitDescribe(parameters.repositoryRoot.get().asFile), parameters.platform.get(), System::getenv)
 }
 
 /**
