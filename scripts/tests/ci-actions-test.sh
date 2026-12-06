@@ -67,7 +67,7 @@ docs = { 'action.yml' => action, 'static-analysis.yml' => workflow, 'ci.yml' => 
 # ---- the composite action ----------------------------------------------------------------------
 check(action.dig('runs', 'using') == 'composite', 'the setup action is a composite action')
 action_inputs = action['inputs'] || {}
-%w[checkout ref submodules fetch-depth lfs java-version java-distribution android-packages gradle
+%w[checkout ref submodules fetch-depth lfs java-version java-distribution android-packages android-native gradle
    cache-url cache-user cache-password cache-user-var cache-password-var env maven-mirror].each do |name|
   check(action_inputs.key?(name), "setup action has input #{name}")
 end
@@ -77,6 +77,7 @@ APP_DEFAULTS = {
   'fetch-depth' => '0',
   'lfs' => 'true',
   'android-packages' => 'sage',
+  'android-native' => 'auto',
   'cache-url' => '',
 }.freeze
 APP_DEFAULTS.each do |name, value|
@@ -97,7 +98,7 @@ end
 call = (trigger(workflow) || {})['workflow_call'] || {}
 check(!call.empty?, 'static-analysis is a workflow_call workflow')
 workflow_inputs = call['inputs'] || {}
-%w[submodules fetch-depth lfs java-version java-distribution android-packages tasks gradle-args
+%w[submodules fetch-depth lfs java-version java-distribution android-packages android-native tasks gradle-args
    pre-script post-script env cache-url cache-user-var cache-password-var report-name report-path
    if-no-files-found].each do |name|
   check(workflow_inputs.key?(name), "static-analysis has input #{name}")
@@ -248,11 +249,12 @@ packages=platform-tools platforms;android-37.0 build-tools;37.0.0
   native-packages = ndk;29.0.14206865 cmake;3.22.1
 compile-sdk=37'
 
-# Runs `android-sdk.sh resolve` in repo $1 with android-packages $2; output file in $OUT, status in $rc.
+# Runs `android-sdk.sh resolve` in repo $1 with android-packages $2 and android-native $3 (default
+# auto); output file in $OUT, status in $rc.
 resolve_in() {
   OUT="$WORK/out-$RANDOM$RANDOM"
   : > "$OUT"
-  (cd "$1" && GITHUB_OUTPUT="$OUT" RUNNER_OS=Linux ANDROID_PACKAGES="$2" bash "$SDK" resolve) > "$WORK/log" 2>&1
+  (cd "$1" && GITHUB_OUTPUT="$OUT" RUNNER_OS=Linux ANDROID_PACKAGES="$2" ANDROID_NATIVE="${3:-auto}" bash "$SDK" resolve) > "$WORK/log" 2>&1
   rc=$?
 }
 
@@ -271,6 +273,11 @@ expect 'app: resolve succeeds' "$rc" 0
 expect 'app: packages from sage/gradle' "$(output_of "$OUT" packages)" 'platform-tools platforms;android-37.0 build-tools;37.0.0'
 expect 'app: no CMake of its own, no native packages' "$(output_of "$OUT" native)" ''
 expect 'app: no native cache key' "$(output_of "$OUT" native-key)" ''
+resolve_in "$app" sage true
+expect 'android-native true: resolve succeeds' "$rc" 0
+expect 'android-native true: native packages without CMake sources' "$(output_of "$OUT" native)" 'ndk;29.0.14206865 cmake;3.22.1'
+expect 'android-native true: cache key' "$(output_of "$OUT" native-key)" 'sage-android-native-Linux-ndk;29.0.14206865-cmake;3.22.1'
+expect 'android-native true: packages still installed' "$(output_of "$OUT" packages)" 'platform-tools platforms;android-37.0 build-tools;37.0.0'
 
 # The same app with CMake sources of its own (an untracked file does not count; a tracked one does).
 mkdir -p "$app/emulators/core"
@@ -282,6 +289,20 @@ resolve_in "$app" sage
 expect 'native app: resolve succeeds' "$rc" 0
 expect 'native app: native packages' "$(output_of "$OUT" native)" 'ndk;29.0.14206865 cmake;3.22.1'
 expect 'native app: cache key on the exact ids' "$(output_of "$OUT" native-key)" 'sage-android-native-Linux-ndk;29.0.14206865-cmake;3.22.1'
+resolve_in "$app" sage false
+expect 'android-native false: resolve succeeds' "$rc" 0
+expect 'android-native false: no native packages despite CMake sources' "$(output_of "$OUT" native)" ''
+expect 'android-native false: no native cache key' "$(output_of "$OUT" native-key)" ''
+expect 'android-native false: packages still installed' "$(output_of "$OUT" packages)" 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+for bad_mode in yes TRUE '' 'auto ' 'false;x'; do
+  OUT="$WORK/out-mode"
+  : > "$OUT"
+  (cd "$app" && GITHUB_OUTPUT="$OUT" ANDROID_PACKAGES=sage ANDROID_NATIVE="$bad_mode" bash "$SDK" resolve) > "$WORK/log" 2>&1
+  rc=$?
+  expect "android-native '$bad_mode' is rejected" "$rc" 1
+  if grep -q "::error::android-native must be" "$WORK/log"; then ok; else bad "android-native '$bad_mode': a clear error"; fi
+  if [ -s "$OUT" ]; then bad "android-native '$bad_mode' wrote outputs"; else ok; fi
+done
 
 # SAGE itself: the spec in gradle/.
 sage="$(new_repo sage)"

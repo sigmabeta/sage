@@ -79,6 +79,7 @@ Both take the same settings. The setup action's names are the workflow's with th
 | `lfs` | `true` | Fetches Git LFS objects. |
 | `java-version`, `java-distribution` | `21`, `temurin` | |
 | `android-packages` | `sage` | `sage` reads SAGE's SDK spec (below). Otherwise a space-separated package list, installed as given with no native packages. `''` skips the SDK steps. The installer's own default asks for a package Google removed, so the action always passes a list. |
+| `android-native` | `auto` | With `android-packages: sage`, whether the spec's native packages (NDK, CMake) are installed: `auto` when the repository tracks a `CMakeLists.txt` outside `sage/`, `true` always, `false` never (the spec's `packages` still are). Any other value fails. Jobs that never build native code (lint, static analysis) can set `android-native: 'false'`. |
 | `cache-url` | empty | `https://` URL of the remote build cache, exported as `GRADLE_CACHE_URL` and masked. Pass `${{ vars.GRADLE_CACHE_URL }}`. Empty leaves it unset. |
 | `cache-user`, `cache-password` | empty | Remote build-cache credentials. Empty (a fork's pull request) leaves the cache read-only. |
 | `cache-user-var`, `cache-password-var` | `GRADLE_CACHE_USER`, `GRADLE_CACHE_PASSWORD` | The environment variables the app's build reads them from. |
@@ -103,8 +104,9 @@ packages=platform-tools platforms;android-37.0 build-tools;37.0.0
 native-packages=ndk;29.0.14206865 cmake;3.22.1
 ```
 
-`packages` is always installed. `native-packages` is installed only when the repository tracks a
-`CMakeLists.txt` outside `sage/` (`git ls-files -- '*CMakeLists.txt' ':!sage'`), and is cached
+`packages` is always installed. `native-packages` follows `android-native`: by default (`auto`) it
+is installed only when the repository tracks a `CMakeLists.txt` outside `sage/`
+(`git ls-files -- '*CMakeLists.txt' ':!sage'`). It is cached
 with `actions/cache` under `<SDK root>/<id with ; as />`, keyed on the runner OS and the exact ids,
 so a version bump in the spec misses the cache. The SDK root is `ANDROID_SDK_ROOT`, else
 `ANDROID_HOME`. Other keys are ignored. The file is read line by line, never sourced, and every id

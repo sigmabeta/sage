@@ -7,7 +7,9 @@
 #            `packages`, `native` and `native-key`. The sentinel `sage` reads SAGE's SDK spec,
 #            sage/gradle/android-sdk.properties in an app or gradle/android-sdk.properties in SAGE
 #            itself; any other value is the package list. `native` is the spec's native-packages,
-#            set only when the repository has CMake sources of its own (outside sage/).
+#            chosen by ANDROID_NATIVE (the `android-native` input): `auto` when the repository has
+#            CMake sources of its own (outside sage/), `true` always, `false` never. An explicit
+#            package list has no native packages.
 #   locate   reads NATIVE and writes `native-paths`: where those packages live under the SDK root.
 #   install  reads NATIVE and installs it with sdkmanager.
 #
@@ -66,7 +68,11 @@ trim() {
 }
 
 resolve() {
-  local requested="${ANDROID_PACKAGES:-}"
+  local requested="${ANDROID_PACKAGES:-}" mode="${ANDROID_NATIVE-auto}"
+  case "$mode" in
+    auto | true | false) ;;
+    *) fail "android-native must be 'auto', 'true' or 'false'" ;;
+  esac
   local -a packages=() native=()
   if [ -z "$requested" ]; then
     :
@@ -100,16 +106,24 @@ resolve() {
     [ "${#packages[@]}" -gt 0 ] || fail "$spec has no packages= line"
     ids_of "$spec_native"
     native=(${IDS[@]+"${IDS[@]}"})
-    local cmake_files
-    cmake_files="$(git ls-files -- '*CMakeLists.txt' ':!sage')" || fail "git ls-files failed; the native check needs a checkout"
-    if [ -z "$cmake_files" ]; then
-      native=()
-    fi
+    local cmake_files reason
+    case "$mode" in
+      true) reason='android-native is true' ;;
+      false) native=() ;;
+      auto)
+        cmake_files="$(git ls-files -- '*CMakeLists.txt' ':!sage')" || fail "git ls-files failed; the native check needs a checkout"
+        if [ -n "$cmake_files" ]; then
+          reason='CMake sources found'
+        else
+          native=()
+        fi
+        ;;
+    esac
     echo "SDK packages from $spec: ${packages[*]}"
     if [ "${#native[@]}" -gt 0 ]; then
-      echo "CMake sources found; native packages: ${native[*]}"
+      echo "$reason; native packages: ${native[*]}"
     else
-      echo "No native packages to install."
+      echo "No native packages to install (android-native: $mode)."
     fi
   fi
   output packages "${packages[*]+"${packages[*]}"}"
