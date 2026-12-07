@@ -82,8 +82,8 @@ say `app_test_run STUB_DEVICE_RC=3 -- device` and the next run is back to normal
 (`APP_TEST_VERIFY`, default `verify.sh`, below the app root) and gives it:
 
 - `sage` — a symlink to the real SAGE checkout, so `verify.sh` sources the real
-  `scripts/verify-lib.sh`; `--sage-copy` copies just the library in (what vgls does) and `--no-sage`
-  leaves it out, for the "submodule not initialised" case;
+  `scripts/verify-lib.sh`; `--sage-copy` copies just the library in (for an app whose test carries
+  a copy of it) and `--no-sage` leaves it out, for the "submodule not initialised" case;
 - `./gradlew` — a copy of `stubs/gradlew`;
 - a git repository with everything committed and `build/`, `calls.log`, `*.log` and `sage` ignored,
   so the runner's warnings about the working tree stay quiet and deterministic.

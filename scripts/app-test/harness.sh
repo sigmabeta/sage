@@ -166,8 +166,9 @@ assert_golden() {
 #   APP_TEST_STUB_DIR   a directory outside the app for the stubs' logs (also exported as STUB_DIR)
 #   APP_TEST_CALLS      the file a stub task appends its arguments to (also exported)
 # The app gets `sage` (a symlink to APP_TEST_SAGE by default, `--sage-copy`: just the runner copied
-# in as vgls does, `--no-sage`: nothing), the stub `./gradlew`, and a git repository with everything
-# committed and the build output ignored, so the runner's working-tree warnings stay quiet.
+# in, as an app whose test carries a copy does; `--no-sage`: nothing), the stub `./gradlew`, and a git
+# repository with everything committed and the build output ignored, so the runner's working-tree
+# warnings stay quiet.
 app_test_new_app() {
   local name="$1" mode="${2:-}"
   APP_TEST_CASE="$APP_TEST_TMP/$name"
