@@ -268,6 +268,47 @@ run_in "$APP/lib"
 assert_eq "run from a subdirectory: same exit" "1" "$RC"
 assert_eq "run from a subdirectory: same findings" "$(cd "$APP" && /bin/bash "$SCRIPT" 2>/dev/null)" "$OUT"
 
+# ---- from inside an app's sage/ submodule: scans the app, not SAGE -----------
+# Build a real app with SAGE as a submodule, a literal in the app, and no
+# violation in SAGE. Run the submodule's own copy of the script from inside
+# sage/scripts/ — the way an app calls it — and confirm the check finds the
+# app's violation.
+g() { git -c protocol.file.allow=always -c init.defaultBranch=main -c advice.defaultBranchName=false "$@"; }
+SAGE_ORIGIN="$TMP/sage-origin.git"
+SAGE_SRC="$TMP/sage-src"
+APP_WITH_SAGE="$TMP/app-with-sage"
+g init -q --bare "$SAGE_ORIGIN"
+g init -q "$SAGE_SRC"
+mkdir -p "$SAGE_SRC/scripts"
+cp -p "$SCRIPTS"/*.sh "$SAGE_SRC/scripts/"
+cp -Rp "$SCRIPTS/lib" "$SAGE_SRC/scripts/"
+mkdir -p "$SAGE_SRC/build-logic/src/main/kotlin/demo"  # a Kotlin source in SAGE's own main
+printf 'package demo\nfun clean() {}\n' >"$SAGE_SRC/build-logic/src/main/kotlin/demo/Safe.kt"
+g -C "$SAGE_SRC" add -A
+g -C "$SAGE_SRC" commit -qm sage
+g -C "$SAGE_SRC" remote add origin "$SAGE_ORIGIN"
+g -C "$SAGE_SRC" push -q origin main 2>/dev/null
+
+g init -q "$APP_WITH_SAGE"
+g -C "$APP_WITH_SAGE" submodule add -q "$SAGE_ORIGIN" sage 2>/dev/null
+mkdir -p "$APP_WITH_SAGE/lib/src/commonMain/kotlin/demo"
+printf 'package demo\nfun literal() {\n    emit(ShowSnackbar("Saved"))\n}\n' \
+  >"$APP_WITH_SAGE/lib/src/commonMain/kotlin/demo/Lit.kt"
+g -C "$APP_WITH_SAGE" add -A
+g -C "$APP_WITH_SAGE" commit -qm app
+# Run the submodule's own copy from inside sage/scripts/ — the way an app calls it.
+# Use an inline run: run_in always uses the workspace $SCRIPT, but an app runs
+# its own copy of the script in the submodule.
+dir="$APP_WITH_SAGE/sage/scripts"
+out="$(cd "$dir" && /bin/bash "$dir/check-user-facing-strings.sh" 2>"$TMP/stderr")"
+RC=$?
+err="$(cat "$TMP/stderr")"
+OUT="$out"
+ERR="$err"
+assert_eq "from inside sage/: finds the app's violation" "1" "$RC"
+assert_eq "from inside sage/: scans the app, not SAGE" "1" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
+assert_contains "from inside sage/: reports the app's file" "$OUT" "lib/src/commonMain/kotlin/demo/Lit.kt"
+
 # ---- options ---------------------------------------------------------------
 run --string-id-type DemoStringId
 assert_contains "--string-id-type names the type" "$OUT" "add a DemoStringId value in strings-*.xml"

@@ -40,8 +40,9 @@
 # Usage:
 #   scripts/check-user-facing-strings.sh [options]
 #
-# The app root is the top of the checkout containing the current directory (the same rule
-# paparazzi-diff.sh uses), so an app runs it from anywhere inside its repository.
+# The app root comes from scripts/lib/app.sh (the same rule paparazzi-diff.sh uses):
+# the checkout containing the current directory, or the app itself when run from inside its
+# sage/ submodule or from outside any checkout. An app runs it from anywhere inside its repository.
 #
 # Options:
 #   --include <glob>        scan files matching this shell glob instead of the defaults above;
@@ -69,6 +70,12 @@
 # bash 3.2 compatible (macOS ships 3.2): no associative arrays, mapfile, or ${var,,}.
 
 set -uo pipefail
+
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do l="$(readlink "$src")"; case "$l" in /*) src="$l" ;; *) src="$(dirname "$src")/$l" ;; esac; done
+HERE="$(cd "$(dirname "$src")" && pwd -P)"
+# shellcheck source=lib/app.sh
+. "$HERE/lib/app.sh"
 
 DEFAULT_INCLUDE=(
   '*/src/main/*.kt'
@@ -144,7 +151,7 @@ if [ "${#INCLUDE[@]}" -eq 0 ]; then
 fi
 EXCLUDE=("${DEFAULT_EXCLUDE[@]}" "${EXCLUDE[@]+"${EXCLUDE[@]}"}")
 
-APP_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+APP_ROOT="$(sage_app_root "$HERE")" || {
   echo "check-user-facing-strings: not inside a git repository" >&2
   exit 2
 }

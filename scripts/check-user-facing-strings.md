@@ -95,8 +95,8 @@ A workflow that already has a `pre-script` block adds the line to it; the input 
 pre-Gradle checks.
 
 The app also gets the same result locally by adding it to its own `scripts/verify.sh` as a
-shell-test, or by calling it from the app's `verify.sh` task table. SAGE runs it on its own sources
-in the `shell-test` step, through `scripts/tests/check-user-facing-strings-test.sh`.
+shell-test, or by calling it from the app's `verify.sh` task table. The test runs it on scratch
+repositories in `scripts/tests/check-user-facing-strings-test.sh`.
 
 ## Tests
 
