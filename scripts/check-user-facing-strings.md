@@ -84,10 +84,10 @@ jobs:
       cache-password: ${{ secrets.<your secret> }}
 ```
 
-For an app whose string-id type is `ChipboxStringId`, the line is:
+For an app whose string-id type is `MyAppStringId`, the line is:
 
 ```yaml
-pre-script: sage/scripts/check-user-facing-strings.sh --string-id-type ChipboxStringId
+pre-script: sage/scripts/check-user-facing-strings.sh --string-id-type MyAppStringId
 ```
 
 A workflow that already has a `pre-script` block adds the line to it; the input is one script, and
