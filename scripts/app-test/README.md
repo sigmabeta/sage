@@ -79,7 +79,7 @@ say `app_test_run STUB_DEVICE_RC=3 -- device` and the next run is back to normal
 ### The scratch app
 
 `app_test_new_app <name>` builds a throwaway app root around a copy of *your* wrapper
-(`APP_TEST_VERIFY`, default `verify.sh`, below the app root) and gives it:
+(`APP_TEST_VERIFY`, default `scripts/ci/verify.sh`, below the app root) and gives it:
 
 - `sage` — a symlink to the real SAGE checkout, so `verify.sh` sources the real
   `scripts/verify-lib.sh`; `--sage-copy` copies just the library in (for an app whose test carries

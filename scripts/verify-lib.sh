@@ -260,7 +260,7 @@ verify_collect_device() {
 verify_device_describe() {
   local axis
   for axis in $VERIFY__DEVICE_AXES; do
-    verify_desc "device-$axis" "on-device $axis-axis result (only when --device-$axis ran)"
+    verify_desc "device-$axis" "on-device $axis-axis result (only when selected)"
   done
 }
 

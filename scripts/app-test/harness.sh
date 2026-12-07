@@ -34,7 +34,7 @@
 #   APP_TEST_TEST_DIR   that file's directory
 #   APP_TEST_GOLDEN     <test dir>/golden — the golden files (override it if they live elsewhere)
 #   APP_TEST_TMP        the scratch directory (physical path; APP_TEST_TMP_LOGICAL is the mktemp one)
-#   APP_TEST_VERIFY     the wrapper's path below the app root; default `verify.sh`
+#   APP_TEST_VERIFY     the wrapper's path below the app root; default `scripts/ci/verify.sh`
 #   APP_TEST_OUT_DIR    the wrapper's output folder below the app root; default `build/verification`
 #   APP_TEST_CASE, APP, APP_TEST_STUB_DIR, APP_TEST_CALLS   set by app_test_new_app
 #   PASSED, FAILED      the counters behind ok/bad
@@ -45,7 +45,7 @@ app_test_init() {
   APP_TEST_TEST_FILE="${BASH_SOURCE[1]:-$0}"
   APP_TEST_TEST_DIR="$(cd "$(dirname "$APP_TEST_TEST_FILE")" && pwd)"
   APP_TEST_GOLDEN="${APP_TEST_GOLDEN:-$APP_TEST_TEST_DIR/golden}"
-  APP_TEST_VERIFY="${APP_TEST_VERIFY:-verify.sh}"
+  APP_TEST_VERIFY="${APP_TEST_VERIFY:-scripts/ci/verify.sh}"
   APP_TEST_OUT_DIR="${APP_TEST_OUT_DIR:-build/verification}"
 
   APP_TEST_TMP_LOGICAL="$(mktemp -d)"
@@ -196,7 +196,7 @@ app_test_new_app() {
 
 # app_test_stub <path-below-app-root> [<rc-variable>]: a stub task script. It appends its name and
 # arguments to APP_TEST_CALLS and exits with the value of <rc-variable> (default STUB_RC, unset = 0),
-# so a test says `app_test_run STUB_RC_DEVICE=3 -- device` to make that task skip.
+# so a test says `app_test_run STUB_DEVICE_RC=3 -- device` to make that task skip.
 app_test_stub() {
   local path="$1" var="${2:-STUB_RC}"
   mkdir -p "$APP/$(dirname "$path")"

@@ -530,7 +530,7 @@ assert_eq "the flag runs its axis" "0" "$RC"
 assert_file "the axis's current results are collected" "$ROOT/build/verification/device-ui/phone-arm64/results-ui.json"
 assert_no_file "the other axis is not collected" "$ROOT/build/verification/device-startup"
 assert_contains "the summary describes the collected folder" \
-  "$(cat "$ROOT/build/verification/summary.txt")" "on-device ui-axis result (only when --device-ui ran)"
+  "$(cat "$ROOT/build/verification/summary.txt")" "on-device ui-axis result (only when selected)"
 
 new_case device_tasks_are_opt_in_whatever_VERIFY_OPT_IN_says
 device_stubs ui

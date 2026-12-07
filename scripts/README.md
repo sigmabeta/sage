@@ -126,6 +126,7 @@ so a branch can change it.
 3. Callers that passed those parameters explicitly keep working: every option the scripts took
    before still works, and wins over the file.
 4. Keep `scripts/ci/verify.sh` and `scripts/benchmark/device-<axis>.sh` where they are.
+   An app with a root `verify.sh` moves it to `scripts/ci/verify.sh`.
 
 ## Tests
 
