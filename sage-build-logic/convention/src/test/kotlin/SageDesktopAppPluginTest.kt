@@ -1,0 +1,240 @@
+import net.sigmabeta.sage.plugins.desktop.GenerateDesktopBuildInfo
+import net.sigmabeta.sage.plugins.desktop.PackageOs
+import net.sigmabeta.sage.plugins.desktop.explicitPackageBuildVersion
+import net.sigmabeta.sage.plugins.desktop.explicitPackageVersion
+import net.sigmabeta.sage.plugins.desktop.hostPackageOs
+import net.sigmabeta.sage.plugins.versioning.AppPlatform
+import net.sigmabeta.sage.plugins.versioning.appVersionFromDescribe
+import org.gradle.api.Project
+import org.gradle.api.internal.project.ProjectInternal
+import org.gradle.testfixtures.ProjectBuilder
+import org.jetbrains.compose.ComposeExtension
+import org.jetbrains.compose.desktop.DesktopExtension
+import org.jetbrains.compose.desktop.application.dsl.JvmApplicationDistributions
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SageDesktopAppPluginTest {
+    private fun tempDir(): File = Files.createTempDirectory("desktop-app").toFile().also { it.deleteOnExit() }
+
+    private fun git(dir: File, vararg args: String) {
+        val process = ProcessBuilder(listOf("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false") + args)
+            .directory(dir)
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader().readText()
+        check(process.waitFor() == 0) { "git ${args.toList()} failed: $output" }
+    }
+
+    /** A throwaway repository whose HEAD is tagged [tag]. */
+    private fun taggedRepository(tag: String): File = tempDir().also { dir ->
+        git(dir, "init", "-q")
+        commit(dir, "first")
+        git(dir, "tag", tag)
+    }
+
+    private fun commit(dir: File, message: String) {
+        File(dir, "file.txt").appendText(message)
+        git(dir, "add", "file.txt")
+        git(dir, "commit", "-q", "-m", message)
+    }
+
+    private fun desktopApp(dir: File = tempDir(), vararg plugins: String): Project =
+        ProjectBuilder.builder().withProjectDir(dir).withName("app").build().also { project ->
+            plugins.forEach { project.pluginManager.apply(it) }
+            project.pluginManager.apply("sage.desktop.app")
+            project.extensions.getByType(SageDesktopAppExtension::class.java).buildInfoPackage.set("com.example.desktop")
+        }
+
+    /** A Compose desktop application in [dir], configured by [distributions], with its afterEvaluate run. */
+    private fun packagedApp(dir: File, distributions: JvmApplicationDistributions.() -> Unit = {}): Project =
+        desktopApp(dir, "org.jetbrains.kotlin.jvm", "org.jetbrains.kotlin.plugin.compose", "org.jetbrains.compose").also { project ->
+            project.extensions.getByType(ComposeExtension::class.java).extensions.getByType(DesktopExtension::class.java).application {
+                mainClass = "com.example.desktop.MainKt"
+                nativeDistributions {
+                    targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Dmg, TargetFormat.Msi)
+                    distributions()
+                }
+            }
+            (project as ProjectInternal).evaluate()
+        }
+
+    private fun Project.jpackage(name: String): AbstractJPackageTask = tasks.getByName(name) as AbstractJPackageTask
+
+    /**
+     * Whether Compose, by its own reading of the host, configures the macOS-only task settings, such as the build
+     * version. It registers every format's tasks on every host, but sets those only on macOS.
+     */
+    private val composeOnMac: Boolean = composeCurrentOs() == "MacOS"
+
+    /** Compose's own `currentOS` (`Linux`, `Windows` or `MacOS`), which is internal to it, so read reflectively. */
+    private fun composeCurrentOs(): String =
+        (Class.forName("org.jetbrains.compose.internal.utils.OsUtilsKt").getMethod("getCurrentOS").invoke(null) as Enum<*>).name
+
+    @Test
+    fun `the plugin applies the versioning plugin and sets the build info defaults`() {
+        val project = desktopApp()
+
+        assertTrue(project.pluginManager.hasPlugin("sage.app.versioning"))
+        assertTrue(project.tasks.names.contains("printAppVersion"))
+        val app = project.extensions.getByType(SageDesktopAppExtension::class.java)
+        assertEquals("SAGE_DESKTOP_BUILD", app.overrideEnvironmentPrefix.get())
+        assertEquals("sage.desktop.build", app.overridePropertyPrefix.get())
+        assertEquals("0.0.0", app.fallbackVersionName.get())
+        assertEquals(0, app.fallbackVersionCode.get())
+        assertEquals("unknown", app.fallbackBranch.get())
+        assertEquals("unknown", app.fallbackCommit.get())
+    }
+
+    @Test
+    fun `the build info task is wired to the extension and generates into the JVM main source set`() {
+        val project = desktopApp(tempDir(), "org.jetbrains.kotlin.jvm")
+
+        val task = project.tasks.getByName("generateDesktopBuildInfo") as GenerateDesktopBuildInfo
+        assertEquals("com.example.desktop", task.packageName.get())
+        assertEquals(":generateDesktopBuildInfo", task.taskPath.get())
+        val output = File(project.layout.buildDirectory.get().asFile, "generated/desktopBuildInfo")
+        assertEquals(output, task.outputDirectory.get().asFile)
+        val main = project.extensions.getByType(KotlinJvmProjectExtension::class.java).sourceSets.getByName("main")
+        assertTrue(output in main.kotlin.srcDirs, main.kotlin.srcDirs.toString())
+    }
+
+    @Test
+    fun `a multiplatform desktop app gets the build info in jvmMain`() {
+        val project = desktopApp(tempDir(), "org.jetbrains.kotlin.multiplatform")
+        val kotlin = project.extensions.getByType(org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension::class.java)
+
+        kotlin.jvm()
+
+        val output = File(project.layout.buildDirectory.get().asFile, "generated/desktopBuildInfo")
+        assertTrue(output in kotlin.sourceSets.getByName("jvmMain").kotlin.srcDirs)
+    }
+
+    @Test
+    fun `the build info task writes DesktopBuildInfo from the latest tag, with platform digit 2`() {
+        val dir = taggedRepository("1.2.0")
+        val task = desktopApp(dir).tasks.getByName("generateDesktopBuildInfo") as GenerateDesktopBuildInfo
+
+        task.generate()
+
+        val generated = File(task.outputDirectory.get().asFile, "com/example/desktop/DesktopBuildInfo.kt").readText()
+        assertTrue("package com.example.desktop\n" in generated, generated)
+        assertTrue("internal object DesktopBuildInfo {" in generated, generated)
+        assertTrue("    val VERSION_NAME: String = \"1.2.0.0\"\n" in generated, generated)
+        val code = appVersionFromDescribe("1.2.0-0-g0000000", AppPlatform.Desktop, System::getenv).code
+        assertEquals(2, code / 10 % 10, "the desktop platform digit")
+        assertTrue("    val VERSION_CODE: Int = $code\n" in generated, generated)
+        assertFalse("const val" in generated, generated)
+    }
+
+    @Test
+    fun `a module without Compose gets no packaging tasks`() {
+        val project = desktopApp(tempDir(), "org.jetbrains.kotlin.jvm")
+        (project as ProjectInternal).evaluate()
+
+        assertTrue(project.tasks.withType(AbstractJPackageTask::class.java).isEmpty())
+    }
+
+    @Test
+    fun `without a version in the DSL every jpackage task is versioned from the desktop version, read when asked`() {
+        val dir = taggedRepository("2.3.0-beta01")
+        val project = packagedApp(dir)
+        val deb = project.jpackage("packageDeb")
+
+        commit(dir, "second")
+        git(dir, "tag", "2.4.0")
+
+        // Read after the new tag: the value comes from git when a task asks, not from when the build configured.
+        assertEquals("2.4.0", deb.packageVersion.get())
+        assertEquals("2.4.0", project.jpackage("packageMsi").packageVersion.get())
+        assertEquals("2.4.0", project.jpackage("packageDmg").packageVersion.get())
+        if (composeOnMac) {
+            assertEquals("2.4.0", project.jpackage("packageDmg").packageBuildVersion.get())
+            assertEquals("2.4.0", project.jpackage("packageDeb").packageBuildVersion.get())
+        } else {
+            // Compose leaves the macOS build version unset off macOS, and so does SAGE.
+            assertFalse(project.jpackage("packageDmg").packageBuildVersion.isPresent)
+            assertFalse(project.jpackage("packageDeb").packageBuildVersion.isPresent)
+        }
+        assertEquals("2.4.0", project.jpackage("createDistributable").packageVersion.get())
+    }
+
+    @Test
+    fun `a version set in the DSL wins over the desktop version`() {
+        val project = packagedApp(taggedRepository("2.3.0")) {
+            packageVersion = "9.8.7"
+        }
+
+        listOf("packageDeb", "packageRpm", "packageDmg", "packageMsi", "createDistributable").forEach {
+            assertEquals("9.8.7", project.jpackage(it).packageVersion.get(), it)
+        }
+    }
+
+    @Test
+    fun `a version set for one format or OS wins for that format only`() {
+        val project = packagedApp(taggedRepository("2.3.0")) {
+            linux.debPackageVersion = "4.0.0"
+            windows.packageVersion = "5.0.0"
+            macOS.dmgPackageBuildVersion = "77"
+        }
+
+        assertEquals("4.0.0", project.jpackage("packageDeb").packageVersion.get())
+        assertEquals("2.3.0", project.jpackage("packageRpm").packageVersion.get())
+        assertEquals("5.0.0", project.jpackage("packageMsi").packageVersion.get())
+        assertEquals("2.3.0", project.jpackage("packageDmg").packageVersion.get())
+        if (composeOnMac) {
+            assertEquals("77", project.jpackage("packageDmg").packageBuildVersion.get())
+        } else {
+            // Compose doesn't apply macOS settings off macOS, and SAGE must not fill the gap with its own value.
+            assertFalse(project.jpackage("packageDmg").packageBuildVersion.isPresent)
+        }
+    }
+
+    @Test
+    fun `the explicit version follows Compose's order, ignoring project version`() {
+        val project = ProjectBuilder.builder().build()
+        project.pluginManager.apply("org.jetbrains.compose")
+        project.version = "3.0.0"
+        val distributions = project.extensions.getByType(ComposeExtension::class.java)
+            .extensions.getByType(DesktopExtension::class.java).application.nativeDistributions
+
+        assertNull(explicitPackageVersion(distributions, TargetFormat.Deb, PackageOs.Linux))
+        distributions.packageVersion = "1.0.1"
+        assertEquals("1.0.1", explicitPackageVersion(distributions, TargetFormat.AppImage, PackageOs.Linux))
+        distributions.linux.packageVersion = "1.0.2"
+        assertEquals("1.0.2", explicitPackageVersion(distributions, TargetFormat.Rpm, PackageOs.MacOs))
+        assertEquals("1.0.2", explicitPackageVersion(distributions, TargetFormat.AppImage, PackageOs.Linux))
+        assertEquals("1.0.1", explicitPackageVersion(distributions, TargetFormat.AppImage, PackageOs.Windows))
+        distributions.linux.rpmPackageVersion = "1.0.3"
+        assertEquals("1.0.3", explicitPackageVersion(distributions, TargetFormat.Rpm, PackageOs.Linux))
+
+        assertNull(explicitPackageBuildVersion(distributions, TargetFormat.Dmg, PackageOs.Linux))
+        distributions.macOS.packageBuildVersion = "8"
+        assertEquals("8", explicitPackageBuildVersion(distributions, TargetFormat.Pkg, PackageOs.Linux))
+        assertNull(explicitPackageBuildVersion(distributions, TargetFormat.Msi, PackageOs.MacOs))
+        assertEquals("8", explicitPackageBuildVersion(distributions, TargetFormat.AppImage, PackageOs.MacOs))
+    }
+
+    @Test
+    fun `the host OS is read from the os name as Compose reads it`() {
+        assertEquals(PackageOs.MacOs, hostPackageOs("Mac OS X"))
+        assertEquals(PackageOs.MacOs, hostPackageOs("mac os x"))
+        assertEquals(PackageOs.Windows, hostPackageOs("Windows 11"))
+        assertEquals(PackageOs.Linux, hostPackageOs("Linux"))
+        val compose = when (val os = composeCurrentOs()) {
+            "Linux" -> PackageOs.Linux
+            "Windows" -> PackageOs.Windows
+            "MacOS" -> PackageOs.MacOs
+            else -> error("Compose reads the host as $os")
+        }
+        assertEquals(compose, hostPackageOs(), "SAGE and Compose must agree on this host")
+    }
+}

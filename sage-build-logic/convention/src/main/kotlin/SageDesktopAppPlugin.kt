@@ -1,0 +1,67 @@
+import net.sigmabeta.sage.plugins.buildinfo.BuildInfoSettings
+import net.sigmabeta.sage.plugins.buildinfo.defaults
+import net.sigmabeta.sage.plugins.buildinfo.registerGenerateBuildInfo
+import net.sigmabeta.sage.plugins.desktop.GenerateDesktopBuildInfo
+import net.sigmabeta.sage.plugins.desktop.packageVersionFrom
+import net.sigmabeta.sage.plugins.versioning.AppPlatform
+import org.gradle.api.Plugin
+import org.gradle.api.Project
+import org.gradle.api.tasks.TaskProvider
+import org.gradle.kotlin.dsl.configure
+import org.gradle.kotlin.dsl.create
+import org.gradle.kotlin.dsl.getByType
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
+import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+
+/**
+ * What `sage.desktop.app` needs to know about the desktop app. Set it in the `sageDesktopApp` block: at least
+ * `buildInfoPackage`. The build info settings ([BuildInfoSettings]) default to the override prefixes
+ * `SAGE_DESKTOP_BUILD` and `sage.desktop.build`.
+ */
+abstract class SageDesktopAppExtension : BuildInfoSettings
+
+/**
+ * The module of a desktop (JVM) application: its version, with nothing for the app to declare.
+ *
+ * - Applies `sage.app.versioning`, so `sageAppVersion.desktop` is there too.
+ * - Generates a `DesktopBuildInfo` object (version name and code with platform digit 2, build time, branch,
+ *   commit) into the JVM main source set: `main` under `org.jetbrains.kotlin.jvm`, `jvmMain` under
+ *   `org.jetbrains.kotlin.multiplatform`.
+ * - When `org.jetbrains.compose` is applied, versions the jpackage tasks from the desktop version, unless the
+ *   app's `nativeDistributions` block sets a version itself.
+ *
+ * It applies no Kotlin, Compose or packaging plugin: the module keeps `sage.jvm` (or its own base), the Compose
+ * plugins and its `compose.desktop.application {}` block, if it packages at all. Git runs only when a task needs
+ * the version, never while the build configures.
+ */
+class SageDesktopAppPlugin : Plugin<Project> {
+    override fun apply(target: Project) {
+        with(target) {
+            pluginManager.apply(SageAppVersioningPlugin::class.java)
+            val app = extensions.create<SageDesktopAppExtension>("sageDesktopApp")
+            app.defaults(environmentPrefix = "SAGE_DESKTOP_BUILD", propertyPrefix = "sage.desktop.build")
+
+            val generateDesktopBuildInfo = registerGenerateDesktopBuildInfo(app)
+            pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+                extensions.configure<KotlinJvmProjectExtension> {
+                    sourceSets.named("main") { kotlin.srcDir(generateDesktopBuildInfo) }
+                }
+            }
+            pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+                extensions.configure<KotlinMultiplatformExtension> {
+                    sourceSets.matching { it.name == "jvmMain" }.configureEach { kotlin.srcDir(generateDesktopBuildInfo) }
+                }
+            }
+
+            val desktopVersion = extensions.getByType<SageAppVersionExtension>().desktop
+            pluginManager.withPlugin("org.jetbrains.compose") {
+                packageVersionFrom(desktopVersion.map { it.packageVersion })
+            }
+        }
+    }
+
+    private fun Project.registerGenerateDesktopBuildInfo(app: SageDesktopAppExtension): TaskProvider<GenerateDesktopBuildInfo> =
+        registerGenerateBuildInfo("generateDesktopBuildInfo", GenerateDesktopBuildInfo::class.java, app, AppPlatform.Desktop, "desktopBuildInfo") {
+            description = "Generates DesktopBuildInfo.kt from overrides, or the latest git tag and branch/commit/time."
+        }
+}

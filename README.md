@@ -110,8 +110,9 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
 | `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory and action delay |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
-| `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](sage-build-logic/sage-settings/README.md)) | repositories, the `libs` catalog, project accessors, the SDK path for SAGE; opt-in CI Build Scans and remote cache |
-| `sage.app.versioning` | App modules that call the app versioning helper (below) | none: puts the helper on the build script's classpath |
+| `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](sage-build-logic/sage-settings/README.md)) | repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
+| `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension; `printAppVersion`; the helpers on the build script's classpath |
+| `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion` |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 | `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo`, bundle variants |
 | `sage.server.web` | A server that hosts the browser app's bundle | Copies the bundle into static resources; `installDist`/`distZip`/`distTar` ship the production one |
@@ -119,7 +120,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 ### What `sage.android` configures
 
 - `com.android.library` + `org.jetbrains.kotlin.android` + `io.gitlab.arturbosch.detekt`
-- compileSdk 37, minSdk 26
+- compileSdk 37, build tools 36.0.0, NDK 29.0.14206865, minSdk 26 (see [Android SDK packages](#android-sdk-packages))
 - JVM 17 source/target compatibility
 - Core library desugaring enabled
 - `detekt-config.yml` from repo root
@@ -167,13 +168,13 @@ macrobenchmark module repeat. They set it when applied, so the module's own `and
 
 | Plugin | Sets |
 |--------|------|
-| `sage.android.app` | `com.android.application`; compileSdk 37, minSdk 26, targetSdk 36; Java and Kotlin JVM 17; detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
+| `sage.android.app` | `com.android.application`; compileSdk 37, minSdk 26, targetSdk 36; [standard versioning](#app-versioning) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 17; detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
 | `sage.compose.android.app` | `sage.android.app`, the Compose compiler plugin and `buildFeatures.compose` |
 | `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 17, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release` |
 
 Unlike the library plugins they leave the NDK version, warnings-as-errors, the coroutines opt-in and the test fork
 count to the module, and `sage.compose.android.app` adds no dependencies and no stability configuration. The module
-keeps its `namespace`, application id, signing, versioning, build config fields, proguard files, `targetProjectPath`
+keeps its `namespace`, application id, signing, build config fields, proguard files, `targetProjectPath`
 (benchmark), and the app's own `benchmark` build type (which inherits the release type's settings, so it is declared
 after them). A module that wants the library plugins' coroutines opt-in, say, adds it itself.
 
@@ -224,14 +225,15 @@ sageJsApp {
     // myapp.build.version, .versionCode, .branch, .commit and .timeMs. Default prefixes: SAGE_WEB_BUILD, sage.web.build.
     overrideEnvironmentPrefix.set("MYAPP_BUILD")
     overridePropertyPrefix.set("myapp.build")
-    // Optional. What the build info says without git or an override: 0.0.0-web, 0, "unknown", "unknown".
+    // Optional. What the build info says without a tag or an override: 0.0.0, 0, "unknown", "unknown".
     fallbackVersionCode.set(1)
     fallbackBranch.set("web")
 }
 ```
 
-Each value of `WebBuildInfo` comes from its override, else from git (`describe --tags --always --dirty`, commit
-count, branch, short hash, commit time), else from the fallback. The task always runs, so a new commit shows up; the
+Each value of `WebBuildInfo` comes from its override, else from git, else from the fallback. From git, the version
+name and code are the [standard app version](#app-versioning) with the web platform digit; the branch, short hash and
+commit time are read directly. Without a tag or a version override the build warns that it falls back. The task always runs, so a new commit shows up; the
 Kotlin compile that reads the file stays up to date when the text is identical.
 
 The bundle leaves the module as two consumable variants, `productionWebBundleElements` and
@@ -278,6 +280,77 @@ Run JS builds with isolated projects off for that invocation (`-Dorg.gradle.isol
 
 Web builds are verified by CI's web job; the plugin tests cover the build-info logic and the task wiring.
 
+### What `sage.desktop.app` configures
+
+`sage.desktop.app` is the module of a desktop app. It gives the app its [version](#app-versioning) with nothing to
+declare: it applies `sage.app.versioning`, generates a `DesktopBuildInfo` object, and versions the jpackage tasks. It
+applies no Kotlin, Compose or packaging plugin, so the module keeps `sage.jvm`, the Compose plugins and its
+`compose.desktop.application {}` block (if it packages at all).
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.jvm)
+    alias(libs.plugins.sage.desktop.app)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.compose.multiplatform)
+}
+
+sageDesktopApp {
+    buildInfoPackage.set("com.example.desktop")
+    // Optional, as in sageJsApp. Default prefixes: SAGE_DESKTOP_BUILD, sage.desktop.build.
+    overrideEnvironmentPrefix.set("MYAPP_DESKTOP_BUILD")
+    overridePropertyPrefix.set("myapp.desktop.build")
+    fallbackBranch.set("desktop")
+}
+
+compose.desktop.application {
+    mainClass = "com.example.desktop.MainKt"
+    nativeDistributions {
+        targetFormats(TargetFormat.Deb, TargetFormat.Dmg, TargetFormat.Msi)
+        packageName = "myapp"
+        // No packageVersion: sage.desktop.app sets it.
+    }
+}
+```
+
+**`DesktopBuildInfo`.** `generateDesktopBuildInfo` writes it into the module's main Kotlin source set (`main` under
+`org.jetbrains.kotlin.jvm`, `jvmMain` under `org.jetbrains.kotlin.multiplatform`):
+
+```kotlin
+package com.example.desktop
+
+internal object DesktopBuildInfo {
+    val VERSION_NAME: String = "3.1.0-beta02.4"
+    val VERSION_CODE: Int = 310320427
+    val BUILD_TIME_MS: Long? = 1700000000000L  // the commit's time; null without git
+    val BUILD_BRANCH: String = "main"
+    val BUILD_COMMIT: String = "abc1234"
+}
+```
+
+Read it like any object, e.g. `AppInfo(versionName = DesktopBuildInfo.VERSION_NAME, ...)`. The fields and their
+resolution are `WebBuildInfo`'s: each value comes from its override (`<prefix>_VERSION`, `_VERSION_CODE`, `_BRANCH`,
+`_COMMIT`, `_TIME_MS` in the environment, else the `<prefix>.version`, `.versionCode`, `.branch`, `.commit`, `.timeMs`
+Gradle properties), else from git, else from the fallback. The version from git is the standard one with the desktop
+platform digit 2, and the build warns when it falls back. Unlike `WebBuildInfo`'s, the values are plain `val`s, not
+`const`: a `const` is inlined into every file that reads it, so each new commit would recompile all of them; a `val`
+leaves only the generated file to recompile.
+
+**The package version.** When `org.jetbrains.compose` is applied, every jpackage task (`createDistributable`,
+`package<Format>`, and the release ones) gets `packageVersion`, and on macOS `packageBuildVersion`, from
+`sageAppVersion.desktop`'s `packageVersion`: the tag's numeric `MAJOR.MINOR.PATCH`. The DSL's
+`nativeDistributions.packageVersion` is a plain String, which would run git while the build configures, so the
+plugin sets the tasks' own properties instead, after Compose has configured them, and git runs only when a packaging
+task needs the value.
+
+A version the app sets itself wins, format by format, in Compose's own order: the format's
+(`linux.debPackageVersion`, `macOS.dmgPackageVersion`, …), else its OS's (`linux.packageVersion`, …), else
+`nativeDistributions.packageVersion`. A macOS build version (`macOS.packageBuildVersion`,
+`macOS.dmgPackageBuildVersion`, …) likewise wins for the build version only. `project.version` does not count.
+
+Nothing here runs git while the build configures, and it all works with the configuration cache;
+`SageDesktopAppBuildTest` checks both with real builds.
+
 ### What `sage.compose.uitest` configures
 
 Apply it next to `sage.kmp`. Specs live in `src/jvmTest/kotlin`, and `androidDeviceTest` compiles the same files,
@@ -321,43 +394,134 @@ Multiplatform keeps an Android module's resources off the unit-test classpath an
 The plugin turns off the Gradle test HTML and JUnit XML reports, which crash under Gradle 9 (cashapp/paparazzi#2111);
 `SageScreenshotModulePlugin.disablePaparazziTestReports` says when to remove that and how to check.
 
-### App versioning (`net.sigmabeta.sage.plugins.versioning`)
+### App versioning
 
-Classes of `sage-build-logic` (apply `sage.app.versioning` to see them from an app's build script) that an app's `appVersioning { }` block calls from the
-`overrideVersionCode` and `overrideVersionName` lambdas of the `io.github.reactivecircus.app-versioning` plugin. A
-`VersionLayout` packs the version into an Int code in place-value slots (branch, platform, commit count, an optional
-pre-release tier, patch, minor, major), each with an exclusive capacity; the major takes what the Play maximum
-(2,100,000,000) leaves. A component outside its capacity, an unreadable tag or a code past the maximum fails the build
-with a message naming the component.
+Every SAGE app is versioned the same way on every platform, from its latest git tag, with no per-app setup.
 
-```kotlin
-overrideVersionCode { gitTag, providers, _ ->
-    AppVersioning.versionCode(
-        VersionLayout(
-            minorCapacity = 10, patchCapacity = 100, prerelease = null, commitCapacity = 100,
-            platform = 1, platformCapacity = 10, branchCapacity = 10,
-            tagParsing = TagParsing.Strict,
-            counting = CommitCounting.FromLineStart,
-            branches = BranchRules(listOf("RELEASE_BRANCH", "GITHUB_REF_NAME"), mapOf("release" to 9, "beta" to 8), default = 7),
-        ),
-        gitTag.rawTagName, gitTag.commitsSinceLatestTag, providers,
-    )
-}
-overrideVersionName { gitTag, _, _ -> AppVersioning.versionName(gitTag.rawTagName, gitTag.commitsSinceLatestTag) }
+**Tags.** `<major>[.<minor>[.<patch>]][-<label>]`, e.g. `3.1.0`, `3.1`, `3.1.0-beta02`. The label is `alphaNN`,
+`betaNN` or `rcNN`; any other label fails an Android release build (desktop and web: see
+[Without a tag, or a tag the code can't hold](#without-a-tag-or-a-tag-the-code-cant-hold)). A missing number reads as 0.
+On Android so does a tag that is no version at all (`prerelease` reads as the final release 0.0.0).
+
+**Name.** `<tag>.<commits since the tag>`: `3.1.0-beta02.4`.
+
+**Code.** `AppVersioning.standardLayout(platform)` packs the version into decimal digits, least significant first:
+
+| Digits | Component | Values |
+|---|---|---|
+| 1 | branch | `release` 9, `beta` 8, anything else (tags, pull requests, local builds) 7 |
+| 1 | platform | Android 1, desktop 2, web 3 |
+| 2 | commits since the latest tag | 0–99 |
+| 2 | pre-release | `alpha` 0–29, `beta` 30–69, `rc` 70–98, the final release 99 |
+| 1 | patch | 0–9 |
+| 1 | minor | 0–9 |
+| rest | major | 0–20 (the Play maximum, 2,100,000,000) |
+
+So `3.1.0-beta02` with 4 commits on `beta` is `310320418` on Android. Every alpha ranks below every beta, every beta
+below every rc and every rc below the final release of the same version, so the code only goes up.
+
+- **The 100-commit limit.** At most 99 commits may follow a tag: the hundredth would run into the pre-release digits.
+  It fails an Android release build; desktop and web builds go on with code 0 and a warning. Tag again before then.
+- **Branch.** The first non-blank of `SAGE_BRANCH` and `GITHUB_REF_NAME`. A push needs neither set by hand. Set
+  `SAGE_BRANCH` to the branch being released in a workflow triggered by another workflow (`workflow_run`), where
+  `GITHUB_REF_NAME` names the default branch.
+- **Frozen.** Changing a capacity or band would move published codes. `StandardLayoutTest` pins the codes already
+  published with this layout; check with `./gradlew buildLogicCheck`.
+
+#### Android
+
+`sage.android.app` (and so `sage.compose.android.app`) applies `io.github.reactivecircus.app-versioning` and sets:
+
+- release variants: the standard code with platform digit 1 and the standard name (`releaseBuildOnly`);
+- other variants: `defaultConfig` `versionCode = 1`, `versionName = "0.1.0"`;
+- a release variant with no git tag reachable from HEAD (no tags, or a shallow clone) fails with a message saying so,
+  instead of shipping the plugin's silent fallback of code 0. CI checks out with full history and tags.
+
+There is nothing to declare. An app may still apply the plugin itself (by id or `alias(libs.plugins.git.version)`):
+Gradle applies a plugin once, so the convention's settings stay. An app's own `appVersioning { }` block runs after the
+convention and overrides it property by property: a block that sets only `overrideVersionCode` keeps the standard name.
+`./gradlew :apps:android:printAppVersionInfoForRelease` shows the result.
+
+**Linked worktrees.** The plugin runs `git describe` in the root project directory, which works in any checkout,
+but it also watches `<root>/.git/refs` and `<root>/.git/HEAD` and fails ("is not a git root directory") when they
+don't exist, as in a `git worktree add` checkout, whose `.git` is a file. There the convention points the plugin's
+task at the shared `refs` (branches and tags) and the worktree's own `HEAD`, so the plugin runs unchanged: same tag,
+code and name as the main checkout, and the task reruns on a new commit (on a branch or detached) or a new tag. Every
+plugin feature keeps working there, `printAppVersionInfoFor<Variant>`, customizers, `tagFilter` and
+`fetchTagsWhenNoneExistsLocally` included. An app that sets `gitRootDirectory` or `bareGitRepoDirectory` itself keeps
+its setting. Without any `.git` (a source archive), a release fails saying the build "has no .git" and must be built
+from a git clone or a worktree of one (`SageAndroidAppVersioningWiringTest`).
+
+#### Desktop
+
+`sage.desktop.app` versions the desktop app: `DesktopBuildInfo` holds the name and the code with platform digit 2, and
+the jpackage tasks get the package version, with nothing to declare (see
+[What `sage.desktop.app` configures](#what-sagedesktopapp-configures)). `packageVersion` drops the pre-release
+label, and is at least `1.0.0` because macOS refuses a major of 0.
+
+A module that needs the version elsewhere reads `sageAppVersion.desktop` (`Provider<AppVersion>`: `name`, `code`,
+`packageVersion`), which `sage.app.versioning` adds; map it into a task input rather than calling `get()` while the
+build configures.
+
+#### Web
+
+`sage.js.app`'s `WebBuildInfo.VERSION_NAME` and `VERSION_CODE` come from the same provider, with platform digit 3. The
+overrides still win: `<prefix>_VERSION` / `<prefix>_VERSION_CODE` environment variables, then the `<prefix>.version` /
+`<prefix>.versionCode` properties (see [What `sage.js.app` configures](#what-sagejsapp-and-sageserverweb-configure)),
+for builds without `.git`.
+
+#### Printing a version for CI
+
+`sage.app.versioning` (and so `sage.desktop.app`) registers `printAppVersion`, which prints one platform's standard
+version as `key=value` lines:
+
+```sh
+$ ./gradlew -q :apps:jvm:printAppVersion --platform=web
+name=3.1.0-beta02.4
+code=310320437
+packageVersion=3.1.0
 ```
 
-- **Build the layout inside the lambda.** One built at script level makes the lambda capture the whole script, which
-  the configuration cache can't serialize.
-- **Counting.** `FromLatestTag` counts commits since the latest tag. A pre-release tag cut inside a release line resets
-  that count, which can lower the code, and a published code that goes down is rejected. `FromLineStart` counts from the
-  first tag of the line (`major.minor.patch` and its pre-releases), so it can't.
-- **Pre-release tier.** `PrereleaseTier` gives each label (`alpha`, `beta`, `rc`) a band of slots, with the final
-  release above them all. Without a tier a tag's suffix is dropped and two pre-releases differ only by commit count.
-- **Tags.** `Lenient` reads what it can and takes the rest as 0, so a tag that is no version (`prerelease`) reads as the
-  final release 0.0.0; `Strict` fails the build on a tag that isn't `<major>.<minor>.<patch>[-suffix]`.
-- **Branch.** `BranchRules` takes the first non-blank of its environment variables; a workflow triggered by another
-  workflow sees the default branch in the ref variable, so name a variable the workflow sets.
-- A shipped layout is frozen: changing a capacity or band moves published codes. Check: `./gradlew buildLogicCheck`.
+`--platform` is `android`, `desktop` or `web`. Name the task by its path, or every module that has it prints. Any
+module that applies either plugin works; the desktop app module is the usual one. Running it configures the build
+as any task does, but compiles and runs nothing else, and needs no `-Psage.js=true`, so the web version comes without
+Kotlin/JS. It reads git when it runs, never while configuring, and works with the configuration cache. Without a tag
+it prints the fallback, as the builds do (the warning is hidden by `-q`). Android's line is the standard layout's
+reading; an app that customizes `appVersioning {}` has `printAppVersionInfoForRelease` for its own.
+
+A container build without `.git` takes the web version this way, as build arguments that become the overrides
+above. In a GitHub Actions step:
+
+```yaml
+- id: version
+  run: ./gradlew -q :apps:jvm:printAppVersion --platform=web >> "$GITHUB_OUTPUT"
+# then, for the image: MYAPP_BUILD_VERSION=${{ steps.version.outputs.name }}
+#                      MYAPP_BUILD_VERSION_CODE=${{ steps.version.outputs.code }}
+```
+
+#### Without a tag, or a tag the code can't hold
+
+Android release builds fail in each case below, as above. Desktop and web resolve their version on every build, dev
+builds included, so they never fail on it; the build logs one warning saying why instead:
+
+| Case | Name | Code | Package version |
+|---|---|---|---|
+| No tag reachable (no tags, a shallow clone, no `.git`) | `0.0.0` | 0 | `1.0.0` |
+| The layout can't pack the tag (100+ commits past it, an unknown label, a minor or patch of 10+) | `<tag>.<commits>` | 0 | the tag's numbers |
+| The tag doesn't read as `<major>[.<minor>[.<patch>]][-<label>]` (`v1.2`, `prerelease`) | `<tag>.<commits>` | 0 | `1.0.0` |
+
+On the desktop and the web, a version or version code override replaces the build info's value and silences its
+warning.
+
+#### The helpers
+
+The pieces are public in `net.sigmabeta.sage.plugins.versioning` for an app that needs to go its own way (apply
+`sage.app.versioning` to see them from a build script): `VersionLayout` with `PrereleaseTier`, `BranchRules`,
+`TagParsing` (`Lenient`, or `Strict`, which fails on a tag that isn't `<major>.<minor>.<patch>[-suffix]`) and
+`CommitCounting` (`FromLatestTag`, or `FromLineStart`, which counts from the first tag of the release line so a
+pre-release tag can't lower the code), and `AppVersioning.versionCode` / `versionName` for an `appVersioning { }`
+block. Build a custom layout inside the `overrideVersionCode` lambda: one built at script level makes the lambda capture
+the whole script, which the configuration cache can't serialize.
 
 ## Coding Standards
 
@@ -428,10 +592,10 @@ plugins {
     id("sage.settings")
 }
 
-// Optional: publish a public Build Scan of CI builds, and use a remote build cache only CI pushes to.
+// Optional: publish a public Build Scan of CI builds. The remote build cache needs no code: it is on
+// whenever GRADLE_CACHE_URL or the sage.buildCache.url property names one (see the sage-settings README).
 sageSettings {
     publishBuildScansOnCi()
-    remoteBuildCache("https://cache.example.com/cache/")
 }
 
 // The convention plugins (sage.android, sage.kmp, ...), then the library modules: auto-substitution
@@ -485,6 +649,17 @@ git submodule sync && git submodule update --init --recursive
 
 Or call the shared setup action and static-analysis workflow at a pinned tag, which check out with
 submodules and set up Java, the Android SDK and Gradle for you: see [.github/README.md](.github/README.md).
+
+#### Android SDK packages
+
+[`gradle/android-sdk.properties`](gradle/android-sdk.properties) lists the `sdkmanager` packages a SAGE app's CI
+installs, space-separated: `packages` for every build, `native-packages` (NDK, CMake) for builds with native code. In
+an app it is `sage/gradle/android-sdk.properties`.
+
+The conventions read compileSdk, the build tools and the library NDK from one object, `SageAndroidSdk` in
+`sage-build-logic`; `AndroidSdkSpecTest` fails `buildLogicCheck` when the file and the object disagree, so bump both
+together. The build tools are pinned to AGP's own default (36.0.0 for AGP 9.5.1), so pinning changes nothing but makes
+the installed version explicit; raise it with AGP.
 
 ## Standalone Build
 

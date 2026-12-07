@@ -1,8 +1,8 @@
 name: Set up a SAGE build
 description: >-
-  Check out, install Java, optionally the Android SDK packages, and set up Gradle with optional
-  remote build-cache credentials. Every setting is an input; nothing is read from the caller's
-  environment.
+  Check out (full history, LFS and submodules), install Java, the Android SDK packages SAGE's spec
+  names, and set up Gradle with the remote build cache. Every setting is an input with the default
+  every SAGE app needs; nothing is read from the caller's environment.
 
 # Reference remotely at a pinned tag (see .github/README.md). The runner downloads this action
 # before any step runs, so a caller whose own submodule is not checked out yet can still use it.
@@ -21,14 +21,14 @@ inputs:
     description: Ref, branch or commit to check out. Empty means the event's own.
     default: ''
   submodules:
-    description: "Checkout's `submodules`: 'false', 'true' or 'recursive'."
-    default: 'false'
+    description: "Checkout's `submodules`: 'false', 'true' or 'recursive'. Apps vendor SAGE as one."
+    default: 'recursive'
   fetch-depth:
-    description: "Checkout's `fetch-depth`; '0' fetches all history and tags."
-    default: '1'
+    description: "Checkout's `fetch-depth`; '0' fetches all history and tags, which version codes come from."
+    default: '0'
   lfs:
-    description: "Checkout's `lfs`: 'true' fetches Git LFS objects."
-    default: 'false'
+    description: "Checkout's `lfs`: 'true' fetches Git LFS objects (Paparazzi goldens)."
+    default: 'true'
   java-version:
     description: Java version to install.
     default: '21'
@@ -37,13 +37,27 @@ inputs:
     default: 'temurin'
   android-packages:
     description: >-
-      Space-separated SDK packages to install, for example 'platform-tools platforms;android-37.0'.
-      Empty skips the Android SDK step. The packages are always passed explicitly, because the
-      installer's own default requests a package Google removed.
-    default: ''
+      'sage' installs the packages SAGE's SDK spec names (sage/gradle/android-sdk.properties in an
+      app, gradle/android-sdk.properties in SAGE), plus its native packages, cached, when the
+      repository has CMake sources outside sage/. Otherwise a space-separated package list, for
+      example 'platform-tools platforms;android-37.0'. Empty skips the Android SDK steps. The
+      packages are always passed explicitly, because the installer's own default requests a package
+      Google removed.
+    default: 'sage'
+  android-native:
+    description: >-
+      With android-packages 'sage', whether to install the spec's native packages (NDK, CMake):
+      'auto' when the repository has CMake sources outside sage/, 'true' always, 'false' never.
+      Jobs that never build native code (lint, static analysis) can set 'false'.
+    default: 'auto'
   gradle:
     description: "'true' runs the Gradle setup step; 'false' skips it."
     default: 'true'
+  cache-url:
+    description: >-
+      https URL of the remote build cache, exported as GRADLE_CACHE_URL. Pass the caller's
+      `vars.GRADLE_CACHE_URL`; an action cannot read `vars` itself. Empty leaves it unset.
+    default: ''
   cache-user:
     description: Remote build-cache user. Empty (a fork's pull request, say) leaves the cache read-only.
     default: ''
@@ -86,15 +100,52 @@ runs:
         distribution: ${{ inputs.java-distribution }}
         java-version: ${{ inputs.java-version }}
 
-    - name: Set up the Android SDK
+    # android-sdk.sh is checked in beside this action; the workflow carries an inlined copy.
+    - name: Resolve the Android SDK packages
+      id: sdk
       if: inputs.android-packages != ''
+      shell: bash
+      env:
+        ANDROID_PACKAGES: ${{ inputs.android-packages }}
+        ANDROID_NATIVE: ${{ inputs.android-native }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/android-sdk.sh" resolve
+
+    - name: Set up the Android SDK
+      if: steps.sdk.outputs.packages != ''
       uses: android-actions/setup-android@v3
       with:
-        packages: ${{ inputs.android-packages }}
+        packages: ${{ steps.sdk.outputs.packages }}
+
+    - name: Locate the native SDK packages
+      id: native
+      if: steps.sdk.outputs.native != ''
+      shell: bash
+      env:
+        NATIVE: ${{ steps.sdk.outputs.native }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/android-sdk.sh" locate
+
+    - name: Cache the native SDK packages
+      id: native-cache
+      if: steps.sdk.outputs.native != ''
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.native.outputs.native-paths }}
+        key: ${{ steps.sdk.outputs.native-key }}
+
+    - name: Install the native SDK packages
+      if: steps.sdk.outputs.native != '' && steps.native-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        NATIVE: ${{ steps.sdk.outputs.native }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/android-sdk.sh" install
 
     - name: Export the build environment
       shell: bash
       env:
+        CACHE_URL: ${{ inputs.cache-url }}
         CACHE_USER: ${{ inputs.cache-user }}
         CACHE_PASSWORD: ${{ inputs.cache-password }}
         CACHE_USER_VAR: ${{ inputs.cache-user-var }}
@@ -109,6 +160,17 @@ runs:
           delimiter="sage_$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
           { printf '%s<<%s\n' "$1" "$delimiter"; printf '%s\n' "$2"; printf '%s\n' "$delimiter"; } >> "$GITHUB_ENV"
         }
+        if [ -n "$CACHE_URL" ]; then
+          case "$CACHE_URL" in
+            https://?*) ;;
+            *) echo "::error::cache-url must be an https:// URL, or empty"; exit 1 ;;
+          esac
+          case "$CACHE_URL" in
+            *[[:space:]]*) echo "::error::cache-url must not contain whitespace"; exit 1 ;;
+          esac
+          echo "::add-mask::$CACHE_URL"
+          export_var GRADLE_CACHE_URL "$CACHE_URL"
+        fi
         if [ -n "$CACHE_USER" ] && [ -n "$CACHE_PASSWORD" ]; then
           name_ok "$CACHE_USER_VAR" || { echo "::error::cache-user-var is not a variable name"; exit 1; }
           name_ok "$CACHE_PASSWORD_VAR" || { echo "::error::cache-password-var is not a variable name"; exit 1; }

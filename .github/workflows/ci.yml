@@ -24,12 +24,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # A local path needs the checkout above, so the action's own checkout is off here. The compile
-      # platform is not guaranteed on the runner image, hence the explicit packages.
+      # A local path needs the checkout above, so the action's own checkout is off here. The SDK
+      # packages come from gradle/android-sdk.properties, the action's default.
       - uses: ./.github/actions/setup
         with:
           checkout: 'false'
-          android-packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
       # jq and bash are preinstalled on ubuntu-latest; the shell tests need both.
       - name: Verify
         run: scripts/verify.sh
@@ -50,7 +49,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           checkout: 'false'
-          android-packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
       # Kotlin/JS uses the system Node and Yarn (the root build disables the plugin's own download).
       - uses: actions/setup-node@v4
         with:

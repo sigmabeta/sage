@@ -35,14 +35,35 @@ There is no catalog alias: the plugin is what creates the catalog, so it resolve
 | Catalog | `libs`, from `sage/gradle/libs.versions.toml`. An app adds its own catalogs under other names. |
 | Project accessors | `TYPESAFE_PROJECT_ACCESSORS` (`projects.features.home`). |
 
+| Remote build cache | Only when a URL is configured; see below. With none, nothing changes. |
+
 It does not include builds or projects, and does not touch the local build cache.
+
+## Remote build cache
+
+The URL comes from the environment, never from code:
+
+1. the `GRADLE_CACHE_URL` environment variable (CI sets it from a repository variable), else
+2. the `sage.buildCache.url` Gradle property, for a developer machine. Put it in `~/.gradle/gradle.properties`, not in
+   the app's own `gradle.properties`:
+
+   ```properties
+   sage.buildCache.url=https://cache.example/cache/
+   ```
+
+A blank value counts as unset. With either set, every build reads the HTTP cache at that URL anonymously. A build
+pushes only when `CI` is set and `GRADLE_CACHE_PASSWORD` holds the write password; the user is `GRADLE_CACHE_USER`, or
+`ci` when that is unset or blank. The password is never printed. A local build therefore only reads, even with the
+password in its environment.
+
+`sageSettings { remoteBuildCache(url) }` still works, with the same push rules, but a configured URL wins over its
+argument: variable, then property, then the call. An app can drop the call once its CI sets `GRADLE_CACHE_URL`.
 
 ## Opt-in
 
 ```kotlin
 sageSettings {
     publishBuildScansOnCi()
-    remoteBuildCache("https://cache.example.com/cache/")
 }
 ```
 
@@ -50,13 +71,11 @@ sageSettings {
   (scans.gradle.com) and publishes a scan of every build that runs with `CI` set, tagged `CI`. A local
   build publishes nothing unless it runs with `--scan`. A public scan shows the build's tasks,
   dependencies and console output to anyone with its link: leave this off in a private repository.
-- `remoteBuildCache(url)` reads the HTTP cache at `url` anonymously. A build pushes only when `CI` is set
-  and `GRADLE_CACHE_PASSWORD` holds the write password; the user is `GRADLE_CACHE_USER`, or `ci` when that
-  is unset or blank. The password is never printed.
+- `remoteBuildCache(url)` is the older, explicit form of the remote cache above, kept for apps that still call it.
 
 ## Tests
 
 `src/test` runs real builds through Gradle TestKit: the copy and its effect on the configuration cache,
-repositories, catalog and accessors, and the opt-ins against a recording HTTP server on the loopback
+repositories, catalog and accessors, and the remote cache (from the variable, the property and the call) and the Build Scan opt-in against a recording HTTP server on the loopback
 interface, so no test publishes a scan or reaches a real cache. SAGE's `buildLogicCheck` runs them
 (`./gradlew buildLogicCheck`); this build is included only when SAGE is the root build.

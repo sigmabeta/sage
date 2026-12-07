@@ -12,6 +12,58 @@ import org.gradle.api.provider.ProviderFactory
  */
 object AppVersioning {
     /**
+     * The branch variables of the standard layout, first non-blank wins. `SAGE_BRANCH` is for a workflow that
+     * runs on another workflow's behalf (`workflow_run`), where `GITHUB_REF_NAME` names the default branch
+     * rather than the one being released; a plain push needs neither set by hand.
+     */
+    val STANDARD_BRANCH_VARIABLES: List<String> = listOf("SAGE_BRANCH", "GITHUB_REF_NAME")
+
+    /**
+     * Every SAGE app's version code layout, on every platform. Tags read leniently as
+     * `<major>[.<minor>[.<patch>]][-<label>]`; least significant first, the code packs:
+     *
+     * | Component | Capacity | Values |
+     * |---|---|---|
+     * | branch | 10 | `release` 9, `beta` 8, anything else (tags, PRs, local builds) 7 |
+     * | platform | 10 | [AppPlatform.digit]: Android 1, desktop 2, web 3 |
+     * | commits since the latest tag | 100 | 0–99; a hundredth commit past a tag fails the build |
+     * | pre-release | 100 | `alphaNN` 0–29, `betaNN` 30–69, `rcNN` 70–98, final release 99 |
+     * | patch | 10 | |
+     * | minor | 10 | |
+     * | major | 21 | what the Play maximum leaves |
+     *
+     * Published codes must never go down, so this layout is frozen: `StandardLayoutTest` pins the codes of the
+     * tags already published with it.
+     */
+    fun standardLayout(platform: AppPlatform): VersionLayout = VersionLayout(
+        minorCapacity = 10,
+        patchCapacity = 10,
+        // Every alpha ranks below every beta, every beta below every rc, and every rc below the final release
+        // of the same x.y.z: Android refuses to install a lower versionCode over a higher one.
+        prerelease = PrereleaseTier(
+            capacity = 100,
+            bands = listOf(
+                PrereleaseBand("alpha", first = 0, endExclusive = 30),
+                PrereleaseBand("beta", first = 30, endExclusive = 70),
+                PrereleaseBand("rc", first = 70, endExclusive = 99),
+            ),
+        ),
+        commitCapacity = 100,
+        platform = platform.digit,
+        platformCapacity = 10,
+        branchCapacity = 10,
+        tagParsing = TagParsing.Lenient,
+        // A new tag of a line always takes a higher pre-release slot, which outranks any commit count, so
+        // counting from the latest tag never lowers the code within a line.
+        counting = CommitCounting.FromLatestTag,
+        branches = BranchRules(
+            variables = STANDARD_BRANCH_VARIABLES,
+            codes = mapOf("release" to 9, "beta" to 8),
+            default = 7,
+        ),
+    )
+
+    /**
      * The version code for the latest tag [rawTagName], with [commitsSinceLatestTag] commits after it. When
      * [layout] counts from the line start, asks git (through [providers], so Gradle tracks it) for the first
      * tag of the release line merged into HEAD, and how many commits lie after it.

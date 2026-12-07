@@ -20,6 +20,13 @@ kotlin {
     }
 }
 
+// The builds SageDesktopAppBuildTest runs see the plugin's runtime classpath, plus the Kotlin and Compose compiler
+// plugins, which the convention only compiles against (a consuming build's root brings them).
+val testKitPlugins: Configuration = configurations.create("testKitPlugins")
+tasks.pluginUnderTestMetadata {
+    pluginClasspath.from(testKitPlugins)
+}
+
 dependencies {
     compileOnly(libs.android.gradlePlugin)
     compileOnly(libs.detekt.gradlePlugin)
@@ -46,6 +53,9 @@ dependencies {
     // by id AND reads its ComposePlugin.Dependencies (compose.uiTest / desktop.currentOs), so the
     // plugin classes must be on the convention plugin's runtime classpath.
     implementation(libs.compose.multiplatform.gradlePlugin)
+    // implementation, not compileOnly: SageAndroidAppPlugin applies "io.github.reactivecircus.app-versioning"
+    // by id and configures its extension, so every app gets versioning without declaring the plugin.
+    implementation(libs.appVersioning.gradlePlugin)
 
     testImplementation(libs.kotlin.test.junit)
     // The app and browser-app plugin tests apply the plugins to a ProjectBuilder project, which needs the same
@@ -55,7 +65,32 @@ dependencies {
     testImplementation("org.jlleitschuh.gradle.ktlint:org.jlleitschuh.gradle.ktlint.gradle.plugin:${libs.versions.ktlintGradle.get()}")
     testImplementation(libs.kotlin.gradlePlugin)
     testImplementation(libs.kotlin.compose.compiler.gradlePlugin)
+    // SageDesktopAppBuildTest runs real builds, which the configuration cache checks for git run while configuring.
+    testImplementation(gradleTestKit())
+    testKitPlugins(libs.kotlin.gradlePlugin)
+    testKitPlugins(libs.kotlin.compose.compiler.gradlePlugin)
 }
+
+// AndroidSdkSpecTest reads SAGE's SDK spec (relative to this project, its working directory); declaring
+// it as an input reruns the test when only the spec changes.
+tasks.test {
+    inputs.file(layout.projectDirectory.file("../../gradle/android-sdk.properties"))
+        .withPathSensitivity(PathSensitivity.NONE)
+        .withPropertyName("androidSdkSpec")
+}
+
+// Compose reads the host from `os.name` and configures macOS-only jpackage settings only on macOS. The desktop
+// plugin tests run once more with the host read as Linux, so a check on any machine covers the Linux behaviour.
+// Only `os.name` changes, so this simulates Compose's and SAGE's reading of the host, not a Linux machine.
+val testAsLinuxHost = tasks.register<Test>("testAsLinuxHost") {
+    description = "Runs the desktop app plugin tests with the host read as Linux."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter { includeTestsMatching("SageDesktopAppPluginTest") }
+    systemProperty("os.name", "Linux")
+}
+tasks.check { dependsOn(testAsLinuxHost) }
 
 gradlePlugin {
     plugins {
@@ -140,6 +175,12 @@ gradlePlugin {
         register("sageComposeResources") {
             id = "sage.compose.resources"
             implementationClass = "SageComposeResourcesModulePlugin"
+            version = "1.0"
+        }
+
+        register("sageDesktopApp") {
+            id = "sage.desktop.app"
+            implementationClass = "SageDesktopAppPlugin"
             version = "1.0"
         }
 

@@ -314,6 +314,8 @@ sage-android-wakelocks = { group = "net.sigmabeta.sage.android", name = "wakeloc
 # Dependencies of the included build-logic
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "androidGradlePlugin" }
 detekt-gradlePlugin = { group = "io.gitlab.arturbosch.detekt", name = "detekt-gradle-plugin", version.ref = "detekt" }
+# On the build-logic classpath so sage.android.app can apply io.github.reactivecircus.app-versioning itself.
+appVersioning-gradlePlugin = { group = "io.github.reactivecircus.appversioning", name = "app-versioning-gradle-plugin", version.ref = "gitVersion" }
 develocity-gradlePlugin = { group = "com.gradle", name = "develocity-gradle-plugin", version.ref = "develocity" }
 firebase-crashlytics-gradlePlugin = { group = "com.google.firebase", name = "firebase-crashlytics-gradle", version.ref = "firebaseCrashlyticsPlugin" }
 firebase-performance-gradlePlugin = { group = "com.google.firebase", name = "perf-plugin", version.ref = "firebasePerfPlugin" }
@@ -362,6 +364,7 @@ sage-jvm = { id = "sage.jvm" }
 sage-kmp = { id = "sage.kmp" }
 sage-kmp-js = { id = "sage.kmp.js" }
 sage-js-app = { id = "sage.js.app" }
+sage-desktop-app = { id = "sage.desktop.app" }
 sage-server-web = { id = "sage.server.web" }
 sage-compose-android = { id = "sage.compose.android" }
 sage-compose-android-app = { id = "sage.compose.android.app" }

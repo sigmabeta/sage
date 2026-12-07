@@ -5,7 +5,8 @@ import org.gradle.api.initialization.resolve.RepositoriesMode
 /** Settings every SAGE app shares. The app keeps its name, its modules and its included builds. */
 class SageSettingsPlugin : Plugin<Settings> {
     override fun apply(settings: Settings) {
-        settings.extensions.create("sageSettings", SageSettingsExtension::class.java, settings)
+        val extension = settings.extensions.create("sageSettings", SageSettingsExtension::class.java, settings)
+        extension.remoteBuildCacheFromConfiguration()
         settings.copyLocalProperties()
         settings.enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
         settings.declarePluginRepositories()
