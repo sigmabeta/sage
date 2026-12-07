@@ -171,8 +171,10 @@ behind) must reproduce `scripts/test/golden/*.txt` exactly: no device, duplicate
 measured, one device with no result, a failing benchmark task whose results are kept, and usage errors
 (including options the script no longer takes). **Direct:** the one `measured`
 line per device, `--scenario`, `--iterations`, the wrapper variables (including old ones that are now
-ignored), and the setup hook (its order, arguments and environment, failure and skip handling, paths
-with spaces, a stdin-reading `adb`, and that nothing runs for a refused run).
+ignored), the minimal wrapper the README documents (run as written, and checked against the farm
+runner's source-line pattern), the defaults `ROOT`, `BENCHMARK_TASK` and `ADDITIONAL_OUT` fill in,
+and the setup hook (its order, arguments and environment, failure and skip handling, paths with
+spaces, a stdin-reading `adb`, and that nothing runs for a refused run).
 
 Regenerating goldens (only if the output is changed on purpose): run
 `UPDATE_GOLDEN=1 /bin/bash scripts/test/device-script-test.sh`, then review every changed file.

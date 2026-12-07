@@ -24,6 +24,18 @@
 #                           not there is looked up on PATH. Unset: no hook, and the run is unchanged.
 #   Any other variable the wrapper sets is ignored.
 #
+# The smallest wrapper, at <app>/scripts/benchmark/device-ui.sh, is:
+#
+#   #!/usr/bin/env bash
+#   AXIS="ui"
+#   TEST_CLASS="com.example.app.benchmark.UiScrollBenchmark"
+#   source "${BASH_SOURCE[0]%/*}/../../sage/testing/perfbench/scripts/device-common.sh"
+#   benchmark_device_main "$@"
+#
+# The source line has no whitespace before the `sage/…` path on purpose: a farm runner recognises
+# SAGE's harness by that line. Keep the wrapper at scripts/benchmark/device-<axis>.sh too, because
+# that path is how the runner starts it.
+#
 # Pre-run hook: per-device setup that belongs to the app, such as pushing a data set onto the phone.
 #   when      once per device per run (a --scenario run included), after the wake/lock commands and
 #             before Gradle starts. Never for --help, a usage error, no device or a device attached
