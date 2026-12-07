@@ -15,7 +15,6 @@ import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
-import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFile
@@ -25,6 +24,7 @@ import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 import java.io.File
 import java.util.zip.GZIPOutputStream
 import javax.inject.Inject
@@ -77,7 +77,7 @@ internal fun Project.configureCollectReleaseApksTask(extension: ApplicationAndro
             apkDirectory.set(variant.artifacts.get(SingleArtifact.APK))
             builtArtifactsLoader.set(variant.artifacts.getBuiltArtifactsLoader())
             versionNameFile.set(generate.flatMap { it.versionNameFile })
-            prefix.set(providers.gradleProperty(RELEASE_APK_PREFIX_PROPERTY).orElse(rootProject.name))
+            prefix.set(providers.gradleProperty(RELEASE_APK_PREFIX_PROPERTY).orElse(isolated.rootProject.name))
             outputDirectory.set(releaseApkOutputDirectory(variant))
             if (variant.isMinifyEnabled) {
                 mappingFile.set(variant.artifacts.get(SingleArtifact.OBFUSCATION_MAPPING_FILE))
@@ -98,7 +98,7 @@ private fun Project.releaseApkOutputDirectory(variant: ApplicationVariant) =
  * Copies a release variant's APKs and R8 mapping to a directory named by the version, so CI can upload them as the
  * release assets without renaming them.
  */
-@CacheableTask
+@DisableCachingByDefault(because = "Copies files; not worth caching")
 abstract class CollectReleaseApks : DefaultTask() {
     @get:Inject
     abstract val fileSystemOperations: FileSystemOperations
