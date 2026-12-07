@@ -4,6 +4,8 @@
 #   .github/actions/setup/action.yml      the composite setup action
 #   .github/workflows/static-analysis.yml the reusable static-analysis workflow
 #   .github/workflows/ci.yml              SAGE's own CI, which uses the composite by local path
+#   .github/workflows/web.yml             the reusable web workflow (build once, smoke the image)
+#   .github/templates/Dockerfile.web      the two-target Dockerfile the web workflow expects
 #
 # It parses each file with Ruby's YAML and asserts what a reviewer would otherwise check by eye:
 # the inputs an app relies on exist, permissions are declared, no `${{ }}` expression reaches a
@@ -25,8 +27,9 @@ if ! command -v ruby >/dev/null 2>&1; then
 fi
 
 ruby -ryaml - "$ROOT/.github/actions/setup/action.yml" \
-  "$ROOT/.github/workflows/static-analysis.yml" "$ROOT/.github/workflows/ci.yml" <<'RUBY'
-action_path, workflow_path, ci_path = ARGV
+  "$ROOT/.github/workflows/static-analysis.yml" "$ROOT/.github/workflows/ci.yml" \
+  "$ROOT/.github/workflows/web.yml" "$ROOT/.github/templates/Dockerfile.web" <<'RUBY'
+action_path, workflow_path, ci_path, web_path, template_path = ARGV
 $passed = 0
 $failed = 0
 
@@ -62,7 +65,9 @@ end
 action = load(action_path)
 workflow = load(workflow_path)
 ci = load(ci_path)
-docs = { 'action.yml' => action, 'static-analysis.yml' => workflow, 'ci.yml' => ci }
+web = load(web_path)
+docs = { 'action.yml' => action, 'static-analysis.yml' => workflow, 'ci.yml' => ci, 'web.yml' => web }
+paths = { 'action.yml' => action_path, 'static-analysis.yml' => workflow_path, 'ci.yml' => ci_path, 'web.yml' => web_path }
 
 # ---- the composite action ----------------------------------------------------------------------
 check(action.dig('runs', 'using') == 'composite', 'the setup action is a composite action')
@@ -137,7 +142,7 @@ docs.each do |label, doc|
             "#{label}: #{uses} is pinned to a version tag or a full commit")
     end
   end
-  text = File.read({ 'action.yml' => action_path, 'static-analysis.yml' => workflow_path, 'ci.yml' => ci_path }[label])
+  text = File.read(paths[label])
   check(text !~ /secrets:\s*inherit/, "#{label}: secrets are passed one by one, never inherited")
   check(text !~ /pull_request_target/, "#{label}: no pull_request_target")
 end
@@ -200,6 +205,104 @@ wf_steps = steps_of(workflow)
 mirror_at = wf_steps.index { |s| s['name'] == 'Put the Maven Central mirror first' }
 gradle_at = wf_steps.index { |s| s['uses'] == 'gradle/actions/setup-gradle@v4' }
 check(mirror_at && gradle_at && mirror_at > gradle_at, 'the workflow installs the mirror after its Gradle setup')
+
+# ---- the web workflow --------------------------------------------------------------------------
+web_call = (trigger(web) || {})['workflow_call'] || {}
+check(!web_call.empty?, 'web is a workflow_call workflow')
+web_inputs = web_call['inputs'] || {}
+%w[submodules fetch-depth lfs java-version java-distribution android-packages android-native env maven-mirror
+   cache-url cache-user-var cache-password-var node-version node-version-file yarn-version yarn-version-file
+   yarn-lock tool-cache-path tool-cache-key-files pre-build gradle-tasks gradle-args extra-gradle-args
+   verify-bundle distribution-name distribution-path if-no-files-found image-dockerfile image-target
+   image-dist-path image-context image-name image-platform image-build-args image-smoke].each do |name|
+  check(web_inputs.key?(name), "web has input #{name}")
+end
+web_inputs.each do |name, spec|
+  check(spec.is_a?(Hash) && spec['type'] == 'string', "web input #{name} is typed")
+end
+# Same defaults as the other pieces, except the NDK: a web build never needs it.
+APP_DEFAULTS.merge('android-native' => 'false').each do |name, value|
+  check(web_inputs.dig(name, 'default') == value, "web defaults #{name} to '#{value}'")
+end
+%w[java-version java-distribution android-packages maven-mirror cache-user-var cache-password-var].each do |name|
+  check(web_inputs.dig(name, 'default') == workflow_inputs.dig(name, 'default'),
+        "web and static-analysis default #{name} alike")
+end
+check(web_inputs.dig('image-dockerfile', 'default') == '', 'web builds no image unless asked')
+check(web_inputs.dig('image-target', 'default') == 'smoke', "web's image target is the template's `smoke`")
+check(web_inputs.dig('gradle-tasks', 'default').to_s.include?(':apps:server:installDist'),
+      'web builds the server distribution by default')
+%w[cache-user cache-password].each do |name|
+  secret = (web_call['secrets'] || {})[name]
+  check(secret.is_a?(Hash) && secret['required'] == false, "web secret #{name} is optional")
+end
+check(web.dig('permissions', 'contents') == 'read', 'web declares read-only contents at the top')
+(web['jobs'] || {}).each do |id, job|
+  perms = job['permissions']
+  check(perms.is_a?(Hash) && perms['contents'] == 'read', "web job #{id} declares its own permissions")
+  check(perms.is_a?(Hash) && (perms.values - ['read']).empty?, "web job #{id} asks for nothing beyond read")
+end
+
+# The setup steps are static-analysis's, verbatim and in order (and those agree with the composite).
+setup_end = wf_steps.index { |s| s['name'] == 'Put the Maven Central mirror first' }
+web_steps = steps_of(web)
+web_setup = web_steps.reject { |s| s['name'] == 'Check the web inputs' }.first((setup_end || -1) + 1)
+check(setup_end && web_setup == wf_steps.first(setup_end + 1),
+      "web's setup steps are static-analysis's, unchanged")
+check(web_steps.first && web_steps.first['name'] == 'Check the web inputs', 'web checks its inputs before the setup')
+gradle_step = web_steps.find { |s| s['name'] == 'Build the bundle and the server distribution' }
+check(gradle_step && gradle_step['run'].include?('-Psage.js=true') &&
+        gradle_step['run'].include?('-Dorg.gradle.isolated-projects=false'),
+      'web builds with -Psage.js=true and isolated projects off')
+check(web_steps.count { |s| s['run'].to_s.include?('./gradlew') } == 1, 'web runs Gradle exactly once')
+
+# The image is built from the host's distribution: only the `dist` context, never pushed, and every
+# image step is behind image-dockerfile.
+image_from = web_steps.index { |s| s['name'] == 'Check the image distribution' }
+check(!image_from.nil?, 'web has the image steps')
+web_steps.drop(image_from || web_steps.size).each do |s|
+  check(s['if'].to_s.include?("inputs.image-dockerfile != ''"), "web image step #{s['name'] || s['uses']} needs image-dockerfile")
+end
+build_image = web_steps.find { |s| s['uses'].to_s.start_with?('docker/build-push-action') }
+check(build_image && build_image.dig('with', 'push') == false && build_image.dig('with', 'load') == true,
+      'web loads the image and never pushes it')
+check(build_image && build_image.dig('with', 'build-contexts') == 'dist=${{ inputs.image-dist-path }}',
+      'web passes the distribution as the `dist` build context')
+check(build_image && build_image.dig('with', 'target') == '${{ inputs.image-target }}', 'web builds the chosen target')
+upload_at = web_steps.index { |s| s['uses'].to_s.start_with?('actions/upload-artifact') }
+check(upload_at && image_from && upload_at < image_from, 'web uploads the distribution before the image steps')
+
+# ---- the Dockerfile template -------------------------------------------------------------------
+# Instructions, with comments dropped and `\` continuations joined.
+instructions = File.read(template_path).gsub(/\\\n/, ' ').lines.map(&:strip)
+                   .reject { |l| l.empty? || l.start_with?('#') }
+stages = []
+instructions.each do |line|
+  if (m = line.match(/\AFROM\s+(?:--platform=\S+\s+)?(\S+)\s+AS\s+(\S+)\z/i))
+    stages << { from: m[1], name: m[2], body: [] }
+  elsif stages.empty?
+    check(false, "template: '#{line}' comes before the first FROM")
+  else
+    stages.last[:body] << line
+  end
+end
+stage = ->(name) { stages.find { |s| s[:name] == name } }
+check(stages.last && stages.last[:name] == 'runtime', 'template: the last stage (the default target) is runtime')
+check(stage.call('runtime-base') && stage.call('runtime-base')[:body].none? { |l| l =~ /--from=/i },
+      'template: runtime-base copies from no stage or context')
+%w[smoke runtime].each do |name|
+  s = stage.call(name)
+  check(s && s[:from] == 'runtime-base', "template: #{name} starts from runtime-base")
+  check(s && s[:body].size == 1 && s[:body].first.start_with?('COPY '), "template: #{name} is a single COPY")
+end
+check(stage.call('smoke') && stage.call('smoke')[:body].first =~ /\ACOPY --from=dist /,
+      'template: smoke copies the `dist` build context')
+check(stage.call('runtime') && stage.call('runtime')[:body].first =~ /\ACOPY --from=build /,
+      'template: runtime copies the build stage')
+check(stages.reject { |s| s[:name] == 'smoke' }.none? { |s| s[:body].any? { |l| l.include?('--from=dist') } },
+      'template: only smoke reads the `dist` context')
+check(stage.call('build') && stage.call('build')[:body].any? { |l| l.include?('-Psage.js=true') },
+      'template: the build stage builds with -Psage.js=true')
 
 # ---- SAGE's own CI uses the composite ----------------------------------------------------------
 ci_uses = steps_of(ci).map { |s| s['uses'] }.compact
@@ -402,6 +505,96 @@ INJECTED=1"; do
   expect "cache-url '$bad_url' is rejected" "$rc" 1
   if [ -s "$ENVF" ]; then bad "cache-url '$bad_url' wrote the environment"; else ok; fi
 done
+
+# ---- the web workflow's input checks, through its own scripts ----------------------------------
+# Writes the `run` of web.yml's step named $1 to file $2.
+web_step() {
+  ruby -ryaml -e '
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: false)
+    step = doc["jobs"].values.flat_map { |j| j["steps"] }.find { |s| s["name"] == ARGV[1] }
+    File.write(ARGV[2], step ? step["run"] : "exit 99")
+  ' "$ROOT/.github/workflows/web.yml" "$1" "$2"
+}
+WEB_CHECK="$WORK/web-check.sh"
+web_step 'Check the web inputs' "$WEB_CHECK"
+
+# Runs the input check with the image inputs of a valid call, overridden by the NAME=value arguments.
+web_check() {
+  (
+    export TOOL_CACHE_PATH='' TOOL_CACHE_KEY_FILES='' IMAGE_DOCKERFILE=Dockerfile IMAGE_TARGET=smoke \
+      IMAGE_DIST_PATH=apps/server/build/install/app-server IMAGE_CONTEXT=. IMAGE_NAME=sage-web:ci \
+      IMAGE_PLATFORM=linux/amd64 IMAGE_BUILD_ARGS=''
+    for assignment in "$@"; do export "${assignment?}"; done
+    bash "$WEB_CHECK"
+  ) > "$WORK/log" 2>&1
+  rc=$?
+}
+web_check
+expect 'web: a valid image call passes' "$rc" 0
+web_check IMAGE_DOCKERFILE='' IMAGE_DIST_PATH='' IMAGE_PLATFORM='nonsense'
+expect 'web: no image, the image inputs are not checked' "$rc" 0
+web_check IMAGE_BUILD_ARGS=$'APP_VERSION=1.2.3\n\nAPP_COMMIT=abc=def'
+expect 'web: NAME=value build args pass' "$rc" 0
+web_check IMAGE_PLATFORM=linux/arm64/v8
+expect 'web: a platform with a variant passes' "$rc" 0
+web_check IMAGE_DIST_PATH=''
+expect 'web: an image needs image-dist-path' "$rc" 1
+if grep -q '::error::image-dockerfile needs image-dist-path' "$WORK/log"; then ok; else bad 'web: missing dist path, a clear error'; fi
+web_check TOOL_CACHE_PATH='~/sdk'
+expect 'web: tool-cache-path needs key files' "$rc" 1
+web_check TOOL_CACHE_PATH='~/sdk' TOOL_CACHE_KEY_FILES='tools/sdk-version'
+expect 'web: tool cache with key files passes' "$rc" 0
+for bad_dist in /abs/dist ../outside 'apps/../../x' $'apps/server\nother=/etc'; do
+  web_check IMAGE_DIST_PATH="$bad_dist"
+  expect "web: image-dist-path '$bad_dist' is rejected" "$rc" 1
+done
+for bad_platform in 'linux/amd64,linux/arm64' 'linux' $'linux/amd64\nlinux/arm64' 'linux/amd64 '; do
+  web_check IMAGE_PLATFORM="$bad_platform"
+  expect "web: image-platform '$bad_platform' is rejected" "$rc" 1
+done
+for bad_name in 'Sage:ci' $'sage:ci\nother:tag' 'sage web' ':ci'; do
+  web_check IMAGE_NAME="$bad_name"
+  expect "web: image-name '$bad_name' is rejected" "$rc" 1
+done
+web_check IMAGE_TARGET='smoke;rm'
+expect 'web: a bad target is rejected' "$rc" 1
+web_check IMAGE_DOCKERFILE=/etc/Dockerfile
+expect 'web: an absolute Dockerfile is rejected' "$rc" 1
+for bad_arg in 'NOEQUALS' '1BAD=x' 'A B=x'; do
+  web_check IMAGE_BUILD_ARGS="$bad_arg"
+  expect "web: build arg '$bad_arg' is rejected" "$rc" 1
+done
+
+# The Node and Yarn pins: the input, or the first line of the named file, trimmed and validated.
+WEB_PINS="$WORK/web-pins.sh"
+web_step 'Read the Node and Yarn pins' "$WEB_PINS"
+pins_repo="$(new_repo pins)"
+printf '22.14.0\r\n' > "$pins_repo/node-version"
+printf '  1.22.19  \n# comment\n' > "$pins_repo/yarn-version"
+printf 'latest\n' > "$pins_repo/bad-version"
+# Runs the pins script in the pins repository; $1..$4 are node-version, -file, yarn-version, -file.
+web_pins() {
+  OUT="$WORK/out-$RANDOM$RANDOM"
+  : > "$OUT"
+  (cd "$pins_repo" && GITHUB_OUTPUT="$OUT" NODE_VERSION="$1" NODE_VERSION_FILE="$2" YARN_VERSION="$3" \
+    YARN_VERSION_FILE="$4" bash "$WEB_PINS") > "$WORK/log" 2>&1
+  rc=$?
+}
+web_pins 22 '' 1.22.22 ''
+expect 'web pins: inputs pass' "$rc" 0
+expect 'web pins: node from the input' "$(grep '^node=' "$OUT")" 'node=22'
+expect 'web pins: yarn from the input' "$(grep '^yarn=' "$OUT")" 'yarn=1.22.22'
+web_pins 22 node-version 1.22.22 yarn-version
+expect 'web pins: files pass' "$rc" 0
+expect 'web pins: node from the file, CR dropped' "$(grep '^node=' "$OUT")" 'node=22.14.0'
+expect 'web pins: yarn from the file, trimmed' "$(grep '^yarn=' "$OUT")" 'yarn=1.22.19'
+web_pins 22 missing-file 1.22.22 ''
+expect 'web pins: a missing file fails' "$rc" 1
+web_pins 22 bad-version 1.22.22 ''
+expect 'web pins: a non-version node pin fails' "$rc" 1
+web_pins 22 '' '1.22.22; touch pwned' ''
+expect 'web pins: a non-version yarn pin fails' "$rc" 1
+if [ -s "$OUT" ]; then bad 'web pins: a bad pin wrote outputs'; else ok; fi
 
 echo "ci-actions-test (shell): $passed passed, $failed failed"
 [ "$structure_status" -eq 0 ] && [ "$failed" -eq 0 ]

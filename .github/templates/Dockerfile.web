@@ -1,0 +1,80 @@
+# syntax=docker/dockerfile:1.9
+#
+# Template: the image of a SAGE app's web server. Copy it to the app's Dockerfile and replace
+# `myapp-server` (the server module's installDist name, under apps/server/build/install/), the
+# environment, the port and the user. Pin every base image by digest (`image:tag@sha256:...`).
+#
+# One Dockerfile, two targets that differ only in where /opt/app comes from
+# (.github/README.md, "The web image: build once"):
+#
+#   runtime  the last stage, so the default target. Builds from source in the `build` stage.
+#            Release images, and anyone building with no setup:
+#              docker build -t myapp-server .
+#   smoke    copies a distribution built outside Docker, passed as the `dist` build context. Never
+#            compiles; BuildKit does not even start the `build` stage. SAGE's web workflow uses it:
+#              ./gradlew :apps:server:installDist -Psage.js=true -Dorg.gradle.isolated-projects=false
+#              docker build --target smoke \
+#                --build-context dist=apps/server/build/install/myapp-server -t myapp-server:ci .
+#
+# Both finish on `runtime-base`. Everything the running image needs besides the distribution (packages,
+# user, directories, environment, entrypoint) goes in `runtime-base`; `smoke` and `runtime` hold one
+# COPY each and nothing else, so the image CI smokes is the image a release ships.
+# scripts/tests/ci-actions-test.sh checks this file's shape.
+
+# ---------------------------------------------------------------------------------------------
+# build: the release path only. Kotlin/JS bundle + server distribution, on the build platform.
+# ---------------------------------------------------------------------------------------------
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-jammy AS build
+
+ARG NODE_VERSION=22.14.0
+ARG YARN_VERSION=1.22.22
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Kotlin/JS uses the system Node and Yarn.
+RUN set -eux; \
+    case "$(dpkg --print-architecture)" in \
+        amd64) node_arch=x64 ;; \
+        arm64) node_arch=arm64 ;; \
+        *) echo "unsupported build platform" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${node_arch}.tar.xz" \
+        | tar -xJ -C /usr/local --strip-components=1; \
+    npm install -g "yarn@${YARN_VERSION}"
+
+WORKDIR /src
+COPY . .
+RUN test -f sage/settings.gradle.kts \
+    || { echo "the sage submodule is missing: git submodule update --init --recursive" >&2; exit 1; }
+RUN ./gradlew :apps:server:installDist \
+        -Psage.js=true -Dorg.gradle.isolated-projects=false -Dorg.gradle.configureondemand=false \
+        --no-daemon
+
+# ---------------------------------------------------------------------------------------------
+# runtime-base: everything both targets share. No distribution yet.
+# ---------------------------------------------------------------------------------------------
+FROM eclipse-temurin:21-jre-jammy AS runtime-base
+
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid app --home-dir /data --no-create-home --shell /usr/sbin/nologin app \
+    && mkdir -p /opt/app /data \
+    && chown app:app /data
+
+ENV MYAPP_PORT=8080
+VOLUME ["/data"]
+USER 10001:10001
+EXPOSE 8080
+ENTRYPOINT ["/opt/app/bin/myapp-server"]
+
+# ---------------------------------------------------------------------------------------------
+# smoke: the distribution from the `dist` build context. CI only; requires --build-context dist=...
+# ---------------------------------------------------------------------------------------------
+FROM runtime-base AS smoke
+COPY --from=dist . /opt/app
+
+# ---------------------------------------------------------------------------------------------
+# runtime: the distribution from the `build` stage. Last, so it is the default target.
+# ---------------------------------------------------------------------------------------------
+FROM runtime-base AS runtime
+COPY --from=build /src/apps/server/build/install/myapp-server /opt/app
