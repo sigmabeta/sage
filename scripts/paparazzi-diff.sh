@@ -14,15 +14,22 @@
 # script exits 1.
 #
 # Usage:
-#   sage/scripts/paparazzi-diff.sh [--keep] [--no-record] [--top N] [gradle-task]
-#     Run from anywhere inside the consuming app's checkout, but outside its sage/
-#     submodule: the repo to review is the one containing the current directory.
+#   scripts/dev/paparazzi-diff.sh [--keep] [--no-record] [--top N] [gradle-task]
+#     (or sage/scripts/paparazzi-diff.sh). Run from anywhere inside the app's checkout: the repo
+#     to review is the one containing the current directory, or the app itself when the current
+#     directory is inside its sage/ submodule or in no checkout (scripts/README.md).
 #     gradle-task  defaults to recordPaparazziDebug (all screenshot modules); pass a
 #                  scoped task to narrow it, e.g. :features:home:screenshot:recordPaparazziDebug
 #
 set -u
 
-REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do l="$(readlink "$src")"; case "$l" in /*) src="$l" ;; *) src="$(dirname "$src")/$l" ;; esac; done
+HERE="$(cd "$(dirname "$src")" && pwd -P)"
+# shellcheck source=lib/app.sh
+. "$HERE/lib/app.sh"
+
+REPO_ROOT="$(sage_app_root "$HERE")" || {
   echo "error: not inside a git repository" >&2; exit 1
 }
 cd "$REPO_ROOT" || exit 1
