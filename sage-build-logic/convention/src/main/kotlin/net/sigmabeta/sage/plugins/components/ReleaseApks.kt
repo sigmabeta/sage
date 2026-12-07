@@ -1,0 +1,175 @@
+package net.sigmabeta.sage.plugins.components
+
+import com.android.build.api.artifact.SingleArtifact
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import com.android.build.api.variant.ApplicationVariant
+import com.android.build.api.variant.BuiltArtifact
+import com.android.build.api.variant.BuiltArtifactsLoader
+import com.android.build.api.variant.FilterConfiguration
+import io.github.reactivecircus.appversioning.tasks.GenerateAppVersionInfo
+import net.sigmabeta.sage.plugins.versioning.generateTaskName
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.Project
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+import java.io.File
+import java.util.zip.GZIPOutputStream
+import javax.inject.Inject
+
+/** The Gradle property that names a release APK's `<prefix>`; defaults to the root project's name. */
+const val RELEASE_APK_PREFIX_PROPERTY = "sage.releaseApk.prefix"
+
+/** The ABI label of an APK that isn't split by ABI. */
+const val UNIVERSAL_ABI_LABEL = "universal"
+
+/** `collectReleaseApks` for the `release` variant, `collectFreeReleaseApks` for `freeRelease`. */
+fun collectReleaseApksTaskName(variantName: String): String =
+    "collect" + variantName.replaceFirstChar(Char::uppercaseChar) + "Apks"
+
+/**
+ * The ABI label of a built [apk]: its ABI filter's value (`arm64-v8a`, `x86_64`), or [UNIVERSAL_ABI_LABEL] when no
+ * ABI filter applies. Other filters (a density split, say) don't name the APK.
+ */
+fun releaseApkAbiLabel(apk: BuiltArtifact): String =
+    apk.filters.firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier ?: UNIVERSAL_ABI_LABEL
+
+/** `<prefix>-<versionName>-<abi>.apk`, the name a release APK is published under. */
+fun releaseApkFileName(prefix: String, versionName: String, abi: String): String =
+    "$prefix-$versionName-$abi.apk"
+
+/** `<prefix>-<versionName>-mapping.txt.gz`, the R8 mapping that retraces a crash from that release. */
+fun releaseMappingFileName(prefix: String, versionName: String): String =
+    "$prefix-$versionName-mapping.txt.gz"
+
+/**
+ * `sage.android.app`'s `collect<variant>Apks`: copies a release variant's APKs (one per ABI split, or the universal
+ * one) to `build/outputs/release-apks/`, named `<prefix>-<versionName>[-<abi>].apk`, and gzips the R8 mapping as
+ * `<prefix>-<versionName>-mapping.txt.gz` when the build was minified. CI uploads that directory as the release
+ * assets.
+ *
+ * The version name is the app-versioning plugin's output (the file its generate task writes), so the task never
+ * reads git itself and works with the configuration cache. [RELEASE_APK_PREFIX_PROPERTY] overrides the `<prefix>`,
+ * which defaults to the root project's name.
+ */
+internal fun Project.configureCollectReleaseApksTask(extension: ApplicationAndroidComponentsExtension) {
+    extension.onVariants(extension.selector().withBuildType(RELEASE_BUILD_TYPE)) { variant ->
+        // The app-versioning plugin registered its generate task in an earlier onVariants callback.
+        val generateTaskName = generateTaskName(variant.name)
+        if (generateTaskName !in project.tasks.names) return@onVariants
+        val generate = project.tasks.named(generateTaskName, GenerateAppVersionInfo::class.java)
+
+        tasks.register(collectReleaseApksTaskName(variant.name), CollectReleaseApks::class.java) {
+            group = "build"
+            description = "Collects the ${variant.name} APKs and R8 mapping, named by version and ABI."
+            apkDirectory.set(variant.artifacts.get(SingleArtifact.APK))
+            builtArtifactsLoader.set(variant.artifacts.getBuiltArtifactsLoader())
+            versionNameFile.set(generate.flatMap { it.versionNameFile })
+            prefix.set(providers.gradleProperty(RELEASE_APK_PREFIX_PROPERTY).orElse(rootProject.name))
+            outputDirectory.set(releaseApkOutputDirectory(variant))
+            if (variant.isMinifyEnabled) {
+                mappingFile.set(variant.artifacts.get(SingleArtifact.OBFUSCATION_MAPPING_FILE))
+            }
+        }
+    }
+}
+
+/** `build/outputs/release-apks` for the plain release variant, a directory per variant when it has a flavour. */
+private fun Project.releaseApkOutputDirectory(variant: ApplicationVariant) =
+    if (variant.name == RELEASE_BUILD_TYPE) {
+        layout.buildDirectory.dir(RELEASE_APKS_DIRECTORY)
+    } else {
+        layout.buildDirectory.dir("$RELEASE_APKS_DIRECTORY/${variant.name}")
+    }
+
+/**
+ * Copies a release variant's APKs and R8 mapping to a directory named by the version, so CI can upload them as the
+ * release assets without renaming them.
+ */
+@CacheableTask
+abstract class CollectReleaseApks : DefaultTask() {
+    @get:Inject
+    abstract val fileSystemOperations: FileSystemOperations
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val apkDirectory: DirectoryProperty
+
+    @get:Internal
+    abstract val builtArtifactsLoader: Property<BuiltArtifactsLoader>
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val versionNameFile: RegularFileProperty
+
+    @get:InputFile
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val mappingFile: RegularFileProperty
+
+    @get:Input
+    abstract val prefix: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun collect() {
+        val versionName = versionNameFile.get().asFile.readText().trim()
+        if (versionName.isEmpty()) {
+            throw GradleException(
+                "No version name in ${versionNameFile.get().asFile}: the app-versioning plugin found no git tag. " +
+                    "Build a release from a clone with its tags (in CI, check out with full history and tags).",
+            )
+        }
+        val prefix = prefix.get()
+        val apks = builtArtifactsLoader.get().load(apkDirectory.get())
+            ?: throw GradleException("Cannot read the release APKs in ${apkDirectory.get().asFile}")
+        check(apks.elements.isNotEmpty()) {
+            "No release APK in ${apkDirectory.get().asFile}: was the release build assembled?"
+        }
+
+        val output = outputDirectory.get().asFile
+        fileSystemOperations.delete { delete(output) }
+        output.mkdirs()
+
+        apks.elements.forEach { apk ->
+            val name = releaseApkFileName(prefix, versionName, releaseApkAbiLabel(apk))
+            fileSystemOperations.copy {
+                from(File(apk.outputFile))
+                into(output)
+                rename { name }
+            }
+            logger.lifecycle("Collected ${apk.outputFile} -> ${File(output, name)}")
+        }
+
+        if (mappingFile.isPresent) {
+            val mapping = mappingFile.get().asFile
+            if (!mapping.isFile) {
+                throw GradleException(
+                    "No R8 mapping at $mapping: the release was minified, so its mapping should exist.",
+                )
+            }
+            val name = releaseMappingFileName(prefix, versionName)
+            GZIPOutputStream(File(output, name).outputStream().buffered()).use { gzip ->
+                mapping.inputStream().use { it.copyTo(gzip) }
+            }
+            logger.lifecycle("Collected $mapping -> ${File(output, name)}")
+        }
+    }
+}
+
+private const val RELEASE_BUILD_TYPE = "release"
+private const val RELEASE_APKS_DIRECTORY = "outputs/release-apks"
