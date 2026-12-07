@@ -16,7 +16,7 @@
 # Ctrl-C is trapped so an interrupted run still restores the file it was probing.
 #
 # Usage:
-#   scripts/incremental-build-impact.sh [options]
+#   scripts/dev/incremental-build-impact.sh [options]
 #
 # Options:
 #   --app <gradle-path>    App project to analyse.       (default: :apps:android)
@@ -30,15 +30,22 @@
 #   -h | --help            Show this help.
 #
 # Examples:
-#   scripts/incremental-build-impact.sh
-#   scripts/incremental-build-impact.sh --app :apps:jvm
-#   scripts/incremental-build-impact.sh --filter '^:common:ui' --limit 10
-#   scripts/incremental-build-impact.sh --list
+#   scripts/dev/incremental-build-impact.sh
+#   scripts/dev/incremental-build-impact.sh --app :apps:jvm
+#   scripts/dev/incremental-build-impact.sh --filter '^:common:ui' --limit 10
+#   scripts/dev/incremental-build-impact.sh --list
 #
 set -uo pipefail
 
 # --- repo root -------------------------------------------------------------------------
-REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+# The checkout containing the current directory, or the app itself when the current directory is
+# inside its sage/ submodule (scripts/lib/app.sh).
+src="${BASH_SOURCE[0]}"
+while [[ -L "$src" ]]; do l="$(readlink "$src")"; case "$l" in /*) src="$l" ;; *) src="$(dirname "$src")/$l" ;; esac; done
+HERE="$(cd "$(dirname "$src")" && pwd -P)"
+# shellcheck source=lib/app.sh
+. "$HERE/lib/app.sh"
+REPO_ROOT="$(sage_app_root "$HERE")" || {
     echo "error: not inside a git repository" >&2; exit 1
 }
 cd "$REPO_ROOT"

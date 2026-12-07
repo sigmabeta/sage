@@ -33,7 +33,9 @@
 #
 set -uo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do l="$(readlink "$src")"; case "$l" in /*) src="$l" ;; *) src="$(dirname "$src")/$l" ;; esac; done
+HERE="$(cd "$(dirname "$src")" && pwd -P)"
 # shellcheck source=worktree-lib.sh
 . "$HERE/worktree-lib.sh"
 

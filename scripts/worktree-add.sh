@@ -15,27 +15,37 @@
 #
 # Options:
 #   --branch <branch>        branch to create, or to check out if it exists (default <prefix><name>)
-#   --branch-prefix <p>      prefix for the default branch name (env WORKTREE_BRANCH_PREFIX, default worktree/)
+#   --branch-prefix <p>      prefix for the default branch name (default: env WORKTREE_BRANCH_PREFIX,
+#                            then the app's WORKTREE_BRANCH_PREFIX, then worktree/)
 #   --dir <path>             where to put the worktree (default $WORKTREE_BASE/<name>, where
 #                            WORKTREE_BASE defaults to <main checkout>-worktrees)
 #   --copy <file>            also copy this file from the main checkout; repeatable
-#   --submodule <path>       populate only this submodule; repeatable (default: every submodule)
+#   --submodule <path>       populate only this submodule; repeatable (default: the app's
+#                            WORKTREE_SUBMODULES, else every submodule)
 #   --no-submodule           leave submodules empty
-#   --repo <dir>             act on the checkout in <dir> instead of the current directory's
+#   --repo <dir>             act on the checkout in <dir> instead of the app's (see below)
 #
-# base-ref defaults to HEAD of the checkout the script runs in. Run it from the main checkout or
-# from any linked worktree; files are copied from, and submodules borrowed from, the main checkout.
+# The checkout is the app the script serves: the current directory's, or the app whose sage/ the
+# script is in when it runs from inside sage/ or from outside any checkout. App defaults come from
+# that checkout's .sage/scripts.conf (scripts/README.md); options win over it.
+# base-ref defaults to HEAD of that checkout. Run it from the main checkout or from any linked
+# worktree; files are copied from, and submodules borrowed from, the main checkout.
 #
 set -uo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do l="$(readlink "$src")"; case "$l" in /*) src="$l" ;; *) src="$(dirname "$src")/$l" ;; esac; done
+HERE="$(cd "$(dirname "$src")" && pwd -P)"
+# shellcheck source=lib/app.sh
+. "$HERE/lib/app.sh"
 # shellcheck source=worktree-lib.sh
 . "$HERE/worktree-lib.sh"
 
 NAME=""
 BASE=""
 BRANCH=""
-PREFIX="${WORKTREE_BRANCH_PREFIX:-worktree/}"
+PREFIX=""
+PREFIX_SET=0
 DIR=""
 REPO=""
 COPY="local.properties"
@@ -48,7 +58,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
     --branch) BRANCH="${2:?--branch needs a value}"; shift 2 ;;
-    --branch-prefix) PREFIX="${2?--branch-prefix needs a value}"; shift 2 ;;
+    --branch-prefix) PREFIX="${2?--branch-prefix needs a value}"; PREFIX_SET=1; shift 2 ;;
     --dir) DIR="${2:?--dir needs a value}"; shift 2 ;;
     --copy) COPY="$COPY"$'\n'"${2:?--copy needs a value}"; shift 2 ;;
     --submodule) SUBS="$SUBS${2:?--submodule needs a value}"$'\n'; shift 2 ;;
@@ -66,9 +76,19 @@ done
 
 if [ -z "$NAME" ]; then usage >&2; exit 2; fi
 
-HERE_DIR="${REPO:-$PWD}"
+HERE_DIR="${REPO:-$(sage_app_root "$HERE" || printf '%s' "$PWD")}"
 MAIN="$(wt_main "$HERE_DIR")"
 if [ -z "$MAIN" ]; then echo "not inside a git repository: $HERE_DIR" >&2; exit 2; fi
+sage_conf_load "$HERE_DIR" || exit 2
+if [ "$PREFIX_SET" = 0 ]; then
+  if [ -n "${WORKTREE_BRANCH_PREFIX:-}" ]; then PREFIX="$WORKTREE_BRANCH_PREFIX"
+  elif [ -n "$SAGE_CONF_WORKTREE_BRANCH_PREFIX" ]; then PREFIX="$SAGE_CONF_WORKTREE_BRANCH_PREFIX"
+  else PREFIX="worktree/"
+  fi
+fi
+if [ -z "$SUBS" ] && [ -n "$SAGE_CONF_WORKTREE_SUBMODULES" ]; then
+  for s in $SAGE_CONF_WORKTREE_SUBMODULES; do SUBS="$SUBS$s"$'\n'; done
+fi
 BASE_SHA="$(git -C "$HERE_DIR" rev-parse --verify --quiet "${BASE:-HEAD}^{commit}")" \
   || { echo "unknown base ref: ${BASE:-HEAD}" >&2; exit 2; }
 BRANCH="${BRANCH:-$PREFIX$NAME}"
@@ -167,7 +187,7 @@ if [ "$SUBMODULE" = 1 ]; then
     pin="$(wt_pin "$DIR" "$s")"
     if [ -z "$pin" ]; then echo "warning: $s is not a submodule at $BASE_SHA; skipped" >&2; continue; fi
     ref="$MAIN/$s"
-    [ -e "$ref/.git" ] || fail "submodule $s is not initialised in the main checkout; initialise it there first"
+    [ -e "$ref/.git" ] || fail "submodule $s is not initialised in the main checkout ($MAIN)"$'\n'"$(sage_init_hint "$s" "$MAIN")"
     url="$(git -C "$ref" config --get remote.origin.url)" || fail "submodule $s has no origin remote in the main checkout"
     name="$(wt_submodule_name "$DIR" "$s")"
     mkdir -p "$(dirname "$GITDIR/modules/$name")" || fail "cannot create the submodule git dir"
