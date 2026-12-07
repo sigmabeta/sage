@@ -64,7 +64,7 @@ removed on exit. Every path a test writes below is inside it.
 | `assert_file <what> <path>` / `assert_no_file <what> <path>` | A path exists / does not. |
 | `assert_golden <name> [<text>]` | Compare `<text>` (default: the whole last run) with `golden/<name>.txt`. |
 | `app_test_capture` | The whole last run as one text: exit code, stdout, stderr, `summary.txt`, file list. |
-| `app_test_normalise` | The filter goldens go through (timings, dates, the scratch path). Redefine it to add your own. |
+| `app_test_normalise` | The filter goldens go through; redefine it, starting from `app_test_normalise_default` (timings, dates, the scratch path), to add your own. |
 | `app_test_new_app <name> [--sage-copy\|--no-sage]` | A scratch app root with the wrapper, `sage`, the stub `./gradlew` and a git repository. |
 | `app_test_stub <path> [<rc-variable>]` | A stub task script at `<path>`: logs its arguments, exits with `$<rc-variable>` (default `STUB_RC`). |
 | `app_test_path_prepend <dir>` | Put `<dir>` first on `PATH`, for a stub command. |
@@ -120,7 +120,8 @@ it (`git -C "$APP" commit -qam stub`) so the tree stays clean.
 | `STUB_GRADLE_RC` | Exit with this status. Unset: decide from `STUB_FAIL` / `STUB_SKIP`. |
 | `STUB_FAIL` | Task names (words) that exit 1. |
 | `STUB_SKIP` | Task names that exit 3 — an opt-in task's "no device". |
-| `STUB_REPORTS=1` | Leave a sample module's `build/reports`, JUnit XML, Paparazzi output and the submodule's reports behind. |
+| `STUB_OUTPUTS` | Files a build would leave, created relative to the working directory (so the wrapper has something to collect). |
+| `STUB_REPORTS=1` | Shorthand for SAGE's sample module output: a report, JUnit XML, a Paparazzi diff and the submodule's own report. |
 | `STUB_KILL_PARENT=1` | Kill the script under test midway, as a crashed build would. |
 | `STUB_ADDITIONAL_OUT` | A task whose name contains `connected` writes AGP-shaped benchmark results (see the file). |
 
@@ -141,13 +142,11 @@ rewrites it instead, and is **off by default**:
 APP_TEST_UPDATE_GOLDEN=1 /bin/bash scripts/tests/verify-test.sh   # then review the diff
 ```
 
-Define `app_test_normalise` (same name, reading stdin) to normalise more, e.g. a per-case path so one
-golden serves several cases:
+Define `app_test_normalise` to normalise more, e.g. a per-case path so one golden serves several
+cases — start from the default, so the timings and dates stay out:
 
 ```bash
-app_test_normalise() {
-  sed -E -e 's# in [0-9]+s# in Ns#' -e "s#$APP_TEST_CASE#<CASE>#g"
-}
+app_test_normalise() { app_test_normalise_default | sed -E "s#$APP_TEST_CASE#<CASE>#g"; }
 ```
 
 Use assertions for the things that matter and goldens for the whole picture; a golden alone tells you

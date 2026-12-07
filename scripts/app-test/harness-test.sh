@@ -84,6 +84,9 @@ run_stub env STUB_DIR="$stub_case" STUB_REPORTS=1 "$STUB" reports >/dev/null
 assert_file "stub gradlew: STUB_REPORTS leaves a module's reports" "$stub_case/mod-a/build/reports/tests/index.html"
 assert_file "stub gradlew: …its JUnit XML" "$stub_case/mod-a/build/test-results/test/TEST-a.xml"
 assert_file "stub gradlew: …Paparazzi output" "$stub_case/mod-a/build/paparazzi/failures/diff.png"
+run_stub env STUB_DIR="$stub_case" STUB_OUTPUTS="apps/android/build/outputs/apk/debug/app-debug.apk" "$STUB" apk >/dev/null
+assert_file "stub gradlew: STUB_OUTPUTS creates the files a build would leave" \
+  "$stub_case/apps/android/build/outputs/apk/debug/app-debug.apk"
 
 # ---- the worked example in README.md: the app it tests --------------------------------------------
 snippet() { # <marker-name>: the fenced block between <!-- <name>:start --> and <!-- <name>:end -->

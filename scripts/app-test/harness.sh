@@ -105,9 +105,13 @@ assert_no_file() { if [ -e "$2" ]; then bad "$1: unexpected $2"; else ok; fi; }
 # ---- goldens -------------------------------------------------------------------------------------
 
 # app_test_normalise: the filter every golden compare goes through, so a golden holds what matters
-# and not the noise. The default drops timings, the summary's timestamp and the scratch path; define
-# your own (same name, reading stdin) to add anything else, e.g. a per-case directory.
-app_test_normalise() {
+# and not the noise. Redefine it to add rules, starting from the default so timings, the summary's
+# timestamp and the scratch path stay out of every golden:
+#   app_test_normalise() { app_test_normalise_default | sed -E "s#$APP_TEST_CASE#<CASE>#g"; }
+app_test_normalise() { app_test_normalise_default; }
+
+# app_test_normalise_default: the built-in rules — timings, the summary's timestamp, the scratch path.
+app_test_normalise_default() {
   sed -E \
     -e 's# in [0-9]+s# in Ns#' \
     -e 's# +[0-9]+s$# Ns#' \

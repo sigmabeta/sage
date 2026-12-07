@@ -10,13 +10,14 @@
 #   STUB_GRADLE_RC      exit with this status; unset: decide from STUB_FAIL / STUB_SKIP
 #   STUB_FAIL           task names (words) that exit 1
 #   STUB_SKIP           task names (words) that exit 3 — an opt-in task's "no device"
-#   STUB_REPORTS=1      leave the sample module's reports, JUnit XML and Paparazzi output behind
+#   STUB_OUTPUTS        files a build would leave, created (empty dirs included) relative to the
+#                       working directory; STUB_REPORTS=1 is the shorthand for SAGE's sample module
 #   STUB_KILL_PARENT=1  kill the script under test midway, as a crashed build would
 #   STUB_ADDITIONAL_OUT when set, a task whose name contains "connected" writes AGP-shaped benchmark
 #                       results (see the block below)
 #
 # One stub for every script test in SAGE and its apps: it does what scripts/tests/stubs/gradlew did
-# (log, STUB_FAIL/STUB_SKIP, STUB_REPORTS, STUB_KILL_PARENT) plus what
+# (log, STUB_FAIL/STUB_SKIP, STUB_OUTPUTS/STUB_REPORTS, STUB_KILL_PARENT) plus what
 # testing/perfbench/scripts/test/stubs/gradlew did (gradle.env, the connected-benchmark results), so
 # those two can be replaced by a copy of this file.
 set -uo pipefail
@@ -25,16 +26,18 @@ log="${STUB_LOG:-${STUB_DIR:-.}/gradle.log}"
 [ -z "${STUB_DIR:-}" ] || env >>"$STUB_DIR/gradle.env"
 echo "gradlew $*" >>"$log"
 
+# The files a build leaves: an app says which ones (its wrapper collects them), or takes SAGE's
+# sample module.
 if [ -n "${STUB_REPORTS:-}" ]; then
-  # The trees a real build leaves: a module's reports, its JUnit XML, Paparazzi diffs, and the
-  # submodule's own reports (which the runner must prune).
-  mkdir -p mod-a/build/reports/tests mod-a/build/test-results/test mod-a/build/paparazzi/failures \
-    sage/build/reports
-  echo r >mod-a/build/reports/tests/index.html
-  echo x >mod-a/build/test-results/test/TEST-a.xml
-  echo p >mod-a/build/paparazzi/failures/diff.png
-  echo s >sage/build/reports/submodule-only.txt
+  STUB_OUTPUTS="${STUB_OUTPUTS:-mod-a/build/reports/tests/index.html
+mod-a/build/test-results/test/TEST-a.xml
+mod-a/build/paparazzi/failures/diff.png
+sage/build/reports/submodule-only.txt}"
 fi
+for f in ${STUB_OUTPUTS:-}; do
+  mkdir -p "$(dirname "$f")"
+  echo x >"$f"
+done
 
 [ -z "${STUB_KILL_PARENT:-}" ] || kill -9 "$PPID"   # the run dies midway
 
