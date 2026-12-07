@@ -20,6 +20,9 @@ object SageWebBundle {
     const val PRODUCTION = "production"
     const val DEVELOPMENT = "development"
 
+    /** Every flavour. */
+    val FLAVOURS: List<String> = listOf(PRODUCTION, DEVELOPMENT)
+
     /** The consumable configuration of the browser app that carries the bundle of [flavour]. */
     fun elementsName(flavour: String): String = "${flavour}WebBundleElements"
 
