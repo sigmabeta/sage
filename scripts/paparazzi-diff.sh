@@ -17,7 +17,7 @@
 #   scripts/dev/paparazzi-diff.sh [--keep] [--no-record] [--top N] [gradle-task]
 #     (or sage/scripts/paparazzi-diff.sh). Run from anywhere inside the app's checkout: the repo
 #     to review is the one containing the current directory, or the app itself when the current
-#     directory is inside its sage/ submodule.
+#     directory is inside its sage/ submodule or in no checkout (scripts/README.md).
 #     gradle-task  defaults to recordPaparazziDebug (all screenshot modules); pass a
 #                  scoped task to narrow it, e.g. :features:home:screenshot:recordPaparazziDebug
 #

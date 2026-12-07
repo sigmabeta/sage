@@ -666,6 +666,8 @@ wrappers; see [`scripts/worktree-scripts.md`](scripts/worktree-scripts.md). Test
 
 ## How to Consume SAGE
 
+**Developer scripts:** every app exposes SAGE's scripts at the same paths (`scripts/dev/<name>.sh`, `scripts/ci/verify.sh`, `scripts/benchmark/device-<axis>.sh`) with its defaults in `.sage/scripts.conf`; see [`scripts/README.md`](scripts/README.md).
+
 ### 1. Add SAGE as a submodule
 
 ```bash

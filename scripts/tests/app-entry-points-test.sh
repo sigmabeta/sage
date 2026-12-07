@@ -108,6 +108,9 @@ g -C "$APP" push -q -u origin main 2>/dev/null
 # the entry-point template
 # ============================================================================
 assert_eq "template: two comment lines and one command" 3 "$(wc -l <"$SCRIPTS/templates/dev-entry-point.sh" | tr -d ' ')"
+while IFS= read -r line; do
+  if grep -qxF -- "$line" "$SCRIPTS/README.md"; then ok; else bad "template: scripts/README.md quotes it as it is: $line"; fi
+done <"$SCRIPTS/templates/dev-entry-point.sh"
 for t in $TOOLS; do
   assert_eq "template: the copy for $t is byte-identical" "" "$(cmp "$SCRIPTS/templates/dev-entry-point.sh" "$APP/scripts/dev/$t.sh" 2>&1)"
 done

@@ -1,8 +1,8 @@
 # Worktree scripts
 
 Three scripts for apps that keep parallel linked worktrees of a checkout that contains the SAGE
-submodule. They live in `sage/scripts/` and an app calls them from thin wrappers that supply the
-app's own parameters, the way an app's `verify.sh` wraps `verify-lib.sh`.
+submodule. They live in `sage/scripts/`; an app reaches them through the entry points
+`scripts/dev/<name>.sh` and keeps its own defaults in `.sage/scripts.conf` (see [`README.md`](README.md)).
 
 | Script | What it does |
 |---|---|
@@ -65,50 +65,28 @@ still points at the commit it was created at. A worktree that was locked in the 
 To know whose the branch is, the script creates it once the checkout has succeeded, so a post-checkout
 hook of a new worktree runs with HEAD detached at the base commit.
 
-## Wrappers
+## An app's parameters
 
 An app keeps what is its own: the submodule path, the base directory, the branch naming, the files to
-copy, and its ticket gates (which are not shared). The shared scripts take those as options or
-environment variables (`WORKTREE_BASE`, `WORKTREE_BRANCH_PREFIX`).
+copy, and its ticket gates (which are not shared). The scripts take those as options, environment
+variables (`WORKTREE_BASE`, `WORKTREE_BRANCH_PREFIX`), or keys in the app's `.sage/scripts.conf`; an
+option wins over the environment, and the environment over the file. The entry points themselves are
+copies of one template and carry no parameters. [`README.md`](README.md) lists the keys.
 
-### An app that has one submodule, `sage`, and names branches `worktree/<name>`
+An app that has one submodule, `sage`, names branches `worktree/<name>` and fails a linked worktree
+that holds a stray `.scratch` directory:
 
-`scripts/dev/worktree-add.sh`:
-
-```bash
-#!/usr/bin/env bash
-# Create a build-ready worktree: scripts/dev/worktree-add.sh <name> [base-ref] [options]
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-exec "$ROOT/sage/scripts/worktree-add.sh" --repo "$ROOT" --submodule sage --branch-prefix worktree/ "$@"
+```sh
+WORKTREE_SUBMODULES=sage
+HYGIENE_STRAY=.scratch
 ```
 
-`scripts/dev/worktree-rm.sh`:
+An app that checks only the shared stash and the stray directory, in every worktree at once:
 
-```bash
-#!/usr/bin/env bash
-# Remove worktrees: scripts/dev/worktree-rm.sh [--force] <path>...
-exec "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/sage/scripts/worktree-rm.sh" "$@"
+```sh
+HYGIENE_CHECKS=stash,stray
+HYGIENE_STRAY=.scratch
+HYGIENE_ALL=1
 ```
 
-`scripts/dev/check-worktree-hygiene.sh` (checks the one checkout it is called for, or the directory given):
-
-```bash
-#!/usr/bin/env bash
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-exec "$ROOT/sage/scripts/check-worktree-hygiene.sh" --repo "$ROOT" --submodule sage "$@"
-```
-
-### An app that checks every worktree for a stray scratch directory, and keeps no worktree script of its own
-
-`scripts/dev/check-worktree-hygiene.sh` checks the shared stash and the stray directory in every
-worktree, and not the working tree itself:
-
-```bash
-#!/usr/bin/env bash
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-exec "$ROOT/sage/scripts/check-worktree-hygiene.sh" --repo "$ROOT" --all --checks stash,stray --stray .scratch "$@"
-```
-
-`scripts/dev/worktree-rm.sh` is the same one-line wrapper as above. Its own branch naming, if it has
-any, goes in an add wrapper the same way: `--branch-prefix <prefix>`, or `WORKTREE_BASE` for the
-directory.
+Giving `check-worktree-hygiene.sh` a directory (or `--worktree <dir>`) then checks just that worktree.
