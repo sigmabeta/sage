@@ -379,9 +379,13 @@ as before, a constant expression (an annotation argument, another `const val`) d
 <script src="app.js"></script>
 ```
 
-`checkWebIndexHtml` fails both distributions, the dev server and `check` when the page does not load it, loads it
-after the bundle, or loads it `async`, `defer` or as a module, and the message names the line to add. SAGE does not
-rewrite the page itself: the dev server serves the app's `index.html` as it is, so the tag has to be in the source.
+`checkWebIndexHtml` runs before both webpack tasks (so a missing tag fails before the slow bundle), both
+distributions, the dev server and `check`. It fails when the page does not load it, loads it after the bundle, or
+loads it with `async`, `defer`, `nomodule` or a `type` other than none, `text/javascript` or `application/javascript`,
+and the message names the line to add. The `src` must be `build-info.js` at the page's root (`./build-info.js`,
+`/build-info.js` and a query or fragment are fine; `js/build-info.js` is not). It also fails when the app's own
+`jsMain` resources hold a `build-info.js`, which would collide with the generated one. SAGE does not rewrite the page
+itself: the dev server serves the app's `index.html` as it is, so the tag has to be in the source.
 
 **Why.** A Kotlin/JS app's compile and webpack tasks are slow and, with the identity in their inputs, every commit,
 branch or build time would make them miss the build cache. `build-info.js` is not a `jsMain` resource on purpose:

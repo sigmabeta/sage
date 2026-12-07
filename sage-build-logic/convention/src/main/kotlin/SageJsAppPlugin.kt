@@ -13,11 +13,13 @@ import net.sigmabeta.sage.plugins.web.WEB_BUILD_INFO_SCRIPT
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Copy
 import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.create
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+import java.io.File
 
 /**
  * What `sage.js.app` needs to know about the browser app. Set it in the `sageJsApp` block. The build info settings
@@ -75,7 +77,12 @@ class SageJsAppPlugin : Plugin<Project> {
                         // The dev server serves build-info.js from its own directory, as the distribution does.
                         runTask {
                             dependsOn(generateWebBuildInfo, checkIndexHtml)
-                            doFirst { devServerProperty.orNull?.static(buildInfoScript.get().asFile.absolutePath) }
+                            // Captures only the task and a Provider, never the project: configuration-cache safe.
+                            doFirst {
+                                val devServer = devServerProperty.orNull
+                                    ?: error("$name has no devServer configuration, so $WEB_BUILD_INFO_SCRIPT would not be served.")
+                                devServer.static(buildInfoScript.get().asFile.absolutePath)
+                            }
                         }
                     }
                     binaries.executable()
@@ -95,6 +102,9 @@ class SageJsAppPlugin : Plugin<Project> {
                 dependsOn(checkIndexHtml)
             }
             tasks.named("check") { dependsOn(checkIndexHtml) }
+            // A page that cannot load build-info.js fails before the slow bundle, not after it. Only ordering: the
+            // check's marker is not an input of webpack.
+            tasks.named { it in WEBPACK_TASKS }.configureEach { dependsOn(checkIndexHtml) }
 
             exposeBundle(SageWebBundle.PRODUCTION)
             exposeBundle(SageWebBundle.DEVELOPMENT)
@@ -112,9 +122,10 @@ class SageJsAppPlugin : Plugin<Project> {
         tasks.register("checkWebIndexHtml", CheckWebIndexHtml::class.java) {
             group = "verification"
             description = "Checks that index.html loads $WEB_BUILD_INFO_SCRIPT before the app bundle."
-            resources.from(tasks.named("jsProcessResources"))
+            val processedResources = tasks.named("jsProcessResources", Copy::class.java).map { it.destinationDir }
+            indexHtml.from(processedResources.map { File(it, "index.html") })
+            appBuildInfoScript.from(processedResources.map { File(it, WEB_BUILD_INFO_SCRIPT) })
             bundleFileName.set(app.outputFileName)
-            indexName.set("index.html")
             marker.set(layout.buildDirectory.file("checkWebIndexHtml/ok"))
         }
 
@@ -133,3 +144,6 @@ class SageJsAppPlugin : Plugin<Project> {
         }
     }
 }
+
+/** The Kotlin/JS webpack tasks that bundle the app, one per binary mode. */
+private val WEBPACK_TASKS = setOf("jsBrowserProductionWebpack", "jsBrowserDevelopmentWebpack")

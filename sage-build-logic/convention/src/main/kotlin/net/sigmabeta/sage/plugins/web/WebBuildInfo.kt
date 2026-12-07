@@ -142,18 +142,22 @@ abstract class GenerateWebBuildInfo : GenerateBuildInfo() {
 
 /**
  * What is wrong with how [html] loads [WEB_BUILD_INFO_SCRIPT], or null when nothing is. The page must load it with a
- * plain, synchronous `<script src>` (no `async`, `defer` or `type="module"`), before the `<script>` that loads
- * [bundleFileName] when the page has one. Script tags inside HTML comments do not count.
+ * plain, synchronous classic `<script src="build-info.js">`: no `async`, `defer` or `nomodule` attribute, and a `type`
+ * that is absent, empty, `text/javascript` or `application/javascript`. It must come before the `<script>` that loads
+ * [bundleFileName] when the page has one. A `src` matches after a leading `./` or `/`, the query and the fragment are
+ * stripped; any other folder does not. Script tags inside HTML comments do not count.
  */
 fun webIndexHtmlProblem(html: String, bundleFileName: String): String? {
-    val scripts = SCRIPT_TAG.findAll(html.replace(HTML_COMMENT, "")).map { it.groupValues[1] }.toList()
-    val buildInfo = scripts.indexOfFirst { scriptFileName(it) == WEB_BUILD_INFO_SCRIPT }
-    val bundle = scripts.indexOfFirst { scriptFileName(it) == bundleFileName }
+    val scripts = SCRIPT_TAG.findAll(html.replace(HTML_COMMENT, "")).map { scriptAttributes(it.groupValues[1]) }.toList()
+    val buildInfo = scripts.indexOfFirst { scriptPath(it) == WEB_BUILD_INFO_SCRIPT }
+    val bundle = scripts.indexOfFirst { scriptPath(it) == bundleFileName }
     val fix = "Add <script src=\"$WEB_BUILD_INFO_SCRIPT\"></script> before <script src=\"$bundleFileName\"></script>."
+    val notPlain = if (buildInfo < 0) null else notPlainScript(scripts[buildInfo])
     return when {
         buildInfo < 0 -> "It does not load $WEB_BUILD_INFO_SCRIPT, which WebBuildInfo reads the build identity from. $fix"
-        ASYNC_ATTRIBUTE.containsMatchIn(scripts[buildInfo]) ->
-            "It loads $WEB_BUILD_INFO_SCRIPT asynchronously; WebBuildInfo needs it before the app bundle runs. $fix"
+        notPlain != null ->
+            "It loads $WEB_BUILD_INFO_SCRIPT with $notPlain; WebBuildInfo needs a plain, synchronous script that runs " +
+                "before the app bundle. $fix"
         bundle in 0..<buildInfo -> "It loads $WEB_BUILD_INFO_SCRIPT after the app bundle. $fix"
         else -> null
     }
@@ -161,32 +165,51 @@ fun webIndexHtmlProblem(html: String, bundleFileName: String): String? {
 
 private val HTML_COMMENT = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
 private val SCRIPT_TAG = Regex("<script\\b([^>]*)>", RegexOption.IGNORE_CASE)
-private val SRC_ATTRIBUTE = Regex("\\bsrc\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", RegexOption.IGNORE_CASE)
-private val ASYNC_ATTRIBUTE = Regex("\\b(async|defer)\\b|\\btype\\s*=\\s*[\"']?module", RegexOption.IGNORE_CASE)
 
-private fun scriptFileName(attributes: String): String? {
-    val match = SRC_ATTRIBUTE.find(attributes) ?: return null
-    val src = match.groupValues.drop(1).first { it.isNotEmpty() }
-    return src.substringBefore('?').substringBefore('#').substringAfterLast('/')
+/** One attribute: its name, then an optional double-quoted, single-quoted or unquoted value. */
+private val ATTRIBUTE = Regex("([^\\s\"'>/=]+)(?:\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'=<>`]+)))?")
+
+private val CLASSIC_SCRIPT_TYPES = setOf("", "text/javascript", "application/javascript")
+
+/** The tag's attributes by lower-cased name; a bare attribute has the value "". The first of a repeated name wins. */
+private fun scriptAttributes(attributes: String): Map<String, String> = buildMap {
+    ATTRIBUTE.findAll(attributes).forEach { match ->
+        val value = match.groupValues.drop(2).firstOrNull { it.isNotEmpty() } ?: ""
+        putIfAbsent(match.groupValues[1].lowercase(), value)
+    }
+}
+
+/** The script's `src` without its query, its fragment and a leading `./` or `/`, or null without a `src`. */
+private fun scriptPath(attributes: Map<String, String>): String? =
+    attributes["src"]?.trim()?.substringBefore('?')?.substringBefore('#')?.removePrefix("./")?.removePrefix("/")
+
+/** The attribute that keeps the script from being a plain, synchronous classic script, or null when none does. */
+private fun notPlainScript(attributes: Map<String, String>): String? {
+    listOf("async", "defer", "nomodule").firstOrNull { it in attributes }?.let { return "`$it`" }
+    val type = attributes["type"]?.trim()?.lowercase()
+    return if (type == null || type in CLASSIC_SCRIPT_TYPES) null else "`type=\"$type\"`"
 }
 
 /**
  * Fails the build when the browser app's `index.html` does not load [WEB_BUILD_INFO_SCRIPT] as
- * [webIndexHtmlProblem] requires. A page without it would start, then fail on the first read of `WebBuildInfo`.
+ * [webIndexHtmlProblem] requires, or when the app's own resources hold a [WEB_BUILD_INFO_SCRIPT] that would collide
+ * with the generated one. A page without it would start, then fail on the first read of `WebBuildInfo`.
  */
 @CacheableTask
 abstract class CheckWebIndexHtml : DefaultTask() {
-    /** The processed `jsMain` resources; `index.html` is at their root. */
+    /** `index.html` at the root of the processed `jsMain` resources; it may not exist. */
     @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val resources: ConfigurableFileCollection
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val indexHtml: ConfigurableFileCollection
+
+    /** [WEB_BUILD_INFO_SCRIPT] at the root of the processed `jsMain` resources, which must not exist. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val appBuildInfoScript: ConfigurableFileCollection
 
     /** The bundle's file name, e.g. `app.js`. */
     @get:Input
     abstract val bundleFileName: Property<String>
-
-    @get:Input
-    abstract val indexName: Property<String>
 
     /** An empty marker, so the check is up to date while the page is unchanged. */
     @get:OutputFile
@@ -194,9 +217,15 @@ abstract class CheckWebIndexHtml : DefaultTask() {
 
     @TaskAction
     fun check() {
-        val index = resources.files.map { File(it, indexName.get()) }.firstOrNull(File::isFile)
+        appBuildInfoScript.files.firstOrNull(File::isFile)?.let { script ->
+            error(
+                "$script: the browser app's resources must not contain $WEB_BUILD_INFO_SCRIPT; generateWebBuildInfo " +
+                    "writes it into the distribution. Remove or rename it.",
+            )
+        }
+        val index = indexHtml.files.firstOrNull(File::isFile)
             ?: error(
-                "The browser app has no ${indexName.get()} in its jsMain resources. It must load " +
+                "The browser app has no index.html in its jsMain resources. It must load " +
                     "$WEB_BUILD_INFO_SCRIPT before ${bundleFileName.get()}: <script src=\"$WEB_BUILD_INFO_SCRIPT\"></script>.",
             )
         webIndexHtmlProblem(index.readText(), bundleFileName.get())?.let { problem -> error("$index: $problem") }

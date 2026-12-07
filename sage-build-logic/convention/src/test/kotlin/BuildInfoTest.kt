@@ -297,13 +297,51 @@ class BuildInfoTest {
     }
 
     @Test
-    fun `a page that loads build-info js late or asynchronously fails`() {
+    fun `a page that loads build-info js after the bundle fails`() {
         val late = webIndexHtmlProblem("<script src=\"app.js\"></script><script src=\"build-info.js\"></script>", "app.js")
-        assertTrue(late!!.startsWith("It loads build-info.js after the app bundle."), late)
 
-        listOf("async", "defer", "type=\"module\"").forEach { attribute ->
-            val problem = webIndexHtmlProblem("<script $attribute src=\"build-info.js\"></script><script src=\"app.js\"></script>", "app.js")
-            assertTrue(problem!!.startsWith("It loads build-info.js asynchronously"), "$attribute: $problem")
+        assertTrue(late!!.startsWith("It loads build-info.js after the app bundle."), late)
+    }
+
+    @Test
+    fun `only a plain synchronous classic script tag passes`() {
+        // The build-info.js tag's attributes, before src, and the attribute the problem names (null: it passes).
+        val cases = listOf(
+            "" to null,
+            "type=\"text/javascript\"" to null,
+            "type=\"application/javascript\"" to null,
+            "TYPE=\"Text/JavaScript\"" to null,
+            "type=\"\"" to null,
+            "data-async-loaded" to null,
+            "data-defer=\"1\" class=\"nomodule-ish\"" to null,
+            "async" to "`async`",
+            "ASYNC=\"async\"" to "`async`",
+            "defer" to "`defer`",
+            "nomodule" to "`nomodule`",
+            "type=\"module\"" to "`type=\"module\"`",
+            "type=module" to "`type=\"module\"`",
+            "type=\"text/plain\"" to "`type=\"text/plain\"`",
+            "type='importmap'" to "`type=\"importmap\"`",
+        )
+        cases.forEach { (attributes, named) ->
+            val problem = webIndexHtmlProblem("<script $attributes src=\"build-info.js\"></script><script src=\"app.js\"></script>", "app.js")
+            if (named == null) {
+                assertNull(problem, attributes)
+            } else {
+                assertTrue(problem != null && problem.startsWith("It loads build-info.js with $named;"), "$attributes: $problem")
+            }
+        }
+    }
+
+    @Test
+    fun `the src must name build-info js at the page's root`() {
+        fun problem(src: String) = webIndexHtmlProblem("<script src=\"$src\"></script><script src=\"app.js\"></script>", "app.js")
+
+        listOf("build-info.js", "./build-info.js", "/build-info.js", "build-info.js?v=2#x", " build-info.js ", "build-info.js?defer=async#type=module").forEach { src ->
+            assertNull(problem(src), src)
+        }
+        listOf("js/build-info.js", "defer/build-info.js", "./js/build-info.js", "build-info.json", "my-build-info.js").forEach { src ->
+            assertTrue(problem(src)!!.startsWith("It does not load build-info.js"), src)
         }
     }
 

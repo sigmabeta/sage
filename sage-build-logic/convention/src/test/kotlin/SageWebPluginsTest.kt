@@ -8,6 +8,8 @@ import org.gradle.api.tasks.Sync
 import org.gradle.testfixtures.ProjectBuilder
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsEnvSpec
+import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack
+import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpackConfig
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -170,16 +172,22 @@ class SageWebPluginsTest {
             assertTrue(":apps:js:checkWebIndexHtml" in distribution.dependencyPaths(), name)
         }
         assertTrue(":apps:js:checkWebIndexHtml" in js.taskNamed("check").dependencyPaths())
-        assertEquals(setOf("jsProcessResources"), (js.taskNamed("checkWebIndexHtml") as CheckWebIndexHtml).resources.buildDependencies.getDependencies(null).map { it.name }.toSet())
+        val check = js.taskNamed("checkWebIndexHtml") as CheckWebIndexHtml
+        val processed = File(js.layout.buildDirectory.get().asFile, "processedResources/js/main")
+        assertEquals(setOf(File(processed, "index.html")), check.indexHtml.files)
+        assertEquals(setOf(File(processed, "build-info.js")), check.appBuildInfoScript.files)
+        assertEquals(setOf("jsProcessResources"), check.indexHtml.buildDependencies.getDependencies(null).map { it.name }.toSet())
     }
 
     @Test
-    fun `the index check fails a page without build-info js and passes one with it`() {
+    fun `the index check fails a page without build-info js, or an app that ships its own, and passes one with it`() {
         val js = builds().js
         val check = js.taskNamed("checkWebIndexHtml") as CheckWebIndexHtml
         val resources = Files.createTempDirectory("resources").toFile()
-        check.resources.setFrom(resources)
         val index = File(resources, "index.html")
+        val appScript = File(resources, "build-info.js")
+        check.indexHtml.setFrom(index)
+        check.appBuildInfoScript.setFrom(appScript)
 
         val missing = assertFailsWith<IllegalStateException> { check.check() }
         assertTrue("has no index.html" in missing.message!!, missing.message)
@@ -191,6 +199,46 @@ class SageWebPluginsTest {
         index.writeText("<script src=\"build-info.js\"></script><script src=\"app.js\"></script>")
         check.check()
         assertTrue(check.marker.get().asFile.isFile)
+
+        appScript.writeText("globalThis.sageBuildInfo = {};")
+        val collision = assertFailsWith<IllegalStateException> { check.check() }
+        assertTrue("must not contain build-info.js" in collision.message!!, collision.message)
+    }
+
+    @Test
+    fun `the webpack tasks run after the index check`() {
+        val js = builds().js
+
+        listOf("jsBrowserProductionWebpack", "jsBrowserDevelopmentWebpack").forEach { name ->
+            assertTrue(":apps:js:checkWebIndexHtml" in js.taskNamed(name).dependencyPaths(), name)
+        }
+    }
+
+    @Test
+    fun `the dev server tasks generate and check first, then serve the script's folder`() {
+        val js = builds().js
+        val scriptDirectory = (js.taskNamed("generateWebBuildInfo") as GenerateWebBuildInfo).scriptDirectory.get().asFile
+
+        listOf("jsBrowserDevelopmentRun", "jsBrowserProductionRun").forEach { name ->
+            val run = js.taskNamed(name) as KotlinWebpack
+            assertTrue(":apps:js:generateWebBuildInfo" in run.dependencyPaths(), name)
+            assertTrue(":apps:js:checkWebIndexHtml" in run.dependencyPaths(), name)
+
+            run.devServerProperty.set(KotlinWebpackConfig.DevServer())
+            run.runFirstActions()
+            assertEquals(listOf(scriptDirectory.absolutePath), run.devServerProperty.get().statics.map { it.directory }, name)
+        }
+    }
+
+    @Test
+    fun `a dev server without a devServer configuration fails rather than not serving the script`() {
+        val run = builds().js.taskNamed("jsBrowserDevelopmentRun") as KotlinWebpack
+        // KGP sets a convention; without it and a value, the property is absent.
+        run.devServerProperty.unsetConvention()
+        run.devServerProperty.unset()
+
+        val failure = assertFailsWith<IllegalStateException> { run.runFirstActions() }
+        assertEquals("jsBrowserDevelopmentRun has no devServer configuration, so build-info.js would not be served.", failure.message)
     }
 
     @Test
