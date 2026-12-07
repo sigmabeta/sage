@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     `kotlin-dsl`
@@ -23,11 +24,23 @@ kotlin {
     }
 }
 
-// The builds SageDesktopAppBuildTest runs see the plugin's runtime classpath, plus the Kotlin and Compose compiler
-// plugins, which the convention only compiles against (a consuming build's root brings them).
-val testKitPlugins: Configuration = configurations.create("testKitPlugins")
+// The builds the TestKit tests run see the plugin's runtime dependencies plus the plugins the convention only
+// compiles against (a consuming build's root brings them). They resolve as one graph, as they do in an app's
+// build: resolved apart, the Android tools libraries Paparazzi brings would shadow the newer ones AGP needs.
+val testKitPlugins: Configuration = configurations.create("testKitPlugins") {
+    isCanBeConsumed = false
+    extendsFrom(configurations.implementation.get(), configurations.runtimeOnly.get())
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+        attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL))
+        attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(TargetJvmEnvironment.STANDARD_JVM))
+        attribute(GradlePluginApiVersion.GRADLE_PLUGIN_API_VERSION_ATTRIBUTE, objects.named(gradle.gradleVersion))
+    }
+}
 tasks.pluginUnderTestMetadata {
-    pluginClasspath.from(testKitPlugins)
+    pluginClasspath.setFrom(sourceSets.main.map { it.output }, testKitPlugins)
 }
 
 dependencies {
@@ -75,7 +88,22 @@ dependencies {
     testImplementation(gradleTestKit())
     testKitPlugins(libs.kotlin.gradlePlugin)
     testKitPlugins(libs.kotlin.compose.compiler.gradlePlugin)
+    // SageLintBuildTest builds an app module, which brings AGP, detekt and ktlint the way an app's root does.
+    testKitPlugins(libs.android.gradlePlugin)
+    testKitPlugins(libs.detekt.gradlePlugin)
+    testKitPlugins("org.jlleitschuh.gradle.ktlint:org.jlleitschuh.gradle.ktlint.gradle.plugin:${libs.versions.ktlintGradle.get()}")
 }
+
+// SageLintBuildTest runs real lint, which needs the Android SDK: CI sets ANDROID_HOME, a developer's checkout
+// names it in SAGE's local.properties.
+val androidSdk: Provider<String> = providers.environmentVariable("ANDROID_HOME")
+    .orElse(providers.environmentVariable("ANDROID_SDK_ROOT"))
+    .orElse(
+        providers.fileContents(layout.projectDirectory.file("../../local.properties")).asText.map { text ->
+            Properties().apply { load(text.reader()) }.getProperty("sdk.dir").orEmpty()
+        },
+    )
+    .orElse("")
 
 // AndroidSdkSpecTest reads SAGE's SDK spec (relative to this project, its working directory); declaring
 // it as an input reruns the test when only the spec changes.
@@ -83,6 +111,7 @@ tasks.test {
     inputs.file(layout.projectDirectory.file("../../gradle/android-sdk.properties"))
         .withPathSensitivity(PathSensitivity.NONE)
         .withPropertyName("androidSdkSpec")
+    systemProperty("sage.test.androidSdk", androidSdk.get())
 }
 
 // Compose reads the host from `os.name` and configures macOS-only jpackage settings only on macOS. The desktop

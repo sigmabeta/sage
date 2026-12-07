@@ -3,7 +3,8 @@
   Lint configuration every SAGE convention module uses (see WarningsAsErrors.kt). With
   `warningsAsErrors=true` any lint warning fails the build, so this file holds only ignores for
   findings in third-party binaries that no module can fix. Scope each one to the artifact that
-  causes it: the check stays on for everything else.
+  causes it: the check stays on for everything else. It is lint's fallback configuration: a module's
+  own ignores go in a lint.xml in its directory, which lint reads first, and both apply.
 -->
 <lint>
     <!--

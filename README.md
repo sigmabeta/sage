@@ -238,8 +238,25 @@ warningsAsErrors=true
   configuration (`sage-build-logic/convention/src/main/resources/net/sigmabeta/sage/lint/sage-lint.xml`, written to
   `.gradle/sage/sage-lint.xml` because lint takes a file), which ignores findings in third-party binaries no module
   can fix, each scoped to the artifact: `TrustAllX509TrustManager` in Bouncy Castle's `bcpkix-jdk18on` jar (on the
-  lint classpath through Paparazzi) and `ObsoleteLintCustomCheck` for androidx.lifecycle's bundled lint checks. A
-  module that sets its own `lint { lintConfig = ... }` replaces it.
+  lint classpath through Paparazzi) and `ObsoleteLintCustomCheck` for androidx.lifecycle's bundled lint checks.
+  SAGE writes the file without making it an input of the configuration cache, so the build after a cold one reuses
+  the cache, and a reused build writes the file again if it has been deleted.
+
+A module adds its own lint ignores in a `lint.xml` in its directory, as in any Android module. Lint reads that file
+first and SAGE's as the fallback, so both sets of ignores apply, even for the same issue id:
+
+```xml
+<!-- app/lint.xml -->
+<lint>
+    <issue id="IconMissingDensityFolder" severity="ignore" />
+    <issue id="DefaultLocale">
+        <ignore path="src/main/kotlin/com/example/Format.kt" />
+    </issue>
+</lint>
+```
+
+Don't point `lint { lintConfig = ... }` at the module's file: that replaces SAGE's configuration, and its ignores
+stop applying.
 
 SAGE's own build sets it in `gradle.properties`. An app that includes SAGE reads its own `gradle.properties`, so it
 sets the property there; without it, warnings stay warnings. Everything is set when the plugin is applied, so a
@@ -266,6 +283,12 @@ An app moving to this build (with `warningsAsErrors=true` and `org.gradle.warnin
   needs the property, and removes it if not.
 - `SwipeToRemoveBox` now calls `onRemove` after the row's settle animation, not when the swipe is released. An
   app's UI tests advance the clock or wait for idle before asserting on the removal.
+- Keep the app's own lint ignores in the module's `lint.xml` (see [Warnings as errors](#warnings-as-errors)). If the
+  app set `lint { lintConfig = file("lint.xml") }` and copied SAGE's ignores into that file, remove the
+  `lintConfig` line and the copied ignores. Remove an ignore for `res/layout/fragment_.xml` too: SAGE no longer
+  ships that layout.
+- The build after a cold one reuses the configuration cache. A check that ran an extra build to warm the cache
+  before asserting reuse can drop it.
 
 ### What `sage.compose.resources` configures
 
