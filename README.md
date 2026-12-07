@@ -554,6 +554,31 @@ Gradle applies a plugin once, so the convention's settings stay. An app's own `a
 convention and overrides it property by property: a block that sets only `overrideVersionCode` keeps the standard name.
 `./gradlew :apps:android:printAppVersionInfoForRelease` shows the result.
 
+##### Release APKs
+
+A release variant also gets `collect<variant>Apks` (`collectReleaseApks` for the plain `release` variant). It copies
+each APK from AGP's APK artifact — one per ABI split, or the universal one — to `build/outputs/release-apks/` as:
+
+- `<prefix>-<versionName>-<abi>.apk`, e.g. `an-app-3.1.0-beta02.4-arm64-v8a.apk`;
+- `<prefix>-<versionName>-universal.apk` when the APK has no ABI split;
+- `<prefix>-<versionName>-mapping.txt.gz`, the R8 mapping, when the release was minified.
+
+`<prefix>` is the Gradle property `sage.releaseApk.prefix`, defaulting to the root project's name. An app that
+publishes under another name sets the property in its `gradle.properties`, e.g. `sage.releaseApk.prefix=my-app`. The
+version name is the one the app-versioning plugin generated, so the task reads no git and works with the
+configuration cache. A flavoured release variant writes to `build/outputs/release-apks/<variant>/`.
+
+Upload the directory as the release assets, with no renaming step:
+
+```yaml
+- run: ./gradlew :apps:android:assembleRelease
+- run: ./gradlew :apps:android:collectReleaseApks
+- uses: actions/upload-artifact@v4
+  with:
+    name: release-apks
+    path: apps/android/build/outputs/release-apks/
+```
+
 **Linked worktrees.** The plugin runs `git describe` in the root project directory, which works in any checkout,
 but it also watches `<root>/.git/refs` and `<root>/.git/HEAD` and fails ("is not a git root directory") when they
 don't exist, as in a `git worktree add` checkout, whose `.git` is a file. There the convention points the plugin's
