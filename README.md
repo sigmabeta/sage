@@ -114,7 +114,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension; `printAppVersion`; the helpers on the build script's classpath |
 | `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion` |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
-| `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo`, bundle variants |
+| `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo` (`WebBuildInfo` + `build-info.js`), `checkWebIndexHtml`, bundle variants |
 | `sage.server.web` | A server that hosts the browser app's bundle | Copies the bundle into static resources; `installDist`/`distZip`/`distTar` ship the production one |
 
 ### What `sage.android` configures
@@ -345,8 +345,51 @@ sageJsApp {
 
 Each value of `WebBuildInfo` comes from its override, else from git, else from the fallback. From git, the version
 name and code are the [standard app version](#app-versioning) with the web platform digit; the branch, short hash and
-commit time are read directly. Without a tag or a version override the build warns that it falls back. The task always runs, so a new commit shows up; the
-Kotlin compile that reads the file stays up to date when the text is identical.
+commit time are read directly. Without a tag or a version override the build warns that it falls back.
+
+**`WebBuildInfo` and `build-info.js`.** The build identity is not compiled into the app. `generateWebBuildInfo` writes
+two files:
+
+- `WebBuildInfo.kt`, in `jsMain`'s Kotlin sources. It is the same for every commit: its values are getters that read
+  `globalThis.sageBuildInfo` at runtime, and the first read fails with a message naming `build-info.js` if the page
+  never set it.
+
+  ```kotlin
+  internal object WebBuildInfo {
+      val VERSION_NAME: String get() = ...  // globalThis.sageBuildInfo.versionName
+      val VERSION_CODE: Int get() = ...
+      val BUILD_TIME_MS: Long? get() = ... // the commit's time; null without git
+      val BUILD_BRANCH: String get() = ...
+      val BUILD_COMMIT: String get() = ...
+  }
+  ```
+
+- `build-info.js`, which sets that global:
+  `globalThis.sageBuildInfo = Object.freeze({"versionName": "3.1.0.4", "versionCode": 310330427, ...});`. It is
+  added to `jsBrowserDistribution` and `jsBrowserDevelopmentExecutableDistribution` next to `index.html` (so it ships
+  in the server's bundle), and served by the webpack dev server (`jsBrowser*Run`).
+
+The values are `val`s, not `const`, so read them like any property: string templates and constructor arguments work
+as before, a constant expression (an annotation argument, another `const val`) does not.
+
+**`index.html` must load it.** Add a plain, synchronous script tag before the bundle's:
+
+```html
+<script src="build-info.js"></script>
+<script src="app.js"></script>
+```
+
+`checkWebIndexHtml` fails both distributions, the dev server and `check` when the page does not load it, loads it
+after the bundle, or loads it `async`, `defer` or as a module, and the message names the line to add. SAGE does not
+rewrite the page itself: the dev server serves the app's `index.html` as it is, so the tag has to be in the source.
+
+**Why.** A Kotlin/JS app's compile and webpack tasks are slow and, with the identity in their inputs, every commit,
+branch or build time would make them miss the build cache. `build-info.js` is not a `jsMain` resource on purpose:
+Kotlin/JS copies resources into the directory webpack bundles from (`jsProductionExecutableCompileSync`), so a resource
+would be an input of `jsBrowserProductionWebpack`. It joins only the distribution `Sync`, which runs after webpack.
+With the same sources, `compileKotlinJs`, `compileProductionExecutableKotlinJs` and `jsBrowserProductionWebpack` take
+identical inputs whatever the commit. `sage.server.web` serves the file like the rest of the bundle; the `server-support`
+static routes send no caching headers, so browsers fetch it again rather than keep a stale identity.
 
 The bundle leaves the module as two consumable variants, `productionWebBundleElements` and
 `developmentWebBundleElements`, each the distribution directory of the matching Kotlin/JS distribution task.
@@ -444,9 +487,10 @@ Read it like any object, e.g. `AppInfo(versionName = DesktopBuildInfo.VERSION_NA
 resolution are `WebBuildInfo`'s: each value comes from its override (`<prefix>_VERSION`, `_VERSION_CODE`, `_BRANCH`,
 `_COMMIT`, `_TIME_MS` in the environment, else the `<prefix>.version`, `.versionCode`, `.branch`, `.commit`, `.timeMs`
 Gradle properties), else from git, else from the fallback. The version from git is the standard one with the desktop
-platform digit 2, and the build warns when it falls back. Unlike `WebBuildInfo`'s, the values are plain `val`s, not
-`const`: a `const` is inlined into every file that reads it, so each new commit would recompile all of them; a `val`
-leaves only the generated file to recompile.
+platform digit 2, and the build warns when it falls back. The values are plain `val`s, not `const`: a `const` is
+inlined into every file that reads it, so each new commit would recompile all of them; a `val` leaves only the
+generated file to recompile. Unlike `WebBuildInfo`, the identity is still in the compiled source, so the JVM compile
+and the jar change with each commit; that recompile is one small file, not a bundle.
 
 **The package version.** When `org.jetbrains.compose` is applied, every jpackage task (`createDistributable`,
 `package<Format>`, and the release ones) gets `packageVersion`, and on macOS `packageBuildVersion`, from
@@ -602,7 +646,8 @@ build configures.
 
 #### Web
 
-`sage.js.app`'s `WebBuildInfo.VERSION_NAME` and `VERSION_CODE` come from the same provider, with platform digit 3. The
+`sage.js.app`'s `WebBuildInfo.VERSION_NAME` and `VERSION_CODE` (read at runtime from the generated `build-info.js`)
+come from the same provider, with platform digit 3. The
 overrides still win: `<prefix>_VERSION` / `<prefix>_VERSION_CODE` environment variables, then the `<prefix>.version` /
 `<prefix>.versionCode` properties (see [What `sage.js.app` configures](#what-sagejsapp-and-sageserverweb-configure)),
 for builds without `.git`.

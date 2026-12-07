@@ -6,11 +6,14 @@ import net.sigmabeta.sage.plugins.components.configureKotlinWarningsAsErrors
 import net.sigmabeta.sage.plugins.components.configureKtlint
 import net.sigmabeta.sage.plugins.components.useSystemNode
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
+import net.sigmabeta.sage.plugins.web.CheckWebIndexHtml
 import net.sigmabeta.sage.plugins.web.GenerateWebBuildInfo
 import net.sigmabeta.sage.plugins.web.SageWebBundle
+import net.sigmabeta.sage.plugins.web.WEB_BUILD_INFO_SCRIPT
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.create
@@ -30,6 +33,11 @@ abstract class SageJsAppExtension : BuildInfoSettings {
  * executable target, ktlint and detekt over `jsMain`, the generated `WebBuildInfo` object, and the
  * bundle exposed as a variant that `sage.server.web` consumes. The module's Kotlin/JS environment
  * is pinned to the system Node rather than a downloaded one.
+ *
+ * `WebBuildInfo` holds no build identity: it reads it at runtime from `build-info.js`, which joins
+ * the distributions (and the dev server) after the bundle is built, so the compile and webpack tasks
+ * stay cacheable across commits. The app's `index.html` must load `build-info.js` before the
+ * bundle; `checkWebIndexHtml` fails the distribution and `check` when it does not.
  *
  * The raw multiplatform plugin is applied, not `sage.kmp`: that convention adds JVM and Android
  * targets a single-target executable does not want. Compose, DI and serialization plugins stay in
@@ -54,6 +62,8 @@ class SageJsAppPlugin : Plugin<Project> {
             }
 
             val generateWebBuildInfo = registerGenerateWebBuildInfo(app)
+            val buildInfoScript = generateWebBuildInfo.flatMap { it.scriptDirectory }
+            val checkIndexHtml = registerCheckWebIndexHtml(app)
 
             extensions.configure<KotlinMultiplatformExtension> {
                 configureKotlinWarningsAsErrors(this)
@@ -62,14 +72,29 @@ class SageJsAppPlugin : Plugin<Project> {
                         commonWebpackConfig {
                             outputFileName = app.outputFileName.get()
                         }
+                        // The dev server serves build-info.js from its own directory, as the distribution does.
+                        runTask {
+                            dependsOn(generateWebBuildInfo, checkIndexHtml)
+                            doFirst { devServerProperty.orNull?.static(buildInfoScript.get().asFile.absolutePath) }
+                        }
                     }
                     binaries.executable()
                 }
 
                 sourceSets.named("jsMain") {
-                    kotlin.srcDir(generateWebBuildInfo)
+                    // Only the identity-free Kotlin source: build-info.js is not a resource (see GenerateWebBuildInfo).
+                    kotlin.srcDir(generateWebBuildInfo.flatMap { it.outputDirectory })
                 }
             }
+
+            // build-info.js joins the distribution next to index.html, after the bundle is built, so no task that
+            // compiles or bundles the app reads it.
+            val distributions = SageWebBundle.FLAVOURS.map(SageWebBundle::distributionTask).toSet()
+            tasks.named { it in distributions }.configureEach {
+                (this as Sync).from(buildInfoScript)
+                dependsOn(checkIndexHtml)
+            }
+            tasks.named("check") { dependsOn(checkIndexHtml) }
 
             exposeBundle(SageWebBundle.PRODUCTION)
             exposeBundle(SageWebBundle.DEVELOPMENT)
@@ -78,7 +103,19 @@ class SageJsAppPlugin : Plugin<Project> {
 
     private fun Project.registerGenerateWebBuildInfo(app: SageJsAppExtension): TaskProvider<GenerateWebBuildInfo> =
         registerGenerateBuildInfo("generateWebBuildInfo", GenerateWebBuildInfo::class.java, app, AppPlatform.Web, "webBuildInfo") {
-            description = "Generates WebBuildInfo.kt from overrides, or the latest git tag and branch/commit/time, for AppInfo."
+            description = "Generates WebBuildInfo.kt, which reads the build identity at runtime, and build-info.js, " +
+                "which holds it: from overrides, or the latest git tag and branch/commit/time."
+            scriptDirectory.set(layout.buildDirectory.dir("generated/webBuildInfoScript"))
+        }
+
+    private fun Project.registerCheckWebIndexHtml(app: SageJsAppExtension): TaskProvider<CheckWebIndexHtml> =
+        tasks.register("checkWebIndexHtml", CheckWebIndexHtml::class.java) {
+            group = "verification"
+            description = "Checks that index.html loads $WEB_BUILD_INFO_SCRIPT before the app bundle."
+            resources.from(tasks.named("jsProcessResources"))
+            bundleFileName.set(app.outputFileName)
+            indexName.set("index.html")
+            marker.set(layout.buildDirectory.file("checkWebIndexHtml/ok"))
         }
 
     /** A consumable variant holding the distribution of [flavour], built by the Kotlin/JS distribution task. */

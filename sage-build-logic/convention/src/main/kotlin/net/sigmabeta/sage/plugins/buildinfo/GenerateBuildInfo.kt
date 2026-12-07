@@ -69,10 +69,6 @@ abstract class GenerateBuildInfo : DefaultTask() {
     @get:Internal
     protected abstract val platform: AppPlatform
 
-    /** How the generated object declares its values. */
-    @get:Internal
-    protected abstract val values: BuildInfoValues
-
     /** The package of the generated object. */
     @get:Input
     abstract val packageName: Property<String>
@@ -146,9 +142,19 @@ abstract class GenerateBuildInfo : DefaultTask() {
             ),
         )
         buildInfoWarning(platform, overrides, tag, info)?.let { warning -> logger.warn(warning) }
+        write(info)
+    }
+
+    /** Writes the generated outputs for [info]; by default `<objectName>.kt` holding [info] (see [renderBuildInfo]). */
+    protected open fun write(info: BuildInfo) {
+        writeSource(renderBuildInfo(packageName.get(), objectName, taskPath.get(), info))
+    }
+
+    /** Writes [source] as `<objectName>.kt` under [outputDirectory]. */
+    protected fun writeSource(source: String) {
         val target = File(outputDirectory.get().asFile, buildInfoPath(packageName.get(), objectName))
         target.parentFile.mkdirs()
-        target.writeText(renderBuildInfo(packageName.get(), objectName, taskPath.get(), info, values))
+        target.writeText(source)
     }
 }
 
