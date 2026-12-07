@@ -1,5 +1,6 @@
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import net.sigmabeta.sage.plugins.components.configureCollectReleaseApksTask
 import net.sigmabeta.sage.plugins.components.configureKotlinAndroidApp
 import net.sigmabeta.sage.plugins.components.configurePrintApksTask
 import net.sigmabeta.sage.plugins.versioning.configureStandardAppVersioning
@@ -30,6 +31,10 @@ class SageAndroidAppPlugin : Plugin<Project> {
             }
 
             configureStandardAppVersioning()
+
+            extensions.configure<ApplicationAndroidComponentsExtension> {
+                configureCollectReleaseApksTask(this)
+            }
         }
     }
 }

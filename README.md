@@ -554,6 +554,31 @@ Gradle applies a plugin once, so the convention's settings stay. An app's own `a
 convention and overrides it property by property: a block that sets only `overrideVersionCode` keeps the standard name.
 `./gradlew :apps:android:printAppVersionInfoForRelease` shows the result.
 
+##### Release APKs
+
+A release variant also gets `collect<variant>Apks` (`collectReleaseApks` for the plain `release` variant). It copies
+each APK from AGP's APK artifact — one per ABI split, or the universal one — to `build/outputs/release-apks/` as:
+
+- `<prefix>-<versionName>-<abi>.apk`, e.g. `my-app-3.1.0-beta02.4-arm64-v8a.apk`;
+- `<prefix>-<versionName>-universal.apk` when the APK has no ABI split;
+- `<prefix>-<versionName>-mapping.txt.gz`, the R8 mapping, when the release was minified.
+
+`<prefix>` is the Gradle property `sage.releaseApk.prefix`, defaulting to the root project's name exactly as
+written. Most apps set the property because the root name is capitalised or differs from the published name:
+`sage.releaseApk.prefix=my-app` in `gradle.properties`. The version name is the one the app-versioning plugin
+generated, so the task reads no git and works with the configuration cache. A flavoured release variant writes to
+`build/outputs/release-apks/<variant>/`.
+
+Upload the directory as the release assets, with no renaming step:
+
+```yaml
+- run: ./gradlew :apps:android:collectReleaseApks
+- uses: actions/upload-artifact@v4
+  with:
+    name: release-apks
+    path: apps/android/build/outputs/release-apks/
+```
+
 **Linked worktrees.** The plugin runs `git describe` in the root project directory, which works in any checkout,
 but it also watches `<root>/.git/refs` and `<root>/.git/HEAD` and fails ("is not a git root directory") when they
 don't exist, as in a `git worktree add` checkout, whose `.git` is a file. There the convention points the plugin's
@@ -660,11 +685,14 @@ output-folder guard, submodule warnings, artifact collection) and keeps only its
 
 **Parallel worktrees of an app:** `scripts/worktree-add.sh`, `worktree-rm.sh` and
 `check-worktree-hygiene.sh` create, safely remove and check linked worktrees that contain the SAGE
-submodule, without ever touching the main checkout's submodule configuration. Apps call them from thin
-wrappers; see [`scripts/worktree-scripts.md`](scripts/worktree-scripts.md). Tests:
+submodule, without ever touching the main checkout's submodule configuration. Apps call them through
+the shared `scripts/dev/<name>.sh` entry point, with their defaults in `.sage/scripts.conf`; see
+[`scripts/README.md`](scripts/README.md) and [`scripts/worktree-scripts.md`](scripts/worktree-scripts.md). Tests:
 `/bin/bash scripts/tests/worktree-scripts-test.sh`.
 
 ## How to Consume SAGE
+
+**Developer scripts:** every app exposes SAGE's scripts at the same paths (`scripts/dev/<name>.sh`, `scripts/ci/verify.sh`, `scripts/benchmark/device-<axis>.sh`) with its defaults in `.sage/scripts.conf`; see [`scripts/README.md`](scripts/README.md).
 
 ### 1. Add SAGE as a submodule
 

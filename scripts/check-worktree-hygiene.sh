@@ -20,20 +20,31 @@
 #   --allow-stash      do not fail on a non-empty stash
 #   --stray <name>     directory name that must not exist in a linked worktree; repeatable
 #   --submodule <path> check only this submodule; repeatable (default: every submodule)
-#   --repo <dir>       the checkout to check when no dir is given (default: the current one)
+#   --repo <dir>       the checkout to check when no dir is given (default: the app's, see below)
+#   --worktree <dir>   the same as giving dir
 #
-# dir defaults to the top of the current checkout. Exit 0 when everything passes, 1 on any
-# failure, 2 on a usage error (an unknown check name included). A git command that fails fails its
-# check, and so does a worktree that git lists but whose directory is missing.
+# dir defaults to the top of the app checkout the script serves: the current directory's, or the
+# app whose sage/ the script is in when it runs from inside sage/ or from outside any checkout.
+# The app's .sage/scripts.conf (scripts/README.md) sets defaults that options win over:
+# HYGIENE_CHECKS for --checks, HYGIENE_STRAY for --stray, WORKTREE_SUBMODULES for --submodule, and
+# HYGIENE_ALL=1 for --all when no dir is given (a dir narrows the check to that one worktree).
+#
+# Exit 0 when everything passes, 1 on any failure, 2 on a usage error (an unknown check name
+# included). A git command that fails fails its check, and so does a worktree that git lists but
+# whose directory is missing.
 #
 set -uo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do l="$(readlink "$src")"; case "$l" in /*) src="$l" ;; *) src="$(dirname "$src")/$l" ;; esac; done
+HERE="$(cd "$(dirname "$src")" && pwd -P)"
+# shellcheck source=lib/app.sh
+. "$HERE/lib/app.sh"
 # shellcheck source=worktree-lib.sh
 . "$HERE/worktree-lib.sh"
 
-ALL=0
-CHECKS="stash,clean,submodule,stray"
+ALL=""
+CHECKS=""
 ALLOW_STASH=0
 STRAYS=""
 SUBS=""
@@ -51,10 +62,31 @@ while [ $# -gt 0 ]; do
     --stray) STRAYS="$STRAYS${2:?--stray needs a value}"$'\n'; shift 2 ;;
     --submodule) SUBS="$SUBS${2:?--submodule needs a value}"$'\n'; shift 2 ;;
     --repo) REPO="${2:?--repo needs a value}"; shift 2 ;;
+    --worktree)
+      if [ -n "$DIR" ]; then echo "unexpected argument: --worktree $2" >&2; exit 2; fi
+      DIR="${2:?--worktree needs a value}"; shift 2 ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) if [ -z "$DIR" ]; then DIR="$1"; else echo "unexpected argument: $1" >&2; exit 2; fi; shift ;;
   esac
 done
+
+# The app's defaults, from the checkout that is checked; an option given above wins over each.
+CONF_FROM="${DIR:-${REPO:-$(sage_app_root "$HERE" || printf '%s' "$PWD")}}"
+if [ -d "$CONF_FROM" ]; then sage_conf_load "$CONF_FROM" || exit 2; else sage_conf_load /nonexistent; fi
+if [ -z "$CHECKS" ]; then CHECKS="${SAGE_CONF_HYGIENE_CHECKS:-stash,clean,submodule,stray}"; fi
+if [ -z "$STRAYS" ]; then
+  set -f
+  for s in $SAGE_CONF_HYGIENE_STRAY; do STRAYS="$STRAYS$s"$'\n'; done
+  set +f
+fi
+if [ -z "$SUBS" ]; then
+  set -f
+  for s in $SAGE_CONF_WORKTREE_SUBMODULES; do SUBS="$SUBS$s"$'\n'; done
+  set +f
+fi
+if [ -z "$ALL" ]; then
+  if [ -z "$DIR" ] && [ "$SAGE_CONF_HYGIENE_ALL" = 1 ]; then ALL=1; else ALL=0; fi
+fi
 
 rest="$CHECKS,"
 while [ -n "$rest" ]; do
@@ -65,7 +97,7 @@ while [ -n "$rest" ]; do
   rest="${rest#*,}"
 done
 
-DIR="${DIR:-${REPO:-$PWD}}"
+DIR="${DIR:-$CONF_FROM}"
 if [ ! -d "$DIR" ]; then echo "no such directory: $DIR" >&2; exit 2; fi
 if ! git -C "$DIR" rev-parse --git-dir >/dev/null 2>&1; then echo "not a git worktree: $DIR" >&2; exit 2; fi
 DIR="$(wt_toplevel "$DIR")" || { echo "not a git worktree: $DIR" >&2; exit 2; }
@@ -118,7 +150,11 @@ check_submodules() {
   fi
   while IFS= read -r s; do
     [ -n "$s" ] || continue
-    if [ ! -e "$d/$s/.git" ]; then warn "submodule $s not initialised"; continue; fi
+    if [ ! -e "$d/$s/.git" ]; then
+      warn "submodule $s not initialised"
+      sage_init_hint "$s" "$d"
+      continue
+    fi
     if ! st="$(git -C "$d" submodule status -- "$s" 2>/dev/null)" || [ -z "$st" ]; then
       bad "could not check the status of submodule $s"
       continue

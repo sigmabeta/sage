@@ -492,6 +492,116 @@ assert_contains "validation message shown" "$ERR_TXT" "the device task needs --c
 run_case --corpus /data/corpus ktlint
 assert_not_contains "a hook-enabled task is left out of an explicit filter" "$(cat "$ROOT/build/verification/summary.txt")" "device"
 
+# ---- device tasks ----------------------------------------------------------
+# The stubs the registered rows run: they write a result under build/perfbench-device/<axis>/ the
+# way an app's device script does, and exit with $DEVICE_RC.
+device_stubs() {
+  mkdir -p "$ROOT/scripts/benchmark"
+  local axis
+  for axis in "$@"; do
+    cat >"$ROOT/scripts/benchmark/device-$axis.sh" <<EOF
+#!/usr/bin/env bash
+mkdir -p build/perfbench-device/$axis/current/phone-arm64
+echo '{}' >build/perfbench-device/$axis/current/phone-arm64/results-$axis.json
+exit \${DEVICE_RC:-0}
+EOF
+    chmod +x "$ROOT/scripts/benchmark/device-$axis.sh"
+  done
+}
+
+new_case device_tasks
+device_stubs ui startup
+WRAPPER_EXTRA='VERIFY_TASKS=("ktlint|gradle|ktlintCheck --continue")
+VERIFY_OPT_IN=""
+VERIFY_HEAVY=""
+VERIFY_FLAGS=("--device-ui|device-ui")
+verify_device_tasks ui startup'
+write_wrapper
+run_case --list
+assert_eq "device tasks are listed in registration order" "ktlint
+device-ui
+device-startup" "$OUT_TXT"
+run_case
+assert_eq "a default run leaves the device tasks out" "0" "$RC"
+assert_no_file "…and collects nothing for them" "$ROOT/build/verification/device-ui"
+assert_not_contains "…and describes nothing for them" "$(cat "$ROOT/build/verification/summary.txt")" "device-ui/"
+run_case --device-ui
+assert_eq "the flag runs its axis" "0" "$RC"
+assert_file "the axis's current results are collected" "$ROOT/build/verification/device-ui/phone-arm64/results-ui.json"
+assert_no_file "the other axis is not collected" "$ROOT/build/verification/device-startup"
+assert_contains "the summary describes the collected folder" \
+  "$(cat "$ROOT/build/verification/summary.txt")" "on-device ui-axis result (only when selected)"
+
+new_case device_tasks_are_opt_in_whatever_VERIFY_OPT_IN_says
+device_stubs ui
+WRAPPER_EXTRA='VERIFY_TASKS=("ktlint|gradle|ktlintCheck --continue")
+verify_device_tasks ui
+VERIFY_OPT_IN=""            # assigned after the call: the registry still keeps it opt-in
+VERIFY_HEAVY=""
+VERIFY_FLAGS=()'
+write_wrapper
+run_case
+assert_eq "a registered device task stays opt-in" "0" "$RC"
+assert_no_file "…and does not run" "$ROOT/build/verification/device-ui"
+run_case device-ui
+assert_file "naming it runs it" "$ROOT/build/verification/device-ui/phone-arm64/results-ui.json"
+
+new_case device_tasks_skip_is_a_flag
+device_stubs ui
+WRAPPER_EXTRA='VERIFY_TASKS=("ktlint|gradle|ktlintCheck --continue")
+VERIFY_OPT_IN=""
+VERIFY_HEAVY=""
+VERIFY_FLAGS=()
+verify_device_tasks ui'
+write_wrapper
+export DEVICE_RC=3
+run_case device-ui
+unset DEVICE_RC
+assert_eq "a device task exiting 3 does not fail the run" "0" "$RC"
+assert_contains "…it is reported SKIP" "$(grep -E '^  device-ui ' "$ROOT/build/verification/summary.txt")" "SKIP"
+assert_contains "…and warned about" "$(cat "$ROOT/build/verification/summary.txt")" "WARNING: device-ui was skipped"
+export DEVICE_RC=1
+run_case device-ui
+unset DEVICE_RC
+assert_eq "any other failure fails the run" "1" "$RC"
+assert_contains "…and is reported FAIL" "$(grep -E '^  device-ui ' "$ROOT/build/verification/summary.txt")" "FAIL"
+
+# An app whose wrapper takes a corpus: an fn row, and an option that takes an argument.
+new_case device_tasks_fn_with_an_option
+WRAPPER_EXTRA='VERIFY_TASKS=("ktlint|gradle|ktlintCheck --continue")
+VERIFY_OPT_IN=""
+VERIFY_HEAVY=""
+VERIFY_FLAGS=()
+CORPUS=""
+VERIFY_DEVICE_KIND=fn
+VERIFY_DEVICE_COMMAND="run_axis %s"
+verify_device_tasks audio
+run_axis() {
+  echo "axis=$1 corpus=$CORPUS"
+  mkdir -p "build/perfbench-device/$1/current/phone"
+  echo "{}" >"build/perfbench-device/$1/current/phone/results-$1.json"
+}
+verify_option() {
+  case "$1" in
+    --corpus)
+      [ $# -ge 2 ] || { echo "--corpus needs a directory" >&2; exit 2; }
+      CORPUS="$2"; VERIFY_CONSUMED=2; verify_enable device-audio ;;
+    *) return 1 ;;
+  esac
+}'
+write_wrapper
+run_case --corpus
+assert_eq "the option still rejects its own usage" "2" "$RC"
+assert_contains "…with its own message" "$ERR_TXT" "--corpus needs a directory"
+run_case --corpus /data
+assert_eq "an fn device task runs through the option" "0" "$RC"
+assert_contains "the function got the axis and the option's value" \
+  "$(cat "$ROOT/build/verification/logs/device-audio.log")" "axis=audio corpus=/data"
+assert_file "its results are collected" "$ROOT/build/verification/device-audio/phone/results-audio.json"
+run_case ktlint
+assert_not_contains "a device task an explicit filter leaves out is not described" \
+  "$(cat "$ROOT/build/verification/summary.txt")" "device-audio/"
+
 # ---- the output guard, end to end -----------------------------------------
 # The sentinel is what a missing guard would take with it; the stub rm records the attempt.
 guard_case() { # name out-value

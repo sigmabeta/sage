@@ -194,6 +194,76 @@ verify_collect_tree() {
   done
 }
 
+# ---- device tasks --------------------------------------------------------------------------------
+# An app's on-device benchmark tasks all have the same shape: one per axis, opt-in, a row that runs
+# the app's per-axis wrapper, a result folder copied out of build/perfbench-device/<axis>/, and one
+# line in the summary. verify_device_tasks declares all of it in one call, so the app keeps only its
+# own flags, options and corpus handling.
+
+VERIFY__DEVICE_AXES=""       # axes registered by verify_device_tasks, in call order
+VERIFY__DEVICE_TASKS=""      # " device-<axis>" for each, for the opt-in checks
+VERIFY_DEVICE_KIND="shell"   # kind of each device task: shell or fn
+VERIFY_DEVICE_COMMAND='scripts/benchmark/device-%s.sh'   # %s is the axis
+
+# verify__is_opt_in <task>: the task runs only when named or enabled. A registered device task is
+# opt-in whatever VERIFY_OPT_IN holds, so an app that assigns that variable again after calling
+# verify_device_tasks does not turn its device tasks on for a default run.
+verify__is_opt_in() {
+  case " $VERIFY_OPT_IN " in *" $1 "*) return 0 ;; esac
+  case " $VERIFY__DEVICE_TASKS " in *" $1 "*) return 0 ;; esac
+  return 1
+}
+
+# verify_device_tasks <axis>…: register the on-device benchmark task of each axis — the
+# "device-<axis>" row, its opt-in entry, and its artifact folder. verify_main copies
+# build/perfbench-device/<axis>/current into the output folder and describes it in summary.txt, so
+# the app needs no verify_collect or verify_describe lines for it.
+#
+# The row runs $VERIFY_DEVICE_KIND with $VERIFY_DEVICE_COMMAND, %s replaced by the axis. The
+# defaults (a `shell` task running scripts/benchmark/device-<axis>.sh) suit an app whose wrapper
+# takes no arguments; an app that hands its wrapper a corpus sets both first:
+#
+#   VERIFY_DEVICE_KIND=fn
+#   VERIFY_DEVICE_COMMAND='verify_device %s'
+#   verify_device_tasks audio ui
+#
+# Call it after assigning VERIFY_TASKS (it appends rows) and do not list the same axis there too.
+verify_device_tasks() {
+  local axis cmd
+  for axis in "$@"; do
+    [ -n "$axis" ] || continue
+    case " $VERIFY__DEVICE_TASKS " in *" device-$axis "*) continue ;; esac
+    cmd="${VERIFY_DEVICE_COMMAND//%s/$axis}"
+    VERIFY_TASKS+=("device-$axis|$VERIFY_DEVICE_KIND|$cmd")
+    VERIFY__DEVICE_AXES="${VERIFY__DEVICE_AXES:+$VERIFY__DEVICE_AXES }$axis"
+    VERIFY__DEVICE_TASKS="$VERIFY__DEVICE_TASKS device-$axis"
+    VERIFY_OPT_IN="$VERIFY_OPT_IN device-$axis"
+  done
+}
+
+# verify_collect_device <axis>…: copy each axis's current results into <out>/device-<axis>/. Only a
+# task that ran this time is collected, so a partial run does not surface an earlier run's results.
+# verify_main calls it for every registered axis; an app may call it too (copying twice is harmless).
+verify_collect_device() {
+  local axis src
+  for axis in "$@"; do
+    [ -n "$axis" ] || continue
+    verify_ran "device-$axis" || continue
+    src="build/perfbench-device/$axis/current"
+    [ -d "$src" ] || continue
+    mkdir -p "$VERIFY_OUT_DIR/device-$axis"
+    cp -r "$src/." "$VERIFY_OUT_DIR/device-$axis/"
+  done
+}
+
+# verify_device_describe: one summary line per registered device axis whose folder was collected.
+verify_device_describe() {
+  local axis
+  for axis in $VERIFY__DEVICE_AXES; do
+    verify_desc "device-$axis" "on-device $axis-axis result (only when selected)"
+  done
+}
+
 # ---- warnings about what this run does not check -------------------------------------------------
 
 # verify_check_submodule: the working tree is what is verified, but CI sees the commit pushed with
@@ -289,7 +359,7 @@ verify_main() {
     name="${entry%%|*}"
     if [ "$skip_apps" = 1 ] && [[ " $VERIFY_HEAVY " == *" $name "* ]]; then continue; fi
     named=0; [[ "$filter_text" == *" $name "* ]] && named=1
-    opt_in=0; [[ " $VERIFY_OPT_IN " == *" $name "* ]] && opt_in=1
+    opt_in=0; verify__is_opt_in "$name" && opt_in=1
     if [ "$opt_in" = 1 ]; then
       # An opt-in task runs when named, or when enabled and no other filter narrows the run.
       if [ "$named" = 0 ]; then
@@ -355,7 +425,7 @@ verify_main() {
     if [ "$rc" -eq 0 ]; then
       printf '    %sPASS%s in %ds\n' "$G" "$Z" "$dur"
       results+=("$name|PASS|$dur")
-    elif [ "$rc" -eq 3 ] && [[ " $VERIFY_OPT_IN " == *" $name "* ]]; then
+    elif [ "$rc" -eq 3 ] && verify__is_opt_in "$name"; then
       # An opt-in task's own skip (no device, no toolchain): a flag, never a failure. For any other
       # task 3 is just a failure, so a mandatory check cannot be masked.
       printf '    %sSKIP%s in %ds (see %s)\n' "$Y" "$Z" "$dur" "$log"
@@ -384,6 +454,9 @@ verify_main() {
   # Task-specific outputs belong to the app: collect only what a task that ran this time produced,
   # so a partial run does not surface stale artifacts.
   if declare -F verify_collect >/dev/null 2>&1; then verify_collect; fi
+  # A device task's folder is uniform, so the library collects it rather than the app's hook.
+  # shellcheck disable=SC2086
+  [ -z "$VERIFY__DEVICE_AXES" ] || verify_collect_device $VERIFY__DEVICE_AXES
 
   # ---- summary
   {
@@ -404,6 +477,7 @@ verify_main() {
     verify_desc reports "lint, static-analysis and HTML test reports (per module)"
     verify_desc test-results "JUnit XML (per module)"
     if declare -F verify_describe >/dev/null 2>&1; then verify_describe; fi
+    verify_device_describe
   } >"$VERIFY_OUT_DIR/summary.txt"
 
   echo

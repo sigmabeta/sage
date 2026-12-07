@@ -100,7 +100,7 @@ verify_shell_tests() {
       rc=1
     fi
     ran=$((ran + 1))
-  done < <(find . -path ./.git -prune -o \( -path '*/scripts/tests/*-test.sh' -o -path '*/scripts/test/*-test.sh' \) -type f -print | grep -v '/build/' | sort)
+  done < <(find . -path ./.git -prune -o \( -path '*/scripts/tests/*-test.sh' -o -path '*/scripts/test/*-test.sh' -o -path './scripts/app-test/*-test.sh' \) -type f -print | grep -v '/build/' | sort)
   if [ "$ran" -eq 0 ] && [ "$rc" -eq 0 ]; then echo "error: no shell test found" >&2; rc=1; fi
   echo "shell tests run: $ran"
   "$VERIFY_GRADLE" deviceScriptTest "${VERIFY_GRADLE_FLAGS[@]}" || rc=1

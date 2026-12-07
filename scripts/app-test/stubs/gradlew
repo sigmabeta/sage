@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+#
+# Stub ./gradlew for a script test: records its arguments, leaves the files a build would leave when
+# asked, and exits with a status the test chooses. Copy it into the scratch app root (what
+# `app_test_new_app` does) or put its directory first on PATH.
+#
+# Environment, all optional:
+#   STUB_DIR            where gradle.log, gradle.env and rm.log go; the stub writes nothing else
+#   STUB_LOG            the log file, default $STUB_DIR/gradle.log (or ./gradle.log if no STUB_DIR)
+#   STUB_GRADLE_RC      exit with this status; unset: decide from STUB_FAIL / STUB_SKIP
+#   STUB_FAIL           task names (words) that exit 1
+#   STUB_SKIP           task names (words) that exit 3 — an opt-in task's "no device"
+#   STUB_OUTPUTS        files a build would leave, created (empty dirs included) relative to the
+#                       working directory; STUB_REPORTS=1 is the shorthand for SAGE's sample module
+#   STUB_KILL_PARENT=1  kill the script under test midway, as a crashed build would
+#   STUB_ADDITIONAL_OUT when set, a task whose name contains "connected" writes AGP-shaped benchmark
+#                       results (see the block below)
+#
+# One stub for every script test in SAGE and its apps: it does what scripts/tests/stubs/gradlew did
+# (log, STUB_FAIL/STUB_SKIP, STUB_OUTPUTS/STUB_REPORTS, STUB_KILL_PARENT) plus what
+# testing/perfbench/scripts/test/stubs/gradlew did (gradle.env, the connected-benchmark results), so
+# those two can be replaced by a copy of this file (a later cleanup, not done here).
+set -uo pipefail
+
+log="${STUB_LOG:-${STUB_DIR:-.}/gradle.log}"
+[ -z "${STUB_DIR:-}" ] || env >>"$STUB_DIR/gradle.env"
+echo "gradlew $*" >>"$log"
+
+# The files a build leaves: an app says which ones (its wrapper collects them), or takes SAGE's
+# sample module.
+if [ -n "${STUB_REPORTS:-}" ]; then
+  STUB_OUTPUTS="${STUB_OUTPUTS:-mod-a/build/reports/tests/index.html
+mod-a/build/test-results/test/TEST-a.xml
+mod-a/build/paparazzi/failures/diff.png
+sage/build/reports/submodule-only.txt}"
+fi
+for f in ${STUB_OUTPUTS:-}; do
+  mkdir -p "$(dirname "$f")"
+  echo x >"$f"
+done
+
+[ -z "${STUB_KILL_PARENT:-}" ] || kill -9 "$PPID"   # the run dies midway
+
+# A connected-device benchmark: AGP names the output dirs after the device model, one JSON per axis.
+bench=0
+for a in "$@"; do
+  case "$a" in *connected*) bench=1 ;; esac
+done
+if [ "$bench" = 1 ] && [ -n "${STUB_ADDITIONAL_OUT:-}" ]; then
+  echo "> Task stub benchmark"
+  for s in ${STUB_RESULT_SERIALS:-}; do
+    model="$(cat "$STUB_DIR/dev/$s/model")"
+    abi="$(cat "$STUB_DIR/dev/$s/abi")"
+    d="$STUB_ADDITIONAL_OUT/connected/$model - 13"
+    mkdir -p "$d"
+    printf '{"machine":{"model":"%s","abi":"%s"},"axes":{}}\n' "$model" "$abi" \
+      >"$d/results-${STUB_AXIS:-ui}.json"
+  done
+  for s in ${STUB_REFUSE_SERIALS:-}; do
+    model="$(cat "$STUB_DIR/dev/$s/model")"
+    d="$STUB_ADDITIONAL_OUT/connected/$model - 13"
+    mkdir -p "$d"
+    echo "ERRORS (not suppressed): LOW-BATTERY Benchmark is running with a low battery" \
+      >"$d/additionaltestoutput.benchmark.message_1.txt"
+  done
+  # A test that failed: AGP writes the per-device JUnit XML (no message file, no document) in a
+  # sibling tree of the additional output.
+  for s in ${STUB_FAIL_SERIALS:-}; do
+    model="$(cat "$STUB_DIR/dev/$s/model")"
+    r="$(dirname "$STUB_ADDITIONAL_OUT")/androidTest-results/connected/benchmark"
+    mkdir -p "$r"
+    cat >"$r/TEST-$model - 13.xml" <<XML
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="1" failures="1" errors="0" skipped="0" time="0.000">
+  <testsuite name="com.example.app.benchmark.UiScrollBenchmark" tests="1" failures="1" errors="0" skipped="0" time="1.5">
+    <properties>
+      <property name="device" value="$(printf '%s' "$s" | tr ':' '_')" />
+    </properties>
+    <testcase name="homeScroll" classname="com.example.app.benchmark.UiScrollBenchmark" time="1.5">
+      <failure>${STUB_FAIL_TEXT:-java.lang.IllegalStateException: no frames recorded for $s}
+	at com.example.Fake.method(Fake.kt:1)
+	at com.example.Fake.other(Fake.kt:2)</failure>
+    </testcase>
+  </testsuite>
+</testsuites>
+XML
+  done
+  exit "${STUB_BENCH_RC:-0}"
+fi
+
+[ -z "${STUB_GRADLE_RC:-}" ] || exit "$STUB_GRADLE_RC"
+for a in "$@"; do
+  for f in ${STUB_FAIL:-}; do [ "$a" = "$f" ] && exit 1; done
+  for s in ${STUB_SKIP:-}; do [ "$a" = "$s" ] && exit 3; done
+done
+exit 0

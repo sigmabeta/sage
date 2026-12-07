@@ -14,19 +14,24 @@
 # script exits 1.
 #
 # Usage:
-#   sage/scripts/paparazzi-diff.sh [--keep] [--no-record] [--top N] [gradle-task]
-#     Run from anywhere inside the consuming app's checkout, but outside its sage/
-#     submodule: the repo to review is the one containing the current directory.
+#   scripts/dev/paparazzi-diff.sh [--repo <dir>] [--keep] [--no-record] [--top N] [gradle-task]
+#     (or sage/scripts/paparazzi-diff.sh). Run from anywhere inside the app's checkout: the repo
+#     to review is the one containing the current directory, or the app itself when the current
+#     directory is inside its sage/ submodule or in no checkout. --repo <dir> acts on that
+#     checkout instead, and --repo . acts on SAGE itself (scripts/README.md).
 #     gradle-task  defaults to recordPaparazziDebug (all screenshot modules); pass a
 #                  scoped task to narrow it, e.g. :features:home:screenshot:recordPaparazziDebug
 #
 set -u
 
-REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
-  echo "error: not inside a git repository" >&2; exit 1
-}
-cd "$REPO_ROOT" || exit 1
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do l="$(readlink "$src")"; case "$l" in /*) src="$l" ;; *) src="$(dirname "$src")/$l" ;; esac; done
+HERE="$(cd "$(dirname "$src")" && pwd -P)"
+# shellcheck source=lib/app.sh
+. "$HERE/lib/app.sh"
 
+REPO_ROOT=""
+REPO_ARG=""
 KEEP=0
 TOP=5
 NORECORD=0
@@ -34,13 +39,24 @@ FAILED=0
 TASK="recordPaparazziDebug"
 while [ $# -gt 0 ]; do
   case "$1" in
-    --keep)      KEEP=1 ;;
-    --no-record) NORECORD=1 ;;   # skip gradle; rank whatever renders are already in the tree
-    --top)       shift; TOP="${1:?--top needs a number}" ;;
-    *)           TASK="$1" ;;
+    --repo)      REPO_ARG="${2:?--repo needs a directory}"; shift 2 ;;
+    --keep)      KEEP=1; shift ;;
+    --no-record) NORECORD=1; shift ;;   # skip gradle; rank whatever renders are already in the tree
+    --top)       shift; TOP="${1:?--top needs a number}"; shift ;;
+    *)           TASK="$1"; shift ;;
   esac
-  shift
 done
+
+if [ -n "$REPO_ARG" ]; then
+  REPO_ROOT="$REPO_ARG"
+  [ -d "$REPO_ROOT" ] || { echo "error: $REPO_ROOT is not a directory" >&2; exit 1; }
+  REPO_ROOT="$(cd "$REPO_ROOT" && pwd -P)"
+else
+  REPO_ROOT="$(sage_app_root "$HERE")" || {
+    echo "error: not inside a git repository" >&2; exit 1
+  }
+fi
+cd "$REPO_ROOT" || exit 1
 
 command -v magick  >/dev/null 2>&1 || { echo "error: needs ImageMagick (magick/compare/montage)"; exit 1; }
 command -v compare  >/dev/null 2>&1 || { echo "error: needs ImageMagick 'compare'"; exit 1; }

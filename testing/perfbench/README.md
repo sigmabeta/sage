@@ -10,11 +10,47 @@ A measurement tool. Nothing here ships in an app, and the module has no Kotlin: 
 
 The engine behind an app's `scripts/benchmark/device-<axis>.sh`. It runs one axis's instrumentation
 test once on every attached device and keeps each device's result document. It measures and reports;
-it does not judge the numbers. The app's wrapper is a few lines: set variables, source this file, call
-`benchmark_device_main "$@"`.
+it does not judge the numbers. The app's wrapper names only what is the app's: the axis and its test
+class. Source this file and call `benchmark_device_main "$@"`.
+
+### The minimal wrapper
+
+<!-- minimal-wrapper:start -->
+```bash
+#!/usr/bin/env bash
+set -uo pipefail
+AXIS="ui"
+TEST_CLASS="com.example.app.benchmark.UiScrollBenchmark"
+source "${BASH_SOURCE[0]%/*}/../../sage/testing/perfbench/scripts/device-common.sh"
+benchmark_device_main "$@"
+```
+<!-- minimal-wrapper:end -->
+
+`ROOT`, `BENCHMARK_TASK` and `ADDITIONAL_OUT` default to what an app with SAGE at `<app>/sage` and
+the benchmark module at `:benchmark` needs, so the wrapper does not repeat them. `ROOT` is the
+superproject of the SAGE checkout this file lives in, i.e. four directories above this script's
+directory (the app root when SAGE sits at `<app>/sage`); `BENCHMARK_TASK` is
+`:benchmark:connectedBenchmarkAndroidTest`; `ADDITIONAL_OUT` is
+`benchmark/build/outputs/connected_android_test_additional_output`.
+
+The source line's shape is not cosmetic. A farm runner reads the wrapper as text and recognises
+SAGE's harness by a line matching
+`^[ \t]*(source|\.)[ \t]+["']?\S*sage/testing/perfbench/scripts/device-common\.sh`, so there must be
+no whitespace between `source` and the `sage/…` path — hence `${BASH_SOURCE[0]%/*}` (the wrapper's
+own directory, with no `dirname` call and so no space) rather than a path built with `$(cd … && pwd)`.
+Keep the line, and keep the wrapper at `scripts/benchmark/device-<axis>.sh`, started by that path
+(the app root's, or absolute): that is how the runner and `verify.sh` start it.
+
+A wrapper that spells every variable out still works, and is what an app needs when SAGE lives
+elsewhere or its benchmark module is not `:benchmark`:
 
 ```bash
 #!/usr/bin/env bash
+#
+# device-ui.sh — run the on-device ui benchmark and report what it measured.
+#
+# The flow (devices, results, exit codes, options) is SAGE's shared device script. This wrapper
+# only names what is the app's.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # the APP root, from the wrapper's own location
 AXIS="ui"
@@ -27,11 +63,11 @@ benchmark_device_main "$@"
 
 | Variable | | Meaning |
 |---|---|---|
-| `ROOT` | required | App root (where `./gradlew` lives). Never derived from this script's location. |
 | `AXIS` | required | Axis id; names `results-<axis>.json` and `build/perfbench-device/<axis>/`. |
 | `TEST_CLASS` | required | Instrumentation test class that measures the axis. |
-| `BENCHMARK_TASK` | required | Gradle task that runs it on all devices. |
-| `ADDITIONAL_OUT` | required | Where AGP leaves the tests' additional output (absolute, or relative to `ROOT`). |
+| `ROOT` | optional | App root (where `./gradlew` lives). Default: the superproject of the SAGE checkout (`<app>/sage/…`). |
+| `BENCHMARK_TASK` | optional | Gradle task that runs it on all devices. Default `:benchmark:connectedBenchmarkAndroidTest`. |
+| `ADDITIONAL_OUT` | optional | Where AGP leaves the tests' additional output (absolute, or relative to `ROOT`). Default `benchmark/build/outputs/connected_android_test_additional_output`. |
 | `PRE_RUN_HOOK` | optional | A command run once per device before its measurement: a function the wrapper defines, or an executable's path. A relative path, a bare file name included, is read from `ROOT`; a bare name that is not there is looked up on `PATH`. Unset by default; then nothing changes. See [A per-device setup hook](#a-per-device-setup-hook). |
 
 A missing required variable, or a malformed one, exits 2 naming it, before adb or Gradle is touched.
@@ -136,8 +172,10 @@ behind) must reproduce `scripts/test/golden/*.txt` exactly: no device, duplicate
 measured, one device with no result, a failing benchmark task whose results are kept, and usage errors
 (including options the script no longer takes). **Direct:** the one `measured`
 line per device, `--scenario`, `--iterations`, the wrapper variables (including old ones that are now
-ignored), and the setup hook (its order, arguments and environment, failure and skip handling, paths
-with spaces, a stdin-reading `adb`, and that nothing runs for a refused run).
+ignored), the minimal wrapper the README documents (run as written, and checked against the farm
+runner's source-line pattern), the defaults `ROOT`, `BENCHMARK_TASK` and `ADDITIONAL_OUT` fill in,
+and the setup hook (its order, arguments and environment, failure and skip handling, paths with
+spaces, a stdin-reading `adb`, and that nothing runs for a refused run).
 
 Regenerating goldens (only if the output is changed on purpose): run
 `UPDATE_GOLDEN=1 /bin/bash scripts/test/device-script-test.sh`, then review every changed file.
