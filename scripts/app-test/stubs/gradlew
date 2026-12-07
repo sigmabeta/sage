@@ -19,7 +19,7 @@
 # One stub for every script test in SAGE and its apps: it does what scripts/tests/stubs/gradlew did
 # (log, STUB_FAIL/STUB_SKIP, STUB_OUTPUTS/STUB_REPORTS, STUB_KILL_PARENT) plus what
 # testing/perfbench/scripts/test/stubs/gradlew did (gradle.env, the connected-benchmark results), so
-# those two can be replaced by a copy of this file.
+# those two can be replaced by a copy of this file (a later cleanup, not done here).
 set -uo pipefail
 
 log="${STUB_LOG:-${STUB_DIR:-.}/gradle.log}"

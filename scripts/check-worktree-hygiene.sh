@@ -75,10 +75,14 @@ CONF_FROM="${DIR:-${REPO:-$(sage_app_root "$HERE" || printf '%s' "$PWD")}}"
 if [ -d "$CONF_FROM" ]; then sage_conf_load "$CONF_FROM" || exit 2; else sage_conf_load /nonexistent; fi
 if [ -z "$CHECKS" ]; then CHECKS="${SAGE_CONF_HYGIENE_CHECKS:-stash,clean,submodule,stray}"; fi
 if [ -z "$STRAYS" ]; then
+  set -f
   for s in $SAGE_CONF_HYGIENE_STRAY; do STRAYS="$STRAYS$s"$'\n'; done
+  set +f
 fi
 if [ -z "$SUBS" ]; then
+  set -f
   for s in $SAGE_CONF_WORKTREE_SUBMODULES; do SUBS="$SUBS$s"$'\n'; done
+  set +f
 fi
 if [ -z "$ALL" ]; then
   if [ -z "$DIR" ] && [ "$SAGE_CONF_HYGIENE_ALL" = 1 ]; then ALL=1; else ALL=0; fi

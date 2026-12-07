@@ -9,14 +9,14 @@ wrapper around them.
 | Script | What it does |
 |---|---|
 | `check-user-facing-strings.sh` | Fails when a user-facing SAGE event is given a string literal. |
-| `paparazzi-diff.sh [--keep] [--no-record] [--top N] [task]` | Re-renders the Paparazzi goldens, ranks the screenshots that changed by how many pixels differ, writes `golden \| diff \| new` montages to `build/paparazzi-review/`, and restores the goldens. See [Presenting screenshots for review](../CODING_STANDARDS.md#presenting-screenshots-for-review). |
+| `paparazzi-diff.sh [--repo <dir>] [--keep] [--no-record] [--top N] [task]` | Re-renders the Paparazzi goldens, ranks the screenshots that changed by how many pixels differ, writes `golden \| diff \| new` montages to `build/paparazzi-review/`, and restores the goldens. See [Presenting screenshots for review](../CODING_STANDARDS.md#presenting-screenshots-for-review). |
 | `worktree-add.sh <name> [base-ref]` | A build-ready linked worktree: copies `local.properties`, and populates each submodule as a reference clone of the main checkout's. |
 | `worktree-rm.sh [--force] <path>...` | Removes linked worktrees, including ones that contain a submodule, after checking that no work would be lost. |
 | `check-worktree-hygiene.sh [dir]` | Pre-merge checks: the shared stash, a dirty tree, the submodule pins, stray directories in linked worktrees. |
-| `incremental-build-impact.sh` | For each module an app compiles, how many compile tasks one ABI change to it re-runs. |
+| `incremental-build-impact.sh [--repo <dir>] [--app …] [--task …] […]` | For each module an app compiles, how many compile tasks one ABI change to it re-runs. |
 | `verify-lib.sh` | Sourced by an app's `verify.sh`; see [`verify-lib.md`](verify-lib.md). |
 
-Each prints its options with `--help`. The worktree scripts are described in
+Each prints its options with `--help` (except verify-lib.sh, which is sourced, not run). The worktree scripts are described in
 [`worktree-scripts.md`](worktree-scripts.md).
 
 ## The layout every app follows

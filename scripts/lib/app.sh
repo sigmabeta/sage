@@ -50,7 +50,9 @@ sage_app_root() {
 # warning; a line that is not KEY=value is an error (returns 1, after saying where).
 sage_conf_load() {
   local top file k line n=0 key val rc=0
+  set -f
   for k in $SAGE_CONF_KEYS; do eval "SAGE_CONF_$k="; done
+  set +f
   top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || return 0
   file="$top/$SAGE_CONF_FILE"
   [ -f "$file" ] || return 0

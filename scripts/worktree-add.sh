@@ -87,7 +87,9 @@ if [ "$PREFIX_SET" = 0 ]; then
   fi
 fi
 if [ -z "$SUBS" ] && [ -n "$SAGE_CONF_WORKTREE_SUBMODULES" ]; then
+  set -f
   for s in $SAGE_CONF_WORKTREE_SUBMODULES; do SUBS="$SUBS$s"$'\n'; done
+  set +f
 fi
 BASE_SHA="$(git -C "$HERE_DIR" rev-parse --verify --quiet "${BASE:-HEAD}^{commit}")" \
   || { echo "unknown base ref: ${BASE:-HEAD}" >&2; exit 2; }

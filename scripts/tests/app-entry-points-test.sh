@@ -148,6 +148,14 @@ for form in links dev; do
   assert_rc "$form incremental-build-impact: no gradlew in the app" 1
   assert_contains "$form incremental-build-impact: looked in the app, not in sage/" "$ERR" "not found/executable in $APP"
 
+  # --repo resolution: error messages name the right directory.
+  run "$TMP" "$APP/scripts/$form/incremental-build-impact.sh" --repo "$APP" --list
+  assert_rc "$form incr: --repo APP from outside still finds no gradlew" 1
+  assert_contains "$form incr: --repo APP names the app root" "$ERR" "not found/executable in $APP"
+  run "$TMP" "$APP/scripts/$form/incremental-build-impact.sh" --repo "$TMP/nonexistent" --list
+  assert_rc "$form incr: --repo nonexistent fails" 1
+  assert_contains "$form incr: --repo nonexistent is not a directory" "$ERR" "$TMP/nonexistent is not a directory"
+
   WORKTREE_BASE="$WTS" run "$APP/src" "../scripts/$form/worktree-add.sh" "add-$form"
   assert_rc "$form worktree-add: from a subdirectory of the app" 0
   WT="$WTS/add-$form"
@@ -180,6 +188,20 @@ if bash -c '[ "${BASH_VERSINFO[0]}" -ge 4 ]' 2>/dev/null; then
   run "$APP/src" "../scripts/links/paparazzi-diff.sh" --no-record
   assert_contains "paparazzi-diff: through a symlink" "$OUT" "snapshots/images/new_shot.png"
   /bin/rm -rf "$APP/snapshots" "$APP/build"
+
+  # --repo tests
+  mkdir -p "$APP/snapshots/images"
+  echo png >"$APP/snapshots/images/app_shot.png"
+  mkdir -p "$SAGE_SRC/snapshots/images"
+  echo png >"$SAGE_SRC/snapshots/images/sage_shot.png"
+  run "$TMP" "$APP/scripts/dev/paparazzi-diff.sh" --repo "$APP" --no-record
+  assert_rc "paparazzi-diff --repo APP" 0
+  assert_contains "paparazzi-diff --repo APP: reviews the app" "$OUT" "snapshots/images/app_shot.png"
+  assert_not_contains "paparazzi-diff --repo APP: not SAGE" "$OUT" "snapshots/images/sage_shot.png"
+  run "$TMP" "$APP/scripts/dev/paparazzi-diff.sh" --repo . --no-record
+  assert_rc "paparazzi-diff --repo ." 0
+  assert_contains "paparazzi-diff --repo .: acts on SAGE itself" "$OUT" "snapshots/images/sage_shot.png"
+  /bin/rm -rf "$APP/snapshots" "$APP/build" "$SAGE_SRC/snapshots" "$SAGE_SRC/build"
 else
   echo "skip: paparazzi-diff needs bash 4 or newer as 'bash' on PATH"
 fi

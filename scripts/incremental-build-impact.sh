@@ -16,9 +16,14 @@
 # Ctrl-C is trapped so an interrupted run still restores the file it was probing.
 #
 # Usage:
-#   scripts/dev/incremental-build-impact.sh [options]
+#   scripts/dev/incremental-build-impact.sh [--repo <dir>] [options]
+#     (or sage/scripts/incremental-build-impact.sh). Run from anywhere inside the app's checkout: the app
+#     to analyse is the one containing the current directory, or the app itself when the current directory
+#     is inside its sage/ submodule or in no checkout. --repo <dir> acts on that checkout instead, and
+#     --repo . acts on SAGE itself (scripts/README.md).
 #
 # Options:
+#   --repo <dir>           Act on the checkout in <dir> (default: the app's, see above).
 #   --app <gradle-path>    App project to analyse.       (default: :apps:android)
 #   --task <gradle-task>   Build task to run each round.  (default: assembleDebug for
 #                          Android apps, assemble otherwise)
@@ -39,19 +44,15 @@ set -uo pipefail
 
 # --- repo root -------------------------------------------------------------------------
 # The checkout containing the current directory, or the app itself when the current directory is
-# inside its sage/ submodule (scripts/lib/app.sh).
+# inside its sage/ submodule (scripts/lib/app.sh). --repo wins.
 src="${BASH_SOURCE[0]}"
 while [[ -L "$src" ]]; do l="$(readlink "$src")"; case "$l" in /*) src="$l" ;; *) src="$(dirname "$src")/$l" ;; esac; done
 HERE="$(cd "$(dirname "$src")" && pwd -P)"
 # shellcheck source=lib/app.sh
 . "$HERE/lib/app.sh"
-REPO_ROOT="$(sage_app_root "$HERE")" || {
-    echo "error: not inside a git repository" >&2; exit 1
-}
-cd "$REPO_ROOT"
 
-GRADLEW="./gradlew"
-[[ -x "$GRADLEW" ]] || { echo "error: $GRADLEW not found/executable in $REPO_ROOT" >&2; exit 1; }
+REPO_ARG=""
+REPO_ROOT=""
 
 # --- defaults / arg parsing ------------------------------------------------------------
 APP=":apps:android"
@@ -64,6 +65,7 @@ LIST_ONLY=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --repo)       REPO_ARG="$2"; shift 2 ;;
         --app)        APP="$2"; shift 2 ;;
         --task)       TASK="$2"; shift 2 ;;
         --filter)     FILTER="$2"; shift 2 ;;
@@ -78,6 +80,20 @@ while [[ $# -gt 0 ]]; do
         *) echo "error: unknown option '$1' (try --help)" >&2; exit 1 ;;
     esac
 done
+
+if [ -n "$REPO_ARG" ]; then
+  REPO_ROOT="$REPO_ARG"
+  [ -d "$REPO_ROOT" ] || { echo "error: $REPO_ROOT is not a directory" >&2; exit 1; }
+  REPO_ROOT="$(cd "$REPO_ROOT" && pwd -P)"
+else
+  REPO_ROOT="$(sage_app_root "$HERE")" || {
+      echo "error: not inside a git repository" >&2; exit 1
+  }
+fi
+cd "$REPO_ROOT"
+
+GRADLEW="./gradlew"
+[[ -x "$GRADLEW" ]] || { echo "error: $GRADLEW not found/executable in $REPO_ROOT" >&2; exit 1; }
 
 # Default build task is app-aware: Android apps have assembleDebug; other targets
 # (jvm/cli/server/...) use the universal `assemble` lifecycle task. Both compile the

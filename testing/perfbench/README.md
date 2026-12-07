@@ -28,7 +28,8 @@ benchmark_device_main "$@"
 
 `ROOT`, `BENCHMARK_TASK` and `ADDITIONAL_OUT` default to what an app with SAGE at `<app>/sage` and
 the benchmark module at `:benchmark` needs, so the wrapper does not repeat them. `ROOT` is the
-superproject of the SAGE checkout this file lives in; `BENCHMARK_TASK` is
+superproject of the SAGE checkout this file lives in, i.e. four directories above this script's
+directory (the app root when SAGE sits at `<app>/sage`); `BENCHMARK_TASK` is
 `:benchmark:connectedBenchmarkAndroidTest`; `ADDITIONAL_OUT` is
 `benchmark/build/outputs/connected_android_test_additional_output`.
 
