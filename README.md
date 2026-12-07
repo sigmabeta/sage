@@ -685,8 +685,9 @@ output-folder guard, submodule warnings, artifact collection) and keeps only its
 
 **Parallel worktrees of an app:** `scripts/worktree-add.sh`, `worktree-rm.sh` and
 `check-worktree-hygiene.sh` create, safely remove and check linked worktrees that contain the SAGE
-submodule, without ever touching the main checkout's submodule configuration. Apps call them from thin
-wrappers; see [`scripts/worktree-scripts.md`](scripts/worktree-scripts.md). Tests:
+submodule, without ever touching the main checkout's submodule configuration. Apps call them through
+the shared `scripts/dev/<name>.sh` entry point, with their defaults in `.sage/scripts.conf`; see
+[`scripts/README.md`](scripts/README.md) and [`scripts/worktree-scripts.md`](scripts/worktree-scripts.md). Tests:
 `/bin/bash scripts/tests/worktree-scripts-test.sh`.
 
 ## How to Consume SAGE
