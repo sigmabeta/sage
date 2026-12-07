@@ -198,8 +198,10 @@ if bash -c '[ "${BASH_VERSINFO[0]}" -ge 4 ]' 2>/dev/null; then
   assert_rc "paparazzi-diff --repo APP" 0
   assert_contains "paparazzi-diff --repo APP: reviews the app" "$OUT" "snapshots/images/app_shot.png"
   assert_not_contains "paparazzi-diff --repo APP: not SAGE" "$OUT" "snapshots/images/sage_shot.png"
-  run "$TMP" "$APP/scripts/dev/paparazzi-diff.sh" --repo . --no-record
-  assert_rc "paparazzi-diff --repo ." 0
+  # --repo . from SAGE's own checkout targets SAGE (the script's sage_app_root is SAGE_SRC since
+  # SAGE has no superproject).
+  run "$SAGE_SRC" "$SAGE_SRC/scripts/paparazzi-diff.sh" --repo . --no-record
+  assert_rc "paparazzi-diff --repo . from SAGE's own checkout" 0
   assert_contains "paparazzi-diff --repo .: acts on SAGE itself" "$OUT" "snapshots/images/sage_shot.png"
   /bin/rm -rf "$APP/snapshots" "$APP/build" "$SAGE_SRC/snapshots" "$SAGE_SRC/build"
 else
