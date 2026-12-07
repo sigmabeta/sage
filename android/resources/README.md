@@ -13,7 +13,6 @@ interface and a `Resources`-backed implementation.
 | `ResourceProvider.kt` | Interface: `getString(id: Int, vararg formatArgs: Any?): String`. |
 | `RealResourceProvider.kt` | Internal `ResourceProvider` impl delegating to `Resources.getString`. |
 | `di/ResourcesModule.kt` | `@BindingContainer @ContributesTo(AppScope::class)` Metro object providing app-scoped `Resources` (from `Context.resources`) and a `ResourceProvider`. |
-| `res/layout/fragment_.xml` | A stray `FrameLayout`/`ProgressBar` layout (no Kotlin references it). |
 
 ## Why depend on this module
 
@@ -39,5 +38,5 @@ class Greeter(private val resources: ResourceProvider) {
 
 - **Plugin:** `sage.android` + `metro` (`interop.includeDagger()`)
 - **Targets:** Android only
-- **Source set:** `src/main/java` (+ `src/main/res`)
+- **Source set:** `src/main/java`
 - **SAGE/module dependencies:** `implementation(projects.common.di)`, `implementation(projects.android.coroutines)`
