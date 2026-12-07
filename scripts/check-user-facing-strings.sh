@@ -241,7 +241,7 @@ function scan(li, line, event, desc, names,    re, from, m, call, flat, parts, k
       k = split(names, parts, " ")
       for (j = 1; j <= k; j++) {
         name = parts[j]
-        if (match(flat, "(^|[,][ ]*)" name "[ ]*=[ ]*\"")) {
+        if (match(flat, "(^[ ]*|,[ ]*)" name "[ ]*=[ ]*\"")) {
           report(li, event, "the " name " argument", flat)
         }
       }

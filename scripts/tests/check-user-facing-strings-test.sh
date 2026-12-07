@@ -109,6 +109,26 @@ fun parens() {
 }
 EOF
 
+write lib/src/commonMain/kotlin/demo/NamedOnNewline.kt <<'EOF'
+package demo
+
+fun namedOnNewline() {
+    emit(
+        ShowSnackbar(
+            message = "Saved",
+            withDismissAction = true,
+            source = "Home",
+        )
+    )
+    emit(
+        UpdateTitle(
+            title = "Home",
+            subtitle = null,
+        )
+    )
+}
+EOF
+
 write lib/src/commonMain/kotlin/demo/Title.kt <<'EOF'
 package demo
 
@@ -214,7 +234,7 @@ count_for() { printf '%s\n' "$OUT" | grep -c "^$1:" || true; }
 # ---- the whole app ---------------------------------------------------------
 run
 assert_eq "findings exit non-zero" "1" "$RC"
-assert_contains "the summary counts the findings" "$ERR" "9 hardcoded user-facing string(s)"
+assert_contains "the summary counts the findings" "$ERR" "11 hardcoded user-facing string(s)"
 assert_eq "literal" "1" "$(count_for lib/src/commonMain/kotlin/demo/Literal.kt)"
 assert_eq "resource expression" "0" "$(count_for lib/src/commonMain/kotlin/demo/Resource.kt)"
 assert_eq "multiline call" "1" "$(count_for lib/src/commonMain/kotlin/demo/Multiline.kt)"
@@ -222,6 +242,9 @@ assert_eq "string template" "1" "$(count_for lib/src/commonMain/kotlin/demo/Temp
 assert_eq "raw string" "1" "$(count_for lib/src/commonMain/kotlin/demo/Raw.kt)"
 assert_eq "a ) inside the message does not end the call" "1" "$(count_for lib/src/commonMain/kotlin/demo/Parens.kt)"
 assert_eq "UpdateTitle's named title and positional title" "2" "$(count_for lib/src/commonMain/kotlin/demo/Title.kt)"
+assert_eq "ShowSnackbar and UpdateTitle named args on their own lines" "2" "$(count_for lib/src/commonMain/kotlin/demo/NamedOnNewline.kt)"
+assert_contains "the named-on-newline ShowSnackbar message is caught" "$OUT" "the message argument is a hardcoded literal"
+assert_contains "the named-on-newline UpdateTitle title is caught" "$OUT" "the title argument is a hardcoded literal"
 assert_eq "SnackbarActionDetails' label" "1" "$(count_for lib/src/commonMain/kotlin/demo/ActionLabel.kt)"
 assert_eq "commented-out call and lower-case helper" "0" "$(count_for lib/src/commonMain/kotlin/demo/Comments.kt)"
 assert_eq "test source set excluded" "0" "$(count_for lib/src/commonTest/kotlin/demo/TestLiteral.kt)"
