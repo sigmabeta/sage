@@ -262,6 +262,35 @@ printf 'HYGIENE_STRAY=$(touch %s)\n' "$TMP/pwned" >>"$APP/.sage/scripts.conf"
 run "$APP" scripts/dev/check-worktree-hygiene.sh
 assert_no_file "conf: is read, never executed" "$TMP/pwned"
 cp "$TMP/conf.good" "$APP/.sage/scripts.conf"
+g -C "$APP" add .sage/scripts.conf
+g -C "$APP" commit -qm "conf: restore"
+
+# ---- trailing comments in scripts.conf -------------------------------------
+printf '# comment test\nWORKTREE_BRANCH_PREFIX=ticket/ # trailing\n' >"$APP/.sage/scripts.conf"
+g -C "$APP" add .sage/scripts.conf
+g -C "$APP" commit -qm "conf: comment test"
+WORKTREE_BASE="$WTS" run "$APP" scripts/dev/worktree-add.sh t-c1
+assert_rc "conf comment: the prefix is kept, the comment is stripped" 0
+assert_eq "conf comment: the branch uses the prefix without the comment" \
+  "ticket/t-c1" "$(g -C "$WTS/t-c1" rev-parse --abbrev-ref HEAD 2>/dev/null)"
+
+printf '# unquoted comment\nHYGIENE_ALL=1 # x\n' >"$APP/.sage/scripts.conf"
+g -C "$APP" add .sage/scripts.conf
+g -C "$APP" commit -qm "conf: unquoted comment"
+# Check only the main checkout with --worktree to avoid noise from other worktrees.
+run "$APP" scripts/dev/check-worktree-hygiene.sh --worktree "$APP"
+assert_rc "conf comment: HYGIENE_ALL=1 # x means on, not off" 0
+assert_contains "conf comment: the main checkout is checked" "$OUT" "worktree: $APP"
+
+printf "# quoted value with comment\nWORKTREE_BRANCH_PREFIX='has-ticket/' # trailing\n" >"$APP/.sage/scripts.conf"
+g -C "$APP" add .sage/scripts.conf
+g -C "$APP" commit -qm "conf: single-quoted with comment"
+WORKTREE_BASE="$WTS" run "$APP" scripts/dev/worktree-add.sh t-c2
+assert_rc "conf comment: a single-quoted value keeps its content, trailing comment stripped" 0
+assert_eq "conf comment: the branch uses the prefix" \
+  "has-ticket/t-c2" "$(g -C "$WTS/t-c2" rev-parse --abbrev-ref HEAD 2>/dev/null)"
+
+cp "$TMP/conf.good" "$APP/.sage/scripts.conf"
 
 # ============================================================================
 # a SAGE submodule that is not initialised

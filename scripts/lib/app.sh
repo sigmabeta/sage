@@ -68,6 +68,46 @@ sage_conf_load() {
     key="${line%%=*}"
     val="${line#*=}"
     case "$key" in *[!A-Za-z0-9_]*) echo "error: $file:$n: not KEY=value: $line" >&2; rc=1; continue ;; esac
+    # Strip a trailing comment: a # preceded by whitespace and outside quotes.
+    # A quoted value case is detected by its leading quote; anything after the
+    # closing quote and before a whitespace-then-# may be a comment.  An
+    # unquoted value's comment starts at the first whitespace-then-#, or at a
+    # leading # (an empty value plus a comment).
+    case "$val" in
+      \"*)
+        # Double-quoted.  Find the closing quote; the text after it may hold a comment.
+        inner="${val#\"}"
+        closed="${inner%%\"*}"
+        rest="${inner#"$closed"}"
+        rest="${rest#\"}"
+        if [ "$rest" != "$inner" ]; then
+          # A closing " was found.  Strip trailing whitespace; if what follows is
+          # a # it is a comment and the value keeps only the quoted part.
+          tail="${rest#"${rest%%[![:space:]]*}"}"
+          case "$tail" in \#*) val="\"$closed\"" ;; esac
+        fi
+        ;;
+      \'*)
+        inner="${val#\'}"
+        closed="${inner%%\'*}"
+        rest="${inner#"$closed"}"
+        rest="${rest#\'}"
+        if [ "$rest" != "$inner" ]; then
+          tail="${rest#"${rest%%[![:space:]]*}"}"
+          case "$tail" in \#*) val="'$closed'" ;; esac
+        fi
+        ;;
+      *)
+        # Unquoted: strip from the first # that is preceded by whitespace, or a leading #.
+        case "$val" in
+          "#"*) val="" ;;
+          *" #"*) val="${val%% #*}" ;;
+          *$'\t#'*) val="${val%%$'\t'#*}" ;;
+        esac
+        # Trim trailing blanks that the comment left behind.
+        val="${val%"${val##*[![:space:]]}"}"
+        ;;
+    esac
     case "$val" in
       \"*\") val="${val#\"}"; val="${val%\"}" ;;
       \'*\') val="${val#\'}"; val="${val%\'}" ;;

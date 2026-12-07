@@ -111,9 +111,11 @@ check-worktree-hygiene (as an argument or `--worktree <dir>`) narrows `HYGIENE_A
 worktree. A non-empty `WORKTREE_BRANCH_PREFIX` in the environment wins over the file.
 
 The file is read, not sourced: `KEY=value` lines, a value optionally in `'...'` or `"..."`, blank
-lines and `#` comments. Nothing is expanded or run. An unknown key is a warning (it is usually a
-typo); a line that is not `KEY=value` stops the script with exit 2 and the line number. The file is
-read from the checkout being worked on, so a branch can change it.
+lines and `#` comments. A `#` preceded by whitespace and outside quotes starts a comment, so
+`HYGIENE_ALL=1 # x` means on, not off, and `"x # y" # comment` keeps the inner `#`. Nothing is
+expanded or run. An unknown key is a warning (it is usually a typo); a line that is not `KEY=value`
+stops the script with exit 2 and the line number. The file is read from the checkout being worked on,
+so a branch can change it.
 
 ## Adopting this in an app
 
