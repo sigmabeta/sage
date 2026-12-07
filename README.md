@@ -563,9 +563,10 @@ each APK from AGP's APK artifact — one per ABI split, or the universal one —
 - `<prefix>-<versionName>-universal.apk` when the APK has no ABI split;
 - `<prefix>-<versionName>-mapping.txt.gz`, the R8 mapping, when the release was minified.
 
-`<prefix>` is the Gradle property `sage.releaseApk.prefix`, defaulting to the root project's name. The version name
-is the one the app-versioning plugin generated, so the task reads no git and works with the configuration cache. A
-flavoured release variant writes to `build/outputs/release-apks/<variant>/`.
+`<prefix>` is the Gradle property `sage.releaseApk.prefix`, defaulting to the root project's name. An app that
+publishes under another name sets the property in its `gradle.properties`, e.g. `sage.releaseApk.prefix=my-app`. The
+version name is the one the app-versioning plugin generated, so the task reads no git and works with the
+configuration cache. A flavoured release variant writes to `build/outputs/release-apks/<variant>/`.
 
 Upload the directory as the release assets, with no renaming step:
 
