@@ -119,7 +119,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 
 ### What `sage.android` configures
 
-- `com.android.library` + `org.jetbrains.kotlin.android` + `io.gitlab.arturbosch.detekt`
+- `com.android.library` + `org.jetbrains.kotlin.android` + `dev.detekt` (detekt 2)
 - compileSdk 37, build tools 36.0.0, NDK 29.0.14206865, minSdk 26 (see [Android SDK packages](#android-sdk-packages))
 - JVM 17 source/target compatibility
 - Core library desugaring enabled
@@ -161,6 +161,51 @@ set under `src` (a multiplatform module's `commonMain` is otherwise skipped, and
 
 SAGE's own build opts in; its `detekt-config.yml` holds only what it sets differently from the shared rules.
 
+#### Moving an app to detekt 2
+
+SAGE runs detekt 2 (`dev.detekt`, version from the catalog). The conventions keep the same tasks, sources,
+layered config, baseline file and properties, so an app changes only its own files. Detekt's
+[2.0 migration guide](https://detekt.dev/docs/introduction/migration) has the full lists.
+
+- **`detekt-config.yml`**: detekt 2 rejects the renamed and removed rules and keys below as invalid config, which
+  stops the run; detekt 1 accepted many of them with only a deprecation warning.
+  - Remove the `build` block (`maxIssues` is gone: any finding at the default `Error` severity fails the
+    build), plus `output-reports` and `processors` (`DetektProgressListener` is no longer a processor).
+    `config: excludes` becomes a YAML list.
+  - Move standard-library rules from `style`, `performance`, `potential-bugs` and `complexity` into a new
+    `standard-library:` block, for example `UnnecessaryApply`, `UseCheckOrError`, `UselessCallOnNotNull`,
+    `ArrayPrimitive`, `ForEachOnRange` and `IteratorNotThrowingNoSuchElementException`.
+  - Rename rules: `UnusedImports` → `UnusedImport`, `UnusedPrivateMember` → `UnusedPrivateFunction`,
+    `UnnecessaryAbstractClass` → `AbstractClassCanBeConcreteClass` + `AbstractClassCanBeInterface`,
+    `MayBeConst` → `MayBeConstant`, `EmptyKtFile` → `EmptyKotlinFile`, `CommentOverPrivate*` →
+    `DocumentationOverPrivate*`, `FunctionMin/MaxLength` → `FunctionNameMin/MaxLength`,
+    `RedundantVisibilityModifierRule` → `RedundantVisibilityModifier`, `SpacingBetweenPackageAndImports` →
+    `SpacingAfterPackageAndImports`, `UntilInsteadOfRangeTo` → `RangeUntilInsteadOfRangeTo`. Delete
+    `PreferToOverPairSyntax` and `UnnecessaryAnnotationUseSiteTarget`.
+  - Rename keys: `threshold`-style keys become `allowed…` (`LongMethod: allowedLines`, `ComplexCondition:
+    allowedConditions`, `NestedBlockDepth: allowedDepth`, …) and report only *above* the value, so use the old
+    threshold minus one to keep the same findings. `ForbiddenImport: imports` becomes `forbiddenImports`
+    (globs over the whole name; `forbiddenPatterns` is gone). Drop `ignoreOverridden` from the naming rules
+    other than `MemberNameEqualsClassName` (detekt 1 ignored it).
+  - `ForbiddenPublicDataClass`, `LibraryCodeMustSpecifyReturnType` and `LibraryEntitiesShouldNotBePublic` live
+    in the separate `libraries` rule set plugin; remove them from `style` (detekt 1 ignored them there too).
+  - Detekt 2 turns on some rules by default (`StringShouldBeRawString`, `UnnecessaryBracesAroundTrailingLambda`,
+    `RedundantConstructorKeyword`, `ExplicitCollectionElementAccessMethod`, `UseEmptyCounterpart`, …). With
+    `sage.detekt.sharedRules=true` they apply unless the shared rules or the app's file switch them off.
+- **Baselines**: regenerate every `detekt-baseline.xml` with `./gradlew detektBaseline`. Detekt 2 separates an
+  ID's rule, file and signature with `:` instead of `$`, so a 1.x baseline silently matches nothing and every
+  old finding fails the build again.
+- **Rules that now need type resolution**: the plain `detekt` task runs without a classpath, and in detekt 2
+  that skips more rules than before, among them `UnusedParameter`, `UnusedPrivateProperty`,
+  `UnusedPrivateFunction`, `UnusedVariable`, `SpreadOperator`, `ImplicitDefaultLocale` and
+  `MemberNameEqualsClassName`. They run in the per-compilation tasks (`detektMainJvm`, `detektMain`, …).
+- **A module that applies detekt itself** (rather than through a SAGE plugin): plugin id
+  `io.gitlab.arturbosch.detekt` → `dev.detekt`; imports `io.gitlab.arturbosch.detekt.*` →
+  `dev.detekt.gradle.*`; extension values are lazy properties (`baseline.set(file(...))`); reports `xml` →
+  `checkstyle` and `md` → `markdown`; the task's `classpath` → `libraries`; `detekt-formatting` →
+  `dev.detekt:detekt-rules-ktlint-wrapper` with the `formatting:` block renamed `ktlint:`. Multiplatform task
+  names changed too: `detektJvmMain` → `detektMainJvm`, `detektMetadataCommonMain` → `detektCommonMainSourceSet`.
+
 ### What the app and benchmark plugins configure
 
 `sage.android.app`, `sage.compose.android.app` and `sage.android.benchmark` set what an application and its
@@ -172,11 +217,55 @@ macrobenchmark module repeat. They set it when applied, so the module's own `and
 | `sage.compose.android.app` | `sage.android.app`, the Compose compiler plugin and `buildFeatures.compose` |
 | `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 17, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release` |
 
-Unlike the library plugins they leave the NDK version, warnings-as-errors, the coroutines opt-in and the test fork
-count to the module, and `sage.compose.android.app` adds no dependencies and no stability configuration. The module
-keeps its `namespace`, application id, signing, build config fields, proguard files, `targetProjectPath`
-(benchmark), and the app's own `benchmark` build type (which inherits the release type's settings, so it is declared
-after them). A module that wants the library plugins' coroutines opt-in, say, adds it itself.
+Unlike the library plugins they leave the NDK version and the test fork count to the module, and
+`sage.compose.android.app` adds no dependencies and no stability configuration. Like them, they apply the
+[`warningsAsErrors`](#warnings-as-errors) switch and SAGE's lint configuration. The module keeps its `namespace`,
+application id, signing, build config fields, proguard files, `targetProjectPath` (benchmark), and the
+app's own `benchmark` build type (which inherits the release type's settings, so it is declared after them).
+
+### Warnings as errors
+
+One Gradle property makes warnings fail the build, in every module a SAGE convention configures:
+
+```properties
+warningsAsErrors=true
+```
+
+- Kotlin: `allWarningsAsErrors` on every compilation of `sage.android`, `sage.jvm`, `sage.kmp` (and so
+  `sage.compose.*`, `sage.screenshot`, `sage.compose.uitest`, `sage.kmp.js`), `sage.android.app`,
+  `sage.compose.android.app`, `sage.android.benchmark` and `sage.js.app`.
+- Android lint, in the same Android modules: `warningsAsErrors`, with `abortOnError` always on. Lint reads SAGE's
+  configuration (`sage-build-logic/convention/src/main/resources/net/sigmabeta/sage/lint/sage-lint.xml`, written to
+  `.gradle/sage/sage-lint.xml` because lint takes a file), which ignores findings in third-party binaries no module
+  can fix, each scoped to the artifact: `TrustAllX509TrustManager` in Bouncy Castle's `bcpkix-jdk18on` jar (on the
+  lint classpath through Paparazzi) and `ObsoleteLintCustomCheck` for androidx.lifecycle's bundled lint checks. A
+  module that sets its own `lint { lintConfig = ... }` replaces it.
+
+SAGE's own build sets it in `gradle.properties`. An app that includes SAGE reads its own `gradle.properties`, so it
+sets the property there; without it, warnings stay warnings. Everything is set when the plugin is applied, so a
+module can still turn either half off in its own script. `sage-build-logic` itself always compiles with warnings
+as errors.
+
+The conventions add no compiler opt-ins. Code that uses an experimental API such as
+`kotlinx.coroutines.ExperimentalCoroutinesApi` opts in where it uses it, with `@OptIn` on the narrowest declaration.
+
+#### Updating an app
+
+An app moving to this build (with `warningsAsErrors=true` and `org.gradle.warning.mode=fail`) checks these:
+
+- Don't declare the Compose Multiplatform plugin at the app's root, neither as
+  `alias(libs.plugins.compose.multiplatform) apply false` nor without a version. Doing so puts the plugin's
+  preferred Compose Hot Reload (1.2.0) on the root classpath, which shadows SAGE's 1.3.0 pin and brings back
+  Gradle deprecations that fail the build under `org.gradle.warning.mode=fail`. Apply the plugin only in the
+  modules that use it.
+- Remove `kotlin.mpp.applyDefaultHierarchyTemplate=false`. The SAGE KMP conventions apply a hierarchy template
+  explicitly, and KGP reads the property only in a module where no template was applied, so it has no effect
+  there. Keep it only if the app has KMP modules of its own that don't use a SAGE convention and wire their
+  source sets with `dependsOn` by hand.
+- SAGE no longer sets `android.disallowKotlinSourceSets=false`. An app that uses KSP tests whether it still
+  needs the property, and removes it if not.
+- `SwipeToRemoveBox` now calls `onRemove` after the row's settle animation, not when the swipe is released. An
+  app's UI tests advance the clock or wait for idle before asserting on the removal.
 
 ### What `sage.compose.resources` configures
 

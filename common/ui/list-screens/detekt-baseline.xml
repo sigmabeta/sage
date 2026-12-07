@@ -2,7 +2,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>MaxLineLength:GridScreen.kt$itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -&gt; Unit</ID>
-    <ID>MaxLineLength:ListScreen.kt$itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -&gt; Unit</ID>
+    <ID>MaxLineLength:GridScreen.kt:itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -&gt; Unit</ID>
+    <ID>MaxLineLength:ListScreen.kt:itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -&gt; Unit</ID>
   </CurrentIssues>
 </SmellBaseline>

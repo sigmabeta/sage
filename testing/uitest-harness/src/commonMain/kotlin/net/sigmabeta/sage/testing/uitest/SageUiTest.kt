@@ -222,7 +222,7 @@ abstract class SageUiTest(protected val compose: ComposeUiTest) {
     fun assertSectionHeader(text: String) {
         val header = hasTestTag(SectionHeaderListModel::class.tag) and hasAnyDescendant(hasText(text))
         // Nothing scrolls, or the header is not there: the assertion below decides.
-        runCatching { verticalScrollers().onLast().performScrollToNode(header) }
+        val _ = runCatching { verticalScrollers().onLast().performScrollToNode(header) }
         compose.onNode(header).assertIsDisplayed()
     }
 

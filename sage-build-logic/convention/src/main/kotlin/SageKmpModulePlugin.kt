@@ -1,7 +1,9 @@
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryExtension
 import net.sigmabeta.sage.plugins.components.SageAndroidSdk
 import net.sigmabeta.sage.plugins.components.configureDetekt
+import net.sigmabeta.sage.plugins.components.configureKotlinWarningsAsErrors
 import net.sigmabeta.sage.plugins.components.configureKtlint
+import net.sigmabeta.sage.plugins.components.configureLint
 import net.sigmabeta.sage.plugins.components.configureUniqueArchiveBaseName
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -10,14 +12,17 @@ import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.provideDelegate
 import org.gradle.kotlin.dsl.withType
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+import org.jetbrains.kotlin.gradle.plugin.KotlinHierarchyTemplate
+import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
 /**
  * Kotlin Multiplatform convention for shared core modules that must run in both the Android app
  * and the JVM target. Mirrors [SageJvmModulePlugin]/[SageAndroidModulePlugin] (JVM 17, detekt,
- * warnings-as-errors, coroutines opt-in) but produces a single multiplatform artifact with a
+ * warnings-as-errors) but produces a single multiplatform artifact with a
  * `jvm()` target and an Android library target (AGP 9's `com.android.kotlin.multiplatform.library`
  * — `com.android.library` is no longer compatible with the KMP plugin).
  *
@@ -35,10 +40,8 @@ class SageKmpModulePlugin : Plugin<Project> {
             with(pluginManager) {
                 apply("org.jetbrains.kotlin.multiplatform")
                 apply("com.android.kotlin.multiplatform.library")
-                apply("io.gitlab.arturbosch.detekt")
+                apply("dev.detekt")
             }
-
-            val warningsAsErrors = findProperty("warningsAsErrors") as String?
 
             extensions.configure<KotlinMultiplatformExtension> {
                 jvm()
@@ -52,33 +55,16 @@ class SageKmpModulePlugin : Plugin<Project> {
                     // Enable the JVM-host (not on-device) test component for the Android target.
                     // Every shared module has a commonTest source set; without this AGP can't run
                     // those tests against the Android target and warns once per module at configure
-                    // time. It also activates the `androidHostTest` source set the dependsOn wiring
-                    // below targets. CI is unaffected — it invokes `jvmTest` explicitly, not `check`.
+                    // time. It also activates the `androidHostTest` source set that the jvmShared
+                    // hierarchy below puts under `jvmSharedTest`. CI is unaffected — it invokes
+                    // `jvmTest` explicitly, not `check`.
                     withHostTest { }
+                    configureLint(lint)
                 }
 
-                compilerOptions {
-                    allWarningsAsErrors.set(warningsAsErrors.toBoolean())
-                    freeCompilerArgs.add("-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi")
-                }
+                configureKotlinWarningsAsErrors(this)
 
-                sourceSets.apply {
-                    val jvmSharedMain = maybeCreate("jvmSharedMain").apply {
-                        dependsOn(getByName("commonMain"))
-                        kotlin.srcDir("src/main/java")
-                        resources.srcDir("src/main/resources")
-                    }
-                    val jvmSharedTest = maybeCreate("jvmSharedTest").apply {
-                        dependsOn(getByName("commonTest"))
-                        kotlin.srcDir("src/test/java")
-                        resources.srcDir("src/test/resources")
-                    }
-
-                    getByName("jvmMain").dependsOn(jvmSharedMain)
-                    getByName("jvmTest").dependsOn(jvmSharedTest)
-                    getByName("androidMain").dependsOn(jvmSharedMain)
-                    findByName("androidHostTest")?.dependsOn(jvmSharedTest)
-                }
+                applyJvmSharedHierarchy()
             }
 
             configureDetekt()
@@ -95,3 +81,39 @@ class SageKmpModulePlugin : Plugin<Project> {
         }
     }
 }
+
+/**
+ * Puts the `jvmShared` group between `common` and the two JVM-family targets through the hierarchy
+ * template, so its `jvmSharedMain`/`jvmSharedTest` source sets come from the same DSL as every other
+ * shared source set. Hand-written `dependsOn` edges would stop KGP from applying its default template
+ * (and make it warn in every module of an app that doesn't switch the template off).
+ *
+ * The Android target here is AGP's `com.android.kotlin.multiplatform.library` target, which
+ * `withAndroidTarget()` does not match (that only selects the legacy `androidTarget()`), so it is
+ * picked by platform type. Its host-test compilation is in the `test` tree and so lands in
+ * `jvmSharedTest`; the device-test compilation is in its own tree, which the default template leaves
+ * alone, as before. The legacy `src/main/java` and `src/test/java` directories stay on the shared
+ * source sets.
+ */
+@OptIn(ExperimentalKotlinGradlePluginApi::class)
+private fun KotlinMultiplatformExtension.applyJvmSharedHierarchy() {
+    applyHierarchyTemplate(KotlinHierarchyTemplate.default) {
+        group("common") {
+            group(JVM_SHARED) {
+                withJvm()
+                withCompilations { it.target.platformType == KotlinPlatformType.androidJvm }
+            }
+        }
+    }
+
+    sourceSets.maybeCreate("${JVM_SHARED}Main").apply {
+        kotlin.srcDir("src/main/java")
+        resources.srcDir("src/main/resources")
+    }
+    sourceSets.maybeCreate("${JVM_SHARED}Test").apply {
+        kotlin.srcDir("src/test/java")
+        resources.srcDir("src/test/resources")
+    }
+}
+
+private const val JVM_SHARED = "jvmShared"

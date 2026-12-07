@@ -40,6 +40,9 @@ class SageDetektRulesTest {
 
     @Test
     fun `the shared rules fail the build on any finding`() {
-        assertTrue("maxIssues: 0" in SageDetektRules.text())
+        // detekt fails on Error findings by default and every rule reports at Error, so no rule may lower it.
+        val loweredSeverity = Regex("""^\s+severity:""", RegexOption.MULTILINE)
+
+        assertFalse(loweredSeverity.containsMatchIn(SageDetektRules.text()))
     }
 }

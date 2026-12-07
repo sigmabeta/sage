@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.coroutines
 
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -13,6 +14,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class AppCoroutineScopeTest {
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun failedChildLeavesScopeActive() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -24,6 +26,7 @@ class AppCoroutineScopeTest {
         assertTrue(scope.coroutineContext[Job]!!.isActive)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun siblingOfFailedChildStillCompletes() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)

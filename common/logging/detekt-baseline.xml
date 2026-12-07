@@ -2,7 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ClassNaming:ConsoleHatchet.kt$console</ID>
-    <ID>UnusedParameter:ConsoleHatchet.kt$console$message: String</ID>
+    <ID>ClassNaming:ConsoleHatchet.kt:console</ID>
   </CurrentIssues>
 </SmellBaseline>

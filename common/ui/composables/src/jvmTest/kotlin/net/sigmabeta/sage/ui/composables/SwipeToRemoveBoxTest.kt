@@ -9,8 +9,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -40,6 +44,33 @@ class SwipeToRemoveBoxTest {
     private class Host(ids: List<Long>) {
         var ids by mutableStateOf(ids)
         val removed = mutableListOf<Long>()
+    }
+
+    /**
+     * Emulates saving instance state and rebuilding the UI from it, as Android's
+     * `StateRestorationTester` does (its skiko actual is unimplemented): content saves into a
+     * registry, is disposed, and recomposes against a fresh registry seeded with what was saved.
+     */
+    private class SaveAndRestore {
+        private var saved: Map<String, List<Any?>>? = null
+        private var registry: SaveableStateRegistry? = null
+        private var shown by mutableStateOf(true)
+
+        @Composable
+        fun Host(content: @Composable () -> Unit) {
+            if (!shown) return
+            val restored = remember { SaveableStateRegistry(saved) { true } }
+            registry = restored
+            CompositionLocalProvider(LocalSaveableStateRegistry provides restored, content)
+        }
+
+        fun saveAndRestore(test: ComposeUiTest) {
+            test.runOnIdle { saved = checkNotNull(registry).performSave() }
+            shown = false
+            test.waitForIdle()
+            shown = true
+            test.waitForIdle()
+        }
     }
 
     /** A keyed list of swipeable rows, each removed from [Host.ids] when the swipe is confirmed. */
@@ -107,15 +138,62 @@ class SwipeToRemoveBoxTest {
         onNodeWithTag(tag).captureToImage().toPixelMap()[x, y]
 
     @Test
-    fun `swiping past the threshold calls onRemove`() = runComposeUiTest {
+    fun `swiping past the threshold calls onRemove once`() = runComposeUiTest {
         var removed = 0
         renderSingle(onRemove = { removed++ })
 
         dragLeft("box", 0.9f, release = true)
 
-        // A host that keeps the row (this one) sees the confirmation repeat while the state settles;
-        // the list tests below, whose host removes the row, see it exactly once.
-        assertTrue(removed >= 1)
+        // Exactly once even though this host keeps the row: it stays settled away, and a recomposition
+        // must not report the same removal again.
+        assertEquals(1, removed)
+        mainClock.advanceTimeBy(1_000)
+        assertEquals(1, removed)
+    }
+
+    @Test
+    fun `a new onRemove after the swipe does not report the removal again`() = runComposeUiTest {
+        val calls = mutableListOf<Int>()
+        var generation by mutableStateOf(0)
+        setContent {
+            MaterialTheme {
+                Box(Modifier.width(WIDTH.dp).height(HEIGHT.dp).testTag("box")) {
+                    val current = generation
+                    SwipeToRemoveBox(onRemove = { calls += current }) { Box(Modifier.fillMaxSize()) }
+                }
+            }
+        }
+
+        dragLeft("box", 0.9f, release = true)
+        generation++
+        waitForIdle()
+
+        assertEquals(listOf(0), calls)
+    }
+
+    @Test
+    fun `a row restored while swiped away does not report the removal again`() = runComposeUiTest {
+        var removed = 0
+        val restoration = SaveAndRestore()
+        setContent {
+            restoration.Host {
+                MaterialTheme {
+                    Box(Modifier.width(WIDTH.dp).height(HEIGHT.dp).testTag("box")) {
+                        SwipeToRemoveBox(onRemove = { removed++ }) { Box(Modifier.fillMaxSize()) }
+                    }
+                }
+            }
+        }
+
+        dragLeft("box", 0.9f, release = true)
+        assertEquals(1, removed)
+
+        // The dismiss state is saveable, so the rebuilt row comes back settled away. That is the
+        // same removal, not a new one.
+        restoration.saveAndRestore(this)
+        mainClock.advanceTimeBy(1_000)
+
+        assertEquals(1, removed)
     }
 
     @Test

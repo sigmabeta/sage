@@ -25,8 +25,8 @@ internal fun ComposeUiTest.writeFailureArtifacts(
     dir: File,
     logError: (String) -> Unit,
 ) {
-    runCatching { settle() }
-    runCatching { runWithoutImplicitWait { write(testName, failure, dir, logError) } }
+    val _ = runCatching { settle() }
+    val _ = runCatching { runWithoutImplicitWait { write(testName, failure, dir, logError) } }
 }
 
 @OptIn(ExperimentalTestApi::class)

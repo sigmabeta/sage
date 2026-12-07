@@ -17,6 +17,9 @@ java {
 kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_21
+        // Always, not behind the `warningsAsErrors` property the conventions read: the build logic is
+        // SAGE's own code, and a warning here reaches every app's configuration.
+        allWarningsAsErrors = true
     }
 }
 
@@ -50,9 +53,12 @@ dependencies {
     // modules already bring via their own plugins blocks).
     implementation(libs.paparazzi)
     // implementation, not compileOnly: SageComposeUiTestModulePlugin applies "org.jetbrains.compose"
-    // by id AND reads its ComposePlugin.Dependencies (compose.uiTest / desktop.currentOs), so the
+    // by id AND reads its ComposePlugin.Dependencies (compose.desktop.currentOs), so the
     // plugin classes must be on the convention plugin's runtime classpath.
     implementation(libs.compose.multiplatform.gradlePlugin)
+    // Overrides the Hot Reload plugin version the Compose plugin bundles (it only prefers its own);
+    // see `composeHotReload` in the catalog.
+    implementation(libs.compose.hotReload.gradlePlugin)
     // implementation, not compileOnly: SageAndroidAppPlugin applies "io.github.reactivecircus.app-versioning"
     // by id and configures its extension, so every app gets versioning without declaring the plugin.
     implementation(libs.appVersioning.gradlePlugin)

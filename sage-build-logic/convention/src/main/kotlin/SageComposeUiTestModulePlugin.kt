@@ -18,7 +18,6 @@ import org.gradle.kotlin.dsl.named
 import org.gradle.kotlin.dsl.newInstance
 import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.compose.ComposePlugin
-import org.jetbrains.compose.ExperimentalComposeLibrary
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 /**
@@ -33,7 +32,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  *
  * What it wires:
  *  - The Compose compiler + JetBrains Compose Gradle plugins (the latter is what exposes
- *    `compose.uiTest` / `compose.desktop.currentOs`).
+ *    `compose.desktop.currentOs`); the Compose test and Material 3 libraries come from the catalog.
  *  - The on-device test component (`withDeviceTest`), so the Android half runs instrumented — where
  *    `runComposeUiTest` has a real framework — rather than `androidHostTest` (which lacks one) or
  *    Robolectric.
@@ -51,7 +50,6 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  *
  * The app-specific harness deps (the DI graph's feature modules + fakes) stay in the module build.
  */
-@OptIn(ExperimentalComposeLibrary::class)
 class SageComposeUiTestModulePlugin : Plugin<Project> {
     override fun apply(target: Project) {
         with(target) {
@@ -64,9 +62,11 @@ class SageComposeUiTestModulePlugin : Plugin<Project> {
             enableAndroidResources()
 
             // The compose dependency notations as plugin code sees them (the build-script `compose`
-            // accessor isn't available here). Pinned to the Compose Gradle plugin's own version, so
-            // it matches what `compose.desktop.currentOs` resolves.
+            // accessor isn't available here). Only the per-OS desktop artifact comes from here: the
+            // plugin deprecated its library accessors in favour of plain coordinates.
             val compose = ComposePlugin.Dependencies(this)
+            val uiTest = libs.findLibrary("jetbrains-compose-ui-test").get()
+            val material3 = libs.findLibrary("jetbrains-compose-material3").get()
 
             extensions.configure<KotlinMultiplatformExtension> {
                 (this as ExtensionAware).extensions.configure(
@@ -81,8 +81,8 @@ class SageComposeUiTestModulePlugin : Plugin<Project> {
                     // runComposeUiTest + Compose UI, multiplatform. In commonTest so jvmTest (the
                     // unit-test tree) inherits it; the instrumented tree re-declares below.
                     getByName("commonTest").dependencies {
-                        implementation(compose.uiTest)
-                        implementation(compose.material3)
+                        implementation(uiTest)
+                        implementation(material3)
                     }
 
                     getByName("jvmTest").dependencies {
@@ -96,8 +96,8 @@ class SageComposeUiTestModulePlugin : Plugin<Project> {
                         // trees, so compile the same files here).
                         kotlin.srcDir("src/jvmTest/kotlin")
                         dependencies {
-                            implementation(compose.uiTest)
-                            implementation(compose.material3)
+                            implementation(uiTest)
+                            implementation(material3)
                             implementation(kotlin("test"))
                             // The empty host Activity the on-device Compose test renders into.
                             implementation(libs.findLibrary("androidx-compose-ui-testing-manifest").get())

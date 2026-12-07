@@ -1,7 +1,11 @@
+// Every helper here is built on kotlinx-coroutines-test's experimental dispatcher API.
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package net.sigmabeta.sage.testing
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain

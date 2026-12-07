@@ -48,7 +48,8 @@ fun <T : SageUiTest> runSageUiTest(
         }
     }
     // The scene is gone by now, so this is the order a closing window has.
-    val cleanup = runCatching { hosted?.close() }
+    // A Result<Unit>, so that rethrowing its failure below leaves no value behind.
+    val cleanup = runCatching<Unit> { hosted?.close() }
 
     outcome.onFailure { failure ->
         cleanup.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)

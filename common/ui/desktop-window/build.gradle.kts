@@ -1,10 +1,8 @@
-import org.jetbrains.compose.ExperimentalComposeLibrary
-
 plugins {
     // Plain JVM on purpose: every API here is Compose Desktop or AWT, and nothing else needs it.
     alias(libs.plugins.sage.jvm)
     alias(libs.plugins.compose.compiler)
-    // Supplies `compose.desktop.currentOs` and `compose.uiTest` for the tests.
+    // Supplies `compose.desktop.currentOs` for the tests.
     alias(libs.plugins.compose.multiplatform)
 }
 
@@ -20,8 +18,7 @@ dependencies {
     testImplementation(libs.junit4)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
-    @OptIn(ExperimentalComposeLibrary::class)
-    testImplementation(compose.uiTest)
+    testImplementation(libs.jetbrains.compose.ui.test)
     testImplementation(compose.desktop.currentOs)
 }
 
