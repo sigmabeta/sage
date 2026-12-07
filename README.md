@@ -761,6 +761,9 @@ git submodule sync && git submodule update --init --recursive
 
 Or call the shared setup action and static-analysis workflow at a pinned tag, which check out with
 submodules and set up Java, the Android SDK and Gradle for you: see [.github/README.md](.github/README.md).
+An app with a browser app calls the web workflow there too: it builds the bundle and the server distribution
+once and, with a Dockerfile following [the two-target template](.github/templates/Dockerfile.web), smokes the
+image from that same distribution instead of rebuilding inside Docker.
 
 #### Android SDK packages
 
