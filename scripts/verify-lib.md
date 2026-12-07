@@ -20,7 +20,8 @@ It is **sourced**, never executed. It runs under bash 3.2 (macOS's `/bin/bash`) 
   changes, and a SAGE submodule that is uninitialised, modified, at a commit no remote branch contains,
   or behind its pinned branch.
 - Collates `build/reports` and JUnit XML from every module, calls the app's hook for the rest, and
-  writes `summary.txt` (task table, `OVERALL: PASS|FAIL`, warnings, artifact list).
+  writes `summary.txt` (task table, `OVERALL: PASS|FAIL`, warnings, artifact list). A device task
+  registered with `verify_device_tasks` has its results collected and described without a hook.
 - **Guards the output folder** (see below) before wiping it.
 
 ## A wrapper
@@ -98,6 +99,49 @@ inside one ends or moves only that task, and variables it sets are not visible a
   `<module>/<path>` directory, keyed by module path, skipping the submodule and the output folder.
 - `verify_describe` — print one `verify_desc <dir> <text>` line per artifact folder for `summary.txt`.
 - `verify_warn <text>` — add a warning of your own at any point before the run starts.
+
+## Device tasks
+
+Every app's on-device benchmark tasks have the same shape: one per axis, opt-in, a row that runs the
+app's `scripts/benchmark/device-<axis>.sh`, results under `build/perfbench-device/<axis>/current`,
+and one line in the summary. `verify_device_tasks` declares all of it:
+
+```bash
+VERIFY_TASKS=( … )                       # the app's other tasks
+VERIFY_FLAGS=("--device-ui|device-ui")   # the flags stay the app's
+verify_device_tasks ui startup
+```
+
+That adds `"device-<axis>|shell|scripts/benchmark/device-<axis>.sh"` for each axis and marks it
+opt-in — in `VERIFY_OPT_IN`, and in a registry that keeps it opt-in even if the app assigns that
+variable again afterwards. When such a task ran, `verify_main` copies
+`build/perfbench-device/<axis>/current` into `<out>/device-<axis>/` and prints its `verify_desc`
+line, so the app needs no `verify_collect` or `verify_describe` entry for its device axes.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `VERIFY_DEVICE_KIND` | `shell` | Task kind of each device row (`shell` or `fn`). |
+| `VERIFY_DEVICE_COMMAND` | `scripts/benchmark/device-%s.sh` | Command of each row; `%s` is the axis. |
+
+An app whose wrapper takes an argument — a corpus to push, say — uses an `fn` row and keeps its
+option and validation hooks:
+
+```bash
+VERIFY_DEVICE_KIND=fn
+VERIFY_DEVICE_COMMAND='verify_device %s'
+verify_device_tasks audio ui
+verify_device() { "scripts/benchmark/device-$1.sh" "$(corpus_for "$1")"; }
+# verify_option: --device-<axis> <corpus> … verify_enable "device-$axis"; VERIFY_CONSUMED=2
+# verify_validate: a selected device task with no corpus stops the run
+```
+
+The option composes with the rest: it takes its argument through `verify_option`, and a device task
+it enables still counts as opt-in, so a default run leaves it out. Call `verify_device_tasks` after
+assigning `VERIFY_TASKS` (it appends rows) and do not list the same axes there too.
+
+`verify_collect_device <axis>…` is that collection step on its own: it copies the current results of
+each axis whose task ran this time. `verify_main` calls it for the registered axes, so an app needs it
+only for an axis it did not register.
 
 ## The pre-source check
 
