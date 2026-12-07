@@ -15,7 +15,7 @@
 SAGE_CONF_FILE=".sage/scripts.conf"
 
 # The keys the config file may set. Anything else is reported as a typo.
-SAGE_CONF_KEYS="SAGE_SUBMODULE WORKTREE_SUBMODULES WORKTREE_BRANCH_PREFIX HYGIENE_CHECKS HYGIENE_STRAY HYGIENE_ALL"
+SAGE_CONF_KEYS="WORKTREE_SUBMODULES WORKTREE_BRANCH_PREFIX HYGIENE_CHECKS HYGIENE_STRAY HYGIENE_ALL"
 
 # sage_app_root <script dir>: the root of the app checkout the script serves, as a real path.
 #   - the toplevel of the current directory's checkout;
@@ -79,9 +79,6 @@ sage_conf_load() {
   done <"$file"
   return "$rc"
 }
-
-# sage_submodule_path: the path of the SAGE submodule in the app (config SAGE_SUBMODULE, default sage).
-sage_submodule_path() { printf '%s\n' "${SAGE_CONF_SAGE_SUBMODULE:-sage}"; }
 
 # sage_init_hint <submodule path> [<checkout>]: the line that says how to initialise a submodule.
 sage_init_hint() {

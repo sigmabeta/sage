@@ -99,7 +99,6 @@ HYGIENE_ALL=1
 
 | Key | Used by | Means | Default |
 |---|---|---|---|
-| `SAGE_SUBMODULE` | all | the path of the SAGE submodule, for messages | `sage` |
 | `WORKTREE_BRANCH_PREFIX` | worktree-add | prefix of the default branch name | `worktree/` |
 | `WORKTREE_SUBMODULES` | worktree-add, check-worktree-hygiene | space-separated submodules to populate and to check | every submodule |
 | `HYGIENE_CHECKS` | check-worktree-hygiene | comma-separated subset of `stash,clean,submodule,stray` | all of them |
