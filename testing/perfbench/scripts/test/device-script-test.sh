@@ -294,7 +294,7 @@ assert_file "artifacts under the wrapper's ROOT" "$ROOT/build/perfbench-device/u
 assert_no_file "nothing written beside the SAGE script" "$(dirname "$COMMON")/build"
 
 # Each required variable is named when missing, and the run exits 2 before touching adb or Gradle.
-for var in ROOT AXIS TEST_CLASS BENCHMARK_TASK ADDITIONAL_OUT; do
+for var in AXIS TEST_CLASS; do
   new_case "missing_$var"
   one_phone
   WRAPPER_EXTRA="unset $var"
@@ -305,6 +305,72 @@ for var in ROOT AXIS TEST_CLASS BENCHMARK_TASK ADDITIONAL_OUT; do
   assert_no_file "missing $var: gradle untouched" "$STUB_DIR/gradle.log"
   assert_no_file "missing $var: adb untouched" "$STUB_DIR/adb.log"
 done
+
+# ROOT may be unset (it defaults), but a ROOT that is not a directory is still a usage error.
+new_case root_not_a_directory
+one_phone
+WRAPPER_EXTRA='ROOT="/nonexistent/app"'
+write_wrapper
+run_wrapper
+assert_eq "ROOT that is not a directory exits 2" 2 "$RC"
+assert_contains "…and names ROOT" "$OUTPUT" "ROOT is not a directory"
+assert_no_file "…before adb" "$STUB_DIR/adb.log"
+assert_no_file "…before Gradle" "$STUB_DIR/gradle.log"
+
+# A wrapper that still spells BENCHMARK_TASK out keeps it: the default never overrides a value.
+new_case BENCHMARK_TASK_override
+one_phone
+WRAPPER_EXTRA='BENCHMARK_TASK=":other:connectedBenchmarkAndroidTest"'
+write_wrapper
+run_wrapper
+assert_eq "BENCHMARK_TASK override exit" 0 "$RC"
+assert_contains "BENCHMARK_TASK override wins" "$(cat "$STUB_DIR/gradle.log")" ":other:connectedBenchmarkAndroidTest"
+assert_not_contains "the default task is not run too" "$(cat "$STUB_DIR/gradle.log")" ":benchmark:connectedBenchmarkAndroidTest"
+
+# ---- the minimal wrapper ---------------------------------------------------
+# The wrapper the README documents, taken straight out of the README so the documented text is what
+# runs: only AXIS, TEST_CLASS, the source line and the entry point. ROOT, BENCHMARK_TASK and
+# ADDITIONAL_OUT come from device-common.sh. It sources <app>/sage/…, so the case needs that layout.
+DOC="$(cd "$HERE/../.." && pwd)/README.md"
+minimal_wrapper_snippet() {
+  awk '/<!-- minimal-wrapper:start -->/ {on=1; next} /<!-- minimal-wrapper:end -->/ {on=0} on && !/^```/' "$DOC"
+}
+write_minimal_wrapper() {
+  mkdir -p "$ROOT/sage/testing/perfbench/scripts"
+  cp "$COMMON" "$ROOT/sage/testing/perfbench/scripts/device-common.sh"
+  minimal_wrapper_snippet >"$ROOT/scripts/benchmark/device-ui.sh"
+  chmod +x "$ROOT/scripts/benchmark/device-ui.sh"
+}
+
+new_case minimal_wrapper_defaults
+one_phone
+write_minimal_wrapper
+run_wrapper
+assert_eq "minimal wrapper exit" 0 "$RC"
+assert_contains "minimal wrapper runs the default benchmark task" "$(cat "$STUB_DIR/gradle.log")" \
+  ":benchmark:connectedBenchmarkAndroidTest"
+assert_contains "minimal wrapper passes its test class" "$(cat "$STUB_DIR/gradle.log")" \
+  "-Pandroid.testInstrumentationRunnerArguments.class=com.example.app.benchmark.UiScrollBenchmark"
+assert_file "minimal wrapper: ROOT defaulted to the app root, results kept" \
+  "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/results-ui.json"
+assert_contains "minimal wrapper measures" "$OUTPUT" "measured the ui axis on 1 device(s)"
+assert_no_file "minimal wrapper writes nothing beside the SAGE script" "$ROOT/sage/build"
+
+# A farm runner recognises SAGE's harness by the wrapper's source line; both the minimal wrapper
+# and the full one the apps write today must match its pattern (POSIX ERE form of its regex).
+FARM_SOURCE_RE='^[[:blank:]]*(source|\.)[[:blank:]]+["'\'']?[^[:space:]]*sage/testing/perfbench/scripts/device-common\.sh'
+new_case source_line_is_recognised
+one_phone
+# The wrapper the apps have today: the same variables, with a literal $ROOT/sage/… source line.
+sed 's#^source .*#source "$ROOT/sage/testing/perfbench/scripts/device-common.sh"#' \
+  "$ROOT/scripts/benchmark/device-ui.sh" >"$CASE_DIR/full-wrapper.sh"
+if grep -Eq "$FARM_SOURCE_RE" "$CASE_DIR/full-wrapper.sh"; then ok; else
+  bad "the full wrapper's source line does not match the farm runner's pattern"
+fi
+write_minimal_wrapper
+if grep -Eq "$FARM_SOURCE_RE" "$ROOT/scripts/benchmark/device-ui.sh"; then ok; else
+  bad "the minimal wrapper's source line does not match the farm runner's pattern"
+fi
 
 # -- a failing test names itself; the "charge and unlock" advice is only for device-state causes ---
 # A failing instrumentation test writes no message file, only a JUnit XML in androidTest-results.

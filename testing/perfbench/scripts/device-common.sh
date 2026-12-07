@@ -6,15 +6,18 @@
 # A wrapper sets the variables below and calls `benchmark_device_main "$@"`:
 #
 #   required
-#     ROOT                  the app's root directory (the Gradle root). Set by the wrapper from ITS OWN
-#                           location: this file lives in the SAGE checkout and cannot know the app.
 #     AXIS                  the perfbench axis id ("ui", "startup", ...)
 #     TEST_CLASS            the fully-qualified instrumentation test class that measures the axis
-#     BENCHMARK_TASK        the Gradle task that runs instrumentation tests on every device
-#                           (e.g. ":benchmark:connectedBenchmarkAndroidTest")
+#   optional — the defaults suit an app that keeps SAGE at <app>/sage and the benchmark module at
+#   :benchmark; a wrapper names one of these only to differ from them
+#     ROOT                  the app's root directory (the Gradle root). Default: the superproject of
+#                           the SAGE checkout this file lives in, i.e. four levels above this script's
+#                           directory (<app>/sage/testing/perfbench/scripts -> <app>).
+#     BENCHMARK_TASK        the Gradle task that runs instrumentation tests on every device.
+#                           Default: :benchmark:connectedBenchmarkAndroidTest
 #     ADDITIONAL_OUT        the directory AGP writes the tests' additional output to (where the
-#                           axis's result document lands); absolute, or relative to ROOT
-#   optional
+#                           axis's result document lands); absolute, or relative to ROOT.
+#                           Default: benchmark/build/outputs/connected_android_test_additional_output
 #     PRE_RUN_HOOK          a command run once per device before its measurement (see below):
 #                           a function the wrapper defines, or the path of an executable. A relative
 #                           path, a bare file name included, is read from ROOT; a bare name that is
@@ -70,6 +73,18 @@
 # Both are passed as `-Pandroid.testInstrumentationRunnerArguments.<name>=<value>`.
 set -uo pipefail
 
+# ---- defaults: a wrapper names only what is its own ------------------------
+# Set a variable before sourcing to override it. The three assignments are plain literals on
+# purpose: a farm runner reads an app wrapper's ADDITIONAL_OUT as text, and when the wrapper omits
+# it, the path this file falls back to must be the one the runner assumes.
+BENCHMARK_TASK="${BENCHMARK_TASK:-:benchmark:connectedBenchmarkAndroidTest}"
+ADDITIONAL_OUT="${ADDITIONAL_OUT:-benchmark/build/outputs/connected_android_test_additional_output}"
+if [ -z "${ROOT:-}" ]; then
+  # The app root is the superproject of the SAGE checkout this file lives in (<app>/sage/…). A
+  # wrapper whose SAGE lives elsewhere sets ROOT itself.
+  ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+fi
+
 EXIT_PASS=0
 EXIT_FAIL=1
 EXIT_USAGE=2
@@ -88,14 +103,14 @@ usage() { echo "${R}error:${Z} $*" >&2; exit "$EXIT_USAGE"; }
 flag() { echo "${Y}flag:${Z} $*" >&2; }
 skip() { flag "$1"; exit "$EXIT_SKIP"; }
 
-# Checks the wrapper's variables and derives the paths. Exits 2 on a
-# missing or malformed one, naming it, so a wrapper typo is not mistaken for a benchmark failure.
+# Checks the wrapper's variables and derives the paths. Exits 2 on a missing or malformed one,
+# naming it, so a wrapper typo is not mistaken for a benchmark failure.
 configure_device_script() {
   local name
-  for name in ROOT AXIS TEST_CLASS BENCHMARK_TASK ADDITIONAL_OUT; do
+  for name in AXIS TEST_CLASS; do
     [ -n "${!name:-}" ] || usage "device-common.sh: the wrapper must set $name"
   done
-  [ -d "$ROOT" ] || usage "device-common.sh: ROOT is not a directory: $ROOT"
+  [ -d "$ROOT" ] || usage "device-common.sh: ROOT is not a directory: ${ROOT:-<unset>}"
   ROOT="$(cd "$ROOT" && pwd)"
   case "$AXIS" in
     *[!A-Za-z0-9._-]*) usage "device-common.sh: AXIS must match [A-Za-z0-9._-]+ (was '$AXIS')" ;;
