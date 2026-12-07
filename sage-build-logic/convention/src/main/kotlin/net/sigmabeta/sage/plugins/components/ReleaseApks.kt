@@ -68,7 +68,14 @@ internal fun Project.configureCollectReleaseApksTask(extension: ApplicationAndro
     extension.onVariants(extension.selector().withBuildType(RELEASE_BUILD_TYPE)) { variant ->
         // The app-versioning plugin registered its generate task in an earlier onVariants callback.
         val generateTaskName = generateTaskName(variant.name)
-        if (generateTaskName !in project.tasks.names) return@onVariants
+        if (generateTaskName !in project.tasks.names) {
+            logger.warn(
+                "collect${variant.name.replaceFirstChar(Char::uppercaseChar)}Apks is skipped: " +
+                    "the app-versioning plugin did not register $generateTaskName. " +
+                    "Apply sage.app.versioning or sage.android.app to the module.",
+            )
+            return@onVariants
+        }
         val generate = project.tasks.named(generateTaskName, GenerateAppVersionInfo::class.java)
 
         tasks.register(collectReleaseApksTaskName(variant.name), CollectReleaseApks::class.java) {
@@ -138,7 +145,7 @@ abstract class CollectReleaseApks : DefaultTask() {
         val apks = builtArtifactsLoader.get().load(apkDirectory.get())
             ?: throw GradleException("Cannot read the release APKs in ${apkDirectory.get().asFile}")
         check(apks.elements.isNotEmpty()) {
-            "No release APK in ${apkDirectory.get().asFile}: was the release build assembled?"
+            "No release APK in ${apkDirectory.get().asFile}: did the release build produce one?"
         }
 
         val output = outputDirectory.get().asFile

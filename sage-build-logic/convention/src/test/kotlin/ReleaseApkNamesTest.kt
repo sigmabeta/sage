@@ -10,8 +10,8 @@ import kotlin.test.assertEquals
 class ReleaseApkNamesTest {
     @Test
     fun `an ABI split APK is named by version and ABI`() {
-        assertEquals("chipbox-3.1.0-beta02.4-arm64-v8a.apk", releaseApkFileName("chipbox", "3.1.0-beta02.4", "arm64-v8a"))
-        assertEquals("chipbox-3.1.0-beta02.4-x86_64.apk", releaseApkFileName("chipbox", "3.1.0-beta02.4", "x86_64"))
+        assertEquals("an-app-1.2.3-arm64-v8a.apk", releaseApkFileName("an-app", "1.2.3", "arm64-v8a"))
+        assertEquals("an-app-1.2.3-x86_64.apk", releaseApkFileName("an-app", "1.2.3", "x86_64"))
     }
 
     @Test
@@ -21,7 +21,7 @@ class ReleaseApkNamesTest {
 
     @Test
     fun `the R8 mapping is gzipped and named by the same version`() {
-        assertEquals("chipbox-3.1.0-beta02.4-mapping.txt.gz", releaseMappingFileName("chipbox", "3.1.0-beta02.4"))
+        assertEquals("an-app-1.2.3-mapping.txt.gz", releaseMappingFileName("an-app", "1.2.3"))
     }
 
     @Test
