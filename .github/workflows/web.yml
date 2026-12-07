@@ -1,0 +1,736 @@
+name: Web
+
+# Reusable: build an app's browser bundle and server distribution once, on the runner, then (optionally)
+# build the app's image from that same distribution and smoke it. The image never recompiles here: the
+# distribution reaches it as the `dist` build context and the Dockerfile's `smoke` target copies it in
+# (.github/README.md, "The web image: build once"). Reference it at a pinned tag:
+#
+#   jobs:
+#     web:
+#       permissions:
+#         contents: read
+#       uses: <owner>/sage/.github/workflows/web.yml@v5
+#       with:
+#         cache-url: ${{ vars.GRADLE_CACHE_URL }}
+#       secrets:
+#         cache-user: ${{ secrets.<your secret> }}
+#         cache-password: ${{ secrets.<your secret> }}
+#
+# The setup steps (checkout through the Maven Central mirror) are a copy of static-analysis.yml's, for
+# the reason given there; scripts/tests/ci-actions-test.sh fails if the copies differ.
+#
+# Concurrency belongs to the caller's workflow; this one sets none.
+
+on:
+  workflow_call:
+    inputs:
+      submodules:
+        description: "Checkout's `submodules`: 'false', 'true' or 'recursive'. Apps vendor SAGE as one."
+        type: string
+        default: 'recursive'
+      fetch-depth:
+        description: "Checkout's `fetch-depth`; '0' fetches all history and tags, which version codes come from."
+        type: string
+        default: '0'
+      lfs:
+        description: "Checkout's `lfs`: 'true' fetches Git LFS objects (Paparazzi goldens)."
+        type: string
+        default: 'true'
+      java-version:
+        type: string
+        default: '21'
+      java-distribution:
+        type: string
+        default: 'temurin'
+      android-packages:
+        description: >-
+          'sage' installs the packages SAGE's SDK spec names (Gradle configures the Android modules
+          even for a web build). Otherwise a space-separated package list. Empty skips the Android SDK
+          steps.
+        type: string
+        default: 'sage'
+      android-native:
+        description: >-
+          With android-packages 'sage', whether to install the spec's native packages: 'false' (the
+          default here: the browser bundle and the server need no NDK), 'true' always, 'auto' when
+          the repository has CMake sources outside sage/.
+        type: string
+        default: 'false'
+      node-version:
+        description: Node version for Kotlin/JS (the system Node; SAGE turns off the plugin's download). Ignored when node-version-file is set.
+        type: string
+        default: '22'
+      node-version-file:
+        description: A file holding the Node version, for an app that pins it once for CI and its Dockerfile. Empty uses node-version.
+        type: string
+        default: ''
+      yarn-version:
+        description: Yarn version, installed with npm. Ignored when yarn-version-file is set.
+        type: string
+        default: '1.22.22'
+      yarn-version-file:
+        description: A file holding the Yarn version. Empty uses yarn-version.
+        type: string
+        default: ''
+      yarn-lock:
+        description: The Kotlin/JS yarn.lock, which keys setup-node's Yarn cache. Empty turns the cache off.
+        type: string
+        default: 'kotlin-js-store/yarn.lock'
+      tool-cache-path:
+        description: >-
+          Paths (one per line) that pre-build fills with toolchains and that are cached between runs,
+          for example an SDK checkout. Empty caches nothing.
+        type: string
+        default: ''
+      tool-cache-key-files:
+        description: A hashFiles pattern for the files that pin those tools; required with tool-cache-path.
+        type: string
+        default: ''
+      pre-build:
+        description: >-
+          Bash run after setup and before Gradle, usually a path such as scripts/ci/install-tools.sh:
+          extra toolchains, written to GITHUB_ENV / GITHUB_PATH for the later steps. Empty runs nothing.
+        type: string
+        default: ''
+      gradle-tasks:
+        description: Gradle tasks of the host build, split on spaces. Run with -Psage.js=true.
+        type: string
+        default: ':apps:js:jsBrowserDistribution :apps:server:installDist'
+      gradle-args:
+        description: Arguments after the tasks, split on spaces.
+        type: string
+        default: '--build-cache --no-daemon --max-workers=4'
+      extra-gradle-args:
+        description: More arguments, appended after gradle-args, for example '-Pmyapp.skipNative --no-parallel'.
+        type: string
+        default: ''
+      verify-bundle:
+        description: Bash run after Gradle that checks the bundle or distribution, usually a script path. Empty runs nothing.
+        type: string
+        default: ''
+      distribution-name:
+        description: Name of the uploaded distribution artifact.
+        type: string
+        default: 'server-distribution'
+      distribution-path:
+        description: What to upload, relative to the workspace (the server's installDist output).
+        type: string
+        default: 'apps/server/build/install/'
+      if-no-files-found:
+        description: "Upload's `if-no-files-found`: 'error', 'warn' or 'ignore'."
+        type: string
+        default: 'error'
+      image-dockerfile:
+        description: >-
+          The app's Dockerfile, relative to the workspace. Set it to build and smoke the image; empty
+          skips every image step. It must follow the two-target convention (.github/README.md).
+        type: string
+        default: ''
+      image-target:
+        description: The Dockerfile target that copies the `dist` context instead of building.
+        type: string
+        default: 'smoke'
+      image-dist-path:
+        description: >-
+          The installDist directory passed as the `dist` build context, relative to the workspace, for
+          example apps/server/build/install/myapp-server. Required with image-dockerfile.
+        type: string
+        default: ''
+      image-context:
+        description: The main build context (what the Dockerfile's runtime-base stage may COPY from).
+        type: string
+        default: '.'
+      image-name:
+        description: Tag of the local image, never pushed.
+        type: string
+        default: 'sage-web:ci'
+      image-platform:
+        description: One platform; the image is loaded into the runner's Docker to be smoked, which takes one.
+        type: string
+        default: 'linux/amd64'
+      image-build-args:
+        description: Build arguments, one NAME=value per line. Not for secrets.
+        type: string
+        default: ''
+      image-smoke:
+        description: >-
+          Bash run once the image is loaded, usually a script path. The image is in SAGE_WEB_IMAGE and
+          the platform in SAGE_WEB_PLATFORM. Empty runs nothing (the build alone is then the check).
+        type: string
+        default: ''
+      env:
+        description: 'Extra environment for the job: one NAME=value per line. Not for secrets.'
+        type: string
+        default: ''
+      maven-mirror:
+        description: >-
+          https URL of a full Maven Central mirror, tried before Maven Central (which stays the
+          fallback) and before the Gradle Plugin Portal, including the implicit one. Hosted-runner
+          IPs are rate-limited by Maven Central. Empty turns this off.
+        type: string
+        default: 'https://maven-central.storage-download.googleapis.com/maven2/'
+      cache-url:
+        description: >-
+          https URL of the remote build cache, exported as GRADLE_CACHE_URL. Pass
+          `vars.GRADLE_CACHE_URL`; a called workflow cannot read the caller's variables. Empty leaves
+          it unset.
+        type: string
+        default: ''
+      cache-user-var:
+        description: Name of the environment variable the build reads the cache user from.
+        type: string
+        default: 'GRADLE_CACHE_USER'
+      cache-password-var:
+        description: Name of the environment variable the build reads the cache password from.
+        type: string
+        default: 'GRADLE_CACHE_PASSWORD'
+    secrets:
+      cache-user:
+        description: Remote build-cache user. Optional; absent leaves the cache read-only.
+        required: false
+      cache-password:
+        description: Remote build-cache password. Optional.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Before the setup, so a malformed input fails in seconds. ci-actions-test.sh runs this script.
+      - name: Check the web inputs
+        shell: bash
+        env:
+          TOOL_CACHE_PATH: ${{ inputs.tool-cache-path }}
+          TOOL_CACHE_KEY_FILES: ${{ inputs.tool-cache-key-files }}
+          IMAGE_DOCKERFILE: ${{ inputs.image-dockerfile }}
+          IMAGE_TARGET: ${{ inputs.image-target }}
+          IMAGE_DIST_PATH: ${{ inputs.image-dist-path }}
+          IMAGE_CONTEXT: ${{ inputs.image-context }}
+          IMAGE_NAME: ${{ inputs.image-name }}
+          IMAGE_PLATFORM: ${{ inputs.image-platform }}
+          IMAGE_BUILD_ARGS: ${{ inputs.image-build-args }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          # A workspace-relative path: one line, not absolute, no `..` component.
+          relative_ok() {
+            [ -n "$1" ] || return 1
+            case "$1" in /* | *$'\n'* | *$'\r'*) return 1 ;; esac
+            case "/$1/" in */../*) return 1 ;; esac
+          }
+          if [ -n "$TOOL_CACHE_PATH" ] && [ -z "$TOOL_CACHE_KEY_FILES" ]; then
+            fail "tool-cache-path needs tool-cache-key-files, the files that pin the cached tools"
+          fi
+          [ -n "$IMAGE_DOCKERFILE" ] || exit 0
+          relative_ok "$IMAGE_DOCKERFILE" || fail "image-dockerfile must be a relative path inside the workspace"
+          relative_ok "$IMAGE_CONTEXT" || fail "image-context must be a relative path inside the workspace"
+          [ -n "$IMAGE_DIST_PATH" ] || fail "image-dockerfile needs image-dist-path, the installDist directory the image copies"
+          relative_ok "$IMAGE_DIST_PATH" || fail "image-dist-path must be a relative path inside the workspace"
+          [[ "$IMAGE_TARGET" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || fail "image-target is not a Dockerfile stage name"
+          [[ "$IMAGE_NAME" =~ ^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]*)?$ ]] || fail "image-name is not an image reference"
+          [[ "$IMAGE_PLATFORM" =~ ^[a-z0-9]+/[a-z0-9_]+(/[a-z0-9]+)?$ ]] || fail "image-platform must be one platform, such as linux/amd64"
+          while IFS= read -r line || [ -n "$line" ]; do
+            [ -n "$line" ] || continue
+            [[ "${line%%=*}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && [ "${line%%=*}" != "$line" ] \
+              || fail "image-build-args needs NAME=value lines; got a line that does not"
+          done <<< "$IMAGE_BUILD_ARGS"
+      - uses: actions/checkout@v4
+        with:
+          submodules: ${{ inputs.submodules }}
+          fetch-depth: ${{ inputs.fetch-depth }}
+          lfs: ${{ inputs.lfs }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: ${{ inputs.java-distribution }}
+          java-version: ${{ inputs.java-version }}
+      - name: Resolve the Android SDK packages
+        id: sdk
+        if: inputs.android-packages != ''
+        shell: bash
+        env:
+          ANDROID_PACKAGES: ${{ inputs.android-packages }}
+          ANDROID_NATIVE: ${{ inputs.android-native }}
+        run: |
+          set -euo pipefail
+          # A copy of .github/actions/setup/android-sdk.sh (the workflow cannot read the action's
+          # directory); ci-actions-test.sh fails if the two differ. Later steps run it from here.
+          cat > "$RUNNER_TEMP/sage-android-sdk.sh" <<'SAGE_SDK_EOF'
+          #!/usr/bin/env bash
+          #
+          # Android SDK packages for the setup action and the static-analysis workflow. Three modes, each run
+          # from the repository root:
+          #
+          #   resolve  reads ANDROID_PACKAGES (the `android-packages` input) and writes the step outputs
+          #            `packages`, `native` and `native-key`. The sentinel `sage` reads SAGE's SDK spec,
+          #            sage/gradle/android-sdk.properties in an app or gradle/android-sdk.properties in SAGE
+          #            itself; any other value is the package list. `native` is the spec's native-packages,
+          #            chosen by ANDROID_NATIVE (the `android-native` input): `auto` when the repository has
+          #            CMake sources of its own (outside sage/), `true` always, `false` never. An explicit
+          #            package list has no native packages.
+          #   locate   reads NATIVE and writes `native-paths`: where those packages live under the SDK root.
+          #   install  reads NATIVE and installs it with sdkmanager.
+          #
+          # The spec is key=value lines, `#` comments; values are space-separated sdkmanager ids. It is read
+          # line by line, never sourced, and every id must match a strict character set. Values reach this
+          # script through the environment only.
+          #
+          # The static-analysis workflow carries an inlined copy (it cannot read the action's directory);
+          # scripts/tests/ci-actions-test.sh fails if the two differ.
+          set -euo pipefail
+
+          SENTINEL='sage'
+          SPEC_FILES=('sage/gradle/android-sdk.properties' 'gradle/android-sdk.properties')
+
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          # An sdkmanager id: `;`-separated components of letters, digits, `.`, `_` and `-`, none of them
+          # only dots (the components become a path under the SDK root).
+          id_ok() {
+            local re='^[A-Za-z0-9._-]+(;[A-Za-z0-9._-]+)*$' dots='^\.+$' part
+            local -a parts=()
+            [[ "$1" =~ $re ]] || return 1
+            IFS=';' read -r -a parts <<< "$1"
+            for part in "${parts[@]}"; do
+              if [[ "$part" =~ $dots ]]; then
+                return 1
+              fi
+            done
+          }
+
+          # Splits $1 on whitespace into the global array IDS, failing on any id that is not id_ok.
+          ids_of() {
+            local word
+            IDS=()
+            read -r -a IDS <<< "${1//$'\n'/ }" || true
+            for word in ${IDS[@]+"${IDS[@]}"}; do
+              id_ok "$word" || fail "'$word' is not an Android SDK package id"
+            done
+          }
+
+          # A fresh delimiter per value, so a value cannot end the block early and add outputs.
+          output() {
+            local delimiter
+            delimiter="sage_$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+            { printf '%s<<%s\n' "$1" "$delimiter"; printf '%s\n' "$2"; printf '%s\n' "$delimiter"; } >> "$GITHUB_OUTPUT"
+          }
+
+          trim() {
+            local s="$1"
+            s="${s#"${s%%[![:space:]]*}"}"
+            s="${s%"${s##*[![:space:]]}"}"
+            printf '%s' "$s"
+          }
+
+          resolve() {
+            local requested="${ANDROID_PACKAGES:-}" mode="${ANDROID_NATIVE-auto}"
+            case "$mode" in
+              auto | true | false) ;;
+              *) fail "android-native must be 'auto', 'true' or 'false'" ;;
+            esac
+            local -a packages=() native=()
+            if [ -z "$requested" ]; then
+              :
+            elif [ "$requested" != "$SENTINEL" ]; then
+              ids_of "$requested"
+              packages=(${IDS[@]+"${IDS[@]}"})
+            else
+              local spec='' candidate
+              for candidate in "${SPEC_FILES[@]}"; do
+                if [ -f "$candidate" ]; then
+                  spec="$candidate"
+                  break
+                fi
+              done
+              [ -n "$spec" ] || fail "android-packages is '$SENTINEL' but neither ${SPEC_FILES[*]} exists. Check SAGE out (submodules), or pass the packages."
+              local line key value spec_packages='' spec_native=''
+              while IFS= read -r line || [ -n "$line" ]; do
+                line="$(trim "${line%$'\r'}")"
+                case "$line" in '' | '#'*) continue ;; esac
+                [ "${line%%=*}" != "$line" ] || fail "$spec: expected key=value, got a line without '='"
+                key="$(trim "${line%%=*}")"
+                value="$(trim "${line#*=}")"
+                case "$key" in
+                  packages) spec_packages="$value" ;;
+                  native-packages) spec_native="$value" ;;
+                  *) ;; # keys for other readers of the spec
+                esac
+              done < "$spec"
+              ids_of "$spec_packages"
+              packages=(${IDS[@]+"${IDS[@]}"})
+              [ "${#packages[@]}" -gt 0 ] || fail "$spec has no packages= line"
+              ids_of "$spec_native"
+              native=(${IDS[@]+"${IDS[@]}"})
+              local cmake_files reason
+              case "$mode" in
+                true) reason='android-native is true' ;;
+                false) native=() ;;
+                auto)
+                  cmake_files="$(git ls-files -- '*CMakeLists.txt' ':!sage')" || fail "git ls-files failed; the native check needs a checkout"
+                  if [ -n "$cmake_files" ]; then
+                    reason='CMake sources found'
+                  else
+                    native=()
+                  fi
+                  ;;
+              esac
+              echo "SDK packages from $spec: ${packages[*]}"
+              if [ "${#native[@]}" -gt 0 ]; then
+                echo "$reason; native packages: ${native[*]}"
+              else
+                echo "No native packages to install (android-native: $mode)."
+              fi
+            fi
+            output packages "${packages[*]+"${packages[*]}"}"
+            output native "${native[*]+"${native[*]}"}"
+            if [ "${#native[@]}" -gt 0 ]; then
+              # The exact ids, so a version bump in the spec misses the cache and installs afresh.
+              output native-key "sage-android-native-${RUNNER_OS:-unknown}-$(IFS=-; printf '%s' "${native[*]}")"
+            else
+              output native-key ''
+            fi
+          }
+
+          locate() {
+            local -a native=()
+            ids_of "${NATIVE:-}"
+            native=(${IDS[@]+"${IDS[@]}"})
+            local root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+            [ -n "$root" ] || fail "neither ANDROID_SDK_ROOT nor ANDROID_HOME is set; cannot locate the native packages"
+            local id paths=''
+            for id in ${native[@]+"${native[@]}"}; do
+              paths+="${root%/}/${id//;//}"$'\n'
+            done
+            output native-paths "${paths%$'\n'}"
+          }
+
+          install() {
+            local -a native=()
+            ids_of "${NATIVE:-}"
+            native=(${IDS[@]+"${IDS[@]}"})
+            [ "${#native[@]}" -gt 0 ] || return 0
+            sdkmanager "${native[@]}"
+          }
+
+          case "${1:-}" in
+            resolve) resolve ;;
+            locate) locate ;;
+            install) install ;;
+            *) fail "usage: android-sdk.sh resolve|locate|install" ;;
+          esac
+          SAGE_SDK_EOF
+          bash "$RUNNER_TEMP/sage-android-sdk.sh" resolve
+      - name: Set up the Android SDK
+        if: steps.sdk.outputs.packages != ''
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ${{ steps.sdk.outputs.packages }}
+      - name: Locate the native SDK packages
+        id: native
+        if: steps.sdk.outputs.native != ''
+        shell: bash
+        env:
+          NATIVE: ${{ steps.sdk.outputs.native }}
+        run: bash "$RUNNER_TEMP/sage-android-sdk.sh" locate
+      - name: Cache the native SDK packages
+        id: native-cache
+        if: steps.sdk.outputs.native != ''
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.native.outputs.native-paths }}
+          key: ${{ steps.sdk.outputs.native-key }}
+      - name: Install the native SDK packages
+        if: steps.sdk.outputs.native != '' && steps.native-cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          NATIVE: ${{ steps.sdk.outputs.native }}
+        run: bash "$RUNNER_TEMP/sage-android-sdk.sh" install
+      - name: Export the build environment
+        shell: bash
+        env:
+          CACHE_URL: ${{ inputs.cache-url }}
+          CACHE_USER: ${{ secrets.cache-user }}
+          CACHE_PASSWORD: ${{ secrets.cache-password }}
+          CACHE_USER_VAR: ${{ inputs.cache-user-var }}
+          CACHE_PASSWORD_VAR: ${{ inputs.cache-password-var }}
+          EXTRA_ENV: ${{ inputs.env }}
+        run: |
+          set -euo pipefail
+          name_ok() { [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; }
+          # A fresh delimiter per value, so a value cannot end the block early and add variables.
+          export_var() {
+            local delimiter
+            delimiter="sage_$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+            { printf '%s<<%s\n' "$1" "$delimiter"; printf '%s\n' "$2"; printf '%s\n' "$delimiter"; } >> "$GITHUB_ENV"
+          }
+          if [ -n "$CACHE_URL" ]; then
+            case "$CACHE_URL" in
+              https://?*) ;;
+              *) echo "::error::cache-url must be an https:// URL, or empty"; exit 1 ;;
+            esac
+            case "$CACHE_URL" in
+              *[[:space:]]*) echo "::error::cache-url must not contain whitespace"; exit 1 ;;
+            esac
+            echo "::add-mask::$CACHE_URL"
+            export_var GRADLE_CACHE_URL "$CACHE_URL"
+          fi
+          if [ -n "$CACHE_USER" ] && [ -n "$CACHE_PASSWORD" ]; then
+            name_ok "$CACHE_USER_VAR" || { echo "::error::cache-user-var is not a variable name"; exit 1; }
+            name_ok "$CACHE_PASSWORD_VAR" || { echo "::error::cache-password-var is not a variable name"; exit 1; }
+            echo "::add-mask::$CACHE_USER"
+            echo "::add-mask::$CACHE_PASSWORD"
+            export_var "$CACHE_USER_VAR" "$CACHE_USER"
+            export_var "$CACHE_PASSWORD_VAR" "$CACHE_PASSWORD"
+          fi
+          while IFS= read -r line || [ -n "$line" ]; do
+            [ -n "$line" ] || continue
+            key="${line%%=*}"
+            if [ "$key" = "$line" ] || ! name_ok "$key"; then
+              echo "::error::env needs NAME=value lines; got a line that does not"
+              exit 1
+            fi
+            export_var "$key" "${line#*=}"
+          done <<< "$EXTRA_ENV"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Put the Maven Central mirror first
+        if: inputs.maven-mirror != ''
+        shell: bash
+        env:
+          MAVEN_MIRROR: ${{ inputs.maven-mirror }}
+        run: |
+          set -euo pipefail
+          case "$MAVEN_MIRROR" in
+            https://?*) ;;
+            *) echo "::error::maven-mirror must be an https:// URL, or empty to turn it off"; exit 1 ;;
+          esac
+          case "$MAVEN_MIRROR" in
+            *[[:space:]]*) echo "::error::maven-mirror must not contain whitespace"; exit 1 ;;
+          esac
+          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$init_dir"
+          # A copy of .github/actions/setup/maven-central-mirror.init.gradle (the workflow cannot read
+          # the action's directory); ci-actions-test.sh fails if the two differ.
+          cat > "$init_dir/maven-central-mirror.init.gradle" <<'SAGE_INIT_EOF'
+          // Puts a Maven Central mirror ahead of Maven Central and the Gradle Plugin Portal in every build of
+          // the invocation.
+          //
+          // Installed by the setup action's `maven-mirror` input into <GRADLE_USER_HOME>/init.d. The mirror's
+          // URL arrives in SAGE_MAVEN_MIRROR_URL; with it unset or empty this script does nothing.
+          //
+          // Hosted runners share IPs that Maven Central rate-limits (429). A mirror tried first takes the
+          // load; Maven Central stays behind it as the fallback, so an artifact the mirror lacks still resolves.
+          // The Plugin Portal redirects Maven-Central-hosted artifacts to Maven Central, so the mirror goes
+          // ahead of the portal too, including the portal Gradle uses when a build declares no plugin
+          // repositories.
+          //
+          // Groovy rather than Kotlin DSL: an init script is compiled on every build, and Groovy's dynamic
+          // access to the settings and project handlers needs no generated accessors and compiles faster.
+
+          def mirrorUrl = System.getenv('SAGE_MAVEN_MIRROR_URL')
+          if (mirrorUrl == null || mirrorUrl.trim().isEmpty()) {
+              return
+          }
+          mirrorUrl = mirrorUrl.trim()
+
+          def mirrorName = 'sageMavenCentralMirror'
+          // Maven Central, and the Gradle Plugin Portal (`gradlePluginPortal()` is a Maven repository at the
+          // portal URL without the trailing slash).
+          def mirroredUrls = [
+              'https://repo.maven.apache.org/maven2',
+              'https://repo1.maven.org/maven2',
+              'https://plugins.gradle.org/m2',
+          ] as Set
+
+          def isMirrored = { repo ->
+              if (!(repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository)) {
+                  return false
+              }
+              def url = repo.url?.toString()
+              url != null && mirroredUrls.contains(url.endsWith('/') ? url.substring(0, url.length() - 1) : url)
+          }
+
+          // Per build: the lifecycle line is logged once, on the first insertion.
+          def announced = [] as Set
+
+          def hook = { handler, gradle ->
+              def mirror = { target ->
+                  if (handler.findByName(mirrorName) != null) {
+                      return
+                  }
+                  def created = handler.maven {
+                      name = mirrorName
+                      url = mirrorUrl
+                  }
+                  // `maven {}` appends; move it to sit immediately before the first mirrored repository.
+                  handler.remove(created)
+                  handler.add(handler.indexOf(target), created)
+                  if (announced.add(gradle.identityPath.toString())) {
+                      logger.lifecycle("sage: Maven Central mirror ahead of ${target.name} in ${gradle.identityPath}")
+                  }
+              }
+              handler.matching { isMirrored(it) }.all { target -> mirror(target) }
+          }
+
+          gradle.beforeSettings { settings ->
+              def g = settings.gradle
+              hook(settings.pluginManagement.repositories, g)
+              hook(settings.buildscript.repositories, g)
+              hook(settings.dependencyResolutionManagement.repositories, g)
+          }
+
+          // A build whose settings declare no plugin repositories resolves its project plugins from an implicit
+          // Plugin Portal that never appears in the handler, so the hook above has nothing to insert before.
+          // Declaring the portal explicitly keeps the same source and lets the hook put the mirror ahead of it.
+          // settingsEvaluated runs once the settings script (and its pluginManagement block) has finished and
+          // before any project build script resolves its plugins; at beforeSettings the build has not declared
+          // its repositories yet, so an empty handler there says nothing. A handler the build filled itself
+          // is left alone. Not covered: plugins in the settings script's own `plugins {}`
+          // block, which resolve while the script runs, from the implicit portal when it declares none.
+          gradle.settingsEvaluated { settings ->
+              def plugins = settings.pluginManagement.repositories
+              if (plugins.isEmpty()) {
+                  plugins.gradlePluginPortal()
+              }
+          }
+
+          def forProject = { project ->
+              hook(project.buildscript.repositories, project.gradle)
+              // Reading the handler adds nothing: under FAIL_ON_PROJECT_REPOS or PREFER_SETTINGS a project
+              // with no repositories of its own gets no mirror.
+              hook(project.repositories, project.gradle)
+          }
+          if (gradle.hasProperty('lifecycle')) {
+              gradle.lifecycle.beforeProject { forProject(it) }
+          } else {
+              gradle.beforeProject { forProject(it) }
+          }
+          SAGE_INIT_EOF
+          delimiter="sage_$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+          { printf 'SAGE_MAVEN_MIRROR_URL<<%s\n' "$delimiter"; printf '%s\n' "$MAVEN_MIRROR"; printf '%s\n' "$delimiter"; } >> "$GITHUB_ENV"
+      # Kotlin/JS uses the system Node and Yarn (SAGE's root build turns off the plugin's download).
+      - name: Read the Node and Yarn pins
+        id: pins
+        shell: bash
+        env:
+          NODE_VERSION: ${{ inputs.node-version }}
+          NODE_VERSION_FILE: ${{ inputs.node-version-file }}
+          YARN_VERSION: ${{ inputs.yarn-version }}
+          YARN_VERSION_FILE: ${{ inputs.yarn-version-file }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          # The pin from file $2 when it is named, else the value $1; one trimmed line.
+          pin() {
+            local value="$1"
+            if [ -n "$2" ]; then
+              [ -f "$2" ] || fail "$2 does not exist"
+              value="$(head -n 1 "$2")"
+            fi
+            value="${value%$'\r'}"
+            value="${value#"${value%%[![:space:]]*}"}"
+            printf '%s' "${value%"${value##*[![:space:]]}"}"
+          }
+          node="$(pin "$NODE_VERSION" "$NODE_VERSION_FILE")"
+          yarn="$(pin "$YARN_VERSION" "$YARN_VERSION_FILE")"
+          [[ "$node" =~ ^v?[0-9]+(\.[0-9]+){0,2}$ ]] || fail "the Node version '$node' is not a version number"
+          [[ "$yarn" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "the Yarn version '$yarn' is not a version number"
+          echo "Node $node, Yarn $yarn"
+          { echo "node=$node"; echo "yarn=$yarn"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.pins.outputs.node }}
+          cache: ${{ inputs.yarn-lock != '' && 'yarn' || '' }}
+          cache-dependency-path: ${{ inputs.yarn-lock }}
+      - name: Install Yarn
+        shell: bash
+        env:
+          YARN: ${{ steps.pins.outputs.yarn }}
+        run: npm install -g "yarn@$YARN"
+      - name: Cache the pre-build tools
+        if: inputs.tool-cache-path != ''
+        uses: actions/cache@v4
+        with:
+          path: ${{ inputs.tool-cache-path }}
+          key: sage-web-tools-${{ runner.os }}-${{ hashFiles(inputs.tool-cache-key-files) }}
+      - name: Pre-build
+        if: inputs.pre-build != ''
+        shell: bash
+        env:
+          SCRIPT: ${{ inputs.pre-build }}
+        run: bash -e -c "$SCRIPT"
+      # The only build. Kotlin/JS needs -Psage.js=true, and isolated projects off for the invocation
+      # (README, "Isolated projects and Kotlin/JS"); the JS build also needs configure-on-demand off.
+      - name: Build the bundle and the server distribution
+        shell: bash
+        env:
+          TASKS: ${{ inputs.gradle-tasks }}
+          GRADLE_ARGS: ${{ inputs.gradle-args }}
+          EXTRA_GRADLE_ARGS: ${{ inputs.extra-gradle-args }}
+        run: |
+          set -euo pipefail
+          set -f # the words below are split on spaces, never expanded as globs
+          # shellcheck disable=SC2086
+          ./gradlew $TASKS -Psage.js=true -Dorg.gradle.isolated-projects=false \
+            -Dorg.gradle.configureondemand=false $GRADLE_ARGS $EXTRA_GRADLE_ARGS
+      - name: Verify the bundle
+        if: inputs.verify-bundle != ''
+        shell: bash
+        env:
+          SCRIPT: ${{ inputs.verify-bundle }}
+        run: bash -e -c "$SCRIPT"
+      # Before the image, so a failed smoke still leaves the distribution to inspect.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.distribution-name }}
+          path: ${{ inputs.distribution-path }}
+          if-no-files-found: ${{ inputs.if-no-files-found }}
+
+      # ---- the image: the distribution above, copied in; nothing compiles ------------------------
+      - name: Check the image distribution
+        if: inputs.image-dockerfile != ''
+        shell: bash
+        env:
+          DIST: ${{ inputs.image-dist-path }}
+          DOCKERFILE: ${{ inputs.image-dockerfile }}
+        run: |
+          set -euo pipefail
+          [ -f "$DOCKERFILE" ] || { echo "::error::$DOCKERFILE does not exist"; exit 1; }
+          if [ ! -d "$DIST/bin" ] || [ ! -d "$DIST/lib" ]; then
+            echo "::error::$DIST is not an installDist directory (no bin/ and lib/); is it what gradle-tasks builds?"
+            exit 1
+          fi
+          echo "The image copies $DIST:"
+          ls -la "$DIST" "$DIST/bin"
+      - name: Set up Buildx
+        if: inputs.image-dockerfile != ''
+        uses: docker/setup-buildx-action@v3
+      - name: Build the image from the distribution
+        if: inputs.image-dockerfile != ''
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ inputs.image-context }}
+          file: ${{ inputs.image-dockerfile }}
+          target: ${{ inputs.image-target }}
+          build-contexts: dist=${{ inputs.image-dist-path }}
+          build-args: ${{ inputs.image-build-args }}
+          platforms: ${{ inputs.image-platform }}
+          tags: ${{ inputs.image-name }}
+          push: false
+          load: true
+          cache-from: type=gha,scope=sage-web-${{ inputs.image-target }}
+          cache-to: type=gha,mode=max,scope=sage-web-${{ inputs.image-target }}
+      - name: Smoke the image
+        if: inputs.image-dockerfile != '' && inputs.image-smoke != ''
+        shell: bash
+        env:
+          SCRIPT: ${{ inputs.image-smoke }}
+          SAGE_WEB_IMAGE: ${{ inputs.image-name }}
+          SAGE_WEB_PLATFORM: ${{ inputs.image-platform }}
+        run: bash -e -c "$SCRIPT"

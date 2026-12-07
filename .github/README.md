@@ -1,14 +1,16 @@
 # Shared CI
 
-Two pieces an app's workflows can call instead of repeating the same steps:
+Pieces an app's workflows can call instead of repeating the same steps:
 
 | Piece | Path | What it does |
 | --- | --- | --- |
 | Setup action | `.github/actions/setup` | Checkout (optional), Java, the Android SDK packages, the build cache, Gradle. |
 | Static-analysis workflow | `.github/workflows/static-analysis.yml` | The setup above, then a caller-chosen Gradle command, optional scripts around it, and a report upload. |
+| Web workflow | `.github/workflows/web.yml` | The setup above, Node and Yarn, one host build of the browser bundle and server distribution, its upload, and optionally the app's image built from that distribution and smoked. See [The web workflow](#the-web-workflow). |
+| Web Dockerfile template | `.github/templates/Dockerfile.web` | The two-target Dockerfile the web workflow expects. See [The web image: build once](#the-web-image-build-once). |
 
 SAGE's own `ci.yml` uses the setup action by local path, so every CI run here exercises it.
-`scripts/tests/ci-actions-test.sh` checks the structure of all three files (it runs in `scripts/verify.sh`).
+`scripts/tests/ci-actions-test.sh` checks the structure of all of these files (it runs in `scripts/verify.sh`).
 
 ## Who checks out
 
@@ -21,9 +23,10 @@ initialised it. The action therefore owns checkout, with `submodules`, `fetch-de
 A local reference (`uses: ./.github/actions/setup`, as SAGE's `ci.yml` does) is read out of the
 workspace, so the caller must check out first and pass `checkout: 'false'`.
 
-The workflow cannot call the action by either route: a local path would resolve in the caller's
+The workflows cannot call the action by either route: a local path would resolve in the caller's
 workspace, and a remote path would have to name the tag the workflow itself is loaded from, which a
-workflow cannot know. It repeats the same steps; the test fails if the two drift apart.
+workflow cannot know. They repeat the same steps; the test fails if any copy drifts apart
+(static-analysis against the action, web against static-analysis).
 
 ## Calling them
 
@@ -120,6 +123,120 @@ Every `run:` here takes its inputs through `env:` and reads shell variables. No 
 is written into a script, so an input cannot become shell. Cache values (URL included) are masked in logs and
 written to the environment with a fresh delimiter, so a value with a newline cannot add variables.
 
+## The web workflow
+
+For an app with a browser app (`sage.js.app`) and a server that ships it (`sage.server.web`). One job:
+
+1. Check the web inputs (before anything slow, so a malformed call fails in seconds).
+2. The setup steps, exactly as in static-analysis (checkout, Java, Android SDK, build cache, Gradle,
+   Maven Central mirror). The SDK is still installed because Gradle configures the Android modules
+   even for a web build; the NDK is not (`android-native` defaults to `'false'` here).
+3. Node and Yarn, from `node-version`/`yarn-version` or the first line of `node-version-file`/
+   `yarn-version-file` (the same files an app's Dockerfile reads, so CI and the image agree). The
+   Yarn cache is keyed on `yarn-lock`.
+4. `tool-cache-path`, restored and saved with `actions/cache` under a key from
+   `hashFiles(tool-cache-key-files)`; then `pre-build`, which installs toolchains (an SDK the
+   bundle's build needs, say) and exports them through `GITHUB_ENV`/`GITHUB_PATH`.
+5. **The only build:** `./gradlew <gradle-tasks> -Psage.js=true -Dorg.gradle.isolated-projects=false
+   -Dorg.gradle.configureondemand=false <gradle-args> <extra-gradle-args>`.
+6. `verify-bundle`, the app's own assertion about what the build produced.
+7. Upload `distribution-path` as `distribution-name`, before the image steps, so a failed smoke
+   still leaves the distribution to inspect.
+8. With `image-dockerfile` set: check that `image-dist-path` is an installDist directory, build the
+   Dockerfile's `image-target` (`smoke`) with `--build-context dist=<image-dist-path>`, load it as
+   `image-name` for `image-platform` (never pushed; layers cached in the Actions cache), then run
+   `image-smoke` with the image in `SAGE_WEB_IMAGE` and the platform in `SAGE_WEB_PLATFORM`.
+
+```yaml
+jobs:
+  web:
+    needs: static-analysis
+    permissions:
+      contents: read
+    uses: <owner>/sage/.github/workflows/web.yml@v5
+    with:
+      node-version-file: docker/node-version
+      yarn-version-file: docker/yarn-version
+      extra-gradle-args: -Pmyapp.skipNative --no-parallel
+      verify-bundle: scripts/ci/verify-web-bundle.sh
+      image-dockerfile: Dockerfile
+      image-dist-path: apps/server/build/install/myapp-server
+      image-smoke: scripts/ci/web-image-smoke.sh "$SAGE_WEB_IMAGE" --platform "$SAGE_WEB_PLATFORM"
+      cache-url: ${{ vars.GRADLE_CACHE_URL }}
+    secrets:
+      cache-user: ${{ secrets.GRADLE_CACHE_USER }}
+      cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+```
+
+An app without an image leaves the `image-*` inputs out; the job then ends at the upload.
+
+### Web inputs
+
+The setup inputs (`submodules` through `cache-password-var`, and the `cache-user`/`cache-password`
+secrets) are static-analysis's, with the same defaults except `android-native` (`'false'`).
+
+| Input | Default | For |
+| --- | --- | --- |
+| `node-version`, `node-version-file` | `22`, empty | The Node pin, or a file whose first line is it. The file wins when set. |
+| `yarn-version`, `yarn-version-file` | `1.22.22`, empty | The Yarn pin, installed with npm, or a file whose first line is it. |
+| `yarn-lock` | `kotlin-js-store/yarn.lock` | Keys setup-node's Yarn cache. Empty turns the cache off. |
+| `tool-cache-path`, `tool-cache-key-files` | empty | Paths that `pre-build` fills and that are cached, and the `hashFiles` pattern of the files pinning them. The path needs the pattern. |
+| `pre-build` | empty | Bash before Gradle, usually a script path. |
+| `gradle-tasks` | `:apps:js:jsBrowserDistribution :apps:server:installDist` | The host build. Add the app's JS-side tests here; one invocation does them all. |
+| `gradle-args` | `--build-cache --no-daemon --max-workers=4` | After the tasks. |
+| `extra-gradle-args` | empty | Appended after `gradle-args`, so an app adds its flags without restating the defaults. |
+| `verify-bundle` | empty | Bash after Gradle, usually a script path. |
+| `distribution-name`, `distribution-path`, `if-no-files-found` | `server-distribution`, `apps/server/build/install/`, `error` | The upload. |
+| `image-dockerfile` | empty | Turns the image steps on. Must follow the two-target convention below. |
+| `image-target` | `smoke` | The target that copies `dist`. |
+| `image-dist-path` | empty | The installDist directory passed as `dist` (`apps/server/build/install/<name>`). Required with `image-dockerfile`. |
+| `image-context` | `.` | The main build context, which `runtime-base` may copy from. |
+| `image-name` | `sage-web:ci` | The local tag. |
+| `image-platform` | `linux/amd64` | One platform: the image is loaded into the runner's Docker, which takes one. Multi-arch images belong to the release workflow. |
+| `image-build-args` | empty | `NAME=value` lines. Not for secrets. |
+| `image-smoke` | empty | Bash once the image is loaded, usually a script path. Empty leaves the build as the only check. |
+
+Paths are workspace-relative (absolute paths and `..` are rejected), the platform is one
+`os/arch[/variant]`, and build args are `NAME=value` lines; `ci-actions-test.sh` runs the check
+against good and bad values.
+
+## The web image: build once
+
+**The browser bundle and server distribution are built once, on the runner. In CI the image copies
+that distribution; it never runs Gradle.** Building it again inside `docker build` repeats the whole
+JS (and any WASM) build with a cold Gradle cache, because the build context's `.dockerignore`
+excludes `**/build` and the image has no Gradle home: it doubles the job's time and proves nothing
+the host build did not.
+
+The app's image still has to build from source for a release, where nothing outside Docker has
+built it. One Dockerfile serves both, with two targets on a shared base. Copy
+[`templates/Dockerfile.web`](templates/Dockerfile.web):
+
+```dockerfile
+FROM --platform=$BUILDPLATFORM <jdk image> AS build   # release path: COPY . . and ./gradlew installDist
+FROM <jre image> AS runtime-base                       # everything the running image needs but the app
+FROM runtime-base AS smoke                             # CI: --build-context dist=<installDist dir>
+COPY --from=dist . /opt/app
+FROM runtime-base AS runtime                           # default target: release
+COPY --from=build /src/apps/server/build/install/<name> /opt/app
+```
+
+The rules, which `ci-actions-test.sh` checks on the template:
+
+- **`smoke` and `runtime` are one `COPY` each**, from `runtime-base`. Packages, users, directories,
+  environment, health check and entrypoint go in `runtime-base`, so the image CI smokes is the one a
+  release ships, apart from where `/opt/app` came from. A check of the image's contents belongs in
+  the smoke script, which runs against both.
+- **Only `smoke` reads `dist`.** BuildKit builds only the stages the target needs, so
+  `--target smoke` never starts `build`, and the default target never asks for `dist`.
+- **`runtime` is the last stage**, so `docker build .` with no flags is the self-contained release
+  build. The release workflow keeps using it.
+- Building `smoke` without `--build-context dist=...` fails (BuildKit looks for an image called
+  `dist`): that target is for a distribution built outside Docker, never for a release.
+
+Two targets in one file, rather than a separate `Dockerfile.smoke` holding only the copy, because
+the separate file would have to repeat the whole runtime stage, and the two copies would drift.
+
 ## Defaults
 
 Apps no longer differ in their setup. The defaults are what every SAGE app needs:
@@ -148,7 +265,8 @@ A tag `vN` names a state of the action and the workflow. Apps pin it, so a chang
 reaches an app only when the app takes the bump.
 
 - **Needs a new tag:** any change to `.github/actions/setup/`, to `.github/workflows/static-analysis.yml`,
-  or to a third-party action version pinned inside them. Publish after merge, from the merged commit.
+  to `.github/workflows/web.yml`, or to a third-party action version pinned inside them. Publish after
+  merge, from the merged commit. (`templates/` is copied, not referenced, so it needs none.)
 - **Does not:** `ci.yml`, tests, and docs.
 - **Compatible change** (a new input with a default that keeps today's behaviour): the next
   number, same `vN` scheme. Apps move when they want the input.
@@ -162,7 +280,10 @@ reaches an app only when the app takes the bump.
   `v` or a `<path>/v` prefix. `ci-v1` matches neither, so Dependabot would never propose `ci-v2`.
 - `ci-v1` stays published, at the same commit as `v1`, for references made before the switch.
 
-**v4** (not yet tagged) is a breaking change: the defaults above changed (`submodules`,
+**v5** (not yet tagged) is compatible: it adds `web.yml` and changes nothing else. An app moves to
+it when it adopts the web workflow.
+
+**v4** is a breaking change: the defaults above changed (`submodules`,
 `fetch-depth`, `lfs`, `android-packages`) and `cache-url` is new. Moving to v4, an app:
 
 - removes the inputs that now repeat the defaults: `submodules: recursive`, `fetch-depth: '0'`,
