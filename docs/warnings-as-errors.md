@@ -1,0 +1,66 @@
+# Warnings as errors
+
+One Gradle property makes warnings fail the build, in every module a SAGE convention configures:
+
+```properties
+warningsAsErrors=true
+```
+
+- Kotlin: `allWarningsAsErrors` on every compilation of `sage.android`, `sage.jvm`, `sage.kmp` (and so
+  `sage.compose.*`, `sage.screenshot`, `sage.compose.uitest`, `sage.kmp.js`), `sage.android.app`,
+  `sage.compose.android.app`, `sage.android.benchmark` and `sage.js.app`.
+- Android lint, in the same Android modules: `warningsAsErrors`, with `abortOnError` always on. Lint reads SAGE's
+  configuration (`sage-build-logic/convention/src/main/resources/net/sigmabeta/sage/lint/sage-lint.xml`, written to
+  `.gradle/sage/sage-lint.xml` because lint takes a file), which ignores findings in third-party binaries no module
+  can fix, each scoped to the artifact: `TrustAllX509TrustManager` in Bouncy Castle's `bcpkix-jdk18on` jar (on the
+  lint classpath through Paparazzi) and `ObsoleteLintCustomCheck` for androidx.lifecycle's bundled lint checks.
+  SAGE writes the file without making it an input of the configuration cache, so the build after a cold one reuses
+  the cache, and a reused build writes the file again if it has been deleted.
+
+A module adds its own lint ignores in a `lint.xml` in its directory, as in any Android module. Lint reads that file
+first and SAGE's as the fallback, so both sets of ignores apply, even for the same issue id:
+
+```xml
+<!-- app/lint.xml -->
+<lint>
+    <issue id="IconMissingDensityFolder" severity="ignore" />
+    <issue id="DefaultLocale">
+        <ignore path="src/main/kotlin/com/example/Format.kt" />
+    </issue>
+</lint>
+```
+
+Don't point `lint { lintConfig = ... }` at the module's file: that replaces SAGE's configuration, and its ignores
+stop applying.
+
+SAGE's own build sets it in `gradle.properties`. An app that includes SAGE reads its own `gradle.properties`, so it
+sets the property there; without it, warnings stay warnings. Everything is set when the plugin is applied, so a
+module can still turn either half off in its own script. `sage-build-logic` itself always compiles with warnings
+as errors.
+
+The conventions add no compiler opt-ins. Code that uses an experimental API such as
+`kotlinx.coroutines.ExperimentalCoroutinesApi` opts in where it uses it, with `@OptIn` on the narrowest declaration.
+
+## Updating an app
+
+An app moving to this build (with `warningsAsErrors=true` and `org.gradle.warning.mode=fail`) checks these:
+
+- Don't declare the Compose Multiplatform plugin at the app's root, neither as
+  `alias(libs.plugins.compose.multiplatform) apply false` nor without a version. Doing so puts the plugin's
+  preferred Compose Hot Reload (1.2.0) on the root classpath, which shadows SAGE's 1.3.0 pin and brings back
+  Gradle deprecations that fail the build under `org.gradle.warning.mode=fail`. Apply the plugin only in the
+  modules that use it.
+- Remove `kotlin.mpp.applyDefaultHierarchyTemplate=false`. The SAGE KMP conventions apply a hierarchy template
+  explicitly, and KGP reads the property only in a module where no template was applied, so it has no effect
+  there. Keep it only if the app has KMP modules of its own that don't use a SAGE convention and wire their
+  source sets with `dependsOn` by hand.
+- SAGE no longer sets `android.disallowKotlinSourceSets=false`. An app that uses KSP tests whether it still
+  needs the property, and removes it if not.
+- `SwipeToRemoveBox` now calls `onRemove` after the row's settle animation, not when the swipe is released. An
+  app's UI tests advance the clock or wait for idle before asserting on the removal.
+- Keep the app's own lint ignores in the module's `lint.xml` (see [Warnings as errors](#warnings-as-errors)). If the
+  app set `lint { lintConfig = file("lint.xml") }` and copied SAGE's ignores into that file, remove the
+  `lintConfig` line and the copied ignores. Remove an ignore for `res/layout/fragment_.xml` too: SAGE no longer
+  ships that layout.
+- The build after a cold one reuses the configuration cache. A check that ran an extra build to warm the cache
+  before asserting reuse can drop it.

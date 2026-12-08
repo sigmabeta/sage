@@ -666,7 +666,7 @@ jobs:
           SCRIPT: ${{ inputs.pre-build }}
         run: bash -e -c "$SCRIPT"
       # The only build. Kotlin/JS needs -Psage.js=true, and isolated projects off for the invocation
-      # (README, "Isolated projects and Kotlin/JS"); the JS build also needs configure-on-demand off.
+      # (docs/convention-plugins.md, "Isolated projects and Kotlin/JS"); the JS build also needs configure-on-demand off.
       - name: Build the bundle and the server distribution
         shell: bash
         env:

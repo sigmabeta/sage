@@ -1,0 +1,81 @@
+# SAGE modules
+
+Every library module SAGE provides, with the Maven coordinates an app depends on. A module's own `README.md` documents its API.
+
+## `common/` — pure JVM/Kotlin
+
+| Module | Coordinates | Description |
+|--------|-------------|-------------|
+| `analytics` | `net.sigmabeta.sage:analytics` | Analytics event abstraction |
+| `app-dirs` | `net.sigmabeta.sage:app-dirs` | Per-OS data and config directories for plain JVM code |
+| `appcomm` | `net.sigmabeta.sage:appcomm` | App-wide communication bus (Moshi + KSP) |
+| `appinfo` | `net.sigmabeta.sage:appinfo` | App version / build info |
+| `atomic-files` | `net.sigmabeta.sage:atomic-files` | Atomic file writes for plain JVM code |
+| `connectivity` | `net.sigmabeta.sage:connectivity` | Network connectivity state |
+| `coroutines` | `net.sigmabeta.sage:coroutines` | Dispatcher sets, app-scope factory with a `SupervisorJob` |
+| `coroutines-bindings` | `net.sigmabeta.sage:coroutines-bindings` | Opt-in Metro binding containers for dispatchers and the app scope |
+| `debug` | `net.sigmabeta.sage:debug` | Debug-only utilities |
+| `di` | `net.sigmabeta.sage:di` | DI marker / scope types |
+| `events` | `net.sigmabeta.sage:events` | Event dispatcher |
+| `freeform` | `net.sigmabeta.sage:freeform` | Freeform / loosely-typed utilities |
+| `images` | `net.sigmabeta.sage:images` | Image loading abstractions |
+| `images-coil` | `net.sigmabeta.sage:images-coil` | The Coil-aware image module: seeded placeholder-bitmap generator, `generated://` fetcher, Hatchet-backed Coil logger |
+| `list` | `net.sigmabeta.sage:list` | List model types and the `ListViewModel` base |
+| `logging` | `net.sigmabeta.sage:logging` | `Hatchet` logging abstraction |
+| `nav` | `net.sigmabeta.sage:nav` | Navigation destination types |
+| `notif` | `net.sigmabeta.sage:notif` | In-app notification manager persisted in `Storage`; title and category types are the app's |
+| `pdf` | `net.sigmabeta.sage:pdf` | PDF config model types |
+| `perf` | `net.sigmabeta.sage:perf` | Performance monitoring abstraction |
+| `search` | `net.sigmabeta.sage:search` | Search query pipeline: debounce, minimum length, superseded-search cancellation, settled-results history gate |
+| `server-support` | `net.sigmabeta.sage:server-support` | Ktor server helpers for web apps: environment reader, loopback check, single-page static serving with caller-supplied asset rules, JSON 404 for unknown API paths (plain JVM) |
+| `settings/general` | `net.sigmabeta.sage:general` | General settings model |
+| `settings/environment` | `net.sigmabeta.sage:environment` | Environment/server settings |
+| `storage/common` | `net.sigmabeta.sage:common` | Storage interface; desktop file, browser and DataStore backends |
+| `time` | `net.sigmabeta.sage:time` | Injectable clock, duration and timestamp formatting (kotlinx-datetime) |
+| `viewmodel-factory` | `net.sigmabeta.sage:viewmodel-factory` | Opt-in Metro binding container for the `MetroViewModelFactory` with plain, assisted and manually-assisted provider maps |
+| `web-shell` | `net.sigmabeta.sage:web-shell` | Browser shell helpers, Compose-free: history bridge generic over the app's route (tagged state, ready and external-navigation guards, write-back suppression), Escape-key policy and listener, splash removal; `window.history` adapter in `jsMain` |
+| `ui/components` | `net.sigmabeta.sage:components` | Shared UI component model types |
+| `ui/component-library` | `net.sigmabeta.sage:component-library` | Drop-in debug component gallery: a pure `ListModel` catalog, a reducer for its live controls, and a style host |
+| `ui/composables` | `net.sigmabeta.sage:composables` | Shared Compose UI building blocks: `CollageLayout` and the `ListModel` renderer suite |
+| `ui/desktop-window` | `net.sigmabeta.sage:desktop-window` | Compose Desktop window helpers: persisted window size, Back key and mouse-button routing, window focus as a StateFlow and a lifecycle owner, open-URL |
+| `ui/icons-api` | `net.sigmabeta.sage:icons-api` | Icon-set API (Compose-free) |
+| `ui/icons-real` | `net.sigmabeta.sage:icons-real` | Compose implementation of `icons-api` |
+| `ui/keyboard-focus` | `net.sigmabeta.sage:keyboard-focus` | Arrow keys move focus directionally on every Compose target that lacks it (desktop, web) |
+| `ui/list-screens` | `net.sigmabeta.sage:list-screens` | Shared Compose list/screen scaffolds |
+| `ui/perf-compose` | `net.sigmabeta.sage:perf-compose` | Compose performance instrumentation |
+| `ui/search-screen` | `net.sigmabeta.sage:search-screen` | Shared Compose search screen and field: adaptive grid, pill field, theme-aware status-bar scrim |
+| `ui/strings` | `net.sigmabeta.sage:strings` | String resource abstractions |
+| `ui/typography` | `net.sigmabeta.sage:typography` | Shared Material 3 type scale and builder: caller-supplied brand and plain fonts, a font scale, and an optional base `Typography` |
+| `ui/voyager` | `net.sigmabeta.sage:voyager` | The only Voyager-aware module: a per-screen `ViewModelStore` (passthrough on Android) and the screen lifecycle effect |
+
+## `android/` — Android library modules
+
+| Module | Coordinates | Description |
+|--------|-------------|-------------|
+| `analytics` | `net.sigmabeta.sage.android:analytics` | Firebase/analytics implementation |
+| `connectivity` | `net.sigmabeta.sage.android:connectivity` | Android connectivity implementation |
+| `coroutines` | `net.sigmabeta.sage.android:coroutines` | Android coroutine dispatcher impl |
+| `firebase` | `net.sigmabeta.sage.android:firebase` | Firebase setup |
+| `first-content` | `net.sigmabeta.sage.android:first-content` | Once-only `reportFullyDrawn` reporter for a `ComponentActivity`, behind an enabled flag |
+| `logging` | `net.sigmabeta.sage.android:logging` | `AndroidHatchet` implementation |
+| `resources` | `net.sigmabeta.sage.android:resources` | Android resource utilities |
+| `ui/strings` | `net.sigmabeta.sage.android:strings` | Android string-resource implementation |
+| `ui/themes` | `net.sigmabeta.sage.android:themes` | `SageMaterial` / `SageMaterialMenu` composables — accepts `lightColors`, `darkColors`, and `typography` from the caller |
+
+## `testing/` — measurement tooling (JVM + Android, device script)
+
+| Module | Coordinates | Description |
+|--------|-------------|-------------|
+| `perfbench-core` | `net.sigmabeta.sage:perfbench-core` | Performance result schema and report math (KMP). Checks: `./gradlew :testing:perfbench-core:check` |
+| `perfbench` | — (no artifact) | `scripts/device-common.sh`, the shared engine behind an app's per-axis `device-<axis>.sh` wrappers: runs one axis on every attached device and keeps each device's result document. Checks: `./gradlew :testing:perfbench:check` |
+| `perfbench-device` | `net.sigmabeta.sage:perfbench-device` | On-device library for an app's `com.android.test` benchmark module: wake/lock, settled launches, no-fling gestures with position checks, macrobenchmark measurement, result writing (KMP; pure logic host-tested). Checks: `./gradlew :testing:perfbench-device:check` |
+| `screenshot-harness` | `net.sigmabeta.sage:screenshot-harness` | Android test support for Paparazzi screenshot modules: device matrix and width mapping, parameterized `ScreenshotTest` base class, `ListScreenPreview`/`ScreenPreview`, `@DevicePreviews`, classpath Compose resource reader. Leaf screenshot modules only; never a runtime dependency. Checks: `./gradlew :testing:screenshot-harness:check` |
+| `test-support` | `net.sigmabeta.sage:test-support` | Fakes of SAGE interfaces for unit tests: string provider, analytics, in-memory `Storage` with failure switches, recording `Hatchet`, single-dispatcher `SageDispatchers`, main-dispatcher setup, `LCE` await helpers (KMP). Add it to test source sets only. Checks: `./gradlew :testing:test-support:check` |
+| `uitest-harness` | `net.sigmabeta.sage:uitest-harness` | Run-time half of `sage.compose.uitest`: hosts an app's content on the desktop JVM or a device, writes a screenshot and semantics dump on failure, and has the app-independent verbs (KMP: Android + JVM). Add it to test source sets only. Checks: `./gradlew :testing:uitest-harness:check` |
+
+## `fake/` — test doubles
+
+| Module | Coordinates | Description |
+|--------|-------------|-------------|
+| `analytics` | `net.sigmabeta.sage.fake:analytics` | No-op analytics (Metro contribution) |
+| `perf` | `net.sigmabeta.sage.fake:perf` | No-op performance monitoring |

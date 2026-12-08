@@ -1,0 +1,120 @@
+# Consuming SAGE
+
+**Developer scripts:** every app exposes SAGE's scripts at the same paths (`scripts/dev/<name>.sh`, `scripts/ci/verify.sh`, `scripts/benchmark/device-<axis>.sh`) with its defaults in `.sage/scripts.conf`; see [`scripts/README.md`](../scripts/README.md).
+
+## 1. Add SAGE as a submodule
+
+```bash
+git submodule add git@github.com:sigmabeta/sage.git sage
+```
+
+This pins the consumer repo to a specific SAGE commit. To update SAGE later:
+
+```bash
+git -C sage pull
+git add sage
+git commit -m "Bump SAGE"
+```
+
+Anyone cloning the consumer repo needs to initialize the submodule:
+
+```bash
+git clone --recurse-submodules <repo-url>
+# or, after a plain clone:
+git submodule update --init --recursive
+```
+
+## 2. Wire into Gradle
+
+In `settings.gradle.kts` (paths are relative to the submodule directory `sage/`), apply the `sage.settings`
+plugin. It copies `local.properties` (`sdk.dir`) into `sage/`, declares the repositories, creates the `libs`
+catalog from SAGE's `gradle/libs.versions.toml` and turns on typesafe project accessors:
+
+```kotlin
+// The settings plugin is its own build, included here so that it resolves before any catalog exists.
+pluginManagement {
+    includeBuild("sage/sage-build-logic/sage-settings")
+}
+
+plugins {
+    id("sage.settings")
+}
+
+// Optional: publish a public Build Scan of CI builds. The remote build cache needs no code: it is on
+// whenever GRADLE_CACHE_URL or the sage.buildCache.url property names one (see the sage-settings README).
+sageSettings {
+    publishBuildScansOnCi()
+}
+
+// The convention plugins (sage.android, sage.kmp, ...), then the library modules: auto-substitution
+// handles the wiring.
+includeBuild("sage/sage-build-logic")
+includeBuild("sage")
+
+rootProject.name = "my-app"
+```
+
+[`sage-build-logic/sage-settings/README.md`](../sage-build-logic/sage-settings/README.md) says what each part
+does and what an app can still add itself.
+
+In your root `build.gradle.kts`, declare (but don't apply) the plugins needed by `sage.android` so their JARs land on the build-script classpath:
+
+```kotlin
+plugins {
+    alias(libs.plugins.android.library) apply false
+    alias(libs.plugins.detekt) apply false
+    alias(libs.plugins.kotlin.jvm) apply false
+}
+```
+
+In a module's `build.gradle.kts`:
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.android)
+}
+
+android {
+    namespace = "com.example.mymodule"
+}
+
+dependencies {
+    implementation(libs.sage.common.logging)
+    implementation(libs.sage.android.ui.themes)
+}
+```
+
+> **Note:** SAGE imports the shared version catalog, so you get all library version aliases
+> (`libs.kotlinx.coroutines.core`, `libs.androidx.compose.bom`, etc.) without maintaining a separate TOML file.
+
+## 3. CI setup
+
+After `checkout`, initialize the submodule before running Gradle:
+
+```bash
+git submodule sync && git submodule update --init --recursive
+```
+
+Or call the shared setup action and static-analysis workflow at a pinned tag, which check out with
+submodules and set up Java, the Android SDK and Gradle for you: see [.github/README.md](../.github/README.md).
+An app with a browser app calls the web workflow there too: it builds the bundle and the server distribution
+once and, with a Dockerfile following [the two-target template](../.github/templates/Dockerfile.web), smokes the
+image from that same distribution instead of rebuilding inside Docker.
+
+### Android SDK packages
+
+[`gradle/android-sdk.properties`](../gradle/android-sdk.properties) lists the `sdkmanager` packages a SAGE app's CI
+installs, space-separated: `packages` for every build, `native-packages` (NDK, CMake) for builds with native code. In
+an app it is `sage/gradle/android-sdk.properties`.
+
+The conventions read compileSdk, the build tools and the library NDK from one object, `SageAndroidSdk` in
+`sage-build-logic`; `AndroidSdkSpecTest` fails `buildLogicCheck` when the file and the object disagree, so bump both
+together. The build tools are pinned to AGP's own default (36.0.0 for AGP 9.5.1), so pinning changes nothing but makes
+the installed version explicit; raise it with AGP.
+
+
+## Gradle composite build notes
+
+- `sage-build-logic/` is intentionally **not** named `build-logic/` to avoid a Gradle composite build path collision when both the consumer and SAGE use `build-logic/` as their own build-logic directory.
+- Each top-level namespace uses a distinct Maven group so modules sharing the same `project.name` across namespaces (e.g. `:common:perf` and `:fake:perf`) don't cause module-identity collisions during dependency resolution.
+- Module coordinates follow Gradle's auto-substitution formula: `group:project.name` (last path segment). The root `build.gradle.kts` assigns groups only to projects with a build file, preventing virtual parent directories (`:common`, `:android:ui`, etc.) from registering conflicting coordinates.
