@@ -115,6 +115,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion` |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 | `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo` (`WebBuildInfo` + `build-info.js`), `checkWebIndexHtml`, bundle variants |
+| `sage.js.emscripten` | A browser app that ships native C/C++ modules as WebAssembly | `checkEmsdk`, `configure<Dir>Wasm`/`build<Dir>Wasm` per module (Emscripten, cacheable build), `copyEmulatorWasm` into the app's resources, wired to webpack |
 | `sage.server.web` | A server that hosts the browser app's bundle | Copies the bundle into static resources; `installDist`/`distZip`/`distTar` ship the production one |
 
 ### What `sage.android` configures
@@ -319,8 +320,8 @@ of the prepared resources under `composeResources/<package>/`, which `sage.scree
 
 `sage.js.app` is the module of a browser app. It applies the raw multiplatform plugin (not `sage.kmp`, whose JVM and
 Android targets a single-target executable does not want), ktlint and detekt, one browser executable, and the
-generated `WebBuildInfo` object. Compose, DI and serialization plugins, dependencies, webpack configuration, WASM
-and npm packages stay in the module. Include the module from settings only under `-Psage.js=true`.
+generated `WebBuildInfo` object. Compose, DI and serialization plugins, dependencies, webpack configuration and npm
+packages stay in the module; native WebAssembly modules come from `sage.js.emscripten` (below). Include the module from settings only under `-Psage.js=true`.
 
 ```kotlin
 plugins {
@@ -394,6 +395,43 @@ would be an input of `jsBrowserProductionWebpack`. It joins only the distributio
 With the same sources, `compileKotlinJs`, `compileProductionExecutableKotlinJs` and `jsBrowserProductionWebpack` take
 identical inputs whatever the commit. `sage.server.web` serves the file like the rest of the bundle; the `server-support`
 static routes send no caching headers, so browsers fetch it again rather than keep a stale identity.
+
+**Native modules as WebAssembly (`sage.js.emscripten`).** Apply it next to `sage.js.app` when the browser app
+ships C/C++ code built with Emscripten. The sources and CMake projects stay in the app; each module's
+`CMakeLists.txt` needs an `if(EMSCRIPTEN)` branch that builds an executable target named after the module's output
+(Emscripten emits `<output>.js` and `<output>.wasm`).
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.js.app)
+    alias(libs.plugins.sage.js.emscripten)
+}
+
+sageJsEmscripten {
+    nativeRoot.set(isolated.rootProject.projectDirectory.dir("native")) // module directories are relative to it
+    sharedSources.from(isolated.rootProject.projectDirectory.dir("native/common")) // read by every module's build
+    sdkVersionFile.set(isolated.rootProject.projectDirectory.file("emsdk-version")) // optional version pin
+    bundleTaskNameParts.add("verifyWebBundle") // optional: more requested tasks that build the bundle
+    // One `directory|output|display name` line per module (`#` comments allowed), so a script can read the same list,
+    // or `module("gme", "app_gme", "libgme")` per module.
+    modulesFrom(layout.projectDirectory.file("wasm-modules.txt"))
+}
+```
+
+Per module it registers `configure<Dir>Wasm` (`emcmake cmake` into `build/wasm/<dir>`) and `build<Dir>Wasm`
+(`emmake make`); for the app, `checkEmsdk` and `copyEmulatorWasm`, which copies every pair into
+`src/jsMain/resources/wasm` (`resourcesDirectory`) and fails if one is missing. The webpack tasks depend on the copy,
+`jsProcessResources` does when a bundle is requested (a requested task name containing `Webpack`, `Distribution` or
+a `bundleTaskNameParts` entry), and the executable sync tasks only order after it. The SDK comes from
+`-Psage.js.emsdk=/path`, else `$EMSDK`. A missing or unactivated SDK fails `checkEmsdk` and the configure tasks when
+they run, never configuration, so `compileKotlinJs` works without it. `sageJsEmscripten.modules` lists the modules
+for the app's own checks.
+
+`build<Dir>Wasm` is Gradle's own `Exec`, cacheable, and neither SAGE nor the app may add an action to it (no
+`doFirst`/`doLast`). Gradle keys a task's actions and type by the classloader that holds them, so one added from a
+build script or a SAGE plugin would change the cache key with every script edit or SAGE bump and rebuild every module;
+its key holds only a relative command line, the module's and shared sources (relative paths and contents) and the
+version pin, so every machine shares entries.
 
 The bundle leaves the module as two consumable variants, `productionWebBundleElements` and
 `developmentWebBundleElements`, each the distribution directory of the matching Kotlin/JS distribution task.

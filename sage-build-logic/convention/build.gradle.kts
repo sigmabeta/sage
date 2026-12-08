@@ -177,6 +177,12 @@ gradlePlugin {
             version = "1.0"
         }
 
+        register("sageJsEmscripten") {
+            id = "sage.js.emscripten"
+            implementationClass = "SageJsEmscriptenPlugin"
+            version = "1.0"
+        }
+
         register("sageServerWeb") {
             id = "sage.server.web"
             implementationClass = "SageServerWebPlugin"
