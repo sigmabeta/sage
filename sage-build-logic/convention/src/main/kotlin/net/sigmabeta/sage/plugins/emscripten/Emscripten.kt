@@ -4,6 +4,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
@@ -24,9 +25,24 @@ import javax.inject.Inject
  * `<output>.js` and `<output>.wasm`), and a [displayName] for task descriptions.
  */
 data class EmscriptenModule(val directory: String, val output: String, val displayName: String) {
+    init {
+        require(directory.matches(MODULE_DIRECTORY)) {
+            "Emscripten module directory '$directory' must be one path segment of letters, digits and '_': it " +
+                "names the module's tasks (configure<Dir>Wasm, build<Dir>Wasm)."
+        }
+    }
+
     /** The suffix of the module's task names: `configure<taskSuffix>Wasm`, `build<taskSuffix>Wasm`. */
     val taskSuffix: String get() = directory.replaceFirstChar { it.uppercaseChar() }
 }
+
+private val MODULE_DIRECTORY = Regex("[A-Za-z0-9_]+")
+
+/**
+ * The arguments `emcmake cmake` configures every module with. `build*Wasm` takes them as an input, so a change
+ * rebuilds the modules instead of leaving outputs built with the old ones.
+ */
+val EMSCRIPTEN_CMAKE_ARGUMENTS: List<String> = listOf("-DCMAKE_BUILD_TYPE=Release")
 
 /** The Gradle property that names the Emscripten SDK; `$EMSDK` is read when it is absent. */
 const val EMSDK_PROPERTY = "sage.js.emsdk"
@@ -96,19 +112,26 @@ abstract class ConfigureEmscriptenModule @Inject constructor(private val execOpe
     @get:Optional
     abstract val emsdk: Property<String>
 
-    /** The module's CMake project. Its CMake files are [cmakeFiles]; the sources are the build task's inputs. */
+    /** The module's CMake project. */
     @get:Internal
     abstract val sourceDirectory: DirectoryProperty
 
-    /** Every CMake file the configuration reads: the module's and the shared sources'. */
+    /**
+     * The module's directory and the shared sources. All of it, not only the CMake files: a CMake project that globs
+     * its sources must configure again when a source file is added or removed.
+     */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val cmakeFiles: ConfigurableFileCollection
+    abstract val sources: ConfigurableFileCollection
+
+    /** The arguments passed to `emcmake cmake`; [EMSCRIPTEN_CMAKE_ARGUMENTS] by default. */
+    @get:Input
+    abstract val cmakeArguments: ListProperty<String>
 
     /** The pinned SDK version, so a compiler bump configures again. */
     @get:InputFile
     @get:Optional
-    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val sdkVersionFile: RegularFileProperty
 
     /** CMake's build directory for the module. */
@@ -123,12 +146,13 @@ abstract class ConfigureEmscriptenModule @Inject constructor(private val execOpe
         val sdk = requireEmsdk(emsdk.orNull)
         val build = buildDirectory.get().asFile.apply { mkdirs() }
         val source = sourceDirectory.get().asFile
+        val arguments = cmakeArguments.get().joinToString(" ") { "'${it.replace("'", "'\\''")}'" }
         execOperations.exec {
             commandLine(
                 "bash",
                 "-c",
                 "source '${File(sdk, "emsdk_env.sh").absolutePath}' >/dev/null 2>&1 && " +
-                    "emcmake cmake -B '${build.absolutePath}' -S '${source.absolutePath}' -DCMAKE_BUILD_TYPE=Release",
+                    "emcmake cmake -B '${build.absolutePath}' -S '${source.absolutePath}' $arguments",
             )
         }
     }

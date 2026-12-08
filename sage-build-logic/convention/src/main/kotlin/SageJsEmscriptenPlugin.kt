@@ -1,5 +1,6 @@
 import net.sigmabeta.sage.plugins.emscripten.CheckEmsdk
 import net.sigmabeta.sage.plugins.emscripten.ConfigureEmscriptenModule
+import net.sigmabeta.sage.plugins.emscripten.EMSCRIPTEN_CMAKE_ARGUMENTS
 import net.sigmabeta.sage.plugins.emscripten.EMSDK_ENVIRONMENT
 import net.sigmabeta.sage.plugins.emscripten.EMSDK_MISSING
 import net.sigmabeta.sage.plugins.emscripten.EMSDK_PROPERTY
@@ -139,10 +140,8 @@ class SageJsEmscriptenPlugin : Plugin<Project> {
             dependsOn(checkEmsdk)
             emsdk.set(emscripten.emsdk)
             sourceDirectory.set(moduleSources)
-            cmakeFiles.from(
-                moduleSources.map { fileTree(it) { include(CMAKE_FILES) } },
-                emscripten.sharedSources.asFileTree.matching { include(CMAKE_FILES) },
-            )
+            sources.from(moduleSources, emscripten.sharedSources)
+            cmakeArguments.set(EMSCRIPTEN_CMAKE_ARGUMENTS)
             sdkVersionFile.set(emscripten.sdkVersionFile)
             buildDirectory.set(moduleBuildDirectory)
             cmakeCache.set(moduleBuildDirectory.map { it.file("CMakeCache.txt") })
@@ -156,6 +155,8 @@ class SageJsEmscriptenPlugin : Plugin<Project> {
             val buildDirectory = moduleBuildDirectory.get().asFile
             inputs.dir(moduleSources).withPropertyName("moduleSources").withPathSensitivity(PathSensitivity.RELATIVE)
             inputs.files(emscripten.sharedSources).withPropertyName("sharedSources").withPathSensitivity(PathSensitivity.RELATIVE)
+            // The configure task's arguments shape what make builds, so they are part of this key too.
+            inputs.property("cmakeArguments", EMSCRIPTEN_CMAKE_ARGUMENTS)
             inputs.file(emscripten.sdkVersionFile).withPropertyName("sdkVersion")
                 .withPathSensitivity(PathSensitivity.RELATIVE).optional()
             outputs.file(File(buildDirectory, "${module.output}.wasm")).withPropertyName("wasm")
@@ -188,9 +189,6 @@ class SageJsEmscriptenPlugin : Plugin<Project> {
 }
 
 private const val WASM_GROUP = "wasm"
-
-/** The files a CMake configuration reads. */
-private val CMAKE_FILES = listOf("**/CMakeLists.txt", "**/*.cmake")
 
 private val WEBPACK_TASKS = setOf("jsBrowserProductionWebpack", "jsBrowserDevelopmentWebpack")
 

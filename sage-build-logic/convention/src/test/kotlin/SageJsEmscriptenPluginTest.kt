@@ -1,5 +1,6 @@
 import net.sigmabeta.sage.plugins.emscripten.CheckEmsdk
 import net.sigmabeta.sage.plugins.emscripten.ConfigureEmscriptenModule
+import net.sigmabeta.sage.plugins.emscripten.EMSCRIPTEN_CMAKE_ARGUMENTS
 import net.sigmabeta.sage.plugins.emscripten.EmscriptenModule
 import net.sigmabeta.sage.plugins.emscripten.parseEmscriptenManifest
 import org.gradle.api.Describable
@@ -10,6 +11,8 @@ import org.gradle.api.internal.TaskInternal
 import org.gradle.api.internal.TaskOutputsInternal
 import org.gradle.api.tasks.Copy
 import org.gradle.api.tasks.Exec
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.internal.execution.model.InputNormalizer
 import org.gradle.internal.fingerprint.DirectorySensitivity
 import org.gradle.internal.fingerprint.FileNormalizer
@@ -107,6 +110,22 @@ class SageJsEmscriptenPluginTest {
     }
 
     @Test
+    fun `a module directory outside letters, digits and underscores is rejected, since it names tasks`() {
+        listOf("nested/gme", "gme-web", "g me", "../gme").forEach { directory ->
+            val fromManifest = assertFailsWith<IllegalArgumentException>(directory) {
+                parseEmscriptenManifest("$directory|app_gme|libgme\n", "m.txt")
+            }
+            assertTrue("must be one path segment of letters, digits and '_'" in fromManifest.message!!, fromManifest.message)
+        }
+        val js = app().js
+        val extension = js.extensions.getByType(SageJsEmscriptenExtension::class.java)
+        val fromModule = assertFailsWith<IllegalArgumentException> { extension.module("gme-web", "app_gme") }
+        assertTrue("'gme-web'" in fromModule.message!!, fromModule.message)
+        extension.module("vgm_stream2", "app_vgmstream")
+        assertTrue(js.tasks.findByName("buildVgm_stream2Wasm") != null)
+    }
+
+    @Test
     fun `every module gets configure and build tasks, named after its directory`() {
         val js = app().js
 
@@ -147,6 +166,9 @@ class SageJsEmscriptenPluginTest {
         assertEquals(setOf(app.root.resolve("native/common")), inputs.getValue("sharedSources").files)
         assertFalse(app.root.resolve("native/2sf/src/2sf.c") in build.inputs.files.files)
         assertEquals(setOf(app.root.resolve("emsdk-version")), inputs.getValue("sdkVersion").files)
+        // The configure task's arguments shape the build, so they are in the build task's key too.
+        assertEquals(EMSCRIPTEN_CMAKE_ARGUMENTS, build.inputs.properties["cmakeArguments"])
+        assertEquals(listOf("-DCMAKE_BUILD_TYPE=Release"), EMSCRIPTEN_CMAKE_ARGUMENTS)
 
         assertEquals(
             listOf("bash", "-c", "source \"\$EMSDK/emsdk_env.sh\" >/dev/null 2>&1 && emmake make -C 'build/wasm/gme' -j"),
@@ -166,11 +188,22 @@ class SageJsEmscriptenPluginTest {
 
         assertEquals(setOf(":apps:js:configureGmeWasm"), js.taskNamed("buildGmeWasm").dependencyPaths())
         assertTrue(":apps:js:checkEmsdk" in configure.dependencyPaths())
-        assertEquals(
-            setOf(File(js.rootDir, "native/gme/CMakeLists.txt"), File(js.rootDir, "native/common/CMakeLists.txt")),
-            configure.cmakeFiles.files,
-        )
         assertEquals(File(js.layout.buildDirectory.get().asFile, "wasm/gme/CMakeCache.txt"), configure.cmakeCache.get().asFile)
+    }
+
+    @Test
+    fun `the configure task reads the whole module and shared sources, the arguments and the version pin, by relative path`() {
+        val js = app().js
+        val configure = js.taskNamed("configureGmeWasm") as ConfigureEmscriptenModule
+        fun sensitivity(getter: String): PathSensitivity? =
+            ConfigureEmscriptenModule::class.java.getMethod(getter).getAnnotation(PathSensitive::class.java)?.value
+
+        // Whole directories, not only CMake files: adding a source to a project that globs must configure again.
+        assertEquals(setOf(File(js.rootDir, "native/gme"), File(js.rootDir, "native/common")), configure.sources.files)
+        assertEquals(File(js.rootDir, "emsdk-version"), configure.sdkVersionFile.get().asFile)
+        assertEquals(PathSensitivity.RELATIVE, sensitivity("getSources"))
+        assertEquals(PathSensitivity.RELATIVE, sensitivity("getSdkVersionFile"))
+        assertEquals(EMSCRIPTEN_CMAKE_ARGUMENTS, configure.cmakeArguments.get())
     }
 
     @Test

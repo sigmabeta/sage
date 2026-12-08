@@ -430,8 +430,9 @@ for the app's own checks.
 `build<Dir>Wasm` is Gradle's own `Exec`, cacheable, and neither SAGE nor the app may add an action to it (no
 `doFirst`/`doLast`). Gradle keys a task's actions and type by the classloader that holds them, so one added from a
 build script or a SAGE plugin would change the cache key with every script edit or SAGE bump and rebuild every module;
-its key holds only a relative command line, the module's and shared sources (relative paths and contents) and the
-version pin, so every machine shares entries.
+its key holds only a relative command line, the CMake configure arguments, the module's and shared sources (relative
+paths and contents) and the version pin, so every machine shares entries. The configure tasks are not cached; they
+read the whole module and shared directories, so adding a source file to a project that globs configures again.
 
 The bundle leaves the module as two consumable variants, `productionWebBundleElements` and
 `developmentWebBundleElements`, each the distribution directory of the matching Kotlin/JS distribution task.
