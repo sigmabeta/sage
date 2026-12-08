@@ -1,0 +1,351 @@
+# Convention plugins
+
+Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 17.
+
+| Plugin ID | Use for | Auto-deps |
+|-----------|---------|-----------|
+| `sage.android` | Android library modules | `kotlin-stdlib`, `logging`, core library desugaring |
+| `sage.jvm` | Pure Kotlin/JVM modules | `kotlin-stdlib` |
+| `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android targets |
+| `sage.compose.android` | Android library modules with Compose | same as `sage.android` + Compose compiler |
+| `sage.android.app` | Android application modules | none |
+| `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin |
+| `sage.android.benchmark` | Macrobenchmark (`com.android.test`) modules | none |
+| `sage.compose.kmp` | Multiplatform Compose modules | same as `sage.kmp` + Compose Multiplatform |
+| `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
+| `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory and action delay |
+| `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
+| `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](../sage-build-logic/sage-settings/README.md)) | repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
+| `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension; `printAppVersion`; the helpers on the build script's classpath |
+| `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion` |
+| `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
+| `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo` (`WebBuildInfo` + `build-info.js`), `checkWebIndexHtml`, bundle variants |
+| `sage.js.emscripten` | A browser app that ships native C/C++ modules as WebAssembly | `checkEmsdk`, `configure<Dir>Wasm`/`build<Dir>Wasm` per module (Emscripten, cacheable build), `copyEmulatorWasm` into the app's resources, wired to webpack |
+| `sage.server.web` | A server that hosts the browser app's bundle | Copies the bundle into static resources; `installDist`/`distZip`/`distTar` ship the production one |
+
+## What `sage.android` configures
+
+- `com.android.library` + `org.jetbrains.kotlin.android` + `dev.detekt` (detekt 2)
+- compileSdk 37, build tools 36.0.0, NDK 29.0.14206865, minSdk 26 (see [Android SDK packages](consuming-sage.md#android-sdk-packages))
+- JVM 17 source/target compatibility
+- Core library desugaring enabled
+- `detekt-config.yml` from repo root
+
+## What the app and benchmark plugins configure
+
+`sage.android.app`, `sage.compose.android.app` and `sage.android.benchmark` set what an application and its
+macrobenchmark module repeat. They set it when applied, so the module's own `android {}` block overrides any of it.
+
+| Plugin | Sets |
+|--------|------|
+| `sage.android.app` | `com.android.application`; compileSdk 37, minSdk 26, targetSdk 36; [standard versioning](app-versioning.md) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 17; detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
+| `sage.compose.android.app` | `sage.android.app`, the Compose compiler plugin and `buildFeatures.compose` |
+| `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 17, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release` |
+
+Unlike the library plugins they leave the NDK version and the test fork count to the module, and
+`sage.compose.android.app` adds no dependencies and no stability configuration. Like them, they apply the
+[`warningsAsErrors`](warnings-as-errors.md) switch and SAGE's lint configuration. The module keeps its `namespace`,
+application id, signing, build config fields, proguard files, `targetProjectPath` (benchmark), and the
+app's own `benchmark` build type (which inherits the release type's settings, so it is declared after them).
+
+## What `sage.compose.resources` configures
+
+Apply it next to `sage.kmp` in a module whose `src/commonMain/composeResources` holds strings or fonts, and name the
+package of the generated `Res` class:
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.kmp)
+    alias(libs.plugins.sage.compose.kmp)
+    alias(libs.plugins.sage.compose.resources)
+}
+
+sageComposeResources {
+    resourcePackage("com.example.strings.generated.resources")
+}
+```
+
+It applies the Compose Multiplatform plugin, makes `Res` public and always generated in that package, and turns on
+Android resources for the module. Without that, AGP 9 never wires an output directory on the
+`copyAndroid<Component>ComposeResourcesToAndroidAssets` tasks: resources are missing at runtime (CMP-9547) and the
+device-test copy task fails with "Value not set". It also exposes the `composeResourcesElements` configuration, a jar
+of the prepared resources under `composeResources/<package>/`, which `sage.screenshot` modules consume with
+`resources(...)`. The module keeps its Android `namespace` and the `components-resources` dependency (`api` or
+`implementation`, as suits what it exposes).
+
+## What `sage.js.app` and `sage.server.web` configure
+
+`sage.js.app` is the module of a browser app. It applies the raw multiplatform plugin (not `sage.kmp`, whose JVM and
+Android targets a single-target executable does not want), ktlint and detekt, one browser executable, and the
+generated `WebBuildInfo` object. Compose, DI and serialization plugins, dependencies, webpack configuration and npm
+packages stay in the module; native WebAssembly modules come from `sage.js.emscripten` (below). Include the module from settings only under `-Psage.js=true`.
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.js.app)
+    alias(libs.plugins.compose.compiler)
+    // ...the rest of the module's own plugins
+}
+
+sageJsApp {
+    outputFileName.set("app.js")
+    buildInfoPackage.set("com.example.js")
+    // Optional. Overrides for builds without `.git` (a container build context): the environment variables
+    // MYAPP_BUILD_VERSION, _VERSION_CODE, _BRANCH, _COMMIT and _TIME_MS, else the Gradle properties
+    // myapp.build.version, .versionCode, .branch, .commit and .timeMs. Default prefixes: SAGE_WEB_BUILD, sage.web.build.
+    overrideEnvironmentPrefix.set("MYAPP_BUILD")
+    overridePropertyPrefix.set("myapp.build")
+    // Optional. What the build info says without a tag or an override: 0.0.0, 0, "unknown", "unknown".
+    fallbackVersionCode.set(1)
+    fallbackBranch.set("web")
+}
+```
+
+Each value of `WebBuildInfo` comes from its override, else from git, else from the fallback. From git, the version
+name and code are the [standard app version](app-versioning.md) with the web platform digit; the branch, short hash and
+commit time are read directly. Without a tag or a version override the build warns that it falls back.
+
+**`WebBuildInfo` and `build-info.js`.** The build identity is not compiled into the app. `generateWebBuildInfo` writes
+two files:
+
+- `WebBuildInfo.kt`, in `jsMain`'s Kotlin sources. It is the same for every commit: its values are getters that read
+  `globalThis.sageBuildInfo` at runtime, and the first read fails with a message naming `build-info.js` if the page
+  never set it.
+
+  ```kotlin
+  internal object WebBuildInfo {
+      val VERSION_NAME: String get() = ...  // globalThis.sageBuildInfo.versionName
+      val VERSION_CODE: Int get() = ...
+      val BUILD_TIME_MS: Long? get() = ... // the commit's time; null without git
+      val BUILD_BRANCH: String get() = ...
+      val BUILD_COMMIT: String get() = ...
+  }
+  ```
+
+- `build-info.js`, which sets that global:
+  `globalThis.sageBuildInfo = Object.freeze({"versionName": "3.1.0.4", "versionCode": 310330427, ...});`. It is
+  added to `jsBrowserDistribution` and `jsBrowserDevelopmentExecutableDistribution` next to `index.html` (so it ships
+  in the server's bundle), and served by the webpack dev server (`jsBrowser*Run`).
+
+The values are `val`s, not `const`, so read them like any property: string templates and constructor arguments work
+as before, a constant expression (an annotation argument, another `const val`) does not.
+
+**`index.html` must load it.** Add a plain, synchronous script tag before the bundle's:
+
+```html
+<script src="build-info.js"></script>
+<script src="app.js"></script>
+```
+
+`checkWebIndexHtml` runs before both webpack tasks (so a missing tag fails before the slow bundle), both
+distributions, the dev server and `check`. It fails when the page does not load it, loads it after the bundle, or
+loads it with `async`, `defer`, `nomodule` or a `type` other than none, `text/javascript` or `application/javascript`,
+and the message names the line to add. The `src` must be `build-info.js` at the page's root (`./build-info.js`,
+`/build-info.js` and a query or fragment are fine; `js/build-info.js` is not). It also fails when the app's own
+`jsMain` resources hold a `build-info.js`, which would collide with the generated one. SAGE does not rewrite the page
+itself: the dev server serves the app's `index.html` as it is, so the tag has to be in the source.
+
+**Why.** A Kotlin/JS app's compile and webpack tasks are slow and, with the identity in their inputs, every commit,
+branch or build time would make them miss the build cache. `build-info.js` is not a `jsMain` resource on purpose:
+Kotlin/JS copies resources into the directory webpack bundles from (`jsProductionExecutableCompileSync`), so a resource
+would be an input of `jsBrowserProductionWebpack`. It joins only the distribution `Sync`, which runs after webpack.
+With the same sources, `compileKotlinJs`, `compileProductionExecutableKotlinJs` and `jsBrowserProductionWebpack` take
+identical inputs whatever the commit. `sage.server.web` serves the file like the rest of the bundle; the `server-support`
+static routes send no caching headers, so browsers fetch it again rather than keep a stale identity.
+
+**Native modules as WebAssembly (`sage.js.emscripten`).** Apply it next to `sage.js.app` when the browser app
+ships C/C++ code built with Emscripten. The sources and CMake projects stay in the app; each module's
+`CMakeLists.txt` needs an `if(EMSCRIPTEN)` branch that builds an executable target named after the module's output
+(Emscripten emits `<output>.js` and `<output>.wasm`).
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.js.app)
+    alias(libs.plugins.sage.js.emscripten)
+}
+
+sageJsEmscripten {
+    nativeRoot.set(isolated.rootProject.projectDirectory.dir("native")) // module directories are relative to it
+    sharedSources.from(isolated.rootProject.projectDirectory.dir("native/common")) // read by every module's build
+    sdkVersionFile.set(isolated.rootProject.projectDirectory.file("emsdk-version")) // optional version pin
+    bundleTaskNameParts.add("verifyWebBundle") // optional: more requested tasks that build the bundle
+    // One `directory|output|display name` line per module (`#` comments allowed), so a script can read the same list,
+    // or `module("gme", "app_gme", "libgme")` per module.
+    modulesFrom(layout.projectDirectory.file("wasm-modules.txt"))
+}
+```
+
+Per module it registers `configure<Dir>Wasm` (`emcmake cmake` into `build/wasm/<dir>`) and `build<Dir>Wasm`
+(`emmake make`); for the app, `checkEmsdk` and `copyEmulatorWasm`, which copies every pair into
+`src/jsMain/resources/wasm` (`resourcesDirectory`) and fails if one is missing. The webpack tasks depend on the copy,
+`jsProcessResources` does when a bundle is requested (a requested task name containing `Webpack`, `Distribution` or
+a `bundleTaskNameParts` entry), and the executable sync tasks only order after it. The SDK comes from
+`-Psage.js.emsdk=/path`, else `$EMSDK`. A missing or unactivated SDK fails `checkEmsdk` and the configure tasks when
+they run, never configuration, so `compileKotlinJs` works without it. `sageJsEmscripten.modules` lists the modules
+for the app's own checks.
+
+`build<Dir>Wasm` is Gradle's own `Exec`, cacheable, and neither SAGE nor the app may add an action to it (no
+`doFirst`/`doLast`). Gradle keys a task's actions and type by the classloader that holds them, so one added from a
+build script or a SAGE plugin would change the cache key with every script edit or SAGE bump and rebuild every module;
+its key holds only a relative command line, the CMake configure arguments, the module's and shared sources (relative
+paths and contents) and the version pin, so every machine shares entries. The configure tasks are not cached; they
+read the whole module and shared directories, so adding a source file to a project that globs configures again.
+
+The bundle leaves the module as two consumable variants, `productionWebBundleElements` and
+`developmentWebBundleElements`, each the distribution directory of the matching Kotlin/JS distribution task.
+
+`sage.server.web` goes in the server module, after `sage.jvm` (any plugin that brings `java` and `application`). It
+resolves those variants through a project dependency, so the server refers to no task or build directory of the
+browser app, which keeps the pair safe under isolated projects and the configuration cache.
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.jvm)
+    alias(libs.plugins.sage.server.web)
+    application
+}
+
+sageServerWeb {
+    jsProject.set(":apps:js") // the default
+    // Without these, `run` bundles the development bundle whenever it is requested. With them, `run` stays API-only
+    // until -Pmyapp.server.bundleJs=true, and -Pmyapp.server.productionBundle=true picks the production bundle.
+    runBundleProperty.set("myapp.server.bundleJs")
+    runProductionBundleProperty.set("myapp.server.productionBundle")
+}
+```
+
+`installProductionJsBundle` copies the production bundle into `generated/static/static` and `installDist`, `distZip`
+and `distTar` depend on it. Without `-Psage.js=true` there is no bundle and the task is skipped as NO-SOURCE, so a
+server distribution built that way has no UI. The task carries an error as its first action to prevent that, but Gradle
+never runs the actions of a `Copy` with no source, so the guard has never fired; it is kept as it was.
+`copyJsBundle` is part of `processResources` and is empty unless the development bundle is wanted.
+
+Kotlin/JS must use the Node and Yarn on the machine (Node 22 and Yarn 1.x), because the download adds project-level
+repositories that `FAIL_ON_PROJECT_REPOS` rejects. `gradle/js-toolchain.gradle.kts` sets that on the **root** project;
+apply it there with `apply(from = "sage/gradle/js-toolchain.gradle.kts")`. It is a script rather than a plugin because
+a plugin applied in the root's `plugins {}` block puts the build-logic classpath into the root's class loader, which
+breaks every other project's versioned plugin alias. Yarn resolutions stay in the app.
+
+**Isolated projects and Kotlin/JS.** With `org.gradle.isolated-projects=true`, a build that enables the JS target
+(`-Psage.js=true`) fails at configuration with `Project ':x' cannot access 'Project.plugins' functionality on another
+project ':'`. The Kotlin Gradle plugin's `NpmResolverPlugin` applies the Node.js root plugin to the root project from
+each module that has a JS target, so the access is in Kotlin's plugin, not in SAGE's, and no SAGE plugin can avoid it.
+Run JS builds with isolated projects off for that invocation (`-Dorg.gradle.isolated-projects=false`); builds without
+`-Psage.js=true` are unaffected and keep it on.
+
+Web builds are verified by CI's web job; the plugin tests cover the build-info logic and the task wiring.
+
+## What `sage.desktop.app` configures
+
+`sage.desktop.app` is the module of a desktop app. It gives the app its [version](app-versioning.md) with nothing to
+declare: it applies `sage.app.versioning`, generates a `DesktopBuildInfo` object, and versions the jpackage tasks. It
+applies no Kotlin, Compose or packaging plugin, so the module keeps `sage.jvm`, the Compose plugins and its
+`compose.desktop.application {}` block (if it packages at all).
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.jvm)
+    alias(libs.plugins.sage.desktop.app)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.compose.multiplatform)
+}
+
+sageDesktopApp {
+    buildInfoPackage.set("com.example.desktop")
+    // Optional, as in sageJsApp. Default prefixes: SAGE_DESKTOP_BUILD, sage.desktop.build.
+    overrideEnvironmentPrefix.set("MYAPP_DESKTOP_BUILD")
+    overridePropertyPrefix.set("myapp.desktop.build")
+    fallbackBranch.set("desktop")
+}
+
+compose.desktop.application {
+    mainClass = "com.example.desktop.MainKt"
+    nativeDistributions {
+        targetFormats(TargetFormat.Deb, TargetFormat.Dmg, TargetFormat.Msi)
+        packageName = "myapp"
+        // No packageVersion: sage.desktop.app sets it.
+    }
+}
+```
+
+**`DesktopBuildInfo`.** `generateDesktopBuildInfo` writes it into the module's main Kotlin source set (`main` under
+`org.jetbrains.kotlin.jvm`, `jvmMain` under `org.jetbrains.kotlin.multiplatform`):
+
+```kotlin
+package com.example.desktop
+
+internal object DesktopBuildInfo {
+    val VERSION_NAME: String = "3.1.0-beta02.4"
+    val VERSION_CODE: Int = 310320427
+    val BUILD_TIME_MS: Long? = 1700000000000L  // the commit's time; null without git
+    val BUILD_BRANCH: String = "main"
+    val BUILD_COMMIT: String = "abc1234"
+}
+```
+
+Read it like any object, e.g. `AppInfo(versionName = DesktopBuildInfo.VERSION_NAME, ...)`. The fields and their
+resolution are `WebBuildInfo`'s: each value comes from its override (`<prefix>_VERSION`, `_VERSION_CODE`, `_BRANCH`,
+`_COMMIT`, `_TIME_MS` in the environment, else the `<prefix>.version`, `.versionCode`, `.branch`, `.commit`, `.timeMs`
+Gradle properties), else from git, else from the fallback. The version from git is the standard one with the desktop
+platform digit 2, and the build warns when it falls back. The values are plain `val`s, not `const`: a `const` is
+inlined into every file that reads it, so each new commit would recompile all of them; a `val` leaves only the
+generated file to recompile. Unlike `WebBuildInfo`, the identity is still in the compiled source, so the JVM compile
+and the jar change with each commit; that recompile is one small file, not a bundle.
+
+**The package version.** When `org.jetbrains.compose` is applied, every jpackage task (`createDistributable`,
+`package<Format>`, and the release ones) gets `packageVersion`, and on macOS `packageBuildVersion`, from
+`sageAppVersion.desktop`'s `packageVersion`: the tag's numeric `MAJOR.MINOR.PATCH`. The DSL's
+`nativeDistributions.packageVersion` is a plain String, which would run git while the build configures, so the
+plugin sets the tasks' own properties instead, after Compose has configured them, and git runs only when a packaging
+task needs the value.
+
+A version the app sets itself wins, format by format, in Compose's own order: the format's
+(`linux.debPackageVersion`, `macOS.dmgPackageVersion`, …), else its OS's (`linux.packageVersion`, …), else
+`nativeDistributions.packageVersion`. A macOS build version (`macOS.packageBuildVersion`,
+`macOS.dmgPackageBuildVersion`, …) likewise wins for the build version only. `project.version` does not count.
+
+Nothing here runs git while the build configures, and it all works with the configuration cache;
+`SageDesktopAppBuildTest` checks both with real builds.
+
+## What `sage.compose.uitest` configures
+
+Apply it next to `sage.kmp`. Specs live in `src/jvmTest/kotlin`, and `androidDeviceTest` compiles the same files,
+because the two test trees cannot depend on each other: declare a spec's dependencies in both. Besides the Compose
+test libraries and the device-test component it turns on Android resources (without which the device tree fails at
+`copyAndroidDeviceTestComposeResourcesToAndroidAssets` with "Value not set"), and passes two values to the run-time
+half, `:testing:uitest-harness`:
+
+- `sage.uitest.artifactDir`, set to `build/uitest-failures` for `jvmTest`;
+- `sage.uitest.actionDelayMs`, only when given as `-Psage.uitest.actionDelayMs=1500`, for `jvmTest` as a system
+  property and for the device tests as an instrumentation argument.
+
+An app that already has its own name for the delay keeps it working next to SAGE's, which wins:
+
+```kotlin
+sageComposeUiTest {
+    propertyPrefix("example.uitest") // also reads -Pexample.uitest.actionDelayMs
+}
+```
+
+Spec names cannot hold spaces while `minSdk` is below 30: they compile, but the device-test APK does not build.
+
+## What `sage.screenshot` configures
+
+The namespace (from the module path), Paparazzi, SAGE's `appcomm` and `list` (the project in SAGE's own build, the
+`net.sigmabeta.sage:<module>` coordinate in a build that includes SAGE), and the Paparazzi report workaround. The
+module says the rest through an extension:
+
+```kotlin
+plugins { alias(libs.plugins.sage.screenshot) }
+
+sageScreenshot {
+    previews(":core:ui:previews")          // implementation: the app's previews module
+    resources(":core:strings:real")        // testImplementation of each module's composeResourcesElements
+    implementation(projects.features.home) // anything else the tests render
+}
+```
+
+A resource module exposes `composeResourcesElements`, a jar of its `composeResources`, because Compose
+Multiplatform keeps an Android module's resources off the unit-test classpath and Paparazzi would render keys.
+The plugin turns off the Gradle test HTML and JUnit XML reports, which crash under Gradle 9 (cashapp/paparazzi#2111);
+`SageScreenshotModulePlugin.disablePaparazziTestReports` says when to remove that and how to check.
