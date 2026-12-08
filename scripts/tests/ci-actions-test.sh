@@ -145,6 +145,7 @@ docs.each do |label, doc|
   text = File.read(paths[label])
   check(text !~ /secrets:\s*inherit/, "#{label}: secrets are passed one by one, never inherited")
   check(text !~ /pull_request_target/, "#{label}: no pull_request_target")
+  check(text !~ /android-actions\/setup-android/, "#{label}: sdkmanager comes from the runner, not setup-android")
 end
 
 # ---- the two copies of the setup steps agree ---------------------------------------------------
@@ -184,9 +185,18 @@ inlined_sdk = sdk_run.call(workflow).to_s[/<<'SAGE_SDK_EOF'\n(.*?)^SAGE_SDK_EOF$
 check(!inlined_sdk.nil? && File.exist?(sdk_script) && inlined_sdk == File.read(sdk_script),
       'the SDK script inlined in the workflow is identical to android-sdk.sh')
 check(sdk_run.call(action).to_s.include?('android-sdk.sh" resolve'), 'the action runs its android-sdk.sh')
-setup_android = steps_of(action).find { |s| s['uses'].to_s.start_with?('android-actions/setup-android') }
-check(setup_android && setup_android.dig('with', 'packages') == '${{ steps.sdk.outputs.packages }}',
-      'setup-android installs the resolved packages, never the raw input')
+sdk_step = lambda do |doc|
+  steps_of(doc).find { |s| s['name'] == SDK_STEPS[1] }
+end
+check(sdk_step.call(action)['run'].to_s.include?('android-sdk.sh" sdk'),
+      'the action installs the packages with its own sdk mode')
+check(!sdk_step.call(action)['run'].to_s.include?('$RUNNER_TEMP'),
+      'the action runs its checked-in script, not an inlined copy')
+check(!sdk_step.call(action).key?('uses'), 'the sdk step is a script, not a third-party action')
+check((sdk_step.call(action)['env'] || {})['PACKAGES'] == '${{ steps.sdk.outputs.packages }}',
+      'the action installs the resolved packages, never the raw input')
+check((sdk_step.call(workflow)['env'] || {})['PACKAGES'] == '${{ steps.sdk.outputs.packages }}',
+      'the workflow installs the resolved packages, never the raw input')
 
 check(workflow_inputs.dig('maven-mirror', 'default') == action_inputs.dig('maven-mirror', 'default'),
       'the workflow and the composite default maven-mirror to the same URL')
@@ -307,7 +317,7 @@ check(stage.call('build') && stage.call('build')[:body].any? { |l| l.include?('-
 # ---- SAGE's own CI uses the composite ----------------------------------------------------------
 ci_uses = steps_of(ci).map { |s| s['uses'] }.compact
 check(ci_uses.include?('./.github/actions/setup'), 'ci.yml uses the composite by local path')
-check((ci_uses & %w[actions/setup-java@v4 gradle/actions/setup-gradle@v4 android-actions/setup-android@v3]).empty?,
+check((ci_uses & %w[actions/setup-java@v4 gradle/actions/setup-gradle@v4]).empty?,
       'ci.yml no longer repeats the steps the composite owns')
 steps_of(ci).select { |s| s['uses'] == './.github/actions/setup' }.each do |s|
   check(s.dig('with', 'checkout') == 'false', 'ci.yml checks out itself before a local-path action')
@@ -475,6 +485,67 @@ printf '#!/usr/bin/env bash\nprintf "[%%s]" "$@" > "%s/sdkmanager-args"\n' "$WOR
 chmod +x "$WORK/bin/sdkmanager"
 PATH="$WORK/bin:$PATH" NATIVE='ndk;29.0.14206865 cmake;3.22.1' bash "$SDK" install > "$WORK/log" 2>&1
 expect 'install: runs sdkmanager with the ids' "$(cat "$WORK/sdkmanager-args" 2>/dev/null)" '[ndk;29.0.14206865][cmake;3.22.1]'
+
+# sdk: the runner's own sdkmanager (never a download), licences once, then every package in one
+# call; cmdline-tools/latest wins over other versions, the newest version next; the SDK root and
+# both directories are exported for later steps.
+sdk_root="$WORK/sdk-root"
+sdk_stub() { # <cmdline-tools version>
+  mkdir -p "$sdk_root/cmdline-tools/$1/bin"
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/used-%s"\n' "$WORK" "$1" \
+    > "$sdk_root/cmdline-tools/$1/bin/sdkmanager"
+  chmod +x "$sdk_root/cmdline-tools/$1/bin/sdkmanager"
+  : > "$WORK/used-$1"
+}
+mkdir -p "$sdk_root/platform-tools"
+sdk_stub latest
+sdk_stub 9.0
+ENVF="$WORK/sdk-env"
+PATHF="$WORK/sdk-path"
+: > "$ENVF"
+: > "$PATHF"
+GITHUB_ENV="$ENVF" GITHUB_PATH="$PATHF" ANDROID_HOME="$sdk_root" ANDROID_SDK_ROOT=/ignored \
+  PACKAGES='platform-tools platforms;android-37.0 build-tools;37.0.0' bash "$SDK" sdk > "$WORK/log" 2>&1
+expect 'sdk: succeeds' "$?" 0
+expect 'sdk: accepts licenses once' "$(grep -cx -- '--licenses' "$WORK/used-latest")" 1
+expect 'sdk: installs every package in one call' "$(grep -vx -- '--licenses' "$WORK/used-latest")" \
+  'platform-tools platforms;android-37.0 build-tools;37.0.0'
+if [ -s "$WORK/used-9.0" ]; then bad 'sdk: an older cmdline-tools was used despite latest'; else ok; fi
+expect 'sdk: exports ANDROID_HOME' "$(output_of "$ENVF" ANDROID_HOME)" "$sdk_root"
+expect 'sdk: exports ANDROID_SDK_ROOT' "$(output_of "$ENVF" ANDROID_SDK_ROOT)" "$sdk_root"
+expect 'sdk: adds the cmdline-tools and platform-tools directories to PATH' "$(cat "$PATHF")" \
+  "$sdk_root/cmdline-tools/latest/bin
+$sdk_root/platform-tools"
+
+# Without latest, the newest version (20.0 over 9.0) is used.
+rm -rf "$sdk_root/cmdline-tools/latest"
+sdk_stub 20.0
+: > "$PATHF"
+GITHUB_ENV="$ENVF" GITHUB_PATH="$PATHF" ANDROID_HOME="$sdk_root" PACKAGES='platform-tools' \
+  bash "$SDK" sdk > "$WORK/log" 2>&1
+expect 'sdk: no latest still succeeds' "$?" 0
+expect 'sdk: falls back to the newest cmdline-tools' "$(grep -vx -- '--licenses' "$WORK/used-20.0")" 'platform-tools'
+if [ -s "$WORK/used-9.0" ]; then bad 'sdk: an older cmdline-tools beat the newest'; else ok; fi
+
+# No sdkmanager under the root: a clear error that changes nothing.
+: > "$ENVF"
+: > "$PATHF"
+GITHUB_ENV="$ENVF" GITHUB_PATH="$PATHF" ANDROID_HOME="$WORK/sdk-empty" ANDROID_SDK_ROOT= \
+  PACKAGES='platform-tools' bash "$SDK" sdk > "$WORK/log" 2>&1
+expect 'sdk: fails with no sdkmanager' "$?" 1
+if grep -q "::error::no sdkmanager under the SDK root" "$WORK/log"; then ok; else bad 'sdk: the error names the SDK root'; fi
+if [ -s "$ENVF" ] || [ -s "$PATHF" ]; then bad 'sdk: a failed run exported environment'; else ok; fi
+(unset ANDROID_HOME ANDROID_SDK_ROOT; GITHUB_ENV="$ENVF" GITHUB_PATH="$PATHF" PACKAGES='platform-tools' \
+  bash "$SDK" sdk) > "$WORK/log" 2>&1
+expect 'sdk: fails with no SDK root' "$?" 1
+if grep -q "::error::neither ANDROID_HOME nor ANDROID_SDK_ROOT" "$WORK/log"; then ok; else bad 'sdk: no root, a clear error'; fi
+
+# A package id that is not id_ok never reaches sdkmanager.
+: > "$WORK/used-20.0"
+GITHUB_ENV="$ENVF" GITHUB_PATH="$PATHF" ANDROID_HOME="$sdk_root" PACKAGES='platform-tools x;' \
+  bash "$SDK" sdk > "$WORK/log" 2>&1
+expect 'sdk: rejects a bad package id' "$?" 1
+if [ -s "$WORK/used-20.0" ]; then bad 'sdk: a bad id reached sdkmanager'; else ok; fi
 
 # ---- cache-url, through the action's own export script ----------------------------------------
 EXPORT="$WORK/export.sh"

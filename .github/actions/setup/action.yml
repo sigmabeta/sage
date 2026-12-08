@@ -41,7 +41,7 @@ inputs:
       app, gradle/android-sdk.properties in SAGE), plus its native packages, cached, when the
       repository has CMake sources outside sage/. Otherwise a space-separated package list, for
       example 'platform-tools platforms;android-37.0'. Empty skips the Android SDK steps. The
-      packages are always passed explicitly, because the installer's own default requests a package
+      packages are always passed explicitly, because sdkmanager's own default requests a package
       Google removed.
     default: 'sage'
   android-native:
@@ -113,9 +113,11 @@ runs:
 
     - name: Set up the Android SDK
       if: steps.sdk.outputs.packages != ''
-      uses: android-actions/setup-android@v3
-      with:
-        packages: ${{ steps.sdk.outputs.packages }}
+      shell: bash
+      env:
+        PACKAGES: ${{ steps.sdk.outputs.packages }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/android-sdk.sh" sdk
 
     - name: Locate the native SDK packages
       id: native

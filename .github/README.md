@@ -81,7 +81,7 @@ Both take the same settings. The setup action's names are the workflow's with th
 | `fetch-depth` | `0` | Full history and tags (version codes and names from `git describe`). |
 | `lfs` | `true` | Fetches Git LFS objects. |
 | `java-version`, `java-distribution` | `21`, `temurin` | |
-| `android-packages` | `sage` | `sage` reads SAGE's SDK spec (below). Otherwise a space-separated package list, installed as given with no native packages. `''` skips the SDK steps. The installer's own default asks for a package Google removed, so the action always passes a list. |
+| `android-packages` | `sage` | `sage` reads SAGE's SDK spec (below). Otherwise a space-separated package list, installed as given with no native packages. `''` skips the SDK steps. The packages are always passed explicitly, because sdkmanager's own default asks for a package Google removed. |
 | `android-native` | `auto` | With `android-packages: sage`, whether the spec's native packages (NDK, CMake) are installed: `auto` when the repository tracks a `CMakeLists.txt` outside `sage/`, `true` always, `false` never (the spec's `packages` still are). Any other value fails. Jobs that never build native code (lint, static analysis) can set `android-native: 'false'`. |
 | `cache-url` | empty | `https://` URL of the remote build cache, exported as `GRADLE_CACHE_URL` and masked. Pass `${{ vars.GRADLE_CACHE_URL }}`. Empty leaves it unset. |
 | `cache-user`, `cache-password` | empty | Remote build-cache credentials. Empty (a fork's pull request) leaves the cache read-only. |
@@ -116,8 +116,15 @@ so a version bump in the spec misses the cache. The SDK root is `ANDROID_SDK_ROO
 must match `[A-Za-z0-9._-]` components separated by `;`, none of them only dots; anything else fails
 the step. An explicit `android-packages` list is validated the same way.
 
-The logic is `.github/actions/setup/android-sdk.sh`. The workflow carries an inlined copy;
-`ci-actions-test.sh` fails if the copies differ, and runs the script against throwaway repositories.
+The packages are installed with the runner image's own `sdkmanager`, not a downloaded one: the
+script uses `<SDK root>/cmdline-tools/latest/bin/sdkmanager` when it exists, else the newest
+`cmdline-tools/*` version (`<SDK root>` is `ANDROID_HOME`, else `ANDROID_SDK_ROOT`), and fails with
+an error naming the root when there is none. It accepts the licences once and installs every
+package in a single call, then exports `ANDROID_HOME`, `ANDROID_SDK_ROOT`, the `cmdline-tools/bin`
+directory and `platform-tools` for the later steps.
+
+The logic is `.github/actions/setup/android-sdk.sh`. The workflows carry inlined copies;
+`ci-actions-test.sh` fails if a copy differs, and runs the script against throwaway repositories.
 
 Every `run:` here takes its inputs through `env:` and reads shell variables. No `${{ }}` expression
 is written into a script, so an input cannot become shell. Cache values (URL included) are masked in logs and

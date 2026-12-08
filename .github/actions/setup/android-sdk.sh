@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Android SDK packages for the setup action and the static-analysis workflow. Three modes, each run
-# from the repository root:
+# Android SDK packages for the setup action and the shared workflows. Four modes, each run from the
+# repository root:
 #
 #   resolve  reads ANDROID_PACKAGES (the `android-packages` input) and writes the step outputs
 #            `packages`, `native` and `native-key`. The sentinel `sage` reads SAGE's SDK spec,
@@ -10,6 +10,9 @@
 #            chosen by ANDROID_NATIVE (the `android-native` input): `auto` when the repository has
 #            CMake sources of its own (outside sage/), `true` always, `false` never. An explicit
 #            package list has no native packages.
+#   sdk      reads PACKAGES and installs it with the runner's own sdkmanager: licenses once, then
+#            every package in one call. It downloads nothing, and exports the SDK root and the
+#            sdkmanager/platform-tools directories for the later steps.
 #   locate   reads NATIVE and writes `native-paths`: where those packages live under the SDK root.
 #   install  reads NATIVE and installs it with sdkmanager.
 #
@@ -17,8 +20,8 @@
 # line by line, never sourced, and every id must match a strict character set. Values reach this
 # script through the environment only.
 #
-# The static-analysis workflow carries an inlined copy (it cannot read the action's directory);
-# scripts/tests/ci-actions-test.sh fails if the two differ.
+# The static-analysis and web workflows carry an inlined copy (they cannot reach this directory);
+# scripts/tests/ci-actions-test.sh fails if a copy differs.
 set -euo pipefail
 
 SENTINEL='sage'
@@ -58,6 +61,13 @@ output() {
   local delimiter
   delimiter="sage_$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
   { printf '%s<<%s\n' "$1" "$delimiter"; printf '%s\n' "$2"; printf '%s\n' "$delimiter"; } >> "$GITHUB_OUTPUT"
+}
+
+# The same delimiter pattern for the environment file, so no value can add variables.
+env_var() {
+  local delimiter
+  delimiter="sage_$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+  { printf '%s<<%s\n' "$1" "$delimiter"; printf '%s\n' "$2"; printf '%s\n' "$delimiter"; } >> "$GITHUB_ENV"
 }
 
 trim() {
@@ -157,9 +167,53 @@ install() {
   sdkmanager "${native[@]}"
 }
 
+SDKMANAGER=''
+
+# Sets SDKMANAGER to the SDK root's cmdline-tools/latest if present, else the newest
+# cmdline-tools/* version. Any version is fine: the runner image preinstalls one, and this never
+# downloads. The root is ANDROID_HOME first, then ANDROID_SDK_ROOT.
+find_sdkmanager() {
+  local root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" candidate
+  [ -n "$root" ] || fail "neither ANDROID_HOME nor ANDROID_SDK_ROOT is set; cannot find sdkmanager under the SDK root"
+  candidate="$root/cmdline-tools/latest/bin/sdkmanager"
+  if [ -x "$candidate" ]; then
+    SDKMANAGER="$candidate"
+    return 0
+  fi
+  while IFS= read -r candidate; do
+    if [ -x "$candidate" ]; then
+      SDKMANAGER="$candidate"
+      return 0
+    fi
+  done < <(find "$root/cmdline-tools" -mindepth 3 -maxdepth 3 -name sdkmanager -type f 2>/dev/null | sort -rV)
+  fail "no sdkmanager under the SDK root '$root' (looked in cmdline-tools/latest/bin and cmdline-tools/*/bin); the runner image must preinstall the command-line tools"
+}
+
+sdk() {
+  local -a packages=()
+  ids_of "${PACKAGES:-}"
+  packages=(${IDS[@]+"${IDS[@]}"})
+  [ "${#packages[@]}" -gt 0 ] || return 0
+  find_sdkmanager
+  echo "Installing ${packages[*]} with $SDKMANAGER"
+  # `yes` dies of SIGPIPE when sdkmanager stops reading the prompt, which pipefail would report; the
+  # licence prompt is best-effort, and the install below is the check that matters.
+  set +o pipefail
+  yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+  set -o pipefail
+  # One call for every package: the sdkmanager start-up dominates a per-package loop.
+  "$SDKMANAGER" "${packages[@]}"
+  # What the later steps and Gradle's Android plugin expect from the SDK setup.
+  local root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+  env_var ANDROID_HOME "$root"
+  env_var ANDROID_SDK_ROOT "$root"
+  { printf '%s\n' "$(dirname "$SDKMANAGER")"; printf '%s\n' "${root%/}/platform-tools"; } >> "$GITHUB_PATH"
+}
+
 case "${1:-}" in
   resolve) resolve ;;
+  sdk) sdk ;;
   locate) locate ;;
   install) install ;;
-  *) fail "usage: android-sdk.sh resolve|locate|install" ;;
+  *) fail "usage: android-sdk.sh resolve|sdk|locate|install" ;;
 esac
