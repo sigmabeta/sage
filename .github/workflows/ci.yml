@@ -1,7 +1,8 @@
 name: CI
 
-# The gate is scripts/verify.sh: the same script a developer runs. The `js` job is separate because
-# Kotlin/JS is configured only under -Psage.js=true and is never built on a developer machine.
+# The gate is scripts/verify.sh: the same script a developer runs. Its task groups run as one matrix,
+# a job per group, because they share no outputs. The `js` job is separate because Kotlin/JS is
+# configured only under -Psage.js=true and is never built on a developer machine.
 
 on:
   pull_request:
@@ -19,7 +20,29 @@ permissions:
 
 jobs:
   verify:
+    # One job per group of verify.sh tasks: config, static analysis, unit tests, the Android compile,
+    # the build logic and the shell tests share nothing, so they run side by side.
+    name: Verify (${{ matrix.name }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: config and static analysis
+            artifact: config-static-analysis
+            tasks: config static-analysis
+          - name: unit tests
+            artifact: unit-test
+            tasks: unit-test
+          - name: Android compile
+            artifact: android-compile
+            tasks: android-compile
+          - name: build logic
+            artifact: build-logic
+            tasks: build-logic
+          - name: shell tests
+            artifact: shell-test
+            tasks: shell-test
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,13 +52,24 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           checkout: 'false'
+          cache-url: ${{ vars.GRADLE_CACHE_URL }}
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # jq and bash are preinstalled on ubuntu-latest; the shell tests need both.
-      - name: Verify
-        run: scripts/verify.sh
+      - name: Verify ${{ matrix.tasks }}
+        env:
+          TASKS: ${{ matrix.tasks }}
+        run: |
+          set -euo pipefail
+          set -f # the words below are split on spaces, never expanded as globs
+          # shellcheck disable=SC2086
+          scripts/verify.sh $TASKS
+      # Every outcome, so a passing run's per-task logs can be inspected too.
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
-          name: verification
+          name: verification-${{ matrix.artifact }}
           path: build/verification/
           if-no-files-found: ignore
 
@@ -49,6 +83,10 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           checkout: 'false'
+          cache-url: ${{ vars.GRADLE_CACHE_URL }}
+          cache-user: ${{ secrets.GRADLE_CACHE_USER || 'ci' }}
+          cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # Kotlin/JS uses the system Node and Yarn (the root build disables the plugin's own download).
       - uses: actions/setup-node@v4
         with:

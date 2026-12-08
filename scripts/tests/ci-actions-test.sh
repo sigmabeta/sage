@@ -28,8 +28,9 @@ fi
 
 ruby -ryaml - "$ROOT/.github/actions/setup/action.yml" \
   "$ROOT/.github/workflows/static-analysis.yml" "$ROOT/.github/workflows/ci.yml" \
-  "$ROOT/.github/workflows/web.yml" "$ROOT/.github/templates/Dockerfile.web" <<'RUBY'
-action_path, workflow_path, ci_path, web_path, template_path = ARGV
+  "$ROOT/.github/workflows/web.yml" "$ROOT/.github/templates/Dockerfile.web" \
+  "$ROOT/scripts/verify.sh" <<'RUBY'
+action_path, workflow_path, ci_path, web_path, template_path, verify_path = ARGV
 $passed = 0
 $failed = 0
 
@@ -336,7 +337,34 @@ check((ci_uses & %w[actions/setup-java@v4 gradle/actions/setup-gradle@v4]).empty
 steps_of(ci).select { |s| s['uses'] == './.github/actions/setup' }.each do |s|
   check(s.dig('with', 'checkout') == 'false', 'ci.yml checks out itself before a local-path action')
   check(!(s['with'] || {}).key?('android-packages'), 'ci.yml takes the SDK packages from the spec (the default)')
+  check(s.dig('with', 'cache-url') == '${{ vars.GRADLE_CACHE_URL }}', 'ci.yml passes the build-cache URL')
+  check(s.dig('with', 'cache-user') == "${{ secrets.GRADLE_CACHE_USER || 'ci' }}", 'ci.yml passes the build-cache user')
+  check(s.dig('with', 'cache-password') == '${{ secrets.GRADLE_CACHE_PASSWORD }}', 'ci.yml passes the build-cache password')
+  check(s.dig('with', 'cache-encryption-key') == '${{ secrets.GRADLE_ENCRYPTION_KEY }}',
+        'ci.yml passes the cache-encryption-key')
 end
+
+# verify splits into a matrix: one job per group of tasks, covering every task verify.sh defines
+# exactly once, never stopping at the first failure, each uploading its own output whatever happens.
+ci_verify = (ci['jobs'] || {})['verify'] || {}
+defined = File.read(verify_path).scan(/^\s*"([a-z0-9-]+)\|(?:gradle|fn)\|/).flatten
+check(defined.size == defined.uniq.size, 'verify.sh defines each task once')
+entries = ci_verify.dig('strategy', 'matrix', 'include') || []
+check(entries.is_a?(Array) && !entries.empty?, 'ci verify runs as a matrix')
+check(ci_verify.dig('strategy', 'fail-fast') == false, 'a failing entry does not cancel the others')
+covered = entries.flat_map { |entry| entry['tasks'].to_s.split }
+check(covered.sort == defined.sort, "ci matrix covers every verify.sh task exactly once (#{covered.sort} vs #{defined.sort})")
+check(entries.map { |entry| entry['artifact'] }.compact.uniq.size == entries.size,
+      'each matrix entry has its own artifact name')
+check(entries.all? { |entry| entry['name'].to_s != '' }, 'each matrix entry has a readable name')
+uploads = (ci_verify['steps'] || []).select { |s| s['uses'].to_s.start_with?('actions/upload-artifact') }
+check(!uploads.empty?, 'ci verify uploads its output')
+uploads.each do |step|
+  check(step['if'] == 'always()', 'ci verify uploads on every outcome, not only a failure')
+  check(step.dig('with', 'name').to_s.start_with?('verification-'), 'ci verify artifacts are per matrix entry')
+end
+check(uploads.map { |step| step.dig('with', 'name') }.uniq.size == uploads.size,
+      'ci verify artifact names are unique')
 
 puts "ci-actions-test (structure): #{$passed} passed, #{$failed} failed"
 exit($failed.zero? ? 0 : 1)
