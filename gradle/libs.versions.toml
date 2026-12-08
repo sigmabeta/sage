@@ -371,6 +371,7 @@ sage-jvm = { id = "sage.jvm" }
 sage-kmp = { id = "sage.kmp" }
 sage-kmp-js = { id = "sage.kmp.js" }
 sage-js-app = { id = "sage.js.app" }
+sage-js-emscripten = { id = "sage.js.emscripten" }
 sage-desktop-app = { id = "sage.desktop.app" }
 sage-server-web = { id = "sage.server.web" }
 sage-compose-android = { id = "sage.compose.android" }
