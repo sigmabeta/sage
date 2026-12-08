@@ -15,6 +15,7 @@ name: Web
 #       secrets:
 #         cache-user: ${{ secrets.<your secret> }}
 #         cache-password: ${{ secrets.<your secret> }}
+#         cache-encryption-key: ${{ secrets.<your secret> }}
 #
 # The setup steps (checkout through the Maven Central mirror) are a copy of static-analysis.yml's, for
 # the reason given there; scripts/tests/ci-actions-test.sh fails if the copies differ.
@@ -190,6 +191,11 @@ on:
         required: false
       cache-password:
         description: Remote build-cache password. Optional.
+        required: false
+      cache-encryption-key:
+        description: >-
+          Encrypts the Gradle User Home cache; enables saving and restoring the configuration
+          cache between runs. Optional; empty keeps the configuration cache out of CI.
         required: false
 
 permissions:
@@ -554,6 +560,8 @@ jobs:
             export_var "$key" "${line#*=}"
           done <<< "$EXTRA_ENV"
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-encryption-key: ${{ secrets.cache-encryption-key }}
       - name: Put the Maven Central mirror first
         if: inputs.maven-mirror != ''
         shell: bash

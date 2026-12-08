@@ -64,6 +64,12 @@ inputs:
   cache-password:
     description: Remote build-cache password. Pass a secret; it is never echoed.
     default: ''
+  cache-encryption-key:
+    description: >-
+      Pass a secret, e.g. `secrets.GRADLE_ENCRYPTION_KEY`; enables saving and restoring the
+      configuration cache between runs. Empty keeps today's behaviour: no configuration cache
+      entries are saved or restored.
+    default: ''
   cache-user-var:
     description: Name of the environment variable the build reads the cache user from.
     default: 'GRADLE_CACHE_USER'
@@ -194,6 +200,8 @@ runs:
     - name: Set up Gradle
       if: inputs.gradle == 'true'
       uses: gradle/actions/setup-gradle@v4
+      with:
+        cache-encryption-key: ${{ inputs.cache-encryption-key }}
 
     # After the Gradle setup, which may manage ~/.gradle. The init script is a checked-in file next
     # to this action; it is copied, not generated.

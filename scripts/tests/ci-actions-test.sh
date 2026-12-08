@@ -73,7 +73,7 @@ paths = { 'action.yml' => action_path, 'static-analysis.yml' => workflow_path, '
 check(action.dig('runs', 'using') == 'composite', 'the setup action is a composite action')
 action_inputs = action['inputs'] || {}
 %w[checkout ref submodules fetch-depth lfs java-version java-distribution android-packages android-native gradle
-   cache-url cache-user cache-password cache-user-var cache-password-var env maven-mirror].each do |name|
+   cache-url cache-user cache-password cache-encryption-key cache-user-var cache-password-var env maven-mirror].each do |name|
   check(action_inputs.key?(name), "setup action has input #{name}")
 end
 # What every SAGE app needs (.github/README.md, "Defaults"); the workflow is checked against these.
@@ -114,7 +114,7 @@ end
 workflow_inputs.each do |name, spec|
   check(spec.is_a?(Hash) && spec['type'] == 'string', "static-analysis input #{name} is typed")
 end
-%w[cache-user cache-password].each do |name|
+%w[cache-user cache-password cache-encryption-key].each do |name|
   secret = (call['secrets'] || {})[name]
   check(secret.is_a?(Hash) && secret['required'] == false, "static-analysis secret #{name} is optional")
 end
@@ -198,6 +198,20 @@ check((sdk_step.call(action)['env'] || {})['PACKAGES'] == '${{ steps.sdk.outputs
 check((sdk_step.call(workflow)['env'] || {})['PACKAGES'] == '${{ steps.sdk.outputs.packages }}',
       'the workflow installs the resolved packages, never the raw input')
 
+# The configuration cache survives between runs only with a cache-encryption-key. The action takes
+# it as an input, the workflows as an optional secret; each hands it to setup-gradle.
+check(action_inputs.dig('cache-encryption-key', 'default') == '', 'cache-encryption-key defaults to empty')
+gradle_key = lambda do |doc|
+  step = steps_of(doc).find { |s| s['uses'] == 'gradle/actions/setup-gradle@v4' }
+  step && step.dig('with', 'cache-encryption-key')
+end
+check(gradle_key.call(action) == '${{ inputs.cache-encryption-key }}',
+      'the action passes cache-encryption-key to setup-gradle')
+check(gradle_key.call(workflow) == '${{ secrets.cache-encryption-key }}',
+      'static-analysis passes cache-encryption-key to setup-gradle')
+check(gradle_key.call(web) == '${{ secrets.cache-encryption-key }}',
+      'web passes cache-encryption-key to setup-gradle')
+
 check(workflow_inputs.dig('maven-mirror', 'default') == action_inputs.dig('maven-mirror', 'default'),
       'the workflow and the composite default maven-mirror to the same URL')
 mirror_script = lambda do |doc|
@@ -242,7 +256,7 @@ check(web_inputs.dig('image-dockerfile', 'default') == '', 'web builds no image 
 check(web_inputs.dig('image-target', 'default') == 'smoke', "web's image target is the template's `smoke`")
 check(web_inputs.dig('gradle-tasks', 'default').to_s.include?(':apps:server:installDist'),
       'web builds the server distribution by default')
-%w[cache-user cache-password].each do |name|
+%w[cache-user cache-password cache-encryption-key].each do |name|
   secret = (web_call['secrets'] || {})[name]
   check(secret.is_a?(Hash) && secret['required'] == false, "web secret #{name} is optional")
 end
