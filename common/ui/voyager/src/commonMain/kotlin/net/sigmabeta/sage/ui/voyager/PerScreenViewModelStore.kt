@@ -12,36 +12,50 @@ import cafe.adriel.voyager.core.screen.Screen
 
 /**
  * Whether Voyager already gives every screen its own `ViewModelStoreOwner` on this target. It does
- * on Android (through its `AndroidScreenLifecycleOwner`) and does not anywhere else.
+ * on Android (through its `AndroidScreenLifecycleOwner`) and does not anywhere else. Only consulted
+ * when [currentScreenStoreHost] finds no host.
  */
 internal expect val voyagerProvidesScreenStore: Boolean
+
+/**
+ * The host the current composition belongs to (the Activity on Android), or null where screens are
+ * not hosted that way (desktop, web, or an Android composition with no view-tree owners).
+ */
+@Composable
+internal expect fun currentScreenStoreHost(): ScreenStoreHost?
 
 /**
  * Gives each Voyager [screen] its own [ViewModelStore], so a `viewModel()` call inside [content]
  * resolves one instance per screen rather than one per window.
  *
- * Voyager's per-screen owner exists only on Android. Elsewhere every screen would share the
- * ancestor's store, so pushing one argument of a destination, popping it and pushing another would
- * show the first one's content, because the cached view model is reused.
- *
- * - Android is a passthrough: Voyager's owner already survives for as long as the screen stays in
- *   the back stack, and wrapping again would replace it and lose its saved-state restoration.
- * - Other targets hang the store off a Voyager `ScreenModel` keyed by `screen.key`. Voyager keeps
+ * - **Android** scopes the store to the hosting Activity as well as to `screen.key`. Voyager's own
+ *   per-screen owner lives in a process-wide map keyed by `screen.key` alone, so when an Activity is
+ *   relaunched in the same process, the finishing one would clear the new one's view models on its
+ *   way out. Here each Activity keeps its own stores (in its own `ViewModelStore`, so they survive
+ *   rotation); a store is cleared when its screen leaves that Activity's back stack or when that
+ *   Activity finishes for good. [content] also gets this screen's `LocalLifecycleOwner` and
+ *   `LocalSavedStateRegistryOwner`, with saved state restored after process death.
+ * - **Other targets** hang the store off a Voyager `ScreenModel` keyed by `screen.key`. Voyager keeps
  *   screen models while the screen is in the back stack, even when another screen covers it, and
  *   disposes them when the screen is popped; disposal clears the store, so each view model gets
  *   `onCleared()` once. A composition-scoped `remember` would not do: Voyager leaves a covered
  *   screen's composition, which would clear the store and rebuild the view model on the way back.
  *
- * The screen's `key` therefore defines "the same screen": give two arguments of one destination
- * two keys, or they will share a store.
+ * Within one host, the screen's `key` defines "the same screen": give two arguments of one
+ * destination two keys, or they will share a store.
  */
 @Composable
 fun WithPerScreenViewModelStore(screen: Screen, content: @Composable () -> Unit) {
-    if (voyagerProvidesScreenStore) {
-        content()
-        return
+    val host = currentScreenStoreHost()
+    when {
+        host != null -> HostScopedScreenStore(host, screen, content)
+        voyagerProvidesScreenStore -> content()
+        else -> ScreenModelScopedStore(screen, content)
     }
+}
 
+@Composable
+private fun ScreenModelScopedStore(screen: Screen, content: @Composable () -> Unit) {
     val holder = screen.rememberScreenModel { ViewModelStoreHolder() }
     val owner = remember(holder) {
         object : ViewModelStoreOwner {
