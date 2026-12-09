@@ -98,6 +98,20 @@ on:
         description: Name of the environment variable the build reads the cache password from.
         type: string
         default: 'GRADLE_CACHE_PASSWORD'
+      build-logic-cache:
+        description: >-
+          'true' restores the included build-logic builds' `build/` outputs with `actions/cache`, keyed
+          on the build logic itself. Gradle counts those outputs as configuration-cache inputs, so
+          without them a fresh runner rebuilds configuration even when the configuration cache was
+          restored.
+        type: string
+        default: 'true'
+      cache-read-only:
+        description: >-
+          Passed to setup-gradle's `cache-read-only`. Empty keeps its default (read-only except on the
+          default branch); 'true' never writes the Gradle User Home cache, 'false' always does.
+        type: string
+        default: ''
       report-name:
         type: string
         default: 'static-analysis-reports'
@@ -406,10 +420,16 @@ jobs:
           CACHE_PASSWORD: ${{ secrets.cache-password }}
           CACHE_USER_VAR: ${{ inputs.cache-user-var }}
           CACHE_PASSWORD_VAR: ${{ inputs.cache-password-var }}
+          CACHE_READ_ONLY: ${{ inputs.cache-read-only }}
           EXTRA_ENV: ${{ inputs.env }}
         run: |
           set -euo pipefail
           name_ok() { [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; }
+          # '' keeps setup-gradle's own default; only these two values force it.
+          case "${CACHE_READ_ONLY:-}" in
+            '' | true | false) ;;
+            *) echo "::error::cache-read-only must be 'true', 'false' or empty"; exit 1 ;;
+          esac
           # A fresh delimiter per value, so a value cannot end the block early and add variables.
           export_var() {
             local delimiter
@@ -447,6 +467,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-encryption-key: ${{ secrets.cache-encryption-key }}
+          cache-read-only: ${{ inputs.cache-read-only == 'true' || (inputs.cache-read-only != 'false' && github.event.repository != null && github.ref_name != github.event.repository.default_branch) }}
+      # Gradle counts the included build-logic builds' outputs as configuration-cache inputs, so a fresh
+      # runner restores the configuration cache and still rebuilds configuration unless these are there
+      # too. Exact key, no restore-keys: outputs built from other sources would only be rebuilt.
+      - name: Cache the build-logic outputs
+        if: inputs.build-logic-cache == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            sage-build-logic/build
+            sage-build-logic/*/build
+            sage/sage-build-logic/build
+            sage/sage-build-logic/*/build
+            build-logic/build
+            build-logic/*/build
+          key: sage-build-logic-${{ runner.os }}-${{ inputs.java-distribution }}-${{ inputs.java-version }}-${{ hashFiles('sage-build-logic/**', 'sage/sage-build-logic/**', 'build-logic/**', '!**/build/**', '!**/.gradle/**', '!**/build-cache/**', 'gradle/libs.versions.toml', 'sage/gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
       - name: Put the Maven Central mirror first
         if: inputs.maven-mirror != ''
         shell: bash
