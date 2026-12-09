@@ -26,7 +26,7 @@ grid screens, the `api`/`fake`/`real`/`di` module split, and the sample as the r
 **Presenting screenshots to the user for review:** agents use `scripts/paparazzi-diff.sh`, following
 [Presenting screenshots for review](../CODING_STANDARDS.md#presenting-screenshots-for-review).
 
-**The gate for SAGE itself:** `scripts/verify.sh` runs everything CI's `verify` job runs — the
+**The gate for SAGE itself:** `scripts/verify.sh` runs everything CI's `verify` jobs run — the
 configuration check, ktlint and detekt, every module's JVM, Android host and plain JVM unit tests (it
 fails if a module with test sources ran none), the compile of every Android library, the build-logic
 checks and the shell tests — and ends with `OVERALL: PASS` or `OVERALL: FAIL`. Run it before a change

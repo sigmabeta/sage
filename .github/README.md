@@ -47,6 +47,7 @@ jobs:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
           cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - run: ./gradlew test
 ```
 
@@ -63,6 +64,7 @@ jobs:
     secrets:
       cache-user: ${{ secrets.GRADLE_CACHE_USER }}
       cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+      cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 ```
 
 Neither the action nor the called workflow can read the caller's `vars`, so the URL is passed in.
@@ -81,10 +83,11 @@ Both take the same settings. The setup action's names are the workflow's with th
 | `fetch-depth` | `0` | Full history and tags (version codes and names from `git describe`). |
 | `lfs` | `true` | Fetches Git LFS objects. |
 | `java-version`, `java-distribution` | `21`, `temurin` | |
-| `android-packages` | `sage` | `sage` reads SAGE's SDK spec (below). Otherwise a space-separated package list, installed as given with no native packages. `''` skips the SDK steps. The installer's own default asks for a package Google removed, so the action always passes a list. |
+| `android-packages` | `sage` | `sage` reads SAGE's SDK spec (below). Otherwise a space-separated package list, installed as given with no native packages. `''` skips the SDK steps. The packages are always passed explicitly, because sdkmanager's own default asks for a package Google removed. |
 | `android-native` | `auto` | With `android-packages: sage`, whether the spec's native packages (NDK, CMake) are installed: `auto` when the repository tracks a `CMakeLists.txt` outside `sage/`, `true` always, `false` never (the spec's `packages` still are). Any other value fails. Jobs that never build native code (lint, static analysis) can set `android-native: 'false'`. |
 | `cache-url` | empty | `https://` URL of the remote build cache, exported as `GRADLE_CACHE_URL` and masked. Pass `${{ vars.GRADLE_CACHE_URL }}`. Empty leaves it unset. |
 | `cache-user`, `cache-password` | empty | Remote build-cache credentials. Empty (a fork's pull request) leaves the cache read-only. |
+| `cache-encryption-key` | empty | Pass a secret, e.g. `secrets.GRADLE_ENCRYPTION_KEY`. Encrypts the Gradle User Home cache and enables saving and restoring configuration-cache entries between runs. Empty keeps them out of CI. |
 | `cache-user-var`, `cache-password-var` | `GRADLE_CACHE_USER`, `GRADLE_CACHE_PASSWORD` | The environment variables the app's build reads them from. |
 | `env` | empty | Extra environment, one `NAME=value` per line. Not for secrets. |
 | `maven-mirror` | `https://maven-central.storage-download.googleapis.com/maven2/` | A Maven Central mirror that every Gradle build in the job (root, included, plugin-management and buildscript classpaths) tries before Maven Central, which stays the fallback; it is also tried before the Gradle Plugin Portal, including the implicit one a build without plugin repositories uses, since the portal redirects Maven-Central-hosted artifacts to Maven Central. Hosted-runner IPs are rate-limited by Maven Central (`429 Too Many Requests`). `''` turns it off. Needs `https://`. The workflow carries an inlined copy of the action's init script (`maven-central-mirror.init.gradle`), since it cannot read the action's directory; `ci-actions-test.sh` fails if the copies differ. |
@@ -93,7 +96,8 @@ Both take the same settings. The setup action's names are the workflow's with th
 | `pre-script`, `post-script` | empty | Workflow only. Bash run before and after Gradle, for an app's own checks. They are code from the caller's own file. |
 | `report-name`, `report-path`, `if-no-files-found` | `static-analysis-reports`, `**/build/reports/**`, `warn` | Workflow only. Uploaded on success and failure. |
 
-In the workflow, `cache-user` and `cache-password` are secrets (optional), not inputs.
+In the workflow, `cache-user`, `cache-password` and `cache-encryption-key` are secrets (optional),
+not inputs.
 
 ### The SDK spec
 
@@ -116,8 +120,15 @@ so a version bump in the spec misses the cache. The SDK root is `ANDROID_SDK_ROO
 must match `[A-Za-z0-9._-]` components separated by `;`, none of them only dots; anything else fails
 the step. An explicit `android-packages` list is validated the same way.
 
-The logic is `.github/actions/setup/android-sdk.sh`. The workflow carries an inlined copy;
-`ci-actions-test.sh` fails if the copies differ, and runs the script against throwaway repositories.
+The packages are installed with the runner image's own `sdkmanager`, not a downloaded one: the
+script uses `<SDK root>/cmdline-tools/latest/bin/sdkmanager` when it exists, else the newest
+`cmdline-tools/*` version (`<SDK root>` is `ANDROID_HOME`, else `ANDROID_SDK_ROOT`), and fails with
+an error naming the root when there is none. It accepts the licences once and installs every
+package in a single call, then exports `ANDROID_HOME`, `ANDROID_SDK_ROOT`, the `cmdline-tools/bin`
+directory and `platform-tools` for the later steps.
+
+The logic is `.github/actions/setup/android-sdk.sh`. The workflows carry inlined copies;
+`ci-actions-test.sh` fails if a copy differs, and runs the script against throwaway repositories.
 
 Every `run:` here takes its inputs through `env:` and reads shell variables. No `${{ }}` expression
 is written into a script, so an input cannot become shell. Cache values (URL included) are masked in logs and
@@ -166,6 +177,7 @@ jobs:
     secrets:
       cache-user: ${{ secrets.GRADLE_CACHE_USER }}
       cache-password: ${{ secrets.GRADLE_CACHE_PASSWORD }}
+      cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 ```
 
 An app without an image leaves the `image-*` inputs out; the job then ends at the upload.
@@ -279,6 +291,17 @@ reaches an app only when the app takes the bump.
   `Version.remove_leading_v` (`github_actions/lib/dependabot/github_actions/version.rb`) strips only a leading
   `v` or a `<path>/v` prefix. `ci-v1` matches neither, so Dependabot would never propose `ci-v2`.
 - `ci-v1` stays published, at the same commit as `v1`, for references made before the switch.
+
+**v6** (not yet tagged) is compatible: the Android SDK packages are installed with the runner
+image's own `sdkmanager` instead of `android-actions/setup-android` (one call for every package,
+nothing downloaded), and `cache-encryption-key` is new. Passed to `setup-gradle`, it enables saving
+and restoring Gradle's configuration cache between runs. An app moves to it by bumping `@v5` to
+`@v6`, passing `cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}` wherever it passes
+`cache-password`, and creating the secret:
+
+```sh
+openssl rand -base64 16 | gh secret set GRADLE_ENCRYPTION_KEY
+```
 
 **v5** (not yet tagged) is compatible: it adds `web.yml` and changes nothing else. An app moves to
 it when it adopts the web workflow.
