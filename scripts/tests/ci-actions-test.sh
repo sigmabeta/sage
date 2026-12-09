@@ -74,7 +74,8 @@ paths = { 'action.yml' => action_path, 'static-analysis.yml' => workflow_path, '
 check(action.dig('runs', 'using') == 'composite', 'the setup action is a composite action')
 action_inputs = action['inputs'] || {}
 %w[checkout ref submodules fetch-depth lfs java-version java-distribution android-packages android-native gradle
-   cache-url cache-user cache-password cache-encryption-key cache-user-var cache-password-var env maven-mirror].each do |name|
+   cache-url cache-user cache-password cache-encryption-key build-logic-cache cache-read-only cache-user-var
+   cache-password-var env maven-mirror].each do |name|
   check(action_inputs.key?(name), "setup action has input #{name}")
 end
 # What every SAGE app needs (.github/README.md, "Defaults"); the workflow is checked against these.
@@ -105,8 +106,8 @@ call = (trigger(workflow) || {})['workflow_call'] || {}
 check(!call.empty?, 'static-analysis is a workflow_call workflow')
 workflow_inputs = call['inputs'] || {}
 %w[submodules fetch-depth lfs java-version java-distribution android-packages android-native tasks gradle-args
-   pre-script post-script env cache-url cache-user-var cache-password-var report-name report-path
-   if-no-files-found].each do |name|
+   pre-script post-script env cache-url cache-user-var cache-password-var build-logic-cache cache-read-only
+   report-name report-path if-no-files-found].each do |name|
   check(workflow_inputs.key?(name), "static-analysis has input #{name}")
 end
 APP_DEFAULTS.each do |name, value|
@@ -213,6 +214,68 @@ check(gradle_key.call(workflow) == '${{ secrets.cache-encryption-key }}',
 check(gradle_key.call(web) == '${{ secrets.cache-encryption-key }}',
       'web passes cache-encryption-key to setup-gradle')
 
+# ---- the build-logic output cache and cache-read-only -----------------------------------------
+# Gradle counts the included build-logic builds' outputs as configuration-cache inputs, so a fresh
+# runner reuses the configuration cache only when their build/ directories are restored too. The
+# step and its key are the same in the action and both workflows.
+BUILD_LOGIC_PATHS = <<~PATHS.strip
+  sage-build-logic/build
+  sage-build-logic/*/build
+  sage/sage-build-logic/build
+  sage/sage-build-logic/*/build
+  build-logic/build
+  build-logic/*/build
+PATHS
+BUILD_LOGIC_KEY = "sage-build-logic-${{ runner.os }}-${{ inputs.java-distribution }}-${{ inputs.java-version }}-" \
+                  "${{ hashFiles('sage-build-logic/**', 'sage/sage-build-logic/**', 'build-logic/**', " \
+                  "'!**/build/**', '!**/.gradle/**', '!**/build-cache/**', 'gradle/libs.versions.toml', " \
+                  "'sage/gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}"
+build_logic_step = lambda do |doc|
+  steps_of(doc).find { |s| s['uses'] == 'actions/cache@v4' && s.dig('with', 'key').to_s.start_with?('sage-build-logic-') }
+end
+gradle_step = lambda do |doc|
+  steps_of(doc).find { |s| s['uses'] == 'gradle/actions/setup-gradle@v4' }
+end
+# ci.yml calls the composite by local path; only these three carry the steps themselves.
+setup_docs = { 'action.yml' => action, 'static-analysis.yml' => workflow, 'web.yml' => web }
+setup_docs.each do |label, doc|
+  step = build_logic_step.call(doc)
+  check(!step.nil?, "#{label}: caches the build-logic build outputs")
+  next unless step
+
+  check(step.dig('with', 'path').to_s.strip == BUILD_LOGIC_PATHS,
+        "#{label}: the build-logic cache restores every included build's build/ directory")
+  check(step.dig('with', 'key') == BUILD_LOGIC_KEY,
+        "#{label}: the build-logic cache key hashes the build logic and the Gradle pins")
+  check(!(step['with'] || {}).key?('restore-keys'), "#{label}: the build-logic cache is exact-match only")
+  check(step['if'].to_s.include?("inputs.build-logic-cache == 'true'"),
+        "#{label}: the build-logic cache is behind build-logic-cache")
+  steps = steps_of(doc)
+  at = steps.index(build_logic_step.call(doc))
+  gradle_at = steps.index(gradle_step.call(doc))
+  check(at == gradle_at + 1, "#{label}: the build-logic cache follows the Gradle setup")
+end
+check(action_inputs.dig('build-logic-cache', 'default') == 'true', 'build-logic-cache defaults to true')
+check(action_inputs.dig('cache-read-only', 'default') == '', 'cache-read-only defaults to empty')
+check(build_logic_step.call(action)['if'].to_s.include?("inputs.gradle == 'true'"),
+      'the action caches build logic only when it sets Gradle up')
+
+# The mapping is setup-gradle's own default when empty: read-only off the default branch, writable
+# on it. 'true' and 'false' force it. Identical in all three, so it never drifts.
+CACHE_READ_ONLY = "${{ inputs.cache-read-only == 'true' || (inputs.cache-read-only != 'false' && " \
+                  'github.event.repository != null && github.ref_name != github.event.repository.default_branch) }}'
+setup_docs.each do |label, doc|
+  check(gradle_step.call(doc).dig('with', 'cache-read-only') == CACHE_READ_ONLY,
+        "#{label}: maps cache-read-only so an empty value keeps setup-gradle's default")
+end
+check(export.call(action).to_s.include?('::error::cache-read-only'),
+      'the action rejects a cache-read-only value other than true, false or empty')
+setup_docs.each do |label, _doc|
+  text = File.read(paths[label])
+  check(text.include?('CACHE_READ_ONLY: ${{ inputs.cache-read-only }}'),
+        "#{label}: passes cache-read-only to a script through env, not interpolation")
+end
+
 check(workflow_inputs.dig('maven-mirror', 'default') == action_inputs.dig('maven-mirror', 'default'),
       'the workflow and the composite default maven-mirror to the same URL')
 mirror_script = lambda do |doc|
@@ -236,10 +299,11 @@ web_call = (trigger(web) || {})['workflow_call'] || {}
 check(!web_call.empty?, 'web is a workflow_call workflow')
 web_inputs = web_call['inputs'] || {}
 %w[submodules fetch-depth lfs java-version java-distribution android-packages android-native env maven-mirror
-   cache-url cache-user-var cache-password-var node-version node-version-file yarn-version yarn-version-file
-   yarn-lock tool-cache-path tool-cache-key-files pre-build gradle-tasks gradle-args extra-gradle-args
-   verify-bundle distribution-name distribution-path if-no-files-found image-dockerfile image-target
-   image-dist-path image-context image-name image-platform image-build-args image-smoke].each do |name|
+   cache-url cache-user-var cache-password-var build-logic-cache cache-read-only node-version node-version-file
+   yarn-version yarn-version-file yarn-lock tool-cache-path tool-cache-key-files pre-build gradle-tasks
+   gradle-args extra-gradle-args verify-bundle distribution-name distribution-path if-no-files-found
+   image-dockerfile image-target image-dist-path image-context image-name image-platform image-build-args
+   image-smoke].each do |name|
   check(web_inputs.key?(name), "web has input #{name}")
 end
 web_inputs.each do |name, spec|
@@ -249,7 +313,8 @@ end
 APP_DEFAULTS.merge('android-native' => 'false').each do |name, value|
   check(web_inputs.dig(name, 'default') == value, "web defaults #{name} to '#{value}'")
 end
-%w[java-version java-distribution android-packages maven-mirror cache-user-var cache-password-var].each do |name|
+%w[java-version java-distribution android-packages maven-mirror cache-user-var cache-password-var build-logic-cache
+   cache-read-only].each do |name|
   check(web_inputs.dig(name, 'default') == workflow_inputs.dig(name, 'default'),
         "web and static-analysis default #{name} alike")
 end
@@ -597,12 +662,14 @@ ruby -ryaml -e '
   File.write(ARGV[1], step["run"])
 ' "$ROOT/.github/actions/setup/action.yml" "$EXPORT"
 
-# Runs the export with cache-url $1; the GITHUB_ENV file in $ENVF, stdout in $WORK/log, status in $rc.
+# Runs the export with cache-url $1 and cache-read-only $2 (default empty); the GITHUB_ENV file in
+# $ENVF, stdout in $WORK/log, status in $rc.
 export_with() {
   ENVF="$WORK/env-$RANDOM$RANDOM"
   : > "$ENVF"
-  GITHUB_ENV="$ENVF" CACHE_URL="$1" CACHE_USER='' CACHE_PASSWORD='' CACHE_USER_VAR=GRADLE_CACHE_USER \
-    CACHE_PASSWORD_VAR=GRADLE_CACHE_PASSWORD EXTRA_ENV='' bash "$EXPORT" > "$WORK/log" 2>&1
+  GITHUB_ENV="$ENVF" CACHE_URL="$1" CACHE_READ_ONLY="${2:-}" CACHE_USER='' CACHE_PASSWORD='' \
+    CACHE_USER_VAR=GRADLE_CACHE_USER CACHE_PASSWORD_VAR=GRADLE_CACHE_PASSWORD EXTRA_ENV='' \
+    bash "$EXPORT" > "$WORK/log" 2>&1
   rc=$?
 }
 export_with 'https://cache.example/cache/'
@@ -617,6 +684,20 @@ INJECTED=1"; do
   export_with "$bad_url"
   expect "cache-url '$bad_url' is rejected" "$rc" 1
   if [ -s "$ENVF" ]; then bad "cache-url '$bad_url' wrote the environment"; else ok; fi
+done
+
+# cache-read-only: '', 'true' and 'false' pass; anything else fails before the environment is written.
+export_with 'https://cache.example/cache/' 'true'
+expect 'cache-read-only true: accepted' "$rc" 0
+export_with 'https://cache.example/cache/' 'false'
+expect 'cache-read-only false: accepted' "$rc" 0
+export_with 'https://cache.example/cache/'
+expect 'cache-read-only empty: accepted' "$rc" 0
+for bad_read_only in 'yes' 'TRUE' '1' ' true' 'true false'; do
+  export_with 'https://cache.example/cache/' "$bad_read_only"
+  expect "cache-read-only '$bad_read_only' is rejected" "$rc" 1
+  if grep -q '::error::cache-read-only must be' "$WORK/log"; then ok; else bad "cache-read-only '$bad_read_only': a clear error"; fi
+  if [ -s "$ENVF" ]; then bad "cache-read-only '$bad_read_only' wrote the environment"; else ok; fi
 done
 
 # ---- the web workflow's input checks, through its own scripts ----------------------------------
