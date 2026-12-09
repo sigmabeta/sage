@@ -112,6 +112,16 @@ on:
           default branch); 'true' never writes the Gradle User Home cache, 'false' always does.
         type: string
         default: ''
+      gradle-home-cache-excludes:
+        description: >-
+          Passed to setup-gradle's `gradle-home-cache-excludes`: paths within the Gradle User Home it
+          leaves out of the cache. Defaults to the artifact transforms, which Gradle recomputes from
+          the dependencies and which swell a cache past the repository's limit. Empty caches
+          everything, setup-gradle's own default.
+        type: string
+        default: |-
+          caches/*/transforms
+          caches/transforms-4
       report-name:
         type: string
         default: 'static-analysis-reports'
@@ -180,8 +190,11 @@ jobs:
           #   sdk      reads PACKAGES and installs it with the runner's own sdkmanager: licenses once, then
           #            every package in one call. It downloads nothing, and exports the SDK root and the
           #            sdkmanager/platform-tools directories for the later steps.
-          #   locate   reads NATIVE and writes `native-paths`: where those packages live under the SDK root.
-          #   install  reads NATIVE and installs it with sdkmanager.
+          #   locate   reads NATIVE and writes `missing` (the packages the runner image does not already have),
+          #            `native-paths` (where those live under the SDK root) and `native-key` (their cache key).
+          #            A package is present when `<SDK root>/<id with ; as />/source.properties` exists, so one
+          #            the image preinstalls (the NDK) is neither cached nor installed.
+          #   install  reads NATIVE (locate's `missing`) and installs it with sdkmanager.
           #
           # The spec is key=value lines, `#` comments; values are space-separated sdkmanager ids. It is read
           # line by line, never sourced, and every id must match a strict character set. Values reach this
@@ -314,16 +327,39 @@ jobs:
           }
 
           locate() {
-            local -a native=()
+            local -a native=() missing=()
             ids_of "${NATIVE:-}"
             native=(${IDS[@]+"${IDS[@]}"})
             local root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
             [ -n "$root" ] || fail "neither ANDROID_SDK_ROOT nor ANDROID_HOME is set; cannot locate the native packages"
-            local id paths=''
+            local id path present='' paths=''
             for id in ${native[@]+"${native[@]}"}; do
-              paths+="${root%/}/${id//;//}"$'\n'
+              path="${root%/}/${id//;//}"
+              # sdkmanager's own marker for an installed package. The runner image ships some of the spec's
+              # native packages, so those are neither cached nor installed; only the rest are.
+              if [ -f "$path/source.properties" ]; then
+                present+=" $id"
+              else
+                missing+=("$id")
+                paths+="$path"$'\n'
+              fi
             done
+            if [ -n "$present" ]; then
+              echo "The runner image already has:$present"
+            fi
+            if [ "${#missing[@]}" -gt 0 ]; then
+              echo "Missing native packages: ${missing[*]}"
+            else
+              echo "No native packages to install: the runner image already has them all."
+            fi
+            output missing "${missing[*]+"${missing[*]}"}"
             output native-paths "${paths%$'\n'}"
+            if [ "${#missing[@]}" -gt 0 ]; then
+              # The same key scheme as resolve's, so a version bump in the spec misses the cache.
+              output native-key "sage-android-native-${RUNNER_OS:-unknown}-$(IFS=-; printf '%s' "${missing[*]}")"
+            else
+              output native-key ''
+            fi
           }
 
           install() {
@@ -399,18 +435,21 @@ jobs:
         env:
           NATIVE: ${{ steps.sdk.outputs.native }}
         run: bash "$RUNNER_TEMP/sage-android-sdk.sh" locate
+      # locate decides what the runner image already has, so the cache and the install cover only the
+      # missing packages: the image preinstalls the NDK, and caching that again is bytes no other ref
+      # needs against the same 10 GB limit the Gradle caches live under.
       - name: Cache the native SDK packages
         id: native-cache
-        if: steps.sdk.outputs.native != ''
+        if: steps.native.outputs.missing != ''
         uses: actions/cache@v4
         with:
           path: ${{ steps.native.outputs.native-paths }}
-          key: ${{ steps.sdk.outputs.native-key }}
+          key: ${{ steps.native.outputs.native-key }}
       - name: Install the native SDK packages
-        if: steps.sdk.outputs.native != '' && steps.native-cache.outputs.cache-hit != 'true'
+        if: steps.native.outputs.missing != '' && steps.native-cache.outputs.cache-hit != 'true'
         shell: bash
         env:
-          NATIVE: ${{ steps.sdk.outputs.native }}
+          NATIVE: ${{ steps.native.outputs.missing }}
         run: bash "$RUNNER_TEMP/sage-android-sdk.sh" install
       - name: Export the build environment
         shell: bash
@@ -468,6 +507,7 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.cache-encryption-key }}
           cache-read-only: ${{ inputs.cache-read-only == 'true' || (inputs.cache-read-only != 'false' && github.event.repository != null && github.ref_name != github.event.repository.default_branch) }}
+          gradle-home-cache-excludes: ${{ inputs.gradle-home-cache-excludes }}
       # Gradle counts the included build-logic builds' outputs as configuration-cache inputs, so a fresh
       # runner restores the configuration cache and still rebuilds configuration unless these are there
       # too. Exact key, no restore-keys: outputs built from other sources would only be rebuilt.

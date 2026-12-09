@@ -8,6 +8,7 @@ Pieces an app's workflows can call instead of repeating the same steps:
 | Static-analysis workflow | `.github/workflows/static-analysis.yml` | The setup above, then a caller-chosen Gradle command, optional scripts around it, and a report upload. |
 | Web workflow | `.github/workflows/web.yml` | The setup above, Node and Yarn, one host build of the browser bundle and server distribution, its upload, and optionally the app's image built from that distribution and smoked. See [The web workflow](#the-web-workflow). |
 | Web Dockerfile template | `.github/templates/Dockerfile.web` | The two-target Dockerfile the web workflow expects. See [The web image: build once](#the-web-image-build-once). |
+| Pull-request cache cleanup | `.github/workflows/pr-cache-cleanup.yml` | Deletes a closed pull request's Actions caches, which no other ref can restore. See [Pull-request caches](#pull-request-caches). |
 
 SAGE's own `ci.yml` uses the setup action by local path, so every CI run here exercises it.
 `scripts/tests/ci-actions-test.sh` checks the structure of all of these files (it runs in `scripts/verify.sh`).
@@ -84,12 +85,13 @@ Both take the same settings. The setup action's names are the workflow's with th
 | `lfs` | `true` | Fetches Git LFS objects. |
 | `java-version`, `java-distribution` | `21`, `temurin` | |
 | `android-packages` | `sage` | `sage` reads SAGE's SDK spec (below). Otherwise a space-separated package list, installed as given with no native packages. `''` skips the SDK steps. The packages are always passed explicitly, because sdkmanager's own default asks for a package Google removed. |
-| `android-native` | `auto` | With `android-packages: sage`, whether the spec's native packages (NDK, CMake) are installed: `auto` when the repository tracks a `CMakeLists.txt` outside `sage/`, `true` always, `false` never (the spec's `packages` still are). Any other value fails. Jobs that never build native code (lint, static analysis) can set `android-native: 'false'`. |
+| `android-native` | `auto` | With `android-packages: sage`, whether the spec's native packages (NDK, CMake) are installed, and only those the runner image lacks: `auto` when the repository tracks a `CMakeLists.txt` outside `sage/`, `true` always, `false` never (the spec's `packages` still are). Any other value fails. Jobs that never build native code (lint, static analysis) can set `android-native: 'false'`. |
 | `cache-url` | empty | `https://` URL of the remote build cache, exported as `GRADLE_CACHE_URL` and masked. Pass `${{ vars.GRADLE_CACHE_URL }}`. Empty leaves it unset. |
 | `cache-user`, `cache-password` | empty | Remote build-cache credentials. Empty (a fork's pull request) leaves the cache read-only. |
 | `cache-encryption-key` | empty | Pass a secret, e.g. `secrets.GRADLE_ENCRYPTION_KEY`. Encrypts the Gradle User Home cache and enables saving and restoring configuration-cache entries between runs. Empty keeps them out of CI. |
 | `build-logic-cache` | `true` | Restores and saves the included build-logic builds' `build/` outputs (`sage-build-logic/`, `sage/sage-build-logic/`, `build-logic/`) with `actions/cache`, keyed exactly on the build logic and the Gradle pins. Gradle counts those outputs as configuration-cache inputs, so without them a fresh runner reuses the configuration cache and still rebuilds configuration (60–90 s per invocation). `'false'` turns it off. |
 | `cache-read-only` | empty | Passed to `setup-gradle`'s `cache-read-only`. Empty keeps its default: the Gradle User Home cache is read-only off the default branch and written on it. `'true'` never writes it (a release job reading what earlier jobs saved), `'false'` always does. Any other value fails the setup. |
+| `gradle-home-cache-excludes` | `caches/*/transforms`, `caches/transforms-4` | Passed to `setup-gradle`'s `gradle-home-cache-excludes`: paths within the Gradle User Home it leaves out of the cache. The artifact transforms are recomputable from the dependencies and about half of an app's cache, which is over GitHub's 10 GB per-repository limit, so keeping them out is what leaves room for the configuration-cache and build-logic entries. Empty caches everything, `setup-gradle`'s own default. |
 | `cache-user-var`, `cache-password-var` | `GRADLE_CACHE_USER`, `GRADLE_CACHE_PASSWORD` | The environment variables the app's build reads them from. |
 | `env` | empty | Extra environment, one `NAME=value` per line. Not for secrets. |
 | `maven-mirror` | `https://maven-central.storage-download.googleapis.com/maven2/` | A Maven Central mirror that every Gradle build in the job (root, included, plugin-management and buildscript classpaths) tries before Maven Central, which stays the fallback; it is also tried before the Gradle Plugin Portal, including the implicit one a build without plugin repositories uses, since the portal redirects Maven-Central-hosted artifacts to Maven Central. Hosted-runner IPs are rate-limited by Maven Central (`429 Too Many Requests`). `''` turns it off. Needs `https://`. The workflow carries an inlined copy of the action's init script (`maven-central-mirror.init.gradle`), since it cannot read the action's directory; `ci-actions-test.sh` fails if the copies differ. |
@@ -115,12 +117,16 @@ native-packages=ndk;29.0.14206865 cmake;3.22.1
 
 `packages` is always installed. `native-packages` follows `android-native`: by default (`auto`) it
 is installed only when the repository tracks a `CMakeLists.txt` outside `sage/`
-(`git ls-files -- '*CMakeLists.txt' ':!sage'`). It is cached
-with `actions/cache` under `<SDK root>/<id with ; as />`, keyed on the runner OS and the exact ids,
-so a version bump in the spec misses the cache. The SDK root is `ANDROID_SDK_ROOT`, else
-`ANDROID_HOME`. Other keys are ignored. The file is read line by line, never sourced, and every id
-must match `[A-Za-z0-9._-]` components separated by `;`, none of them only dots; anything else fails
-the step. An explicit `android-packages` list is validated the same way.
+(`git ls-files -- '*CMakeLists.txt' ':!sage'`). Of those, only what the runner image does not
+already have is cached and installed: a package is present when
+`<SDK root>/<id with ; as />/source.properties` exists, which covers the NDK the `ubuntu-latest`
+image ships (the spec's CMake is the rest). The missing ones are cached with `actions/cache` under
+`<SDK root>/<id with ; as />`, keyed on the runner OS and their exact ids, so a version bump in the
+spec misses the cache; a run whose image has them all skips the cache and the install alike. The SDK
+root is `ANDROID_SDK_ROOT`, else `ANDROID_HOME`. Other keys are ignored. The file is read line by
+line, never sourced, and every id must match `[A-Za-z0-9._-]` components separated by `;`, none of
+them only dots; anything else fails the step. An explicit `android-packages` list is validated the
+same way.
 
 The packages are installed with the runner image's own `sdkmanager`, not a downloaded one: the
 script uses `<SDK root>/cmdline-tools/latest/bin/sdkmanager` when it exists, else the newest
@@ -186,8 +192,9 @@ An app without an image leaves the `image-*` inputs out; the job then ends at th
 
 ### Web inputs
 
-The setup inputs (`submodules` through `cache-read-only`, and the `cache-user`/`cache-password`
-secrets) are static-analysis's, with the same defaults except `android-native` (`'false'`).
+The setup inputs (`submodules` through `gradle-home-cache-excludes`, and the
+`cache-user`/`cache-password` secrets) are static-analysis's, with the same defaults except
+`android-native` (`'false'`).
 
 | Input | Default | For |
 | --- | --- | --- |
@@ -251,6 +258,36 @@ The rules, which `ci-actions-test.sh` checks on the template:
 Two targets in one file, rather than a separate `Dockerfile.smoke` holding only the copy, because
 the separate file would have to repeat the whole runtime stage, and the two copies would drift.
 
+## Pull-request caches
+
+A pull-request run saves its Actions caches under `refs/pull/<n>/merge`. No other ref can restore
+them, so while the pull request is open they take space from the branch caches under the same 10 GB
+per-repository limit, and once it closes they are dead weight until GitHub evicts them. Closing the
+pull request deletes them.
+
+In this repository the workflow runs on every `pull_request: closed`. An app adds the same trigger to
+its own workflow and calls it; the calling job needs `actions: write`, because a job that omits
+`permissions` gets the repository defaults, which cannot delete a cache:
+
+```yaml
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  caches:
+    permissions:
+      actions: write
+    uses: sigmabeta/sage/.github/workflows/pr-cache-cleanup.yml@v8
+```
+
+The job checks nothing out and uses the runner's own `gh`: it lists the caches under the pull
+request's merge ref, deletes them, and lists again until none are left, so a pull request with more
+than one page of entries (100) is cleared too. A fork's pull request gets a read-only token even with
+the permission above, so a failed delete warns in the log instead of failing the job.
+
 ## Release workflows
 
 An Android build is versioned `0.0.0-dev` unless it asks for the git version, so that R8 and
@@ -276,9 +313,10 @@ Apps no longer differ in their setup. The defaults are what every SAGE app needs
 | Full history (`fetch-depth: '0'`) | Version codes and names come from tags. |
 | LFS (`lfs: 'true'`) | Paparazzi goldens are in Git LFS. |
 | Submodules (`submodules: recursive`) | SAGE is vendored as a submodule. |
-| SDK (`android-packages: sage`) | From SAGE's spec; native packages only when the app has CMake sources. |
+| SDK (`android-packages: sage`) | From SAGE's spec; native packages only when the app has CMake sources, and only those the runner image lacks. |
 | Build cache | URL, user and password from the caller's variables and secrets (`cache-url`, `cache-user`, `cache-password`). |
 | Build-logic cache (`build-logic-cache: 'true'`) | The included build-logic builds' outputs are configuration-cache inputs, so restoring them is what lets a fresh runner reuse the configuration cache. |
+| Artifact transforms out of the cache (`gradle-home-cache-excludes`) | An app's cache is over GitHub's 10 GB per-repository limit, so entries are evicted within minutes, the configuration-cache and build-logic entries included. Transforms are recomputable from the dependencies and about half of it. |
 
 Each is still an input, so a job can override it (a release job checking out another `ref`, say).
 
@@ -296,8 +334,9 @@ A tag `vN` names a state of the action and the workflow. Apps pin it, so a chang
 reaches an app only when the app takes the bump.
 
 - **Needs a new tag:** any change to `.github/actions/setup/`, to `.github/workflows/static-analysis.yml`,
-  to `.github/workflows/web.yml`, or to a third-party action version pinned inside them. Publish after
-  merge, from the merged commit. (`templates/` is copied, not referenced, so it needs none.)
+  to `.github/workflows/web.yml`, to `.github/workflows/pr-cache-cleanup.yml`, or to a third-party action
+  version pinned inside them. Publish after merge, from the merged commit. (`templates/` is copied, not
+  referenced, so it needs none.)
 - **Does not:** `ci.yml`, tests, and docs.
 - **Compatible change** (a new input with a default that keeps today's behaviour): the next
   number, same `vN` scheme. Apps move when they want the input.
@@ -310,6 +349,21 @@ reaches an app only when the app takes the bump.
   `Version.remove_leading_v` (`github_actions/lib/dependabot/github_actions/version.rb`) strips only a leading
   `v` or a `<path>/v` prefix. `ci-v1` matches neither, so Dependabot would never propose `ci-v2`.
 - `ci-v1` stays published, at the same commit as `v1`, for references made before the switch.
+
+**v8** (not yet tagged) is compatible. It adds `gradle-home-cache-excludes`, passed to setup-gradle and
+defaulting to Gradle's artifact transforms. Each app's Actions cache is over GitHub's 10 GB
+per-repository limit, so entries are evicted within minutes, the configuration-cache and build-logic
+entries v7 relies on included; setup-gradle's Gradle User Home bundles are most of what is stored, and
+the transforms in them are about half and are recomputable from the dependencies. A cold job transforms
+again, in exchange for cache space the other entries can keep. Empty restores v7's behaviour: cache
+everything.
+
+Two more writers to the same limit go too. The setup caches and installs only the native SDK packages
+the runner image lacks: the `ubuntu-latest` image ships the spec's NDK, so only CMake is left, instead
+of a 763 MB entry no other ref needs. And `pr-cache-cleanup.yml` deletes a closed pull request's
+caches, under `refs/pull/<n>/merge`, which no other ref can restore; an app adopts it by adding a
+caller workflow ([Pull-request caches](#pull-request-caches)), and nothing changes for one that does
+not. The SDK steps need nothing from an app.
 
 **v7** (not yet tagged) is compatible. It restores the included build-logic builds' `build/` outputs
 under an exact key (`build-logic-cache`, on by default): Gradle counts them as configuration-cache

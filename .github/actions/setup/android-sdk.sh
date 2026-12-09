@@ -13,8 +13,11 @@
 #   sdk      reads PACKAGES and installs it with the runner's own sdkmanager: licenses once, then
 #            every package in one call. It downloads nothing, and exports the SDK root and the
 #            sdkmanager/platform-tools directories for the later steps.
-#   locate   reads NATIVE and writes `native-paths`: where those packages live under the SDK root.
-#   install  reads NATIVE and installs it with sdkmanager.
+#   locate   reads NATIVE and writes `missing` (the packages the runner image does not already have),
+#            `native-paths` (where those live under the SDK root) and `native-key` (their cache key).
+#            A package is present when `<SDK root>/<id with ; as />/source.properties` exists, so one
+#            the image preinstalls (the NDK) is neither cached nor installed.
+#   install  reads NATIVE (locate's `missing`) and installs it with sdkmanager.
 #
 # The spec is key=value lines, `#` comments; values are space-separated sdkmanager ids. It is read
 # line by line, never sourced, and every id must match a strict character set. Values reach this
@@ -147,16 +150,39 @@ resolve() {
 }
 
 locate() {
-  local -a native=()
+  local -a native=() missing=()
   ids_of "${NATIVE:-}"
   native=(${IDS[@]+"${IDS[@]}"})
   local root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
   [ -n "$root" ] || fail "neither ANDROID_SDK_ROOT nor ANDROID_HOME is set; cannot locate the native packages"
-  local id paths=''
+  local id path present='' paths=''
   for id in ${native[@]+"${native[@]}"}; do
-    paths+="${root%/}/${id//;//}"$'\n'
+    path="${root%/}/${id//;//}"
+    # sdkmanager's own marker for an installed package. The runner image ships some of the spec's
+    # native packages, so those are neither cached nor installed; only the rest are.
+    if [ -f "$path/source.properties" ]; then
+      present+=" $id"
+    else
+      missing+=("$id")
+      paths+="$path"$'\n'
+    fi
   done
+  if [ -n "$present" ]; then
+    echo "The runner image already has:$present"
+  fi
+  if [ "${#missing[@]}" -gt 0 ]; then
+    echo "Missing native packages: ${missing[*]}"
+  else
+    echo "No native packages to install: the runner image already has them all."
+  fi
+  output missing "${missing[*]+"${missing[*]}"}"
   output native-paths "${paths%$'\n'}"
+  if [ "${#missing[@]}" -gt 0 ]; then
+    # The same key scheme as resolve's, so a version bump in the spec misses the cache.
+    output native-key "sage-android-native-${RUNNER_OS:-unknown}-$(IFS=-; printf '%s' "${missing[*]}")"
+  else
+    output native-key ''
+  fi
 }
 
 install() {

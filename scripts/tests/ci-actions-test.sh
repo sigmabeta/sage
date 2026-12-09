@@ -5,6 +5,7 @@
 #   .github/workflows/static-analysis.yml the reusable static-analysis workflow
 #   .github/workflows/ci.yml              SAGE's own CI, which uses the composite by local path
 #   .github/workflows/web.yml             the reusable web workflow (build once, smoke the image)
+#   .github/workflows/pr-cache-cleanup.yml  deletes a closed pull request's Actions caches
 #   .github/templates/Dockerfile.web      the two-target Dockerfile the web workflow expects
 #
 # It parses each file with Ruby's YAML and asserts what a reviewer would otherwise check by eye:
@@ -28,9 +29,10 @@ fi
 
 ruby -ryaml - "$ROOT/.github/actions/setup/action.yml" \
   "$ROOT/.github/workflows/static-analysis.yml" "$ROOT/.github/workflows/ci.yml" \
-  "$ROOT/.github/workflows/web.yml" "$ROOT/.github/templates/Dockerfile.web" \
+  "$ROOT/.github/workflows/web.yml" "$ROOT/.github/workflows/pr-cache-cleanup.yml" \
+  "$ROOT/.github/templates/Dockerfile.web" \
   "$ROOT/scripts/verify.sh" <<'RUBY'
-action_path, workflow_path, ci_path, web_path, template_path, verify_path = ARGV
+action_path, workflow_path, ci_path, web_path, pr_path, template_path, verify_path = ARGV
 $passed = 0
 $failed = 0
 
@@ -67,15 +69,18 @@ action = load(action_path)
 workflow = load(workflow_path)
 ci = load(ci_path)
 web = load(web_path)
-docs = { 'action.yml' => action, 'static-analysis.yml' => workflow, 'ci.yml' => ci, 'web.yml' => web }
-paths = { 'action.yml' => action_path, 'static-analysis.yml' => workflow_path, 'ci.yml' => ci_path, 'web.yml' => web_path }
+cleanup = load(pr_path)
+docs = { 'action.yml' => action, 'static-analysis.yml' => workflow, 'ci.yml' => ci, 'web.yml' => web,
+         'pr-cache-cleanup.yml' => cleanup }
+paths = { 'action.yml' => action_path, 'static-analysis.yml' => workflow_path, 'ci.yml' => ci_path,
+          'web.yml' => web_path, 'pr-cache-cleanup.yml' => pr_path }
 
 # ---- the composite action ----------------------------------------------------------------------
 check(action.dig('runs', 'using') == 'composite', 'the setup action is a composite action')
 action_inputs = action['inputs'] || {}
 %w[checkout ref submodules fetch-depth lfs java-version java-distribution android-packages android-native gradle
-   cache-url cache-user cache-password cache-encryption-key build-logic-cache cache-read-only cache-user-var
-   cache-password-var env maven-mirror].each do |name|
+   cache-url cache-user cache-password cache-encryption-key build-logic-cache cache-read-only
+   gradle-home-cache-excludes cache-user-var cache-password-var env maven-mirror].each do |name|
   check(action_inputs.key?(name), "setup action has input #{name}")
 end
 # What every SAGE app needs (.github/README.md, "Defaults"); the workflow is checked against these.
@@ -107,7 +112,7 @@ check(!call.empty?, 'static-analysis is a workflow_call workflow')
 workflow_inputs = call['inputs'] || {}
 %w[submodules fetch-depth lfs java-version java-distribution android-packages android-native tasks gradle-args
    pre-script post-script env cache-url cache-user-var cache-password-var build-logic-cache cache-read-only
-   report-name report-path if-no-files-found].each do |name|
+   gradle-home-cache-excludes report-name report-path if-no-files-found].each do |name|
   check(workflow_inputs.key?(name), "static-analysis has input #{name}")
 end
 APP_DEFAULTS.each do |name, value|
@@ -199,6 +204,23 @@ check((sdk_step.call(action)['env'] || {})['PACKAGES'] == '${{ steps.sdk.outputs
       'the action installs the resolved packages, never the raw input')
 check((sdk_step.call(workflow)['env'] || {})['PACKAGES'] == '${{ steps.sdk.outputs.packages }}',
       'the workflow installs the resolved packages, never the raw input')
+
+# The native cache and install cover only what the runner image lacks: locate decides, so its outputs
+# feed the cache key and paths and the install, and both steps skip when nothing is missing.
+{ 'action.yml' => action, 'static-analysis.yml' => workflow, 'web.yml' => web }.each do |label, doc|
+  cache = steps_of(doc).find { |s| s['name'] == SDK_STEPS[3] }
+  install = steps_of(doc).find { |s| s['name'] == SDK_STEPS[4] }
+  check(cache && cache['if'] == "steps.native.outputs.missing != ''",
+        "#{label}: the native cache is skipped when the image has every package")
+  check(cache && cache.dig('with', 'path') == '${{ steps.native.outputs.native-paths }}',
+        "#{label}: the native cache holds only the missing packages' paths")
+  check(cache && cache.dig('with', 'key') == '${{ steps.native.outputs.native-key }}',
+        "#{label}: the native cache is keyed on the missing packages")
+  check(install && install['if'].to_s.include?("steps.native.outputs.missing != ''"),
+        "#{label}: the native install is skipped when the image has every package")
+  check(install && (install['env'] || {})['NATIVE'] == '${{ steps.native.outputs.missing }}',
+        "#{label}: the native install receives the missing packages")
+end
 
 # The configuration cache survives between runs only with a cache-encryption-key. The action takes
 # it as an input, the workflows as an optional secret; each hands it to setup-gradle.
@@ -299,7 +321,8 @@ web_call = (trigger(web) || {})['workflow_call'] || {}
 check(!web_call.empty?, 'web is a workflow_call workflow')
 web_inputs = web_call['inputs'] || {}
 %w[submodules fetch-depth lfs java-version java-distribution android-packages android-native env maven-mirror
-   cache-url cache-user-var cache-password-var build-logic-cache cache-read-only node-version node-version-file
+   cache-url cache-user-var cache-password-var build-logic-cache cache-read-only gradle-home-cache-excludes
+   node-version node-version-file
    yarn-version yarn-version-file yarn-lock tool-cache-path tool-cache-key-files pre-build gradle-tasks
    gradle-args extra-gradle-args verify-bundle distribution-name distribution-path if-no-files-found
    image-dockerfile image-target image-dist-path image-context image-name image-platform image-build-args
@@ -314,9 +337,25 @@ APP_DEFAULTS.merge('android-native' => 'false').each do |name, value|
   check(web_inputs.dig(name, 'default') == value, "web defaults #{name} to '#{value}'")
 end
 %w[java-version java-distribution android-packages maven-mirror cache-user-var cache-password-var build-logic-cache
-   cache-read-only].each do |name|
+   cache-read-only gradle-home-cache-excludes].each do |name|
   check(web_inputs.dig(name, 'default') == workflow_inputs.dig(name, 'default'),
         "web and static-analysis default #{name} alike")
+end
+
+# ---- the artifact transforms stay out of the Gradle User Home cache ----------------------------
+# An app's Actions cache sits over GitHub's 10 GB per-repository limit, so entries are evicted within
+# minutes, the configuration-cache and build-logic entries included. Transforms are recomputable from
+# the dependencies, and setup-gradle deletes excluded paths before saving. Gradle 9 keeps them under
+# caches/<version>/transforms; older versions under caches/transforms-4. One default and one
+# pass-through, identical in the composite and both workflows; '' passes nothing and caches them all.
+GRADLE_HOME_CACHE_EXCLUDES = "caches/*/transforms\ncaches/transforms-4"
+{ 'action.yml' => action_inputs, 'static-analysis.yml' => workflow_inputs, 'web.yml' => web_inputs }.each do |label, inputs|
+  check(inputs.dig('gradle-home-cache-excludes', 'default').to_s.strip == GRADLE_HOME_CACHE_EXCLUDES,
+        "#{label}: defaults gradle-home-cache-excludes to the artifact transforms")
+end
+setup_docs.each do |label, doc|
+  check(gradle_step.call(doc).dig('with', 'gradle-home-cache-excludes') == '${{ inputs.gradle-home-cache-excludes }}',
+        "#{label}: passes gradle-home-cache-excludes to setup-gradle")
 end
 check(web_inputs.dig('image-dockerfile', 'default') == '', 'web builds no image unless asked')
 check(web_inputs.dig('image-target', 'default') == 'smoke', "web's image target is the template's `smoke`")
@@ -393,6 +432,39 @@ check(stages.reject { |s| s[:name] == 'smoke' }.none? { |s| s[:body].any? { |l| 
       'template: only smoke reads the `dist` context')
 check(stage.call('build') && stage.call('build')[:body].any? { |l| l.include?('-Psage.js=true') },
       'template: the build stage builds with -Psage.js=true')
+
+# ---- the pull-request cache cleanup ------------------------------------------------------------
+# A pull request's caches live under refs/pull/<n>/merge, which no other ref restores: they only take
+# space from the branch entries under the same 10 GB limit. One job deletes them, with actions: write
+# and nothing else, no checkout and no third-party action; a fork's read-only token only warns.
+cleanup_triggers = trigger(cleanup) || {}
+check(cleanup_triggers.key?('workflow_call'), 'pr-cache-cleanup is callable with workflow_call')
+check((cleanup_triggers['pull_request'] || {})['types'] == ['closed'],
+      'pr-cache-cleanup runs when a pull request in this repository closes')
+check((cleanup['permissions'] || {}).empty?, 'pr-cache-cleanup gives the workflow no permissions')
+cleanup_jobs = cleanup['jobs'] || {}
+check(cleanup_jobs.size == 1, 'pr-cache-cleanup is a single job')
+cleanup_job = cleanup_jobs.values.first || {}
+check(cleanup_job['runs-on'] == 'ubuntu-latest', 'pr-cache-cleanup runs on ubuntu-latest')
+check((cleanup_job['permissions'] || {}) == { 'actions' => 'write' },
+      'pr-cache-cleanup asks for actions: write and nothing else')
+check(cleanup_job['if'].to_s.include?('github.event.pull_request.number'),
+      'pr-cache-cleanup skips a run that carries no pull-request number')
+cleanup_steps = cleanup_job['steps'] || []
+check(!cleanup_steps.empty?, 'pr-cache-cleanup has its step')
+cleanup_steps.each do |step|
+  check(step['uses'].nil?, "pr-cache-cleanup uses no action (#{step['uses']})")
+  check(!step['run'].to_s.include?('actions/checkout'), 'pr-cache-cleanup checks nothing out')
+end
+cleanup_delete = cleanup_steps.find { |s| s['run'] }
+cleanup_env = (cleanup_delete || {})['env'] || {}
+check(cleanup_env['GH_TOKEN'] == '${{ github.token }}', 'pr-cache-cleanup authenticates with the workflow token')
+check(cleanup_env['GH_REPO'] == '${{ github.repository }}', 'pr-cache-cleanup names the repository through env')
+check(cleanup_env['PR_NUMBER'] == '${{ github.event.pull_request.number }}',
+      'pr-cache-cleanup reads the pull-request number through env')
+cleanup_run = cleanup_delete['run'].to_s
+check(['refs/pull/', 'gh cache list', 'gh cache delete'].all? { |needle| cleanup_run.include?(needle) },
+      'pr-cache-cleanup lists and deletes caches under refs/pull/<n>/merge')
 
 # ---- SAGE's own CI uses the composite ----------------------------------------------------------
 ci_uses = steps_of(ci).map { |s| s['uses'] }.compact
@@ -585,6 +657,32 @@ expect 'locate: falls back to ANDROID_HOME' "$(output_of "$OUT" native-paths)" '
 expect 'locate: fails with no SDK root' "$?" 1
 GITHUB_OUTPUT="$OUT" NATIVE='ndk;../../etc' ANDROID_HOME=/sdk bash "$SDK" locate > "$WORK/log" 2>&1
 expect 'locate: rejects a path-escaping id' "$?" 1
+
+# locate: a package the runner image already has is neither cached nor installed. sdkmanager's
+# source.properties under <root>/<id with ; as /> is the marker; the image ships the NDK.
+image_sdk="$WORK/image-sdk"
+mkdir -p "$image_sdk/ndk/29.0.14206865" "$image_sdk/cmake/3.22.1"
+locate_in() { # <NATIVE>
+  OUT="$WORK/locate-$RANDOM$RANDOM"
+  : > "$OUT"
+  GITHUB_OUTPUT="$OUT" NATIVE="$1" ANDROID_SDK_ROOT="$image_sdk" ANDROID_HOME=/ignored RUNNER_OS=Linux \
+    bash "$SDK" locate > "$WORK/log" 2>&1
+  rc=$?
+}
+touch "$image_sdk/ndk/29.0.14206865/source.properties"
+locate_in 'ndk;29.0.14206865 cmake;3.22.1'
+expect 'locate: one package present, one missing' "$rc" 0
+expect 'locate: only the missing package is installed' "$(output_of "$OUT" missing)" 'cmake;3.22.1'
+expect 'locate: only the missing package is cached' "$(output_of "$OUT" native-paths)" "$image_sdk/cmake/3.22.1"
+expect 'locate: the key covers only the missing ids' "$(output_of "$OUT" native-key)" \
+  'sage-android-native-Linux-cmake;3.22.1'
+if grep -q 'already has: ndk;29.0.14206865' "$WORK/log"; then ok; else bad 'locate: says what the image already has'; fi
+touch "$image_sdk/cmake/3.22.1/source.properties"
+locate_in 'ndk;29.0.14206865 cmake;3.22.1'
+expect 'locate: every package present' "$rc" 0
+expect 'locate: nothing missing' "$(output_of "$OUT" missing)" ''
+expect 'locate: nothing cached' "$(output_of "$OUT" native-paths)" ''
+expect 'locate: no cache key' "$(output_of "$OUT" native-key)" ''
 
 # install: sdkmanager receives each id as its own argument.
 mkdir -p "$WORK/bin"
@@ -789,6 +887,76 @@ expect 'web pins: a non-version node pin fails' "$rc" 1
 web_pins 22 '' '1.22.22; touch pwned' ''
 expect 'web pins: a non-version yarn pin fails' "$rc" 1
 if [ -s "$OUT" ]; then bad 'web pins: a bad pin wrote outputs'; else ok; fi
+
+# ---- the pull-request cache cleanup, through its own script ------------------------------------
+CLEANUP="$WORK/pr-cache-cleanup.sh"
+ruby -ryaml -e '
+  doc = YAML.safe_load(File.read(ARGV[0]), aliases: false)
+  step = doc["jobs"].values.flat_map { |j| j["steps"] }.find { |s| s["run"] }
+  File.write(ARGV[1], step["run"])
+' "$ROOT/.github/workflows/pr-cache-cleanup.yml" "$CLEANUP"
+
+# A stub gh over a state directory: `cache list` prints the first 100 ids of $state/caches and
+# insists on the ref it was given; `cache delete` drops one id, unless $state/read-only says the
+# token cannot (a fork's pull request).
+mkdir -p "$WORK/gh-bin"
+cat > "$WORK/gh-bin/gh" <<'GH'
+#!/usr/bin/env bash
+set -euo pipefail
+state="$GH_STATE"
+case "${1:-} ${2:-}" in
+  'cache list')
+    [ "${4:-}" = "$GH_REF" ] || { echo "wrong ref: ${4:-}" >&2; exit 1; }
+    head -n 100 "$state/caches" 2>/dev/null || true
+    ;;
+  'cache delete')
+    [ -e "$state/read-only" ] && { echo "HTTP 403" >&2; exit 1; }
+    grep -vx "${3:-}" "$state/caches" > "$state/caches.next" || true
+    mv "$state/caches.next" "$state/caches"
+    printf '%s\n' "${3:-}" >> "$state/deleted"
+    ;;
+  *)
+    echo "unexpected gh $*" >&2
+    exit 1
+    ;;
+esac
+GH
+chmod +x "$WORK/gh-bin/gh"
+
+cleanup_state() {
+  STATE="$WORK/pr-$RANDOM$RANDOM"
+  mkdir -p "$STATE"
+  : > "$STATE/deleted"
+}
+cleanup_run() { # <pull-request number>
+  PATH="$WORK/gh-bin:$PATH" GH_STATE="$STATE" GH_REF="refs/pull/$1/merge" PR_NUMBER="$1" \
+    bash "$CLEANUP" > "$WORK/log" 2>&1
+  rc=$?
+}
+
+# More than gh's 100-entry page: every entry goes, and the ref is the pull request's merge ref.
+cleanup_state
+seq 1 250 > "$STATE/caches"
+cleanup_run 7
+expect 'pr caches: succeeds' "$rc" 0
+expect 'pr caches: every entry deleted across pages' "$(wc -l < "$STATE/deleted" | tr -d ' ')" 250
+expect 'pr caches: none left under the ref' "$(wc -l < "$STATE/caches" | tr -d ' ')" 0
+if grep -q 'Deleted 250 caches under refs/pull/7/merge' "$WORK/log"; then ok; else bad 'pr caches: says what it deleted'; fi
+
+# A fork's read-only token: warnings, not a failure, and no endless retry.
+cleanup_state
+seq 1 3 > "$STATE/caches"
+touch "$STATE/read-only"
+cleanup_run 7
+expect 'pr caches: a read-only token still succeeds' "$rc" 0
+if grep -q '::warning::could not delete cache' "$WORK/log"; then ok; else bad 'pr caches: a failed delete warns'; fi
+expect 'pr caches: a failed delete ends the loop' "$(wc -l < "$STATE/caches" | tr -d ' ')" 3
+
+# The number is validated before it becomes a ref.
+cleanup_state
+cleanup_run '7;touch pwned'
+expect 'pr caches: a number that is not digits is rejected' "$rc" 1
+if grep -q '::error::no pull-request number' "$WORK/log"; then ok; else bad 'pr caches: a clear error'; fi
 
 echo "ci-actions-test (shell): $passed passed, $failed failed"
 [ "$structure_status" -eq 0 ] && [ "$failed" -eq 0 ]
