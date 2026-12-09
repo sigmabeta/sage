@@ -1,10 +1,39 @@
 package net.sigmabeta.sage.server.metrics
 
 import io.micrometer.core.instrument.Tag
+import io.micrometer.core.instrument.binder.MeterBinder
+import io.micrometer.core.instrument.binder.jvm.ClassLoaderMetrics
+import io.micrometer.core.instrument.binder.jvm.JvmGcMetrics
+import io.micrometer.core.instrument.binder.jvm.JvmMemoryMetrics
+import io.micrometer.core.instrument.binder.jvm.JvmThreadMetrics
+import io.micrometer.core.instrument.binder.system.FileDescriptorMetrics
+import io.micrometer.core.instrument.binder.system.ProcessorMetrics
+import io.micrometer.core.instrument.binder.system.UptimeMetrics
+import io.micrometer.core.instrument.distribution.DistributionStatisticConfig
 import io.micrometer.prometheusmetrics.PrometheusConfig
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.metrics.micrometer.MicrometerMetrics
 import net.sigmabeta.sage.server.EnvReader
 import java.util.concurrent.CopyOnWriteArrayList
+
+/** Ktor's own prefix, replaced so the HTTP family reads like the rest of the registry. */
+private const val HTTP_METRIC_NAME = "http.server.requests"
+
+/**
+ * The JVM and process meters: memory, garbage collection, threads, class loading, the processor,
+ * uptime (which carries the process start time) and file descriptors.
+ */
+private val JVM_METER_BINDERS: List<MeterBinder> = listOf(
+    ClassLoaderMetrics(),
+    JvmMemoryMetrics(),
+    JvmGcMetrics(),
+    JvmThreadMetrics(),
+    ProcessorMetrics(),
+    UptimeMetrics(),
+    FileDescriptorMetrics(),
+)
 
 /**
  * The metrics surface of one server: a Prometheus registry with `app=<appName>` on every series, and
@@ -32,6 +61,25 @@ class SageMetrics(
     // Micrometer holds a gauge's state object weakly, and the object here is the supplier itself.
     // Without a strong reference the supplier is collected and the gauge silently stops reporting.
     private val gaugeStates = CopyOnWriteArrayList<() -> Double>()
+
+    /**
+     * Installs Ktor's Micrometer plugin on [app], pointed at this instance's registry. The app's
+     * own application then records one `http.server.requests` timer per request, labelled with the
+     * route template (never the request path), plus the JVM and process meters from
+     * [JVM_METER_BINDERS], with a percentile histogram so Prometheus can compute p50/p95/p99.
+     *
+     * Install it once, and before the app registers its own meters where you can.
+     */
+    fun install(app: Application) {
+        app.install(MicrometerMetrics) {
+            registry = this@SageMetrics.registry
+            metricName = HTTP_METRIC_NAME
+            distributionStatisticConfig = DistributionStatisticConfig.Builder()
+                .percentilesHistogram(true)
+                .build()
+            meterBinders = JVM_METER_BINDERS
+        }
+    }
 
     /** A counter, registered on first use. Increment it rather than keeping a second count. */
     fun counter(name: String, labels: Map<String, String> = emptyMap()): SageCounter {
