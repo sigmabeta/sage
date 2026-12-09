@@ -153,6 +153,17 @@ With the same sources, `compileKotlinJs`, `compileProductionExecutableKotlinJs` 
 identical inputs whatever the commit. `sage.server.web` serves the file like the rest of the bundle; the `server-support`
 static routes send no caching headers, so browsers fetch it again rather than keep a stale identity.
 
+**The production bundle's terser step.** Webpack's default terser `compress` options spend nearly all of a production
+bundle's time in `collapse_vars`: sage-sample takes 526s with the defaults and 26s with it off, for a bundle that grows
+from 6.05 MB to 6.46 MB (1669 KB to 1706 KB gzipped). `sage.js.app` therefore gives `jsBrowserProductionWebpack`
+webpack's default terser options with `collapse_vars: false`, and nothing else: the other compress options, mangling,
+source maps and the CSS/HTML minimizers keep webpack's defaults, and the development bundle is untouched. Webpack takes
+one config directory, so `stageWebpackConfig` writes SAGE's `00-sage-production-minifier.js` into
+`build/generated/webpackConfig.d` and copies the app's own `webpack.config.d` files after it, and the production
+webpack task reads that merged directory. The app keeps its own files where they are and does nothing. The snippet
+sets `optimization.minimizeOptions.javascript` on webpack 5.110.3 and later, and a `TerserPlugin` in
+`optimization.minimizer` before that.
+
 **Native modules as WebAssembly (`sage.js.emscripten`).** Apply it next to `sage.js.app` when the browser app
 ships C/C++ code built with Emscripten. The sources and CMake projects stay in the app; each module's
 `CMakeLists.txt` needs an `if(EMSCRIPTEN)` branch that builds an executable target named after the module's output
