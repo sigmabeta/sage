@@ -74,8 +74,8 @@ paths = { 'action.yml' => action_path, 'static-analysis.yml' => workflow_path, '
 check(action.dig('runs', 'using') == 'composite', 'the setup action is a composite action')
 action_inputs = action['inputs'] || {}
 %w[checkout ref submodules fetch-depth lfs java-version java-distribution android-packages android-native gradle
-   cache-url cache-user cache-password cache-encryption-key build-logic-cache cache-read-only cache-user-var
-   cache-password-var env maven-mirror].each do |name|
+   cache-url cache-user cache-password cache-encryption-key build-logic-cache cache-read-only
+   gradle-home-cache-excludes cache-user-var cache-password-var env maven-mirror].each do |name|
   check(action_inputs.key?(name), "setup action has input #{name}")
 end
 # What every SAGE app needs (.github/README.md, "Defaults"); the workflow is checked against these.
@@ -107,7 +107,7 @@ check(!call.empty?, 'static-analysis is a workflow_call workflow')
 workflow_inputs = call['inputs'] || {}
 %w[submodules fetch-depth lfs java-version java-distribution android-packages android-native tasks gradle-args
    pre-script post-script env cache-url cache-user-var cache-password-var build-logic-cache cache-read-only
-   report-name report-path if-no-files-found].each do |name|
+   gradle-home-cache-excludes report-name report-path if-no-files-found].each do |name|
   check(workflow_inputs.key?(name), "static-analysis has input #{name}")
 end
 APP_DEFAULTS.each do |name, value|
@@ -299,7 +299,8 @@ web_call = (trigger(web) || {})['workflow_call'] || {}
 check(!web_call.empty?, 'web is a workflow_call workflow')
 web_inputs = web_call['inputs'] || {}
 %w[submodules fetch-depth lfs java-version java-distribution android-packages android-native env maven-mirror
-   cache-url cache-user-var cache-password-var build-logic-cache cache-read-only node-version node-version-file
+   cache-url cache-user-var cache-password-var build-logic-cache cache-read-only gradle-home-cache-excludes
+   node-version node-version-file
    yarn-version yarn-version-file yarn-lock tool-cache-path tool-cache-key-files pre-build gradle-tasks
    gradle-args extra-gradle-args verify-bundle distribution-name distribution-path if-no-files-found
    image-dockerfile image-target image-dist-path image-context image-name image-platform image-build-args
@@ -314,9 +315,25 @@ APP_DEFAULTS.merge('android-native' => 'false').each do |name, value|
   check(web_inputs.dig(name, 'default') == value, "web defaults #{name} to '#{value}'")
 end
 %w[java-version java-distribution android-packages maven-mirror cache-user-var cache-password-var build-logic-cache
-   cache-read-only].each do |name|
+   cache-read-only gradle-home-cache-excludes].each do |name|
   check(web_inputs.dig(name, 'default') == workflow_inputs.dig(name, 'default'),
         "web and static-analysis default #{name} alike")
+end
+
+# ---- the artifact transforms stay out of the Gradle User Home cache ----------------------------
+# An app's Actions cache sits over GitHub's 10 GB per-repository limit, so entries are evicted within
+# minutes, the configuration-cache and build-logic entries included. Transforms are recomputable from
+# the dependencies, and setup-gradle deletes excluded paths before saving. Gradle 9 keeps them under
+# caches/<version>/transforms; older versions under caches/transforms-4. One default and one
+# pass-through, identical in the composite and both workflows; '' passes nothing and caches them all.
+GRADLE_HOME_CACHE_EXCLUDES = "caches/*/transforms\ncaches/transforms-4"
+{ 'action.yml' => action_inputs, 'static-analysis.yml' => workflow_inputs, 'web.yml' => web_inputs }.each do |label, inputs|
+  check(inputs.dig('gradle-home-cache-excludes', 'default').to_s.strip == GRADLE_HOME_CACHE_EXCLUDES,
+        "#{label}: defaults gradle-home-cache-excludes to the artifact transforms")
+end
+setup_docs.each do |label, doc|
+  check(gradle_step.call(doc).dig('with', 'gradle-home-cache-excludes') == '${{ inputs.gradle-home-cache-excludes }}',
+        "#{label}: passes gradle-home-cache-excludes to setup-gradle")
 end
 check(web_inputs.dig('image-dockerfile', 'default') == '', 'web builds no image unless asked')
 check(web_inputs.dig('image-target', 'default') == 'smoke', "web's image target is the template's `smoke`")
