@@ -1,6 +1,8 @@
 import net.sigmabeta.sage.plugins.web.CheckWebIndexHtml
 import net.sigmabeta.sage.plugins.web.GenerateWebBuildInfo
 import net.sigmabeta.sage.plugins.web.SageWebBundle
+import net.sigmabeta.sage.plugins.web.StageWebpackConfig
+import net.sigmabeta.sage.plugins.web.WEBPACK_MINIFIER_FILE
 import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.tasks.Copy
@@ -212,6 +214,29 @@ class SageWebPluginsTest {
         listOf("jsBrowserProductionWebpack", "jsBrowserDevelopmentWebpack").forEach { name ->
             assertTrue(":apps:js:checkWebIndexHtml" in js.taskNamed(name).dependencyPaths(), name)
         }
+    }
+
+    @Test
+    fun `the production webpack config carries the minifier snippet, then the app's own webpack config files`() {
+        val js = builds().js
+        val appConfig = File(js.projectDir, "webpack.config.d/okio-node-polyfills.js").apply {
+            parentFile.mkdirs()
+            writeText("config.resolve = config.resolve || {};\n")
+        }
+
+        (js.taskNamed("stageWebpackConfig") as StageWebpackConfig).stage()
+        val webpack = js.taskNamed("jsBrowserProductionWebpack") as KotlinWebpack
+        webpack.generateConfigOnly = true
+        webpack.configFile.get().parentFile.mkdirs()
+        webpack.doExecute()
+
+        val generated = webpack.configFile.get().readText()
+        val snippetAt = generated.indexOf("// $WEBPACK_MINIFIER_FILE")
+        val appConfigAt = generated.indexOf("// ${appConfig.name}")
+        assertTrue(snippetAt >= 0, generated)
+        assertTrue("collapse_vars: false" in generated, generated)
+        assertTrue(appConfigAt > snippetAt, "the app's own $appConfig must still run, after the snippet:\n$generated")
+        assertTrue("config.resolve = config.resolve || {};" in generated, generated)
     }
 
     @Test

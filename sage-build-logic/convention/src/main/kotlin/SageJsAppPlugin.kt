@@ -9,7 +9,9 @@ import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import net.sigmabeta.sage.plugins.web.CheckWebIndexHtml
 import net.sigmabeta.sage.plugins.web.GenerateWebBuildInfo
 import net.sigmabeta.sage.plugins.web.SageWebBundle
+import net.sigmabeta.sage.plugins.web.StageWebpackConfig
 import net.sigmabeta.sage.plugins.web.WEB_BUILD_INFO_SCRIPT
+import net.sigmabeta.sage.plugins.web.WEBPACK_MINIFIER_SNIPPET
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.provider.Property
@@ -19,6 +21,7 @@ import org.gradle.api.tasks.TaskProvider
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.create
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack
 import java.io.File
 
 /**
@@ -106,6 +109,8 @@ class SageJsAppPlugin : Plugin<Project> {
             // check's marker is not an input of webpack.
             tasks.named { it in WEBPACK_TASKS }.configureEach { dependsOn(checkIndexHtml) }
 
+            configureWebpackProductionMinifier()
+
             exposeBundle(SageWebBundle.PRODUCTION)
             exposeBundle(SageWebBundle.DEVELOPMENT)
         }
@@ -129,6 +134,33 @@ class SageJsAppPlugin : Plugin<Project> {
             marker.set(layout.buildDirectory.file("checkWebIndexHtml/ok"))
         }
 
+    /**
+     * Stages the app's own `webpack.config.d` files after SAGE's production terser snippet, and points the
+     * production webpack task at the staged directory.
+     *
+     * Kotlin/JS takes one config directory and appends the app's `webpack.config.d` files last. So the snippet
+     * cannot be added through them (that would write into the app's source tree) and the directory cannot simply
+     * be replaced (the app's files would be lost): [StageWebpackConfig] merges both outside the source tree, with
+     * the snippet's `00-` name sorting first. The snippet is a task input so a SAGE change to it invalidates the
+     * cached bundle; the app's files are already an input of the webpack task.
+     */
+    private fun Project.configureWebpackProductionMinifier() {
+        val stagedDirectory = layout.buildDirectory.dir("generated/webpackConfig.d")
+        val stage = tasks.register("stageWebpackConfig", StageWebpackConfig::class.java) {
+            group = "build"
+            description = "Stages SAGE's production terser snippet before the app's own webpack.config.d files."
+            appConfigs.from(fileTree(projectDir.resolve("webpack.config.d")) { include("*.js") })
+            outputDirectory.set(stagedDirectory)
+        }
+        tasks.named(WEBPACK_PRODUCTION_TASK, KotlinWebpack::class.java) {
+            dependsOn(stage)
+            inputs.property("sage.webpack.productionMinifier", WEBPACK_MINIFIER_SNIPPET)
+            webpackConfigApplier {
+                configDirectory = stagedDirectory.get().asFile
+            }
+        }
+    }
+
     /** A consumable variant holding the distribution of [flavour], built by the Kotlin/JS distribution task. */
     private fun Project.exposeBundle(flavour: String) {
         configurations.consumable(SageWebBundle.elementsName(flavour)) {
@@ -146,4 +178,7 @@ class SageJsAppPlugin : Plugin<Project> {
 }
 
 /** The Kotlin/JS webpack tasks that bundle the app, one per binary mode. */
-private val WEBPACK_TASKS = setOf("jsBrowserProductionWebpack", "jsBrowserDevelopmentWebpack")
+private val WEBPACK_TASKS = setOf(WEBPACK_PRODUCTION_TASK, "jsBrowserDevelopmentWebpack")
+
+/** The webpack task that builds the production bundle, whose terser step gets SAGE's fast compress options. */
+private const val WEBPACK_PRODUCTION_TASK = "jsBrowserProductionWebpack"
