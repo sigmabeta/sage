@@ -311,17 +311,19 @@ reaches an app only when the app takes the bump.
   `v` or a `<path>/v` prefix. `ci-v1` matches neither, so Dependabot would never propose `ci-v2`.
 - `ci-v1` stays published, at the same commit as `v1`, for references made before the switch.
 
+**v7** (not yet tagged) is compatible. It restores the included build-logic builds' `build/` outputs
+under an exact key (`build-logic-cache`, on by default): Gradle counts them as configuration-cache
+inputs, so without them a fresh runner rebuilds configuration even with `cache-encryption-key` set.
+It also adds `cache-read-only`, which forces setup-gradle's Gradle User Home cache writes on or off
+(empty keeps its default), so an app can let one job write the cache and the rest only read it.
+
 **v6** (not yet tagged) is a breaking change for apps that release on Android. Android builds are
 `0.0.0-dev` unless `SAGE_RELEASE` is `true` (see [Release workflows](#release-workflows)), so an app
 sets `SAGE_RELEASE: 'true'` at the top level of every workflow that publishes an Android release,
 and updates anything that expects the old debug version `0.1.0`. v6 also installs the Android SDK
 packages with the runner image's own `sdkmanager` instead of `android-actions/setup-android` (one
 call for every package, nothing downloaded), and adds `cache-encryption-key`. Passed to
-`setup-gradle`, it enables saving and restoring Gradle's configuration cache between runs. v6 also
-restores the included build-logic builds' `build/` outputs under an exact key (`build-logic-cache`,
-on by default), because Gradle counts them as configuration-cache inputs and a fresh runner would
-otherwise rebuild configuration; and it adds `cache-read-only`, which forces setup-gradle's cache
-writes on or off (empty keeps its default). An app
+`setup-gradle`, it enables saving and restoring Gradle's configuration cache between runs. An app
 passes `cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}` wherever it passes
 `cache-password`, and creates the secret:
 
