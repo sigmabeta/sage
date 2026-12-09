@@ -16,9 +16,10 @@ metrics.start()                       // GET /metrics, on a Netty engine of its 
 Runtime.getRuntime().addShutdownHook(Thread { metrics.stop() })
 ```
 
-`my-app` is the value of the `app` label on every series. Install before the app registers meters
-of its own where you can: the plugin adds a distribution filter, and Micrometer warns when meters
-already exist by then.
+`my-app` is the value of the `app` label on every series. The registry's tags and filters are set when
+`SageMetrics` is built, so facade meters registered before `install` are fine. Install before the app
+registers meters of its own where you can, all the same: the plugin adds a distribution filter at
+install, and Micrometer warns when meters already exist by then.
 
 `install` adds:
 

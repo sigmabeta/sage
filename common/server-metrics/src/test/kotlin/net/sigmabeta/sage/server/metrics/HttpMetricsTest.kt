@@ -66,6 +66,27 @@ class HttpMetricsTest {
     }
 
     @Test
+    fun `the address label stays dropped when a meter predates install`() = testApplication {
+        val metrics = metrics()
+        // An app that records at startup registers facade meters before the Ktor module installs.
+        metrics.gauge("queue_depth") { 1.0 }
+        application {
+            metrics.install(this)
+            routing {
+                get("/items/{id}") { call.respondText("an item") }
+            }
+        }
+
+        client.get("/items/1")
+
+        val http = metrics.scrape().lines().filter { it.startsWith("http_server_requests_") }
+        assertTrue(http.isNotEmpty())
+        for (line in http) {
+            assertFalse(line.contains("address="), line)
+        }
+    }
+
+    @Test
     fun `every sample the plugin registers carries the app tag`() = testApplication {
         val metrics = metrics("sage-sample-test")
         application {
