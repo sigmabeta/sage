@@ -35,8 +35,11 @@ private const val STOP_GRACE_MILLIS = 1_000L
 /**
  * The JVM and process meters: memory, garbage collection, threads, class loading, the processor,
  * uptime (which carries the process start time) and file descriptors.
+ *
+ * Built per install: binders keep per-registry state (the GC listener, most visibly), so two
+ * applications in one JVM do not share them.
  */
-private val JVM_METER_BINDERS: List<MeterBinder> = listOf(
+private fun jvmMeterBinders(): List<MeterBinder> = listOf(
     ClassLoaderMetrics(),
     JvmMemoryMetrics(),
     JvmGcMetrics(),
@@ -102,7 +105,7 @@ class SageMetrics(
             distributionStatisticConfig = DistributionStatisticConfig.Builder()
                 .percentilesHistogram(true)
                 .build()
-            meterBinders = JVM_METER_BINDERS
+            meterBinders = jvmMeterBinders()
         }
     }
 
