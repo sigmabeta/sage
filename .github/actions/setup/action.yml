@@ -154,19 +154,22 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       run: bash "$ACTION_PATH/android-sdk.sh" locate
 
+    # locate decides what the runner image already has, so the cache and the install cover only the
+    # missing packages: the image preinstalls the NDK, and caching that again is bytes no other ref
+    # needs against the same 10 GB limit the Gradle caches live under.
     - name: Cache the native SDK packages
       id: native-cache
-      if: steps.sdk.outputs.native != ''
+      if: steps.native.outputs.missing != ''
       uses: actions/cache@v4
       with:
         path: ${{ steps.native.outputs.native-paths }}
-        key: ${{ steps.sdk.outputs.native-key }}
+        key: ${{ steps.native.outputs.native-key }}
 
     - name: Install the native SDK packages
-      if: steps.sdk.outputs.native != '' && steps.native-cache.outputs.cache-hit != 'true'
+      if: steps.native.outputs.missing != '' && steps.native-cache.outputs.cache-hit != 'true'
       shell: bash
       env:
-        NATIVE: ${{ steps.sdk.outputs.native }}
+        NATIVE: ${{ steps.native.outputs.missing }}
         ACTION_PATH: ${{ github.action_path }}
       run: bash "$ACTION_PATH/android-sdk.sh" install
 

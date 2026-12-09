@@ -200,6 +200,23 @@ check((sdk_step.call(action)['env'] || {})['PACKAGES'] == '${{ steps.sdk.outputs
 check((sdk_step.call(workflow)['env'] || {})['PACKAGES'] == '${{ steps.sdk.outputs.packages }}',
       'the workflow installs the resolved packages, never the raw input')
 
+# The native cache and install cover only what the runner image lacks: locate decides, so its outputs
+# feed the cache key and paths and the install, and both steps skip when nothing is missing.
+{ 'action.yml' => action, 'static-analysis.yml' => workflow, 'web.yml' => web }.each do |label, doc|
+  cache = steps_of(doc).find { |s| s['name'] == SDK_STEPS[3] }
+  install = steps_of(doc).find { |s| s['name'] == SDK_STEPS[4] }
+  check(cache && cache['if'] == "steps.native.outputs.missing != ''",
+        "#{label}: the native cache is skipped when the image has every package")
+  check(cache && cache.dig('with', 'path') == '${{ steps.native.outputs.native-paths }}',
+        "#{label}: the native cache holds only the missing packages' paths")
+  check(cache && cache.dig('with', 'key') == '${{ steps.native.outputs.native-key }}',
+        "#{label}: the native cache is keyed on the missing packages")
+  check(install && install['if'].to_s.include?("steps.native.outputs.missing != ''"),
+        "#{label}: the native install is skipped when the image has every package")
+  check(install && (install['env'] || {})['NATIVE'] == '${{ steps.native.outputs.missing }}',
+        "#{label}: the native install receives the missing packages")
+end
+
 # The configuration cache survives between runs only with a cache-encryption-key. The action takes
 # it as an input, the workflows as an optional secret; each hands it to setup-gradle.
 check(action_inputs.dig('cache-encryption-key', 'default') == '', 'cache-encryption-key defaults to empty')
@@ -602,6 +619,32 @@ expect 'locate: falls back to ANDROID_HOME' "$(output_of "$OUT" native-paths)" '
 expect 'locate: fails with no SDK root' "$?" 1
 GITHUB_OUTPUT="$OUT" NATIVE='ndk;../../etc' ANDROID_HOME=/sdk bash "$SDK" locate > "$WORK/log" 2>&1
 expect 'locate: rejects a path-escaping id' "$?" 1
+
+# locate: a package the runner image already has is neither cached nor installed. sdkmanager's
+# source.properties under <root>/<id with ; as /> is the marker; the image ships the NDK.
+image_sdk="$WORK/image-sdk"
+mkdir -p "$image_sdk/ndk/29.0.14206865" "$image_sdk/cmake/3.22.1"
+locate_in() { # <NATIVE>
+  OUT="$WORK/locate-$RANDOM$RANDOM"
+  : > "$OUT"
+  GITHUB_OUTPUT="$OUT" NATIVE="$1" ANDROID_SDK_ROOT="$image_sdk" ANDROID_HOME=/ignored RUNNER_OS=Linux \
+    bash "$SDK" locate > "$WORK/log" 2>&1
+  rc=$?
+}
+touch "$image_sdk/ndk/29.0.14206865/source.properties"
+locate_in 'ndk;29.0.14206865 cmake;3.22.1'
+expect 'locate: one package present, one missing' "$rc" 0
+expect 'locate: only the missing package is installed' "$(output_of "$OUT" missing)" 'cmake;3.22.1'
+expect 'locate: only the missing package is cached' "$(output_of "$OUT" native-paths)" "$image_sdk/cmake/3.22.1"
+expect 'locate: the key covers only the missing ids' "$(output_of "$OUT" native-key)" \
+  'sage-android-native-Linux-cmake;3.22.1'
+if grep -q 'already has: ndk;29.0.14206865' "$WORK/log"; then ok; else bad 'locate: says what the image already has'; fi
+touch "$image_sdk/cmake/3.22.1/source.properties"
+locate_in 'ndk;29.0.14206865 cmake;3.22.1'
+expect 'locate: every package present' "$rc" 0
+expect 'locate: nothing missing' "$(output_of "$OUT" missing)" ''
+expect 'locate: nothing cached' "$(output_of "$OUT" native-paths)" ''
+expect 'locate: no cache key' "$(output_of "$OUT" native-key)" ''
 
 # install: sdkmanager receives each id as its own argument.
 mkdir -p "$WORK/bin"
