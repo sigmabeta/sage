@@ -23,25 +23,32 @@ On every target the store lives while the screen is in its back stack, including
 screen covers it, and is cleared exactly once when the screen is popped. Pushing the screen again
 builds a fresh view model.
 
-- **Android scopes the store to the hosting Activity and `screen.key`.** It is not a passthrough to
-  Voyager's per-screen owner: Voyager keeps that owner in a process-wide map keyed by `screen.key`
-  alone, so when an Activity is relaunched in the same process (`FLAG_ACTIVITY_CLEAR_TASK`), the
-  finishing Activity's teardown would clear the new Activity's view models mid-load. Each Activity
-  keeps its own stores in a view model in its own `ViewModelStore`, so they survive rotation and are
-  cleared when that Activity finishes for good. The wrapper also provides the screen's
-  `LocalLifecycleOwner` (resumed while shown, created while covered) and
-  `LocalSavedStateRegistryOwner` (restored after process death), replacing Voyager's for `content`.
-  Voyager's "screen left the stack" signal is keyed only by `screen.key`; `ScreenStoreRouter` in
-  `HostScopedScreenStore.kt` documents how it is attributed to a host. Without view-tree owners
-  (no Activity) it falls back to Voyager's owner.
+- **Android scopes the store to the hosting Activity (or Fragment view) and the screen's slot in its
+  navigator.** It is not a passthrough to Voyager's per-screen owner: Voyager keeps that owner in a
+  process-wide map keyed by `screen.key` alone, so when an Activity is relaunched in the same
+  process (`FLAG_ACTIVITY_CLEAR_TASK`), the finishing Activity's teardown would clear the new
+  Activity's view models mid-load. Each host keeps its own stores in a view model in its own
+  `ViewModelStore`, so they survive rotation and are cleared when that host finishes for good.
+  The host is whatever the `ComposeView`'s view tree names as `ViewModelStoreOwner` and
+  `LifecycleOwner`; when the view tree has neither, the wrapper falls back to Voyager's own owner.
+- The wrapper also provides the screen's `LocalLifecycleOwner` (resumed while shown, created while
+  covered) and `LocalSavedStateRegistryOwner`, replacing Voyager's for `content`. Every screen's
+  saved state, covered ones included, is written when the host saves its state or stops (an
+  Activity saves before stopping below API 28 and after from 28), and restored after process death.
+- Voyager's "screen left the stack" signal is keyed only by `screen.key`; `ScreenStoreRouter` in
+  `HostScopedScreenStore.kt` documents how it is attributed to a host and a navigator.
 - On JVM and JS the store hangs off a Voyager `ScreenModel` keyed by `screen.key`.
-- **Within one host, `key` defines "the same screen".** Two arguments of one destination need two
-  keys, or they share a store.
+- **Within one navigator, `key` defines "the same screen".** Two arguments of one destination need
+  two keys, or they share a store. On Android, the same key in two navigators of one host (say one
+  detail screen pushed in two tabs) gets a store in each, like each tab's own saved UI state; on
+  JVM and JS they share one.
 
 What this does not cover, because it is Voyager's and still process-wide by key: an app calling
 Voyager's `rememberScreenModel` or `LifecycleEffectOnce` directly, navigator-scoped screen models,
 and anything that reads `LocalLifecycleOwner` between the navigator and this wrapper (it sees
-Voyager's owner). On JVM and JS, two windows showing the same keys would share a store.
+Voyager's owner). On JVM and JS, two windows showing the same keys would share a store. The Android
+store reads Voyager's `@InternalVoyagerApi` `Navigator.key`, the one identity a navigator keeps
+across its host's recreation, so a Voyager upgrade should re-run this module's tests.
 
 ## `ScreenLifecycleEffect(actionSink)`
 
@@ -63,15 +70,17 @@ previews.
 
 `jvmTest` drives the real Voyager `Navigator` and the effect through Compose UI tests
 (`runComposeUiTest`) on the desktop host. `HostScopedScreenStoreTest` runs the Android store with
-stand-in hosts: two hosts alive at once where one finishes, a rotation, and pops. The Android actual
-only finds the host in the view tree, and the JS actual is the same code as JVM; neither is exercised
-by a host test here (the specs also compile into `androidDeviceTest`, where the public wrapper takes
-the Android path).
+stand-in hosts: two hosts alive at once where one finishes, rotation, a Fragment-style view coming
+back, one key in two navigators, saving covered screens, and pops. The specs also compile into
+`androidDeviceTest`, which adds `ActivityRelaunchTest`: two real Activities, a `CLEAR_TASK`
+relaunch in one process, through the public wrapper. Device tests run instrumented only; the JS
+actual is the same code as JVM and has no test here.
 
 ## Module facts
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
 - **Targets:** Android, JVM; JS when built with `-Psage.js`
-- **Source sets:** `commonMain`, `androidMain`, `jvmMain`, `jsMain`; `jvmTest`
+- **Source sets:** `commonMain`, `androidMain`, `jvmMain`, `jsMain`; `jvmTest`, `androidDeviceTest`
+  (which also compiles `jvmTest`'s specs)
 - **Dependencies:** `:common:appcomm` and Voyager's screen model (both `api`: in public signatures); Voyager's
   navigator and AndroidX lifecycle for Compose (`implementation`)

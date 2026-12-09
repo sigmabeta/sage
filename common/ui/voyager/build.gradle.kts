@@ -37,6 +37,8 @@ kotlin {
             dependencies {
                 implementation(libs.voyager.navigator)
                 implementation(libs.androidx.lifecycle.runtimeCompose)
+                // ActivityRelaunchTest hosts the screens in real Activities.
+                implementation(libs.androidx.activity.compose)
             }
         }
     }
