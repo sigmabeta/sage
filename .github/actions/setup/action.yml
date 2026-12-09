@@ -81,6 +81,15 @@ inputs:
       Passed to setup-gradle's `cache-read-only`. Empty keeps its default (read-only except on the
       default branch); 'true' never writes the Gradle User Home cache, 'false' always does.
     default: ''
+  gradle-home-cache-excludes:
+    description: >-
+      Passed to setup-gradle's `gradle-home-cache-excludes`: paths within the Gradle User Home it
+      leaves out of the cache. Defaults to the artifact transforms, which Gradle recomputes from the
+      dependencies and which swell a cache past the repository's limit. Empty caches everything,
+      setup-gradle's own default.
+    default: |-
+      caches/*/transforms
+      caches/transforms-4
   cache-user-var:
     description: Name of the environment variable the build reads the cache user from.
     default: 'GRADLE_CACHE_USER'
@@ -220,6 +229,7 @@ runs:
       with:
         cache-encryption-key: ${{ inputs.cache-encryption-key }}
         cache-read-only: ${{ inputs.cache-read-only == 'true' || (inputs.cache-read-only != 'false' && github.event.repository != null && github.ref_name != github.event.repository.default_branch) }}
+        gradle-home-cache-excludes: ${{ inputs.gradle-home-cache-excludes }}
 
     # Gradle counts the included build-logic builds' outputs as configuration-cache inputs, so a fresh
     # runner restores the configuration cache and still rebuilds configuration unless these are there
