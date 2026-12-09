@@ -90,8 +90,8 @@ class SageMetrics(
     /**
      * Installs Ktor's Micrometer plugin on [app], pointed at this instance's registry. The app's
      * own application then records one `http.server.requests` timer per request, labelled with the
-     * route template (never the request path), plus the JVM and process meters from
-     * [JVM_METER_BINDERS], with a percentile histogram so Prometheus can compute p50/p95/p99.
+     * route template (never the request path), plus the JVM and process meters, with a percentile
+     * histogram so Prometheus can compute p50/p95/p99.
      *
      * Install it once, and before the app registers its own meters where you can.
      */
