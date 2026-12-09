@@ -41,7 +41,7 @@ internal expect fun currentScreenStoreHost(): ScreenStoreHost?
  *   `onCleared()` once. A composition-scoped `remember` would not do: Voyager leaves a covered
  *   screen's composition, which would clear the store and rebuild the view model on the way back.
  *
- * Within one host, the screen's `key` defines "the same screen": give two arguments of one
+ * Within one navigator, the screen's `key` defines "the same screen": give two arguments of one
  * destination two keys, or they will share a store.
  */
 @Composable
