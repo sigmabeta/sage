@@ -27,6 +27,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `pdf` | `net.sigmabeta.sage:pdf` | PDF config model types |
 | `perf` | `net.sigmabeta.sage:perf` | Performance monitoring abstraction |
 | `search` | `net.sigmabeta.sage:search` | Search query pipeline: debounce, minimum length, superseded-search cancellation, settled-results history gate |
+| `server-metrics` | `net.sigmabeta.sage:server-metrics` | Prometheus metrics for web apps: Ktor's Micrometer install (HTTP and JVM meters, an `app` tag, a percentile histogram), a typed counter/timer/gauge facade, and an exposition listener on its own engine (plain JVM) |
 | `server-support` | `net.sigmabeta.sage:server-support` | Ktor server helpers for web apps: environment reader, loopback check, single-page static serving with caller-supplied asset rules, JSON 404 for unknown API paths (plain JVM) |
 | `settings/general` | `net.sigmabeta.sage:general` | General settings model |
 | `settings/environment` | `net.sigmabeta.sage:environment` | Environment/server settings |

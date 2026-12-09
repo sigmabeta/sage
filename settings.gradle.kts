@@ -82,6 +82,7 @@ include(
     ":common:pdf",
     ":common:perf",
     ":common:search",
+    ":common:server-metrics",
     ":common:server-support",
     ":common:settings:environment",
     ":common:settings:general",

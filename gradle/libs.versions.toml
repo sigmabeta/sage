@@ -69,6 +69,10 @@ ktor = "3.6.1"
 # Logback — SLF4J backend Ktor uses for its own logging. Classic, not slim, since this is a
 # server deployment where one extra MB doesn't matter for one extra dep.
 logback = "1.6.7"
+# Micrometer — the metrics backend Ktor's Micrometer plugin and this repo's exposition use. Pinned
+# to the 1.17 line, the one ktor-server-metrics-micrometer 3.6.1 is built against; the patch is the
+# newest on that line. Micrometer's own release train moves faster than Ktor's.
+micrometer = "1.17.3"
 ksp = "2.3.14"
 # licensePlugin = "0.9.8" # No support for AGP 9 yet
 material = "1.14.0"
@@ -242,6 +246,7 @@ ktor-server-partial-content    = { group = "io.ktor", name = "ktor-server-partia
 ktor-server-auto-head-response = { group = "io.ktor", name = "ktor-server-auto-head-response",  version.ref = "ktor" }
 ktor-server-call-logging       = { group = "io.ktor", name = "ktor-server-call-logging",        version.ref = "ktor" }
 ktor-server-test-host          = { group = "io.ktor", name = "ktor-server-test-host",           version.ref = "ktor" }
+ktor-server-metrics-micrometer = { group = "io.ktor", name = "ktor-server-metrics-micrometer", version.ref = "ktor" }
 ktor-serialization-kotlinx-json = { group = "io.ktor", name = "ktor-serialization-kotlinx-json", version.ref = "ktor" }
 
 # Ktor JS client (apps/js → server) — kotlinx-serialization JSON wire format, JS engine binding.
@@ -254,6 +259,16 @@ ktor-client-mock               = { group = "io.ktor", name = "ktor-client-mock",
 
 logback-classic                = { group = "ch.qos.logback", name = "logback-classic", version.ref = "logback" }
 
+# Micrometer — Ktor's Micrometer plugin, the core API it registers through, and the Prometheus
+# registry whose scrape the metrics endpoint serves. The registry artifact carries the Prometheus
+# client.
+micrometer-core = { group = "io.micrometer", name = "micrometer-core", version.ref = "micrometer" }
+micrometer-registry-prometheus = { group = "io.micrometer", name = "micrometer-registry-prometheus", version.ref = "micrometer" }
+
+# SLF4J — used directly for the "metrics are exposed" warning. Versionless on purpose: the version
+# comes from ktor-server-core's `api` dependency, so it cannot drift from Ktor's.
+slf4j-api = { group = "org.slf4j", name = "slf4j-api" }
+
 # SAGE module coordinates — group:name matches auto-substitution (group set in root build.gradle.kts,
 # name = last path segment of the module path so Gradle can substitute without explicit rules)
 sage-common-analytics = { group = "net.sigmabeta.sage", name = "analytics" }
@@ -262,6 +277,7 @@ sage-common-appcomm = { group = "net.sigmabeta.sage", name = "appcomm" }
 sage-common-appinfo = { group = "net.sigmabeta.sage", name = "appinfo" }
 sage-common-atomic-files = { group = "net.sigmabeta.sage", name = "atomic-files" }
 sage-common-connectivity = { group = "net.sigmabeta.sage", name = "connectivity" }
+sage-common-server-metrics = { group = "net.sigmabeta.sage", name = "server-metrics" }
 sage-common-server-support = { group = "net.sigmabeta.sage", name = "server-support" }
 sage-common-storage-common = { group = "net.sigmabeta.sage", name = "common" }
 sage-common-coroutines = { group = "net.sigmabeta.sage", name = "coroutines" }
