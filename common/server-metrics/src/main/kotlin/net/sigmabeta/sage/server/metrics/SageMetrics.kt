@@ -91,6 +91,9 @@ class SageMetrics(
 ) {
     private val registry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT).also {
         it.config().commonTags(APP_LABEL, appName)
+        // Before any meter exists: a filter added later makes Micrometer warn, and apps register
+        // facade meters before their Ktor module calls install().
+        it.config().meterFilter(DROP_ADDRESS_TAG)
     }
 
     // Micrometer holds a gauge's state object weakly, and the object here is the supplier itself.
@@ -112,10 +115,11 @@ class SageMetrics(
      * route template (never the request path), plus the JVM and process meters, with a percentile
      * histogram so Prometheus can compute p50/p95/p99.
      *
-     * Install it once, and before the app registers its own meters where you can.
+     * Install it once. The registry's own tags and filters are set when this instance is built, so
+     * registering facade meters before install is fine; install first only so Ktor's plugin adds its
+     * distribution filter before any meter exists, which is when Micrometer warns.
      */
     fun install(app: Application) {
-        registry.config().meterFilter(DROP_ADDRESS_TAG)
         app.install(MicrometerMetrics) {
             registry = this@SageMetrics.registry
             metricName = HTTP_METRIC_NAME
