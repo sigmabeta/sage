@@ -16,12 +16,15 @@ import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.MutableCreationExtras
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 
 internal actual val voyagerProvidesScreenStore: Boolean = true
 
 /**
- * The view tree's owners: the Activity (or whatever hosts the `ComposeView`). Null without them,
- * where the screen falls back to Voyager's own owner.
+ * The view tree's owners: the Activity, or a Fragment's view, or whatever else hosts the
+ * `ComposeView`. Null when the view tree has no `ViewModelStoreOwner` or `LifecycleOwner`; the
+ * screen then falls back to Voyager's own owner.
  */
 @Composable
 internal actual fun currentScreenStoreHost(): ScreenStoreHost? {
@@ -33,7 +36,13 @@ internal actual fun currentScreenStoreHost(): ScreenStoreHost? {
         if (storeOwner == null || lifecycleOwner == null) {
             null
         } else {
-            ViewTreeScreenStoreHost(storeOwner, lifecycleOwner, context.findActivity(), context.applicationContext)
+            ViewTreeScreenStoreHost(
+                viewModelStoreOwner = storeOwner,
+                lifecycleOwner = lifecycleOwner,
+                savedStateRegistry = view.findViewTreeSavedStateRegistryOwner()?.savedStateRegistry,
+                activity = context.findActivity(),
+                applicationContext = context.applicationContext,
+            )
         }
     }
 }
@@ -41,6 +50,7 @@ internal actual fun currentScreenStoreHost(): ScreenStoreHost? {
 private class ViewTreeScreenStoreHost(
     override val viewModelStoreOwner: ViewModelStoreOwner,
     private val lifecycleOwner: LifecycleOwner,
+    override val savedStateRegistry: SavedStateRegistry?,
     private val activity: Activity?,
     applicationContext: Context,
 ) : ScreenStoreHost {
