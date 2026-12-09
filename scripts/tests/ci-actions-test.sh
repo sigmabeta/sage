@@ -342,16 +342,15 @@ end
         "web and static-analysis default #{name} alike")
 end
 
-# ---- the artifact transforms stay out of the Gradle User Home cache ----------------------------
-# An app's Actions cache sits over GitHub's 10 GB per-repository limit, so entries are evicted within
-# minutes, the configuration-cache and build-logic entries included. Transforms are recomputable from
-# the dependencies, and setup-gradle deletes excluded paths before saving. Gradle 9 keeps them under
-# caches/<version>/transforms; older versions under caches/transforms-4. One default and one
+# ---- gradle-home-cache-excludes: a pass-through, empty by default ------------------------------
+# v8 defaulted it to the artifact transforms; setup-gradle deletes excluded paths right after
+# restoring, and a reused configuration cache loads build-logic classes from instrumented jars under
+# caches/<version>/transforms, so every reuse failed with a missing class. One default and one
 # pass-through, identical in the composite and both workflows; '' passes nothing and caches them all.
-GRADLE_HOME_CACHE_EXCLUDES = "caches/*/transforms\ncaches/transforms-4"
+GRADLE_HOME_CACHE_EXCLUDES = ""
 { 'action.yml' => action_inputs, 'static-analysis.yml' => workflow_inputs, 'web.yml' => web_inputs }.each do |label, inputs|
   check(inputs.dig('gradle-home-cache-excludes', 'default').to_s.strip == GRADLE_HOME_CACHE_EXCLUDES,
-        "#{label}: defaults gradle-home-cache-excludes to the artifact transforms")
+        "#{label}: defaults gradle-home-cache-excludes to empty")
 end
 setup_docs.each do |label, doc|
   check(gradle_step.call(doc).dig('with', 'gradle-home-cache-excludes') == '${{ inputs.gradle-home-cache-excludes }}',

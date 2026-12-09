@@ -91,7 +91,7 @@ Both take the same settings. The setup action's names are the workflow's with th
 | `cache-encryption-key` | empty | Pass a secret, e.g. `secrets.GRADLE_ENCRYPTION_KEY`. Encrypts the Gradle User Home cache and enables saving and restoring configuration-cache entries between runs. Empty keeps them out of CI. |
 | `build-logic-cache` | `true` | Restores and saves the included build-logic builds' `build/` outputs (`sage-build-logic/`, `sage/sage-build-logic/`, `build-logic/`) with `actions/cache`, keyed exactly on the build logic and the Gradle pins. Gradle counts those outputs as configuration-cache inputs, so without them a fresh runner reuses the configuration cache and still rebuilds configuration (60–90 s per invocation). `'false'` turns it off. |
 | `cache-read-only` | empty | Passed to `setup-gradle`'s `cache-read-only`. Empty keeps its default: the Gradle User Home cache is read-only off the default branch and written on it. `'true'` never writes it (a release job reading what earlier jobs saved), `'false'` always does. Any other value fails the setup. |
-| `gradle-home-cache-excludes` | `caches/*/transforms`, `caches/transforms-4` | Passed to `setup-gradle`'s `gradle-home-cache-excludes`: paths within the Gradle User Home it leaves out of the cache. The artifact transforms are recomputable from the dependencies and about half of an app's cache, which is over GitHub's 10 GB per-repository limit, so keeping them out is what leaves room for the configuration-cache and build-logic entries. Empty caches everything, `setup-gradle`'s own default. |
+| `gradle-home-cache-excludes` | empty | Passed to `setup-gradle`'s `gradle-home-cache-excludes`: paths within the Gradle User Home it leaves out of the cache. Don't exclude the artifact transforms (`caches/*/transforms`): `setup-gradle` deletes excluded paths right after restoring, and a reused configuration cache loads build-logic classes from instrumented jars kept there. |
 | `cache-user-var`, `cache-password-var` | `GRADLE_CACHE_USER`, `GRADLE_CACHE_PASSWORD` | The environment variables the app's build reads them from. |
 | `env` | empty | Extra environment, one `NAME=value` per line. Not for secrets. |
 | `maven-mirror` | `https://maven-central.storage-download.googleapis.com/maven2/` | A Maven Central mirror that every Gradle build in the job (root, included, plugin-management and buildscript classpaths) tries before Maven Central, which stays the fallback; it is also tried before the Gradle Plugin Portal, including the implicit one a build without plugin repositories uses, since the portal redirects Maven-Central-hosted artifacts to Maven Central. Hosted-runner IPs are rate-limited by Maven Central (`429 Too Many Requests`). `''` turns it off. Needs `https://`. The workflow carries an inlined copy of the action's init script (`maven-central-mirror.init.gradle`), since it cannot read the action's directory; `ci-actions-test.sh` fails if the copies differ. |
@@ -316,7 +316,6 @@ Apps no longer differ in their setup. The defaults are what every SAGE app needs
 | SDK (`android-packages: sage`) | From SAGE's spec; native packages only when the app has CMake sources, and only those the runner image lacks. |
 | Build cache | URL, user and password from the caller's variables and secrets (`cache-url`, `cache-user`, `cache-password`). |
 | Build-logic cache (`build-logic-cache: 'true'`) | The included build-logic builds' outputs are configuration-cache inputs, so restoring them is what lets a fresh runner reuse the configuration cache. |
-| Artifact transforms out of the cache (`gradle-home-cache-excludes`) | An app's cache is over GitHub's 10 GB per-repository limit, so entries are evicted within minutes, the configuration-cache and build-logic entries included. Transforms are recomputable from the dependencies and about half of it. |
 
 Each is still an input, so a job can override it (a release job checking out another `ref`, say).
 
@@ -350,7 +349,14 @@ reaches an app only when the app takes the bump.
   `v` or a `<path>/v` prefix. `ci-v1` matches neither, so Dependabot would never propose `ci-v2`.
 - `ci-v1` stays published, at the same commit as `v1`, for references made before the switch.
 
-**v8** (not yet tagged) is compatible. It adds `gradle-home-cache-excludes`, passed to setup-gradle and
+**v9** (not yet tagged) fixes v8: `gradle-home-cache-excludes` defaults to empty again. v8's default
+(the artifact transforms) broke every reused configuration cache, because `setup-gradle` deletes
+excluded paths right after restoring and Gradle loads build-logic classes from instrumented jars under
+`caches/<version>/transforms`; the build failed with a class missing from the settings plugin's class
+loader. Don't use v8. v9 keeps v8's other changes: native packages the runner image already has are
+neither cached nor installed, and `pr-cache-cleanup.yml`.
+
+**v8** (not yet tagged, superseded by v9) is compatible. It adds `gradle-home-cache-excludes`, passed to setup-gradle and
 defaulting to Gradle's artifact transforms. Each app's Actions cache is over GitHub's 10 GB
 per-repository limit, so entries are evicted within minutes, the configuration-cache and build-logic
 entries v7 relies on included; setup-gradle's Gradle User Home bundles are most of what is stored, and
