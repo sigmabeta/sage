@@ -249,6 +249,22 @@ The rules, which `ci-actions-test.sh` checks on the template:
 Two targets in one file, rather than a separate `Dockerfile.smoke` holding only the copy, because
 the separate file would have to repeat the whole runtime stage, and the two copies would drift.
 
+## Release workflows
+
+An Android build is versioned `0.0.0-dev` unless it asks for the git version, so that R8 and
+lint-vital hit the build cache on every commit (see
+[App versioning](../docs/app-versioning.md#android)). A workflow that publishes an Android release
+(on a tag push, or from a `workflow_run`) puts this at its top level:
+
+```yaml
+env:
+  SAGE_RELEASE: 'true'
+```
+
+Check workflows (`ci.yml`, static analysis) need nothing. Never set it in one: they would
+version every build from git again and miss the cache. Without it, an Android release build in a
+tag-push run fails, rather than ship `0.0.0-dev`.
+
 ## Defaults
 
 Apps no longer differ in their setup. The defaults are what every SAGE app needs:
@@ -292,12 +308,15 @@ reaches an app only when the app takes the bump.
   `v` or a `<path>/v` prefix. `ci-v1` matches neither, so Dependabot would never propose `ci-v2`.
 - `ci-v1` stays published, at the same commit as `v1`, for references made before the switch.
 
-**v6** (not yet tagged) is compatible: the Android SDK packages are installed with the runner
-image's own `sdkmanager` instead of `android-actions/setup-android` (one call for every package,
-nothing downloaded), and `cache-encryption-key` is new. Passed to `setup-gradle`, it enables saving
-and restoring Gradle's configuration cache between runs. An app moves to it by bumping `@v5` to
-`@v6`, passing `cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}` wherever it passes
-`cache-password`, and creating the secret:
+**v6** (not yet tagged) is a breaking change for apps that release on Android. Android builds are
+`0.0.0-dev` unless `SAGE_RELEASE` is `true` (see [Release workflows](#release-workflows)), so an app
+sets `SAGE_RELEASE: 'true'` at the top level of every workflow that publishes an Android release,
+and updates anything that expects the old debug version `0.1.0`. v6 also installs the Android SDK
+packages with the runner image's own `sdkmanager` instead of `android-actions/setup-android` (one
+call for every package, nothing downloaded), and adds `cache-encryption-key`. Passed to
+`setup-gradle`, it enables saving and restoring Gradle's configuration cache between runs. An app
+passes `cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}` wherever it passes
+`cache-password`, and creates the secret:
 
 ```sh
 openssl rand -base64 16 | gh secret set GRADLE_ENCRYPTION_KEY
