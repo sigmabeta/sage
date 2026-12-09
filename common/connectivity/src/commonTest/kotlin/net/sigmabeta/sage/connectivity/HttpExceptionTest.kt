@@ -14,6 +14,18 @@ class HttpExceptionTest {
     }
 
     @Test
+    fun `has no retry hint unless one is passed`() {
+        assertEquals(null, HttpException(503, "Service Unavailable").retryAfterMs)
+    }
+
+    @Test
+    fun `carries the retry hint`() {
+        val error = HttpException(429, "Too Many Requests", retryAfterMs = 30_000L)
+
+        assertEquals(30_000L, error.retryAfterMs)
+    }
+
+    @Test
     fun `can be thrown and caught from common code`() {
         val caught = assertFailsWith<HttpException> { throw HttpException(404, "no such page") }
 
