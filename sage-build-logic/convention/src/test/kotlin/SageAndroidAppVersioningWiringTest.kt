@@ -1,6 +1,9 @@
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import com.android.build.api.variant.ApplicationVariant
+import io.github.reactivecircus.appversioning.AppVersioningExtension
+import io.github.reactivecircus.appversioning.GitTag
+import io.github.reactivecircus.appversioning.VariantInfo
 import io.github.reactivecircus.appversioning.tasks.GenerateAppVersionInfo
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import net.sigmabeta.sage.plugins.versioning.AppVersioning
@@ -12,12 +15,14 @@ import org.gradle.api.Project
 import org.gradle.api.internal.TaskInternal
 import org.gradle.api.internal.project.ProjectInternal
 import org.gradle.api.internal.tasks.TaskExecutionOutcome
+import org.gradle.api.provider.ProviderFactory
 import org.gradle.internal.operations.BuildOperationContext
 import org.gradle.internal.operations.BuildOperationDescriptor
 import org.gradle.internal.operations.BuildOperationRunner
 import org.gradle.internal.operations.RunnableBuildOperation
 import org.gradle.workers.WorkerExecutor
 import java.io.File
+import java.io.Serializable
 import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,7 +32,8 @@ import kotlin.test.assertTrue
 
 /**
  * `sage.android.app` wired into a real, evaluated Android application project, with the app-versioning plugin's task
- * run for real: in a normal clone, in linked worktrees, and without git.
+ * run for real: in a normal clone, in linked worktrees, and without git; by default (the synthetic version) and with
+ * the release switch (`sage.versioning.release=true`).
  */
 class SageAndroidAppVersioningWiringTest {
     private val repos = TestRepos()
@@ -62,12 +68,22 @@ class SageAndroidAppVersioningWiringTest {
         }
     }
 
-    /** An application module rooted at [dir], evaluated so the variants and the plugin's tasks exist. */
-    private fun app(dir: File, gitInit: Boolean = false): App {
+    /**
+     * An application module rooted at [dir], evaluated so the variants and the plugin's tasks exist. [gradleProperties]
+     * go into its `gradle.properties`; [appVersioning] runs as the module's own `appVersioning { }` block would.
+     */
+    private fun app(
+        dir: File,
+        gitInit: Boolean = false,
+        gradleProperties: String = "",
+        appVersioning: AppVersioningExtension.() -> Unit = {},
+    ): App {
         File(dir, "local.properties").writeText("sdk.dir=${androidSdk().path}\n")
+        if (gradleProperties.isNotEmpty()) File(dir, "gradle.properties").writeText(gradleProperties)
         File(dir, "src/main").mkdirs()
         val project = sageTestProjectIn(dir, gitInit, "sage.android.app")
         project.extensions.getByType(ApplicationExtension::class.java).namespace = "com.example.wiring"
+        project.extensions.getByType(AppVersioningExtension::class.java).appVersioning()
         val variants = mutableMapOf<String, ApplicationVariant>()
         project.extensions.getByType(ApplicationAndroidComponentsExtension::class.java).onVariants { variants[it.name] = it }
         (project as ProjectInternal).evaluate()
@@ -85,11 +101,11 @@ class SageAndroidAppVersioningWiringTest {
     private fun standardCode(tag: String, commits: Int) =
         calculateVersionCode(AppVersioning.standardLayout(AppPlatform.Android), VersionInputs(tag, commits, env = System::getenv)).value
 
-    private fun assertDebugKeepsTheFallback(app: App) {
+    private fun assertDebugIsSynthetic(app: App) {
         assertFalse("generateAppVersionInfoForDebug" in app.project.tasks.names, "debug is not versioned from the tag")
         val debug = app.variants.getValue("debug").outputs.single()
         assertEquals(1, debug.versionCode.get())
-        assertEquals("0.1.0", debug.versionName.get())
+        assertEquals("0.0.0-dev", debug.versionName.get())
     }
 
     private fun assertReleaseIsTagged(app: App, tag: String, commits: Int) {
@@ -99,40 +115,47 @@ class SageAndroidAppVersioningWiringTest {
         assertEquals(expected, release.versionCode.get() to release.versionName.get(), "the release variant")
     }
 
-    @Test
-    fun `in a clone the plugin keeps its own git files and versions the release from the tag`() {
-        val main = repos.tagged("2.1.0", commitsAfter = 3)
-        val app = app(main)
-
-        assertEquals(File(main, ".git/refs").canonicalFile, app.releaseTask.gitRefsDirectory.get().asFile.canonicalFile)
-        assertReleaseIsTagged(app, "2.1.0", 3)
-        assertDebugKeepsTheFallback(app)
+    /** The release variant has the synthetic version without the plugin's task having run (it reads no git). */
+    private fun assertReleaseIsSynthetic(app: App) {
+        val release = app.variants.getValue("release").outputs.single()
+        assertEquals(1 to "0.0.0-dev", release.versionCode.get() to release.versionName.get())
+        assertFalse(app.releaseTask.state.executed, "the plugin's task did not run")
     }
 
     @Test
-    fun `in a branch worktree the release gets the tagged code and name, and debug keeps the fallback`() {
+    fun `in a clone the plugin keeps its own git files and, with the release switch, versions the release from the tag`() {
+        val main = repos.tagged("2.1.0", commitsAfter = 3)
+        val app = app(main, gradleProperties = RELEASE_ON)
+
+        assertEquals(File(main, ".git/refs").canonicalFile, app.releaseTask.gitRefsDirectory.get().asFile.canonicalFile)
+        assertReleaseIsTagged(app, "2.1.0", 3)
+        assertDebugIsSynthetic(app)
+    }
+
+    @Test
+    fun `in a branch worktree the release gets the tagged code and name, and debug the synthetic version`() {
         val main = repos.tagged("2.1.0", commitsAfter = 3)
         val linked = repos.worktree(main, branch = "feature")
-        val app = app(linked)
+        val app = app(linked, gradleProperties = RELEASE_ON)
 
         assertEquals(File(main, ".git/refs").canonicalFile, app.releaseTask.gitRefsDirectory.get().asFile)
         assertEquals(repos.gitDir(linked).resolve("HEAD"), app.releaseTask.gitHead.get().asFile)
         assertReleaseIsTagged(app, "2.1.0", 3)
-        assertDebugKeepsTheFallback(app)
+        assertDebugIsSynthetic(app)
     }
 
     @Test
     fun `in a detached worktree a pre-release tag versions the release the same way`() {
         val main = repos.tagged("3.0.0-beta02", commitsAfter = 2)
-        val app = app(repos.worktree(main))
+        val app = app(repos.worktree(main), gradleProperties = RELEASE_ON)
 
         assertReleaseIsTagged(app, "3.0.0-beta02", 2)
     }
 
     @Test
-    fun `a release whose task found no tag fails when its version is read`() {
+    fun `with the release switch, a release whose task found no tag fails when its version is read`() {
         val main = repos.tempDir().also { repos.git(it, "init", "-q"); repos.commit(it, "untagged") }
-        val app = app(repos.worktree(main))
+        val app = app(repos.worktree(main), gradleProperties = RELEASE_ON)
 
         assertEquals(0 to "", app.runReleaseTask())
         val failure = assertFailsWith<Exception> { app.variants.getValue("release").outputs.single().versionCode.get() }
@@ -142,11 +165,84 @@ class SageAndroidAppVersioningWiringTest {
 
     @Test
     fun `without git the release task fails with a message that says so`() {
-        val app = app(repos.tempDir())
+        val app = app(repos.tempDir(), gradleProperties = RELEASE_ON)
 
         val failure = assertFailsWith<GradleException> { app.runReleaseTask() }
         assertTrue("has no .git" in failure.message.orEmpty() && "git clone" in failure.message.orEmpty(), failure.message)
-        assertDebugKeepsTheFallback(app)
+        assertDebugIsSynthetic(app)
+    }
+
+    @Test
+    fun `by default a tagged release gets the synthetic version`() {
+        val app = app(repos.tagged("2.1.0", commitsAfter = 3))
+
+        assertReleaseIsSynthetic(app)
+        assertDebugIsSynthetic(app)
+        assertTrue("guardReleaseVersionForRelease" in app.project.tasks.names, "the tag guard is registered")
+    }
+
+    @Test
+    fun `by default a release with no tag, or no git, gets the synthetic version instead of failing`() {
+        val untagged = repos.tempDir().also { repos.git(it, "init", "-q"); repos.commit(it, "untagged") }
+
+        assertReleaseIsSynthetic(app(untagged))
+        assertReleaseIsSynthetic(app(repos.tempDir()))
+    }
+
+    @Test
+    fun `a release property other than true is off`() {
+        val app = app(repos.tagged("2.1.0", commitsAfter = 3), gradleProperties = "sage.versioning.release=yes\n")
+
+        assertReleaseIsSynthetic(app)
+    }
+
+    @Test
+    fun `with the release switch there is no tag guard`() {
+        val app = app(repos.tagged("2.1.0"), gradleProperties = RELEASE_ON)
+
+        assertFalse("guardReleaseVersionForRelease" in app.project.tasks.names)
+    }
+
+    @Test
+    fun `by default an app's own code and name customizers don't apply`() {
+        val app = app(repos.tagged("2.1.0")) {
+            overrideVersionCode { _, _, _ -> 42 }
+            overrideVersionName { _, _, _ -> "custom" }
+        }
+
+        assertReleaseIsSynthetic(app)
+    }
+
+    @Test
+    fun `with the release switch an app's own customizer overrides the convention property by property`() {
+        val app = app(repos.tagged("2.1.0", commitsAfter = 3), gradleProperties = RELEASE_ON) {
+            overrideVersionCode(ConstantCode(42))
+        }
+
+        assertEquals(42 to "2.1.0.3", app.runReleaseTask())
+        val release = app.variants.getValue("release").outputs.single()
+        assertEquals(42 to "2.1.0.3", release.versionCode.get() to release.versionName.get())
+    }
+
+    @Test
+    fun `by default an app that versions every variant from git still gets the synthetic version`() {
+        val app = app(repos.tagged("2.1.0")) { releaseBuildOnly.set(false) }
+
+        assertTrue("generateAppVersionInfoForDebug" in app.project.tasks.names)
+        assertReleaseIsSynthetic(app)
+        val debug = app.variants.getValue("debug").outputs.single()
+        assertEquals(1 to "0.0.0-dev", debug.versionCode.get() to debug.versionName.get())
+    }
+
+    @Test
+    fun `without the release switch printAppVersion still reads the git version for Android`() {
+        val main = repos.tagged("2.1.0", commitsAfter = 3)
+        val app = app(main)
+        app.project.pluginManager.apply("sage.app.versioning")
+        val version = app.project.extensions.getByType(SageAppVersionExtension::class.java).forPlatform(AppPlatform.Android).get()
+
+        assertEquals("2.1.0.3", version.name)
+        assertEquals(standardCode("2.1.0", 3), version.code)
     }
 
     @Test
@@ -162,5 +258,21 @@ class SageAndroidAppVersioningWiringTest {
 
         val task = project.tasks.getByName("generateAppVersionInfoForRelease") as GenerateAppVersionInfo
         assertEquals(File(main, ".git/HEAD").canonicalFile, task.gitHead.get().asFile.canonicalFile)
+    }
+
+    /** An app's own `overrideVersionCode`: a class, since the plugin's worker serializes it, which a lambda isn't. */
+    class ConstantCode(private val code: Int) :
+        (GitTag, ProviderFactory, VariantInfo) -> Int,
+        Serializable {
+        override fun invoke(
+            gitTag: GitTag,
+            providers: ProviderFactory,
+            variant: VariantInfo,
+        ): Int = code
+    }
+
+    private companion object {
+        /** `gradle.properties` that turns the release switch on. */
+        const val RELEASE_ON = "sage.versioning.release=true\n"
     }
 }

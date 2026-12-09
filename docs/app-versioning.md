@@ -1,6 +1,8 @@
 # App versioning
 
-Every SAGE app is versioned the same way on every platform, from its latest git tag, with no per-app setup.
+Every SAGE app is versioned the same way on every platform, from its latest git tag, with no per-app setup. On
+Android only a release build takes that version, when the release workflow asks for it; every other Android build is
+`0.0.0-dev` (see [Android](#android)).
 
 **Tags.** `<major>[.<minor>[.<patch>]][-<label>]`, e.g. `3.1.0`, `3.1`, `3.1.0-beta02`. The label is `alphaNN`,
 `betaNN` or `rcNN`; any other label fails an Android release build (desktop and web: see
@@ -34,17 +36,64 @@ below every rc and every rc below the final release of the same version, so the 
 
 ## Android
 
-`sage.android.app` (and so `sage.compose.android.app`) applies `io.github.reactivecircus.app-versioning` and sets:
+`sage.android.app` (and so `sage.compose.android.app`) applies `io.github.reactivecircus.app-versioning`. Only a real
+release takes the version from git; every other build is versioned with a constant. Desktop and web are unaffected:
+they take the git version in every build, as below.
 
-- release variants: the standard code with platform digit 1 and the standard name (`releaseBuildOnly`);
-- other variants: `defaultConfig` `versionCode = 1`, `versionName = "0.1.0"`;
+### The synthetic version, by default
+
+Without the release switch, every Android variant, release included, is `versionName = "0.0.0-dev"`,
+`versionCode = 1` (from `defaultConfig`). That covers local builds and CI check builds alike.
+
+Why: AGP hands the release version to R8's resource shrinking and writes it into the merged manifest, so a version that
+changes on every commit makes `minifyReleaseWithR8` and `lintVitalAnalyzeRelease` miss the build cache on every commit
+(over a minute and a half in one app). With a constant they hit it.
+
+What follows: a release build needs no tag and no `.git` (the plugin's task exists but nothing runs it), and
+`collect<Variant>Apks` names the files `<prefix>-0.0.0-dev-<abi>.apk`.
+
+### The git version, in a release workflow
+
+A release workflow turns the real version on with the environment variable `SAGE_RELEASE=true`, or the Gradle
+property `sage.versioning.release=true` (either one, exactly `true`; anything else is off). Put it at the top level
+of the workflow:
+
+```yaml
+env:
+  SAGE_RELEASE: 'true'
+```
+
+That gives release variants what they always had:
+
+- the standard code with platform digit 1 and the standard name (`releaseBuildOnly`); other variants stay synthetic;
 - a release variant with no git tag reachable from HEAD (no tags, or a shallow clone) fails with a message saying so,
-  instead of shipping the plugin's silent fallback of code 0. CI checks out with full history and tags.
+  instead of shipping the plugin's silent fallback of code 0. Release CI checks out with full history and tags.
+
+`./gradlew :apps:android:printAppVersionInfoForRelease` shows the git version with or without the switch;
+`printAppVersion --platform=android` (below) always prints it too, so release metadata is unaffected.
+
+### The tag guard
+
+Without the switch, a build of an Android release variant fails when `GITHUB_REF_TYPE` is `tag` (a GitHub Actions run
+for a tag push), since it would ship `0.0.0-dev`:
+
+```
+SAGE: building the release variant on a tag without SAGE_RELEASE=true would ship version 0.0.0-dev. Set SAGE_RELEASE=true in the release workflow.
+```
+
+The check is the task `guardReleaseVersionFor<Variant>`, which the variant's `pre<Variant>Build` depends on, so only a
+build that builds a release variant runs it, and it reads the variable when it runs (a reused configuration cache
+still sees it). Debug, desktop and web builds on a tag work without the switch. A release published from a
+`workflow_run` workflow is not a tag run, so the guard can't catch a missing switch there: set it.
+
+### An app's own `appVersioning { }` block
 
 There is nothing to declare. An app may still apply the plugin itself (by id or `alias(libs.plugins.git.version)`):
 Gradle applies a plugin once, so the convention's settings stay. An app's own `appVersioning { }` block runs after the
-convention and overrides it property by property: a block that sets only `overrideVersionCode` keeps the standard name.
-`./gradlew :apps:android:printAppVersionInfoForRelease` shows the result.
+convention and overrides it property by property, and shapes the version a release gets **with the switch**: a block
+that sets only `overrideVersionCode` keeps the standard name. **Without the switch** the block doesn't change the
+version: every variant keeps the one from `defaultConfig` (or a flavour's), whatever the block says, even with
+`releaseBuildOnly = false`. An app that wants another non-release version sets it in `defaultConfig`.
 
 ### Release APKs
 
@@ -57,11 +106,11 @@ each APK from AGP's APK artifact — one per ABI split, or the universal one —
 
 `<prefix>` is the Gradle property `sage.releaseApk.prefix`, defaulting to the root project's name exactly as
 written. Most apps set the property because the root name is capitalised or differs from the published name:
-`sage.releaseApk.prefix=my-app` in `gradle.properties`. The version name is the one the app-versioning plugin
-generated, so the task reads no git and works with the configuration cache. A flavoured release variant writes to
-`build/outputs/release-apks/<variant>/`.
+`sage.releaseApk.prefix=my-app` in `gradle.properties`. With the release switch, the version name is the one the
+app-versioning plugin generated, so the task reads no git and works with the configuration cache; without it, the
+name is the variant's own, `0.0.0-dev`. A flavoured release variant writes to `build/outputs/release-apks/<variant>/`.
 
-Upload the directory as the release assets, with no renaming step:
+Upload the directory as the release assets, with no renaming step, from a workflow that sets `SAGE_RELEASE`:
 
 ```yaml
 - run: ./gradlew :apps:android:collectReleaseApks
@@ -71,7 +120,7 @@ Upload the directory as the release assets, with no renaming step:
     path: apps/android/build/outputs/release-apks/
 ```
 
-**Linked worktrees.** The plugin runs `git describe` in the root project directory, which works in any checkout,
+**Linked worktrees.** With the release switch, the plugin runs `git describe` in the root project directory, which works in any checkout,
 but it also watches `<root>/.git/refs` and `<root>/.git/HEAD` and fails ("is not a git root directory") when they
 don't exist, as in a `git worktree add` checkout, whose `.git` is a file. There the convention points the plugin's
 task at the shared `refs` (branches and tags) and the worktree's own `HEAD`, so the plugin runs unchanged: same tag,
@@ -131,7 +180,7 @@ above. In a GitHub Actions step:
 
 ## Without a tag, or a tag the code can't hold
 
-Android release builds fail in each case below, as above. Desktop and web resolve their version on every build, dev
+Android release builds with the release switch fail in each case below, as above. Desktop and web resolve their version on every build, dev
 builds included, so they never fail on it; the build logs one warning saying why instead:
 
 | Case | Name | Code | Package version |

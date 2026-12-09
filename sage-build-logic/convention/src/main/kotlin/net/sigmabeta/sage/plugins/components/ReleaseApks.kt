@@ -8,6 +8,7 @@ import com.android.build.api.variant.BuiltArtifactsLoader
 import com.android.build.api.variant.FilterConfiguration
 import io.github.reactivecircus.appversioning.tasks.GenerateAppVersionInfo
 import net.sigmabeta.sage.plugins.versioning.generateTaskName
+import net.sigmabeta.sage.plugins.versioning.releaseVersioning
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.Project
@@ -60,15 +61,19 @@ fun releaseMappingFileName(prefix: String, versionName: String): String =
  * `<prefix>-<versionName>-mapping.txt.gz` when the build was minified. CI uploads that directory as the release
  * assets.
  *
- * The version name is the app-versioning plugin's output (the file its generate task writes), so the task never
- * reads git itself and works with the configuration cache. [RELEASE_APK_PREFIX_PROPERTY] overrides the `<prefix>`,
+ * With the release switch on (`SAGE_RELEASE=true`), the version name is the app-versioning plugin's output (the file
+ * its generate task writes), so the task never reads git itself and works with the configuration cache. Without it,
+ * the name is the variant's own, the synthetic `0.0.0-dev`. [RELEASE_APK_PREFIX_PROPERTY] overrides the `<prefix>`,
  * which defaults to the root project's name.
  */
 internal fun Project.configureCollectReleaseApksTask(extension: ApplicationAndroidComponentsExtension) {
     extension.onVariants(extension.selector().withBuildType(RELEASE_BUILD_TYPE)) { variant ->
         // The app-versioning plugin registered its generate task in an earlier onVariants callback.
         val generateTaskName = generateTaskName(variant.name)
-        if (generateTaskName !in project.tasks.names) {
+        // Without the release switch the variant keeps its synthetic version, so its own version name names the files
+        // and the plugin's task needn't run.
+        val synthetic = !releaseVersioning()
+        if (!synthetic && generateTaskName !in project.tasks.names) {
             logger.warn(
                 "collect${variant.name.replaceFirstChar(Char::uppercaseChar)}Apks is skipped: " +
                     "the app-versioning plugin did not register $generateTaskName. " +
@@ -76,14 +81,18 @@ internal fun Project.configureCollectReleaseApksTask(extension: ApplicationAndro
             )
             return@onVariants
         }
-        val generate = project.tasks.named(generateTaskName, GenerateAppVersionInfo::class.java)
 
         tasks.register(collectReleaseApksTaskName(variant.name), CollectReleaseApks::class.java) {
             group = "build"
             description = "Collects the ${variant.name} APKs and R8 mapping, named by version and ABI."
             apkDirectory.set(variant.artifacts.get(SingleArtifact.APK))
             builtArtifactsLoader.set(variant.artifacts.getBuiltArtifactsLoader())
-            versionNameFile.set(generate.flatMap { it.versionNameFile })
+            if (synthetic) {
+                syntheticVersionName.set(variant.outputs.first().versionName)
+            } else {
+                val generate = project.tasks.named(generateTaskName, GenerateAppVersionInfo::class.java)
+                versionNameFile.set(generate.flatMap { it.versionNameFile })
+            }
             prefix.set(providers.gradleProperty(RELEASE_APK_PREFIX_PROPERTY).orElse(isolated.rootProject.name))
             outputDirectory.set(releaseApkOutputDirectory(variant))
             if (variant.isMinifyEnabled) {
@@ -117,9 +126,16 @@ abstract class CollectReleaseApks : DefaultTask() {
     @get:Internal
     abstract val builtArtifactsLoader: Property<BuiltArtifactsLoader>
 
+    /** The app-versioning plugin's version name file, with the release switch on; see [syntheticVersionName]. */
     @get:InputFile
+    @get:Optional
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val versionNameFile: RegularFileProperty
+
+    /** The variant's own version name, set instead of [versionNameFile] when the release switch is off. */
+    @get:Input
+    @get:Optional
+    abstract val syntheticVersionName: Property<String>
 
     @get:InputFile
     @get:Optional
@@ -134,7 +150,7 @@ abstract class CollectReleaseApks : DefaultTask() {
 
     @TaskAction
     fun collect() {
-        val versionName = versionNameFile.get().asFile.readText().trim()
+        val versionName = syntheticVersionName.orNull ?: versionNameFile.get().asFile.readText().trim()
         if (versionName.isEmpty()) {
             throw GradleException(
                 "No version name in ${versionNameFile.get().asFile}: the app-versioning plugin found no git tag. " +

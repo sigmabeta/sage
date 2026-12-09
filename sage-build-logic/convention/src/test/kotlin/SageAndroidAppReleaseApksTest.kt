@@ -43,8 +43,8 @@ class SageAndroidAppReleaseApksTest {
     }
 
     @Test
-    fun `the release variant gets the collector, named by the app-versioning plugin's output`() {
-        val (project, _) = app(tempDir())
+    fun `with the release switch, the release variant gets the collector, named by the app-versioning plugin's output`() {
+        val (project, _) = app(tempDir().also { File(it, "gradle.properties").writeText("sage.versioning.release=true\n") })
         val task = project.tasks.getByName("collectReleaseApks") as CollectReleaseApks
         val generate = project.tasks.getByName("generateAppVersionInfoForRelease") as GenerateAppVersionInfo
 
@@ -56,6 +56,7 @@ class SageAndroidAppReleaseApksTest {
             generate.versionNameFile.get().asFile.canonicalFile,
             task.versionNameFile.get().asFile.canonicalFile,
         )
+        assertFalse(task.syntheticVersionName.isPresent)
         assertEquals(project.rootProject.name, task.prefix.get())
         assertFalse(task.mappingFile.isPresent, "an unminified release has no R8 mapping")
     }
@@ -83,6 +84,15 @@ class SageAndroidAppReleaseApksTest {
 
         assertTrue(task.mappingFile.isPresent)
         assertTrue(task.mappingFile.get().asFile.path.endsWith("mapping/release/mapping.txt"), task.mappingFile.get().asFile.path)
+    }
+
+    @Test
+    fun `by default the collector names the files with the variant's synthetic version name`() {
+        val (project, _) = app(tempDir())
+        val task = project.tasks.getByName("collectReleaseApks") as CollectReleaseApks
+
+        assertFalse(task.versionNameFile.isPresent, "nothing reads the plugin's output")
+        assertEquals("0.0.0-dev", task.syntheticVersionName.get())
     }
 
     private fun tempDir(): File = kotlin.io.path.createTempDirectory("sage-release-apks").toFile()
