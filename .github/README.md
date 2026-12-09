@@ -88,6 +88,8 @@ Both take the same settings. The setup action's names are the workflow's with th
 | `cache-url` | empty | `https://` URL of the remote build cache, exported as `GRADLE_CACHE_URL` and masked. Pass `${{ vars.GRADLE_CACHE_URL }}`. Empty leaves it unset. |
 | `cache-user`, `cache-password` | empty | Remote build-cache credentials. Empty (a fork's pull request) leaves the cache read-only. |
 | `cache-encryption-key` | empty | Pass a secret, e.g. `secrets.GRADLE_ENCRYPTION_KEY`. Encrypts the Gradle User Home cache and enables saving and restoring configuration-cache entries between runs. Empty keeps them out of CI. |
+| `build-logic-cache` | `true` | Restores and saves the included build-logic builds' `build/` outputs (`sage-build-logic/`, `sage/sage-build-logic/`, `build-logic/`) with `actions/cache`, keyed exactly on the build logic and the Gradle pins. Gradle counts those outputs as configuration-cache inputs, so without them a fresh runner reuses the configuration cache and still rebuilds configuration (60–90 s per invocation). `'false'` turns it off. |
+| `cache-read-only` | empty | Passed to `setup-gradle`'s `cache-read-only`. Empty keeps its default: the Gradle User Home cache is read-only off the default branch and written on it. `'true'` never writes it (a release job reading what earlier jobs saved), `'false'` always does. Any other value fails the setup. |
 | `cache-user-var`, `cache-password-var` | `GRADLE_CACHE_USER`, `GRADLE_CACHE_PASSWORD` | The environment variables the app's build reads them from. |
 | `env` | empty | Extra environment, one `NAME=value` per line. Not for secrets. |
 | `maven-mirror` | `https://maven-central.storage-download.googleapis.com/maven2/` | A Maven Central mirror that every Gradle build in the job (root, included, plugin-management and buildscript classpaths) tries before Maven Central, which stays the fallback; it is also tried before the Gradle Plugin Portal, including the implicit one a build without plugin repositories uses, since the portal redirects Maven-Central-hosted artifacts to Maven Central. Hosted-runner IPs are rate-limited by Maven Central (`429 Too Many Requests`). `''` turns it off. Needs `https://`. The workflow carries an inlined copy of the action's init script (`maven-central-mirror.init.gradle`), since it cannot read the action's directory; `ci-actions-test.sh` fails if the copies differ. |
@@ -184,7 +186,7 @@ An app without an image leaves the `image-*` inputs out; the job then ends at th
 
 ### Web inputs
 
-The setup inputs (`submodules` through `cache-password-var`, and the `cache-user`/`cache-password`
+The setup inputs (`submodules` through `cache-read-only`, and the `cache-user`/`cache-password`
 secrets) are static-analysis's, with the same defaults except `android-native` (`'false'`).
 
 | Input | Default | For |
@@ -276,6 +278,7 @@ Apps no longer differ in their setup. The defaults are what every SAGE app needs
 | Submodules (`submodules: recursive`) | SAGE is vendored as a submodule. |
 | SDK (`android-packages: sage`) | From SAGE's spec; native packages only when the app has CMake sources. |
 | Build cache | URL, user and password from the caller's variables and secrets (`cache-url`, `cache-user`, `cache-password`). |
+| Build-logic cache (`build-logic-cache: 'true'`) | The included build-logic builds' outputs are configuration-cache inputs, so restoring them is what lets a fresh runner reuse the configuration cache. |
 
 Each is still an input, so a job can override it (a release job checking out another `ref`, say).
 
@@ -314,7 +317,11 @@ sets `SAGE_RELEASE: 'true'` at the top level of every workflow that publishes an
 and updates anything that expects the old debug version `0.1.0`. v6 also installs the Android SDK
 packages with the runner image's own `sdkmanager` instead of `android-actions/setup-android` (one
 call for every package, nothing downloaded), and adds `cache-encryption-key`. Passed to
-`setup-gradle`, it enables saving and restoring Gradle's configuration cache between runs. An app
+`setup-gradle`, it enables saving and restoring Gradle's configuration cache between runs. v6 also
+restores the included build-logic builds' `build/` outputs under an exact key (`build-logic-cache`,
+on by default), because Gradle counts them as configuration-cache inputs and a fresh runner would
+otherwise rebuild configuration; and it adds `cache-read-only`, which forces setup-gradle's cache
+writes on or off (empty keeps its default). An app
 passes `cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}` wherever it passes
 `cache-password`, and creates the secret:
 
