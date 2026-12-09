@@ -207,7 +207,10 @@ Each cost a device run to find.
   `Tracing session … ended` lands before `Stopping perfetto`. The trace is then cut off mid-startup and the
   Scenario fails with `No RT frame slice … ends after reportFullyDrawn`, or with `Unable to read any
   metrics` when the cut comes before the launch. Startup Scenarios therefore record with
-  `startupTraceConfig`: ftrace and process stats only, both served by `traced_probes`.
+  `startupTraceConfig`: ftrace and process stats only, both served by `traced_probes`. Its process scan
+  records thread names (`record_thread_names`): a warm launch reuses the running process, whose RenderThread
+  predates the trace, and without that name (the default config gets it from `sched_switch`) the metric
+  finds no RenderThread frames and every warm iteration comes back empty.
 - **Progress logging.** `begin test=…` / `end test=… ms=…` (from a `finally`) and `section=<id>` pairs under
   tag `SageBench`: `adb logcat -s SageBench`.
 - **Measurement output.** Each result is written after its own measurement, because the macrobenchmark

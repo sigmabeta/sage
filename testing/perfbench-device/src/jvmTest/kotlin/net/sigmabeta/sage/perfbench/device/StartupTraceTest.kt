@@ -40,9 +40,16 @@ class StartupTraceTest {
     }
 
     @Test
-    fun keepsThreadNamesForThreadsStartedDuringTheTrace() {
+    fun namesThreadsStartedDuringTheTrace() {
+        // A cold launch: the app's threads are created while recording.
         assertTrue(values("ftrace_events").containsAll(listOf("task/task_newtask", "task/task_rename")))
+    }
+
+    @Test
+    fun namesThreadsThatAlreadyExisted() {
+        // A warm launch reuses the running process: its RenderThread is named only by the start scan.
         assertTrue("scan_all_processes_on_start: true" in config)
+        assertTrue("record_thread_names: true" in config)
     }
 
     @Test

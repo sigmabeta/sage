@@ -21,6 +21,13 @@ val STARTUP_TRACE_DATA_SOURCES = listOf("linux.ftrace", "linux.process_stats")
  * then reports `No RT frame slice … ends after reportFullyDrawn`, or, when the cut lands before the
  * launch, every iteration is empty and the run fails with `Unable to read any metrics`. Asking only
  * for what the metric reads keeps unrelated processes out of the session.
+ *
+ * Thread names come from two places. Threads started during the trace (a cold launch) are named by
+ * the `task_newtask` and `task_rename` ftrace events. Threads that already existed (a warm launch
+ * reuses the running process and its RenderThread) are named only by the start-up process scan, and
+ * only with `record_thread_names`. The library's default gets those names from `sched_switch`
+ * instead. Without either, a warm trace has no thread called `RenderThread` and the metric reports
+ * nothing.
  */
 fun startupTraceConfig(targetPackage: String): String {
     require(PACKAGE_NAME.matches(targetPackage)) { "Not an Android package name: '$targetPackage'" }
@@ -43,7 +50,11 @@ fun startupTraceConfig(targetPackage: String): String {
           config {
             name: "$processStats"
             target_buffer: 1
-            process_stats_config { scan_all_processes_on_start: true proc_stats_poll_ms: $PROC_STATS_POLL_MS }
+            process_stats_config {
+              scan_all_processes_on_start: true
+              record_thread_names: true
+              proc_stats_poll_ms: $PROC_STATS_POLL_MS
+            }
           }
         }
         write_into_file: true
