@@ -14,12 +14,23 @@ import io.micrometer.prometheusmetrics.PrometheusConfig
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
+import io.ktor.server.engine.EmbeddedServer
+import io.ktor.server.engine.embeddedServer
 import io.ktor.server.metrics.micrometer.MicrometerMetrics
+import io.ktor.server.netty.Netty
+import kotlinx.coroutines.runBlocking
 import net.sigmabeta.sage.server.EnvReader
+import net.sigmabeta.sage.server.isLoopbackHost
+import org.slf4j.LoggerFactory
 import java.util.concurrent.CopyOnWriteArrayList
+
+private val logger = LoggerFactory.getLogger(SageMetrics::class.java)
 
 /** Ktor's own prefix, replaced so the HTTP family reads like the rest of the registry. */
 private const val HTTP_METRIC_NAME = "http.server.requests"
+
+/** How long the exposition listener is given to drain when [SageMetrics.stop] is called. */
+private const val STOP_GRACE_MILLIS = 1_000L
 
 /**
  * The JVM and process meters: memory, garbage collection, threads, class loading, the processor,
@@ -46,21 +57,35 @@ private val JVM_METER_BINDERS: List<MeterBinder> = listOf(
  * The registry is created at construction, so a metric registered before the application is built is
  * fine. Installing [MicrometerMetrics] afterwards only adds the HTTP and JVM meters (see [install]).
  *
+ * The exposition listener is separate from the app's own server: [start] opens a second Netty engine
+ * that serves only `GET /metrics`, so a scrape never queues behind app work, and [stop] closes it.
+ * Where it binds comes from [config]; a disabled config makes both calls no-ops.
+ *
  * Names are snake_case and labels are bounded enumerations, never a name, id, path or query string;
  * the facade rejects a malformed name or label key at the call site rather than at scrape time.
  */
 class SageMetrics(
     /** The value of the `app` label on every series. */
     val appName: String,
-    config: MetricsConfig = MetricsConfig.fromEnv(EnvReader.system()),
+    /** Where the exposition listener binds, and whether it does. */
+    private val config: MetricsConfig = MetricsConfig.fromEnv(EnvReader.system()),
 ) {
-    private val registry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT).apply {
-        config().commonTags(APP_LABEL, appName)
+    private val registry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT).also {
+        it.config().commonTags(APP_LABEL, appName)
     }
 
     // Micrometer holds a gauge's state object weakly, and the object here is the supplier itself.
     // Without a strong reference the supplier is collected and the gauge silently stops reporting.
     private val gaugeStates = CopyOnWriteArrayList<() -> Double>()
+
+    private val lifecycleLock = Any()
+    private var expositionServer: EmbeddedServer<*, *>? = null
+
+    /** The port the listener bound to while it runs, or null. After `port = 0`, the OS's pick. */
+    internal val listeningPort: Int?
+        get() = synchronized(lifecycleLock) { boundPort }
+
+    private var boundPort: Int? = null
 
     /**
      * Installs Ktor's Micrometer plugin on [app], pointed at this instance's registry. The app's
@@ -78,6 +103,44 @@ class SageMetrics(
                 .percentilesHistogram(true)
                 .build()
             meterBinders = JVM_METER_BINDERS
+        }
+    }
+
+    /**
+     * Starts the exposition listener: a Netty engine of its own, serving only `GET /metrics` on
+     * [MetricsConfig.bindHost] and [MetricsConfig.port], so a scrape never waits on app work.
+     *
+     * A disabled config makes this a no-op, and starting an already-running listener changes
+     * nothing. A bind that is not [loopback][isLoopbackHost] logs a warning, because anyone who can
+     * reach the port can read every series.
+     */
+    fun start() {
+        synchronized(lifecycleLock) {
+            if (expositionServer != null || !config.enabled) return
+            val port = checkNotNull(config.port)
+            if (!isLoopbackHost(config.bindHost)) {
+                logger.warn(
+                    "Metrics are exposed on {}:{}: the bind address is not loopback, so anyone who " +
+                        "can reach it can read every series.",
+                    config.bindHost,
+                    port,
+                )
+            }
+            val server = embeddedServer(Netty, host = config.bindHost, port = port) {
+                metricsRoute(this@SageMetrics)
+            }
+            server.start(wait = false)
+            expositionServer = server
+            boundPort = runBlocking { server.engine.resolvedConnectors().firstOrNull()?.port }
+        }
+    }
+
+    /** Stops the exposition listener. Safe when it was never started, or is already stopped. */
+    fun stop() {
+        synchronized(lifecycleLock) {
+            expositionServer?.stop(STOP_GRACE_MILLIS, STOP_GRACE_MILLIS)
+            expositionServer = null
+            boundPort = null
         }
     }
 
