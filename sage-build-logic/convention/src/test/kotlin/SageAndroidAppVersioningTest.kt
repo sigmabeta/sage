@@ -69,11 +69,11 @@ class SageAndroidAppVersioningTest {
     }
 
     @Test
-    fun `debug builds fall back to version code 1 and name 0 1 0`() {
+    fun `defaultConfig carries the synthetic version, code 1 and name 0 0 0-dev`() {
         val android = sageTestProject("sage.android.app").extensions.getByType(ApplicationExtension::class.java)
 
         assertEquals(1, android.defaultConfig.versionCode)
-        assertEquals("0.1.0", android.defaultConfig.versionName)
+        assertEquals("0.0.0-dev", android.defaultConfig.versionName)
     }
 
     @Test
