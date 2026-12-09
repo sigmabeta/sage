@@ -18,6 +18,8 @@ kotlin {
                 // `Screen` appears in the store's public signature.
                 api(libs.voyager.screenmodel)
 
+                // The host-scoped store reads the screen's navigator to tell whether it was popped.
+                implementation(libs.voyager.navigator)
                 implementation(libs.androidx.lifecycle.runtimeCompose)
                 implementation(libs.androidx.lifecycle.viewModelCompose)
             }
@@ -35,6 +37,8 @@ kotlin {
             dependencies {
                 implementation(libs.voyager.navigator)
                 implementation(libs.androidx.lifecycle.runtimeCompose)
+                // ActivityRelaunchTest hosts the screens in real Activities.
+                implementation(libs.androidx.activity.compose)
             }
         }
     }
