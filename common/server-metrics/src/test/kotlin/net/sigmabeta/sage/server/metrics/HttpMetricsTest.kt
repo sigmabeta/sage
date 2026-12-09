@@ -1,8 +1,10 @@
 package net.sigmabeta.sage.server.metrics
 
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.response.respondText
@@ -37,6 +39,30 @@ class HttpMetricsTest {
         assertTrue(text.contains("""route="/items/{id}""""), text)
         assertFalse(text.contains("/items/42"), text)
         assertFalse(text.contains("""route="42""""), text)
+    }
+
+    @Test
+    fun `the HTTP family drops Ktor's address label`() = testApplication {
+        val metrics = metrics()
+        application {
+            metrics.install(this)
+            routing {
+                get("/items/{id}") { call.respondText("an item") }
+            }
+        }
+
+        assertEquals(
+            HttpStatusCode.OK,
+            client.get("/items/1") { header(HttpHeaders.Host, "evil.example:1234") }.status,
+        )
+
+        val text = metrics.scrape()
+        val http = text.lines().filter { it.startsWith("http_server_requests_") }
+        assertTrue(http.isNotEmpty(), text)
+        for (line in http) {
+            assertFalse(line.contains("address="), line)
+        }
+        assertFalse(text.contains("evil.example"), text)
     }
 
     @Test

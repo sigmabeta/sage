@@ -22,9 +22,11 @@ already exist by then.
 
 `install` adds:
 
-- `http.server.requests` recorded per request, exposed as `http_server_requests_seconds*`, with Ktor's
-  route template as the `route` label (`/items/{id}`, never `/items/42`) and a percentile histogram,
-  so Prometheus can compute p50/p95/p99 from the buckets.
+- `http.server.requests` recorded per request, exposed as `http_server_requests_seconds*`, with a
+  percentile histogram, so Prometheus can compute p50/p95/p99 from the buckets. Its labels are exactly
+  `app`, `method`, `route`, `status` and `throwable`, where `route` is Ktor's route template
+  (`/items/{id}`, never `/items/42`). Ktor's `address` tag is dropped: it describes the request's
+  authority rather than the route, and a `Host` header can vary it.
 - JVM memory, garbage collection, threads, class loading and buffer-pool meters, the processor and
   system meters, `process_uptime_seconds` (which carries `process_start_time_seconds`) and the file
   descriptor counts.

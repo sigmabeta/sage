@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.server.metrics
 
+import io.micrometer.core.instrument.Meter
 import io.micrometer.core.instrument.Tag
 import io.micrometer.core.instrument.Timer
 import io.micrometer.core.instrument.binder.MeterBinder
@@ -10,6 +11,7 @@ import io.micrometer.core.instrument.binder.jvm.JvmThreadMetrics
 import io.micrometer.core.instrument.binder.system.FileDescriptorMetrics
 import io.micrometer.core.instrument.binder.system.ProcessorMetrics
 import io.micrometer.core.instrument.binder.system.UptimeMetrics
+import io.micrometer.core.instrument.config.MeterFilter
 import io.micrometer.core.instrument.distribution.DistributionStatisticConfig
 import io.micrometer.prometheusmetrics.PrometheusConfig
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
@@ -29,6 +31,19 @@ private val logger = LoggerFactory.getLogger(SageMetrics::class.java)
 
 /** Ktor's own prefix, replaced so the HTTP family reads like the rest of the registry. */
 private const val HTTP_METRIC_NAME = "http.server.requests"
+
+/** Ktor's tag for the request's authority; it is not route-derived, so it does not ship. */
+private const val ADDRESS_TAG = "address"
+
+/**
+ * Drops Ktor's `address` tag from the HTTP family. The value comes from the request's authority
+ * rather than the route, and a `Host` header can vary it, so it would be a client-controlled label
+ * on every series. The family's labels stay `app`, `method`, `route`, `status` and `throwable`.
+ */
+private val DROP_ADDRESS_TAG = object : MeterFilter {
+    override fun map(id: Meter.Id): Meter.Id =
+        if (id.name == HTTP_METRIC_NAME) id.replaceTags(id.tags.filterNot { it.key == ADDRESS_TAG }) else id
+}
 
 /** How long the exposition listener is given to drain when [SageMetrics.stop] is called. */
 private const val STOP_GRACE_MILLIS = 1_000L
@@ -100,6 +115,7 @@ class SageMetrics(
      * Install it once, and before the app registers its own meters where you can.
      */
     fun install(app: Application) {
+        registry.config().meterFilter(DROP_ADDRESS_TAG)
         app.install(MicrometerMetrics) {
             registry = this@SageMetrics.registry
             metricName = HTTP_METRIC_NAME
