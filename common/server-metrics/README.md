@@ -65,6 +65,9 @@ metrics.gauge("cache_entries", mapOf("cache" to "covers")) { cache.size.toDouble
   runs on the scraping thread, and a slow one delays or breaks the scrape. The facade holds a strong
   reference to it, so a lambda literal is enough.
 - **Timer names carry the unit.** A timer records seconds, so pass a name ending `_seconds`.
+- **Timers publish a percentile histogram.** Every facade timer exposes `_bucket` series, so
+  Prometheus computes p50/p95/p99 itself; labels multiply those bucket series, so keep a timer's
+  labels few.
 - **No registry.** Micrometer types never appear in the facade; meters come from these three methods.
 - Hold a counter or timer handle rather than looking it up per call — the lookup is cheap, a field
   is clearer.

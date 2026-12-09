@@ -47,6 +47,24 @@ class SageMetricsTest {
     }
 
     @Test
+    fun `a timer publishes a percentile histogram`() {
+        val metrics = metrics()
+        metrics.timer("resolve_seconds", mapOf("provider" to "igdb")).record(1500.milliseconds)
+
+        val text = metrics.scrape()
+        val buckets = text.lines().filter { it.startsWith("resolve_seconds_bucket") }
+        assertTrue(buckets.isNotEmpty(), text)
+        for (bucket in buckets) {
+            assertTrue(bucket.contains("le="), bucket)
+            assertTrue(bucket.contains("""provider="igdb""""), bucket)
+        }
+        assertTrue(
+            buckets.any { it.contains("le=\"+Inf\"") && it.substringAfterLast(' ').toDouble() == 1.0 },
+            text,
+        )
+    }
+
+    @Test
     fun `a timer times a suspend block`() = runBlocking {
         val metrics = metrics()
         val timer = metrics.timer("work_seconds")

@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.server.metrics
 
 import io.micrometer.core.instrument.Tag
+import io.micrometer.core.instrument.Timer
 import io.micrometer.core.instrument.binder.MeterBinder
 import io.micrometer.core.instrument.binder.jvm.ClassLoaderMetrics
 import io.micrometer.core.instrument.binder.jvm.JvmGcMetrics
@@ -156,10 +157,17 @@ class SageMetrics(
     /**
      * A timer that records durations in seconds. Hold the returned handle: looking it up again is a
      * registry map hit, but a field or local is clearer than a lookup per request.
+     *
+     * The timer publishes a percentile histogram, so the exposition carries `_bucket` series and
+     * Prometheus computes p50/p95/p99 from them. Labels multiply those buckets.
      */
     fun timer(name: String, labels: Map<String, String> = emptyMap()): SageTimer {
         requireSnakeCase("timer", name)
-        return SageTimer(registry.timer(name, tags(labels)))
+        val timer = Timer.builder(name)
+            .tags(tags(labels))
+            .publishPercentileHistogram()
+            .register(registry)
+        return SageTimer(timer)
     }
 
     /**
