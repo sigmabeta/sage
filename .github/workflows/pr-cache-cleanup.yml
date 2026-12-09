@@ -1,0 +1,72 @@
+name: Delete a closed pull request's caches
+
+# Deletes every Actions cache saved under a closed pull request's ref. A pull-request run saves its
+# caches under refs/pull/<n>/merge, which no other ref can restore, so those entries only compete
+# with the branch caches for GitHub's 10 GB per-repository limit: they are part of what evicts the
+# configuration-cache and build-logic entries a branch run needs. Closing the pull request drops them.
+#
+# In this repository it runs on every pull_request: closed. An app calls it with a caller workflow
+# that is itself triggered by pull_request: closed; the calling job grants actions: write, because a
+# job that omits permissions gets the repository defaults, which cannot delete a cache:
+#
+#   on:
+#     pull_request:
+#       types: [closed]
+#   permissions: {}
+#   jobs:
+#     caches:
+#       permissions:
+#         actions: write
+#       uses: sigmabeta/sage/.github/workflows/pr-cache-cleanup.yml@v8
+#
+# Nothing is checked out and no third-party action is used: gh ships with the runner. The pull-request
+# number reaches the script through env:, so no expression becomes shell. A fork's pull request gets a
+# read-only token even with the permission above, so a failed delete warns instead of failing the job.
+
+on:
+  pull_request:
+    types: [closed]
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  caches:
+    # A call triggered by anything but a closed pull request carries no number, so there is nothing
+    # to delete. The number is a positive integer, so it is truthy and absent is falsy.
+    if: github.event.pull_request.number
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete the pull request's caches
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error::no pull-request number in this event; nothing can be deleted"
+            exit 1
+          fi
+          ref="refs/pull/$PR_NUMBER/merge"
+          # gh cache list pages at 100, so delete a page and list again until the ref has none left.
+          # A pass that deletes nothing ends the loop: a fork's pull request gets a read-only token,
+          # and retrying entries that cannot be deleted would never finish.
+          total=0
+          while :; do
+            ids="$(gh cache list --ref "$ref" --limit 100 --json id --jq '.[].id')"
+            [ -n "$ids" ] || break
+            before=$total
+            for id in $ids; do
+              if gh cache delete "$id" >/dev/null 2>&1; then
+                total=$((total + 1))
+              else
+                echo "::warning::could not delete cache $id under $ref; a fork's pull-request token is read-only"
+              fi
+            done
+            [ "$total" -gt "$before" ] || break
+          done
+          echo "Deleted $total caches under $ref."
