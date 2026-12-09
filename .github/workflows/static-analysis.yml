@@ -115,13 +115,11 @@ on:
       gradle-home-cache-excludes:
         description: >-
           Passed to setup-gradle's `gradle-home-cache-excludes`: paths within the Gradle User Home it
-          leaves out of the cache. Defaults to the artifact transforms, which Gradle recomputes from
-          the dependencies and which swell a cache past the repository's limit. Empty caches
-          everything, setup-gradle's own default.
+          leaves out of the cache. Empty (the default) caches everything. Do not exclude the artifact
+          transforms (`caches/*/transforms`): setup-gradle deletes excluded paths right after restoring, and
+          a reused configuration cache loads build-logic classes from instrumented jars kept there.
         type: string
-        default: |-
-          caches/*/transforms
-          caches/transforms-4
+        default: ''
       report-name:
         type: string
         default: 'static-analysis-reports'
