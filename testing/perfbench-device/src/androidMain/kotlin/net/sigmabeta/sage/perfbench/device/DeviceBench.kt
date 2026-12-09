@@ -2,6 +2,9 @@ package net.sigmabeta.sage.perfbench.device
 
 import android.annotation.SuppressLint
 import androidx.benchmark.ExperimentalBenchmarkConfigApi
+import androidx.benchmark.ExperimentalConfig
+import androidx.benchmark.perfetto.ExperimentalPerfettoCaptureApi
+import androidx.benchmark.perfetto.PerfettoConfig
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.ExperimentalMetricApi
 import androidx.benchmark.macro.FrameTimingMetric
@@ -44,7 +47,7 @@ private const val TRACE_TAIL_MS = 500L
  *   sees the device as missing rather than keeping a partial document as a complete one.
  */
 @SuppressLint("RestrictedApi")
-@OptIn(ExperimentalMetricApi::class, ExperimentalBenchmarkConfigApi::class)
+@OptIn(ExperimentalMetricApi::class, ExperimentalBenchmarkConfigApi::class, ExperimentalPerfettoCaptureApi::class)
 class DeviceBench(
     private val app: BenchApp,
     private val testClass: Class<*>,
@@ -205,7 +208,11 @@ class DeviceBench(
             metrics = listOf(StartupTimingMetric()),
             compilationMode = CompilationMode.DEFAULT,
             iterations = iterations,
-            experimentalConfig = null,
+            // Only the probe daemon's data sources: an SDK producer elsewhere on the phone that never
+            // acknowledges the start otherwise cuts the trace off mid-launch (see startupTraceConfig).
+            experimentalConfig = ExperimentalConfig(
+                perfettoConfig = PerfettoConfig.Text(startupTraceConfig(app.targetPackage)),
+            ),
             startupMode = mode,
             setupBlock = {
                 keepingArtifacts(spec.testName) {

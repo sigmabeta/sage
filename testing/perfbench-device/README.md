@@ -36,6 +36,7 @@ be unit-tested on the JVM without a device; the driver lives in `androidMain`.
 | Reveals | `Gestures.reveal`, `Reveal`, `UndoOutcome`, `placementOf`, `Placement`, `RevealView` | yes |
 | Position checks | `Position`, `Label`, `Bounds`, `positionOf`, `positionDiff`, `checkReturned`, `SettleTracker` | yes |
 | Metrics | `RawMetrics`, `uiMeasurement`, `startupMeasurement` (percentiles come from perfbench-core) | yes |
+| Startup trace | `startupTraceConfig`, `STARTUP_TRACE_DATA_SOURCES` (the Perfetto config a startup Scenario records with) | yes |
 | Results | `AxisAccumulator`, `AxisOutcome`, `runScenarios`, `writeResult` | yes |
 | Device plumbing | `launchChecked` (a seed's launch: wakes the screen, fails on an `am start` error), `wakeScreen`, `lockPortrait`, `probeEnvironment`, `artifactFile`, `keepFailureArtifacts`, progress lines | device |
 
@@ -199,6 +200,17 @@ Each cost a device run to find.
 - **Shell launch.** `am start -W` instead of `startActivityAndWait` for deep links: the latter polls
   `dumpsys gfxinfo` for a new frame and fails on devices that never report one. Quotes around the URI are
   not stripped by `executeShellCommand`, so the URI is unquoted.
+- **Probe-only startup trace.** The library's default Perfetto config also asks for `track_event`, with no
+  producer filter, so every process on the phone that embeds the Perfetto SDK takes part in the session.
+  One that never acknowledges the start (logcat: `Periodic flush timed out` every 5 s, then
+  `PerfettoCapture: EXITCODE=2` 30 s later) leaves a recording that dies around the measured launch:
+  `Tracing session … ended` lands before `Stopping perfetto`. The trace is then cut off mid-startup and the
+  Scenario fails with `No RT frame slice … ends after reportFullyDrawn`, or with `Unable to read any
+  metrics` when the cut comes before the launch. Startup Scenarios therefore record with
+  `startupTraceConfig`: ftrace and process stats only, both served by `traced_probes`. Its process scan
+  records thread names (`record_thread_names`): a warm launch reuses the running process, whose RenderThread
+  predates the trace, and without that name (the default config gets it from `sched_switch`) the metric
+  finds no RenderThread frames and every warm iteration comes back empty.
 - **Progress logging.** `begin test=…` / `end test=… ms=…` (from a `finally`) and `section=<id>` pairs under
   tag `SageBench`: `adb logcat -s SageBench`.
 - **Measurement output.** Each result is written after its own measurement, because the macrobenchmark
