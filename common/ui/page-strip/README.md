@@ -13,7 +13,7 @@ inside telephoto's `zoomable`, the same on Android and desktop.
 | File | What it is |
 | --- | --- |
 | `PageStripLayout.kt` | `data class PageStripLayout(pageCount, pageAspect, viewportWidth, viewportHeight, zoom = 1f)`: the strip's geometry (`pageWidth`, `stripWidth`, `isWide`, `fullyVisibleCount`) and queries on it (`pageStart`, `isFullyVisible`, `pageUnderViewportCentre`, `clampOffset`). |
-| `PageStripPolicy.kt` | `TurnDirection`, `StripPosition(offset, focusedPage)`, and the policy functions `turn`, `canTurn`, `placePage` and `focusAfterScroll`. |
+| `PageStripPolicy.kt` | `TurnDirection`, `StripPosition(offset, focusedPage)`, and the policy functions `turn`, `canTurn`, `placePage`, `resize` and `focusAfterScroll`. |
 | `PageStrip.kt` | The `PageStrip` composable. |
 | `PageStripState.kt` | `PageStripState` and `rememberPageStripState`. |
 | `RememberDocumentRegionDecoder.kt` | `rememberDocumentRegionDecoder(source, config)`: opens and closes the document for a strip, as a `DecoderState`. |
@@ -67,8 +67,14 @@ val DecoderState.decoderOrNull: DocumentRegionDecoder?
   says; its target is focused as it starts, and a Turn during another counts from where that one lands.
   A Turn while zoomed (`isZoomed`: more than 1% past the fitted size) only resets the zoom, then places
   the Focused page (the one under the centre) with `placePage`.
-- The Focused page follows `focusAfterScroll` on every pan or zoom, `placePage(initialPage)` on opening
-  and `placePage(focusedPage)` after a resize; each change calls `onFocusedPageChange`.
+- The Focused page follows `focusAfterScroll` on every pan or zoom and `placePage(initialPage)` on
+  opening; each change calls `onFocusedPageChange`. A resize never changes it.
+- After a resize the strip sits where `resize` says: the strip point under the viewport's centre stays
+  there, a Focused page that was whole is kept whole, and the offset is clamped; when the number of
+  fully visible Pages changes (a rotation), the Focused page is placed with `placePage`. Applied to each
+  frame of an animated resize (an app's chrome showing or hiding), the strip moves continuously and is
+  drawn there in the frame the new size is laid out, and the Turn controls keep their values. A Turn in
+  flight carries on when only the height changes; otherwise it lands on its target, re-placed.
 - The strip asks for keyboard focus when first shown. Taps call `onTap` and a double tap zooms; the strip
   draws no controls. A control drawn over the strip must consume the release of each tap it handles,
   or the strip counts it too, and two quick taps on a button zoom the strip.
@@ -89,14 +95,16 @@ val DecoderState.decoderOrNull: DocumentRegionDecoder?
   centred, which shows up as the negative offset `-(viewportWidth - stripWidth) / 2`.
 - Pages are 0-based.
 - The composable hands telephoto the strip at its fitted size, top-left aligned and unscaled, so
-  telephoto's `contentTransformation` maps directly: `zoom = scale.scaleX`, `offset = -offset.x`.
+  telephoto's `contentTransformation` maps directly: `zoom = scale.scaleX`, `offset = -offset.x`. The
+  strip applies the transformation itself (`autoApplyTransformations = false`): right after a resize it
+  draws the offset `resize` gives, ahead of telephoto, and then moves telephoto there in the next frame.
 
 ```kotlin
 val layout = PageStripLayout(pageCount, pageAspect, viewportWidth, viewportHeight)
 var position = placePage(layout, requestedPage)                       // opening
 position = turn(layout, position.offset, position.focusedPage, TurnDirection.FORWARD)
 val focus = focusAfterScroll(layout, previousOffset, newOffset, position.focusedPage)
-position = placePage(resizedLayout, position.focusedPage)             // resize or rotation
+position = resize(layout, position.offset, resizedLayout, position.focusedPage) // each resize frame
 ```
 
 ## Tiling
@@ -124,11 +132,15 @@ position = placePage(resizedLayout, position.focusedPage)             // resize 
 
 - `commonTest` pins narrow and wide Turns with odd and even counts of fully visible Pages, clamping at
   both ends, short strips and one-Page Sheets, `canTurn` at the ends, focus after a scroll and while
-  zoomed, the opening and post-resize positions, and the tiling maths (sample size, visible region,
+  zoomed, the opening and rotation positions, `resize` (height-only changes, the centre kept, a whole
+  Focused page held whole, a part-visible one left alone, clamping, a change in fitting Pages, zoomed),
+  and the tiling maths (sample size, visible region,
   tile grid coverage and edges, base layer).
 - `jvmTest` drives `PageStrip` over a flat-colour fake decoder in a desktop Compose UI test: opening
   on a Page, key Turns and their 250 ms animation, two quick Turns, `canTurn` at the ends and before
-  loading, a zoomed key press (it resets the zoom and keeps the Focused page whole), a resize, finer tiles
+  loading, a zoomed key press (it resets the zoom and keeps the Focused page whole), a resize, an animated
+  resize frame by frame (narrow and wide, from a Turn's position and after a part swipe: every frame where
+  `resize` says, no snap at the end, `canTurnForward` steady), a Turn in flight during a resize, finer tiles
   when zoomed, focus after a swipe, taps, and the scroll semantics. `TileCacheTest` covers a tile wanted
   again while its old decode winds down. It also covers
   `rememberDocumentRegionDecoder` opening, closing and reporting a failure to open.

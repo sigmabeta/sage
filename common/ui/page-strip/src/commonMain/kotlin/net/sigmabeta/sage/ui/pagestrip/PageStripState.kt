@@ -15,10 +15,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import me.saket.telephoto.ExperimentalTelephotoApi
@@ -27,6 +34,8 @@ import me.saket.telephoto.zoomable.ZoomSpec
 import me.saket.telephoto.zoomable.ZoomableContentLocation
 import me.saket.telephoto.zoomable.ZoomableState
 import me.saket.telephoto.zoomable.rememberZoomableState
+import kotlin.math.abs
+import kotlin.math.min
 
 /**
  * The state of a [PageStrip]: the Focused page, whether the strip is zoomed, and the Turn controls.
@@ -46,9 +55,15 @@ class PageStripState internal constructor(
 
     internal var onFocusedPageChange: (Int) -> Unit = {}
 
-    /** What the strip lays out: set through [reshape] once it has a document and a viewport. */
+    /** What the strip lays out: set by [onMeasured] as the strip is measured. */
     internal var shape: StripShape? by mutableStateOf(null)
         private set
+
+    /**
+     * Where a resize put the strip, drawn from the frame the new size is laid out until telephoto's
+     * own offset has been moved there by [settleResizes]; null when no resize is waiting.
+     */
+    private var resized: Scroll? by mutableStateOf(null)
 
     /**
      * Where the strip is moving itself to, or null when it isn't. While set, pans and zooms do not
@@ -79,6 +94,7 @@ class PageStripState internal constructor(
             resetZoom()
             return
         }
+        awaitResized()
         val scroll = currentScroll() ?: return
         // A Turn during another Turn's animation counts from where that one lands, not from mid-way.
         val from = inFlight ?: StripPosition(scroll.offset, focusedPage)
@@ -91,6 +107,7 @@ class PageStripState internal constructor(
      * centre) as [placePage] says, so it ends fully visible.
      */
     suspend fun resetZoom() {
+        awaitResized()
         val scroll = currentScroll()
         if (scroll == null) {
             zoomableState.resetZoom()
@@ -110,27 +127,112 @@ class PageStripState internal constructor(
 
     /** Scrolls by [dx] pixels, as a drag would (positive moves towards the end), and refocuses after it. */
     internal suspend fun scrollBy(dx: Float) {
+        awaitResized()
         zoomableState.panBy(Offset(-dx, 0f), SnapSpec())
     }
 
     /**
-     * Lays the strip out as [shape], with the content at [contentSize] (the strip at its fitted size),
-     * and places the Focused page as [placePage] says, without animating: on opening and after a
-     * resize. Until telephoto's viewport matches [shape], the strip counts as not shown, so no pan made
-     * by the resize moves the focus.
+     * Called as the strip is measured at [newShape], before telephoto sees the new viewport. On
+     * opening, the Focused page is placed as [placePage] says; on a resize, the strip goes where
+     * [resize] says. Either position is drawn from this very frame (see [applyTransformation]), and
+     * [settleResizes] then moves telephoto's offset there, so no frame shows telephoto's interim
+     * position. A Turn in flight is re-anchored: its target is resized and the strip lands there.
      */
-    internal suspend fun reshape(shape: StripShape?, contentSize: Size?) {
-        this.shape = shape
-        lastScroll = null
-        if (shape == null || contentSize == null) return
-        zoomableState.setContentLocation(ZoomableContentLocation.unscaledAndTopLeftAligned(contentSize))
-        val scroll = snapshotFlow { currentScroll() }.filterNotNull().first()
-        moveTo(placePage(scroll.layout, focusedPage), SnapSpec())
+    internal fun onMeasured(newShape: StripShape) = Snapshot.withoutReadObservation {
+        val oldShape = shape
+        if (newShape == oldShape) return@withoutReadObservation
+        // Telephoto still has the old viewport here, so this is the position drawn last frame.
+        val old = currentScroll()
+        zoomableState.setContentLocation(ZoomableContentLocation.unscaledAndTopLeftAligned(newShape.contentSize))
+        shape = newShape
+        val layout = newShape.layout(zoom = old?.layout?.zoom ?: 1f)
+        val sameDocument = oldShape != null &&
+            oldShape.pageCount == newShape.pageCount && oldShape.pageAspect == newShape.pageAspect
+        val pending = resized
+        resized = when {
+            old == null || !sameDocument -> Scroll(layout, placePage(layout, focusedPage).offset)
+
+            // Nothing moves sideways (a height change in a narrow viewport): telephoto keeps the
+            // offset as it is, and a Turn in flight carries on.
+            old.layout.sameAcrossAs(layout) -> pending?.let { Scroll(layout, it.offset) }
+
+            else -> {
+                val anchor = inFlight ?: StripPosition(old.offset, focusedPage)
+                Scroll(layout, resize(old.layout, anchor.offset, layout, anchor.focusedPage).offset)
+            }
+        }
     }
+
+    /**
+     * Moves telephoto's offset to each position a resize leaves in [resized], then clears it. The
+     * strip already draws that position, so the move shows nothing. Runs for as long as the strip
+     * is shown.
+     */
+    internal suspend fun settleResizes() {
+        snapshotFlow { resized }.collectLatest { target -> if (target != null) settle(target) }
+    }
+
+    private suspend fun settle(target: Scroll) {
+        holding(StripPosition(target.offset, focusedPage)) {
+            var moved = false
+            while (!moved && resized === target) {
+                val from = snapshotFlow { telephotoScroll()?.takeIf { it.layout.sameViewportAs(target.layout) } }
+                    .filterNotNull()
+                    .first()
+                if (abs(from.offset - target.offset) <= PageStripLayout.EPSILON) break
+                moved = panTelephotoBy(from.offset - target.offset)
+            }
+        }
+        if (resized === target) {
+            resized = null
+            lastScroll = currentScroll()
+        }
+    }
+
+    /**
+     * Snaps telephoto's offset by [dx] and returns true, or returns false when telephoto cancelled
+     * the pan: it rescales its offset when the content size changes, cancelling any running pan.
+     */
+    @Suppress("SwallowedException") // A cancelled pan is retried; a cancelled caller still throws.
+    private suspend fun panTelephotoBy(dx: Float): Boolean = try {
+        zoomableState.panBy(Offset(dx, 0f), SnapSpec())
+        true
+    } catch (cancelled: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        false
+    }
+
+    /** Waits for a resize to finish settling, so a move starts from telephoto's real offset. */
+    private suspend fun awaitResized() {
+        if (resized != null) snapshotFlow { resized }.first { it == null }
+    }
+
+    /**
+     * Applies the strip's pan and zoom to its content: telephoto's transformation, except that the
+     * horizontal offset is the one [currentScroll] reports, so a resize shows in the frame it's laid
+     * out in.
+     */
+    internal fun applyTransformation(scope: GraphicsLayerScope) {
+        val transformation = zoomableState.contentTransformation
+        scope.scaleX = transformation.scale.scaleX
+        scope.scaleY = transformation.scale.scaleY
+        scope.translationX = -(currentScroll()?.offset ?: -transformation.offset.x)
+        scope.translationY = transformation.offset.y
+        scope.transformOrigin = TransformOrigin(0f, 0f)
+    }
+
+    /** The content's translation on screen, as [applyTransformation] draws it. */
+    internal val drawnOffset: Offset
+        get() {
+            val transformation = zoomableState.contentTransformation
+            val x = currentScroll()?.let { -it.offset } ?: transformation.offset.x
+            return Offset(x, transformation.offset.y)
+        }
 
     /** Called with every new pan or zoom; updates the Focused page as [focusAfterScroll] says. */
     internal fun onScrolled() {
-        val scroll = currentScroll() ?: return
+        // A resize never moves the focus; its settling pans don't count either.
+        val scroll = currentScroll()?.takeIf { resized == null } ?: return
         val previous = lastScroll
         lastScroll = scroll
         if (inFlight != null || previous == null) return
@@ -144,6 +246,7 @@ class PageStripState internal constructor(
      * one (telephoto runs one pan at a time) and takes over [inFlight].
      */
     private suspend fun moveTo(target: StripPosition, animationSpec: AnimationSpec<Offset>) {
+        awaitResized()
         val start = currentScroll() ?: return
         setFocusedPage(target.focusedPage)
         holding(target) { zoomableState.panBy(Offset(start.offset - target.offset, 0f), animationSpec) }
@@ -174,26 +277,28 @@ class PageStripState internal constructor(
     }
 
     /**
-     * The strip's layout at the current zoom and its offset, or null before it is shown and while a
-     * resize has reached telephoto but not [reshape].
+     * The strip's layout at the current zoom and its offset as drawn, or null before it is shown.
+     * Right after a resize this is where the resize put the strip, ahead of telephoto.
+     */
+    private fun currentScroll(): Scroll? {
+        val shape = shape ?: return null
+        return resized?.takeIf { it.layout.sameViewportAs(shape.layout()) } ?: telephotoScroll()
+    }
+
+    /**
+     * The layout and offset as telephoto has them, or null before it is shown and while telephoto's
+     * viewport differs from [shape].
      */
     // Telephoto marks its coordinate system experimental; its viewport size is the only way to tell
     // that a resize has reached the transformation.
     @OptIn(ExperimentalTelephotoApi::class)
-    private fun currentScroll(): Scroll? {
+    private fun telephotoScroll(): Scroll? {
         val shape = shape
         val transformation = zoomableState.contentTransformation
         val isLaidOut = shape != null && transformation.isSpecified &&
             zoomableState.coordinateSystem.viewportSize == shape.viewport
         if (!isLaidOut) return null
-        val layout = PageStripLayout(
-            pageCount = shape.pageCount,
-            pageAspect = shape.pageAspect,
-            viewportWidth = shape.viewport.width,
-            viewportHeight = shape.viewport.height,
-            zoom = transformation.scale.scaleX,
-        )
-        return Scroll(layout, -transformation.offset.x)
+        return Scroll(shape.layout(zoom = transformation.scale.scaleX), -transformation.offset.x)
     }
 
     private class Scroll(val layout: PageStripLayout, val offset: Float)
@@ -205,7 +310,26 @@ class PageStripState internal constructor(
 }
 
 /** The document's shape and the viewport, in pixels: what the strip needs to lay itself out. */
-internal data class StripShape(val pageCount: Int, val pageAspect: Float, val viewport: Size)
+internal data class StripShape(val pageCount: Int, val pageAspect: Float, val viewport: Size) {
+    /** A Page's size at zoom 1: as large as fits whole in the viewport. */
+    val fittedPage: Size
+        get() {
+            val width = min(viewport.width, viewport.height * pageAspect)
+            return Size(width, width / pageAspect)
+        }
+
+    /** The whole strip at zoom 1, as telephoto's content. */
+    val contentSize: Size get() = fittedPage.let { Size(it.width * pageCount, it.height) }
+
+    fun layout(zoom: Float = 1f) = PageStripLayout(pageCount, pageAspect, viewport.width, viewport.height, zoom)
+}
+
+private fun PageStripLayout.sameViewportAs(other: PageStripLayout) =
+    viewportWidth == other.viewportWidth && viewportHeight == other.viewportHeight
+
+/** True when the strip's horizontal geometry is the same in both: only the height changed, if anything. */
+private fun PageStripLayout.sameAcrossAs(other: PageStripLayout) =
+    viewportWidth == other.viewportWidth && pageWidth == other.pageWidth && zoom == other.zoom
 
 /**
  * Remembers a [PageStripState] that opens on [initialPage] and calls [onFocusedPageChange] whenever
@@ -222,6 +346,8 @@ fun rememberPageStripState(
     val focusedPage = rememberSaveable { mutableIntStateOf(initialPage) }
     val zoomableState = rememberZoomableState(
         zoomSpec = ZoomSpec(maxZoomFactor = maxZoom),
+        // The strip draws the transformation itself, so a resize can move it in the same frame.
+        autoApplyTransformations = false,
         hardwareShortcutsSpec = HardwareShortcutsSpec(shortcutDetector = PageStripShortcutDetector),
     )
     val state = remember(zoomableState) {

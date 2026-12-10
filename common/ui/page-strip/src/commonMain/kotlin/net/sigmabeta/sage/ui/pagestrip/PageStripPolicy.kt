@@ -42,8 +42,8 @@ fun turn(
 }
 
 /**
- * The position for opening the Sheet at [page], and for keeping the Focused page fully visible
- * after a resize or rotation (pass the new [layout] and the Focused page).
+ * The position for opening the Sheet at [page], and for the Focused page after a resize that changes
+ * how many Pages fit (see [resize]).
  *
  * [page] is placed as a forward Turn would place it: centred, or with an even number of Pages
  * fitting fully, with its left edge (the one it shares with the previous Page) centred. The
@@ -54,6 +54,48 @@ fun placePage(layout: PageStripLayout, page: Int): StripPosition {
     val target = page.coerceIn(0, layout.pageCount - 1)
     val offset = placementOffset(layout, target, TurnDirection.FORWARD)
     return StripPosition(layout.clampOffset(offset), target)
+}
+
+/**
+ * Where the strip sits after the viewport resizes from [old] to [new], when it sat at [oldOffset]
+ * with [focusedPage] focused. Applied to each frame of an animated resize, it moves the strip
+ * continuously.
+ *
+ * - When [PageStripLayout.fullyVisibleCount] differs between the two (a rotation, a big window
+ *   resize) and the strip isn't zoomed, [focusedPage] is placed as [placePage] says.
+ * - Otherwise the strip point under the viewport's centre stays under it: the same fraction of the
+ *   strip, so it survives a change in Page width. Then, if [focusedPage] was fully visible at
+ *   [oldOffset], the strip isn't zoomed and the Page still fits in the viewport, the strip shifts by
+ *   the least amount that keeps it fully visible. A Focused page that was only partly visible (after
+ *   part of a swipe) isn't pulled back, which would jump.
+ * - The offset is then clamped with [PageStripLayout.clampOffset].
+ *
+ * The Focused page never changes.
+ */
+fun resize(
+    old: PageStripLayout,
+    oldOffset: Float,
+    new: PageStripLayout,
+    focusedPage: Int,
+): StripPosition {
+    val zoomed = isZoomedIn(new.zoom)
+    if (!zoomed && old.fullyVisibleCount != new.fullyVisibleCount) {
+        return placePage(new, focusedPage)
+    }
+    val centreFraction = (oldOffset + old.viewportWidth / 2f) / old.stripWidth
+    var offset = centreFraction * new.stripWidth - new.viewportWidth / 2f
+    val keepWhole = !zoomed && new.pageWidth <= new.viewportWidth + PageStripLayout.EPSILON &&
+        old.isFullyVisible(focusedPage, oldOffset)
+    if (keepWhole) {
+        val start = new.pageStart(focusedPage)
+        val end = start + new.pageWidth
+        offset = when {
+            start < offset -> start
+            end > offset + new.viewportWidth -> end - new.viewportWidth
+            else -> offset
+        }
+    }
+    return StripPosition(new.clampOffset(offset), focusedPage)
 }
 
 /**
