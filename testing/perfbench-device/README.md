@@ -177,9 +177,17 @@ Each cost a device run to find.
 - **Whole labels only.** A position counts only labels whose visible bounds lie inside the scroller and
   clear of both its ends along the scroll axis. A label cut off at an end reports the clip, not where it
   is; a node outside the scroller (composed below a list, above a tab bar) reports its unclipped bounds,
-  because UiAutomator leaves them as they are when they miss the scroller. A check that disagrees is
-  retaken once after a settle before it fails. A start with no whole label has nothing to compare: the
-  check logs `[bench] position … nothing to compare` and passes.
+  because UiAutomator leaves them as they are when they miss the scroller. Neither does a label the system
+  UI covers count: the status and navigation bars are windows of their own, a label under one is not on
+  screen to a user, and whether the accessibility tree reports it flips with a sub-pixel shift of the
+  content. A Fire tablet read a row's subtitle at 975–991 — one pixel under a navigation bar starting at
+  976 — only after a scroll cycle, and failed the return check on a list that had returned. `Gestures`
+  therefore reads the system windows' bounds for every position (logged once per cycle or reveal:
+  `[bench] position … covered by system UI: [0,976]-[600,1024]`), leaves out a region that holds
+  the whole scroller so a shade or a full-screen overlay cannot drop every label, and uses no covered
+  regions — logged once — when the window list cannot be read. A check that disagrees is retaken once
+  after a settle before it fails. A start with no whole label has nothing to compare: the check logs
+  `[bench] position … nothing to compare` and passes.
 - **Wake.** A sleeping phone shows its lock screen and a deep link launched behind it never lands. Every
   setup and every launch wakes the screen and runs `wm dismiss-keyguard`; a secured lock screen still fails
   the landing wait, with the window dump showing it.

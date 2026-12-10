@@ -22,25 +22,48 @@ data class Label(val text: String, val bounds: Bounds)
  * Only labels shown whole count. A label cut off by either end of the scroller along [axis] has its
  * visible bounds clipped to that end, so its offset says where the clip is, not where the label is.
  * A label outside [viewport] is a node composed off-screen or not yet disposed: UiAutomator reports
- * its unclipped bounds when they miss the scroller entirely. Both come and go as a list settles, so
- * either would fail a check on a list that did return. The result is empty when no label is whole.
+ * its unclipped bounds when they miss the scroller entirely. A label that [covered] — the screen
+ * regions system UI windows occupy, such as the navigation bar or the status bar — overlaps with
+ * positive area is not shown whole either: a user cannot see it, yet whether the accessibility tree
+ * reports it flips with a sub-pixel shift of the content, so it would fail a check on a list that
+ * did return. A covered region that holds the whole [viewport] is ignored: a shade or a full-screen
+ * overlay would otherwise drop every label and leave nothing to compare. All of these come and go
+ * as a list settles. The result is empty when no label is whole.
  */
-fun positionOf(viewport: Bounds, axis: ScrollerKind, labels: List<Label>): Position {
+fun positionOf(
+    viewport: Bounds,
+    axis: ScrollerKind,
+    labels: List<Label>,
+    covered: List<Bounds> = emptyList(),
+): Position {
     check(labels.isNotEmpty()) { "The scroller shows no text to locate it by" }
-    return labels.filter { viewport.showsWhole(it.bounds, axis) }
+    val systemUi = covered.filterNot { it.contains(viewport) }
+    return labels.filter { viewport.showsWhole(it.bounds, axis, systemUi) }
         .map { "${it.text}@${it.bounds.left - viewport.left},${it.bounds.top - viewport.top}" }
         .sorted()
 }
 
-private fun Bounds.showsWhole(label: Bounds, axis: ScrollerKind): Boolean {
+private fun Bounds.showsWhole(label: Bounds, axis: ScrollerKind, covered: List<Bounds>): Boolean {
     val inside = label.left >= left && label.top >= top && label.right <= right && label.bottom <= bottom &&
         label.left < label.right && label.top < label.bottom
     val clearOfEnds = when (axis) {
         ScrollerKind.VERTICAL -> label.top > top && label.bottom < bottom
         ScrollerKind.HORIZONTAL -> label.left > left && label.right < right
     }
-    return inside && clearOfEnds
+    return inside && clearOfEnds && covered.none { it.overlaps(label) }
 }
+
+/**
+ * Whether the two rectangles share area. Touching edges do not count: a label ending where a system
+ * window starts is wholly visible.
+ */
+private fun Bounds.overlaps(other: Bounds): Boolean =
+    minOf(right, other.right) > maxOf(left, other.left) &&
+        minOf(bottom, other.bottom) > maxOf(top, other.top)
+
+/** Whether this rectangle holds all of [other], edges included. */
+private fun Bounds.contains(other: Bounds): Boolean =
+    left <= other.left && top <= other.top && right >= other.right && bottom >= other.bottom
 
 /** The entries only [start] or only [now] has, for a failed position check's message. */
 fun positionDiff(start: Position, now: Position, entries: Int = DIFF_ENTRIES): String =
