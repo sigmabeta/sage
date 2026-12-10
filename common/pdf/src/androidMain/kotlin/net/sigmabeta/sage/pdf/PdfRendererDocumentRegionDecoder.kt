@@ -56,6 +56,8 @@ internal class PdfRendererDocumentRegionDecoder private constructor(
 
         withContext(dispatcher) {
             lock.withRender {
+                // A region outside the document renders nothing; a zero-length section would only add noise.
+                if (pages.isEmpty()) return@withRender
                 // Nothing in the loop suspends, so one section covers every Page the region touches.
                 trace.around {
                     for (page in pages) {

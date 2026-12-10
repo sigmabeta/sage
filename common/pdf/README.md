@@ -18,13 +18,13 @@ disk caching and choosing between variants of a document stay in the app.
 | `PdfImageKeyer` / `PdfCacheKeyHook` | android + jvm / common | Coil `Keyer`. Key is `pdf-<documentId>-<hook>-alt=…-<page>-<w>-<h>-v=<cacheVersion>`. |
 | `computePageBitmapSize` | common | Fits a page inside max bounds at a zoom. |
 | `PdfImageDecoder`, `PdfToBitmapRenderer`, `BitmapRenderer` | android | One page through `android.graphics.pdf.PdfRenderer`. |
-| `PdfRenderTrace` | android | Optional hook around each render: a whole page, or one `decodeRegion` call. Defaults to none. |
+| `PdfRenderTrace` | android | Optional hook around each render: one whole-page render, or the page renders of one `decodeRegion` call. It excludes the bitmap allocation, the dispatcher hop and the wait for the lock. Defaults to none. |
 | `PdfRenderFailureHandler` | common | `fun interface` `onRenderFailed(file: okio.Path, cause)`, called by the Android page renderer before it rethrows. SAGE never deletes or changes the file; the app decides (delete it so the next request re-downloads, report it). Defaults to `None`. |
 | `PdfBoxImageDecoder` | jvm | One page through PDFBox, as a skia bitmap. |
 | `DocumentRegionDecoder` | common | Every Page side by side as one virtual image: `pageCount`, `pageAspectRatio`, `imageSize`, `decodeRegion(region, sampleSize)`. Outside the document is transparent. |
 | `DocumentRegionDecoderSource` | common | `fun interface` `suspend open(config): DocumentRegionDecoder`, for a whole document. A fake opens from the config alone. |
 | `DocumentRegionDecoderFactory` | common | The `DocumentRegionDecoderSource` over a PDF file: `open(config)` for a whole document (`pageNumber` must be null). `scale` is pixels per PDF point, default 4. |
-| `PdfRendererDocumentRegionDecoderFactory` | android | The decoder over `PdfRenderer`. Not testable on the host; covered by a device gate. |
+| `PdfRendererDocumentRegionDecoderFactory` | android | The decoder over `PdfRenderer`: `scale` and `trace`, the latter defaulting to none. Not testable on the host; covered by a device gate. |
 | `PdfBoxDocumentRegionDecoderFactory` | jvm | The decoder over PDFBox, tested on the host. |
 
 ## Using it
