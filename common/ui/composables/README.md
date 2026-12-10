@@ -157,6 +157,12 @@ for a source type that needs more than a plain cropped bitmap. `PlaceHolderImage
 are public so app drawing can share the suite's loading and error states. Preview renders
 (`previewImage`) win over it, and `ImageCollage` sources are handled by SAGE, one tile at a time.
 
+A renderer returned here is the one that labels the image. `CrossfadeImage` puts the
+`contentDescription` and its image role on its container for every source SAGE draws itself, but not
+for a source this hook claims: the app composable receives the description and must apply it in
+every state it draws, its own loading and error states included. Passing it to `PlaceHolderImage` and
+`ErrorImage` is enough for those two; a custom empty state needs its own `Modifier.semantics`.
+
 ```kotlin
 val renderers = SageRenderers(
     imageContentFor = { source ->

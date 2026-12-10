@@ -27,7 +27,9 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -49,6 +51,8 @@ import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.SageMaterialVectors
 import net.sigmabeta.sage.ui.composables.CollageLayout
 import net.sigmabeta.sage.ui.composables.LocalSageRenderers
+import net.sigmabeta.sage.ui.composables.SageImageContent
+import net.sigmabeta.sage.ui.composables.SageRenderers
 import net.sigmabeta.sage.ui.icons.CrossOutColor
 import net.sigmabeta.sage.ui.icons.IcCrossOut24dp
 import net.sigmabeta.sage.ui.vector
@@ -120,6 +124,21 @@ private fun CrossfadeImageContent(
     onImageLoadedChange: ((Boolean) -> Unit)?,
     loadOriginalSize: Boolean,
 ) {
+    // An app image renderer draws (and labels) this source itself, so the container must not label
+    // it too; every other path is drawn by the branches below and is labelled here. The lookup runs
+    // once per composition — this is a scroll-hot path — and the branch it dispatches to reuses it.
+    val renderers = LocalSageRenderers.current
+    val appContent = appImageContent(sourceInfo, forceGenBitmap, simulateError, renderers)
+    val labelOnContainer = contentDescription != null && appContent == null
+    val containerModifier = if (labelOnContainer) {
+        modifier.imageLabel(contentDescription)
+    } else {
+        modifier
+    }
+    // The container's label already speaks for every branch; an app renderer is the one branch that
+    // labels its own content, so it keeps receiving the description.
+    val branchDescription = if (labelOnContainer) null else contentDescription
+
     // AnimatedContent gives each `sourceInfo` its own composition scope so the outgoing
     // branch can keep rendering the previous painter (and its loaded image) while the
     // incoming branch starts a fresh Coil load. Without this, a re-keyed request mutates the
@@ -133,13 +152,20 @@ private fun CrossfadeImageContent(
             targetState = sourceInfo,
             contentKey = { it.info },
             transitionSpec = { fadeIn() togetherWith fadeOut() },
-            modifier = modifier,
+            modifier = containerModifier,
             label = "CrossfadeImage.source",
         ) { current ->
             sourceBranch(
                 current = current,
+                // A crossfade's outgoing slot draws the previous source, so it resolves that one;
+                // every other composition reuses the container's lookup.
+                appContent = if (current == sourceInfo) {
+                    appContent
+                } else {
+                    appImageContent(current, forceGenBitmap, simulateError, renderers)
+                },
                 imagePlaceholder = imagePlaceholder,
-                contentDescription = contentDescription,
+                contentDescription = branchDescription,
                 placeholderSourceInfo = placeholderSourceInfo,
                 placeholderIcon = placeholderIcon,
                 forceGenBitmap = forceGenBitmap,
@@ -149,11 +175,12 @@ private fun CrossfadeImageContent(
             )
         }
     } else {
-        Box(modifier = modifier) {
+        Box(modifier = containerModifier) {
             sourceBranch(
                 current = sourceInfo,
+                appContent = appContent,
                 imagePlaceholder = imagePlaceholder,
-                contentDescription = contentDescription,
+                contentDescription = branchDescription,
                 placeholderSourceInfo = placeholderSourceInfo,
                 placeholderIcon = placeholderIcon,
                 forceGenBitmap = forceGenBitmap,
@@ -163,6 +190,40 @@ private fun CrossfadeImageContent(
             )
         }
     }
+}
+
+/**
+ * The image's accessibility label, once, on the container that holds every load-state branch.
+ *
+ * The branch under this container changes as the load progresses — nothing, the placeholder icon, the
+ * cached or delivered picture, the error stand-in — so a label attached to the branch would appear
+ * and disappear while a list that has not moved stays put. That makes the accessibility tree, and
+ * anything fingerprinting it, change just because a download finished. One node at the image's own
+ * bounds is the same label in every state: every branch fills the container, so the label covers
+ * exactly the frame the picture occupies.
+ */
+private fun Modifier.imageLabel(contentDescription: String): Modifier = semantics {
+    this.contentDescription = contentDescription
+    role = Role.Image
+}
+
+/**
+ * The app renderer that draws [sourceInfo], if any.
+ *
+ * Mirrors [sourceBranch]'s dispatch: a simulated error, the generated preview art, the empty source
+ * and the collage are all drawn by SAGE, so an override is never consulted for them.
+ */
+private fun appImageContent(
+    sourceInfo: SourceInfo,
+    forceGenBitmap: Boolean,
+    simulateError: Boolean,
+    renderers: SageRenderers,
+): SageImageContent? = when {
+    simulateError -> null
+    forceGenBitmap -> null
+    sourceInfo.info == null -> null
+    sourceInfo.info is ImageCollage -> null
+    else -> renderers.imageContentFor(sourceInfo)
 }
 
 /**
@@ -190,6 +251,7 @@ private fun rememberCachedPainter(sourceInfo: SourceInfo?): Painter? {
 @Composable
 private fun sourceBranch(
     current: SourceInfo,
+    appContent: SageImageContent?,
     imagePlaceholder: Icon,
     contentDescription: String?,
     placeholderSourceInfo: SourceInfo?,
@@ -206,7 +268,6 @@ private fun sourceBranch(
         info is ImageCollage -> CollageImage(
             collage = info,
             imagePlaceholder = imagePlaceholder,
-            contentDescription = contentDescription,
             placeholderIcon = placeholderIcon,
             forceGenBitmap = forceGenBitmap,
             simulateError = simulateError,
@@ -216,14 +277,12 @@ private fun sourceBranch(
         forceGenBitmap -> FakeImage(current, Modifier.fillMaxSize())
 
         else -> {
-            val appContent = LocalSageRenderers.current.imageContentFor(current)
-            if (appContent != null && !simulateError) {
+            if (appContent != null) {
                 appContent(current, imagePlaceholder, contentDescription, Modifier.fillMaxSize())
             } else {
                 RealImage(
                     sourceInfo = current,
                     imagePlaceholder = imagePlaceholder,
-                    contentDescription = contentDescription,
                     placeholderSourceInfo = placeholderSourceInfo,
                     placeholderIcon = placeholderIcon,
                     simulateError = simulateError,
@@ -237,14 +296,14 @@ private fun sourceBranch(
 }
 
 /**
- * Several images in one frame. The collage is one image to a screen reader, so the description goes
- * on the group; the first tile stands for the whole when a caller tracks loading.
+ * Several images in one frame. The collage is one image to a screen reader, so [CrossfadeImage]'s
+ * container carries the description for the group; the first tile stands for the whole when a caller
+ * tracks loading.
  */
 @Composable
 private fun CollageImage(
     collage: ImageCollage,
     imagePlaceholder: Icon,
-    contentDescription: String?,
     placeholderIcon: Boolean,
     forceGenBitmap: Boolean,
     simulateError: Boolean,
@@ -252,13 +311,7 @@ private fun CollageImage(
 ) {
     CollageLayout(
         tileCount = collage.sources.size,
-        modifier = Modifier
-            .fillMaxSize()
-            .semantics {
-                if (contentDescription != null) {
-                    this.contentDescription = contentDescription
-                }
-            },
+        modifier = Modifier.fillMaxSize(),
     ) { index, tileModifier ->
         CrossfadeImage(
             sourceInfo = SourceInfo(collage.sources[index]),
@@ -277,7 +330,6 @@ private fun CollageImage(
 private fun RealImage(
     sourceInfo: SourceInfo,
     imagePlaceholder: Icon,
-    contentDescription: String?,
     placeholderSourceInfo: SourceInfo?,
     placeholderIcon: Boolean,
     simulateError: Boolean,
@@ -286,7 +338,7 @@ private fun RealImage(
     loadOriginalSize: Boolean,
 ) {
     if (simulateError) {
-        ErrorImage(imagePlaceholder, contentDescription, modifier)
+        ErrorImage(imagePlaceholder, contentDescription = null, modifier)
         return
     }
 
@@ -357,7 +409,6 @@ private fun RealImage(
         asyncPainter,
         sourceInfo,
         imagePlaceholder,
-        contentDescription,
         // The handoff first (another screen's artwork), then this request's own entry: a URL the
         // loader has already decoded — this screen revisited, or the same artwork seen elsewhere —
         // is painted from the cache in the very first frame instead of after an engine round trip.
@@ -373,7 +424,6 @@ private fun RealStandardImage(
     asyncPainter: AsyncImagePainter,
     sourceInfo: SourceInfo,
     imagePlaceholder: Icon,
-    contentDescription: String?,
     placeholderPainter: Painter?,
     placeholderIcon: Boolean,
     onImageLoadedChange: ((Boolean) -> Unit)?,
@@ -415,7 +465,6 @@ private fun RealStandardImage(
                 loadingState,
                 asyncPainter,
                 imagePlaceholder,
-                contentDescription,
                 placeholderPainter,
                 placeholderIcon,
             )
@@ -426,7 +475,6 @@ private fun RealStandardImage(
                 state,
                 asyncPainter,
                 imagePlaceholder,
-                contentDescription,
                 placeholderPainter,
                 placeholderIcon,
             )
@@ -440,21 +488,20 @@ private fun stateBranch(
     loadingState: AsyncImagePainter.State,
     asyncPainter: AsyncImagePainter,
     imagePlaceholder: Icon,
-    contentDescription: String?,
     placeholderPainter: Painter?,
     placeholderIcon: Boolean,
 ) {
     when (loadingState) {
         is AsyncImagePainter.State.Success -> Image(
             painter = asyncPainter,
-            contentDescription = contentDescription,
+            contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
 
         is AsyncImagePainter.State.Error -> ErrorImage(
             imagePlaceholder,
-            contentDescription,
+            contentDescription = null,
             Modifier.fillMaxSize(),
         )
 
@@ -464,7 +511,7 @@ private fun stateBranch(
         else -> when {
             placeholderPainter != null -> Image(
                 painter = placeholderPainter,
-                contentDescription = contentDescription,
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )

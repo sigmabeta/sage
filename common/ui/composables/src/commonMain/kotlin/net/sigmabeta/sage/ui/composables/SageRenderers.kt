@@ -90,6 +90,12 @@ class SageRenderers(
      * App image drawing, consulted by `CrossfadeImage` for every source it would otherwise load
      * through Coil. Return `null` to fall through. Use it for a source type that needs more than a
      * plain cropped bitmap, such as a PDF page that must be sized and tinted.
+     *
+     * A renderer returned here owns the label: `CrossfadeImage` puts no `contentDescription` and no
+     * image role on its container for that source, so the composable must apply the
+     * `contentDescription` it is handed in every state it draws — including its own loading and
+     * error states. `PlaceHolderImage` and `ErrorImage` are public for exactly that, and both take
+     * the description as a parameter.
      */
     val imageContentFor: (SourceInfo) -> SageImageContent? = { null },
 )
