@@ -1,5 +1,18 @@
 package net.sigmabeta.sage.ui.pagestrip
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import me.saket.telephoto.zoomable.EnabledZoomGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,7 +53,10 @@ import kotlin.math.roundToInt
 /**
  * Every Page of a document side by side in one horizontal strip, panned and zoomed as one surface.
  *
- * - Swipes and drags scroll freely; pinch, or the wheel with ctrl, cmd or alt, zooms the whole strip.
+ * - With [snapToPages] on, in a narrow viewport (one Page fits) and unzoomed, the strip pages: it
+ *   follows one finger and settles on the next Page, the previous one or back (see [pageAfterDrag]),
+ *   animating as a Turn does, and focuses it. Otherwise swipes and drags scroll freely. Pinch, or the
+ *   wheel with ctrl, cmd or alt, zooms the whole strip.
  * - Left/Right and PageUp/PageDown Turn (see [PageStripState.turn]). The strip asks for keyboard
  *   focus when it is first shown.
  * - A tap calls [onTap], and a double tap zooms. The strip draws no controls of its own. Controls
@@ -50,6 +66,7 @@ import kotlin.math.roundToInt
  *   follow the pan and zoom, so a test can tell which Pages are fully visible.
  * - When the strip's size changes, it moves where [resize] says, drawn in the frame the new size is
  *   laid out in, so an animated resize moves it smoothly. The Focused page stays.
+ * - Its scroll semantics pan like a drag, or while paging Turn one Page in the sign of the scroll.
  *
  * The pixels come from [decoder], decoded tile by tile at the resolution the zoom needs over a
  * low-resolution layer of the whole strip. A null [decoder] means the document is still loading,
@@ -62,15 +79,17 @@ fun PageStrip(
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
     pageDescription: (Int) -> String = { "page ${it + 1}" },
+    snapToPages: Boolean = true,
 ) {
     val currentOnTap by rememberUpdatedState(onTap)
     val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
+    state.snapToPages = snapToPages
 
     LaunchedEffect(state) {
         snapshotFlow { state.zoomableState.contentTransformation }.collect { state.onScrolled() }
     }
-    LaunchedEffect(state) { state.settleResizes() }
+    LaunchedEffect(state) { state.settleHeld() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     Box(
@@ -88,14 +107,90 @@ fun PageStrip(
                     maxValue = { state.maxScrollOffset },
                 )
                 scrollBy { x, _ ->
-                    scope.launch { state.scrollBy(x) }
+                    scope.launch {
+                        when {
+                            !state.isPaging -> state.scrollBy(x)
+                            x > 0f -> state.turn(TurnDirection.FORWARD)
+                            x < 0f -> state.turn(TurnDirection.BACKWARD)
+                        }
+                    }
                     true
                 }
             }
-            .zoomable(state.zoomableState, onClick = { currentOnTap() }),
+            // Before zoomable, so telephoto sees each pointer event first: a pinch, a double tap or
+            // a quick zoom it claims is not dragged here too.
+            .pagingDrag(state, scope)
+            .zoomable(
+                state.zoomableState,
+                gestures = if (state.isPaging) PAGING_GESTURES else EnabledZoomGestures.ZoomAndPan,
+                onClick = { currentOnTap() },
+            ),
     ) {
         if (decoder != null) StripContent(state, decoder, pageDescription)
     }
+}
+
+/** While paging, the strip drags itself; telephoto keeps pinch, double-tap and quick zoom. */
+private val PAGING_GESTURES = EnabledZoomGestures(zoom = true, pan = false)
+
+/**
+ * The release speed past which a paging drag Turns whatever its distance: about what a pager uses.
+ */
+private val PAGING_FLING_VELOCITY = 400.dp
+
+/**
+ * While [PageStripState.isPaging], drags the strip horizontally 1:1 with one finger and settles it on
+ * a Page on release (see [pageAfterDrag]). Other gestures are left to telephoto, and once one ends
+ * the strip settles on the nearest Page (see [PageStripState.settleAfterGesture]).
+ *
+ * The second tap of a double tap is never dragged, so telephoto's double tap and quick zoom work.
+ * Past touch slop the drag consumes its moves, which cancels telephoto's tap for that touch.
+ */
+private fun Modifier.pagingDrag(state: PageStripState, scope: CoroutineScope) = pointerInput(state) {
+    var lastUpMillis = Long.MIN_VALUE / 2
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val isSecondTap = down.uptimeMillis - lastUpMillis < viewConfiguration.doubleTapTimeoutMillis
+        // A press stops a settle where it is, as it would stop a pager's scroll.
+        val canDrag = state.isPaging && !isSecondTap
+        val caught = canDrag && state.catchSettle()
+        val dragged = canDrag && dragPage(state, scope, down, caught)
+        if (caught && !dragged) state.endDrag(scope, velocity = 0f, PAGING_FLING_VELOCITY.toPx())
+        // Wait out the rest of the gesture, which telephoto may own, until every pointer is up.
+        var event = currentEvent
+        while (event.changes.any { it.pressed }) event = awaitPointerEvent()
+        // Only a gesture that wasn't a drag can be the first tap of a double tap.
+        lastUpMillis = if (dragged) Long.MIN_VALUE / 2 else event.changes.maxOf { it.uptimeMillis }
+        if (!dragged) scope.launch { state.settleAfterGesture(scope) }
+    }
+}
+
+/**
+ * Drags the strip with the pointer that went [down], once past touch slop; false if it never got
+ * there. [caught] means a settle was caught by the press, and the drag carries on from it.
+ */
+private suspend fun AwaitPointerEventScope.dragPage(
+    state: PageStripState,
+    scope: CoroutineScope,
+    down: PointerInputChange,
+    caught: Boolean,
+): Boolean {
+    val velocity = VelocityTracker().apply { addPointerInputChange(down) }
+    var overSlop = 0f
+    val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+        change.consume()
+        overSlop = over
+    }?.takeIf { caught || state.startDrag(scope) } ?: return false
+    velocity.addPointerInputChange(start)
+    state.dragBy(overSlop)
+    val completed = horizontalDrag(start.id) { change ->
+        velocity.addPointerInputChange(change)
+        state.dragBy(change.positionChange().x)
+        change.consume()
+    }
+    val releaseVelocity = if (completed) velocity.calculateVelocity().x else 0f
+    state.endDrag(scope, releaseVelocity, PAGING_FLING_VELOCITY.toPx())
+    return true
 }
 
 /**

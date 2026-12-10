@@ -99,6 +99,39 @@ fun resize(
 }
 
 /**
+ * Where a paging drag settles: the strip was dragged from [focusedPage]'s place ([placePage]) to
+ * [offset] and released moving at [velocity].
+ *
+ * - It Turns forward (see [turn]) when the drag passed half a Page forward, or [velocity] is over
+ *   [flingVelocity] forward; backward likewise. A release fast enough the other way overrides the
+ *   distance, so a drag past half a Page flicked back returns.
+ * - Otherwise, or past either end of the Sheet, it returns to [focusedPage]'s place.
+ *
+ * So one drag moves at most one Page from the Focused page.
+ *
+ * @param velocity the strip's speed at release, in strip pixels per second; positive moves towards
+ *   later Pages (the finger moving left).
+ * @param flingVelocity the speed, in the same units, past which a release Turns whatever the distance.
+ */
+fun pageAfterDrag(
+    layout: PageStripLayout,
+    offset: Float,
+    focusedPage: Int,
+    velocity: Float,
+    flingVelocity: Float,
+): StripPosition {
+    val home = placePage(layout, focusedPage)
+    val dragged = offset - home.offset
+    val half = layout.pageWidth / 2f
+    val direction = when {
+        velocity > flingVelocity || (dragged > half && velocity >= -flingVelocity) -> TurnDirection.FORWARD
+        velocity < -flingVelocity || (dragged < -half && velocity <= flingVelocity) -> TurnDirection.BACKWARD
+        else -> null
+    }
+    return direction?.let { turn(layout, home.offset, home.focusedPage, it) } ?: home
+}
+
+/**
  * The Focused page after the strip scrolls from [previousOffset] to [newOffset].
  *
  * Zoomed in ([PageStripLayout.zoom] more than 1% past 1, see [isZoomedIn]), it is the Page under the

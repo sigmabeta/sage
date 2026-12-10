@@ -24,7 +24,9 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -58,6 +61,7 @@ class PageStripTest {
         decoder: FlatColourDecoder = FlatColourDecoder(),
         width: Dp = 400.dp,
         height: Dp = 300.dp,
+        snapToPages: Boolean = true,
     ): Strip {
         val strip = Strip(decoder)
         setContent {
@@ -69,6 +73,7 @@ class PageStripTest {
                     decoder = strip.decoder,
                     onTap = { strip.taps++ },
                     modifier = Modifier.fillMaxSize(),
+                    snapToPages = snapToPages,
                 )
             }
         }
@@ -383,13 +388,20 @@ class PageStripTest {
         heights: List<Dp>,
         initialPage: Int,
         dragBy: Float,
+        snapToPages: Boolean = true,
     ): List<ResizeFrame> {
         val strip = Strip(FlatColourDecoder())
         var height by mutableStateOf(heights.first())
         setContent {
             strip.state = rememberPageStripState(initialPage, onFocusedPageChange = { strip.focusChanges += it })
             Box(Modifier.size(width, height).testTag(VIEWPORT)) {
-                PageStrip(strip.state, strip.decoder, onTap = {}, modifier = Modifier.fillMaxSize())
+                PageStrip(
+                    strip.state,
+                    strip.decoder,
+                    onTap = {},
+                    modifier = Modifier.fillMaxSize(),
+                    snapToPages = snapToPages,
+                )
             }
         }
         waitForIdle()
@@ -473,7 +485,14 @@ class PageStripTest {
 
     @Test
     fun `an animated resize in a narrow viewport moves smoothly after a part swipe`() = runComposeUiTest {
-        val frames = animateResize(width = 300.dp, heights = narrowHeights, initialPage = 2, dragBy = 80f)
+        // Free scrolling: paging would settle the swipe on a Page.
+        val frames = animateResize(
+            width = 300.dp,
+            heights = narrowHeights,
+            initialPage = 2,
+            dragBy = 80f,
+            snapToPages = false,
+        )
         val start = frames.first()
         assertTrue(start.offset % start.layout.pageWidth > 1f, "the swipe left the strip between Pages")
     }
@@ -532,6 +551,223 @@ class PageStripTest {
         turnDuringResize(endWidth = 330.dp)
     }
 
+    /** Five portrait Pages in a portrait viewport, one Page wide: paging applies unless turned off. */
+    private fun ComposeUiTest.showNarrowStrip(initialPage: Int, snapToPages: Boolean = true) =
+        showStrip(initialPage, width = 300.dp, height = 500.dp, snapToPages = snapToPages)
+
+    /** Drags from [startX] to [endX] (relative to the viewport's centre) over [durationMillis], then settles. */
+    private fun ComposeUiTest.drag(startX: Float, endX: Float, durationMillis: Long) {
+        onNodeWithTag(VIEWPORT).performTouchInput {
+            swipe(Offset(centerX + startX, centerY), Offset(centerX + endX, centerY), durationMillis)
+        }
+        mainClock.advanceTimeBy(TAP_SETTLE_MS)
+        waitForIdle()
+    }
+
+    /** The strip's offset as announced to accessibility, in pixels. */
+    private fun ComposeUiTest.announcedOffset(): Float =
+        scroller().fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()
+
+    /** True when the strip sits on a Page boundary, as paging leaves it in a narrow viewport. */
+    private fun ComposeUiTest.isOnAPage(): Boolean {
+        val pageWidth = onNodeWithContentDescription("page 1").fetchSemanticsNode().size.width
+        val offset = announcedOffset()
+        return abs(offset - (offset / pageWidth).roundToInt() * pageWidth) < 1f
+    }
+
+    @Test
+    fun `paging, a short slow drag springs back`() = runComposeUiTest {
+        val strip = showNarrowStrip(initialPage = 2)
+
+        drag(startX = 40f, endX = -40f, durationMillis = SLOW_DRAG_MS)
+
+        assertEquals(2, strip.state.focusedPage)
+        assertTrue(distanceFromCentre(2) < 1.dp, "page 3 is back in place")
+        assertEquals(emptyList(), strip.focusChanges.toList())
+    }
+
+    @Test
+    fun `paging, a slow drag past half a page lands on the next page`() = runComposeUiTest {
+        val strip = showNarrowStrip(initialPage = 2)
+
+        drag(startX = 100f, endX = -100f, durationMillis = SLOW_DRAG_MS)
+
+        assertEquals(3, strip.state.focusedPage)
+        assertTrue(distanceFromCentre(3) < 1.dp, "page 4 is in place")
+        assertEquals(listOf(3), strip.focusChanges.toList())
+    }
+
+    @Test
+    fun `paging, a slow drag back past half a page lands on the previous page`() = runComposeUiTest {
+        val strip = showNarrowStrip(initialPage = 2)
+
+        drag(startX = -100f, endX = 100f, durationMillis = SLOW_DRAG_MS)
+
+        assertEquals(1, strip.state.focusedPage)
+        assertTrue(distanceFromCentre(1) < 1.dp, "page 2 is in place")
+    }
+
+    @Test
+    fun `paging, a short fast fling lands on the next page`() = runComposeUiTest {
+        val strip = showNarrowStrip(initialPage = 2)
+
+        drag(startX = 30f, endX = -30f, durationMillis = FLING_MS)
+
+        assertEquals(3, strip.state.focusedPage)
+        assertTrue(distanceFromCentre(3) < 1.dp, "page 4 is in place")
+        assertEquals(listOf(3), strip.focusChanges.toList())
+    }
+
+    @Test
+    fun `paging, a drag of more than a page lands on the next page only`() = runComposeUiTest {
+        val strip = showNarrowStrip(initialPage = 1)
+
+        // 700 pixels: more than two 300-wide Pages, well off the strip's left edge.
+        drag(startX = 140f, endX = -560f, durationMillis = SLOW_DRAG_MS * 2)
+
+        assertEquals(2, strip.state.focusedPage)
+        assertTrue(distanceFromCentre(2) < 1.dp, "page 3 is in place")
+        assertEquals(listOf(2), strip.focusChanges.toList())
+    }
+
+    @Test
+    fun `paging, a drag at the last page stays put`() = runComposeUiTest {
+        val strip = showNarrowStrip(initialPage = 4)
+
+        drag(startX = 100f, endX = -100f, durationMillis = SLOW_DRAG_MS)
+
+        assertEquals(4, strip.state.focusedPage)
+        assertTrue(distanceFromCentre(4) < 1.dp, "page 5 is in place")
+        assertEquals(emptyList(), strip.focusChanges.toList())
+    }
+
+    @Test
+    fun `paging, a new drag during a settle carries on from where the strip is`() = runComposeUiTest {
+        val strip = showNarrowStrip(initialPage = 1)
+        mainClock.autoAdvance = false
+        onNodeWithTag(VIEWPORT).performTouchInput {
+            swipe(Offset(centerX + 100f, centerY), Offset(centerX - 100f, centerY), SLOW_DRAG_MS)
+        }
+        mainClock.advanceTimeBy(HALF_TURN_MS)
+
+        onNodeWithTag(VIEWPORT).performTouchInput { down(center) }
+        val caught = announcedOffset()
+        repeat(SETTLE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        val pageWidth = onNodeWithContentDescription("page 1").fetchSemanticsNode().size.width
+        assertTrue(caught > pageWidth + 1f && caught < 2 * pageWidth - 1f, "caught between Pages 2 and 3: $caught")
+        assertEquals(caught, announcedOffset(), 1f, "the press holds the strip where it was")
+        onNodeWithTag(VIEWPORT).performTouchInput {
+            repeat(3) { moveBy(Offset(-80f, 0f)) }
+            up()
+        }
+        mainClock.autoAdvance = true
+        mainClock.advanceTimeBy(TAP_SETTLE_MS)
+        waitForIdle()
+
+        // Page 3 was focused as the first settle started. From where the press caught the strip,
+        // the second drag passes half a Page beyond it, so it goes on to Page 4.
+        assertEquals(3, strip.state.focusedPage)
+        assertTrue(distanceFromCentre(3) < 1.dp, "page 4 is in place")
+    }
+
+    @Test
+    fun `a wide viewport still scrolls freely`() = runComposeUiTest {
+        showStrip(initialPage = 2)
+
+        drag(startX = 40f, endX = -40f, durationMillis = SLOW_DRAG_MS)
+
+        assertFalse(isOnAPage(), "the strip stays between Pages at ${announcedOffset()}")
+    }
+
+    @Test
+    fun `zoomed in, a narrow strip still pans freely`() = runComposeUiTest {
+        val strip = showNarrowStrip(initialPage = 2)
+        zoomIn(strip, 2f)
+        val before = announcedOffset()
+
+        drag(startX = 40f, endX = -40f, durationMillis = SLOW_DRAG_MS)
+
+        assertTrue(strip.state.isZoomed)
+        assertTrue(announcedOffset() - before > 20f, "panned from $before to ${announcedOffset()}")
+    }
+
+    @Test
+    fun `with snapping off, a narrow strip scrolls freely`() = runComposeUiTest {
+        showNarrowStrip(initialPage = 2, snapToPages = false)
+
+        drag(startX = 40f, endX = -40f, durationMillis = SLOW_DRAG_MS)
+
+        assertFalse(isOnAPage(), "the strip stays between Pages at ${announcedOffset()}")
+    }
+
+    @Test
+    fun `paging, a tap still reaches the caller`() = runComposeUiTest {
+        val strip = showNarrowStrip(initialPage = 2)
+
+        onNodeWithTag(VIEWPORT).performTouchInput { click() }
+        mainClock.advanceTimeBy(TAP_SETTLE_MS)
+        waitForIdle()
+
+        assertEquals(1, strip.taps)
+    }
+
+    @Test
+    fun `paging, a double tap still zooms`() = runComposeUiTest {
+        val strip = showNarrowStrip(initialPage = 2)
+
+        onNodeWithTag(VIEWPORT).performTouchInput { doubleClick() }
+        mainClock.advanceTimeBy(TAP_SETTLE_MS)
+        waitForIdle()
+
+        assertTrue(strip.state.isZoomed)
+        assertEquals(0, strip.taps)
+    }
+
+    @Test
+    fun `paging, a double tap that zooms out settles on the nearest page`() = runComposeUiTest {
+        val strip = showNarrowStrip(initialPage = 2)
+        val pageWidth = onNodeWithContentDescription("page 1").fetchSemanticsNode().size.width.toFloat()
+        // A double tap at the deepest zoom zooms back out.
+        zoomIn(strip, DEFAULT_MAX_ZOOM)
+        // Centre the viewport just inside Page 4 (at 3.2 Pages).
+        val wanted = 3.2f * pageWidth * DEFAULT_MAX_ZOOM - pageWidth / 2f
+        strip.scope.launch {
+            strip.state.zoomableState.panBy(Offset(announcedOffset() - wanted, 0f), SnapSpec())
+        }
+        waitForIdle()
+
+        onNodeWithTag(VIEWPORT).performTouchInput { doubleClick(center) }
+        mainClock.advanceTimeBy(TAP_SETTLE_MS)
+        waitForIdle()
+
+        assertFalse(strip.state.isZoomed)
+        assertTrue(isOnAPage(), "the strip settled on a Page, at ${announcedOffset()}")
+        assertTrue(isFullyVisible(strip.state.focusedPage), "the Focused page is whole")
+    }
+
+    @Test
+    fun `paging, a semantic scroll turns one page`() = runComposeUiTest {
+        val strip = showNarrowStrip(initialPage = 1)
+
+        scroller().performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy ->
+            assertTrue(scrollBy(10f, 0f), "the strip takes the scroll")
+        }
+        mainClock.advanceTimeBy(TURN_SETTLE_MS)
+        waitForIdle()
+
+        assertEquals(2, strip.state.focusedPage)
+        assertTrue(distanceFromCentre(2) < 1.dp, "page 3 is in place")
+
+        scroller().performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy ->
+            assertTrue(scrollBy(-10f, 0f), "the strip takes the scroll")
+        }
+        mainClock.advanceTimeBy(TURN_SETTLE_MS)
+        waitForIdle()
+
+        assertEquals(1, strip.state.focusedPage)
+    }
+
     @Test
     fun `two quick turns move two pages`() = runComposeUiTest {
         // Portrait: narrow, so each Turn moves exactly one Page.
@@ -559,6 +795,15 @@ class PageStripTest {
         const val QUICK_REPEAT_MS = 100L
 
         const val HALF_TURN_MS = 125L
+
+        /** A drag slow enough not to count as a fling. */
+        const val SLOW_DRAG_MS = 1000L
+
+        /** A drag fast enough to count as a fling whatever its distance. */
+        const val FLING_MS = 30L
+
+        /** Frames to watch a caught settle for, longer than a Turn's animation. */
+        const val SETTLE_FRAMES = 20
 
         /** Longer than the wait for a second tap of a double tap. */
         const val TAP_SETTLE_MS = 1000L
