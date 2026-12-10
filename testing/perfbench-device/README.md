@@ -174,12 +174,15 @@ Each cost a device run to find.
   change is logged (`[bench] settle …`). Tolerances are unchanged. `Gestures.settledPosition` runs it; `cycle`
   also takes its start through it, since a read straight after a stroke can mix frames (a row's bounds
   already moved, its cards not yet).
-- **Whole labels only.** A position counts only labels whose visible bounds lie inside the scroller and
-  clear of both its ends along the scroll axis. A label cut off at an end reports the clip, not where it
-  is; a node outside the scroller (composed below a list, above a tab bar) reports its unclipped bounds,
-  because UiAutomator leaves them as they are when they miss the scroller. A check that disagrees is
-  retaken once after a settle before it fails. A start with no whole label has nothing to compare: the
-  check logs `[bench] position … nothing to compare` and passes.
+- **Whole labels only.** A position counts only labels whose visible bounds lie inside the scroller and are
+  whole along the scroll axis: either clear of both its ends, or spanning that full extent (a page in a
+  portrait page strip, an item exactly as tall as its list). A label cut off at an end reports the clip, not
+  where it is; a node outside the scroller (composed below a list, above a tab bar) reports its unclipped
+  bounds, because UiAutomator leaves them as they are when they miss the scroller. An exact-fit label pinned
+  by its span is indistinguishable from a larger one clipped at both ends, so the fingerprint is coarser than
+  a strict-clearance rule, but never weaker: a real shift leaves the label clipped at one end and drops it.
+  A check that disagrees is retaken once after a settle before it fails. A start with no whole label has
+  nothing to compare: the check logs `[bench] position … nothing to compare` and passes.
 - **Wake.** A sleeping phone shows its lock screen and a deep link launched behind it never lands. Every
   setup and every launch wakes the screen and runs `wm dismiss-keyguard`; a secured lock screen still fails
   the landing wait, with the window dump showing it.

@@ -24,6 +24,14 @@ data class Label(val text: String, val bounds: Bounds)
  * A label outside [viewport] is a node composed off-screen or not yet disposed: UiAutomator reports
  * its unclipped bounds when they miss the scroller entirely. Both come and go as a list settles, so
  * either would fail a check on a list that did return. The result is empty when no label is whole.
+ *
+ * A label that spans the scroller's full extent along [axis] counts as whole too: a page in a
+ * portrait page strip, or a list item exactly as tall as its list, is never clear of both ends.
+ * Visible bounds alone cannot tell that exact fit from a label larger than the viewport and clipped
+ * at both ends (a zoomed page), so both count, deliberately. Such a label pins only that it covers
+ * the scroller along the axis, which makes the fingerprint coarser but never weaker than dropping
+ * it: a real shift leaves it clipped at one end, so it leaves the position and the check still
+ * fails. A label that was dropped left an empty position, which skipped the check entirely.
  */
 fun positionOf(viewport: Bounds, axis: ScrollerKind, labels: List<Label>): Position {
     check(labels.isNotEmpty()) { "The scroller shows no text to locate it by" }
@@ -39,7 +47,11 @@ private fun Bounds.showsWhole(label: Bounds, axis: ScrollerKind): Boolean {
         ScrollerKind.VERTICAL -> label.top > top && label.bottom < bottom
         ScrollerKind.HORIZONTAL -> label.left > left && label.right < right
     }
-    return inside && clearOfEnds
+    val spansAxis = when (axis) {
+        ScrollerKind.VERTICAL -> label.top == top && label.bottom == bottom
+        ScrollerKind.HORIZONTAL -> label.left == left && label.right == right
+    }
+    return inside && (clearOfEnds || spansAxis)
 }
 
 /** The entries only [start] or only [now] has, for a failed position check's message. */
