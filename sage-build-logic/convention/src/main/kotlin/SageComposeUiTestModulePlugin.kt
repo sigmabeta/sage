@@ -2,6 +2,7 @@ import com.android.build.api.dsl.KotlinMultiplatformAndroidDeviceTestCompilation
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryExtension
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import net.sigmabeta.sage.plugins.components.configureComposeCompiler
+import net.sigmabeta.sage.plugins.components.dexSafeDeviceTestNames
 import net.sigmabeta.sage.plugins.components.libs
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -44,6 +45,10 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  *    is kept off `androidHostTest` on purpose (no Android framework there → runComposeUiTest NPEs).
  *  - Android resources, without which the device-test component has nowhere to put Compose
  *    resources (see [enableAndroidResources]).
+ *  - Names DEX can hold below API 30: the specs' backticked names (spaces, commas, apostrophes)
+ *    are rewritten in the device-test classes only, so the test APK dexes at the library's
+ *    minSdk and runs on any device the library supports (see [dexSafeDeviceTestNames]). On a
+ *    device, a test reports with those characters as `_`.
  *  - What the run-time half (`:testing:uitest-harness`) reads: where failure artifacts go on the
  *    desktop (`build/uitest-failures`), and the optional action delay, on both targets. See
  *    [SageComposeUiTestExtension] for an app that already has its own name for the delay property.
@@ -60,6 +65,7 @@ class SageComposeUiTestModulePlugin : Plugin<Project> {
 
             configureComposeCompiler()
             enableAndroidResources()
+            dexSafeDeviceTestNames()
 
             // The compose dependency notations as plugin code sees them (the build-script `compose`
             // accessor isn't available here). Only the per-OS desktop artifact comes from here: the
