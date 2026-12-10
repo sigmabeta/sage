@@ -20,9 +20,12 @@ class PdfRendererDocumentRegionDecoderFactory(
     fileSource: PdfFileSource,
     scale: Float = DEFAULT_SCALE,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val trace: PdfRenderTrace = PdfRenderTrace.None,
 ) : DocumentRegionDecoderFactory(fileSource, scale) {
     override suspend fun openFile(path: Path, scale: Float): DocumentRegionDecoder =
-        withContext(dispatcher) { PdfRendererDocumentRegionDecoder.open(path, scale, dispatcher) }
+        withContext(dispatcher) {
+            PdfRendererDocumentRegionDecoder.open(path, scale, dispatcher, trace)
+        }
 }
 
 internal class PdfRendererDocumentRegionDecoder private constructor(
@@ -31,6 +34,7 @@ internal class PdfRendererDocumentRegionDecoder private constructor(
     private val geometry: StripGeometry,
     private val scale: Float,
     private val dispatcher: CoroutineDispatcher,
+    private val trace: PdfRenderTrace,
 ) : DocumentRegionDecoder {
 
     // PdfRenderer allows one open page at a time, so every page access holds the lock. Closing under it
@@ -52,16 +56,19 @@ internal class PdfRendererDocumentRegionDecoder private constructor(
 
         withContext(dispatcher) {
             lock.withRender {
-                for (page in pages) {
-                    val matrix = Matrix().apply {
-                        postScale(scale / sampleSize, scale / sampleSize)
-                        postTranslate(
-                            geometry.pageOffsetX(page, region, sampleSize),
-                            geometry.pageOffsetY(region, sampleSize),
-                        )
-                    }
-                    renderer.openPage(page).use {
-                        it.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                // Nothing in the loop suspends, so one section covers every Page the region touches.
+                trace.around {
+                    for (page in pages) {
+                        val matrix = Matrix().apply {
+                            postScale(scale / sampleSize, scale / sampleSize)
+                            postTranslate(
+                                geometry.pageOffsetX(page, region, sampleSize),
+                                geometry.pageOffsetY(region, sampleSize),
+                            )
+                        }
+                        renderer.openPage(page).use {
+                            it.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        }
                     }
                 }
             }
@@ -75,13 +82,25 @@ internal class PdfRendererDocumentRegionDecoder private constructor(
 
     companion object {
         /** Opens [path], blocking; call it off the main thread. Nothing stays open if it throws. */
-        fun open(path: Path, scale: Float, dispatcher: CoroutineDispatcher): PdfRendererDocumentRegionDecoder {
+        fun open(
+            path: Path,
+            scale: Float,
+            dispatcher: CoroutineDispatcher,
+            trace: PdfRenderTrace,
+        ): PdfRendererDocumentRegionDecoder {
             val descriptor = ParcelFileDescriptor.open(path.toFile(), ParcelFileDescriptor.MODE_READ_ONLY)
             var renderer: PdfRenderer? = null
             try {
                 renderer = PdfRenderer(descriptor)
                 val geometry = renderer.pageGeometry(scale)
-                return PdfRendererDocumentRegionDecoder(descriptor, renderer, geometry, scale, dispatcher)
+                return PdfRendererDocumentRegionDecoder(
+                    descriptor,
+                    renderer,
+                    geometry,
+                    scale,
+                    dispatcher,
+                    trace,
+                )
             } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
                 renderer?.close()
                 descriptor.close()
