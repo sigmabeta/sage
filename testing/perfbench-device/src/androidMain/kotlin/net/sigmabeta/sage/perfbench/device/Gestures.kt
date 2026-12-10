@@ -84,11 +84,12 @@ class Gestures(
     }
 
     /**
-     * Fails unless [scroller] shows exactly what it showed at [start]: the same texts at the same
-     * offsets. A read that disagrees is retaken once the scroller has settled, so a list still
-     * settling from the last stroke is not mistaken for one that drifted. Keeps the screen the check
-     * disagreed with, like a missed landing does. An empty [start] has nothing to compare: logged, not
-     * failed.
+     * Fails unless [scroller] returned to [start]: the same texts at the same offsets, or every one
+     * of them moved by the same offset of at most [RETURN_SHIFT_TOLERANCE_PX] px (see [returnShift]),
+     * which a rounded fractional offset costs without changing the workload. A read that disagrees
+     * is retaken once the scroller has settled, so a list still settling from the last stroke is not
+     * mistaken for one that drifted. Keeps the screen the check disagreed with, like a missed landing
+     * does. An empty [start] has nothing to compare: logged, not failed.
      */
     fun checkReturned(scroller: ScrollerKind, what: String, start: Position, whenChecked: String) {
         if (start.isEmpty()) {
@@ -96,9 +97,16 @@ class Gestures(
             return
         }
         var now = position(scroller)
-        if (now != start) now = settledPosition(scroller, what)
-        if (now != start) keepFailureArtifacts(device, "position")
+        var shift = returnShift(start, now)
+        if (shift == null) {
+            now = settledPosition(scroller, what)
+            shift = returnShift(start, now)
+        }
+        if (shift == null) keepFailureArtifacts(device, "position")
         checkReturned(what, start, now, whenChecked)
+        if (shift != null && (shift.first != 0 || shift.second != 0)) {
+            logInfo("$BENCH_LABEL position $what returned shifted by ${shift.first},${shift.second} px $whenChecked")
+        }
     }
 
     /**

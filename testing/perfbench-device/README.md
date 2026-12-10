@@ -34,7 +34,7 @@ be unit-tested on the JVM without a device; the driver lives in `androidMain`.
 | Driver | `DeviceBench` (`ui(specs)`, `startup(specs)`) | device |
 | Gestures | `Gestures`, `ScrollerFinder`, `Stroke`, `outAndBack`, `StrokeDirection`, `ScrollerKind` | strokes: yes |
 | Reveals | `Gestures.reveal`, `Reveal`, `UndoOutcome`, `placementOf`, `Placement`, `RevealView` | yes |
-| Position checks | `Position`, `Label`, `Bounds`, `positionOf`, `positionDiff`, `checkReturned`, `SettleTracker` | yes |
+| Position checks | `Position`, `Label`, `Bounds`, `positionOf`, `positionDiff`, `returnShift`, `RETURN_SHIFT_TOLERANCE_PX`, `checkReturned`, `SettleTracker` | yes |
 | Metrics | `RawMetrics`, `uiMeasurement`, `startupMeasurement` (percentiles come from perfbench-core) | yes |
 | Startup trace | `startupTraceConfig`, `STARTUP_TRACE_DATA_SOURCES` (the Perfetto config a startup Scenario records with) | yes |
 | Results | `AxisAccumulator`, `AxisOutcome`, `runScenarios`, `writeResult` | yes |
@@ -191,6 +191,17 @@ Each cost a device run to find.
   regions — logged once — when the window list cannot be read. A check that disagrees is retaken once
   after a settle before it fails. A start with no whole label has nothing to compare: the check logs
   `[bench] position … nothing to compare` and passes.
+- **A returned position may sit 1 px off.** The check exists to keep the workload fixed: every pass
+  must scroll the same content from the same place. A cycle that ends with **every** label moved by the
+  same pixel scrolls the same labels in the same arrangement, so it is the same workload — a fractional
+  scroll offset rounded to whole pixels in a layout pass costs exactly that, and failing on it costs a
+  whole device run. `returnShift` therefore accepts a uniform shift of at most
+  `RETURN_SHIFT_TOLERANCE_PX` (1) px per axis, and `checkReturned` asks it on both sides of the retake,
+  so the retake and the failure artifacts follow the same rule; `Gestures.checkReturned` logs a pass
+  that took the tolerance (`[bench] position … returned shifted by 0,-1 px after cycle 1 of 3`). A
+  different set of labels, a non-uniform offset (one label moved and the others not) or a shift above
+  1 px still fails. Duplicates of one text are paired by their offsets, not by their place in the
+  sorted position, since a shift can reorder them.
 - **Wake.** A sleeping phone shows its lock screen and a deep link launched behind it never lands. Every
   setup and every launch wakes the screen and runs `wm dismiss-keyguard`; a secured lock screen still fails
   the landing wait, with the window dump showing it.
@@ -206,7 +217,8 @@ Each cost a device run to find.
   `device.drag` flings and the next drag catches the list at a random offset (frame counts varied by up to
   45% between nightlies); a fling at the end of a screen times out without moving.
 - **Return strokes overshoot** (0.6 out, 0.8 back by default) so they stop against the start edge: equal
-  strokes are not quite symmetric. Every cycle must end where it started or the Scenario fails.
+  strokes are not quite symmetric. Every cycle must end where it started (to within the 1 px shift the
+  position check allows) or the Scenario fails.
 - **`Direction` names the content, not the finger** for `scroll`; `swipe` is the reverse.
 - **Shell launch.** `am start -W` instead of `startActivityAndWait` for deep links: the latter polls
   `dumpsys gfxinfo` for a new frame and fails on devices that never report one. Quotes around the URI are
