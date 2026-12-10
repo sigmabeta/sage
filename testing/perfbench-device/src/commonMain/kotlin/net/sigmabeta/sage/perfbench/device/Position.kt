@@ -29,6 +29,14 @@ data class Label(val text: String, val bounds: Bounds)
  * did return. A covered region that holds the whole [viewport] is ignored: a shade or a full-screen
  * overlay would otherwise drop every label and leave nothing to compare. All of these come and go
  * as a list settles. The result is empty when no label is whole.
+ *
+ * A label that spans the scroller's full extent along [axis] counts as whole too: a page in a
+ * portrait page strip, or a list item exactly as tall as its list, is never clear of both ends.
+ * Visible bounds alone cannot tell that exact fit from a label larger than the viewport and clipped
+ * at both ends (a zoomed page), so both count, deliberately. Such a label pins only that it covers
+ * the scroller along the axis, which makes the fingerprint coarser but never weaker than dropping
+ * it: a real shift leaves it clipped at one end, so it leaves the position and the check still
+ * fails. A label that was dropped left an empty position, which skipped the check entirely.
  */
 fun positionOf(
     viewport: Bounds,
@@ -50,7 +58,11 @@ private fun Bounds.showsWhole(label: Bounds, axis: ScrollerKind, covered: List<B
         ScrollerKind.VERTICAL -> label.top > top && label.bottom < bottom
         ScrollerKind.HORIZONTAL -> label.left > left && label.right < right
     }
-    return inside && clearOfEnds && covered.none { it.overlaps(label) }
+    val spansAxis = when (axis) {
+        ScrollerKind.VERTICAL -> label.top == top && label.bottom == bottom
+        ScrollerKind.HORIZONTAL -> label.left == left && label.right == right
+    }
+    return inside && (clearOfEnds || spansAxis) && covered.none { it.overlaps(label) }
 }
 
 /**

@@ -174,11 +174,14 @@ Each cost a device run to find.
   change is logged (`[bench] settle …`). Tolerances are unchanged. `Gestures.settledPosition` runs it; `cycle`
   also takes its start through it, since a read straight after a stroke can mix frames (a row's bounds
   already moved, its cards not yet).
-- **Whole labels only.** A position counts only labels whose visible bounds lie inside the scroller and
-  clear of both its ends along the scroll axis. A label cut off at an end reports the clip, not where it
-  is; a node outside the scroller (composed below a list, above a tab bar) reports its unclipped bounds,
-  because UiAutomator leaves them as they are when they miss the scroller. Neither does a label the system
-  UI covers count: the status and navigation bars are windows of their own, a label under one is not on
+- **Whole labels only.** A position counts only labels whose visible bounds lie inside the scroller and are
+  whole along the scroll axis: either clear of both its ends, or spanning that full extent (a page in a
+  portrait page strip, an item exactly as tall as its list). A label cut off at an end reports the clip, not
+  where it is; a node outside the scroller (composed below a list, above a tab bar) reports its unclipped
+  bounds, because UiAutomator leaves them as they are when they miss the scroller. An exact-fit label is
+  indistinguishable from a larger one clipped at both ends, so the fingerprint is coarser than a
+  strict-clearance rule, but never weaker: a real shift leaves the label clipped at one end and drops it.
+  A label the system UI covers does not count either: the status and navigation bars are windows of their own, a label under one is not on
   screen to a user, and whether the accessibility tree reports it flips with a sub-pixel shift of the
   content. A Fire tablet read a row's subtitle at 975–991 — one pixel under a navigation bar starting at
   976 — only after a scroll cycle, and failed the return check on a list that had returned. `Gestures`

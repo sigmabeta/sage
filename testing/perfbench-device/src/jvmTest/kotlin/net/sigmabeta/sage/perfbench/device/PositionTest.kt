@@ -185,5 +185,45 @@ class PositionTest {
         assertTrue("Sit Consectetur@21,0" in message)
     }
 
+    // A portrait page strip: each page exactly spans the strip along its axis.
+    private val pageStrip = Bounds(0, 0, 1080, 2400)
+
+    @Test
+    fun aPageThatExactlyFillsTheStripCounts() {
+        val page1 = Label("page 1", Bounds(0, 501, 1080, 1899))
+        assertEquals(listOf("page 1@0,501"), positionOf(pageStrip, ScrollerKind.HORIZONTAL, listOf(page1)))
+    }
+
+    @Test
+    fun aPageClippedAtOneEndIsIgnored() {
+        val clippedLeft = Label("page 1", Bounds(0, 501, 700, 1899))
+        val clippedRight = Label("page 1", Bounds(380, 501, 1080, 1899))
+        assertEquals(emptyList(), positionOf(pageStrip, ScrollerKind.HORIZONTAL, listOf(clippedLeft)))
+        assertEquals(emptyList(), positionOf(pageStrip, ScrollerKind.HORIZONTAL, listOf(clippedRight)))
+    }
+
+    @Test
+    fun anOffScreenPageIsIgnored() {
+        val page3 = Label("page 3", Bounds(1080, 501, 2160, 1899))
+        assertEquals(emptyList(), positionOf(pageStrip, ScrollerKind.HORIZONTAL, listOf(page3)))
+    }
+
+    @Test
+    fun aPageStripThatDidNotReturnStillFails() {
+        val start = positionOf(pageStrip, ScrollerKind.HORIZONTAL, listOf(Label("page 1", Bounds(0, 501, 1080, 1899))))
+        val now = positionOf(
+            pageStrip,
+            ScrollerKind.HORIZONTAL,
+            listOf(Label("page 1", Bounds(0, 501, 700, 1899)), Label("page 2", Bounds(700, 501, 1080, 1899))),
+        )
+        assertFailsWith<IllegalStateException> { checkReturned("the page strip", start, now, "after cycle 1 of 2") }
+    }
+
+    @Test
+    fun anItemExactlyAsTallAsTheListCounts() {
+        val item = Label("Maryellen Good", Bounds(56, 395, 1384, 2624))
+        assertEquals(listOf("Maryellen Good@56,0"), positionOf(detailList, ScrollerKind.VERTICAL, listOf(item)))
+    }
+
     private fun label(text: String, left: Int, top: Int) = Label(text, Bounds(left, top, left + 50, top + 20))
 }
