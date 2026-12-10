@@ -63,8 +63,9 @@ val DecoderState.decoderOrNull: DocumentRegionDecoder?
 
 ### Behaviour
 
-- Paging: with `snapToPages` on (the default), a narrow viewport (only one Page fits) and the strip not
-  zoomed, horizontal movement locks to whole Pages, as a pager does. The strip follows one finger 1:1,
+- Paging: with `snapToPages` on (the default), a narrow viewport (a Page fills its width, as in
+  portrait, so `PageStripLayout.isWide` is false) and the strip not zoomed, horizontal movement locks
+  to whole Pages, as a pager does. The strip follows one finger 1:1,
   clamped at its ends, and on release settles where `pageAfterDrag` says: the next or previous Page if
   the drag passed half a Page that way or the release was faster than 400 dp/s that way, otherwise back
   to the Focused page; never more than one Page per drag. The settle is a Turn's animation (250 ms,

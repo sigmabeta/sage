@@ -59,10 +59,11 @@ import kotlin.math.roundToInt
 /**
  * Every Page of a document side by side in one horizontal strip, panned and zoomed as one surface.
  *
- * - With [snapToPages] on, in a narrow viewport (one Page fits) and unzoomed, the strip pages: it
- *   follows one finger and settles on the next Page, the previous one or back (see [pageAfterDrag]),
- *   animating as a Turn does, and focuses it. Otherwise swipes and drags scroll freely. Pinch, or the
- *   wheel with ctrl, cmd or alt, zooms the whole strip.
+ * - With [snapToPages] on, in a narrow viewport (a Page fills its width, as in portrait, so
+ *   [PageStripLayout.isWide] is false) and unzoomed, the strip pages: it follows one finger and
+ *   settles on the next Page, the previous one or back (see [pageAfterDrag]), animating as a Turn
+ *   does, and focuses it. Otherwise swipes and drags scroll freely. Pinch, or the wheel with ctrl,
+ *   cmd or alt, zooms the whole strip.
  * - Left/Right and PageUp/PageDown Turn (see [PageStripState.turn]). The strip asks for keyboard
  *   focus when it is first shown.
  * - A tap calls [onTap], and a double tap zooms. The strip draws no controls of its own. Controls

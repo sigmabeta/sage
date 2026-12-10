@@ -75,7 +75,8 @@ class PageStripState internal constructor(
 
     /**
      * True when horizontal drags lock to whole Pages: [snapToPages] is on, the viewport is narrow
-     * (only one Page fits) and the strip isn't zoomed.
+     * (a Page fills its width, as in portrait, so [PageStripLayout.isWide] is false) and the strip
+     * isn't zoomed.
      */
     internal val isPaging: Boolean by derivedStateOf {
         snapToPages && !isZoomed && shape?.layout()?.isWide == false
