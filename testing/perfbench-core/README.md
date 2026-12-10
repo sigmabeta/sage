@@ -50,8 +50,8 @@ byte for byte (both are left out of the file when unset). The same holds for `sl
 `jank_percent` comes from the platform's frame timeline (`frameOverrunMs`), so it is only available on
 API 31 and up. `slow_frame_percent` is the share of frames whose CPU time exceeded one 60 Hz frame
 (`frame_budget_ms` = 1000/60): CPU only, no GPU, no pipelining, and a fixed budget rather than the
-display's deadline, so it undercounts what a user sees — but every API reports it. Read each over
-time on one phone; don't compare one against the other.
+display's deadline, so it can count a frame that still met its deadline and miss one that didn't —
+but every API reports it. Read each over time on one phone; don't compare one against the other.
 
 ## Tests
 

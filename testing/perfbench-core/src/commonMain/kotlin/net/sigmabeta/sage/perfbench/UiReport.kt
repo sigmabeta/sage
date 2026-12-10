@@ -91,10 +91,10 @@ fun jankPercent(frameOverrunMillis: List<Double>): Double {
  * defaults to one 60 Hz frame ([FRAME_BUDGET_60HZ_MS]).
  *
  * This is *not* jank: it counts CPU time only — no GPU work and no pipelining — against a fixed
- * budget rather than the display's actual deadline. It therefore undercounts what a user perceives,
- * but it needs nothing beyond the frame durations, so every API reports it. Compare the figure over
- * time on one phone; don't read it against [jankPercent], which comes from the platform's frame
- * timeline and is `null` below API 31.
+ * budget rather than the display's actual deadline. It can therefore count a frame that still met
+ * its deadline and miss one that didn't, but it needs nothing beyond the frame durations, so every
+ * API reports it. Compare the figure over time on one phone; don't read it against [jankPercent],
+ * which comes from the platform's frame timeline and is `null` below API 31.
  */
 fun slowFramePercent(frameCpuMillis: List<Double>, budgetMs: Double = FRAME_BUDGET_60HZ_MS): Double {
     require(frameCpuMillis.isNotEmpty()) { "slow frame percent of an empty list is undefined" }

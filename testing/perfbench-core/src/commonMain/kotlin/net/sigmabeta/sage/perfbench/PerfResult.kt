@@ -83,9 +83,10 @@ data class UiAxisConfig(
  * [slowFramePercent] is the share of those same frames whose CPU time exceeded [frameBudgetMs]
  * (one 60 Hz frame, [FRAME_BUDGET_60HZ_MS]). It is computed on every API, because it needs only the
  * frame durations. It is not jank: the figure is CPU time only — no GPU work, no pipelining — over a
- * fixed budget rather than the display's deadline, so it undercounts what a user perceives. Compare
- * it over time on one phone; don't read it against [jankPercent]. [frameBudgetMs] is written next to
- * it so the threshold each document used is visible in the data.
+ * fixed budget rather than the display's deadline, so it can count a frame that still met its
+ * deadline and miss one that didn't. Compare it over time on one phone; don't read it against
+ * [jankPercent]. [frameBudgetMs] is written next to it so the threshold each document used is
+ * visible in the data.
  *
  * [jankPercent] is the share of frames that missed their deadline (a positive `frameOverrunMs`). The
  * overrun comes from the platform's frame timeline, which androidx `FrameTimingMetric` reports only
