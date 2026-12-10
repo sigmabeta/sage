@@ -52,6 +52,7 @@ import net.sigmabeta.sage.ui.SageMaterialVectors
 import net.sigmabeta.sage.ui.composables.CollageLayout
 import net.sigmabeta.sage.ui.composables.LocalSageRenderers
 import net.sigmabeta.sage.ui.composables.SageImageContent
+import net.sigmabeta.sage.ui.composables.SageRenderers
 import net.sigmabeta.sage.ui.icons.CrossOutColor
 import net.sigmabeta.sage.ui.icons.IcCrossOut24dp
 import net.sigmabeta.sage.ui.vector
@@ -124,9 +125,11 @@ private fun CrossfadeImageContent(
     loadOriginalSize: Boolean,
 ) {
     // An app image renderer draws (and labels) this source itself, so the container must not label
-    // it too; every other path is drawn by the branches below and is labelled here.
-    val appDrawsImage = appImageContent(sourceInfo, forceGenBitmap, simulateError) != null
-    val labelOnContainer = contentDescription != null && !appDrawsImage
+    // it too; every other path is drawn by the branches below and is labelled here. The lookup runs
+    // once per composition — this is a scroll-hot path — and the branch it dispatches to reuses it.
+    val renderers = LocalSageRenderers.current
+    val appContent = appImageContent(sourceInfo, forceGenBitmap, simulateError, renderers)
+    val labelOnContainer = contentDescription != null && appContent == null
     val containerModifier = if (labelOnContainer) {
         modifier.imageLabel(contentDescription)
     } else {
@@ -154,6 +157,13 @@ private fun CrossfadeImageContent(
         ) { current ->
             sourceBranch(
                 current = current,
+                // A crossfade's outgoing slot draws the previous source, so it resolves that one;
+                // every other composition reuses the container's lookup.
+                appContent = if (current == sourceInfo) {
+                    appContent
+                } else {
+                    appImageContent(current, forceGenBitmap, simulateError, renderers)
+                },
                 imagePlaceholder = imagePlaceholder,
                 contentDescription = branchDescription,
                 placeholderSourceInfo = placeholderSourceInfo,
@@ -168,6 +178,7 @@ private fun CrossfadeImageContent(
         Box(modifier = containerModifier) {
             sourceBranch(
                 current = sourceInfo,
+                appContent = appContent,
                 imagePlaceholder = imagePlaceholder,
                 contentDescription = branchDescription,
                 placeholderSourceInfo = placeholderSourceInfo,
@@ -187,8 +198,9 @@ private fun CrossfadeImageContent(
  * The branch under this container changes as the load progresses — nothing, the placeholder icon, the
  * cached or delivered picture, the error stand-in — so a label attached to the branch would appear
  * and disappear while a list that has not moved stays put. That makes the accessibility tree, and
- * anything fingerprinting it, change just because a download finished. One node at the container's
- * bounds is the same label in every state, and the same bounds the full-size image has today.
+ * anything fingerprinting it, change just because a download finished. One node at the image's own
+ * bounds is the same label in every state: every branch fills the container, so the label covers
+ * exactly the frame the picture occupies.
  */
 private fun Modifier.imageLabel(contentDescription: String): Modifier = semantics {
     this.contentDescription = contentDescription
@@ -201,17 +213,17 @@ private fun Modifier.imageLabel(contentDescription: String): Modifier = semantic
  * Mirrors [sourceBranch]'s dispatch: a simulated error, the generated preview art, the empty source
  * and the collage are all drawn by SAGE, so an override is never consulted for them.
  */
-@Composable
 private fun appImageContent(
     sourceInfo: SourceInfo,
     forceGenBitmap: Boolean,
     simulateError: Boolean,
+    renderers: SageRenderers,
 ): SageImageContent? = when {
     simulateError -> null
     forceGenBitmap -> null
     sourceInfo.info == null -> null
     sourceInfo.info is ImageCollage -> null
-    else -> LocalSageRenderers.current.imageContentFor(sourceInfo)
+    else -> renderers.imageContentFor(sourceInfo)
 }
 
 /**
@@ -239,6 +251,7 @@ private fun rememberCachedPainter(sourceInfo: SourceInfo?): Painter? {
 @Composable
 private fun sourceBranch(
     current: SourceInfo,
+    appContent: SageImageContent?,
     imagePlaceholder: Icon,
     contentDescription: String?,
     placeholderSourceInfo: SourceInfo?,
@@ -264,7 +277,6 @@ private fun sourceBranch(
         forceGenBitmap -> FakeImage(current, Modifier.fillMaxSize())
 
         else -> {
-            val appContent = appImageContent(current, forceGenBitmap = false, simulateError)
             if (appContent != null) {
                 appContent(current, imagePlaceholder, contentDescription, Modifier.fillMaxSize())
             } else {
