@@ -33,7 +33,7 @@ class PageStripPagingUiTest {
     fun `paging, a short slow drag springs back`() = runComposeUiTest {
         val strip = showNarrowStrip(initialPage = 2)
 
-        drag(startX = 40f, endX = -40f, durationMillis = SLOW_DRAG_MS)
+        drag(startX = 40.dp, endX = -40.dp, durationMillis = SLOW_DRAG_MS)
 
         assertEquals(2, strip.state.focusedPage)
         assertTrue(distanceFromCentre(2) < 1.dp, "page 3 is back in place")
@@ -44,7 +44,7 @@ class PageStripPagingUiTest {
     fun `paging, a slow drag past half a page lands on the next page`() = runComposeUiTest {
         val strip = showNarrowStrip(initialPage = 2)
 
-        drag(startX = 100f, endX = -100f, durationMillis = SLOW_DRAG_MS)
+        drag(startX = 100.dp, endX = -100.dp, durationMillis = SLOW_DRAG_MS)
 
         assertEquals(3, strip.state.focusedPage)
         assertTrue(distanceFromCentre(3) < 1.dp, "page 4 is in place")
@@ -55,7 +55,7 @@ class PageStripPagingUiTest {
     fun `paging, a slow drag back past half a page lands on the previous page`() = runComposeUiTest {
         val strip = showNarrowStrip(initialPage = 2)
 
-        drag(startX = -100f, endX = 100f, durationMillis = SLOW_DRAG_MS)
+        drag(startX = -100.dp, endX = 100.dp, durationMillis = SLOW_DRAG_MS)
 
         assertEquals(1, strip.state.focusedPage)
         assertTrue(distanceFromCentre(1) < 1.dp, "page 2 is in place")
@@ -65,7 +65,7 @@ class PageStripPagingUiTest {
     fun `paging, a short fast fling lands on the next page`() = runComposeUiTest {
         val strip = showNarrowStrip(initialPage = 2)
 
-        drag(startX = 30f, endX = -30f, durationMillis = FLING_MS)
+        drag(startX = 30.dp, endX = -30.dp, durationMillis = FLING_MS)
 
         assertEquals(3, strip.state.focusedPage)
         assertTrue(distanceFromCentre(3) < 1.dp, "page 4 is in place")
@@ -77,7 +77,7 @@ class PageStripPagingUiTest {
         val strip = showNarrowStrip(initialPage = 1)
 
         // 700 pixels: more than two 300-wide Pages, well off the strip's left edge.
-        drag(startX = 140f, endX = -560f, durationMillis = SLOW_DRAG_MS * 2)
+        drag(startX = 140.dp, endX = -560.dp, durationMillis = SLOW_DRAG_MS * 2)
 
         assertEquals(2, strip.state.focusedPage)
         assertTrue(distanceFromCentre(2) < 1.dp, "page 3 is in place")
@@ -88,7 +88,7 @@ class PageStripPagingUiTest {
     fun `paging, a drag at the last page stays put`() = runComposeUiTest {
         val strip = showNarrowStrip(initialPage = 4)
 
-        drag(startX = 100f, endX = -100f, durationMillis = SLOW_DRAG_MS)
+        drag(startX = 100.dp, endX = -100.dp, durationMillis = SLOW_DRAG_MS)
 
         assertEquals(4, strip.state.focusedPage)
         assertTrue(distanceFromCentre(4) < 1.dp, "page 5 is in place")
@@ -100,8 +100,8 @@ class PageStripPagingUiTest {
         val strip = showNarrowStrip(initialPage = 1)
         mainClock.autoAdvance = false
         onNodeWithTag(VIEWPORT).performTouchInput {
-            down(Offset(centerX + 100f, centerY))
-            repeat(4) { moveBy(Offset(-50f, 0f), delayMillis = SLOW_MOVE_MS) }
+            down(Offset(centerX + px(100.dp), centerY))
+            repeat(4) { moveBy(Offset(-px(50.dp), 0f), delayMillis = SLOW_MOVE_MS) }
         }
         // The Turn waits for the released position to reach telephoto, as the settle does.
         onNodeWithTag(VIEWPORT).performKeyInput { pressKey(Key.DirectionRight) }
@@ -120,7 +120,7 @@ class PageStripPagingUiTest {
         val strip = showNarrowStrip(initialPage = 1)
         mainClock.autoAdvance = false
         onNodeWithTag(VIEWPORT).performTouchInput {
-            swipe(Offset(centerX + 100f, centerY), Offset(centerX - 100f, centerY), SLOW_DRAG_MS)
+            swipe(Offset(centerX + px(100.dp), centerY), Offset(centerX - px(100.dp), centerY), SLOW_DRAG_MS)
         }
         mainClock.advanceTimeBy(HALF_TURN_MS)
 
@@ -132,7 +132,7 @@ class PageStripPagingUiTest {
         assertTrue(caught > pageWidth + 1f && caught < 2 * pageWidth - 1f, "caught between Pages 2 and 3: $caught")
         assertEquals(caught, announcedOffset(), 1f, "the press holds the strip where it was")
         onNodeWithTag(VIEWPORT).performTouchInput {
-            repeat(3) { moveBy(Offset(-80f, 0f)) }
+            repeat(3) { moveBy(Offset(-px(80.dp), 0f)) }
             up()
         }
         mainClock.autoAdvance = true
@@ -149,7 +149,7 @@ class PageStripPagingUiTest {
     fun `a wide viewport still scrolls freely`() = runComposeUiTest {
         showStrip(initialPage = 2)
 
-        drag(startX = 40f, endX = -40f, durationMillis = SLOW_DRAG_MS)
+        drag(startX = 40.dp, endX = -40.dp, durationMillis = SLOW_DRAG_MS)
 
         assertFalse(isOnAPage(), "the strip stays between Pages at ${announcedOffset()}")
     }
@@ -160,17 +160,17 @@ class PageStripPagingUiTest {
         zoomIn(strip, 2f)
         val before = announcedOffset()
 
-        drag(startX = 40f, endX = -40f, durationMillis = SLOW_DRAG_MS)
+        drag(startX = 40.dp, endX = -40.dp, durationMillis = SLOW_DRAG_MS)
 
         assertTrue(strip.state.isZoomed)
-        assertTrue(announcedOffset() - before > 20f, "panned from $before to ${announcedOffset()}")
+        assertTrue(announcedOffset() - before > px(20.dp), "panned from $before to ${announcedOffset()}")
     }
 
     @Test
     fun `with snapping off, a narrow strip scrolls freely`() = runComposeUiTest {
         showNarrowStrip(initialPage = 2, snapToPages = false)
 
-        drag(startX = 40f, endX = -40f, durationMillis = SLOW_DRAG_MS)
+        drag(startX = 40.dp, endX = -40.dp, durationMillis = SLOW_DRAG_MS)
 
         assertFalse(isOnAPage(), "the strip stays between Pages at ${announcedOffset()}")
     }
@@ -206,9 +206,10 @@ class PageStripPagingUiTest {
         zoomIn(strip, DEFAULT_MAX_ZOOM)
         // Centre the viewport just inside Page 4 (at 3.2 Pages).
         val wanted = 3.2f * pageWidth * DEFAULT_MAX_ZOOM - pageWidth / 2f
-        strip.scope.launch {
-            strip.state.zoomableState.panBy(Offset(announcedOffset() - wanted, 0f), SnapSpec())
-        }
+        // Read before launching: the coroutine runs on the UI thread, where a device's test rule
+        // forbids synchronising calls such as reading semantics.
+        val panBy = announcedOffset() - wanted
+        strip.scope.launch { strip.state.zoomableState.panBy(Offset(panBy, 0f), SnapSpec()) }
         waitForIdle()
 
         onNodeWithTag(VIEWPORT).performTouchInput { doubleClick(center) }
@@ -247,7 +248,7 @@ class PageStripPagingUiTest {
         val strip = showNarrowStrip(initialPage = 1)
         mainClock.autoAdvance = false
         onNodeWithTag(VIEWPORT).performTouchInput {
-            swipe(Offset(centerX + 100f, centerY), Offset(centerX - 100f, centerY), SLOW_DRAG_MS)
+            swipe(Offset(centerX + px(100.dp), centerY), Offset(centerX - px(100.dp), centerY), SLOW_DRAG_MS)
         }
         mainClock.advanceTimeBy(DOUBLE_TAP_AFTER_SWIPE_MS)
 
@@ -268,7 +269,8 @@ class PageStripPagingUiTest {
         onNodeWithTag(VIEWPORT).performTouchInput { click() }
         mainClock.advanceTimeBy(SOON_AFTER_TAP_MS)
         onNodeWithTag(VIEWPORT).performTouchInput {
-            swipe(Offset(centerX + 100f, centerY + 100f), Offset(centerX - 100f, centerY + 100f), QUICK_SWIPE_MS)
+            val y = centerY + px(100.dp)
+            swipe(Offset(centerX + px(100.dp), y), Offset(centerX - px(100.dp), y), QUICK_SWIPE_MS)
         }
         mainClock.advanceTimeBy(TAP_SETTLE_MS)
         waitForIdle()
@@ -284,7 +286,7 @@ class PageStripPagingUiTest {
         val strip = sized.strip
         onNodeWithTag(VIEWPORT).performTouchInput {
             down(center)
-            repeat(2) { moveBy(Offset(-40f, 0f)) }
+            repeat(2) { moveBy(Offset(-px(40.dp), 0f)) }
         }
         waitForIdle()
 
@@ -306,7 +308,7 @@ class PageStripPagingUiTest {
         val strip = sized.strip
         mainClock.autoAdvance = false
         onNodeWithTag(VIEWPORT).performTouchInput {
-            swipe(Offset(centerX + 100f, centerY), Offset(centerX - 100f, centerY), SLOW_DRAG_MS)
+            swipe(Offset(centerX + px(100.dp), centerY), Offset(centerX - px(100.dp), centerY), SLOW_DRAG_MS)
         }
         mainClock.advanceTimeBy(DOUBLE_TAP_AFTER_SWIPE_MS)
 

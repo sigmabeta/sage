@@ -100,7 +100,7 @@ class PageStripTest {
     @Test
     fun `nothing can turn before the document loads`() = runComposeUiTest {
         lateinit var state: PageStripState
-        setContent {
+        setTestContent {
             state = rememberPageStripState(initialPage = 2, onFocusedPageChange = {})
             PageStrip(state, decoder = null, onTap = {}, modifier = Modifier.size(400.dp, 300.dp))
         }
@@ -212,7 +212,7 @@ class PageStripTest {
 
         // Drag left by about a Page, slowly enough not to fling far.
         onNodeWithTag(VIEWPORT).performTouchInput {
-            swipeLeft(startX = centerX + 120f, endX = centerX - 120f, durationMillis = 1000)
+            swipeLeft(startX = centerX + px(120.dp), endX = centerX - px(120.dp), durationMillis = 1000)
         }
         mainClock.advanceTimeBy(TAP_SETTLE_MS)
         waitForIdle()

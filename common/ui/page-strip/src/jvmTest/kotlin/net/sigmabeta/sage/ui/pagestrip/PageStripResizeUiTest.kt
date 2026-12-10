@@ -38,9 +38,9 @@ class PageStripResizeUiTest {
     fun `a resize keeps the focused page focused and whole`() = runComposeUiTest {
         val strip = Strip(FlatColourDecoder())
         var width by mutableStateOf(400.dp)
-        setContent {
+        setTestContent {
             strip.state = rememberPageStripState(initialPage = 3, onFocusedPageChange = { strip.focusChanges += it })
-            Box(Modifier.size(width, 300.dp).testTag(VIEWPORT)) {
+            Box(Modifier.viewport(width, 300.dp)) {
                 PageStrip(strip.state, strip.decoder, onTap = {}, modifier = Modifier.fillMaxSize())
             }
         }
@@ -67,21 +67,21 @@ class PageStripResizeUiTest {
 
     /**
      * Shows five Pages at [width] x [heights].first() on [initialPage], optionally drags the strip by
-     * [dragBy] pixels (to leave a position no Turn would land on), then steps the height through
+     * [dragBy] (to leave a position no Turn would land on), then steps the height through
      * [heights], one frame each, and records every frame.
      */
     private fun ComposeUiTest.animateResize(
         width: Dp,
         heights: List<Dp>,
         initialPage: Int,
-        dragBy: Float,
+        dragBy: Dp,
         snapToPages: Boolean = true,
     ): List<ResizeFrame> {
         val strip = Strip(FlatColourDecoder())
         var height by mutableStateOf(heights.first())
-        setContent {
+        setTestContent {
             strip.state = rememberPageStripState(initialPage, onFocusedPageChange = { strip.focusChanges += it })
-            Box(Modifier.size(width, height).testTag(VIEWPORT)) {
+            Box(Modifier.viewport(width, height)) {
                 PageStrip(
                     strip.state,
                     strip.decoder,
@@ -92,9 +92,9 @@ class PageStripResizeUiTest {
             }
         }
         waitForIdle()
-        if (dragBy != 0f) {
+        if (dragBy != 0.dp) {
             onNodeWithTag(VIEWPORT).performTouchInput {
-                swipeLeft(startX = centerX + dragBy / 2, endX = centerX - dragBy / 2, durationMillis = 1000)
+                swipeLeft(startX = centerX + px(dragBy) / 2, endX = centerX - px(dragBy) / 2, durationMillis = 1000)
             }
             mainClock.advanceTimeBy(TAP_SETTLE_MS)
             waitForIdle()
@@ -121,7 +121,8 @@ class PageStripResizeUiTest {
     }
 
     private fun ComposeUiTest.resizeFrame(strip: Strip): ResizeFrame {
-        val scale = density.density
+        // Bounds come in the strip's dp, whatever the host's density.
+        val scale = stripDensity
         val viewport = onNodeWithTag(VIEWPORT).getUnclippedBoundsInRoot()
         val firstPage = onNodeWithContentDescription("page 1").getUnclippedBoundsInRoot()
         val layout = PageStripLayout(
@@ -175,7 +176,7 @@ class PageStripResizeUiTest {
 
     @Test
     fun `an animated resize in a narrow viewport moves smoothly from a turn's position`() = runComposeUiTest {
-        animateResize(width = 300.dp, heights = narrowHeights, initialPage = 2, dragBy = 0f)
+        animateResize(width = 300.dp, heights = narrowHeights, initialPage = 2, dragBy = 0.dp)
     }
 
     @Test
@@ -185,7 +186,7 @@ class PageStripResizeUiTest {
             width = 300.dp,
             heights = narrowHeights,
             initialPage = 2,
-            dragBy = 80f,
+            dragBy = 80.dp,
             snapToPages = false,
         )
         val start = frames.first()
@@ -194,13 +195,15 @@ class PageStripResizeUiTest {
 
     @Test
     fun `an animated resize in a wide viewport moves smoothly from a turn's position`() = runComposeUiTest {
-        animateResize(width = 400.dp, heights = wideHeights, initialPage = 2, dragBy = 0f)
+        animateResize(width = 400.dp, heights = wideHeights, initialPage = 2, dragBy = 0.dp)
     }
 
     @Test
     fun `an animated resize in a wide viewport moves smoothly after a part swipe`() = runComposeUiTest {
-        val frames = animateResize(width = 400.dp, heights = wideHeights, initialPage = 2, dragBy = 90f)
         // Page 3 starts just inside the left edge; growing, it would cross it, so it's held there.
+        // It crosses only if it starts within 24 dp of the edge (200 - 200 * 231 / 262); the swipe
+        // leaves it about 14 dp in after touch slop, or 8 dp with a phone's smaller slop.
+        val frames = animateResize(width = 400.dp, heights = wideHeights, initialPage = 2, dragBy = 85.dp)
         val tallest = frames.maxBy { it.layout.pageWidth }
         assertEquals(tallest.layout.pageStart(2), tallest.offset, RESIZE_TOLERANCE_PX, "page 3 is held whole")
     }
@@ -211,9 +214,9 @@ class PageStripResizeUiTest {
         val startWidth = 300.dp
         var width by mutableStateOf(startWidth)
         var height by mutableStateOf(500.dp)
-        setContent {
+        setTestContent {
             strip.state = rememberPageStripState(initialPage = 1, onFocusedPageChange = {})
-            Box(Modifier.size(width, height).testTag(VIEWPORT)) {
+            Box(Modifier.viewport(width, height)) {
                 PageStrip(strip.state, strip.decoder, onTap = {}, modifier = Modifier.fillMaxSize())
             }
         }
@@ -253,7 +256,7 @@ class PageStripResizeUiTest {
             width = 400.dp,
             heights = heightsThereAndBack(250.dp, 270.dp),
             initialPage = 2,
-            dragBy = 0f,
+            dragBy = 0.dp,
         )
         assertEquals(setOf(1, 2), frames.map { it.layout.fullyVisibleCount }.toSet(), "the resize crosses 2 to 1")
     }
@@ -265,7 +268,7 @@ class PageStripResizeUiTest {
         mainClock.autoAdvance = false
         onNodeWithTag(VIEWPORT).performTouchInput {
             down(center)
-            repeat(2) { moveBy(Offset(-40f, 0f)) }
+            repeat(2) { moveBy(Offset(-px(40.dp), 0f)) }
         }
         mainClock.advanceTimeByFrame()
         val beforeResize = announcedOffset()
@@ -278,13 +281,13 @@ class PageStripResizeUiTest {
             sized.width -= 2.dp
             mainClock.advanceTimeByFrame()
         }
-        onNodeWithTag(VIEWPORT).performTouchInput { repeat(2) { moveBy(Offset(-50f, 0f)) } }
+        onNodeWithTag(VIEWPORT).performTouchInput { repeat(2) { moveBy(Offset(-px(50.dp), 0f)) } }
         mainClock.advanceTimeByFrame()
         val moved = announcedOffset() - beforeResize
         onNodeWithTag(VIEWPORT).performTouchInput { up() }
         mainClock.autoAdvance = true
         waitForIdle()
 
-        assertTrue(moved > 70f, "the drag still moves the strip after the resize: $moved")
+        assertTrue(moved > px(70.dp), "the drag still moves the strip after the resize: $moved")
     }
 }

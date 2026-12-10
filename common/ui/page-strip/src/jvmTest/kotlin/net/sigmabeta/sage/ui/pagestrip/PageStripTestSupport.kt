@@ -6,14 +6,21 @@ import androidx.compose.animation.core.SnapSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
@@ -26,6 +33,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
@@ -51,10 +59,10 @@ internal fun ComposeUiTest.showStrip(
     snapToPages: Boolean = true,
 ): Strip {
     val strip = Strip(decoder)
-    setContent {
+    setTestContent {
         strip.state = rememberPageStripState(initialPage, onFocusedPageChange = { strip.focusChanges += it })
         strip.scope = rememberCoroutineScope()
-        Box(Modifier.size(width, height).testTag(VIEWPORT)) {
+        Box(Modifier.viewport(width, height)) {
             PageStrip(
                 state = strip.state,
                 decoder = strip.decoder,
@@ -67,6 +75,67 @@ internal fun ComposeUiTest.showStrip(
     waitForIdle()
     return strip
 }
+
+/**
+ * The density the strip is shown at, in pixels per dp, when a desktop run sets
+ * [TEST_DENSITY_VARIABLE] to show it at a phone's density; null to use the host's own. The desktop
+ * host runs at 1, a phone at 2 to 4.
+ */
+internal val testDensity: Float? = System.getenv(TEST_DENSITY_VARIABLE)?.toFloatOrNull()
+
+/**
+ * The strip's density, in pixels per dp: [testDensity] when set, else the host's. Gestures are
+ * sized with it (see [px]), and the strip's dp bounds are converted to its pixels with it.
+ */
+internal val ComposeUiTest.stripDensity: Float get() = testDensity ?: density.density
+
+/**
+ * [distance] in the strip's pixels. Gestures are sized in dp, so that a drag covers the same part
+ * of a Page, and is as fast relative to the fling threshold, at any density.
+ */
+internal fun ComposeUiTest.px(distance: Dp): Float = distance.value * stripDensity
+
+/**
+ * Set to run the desktop specs at a phone's density, for example `PAGE_STRIP_TEST_DENSITY=2.625`.
+ * It isn't a task input, so run `jvmTest` with `--rerun` when changing it.
+ */
+internal const val TEST_DENSITY_VARIABLE = "PAGE_STRIP_TEST_DENSITY"
+
+/**
+ * Sets [content], shown at [testDensity] when it is set. Touch slop scales with it, as a phone's
+ * does; the test's own [ComposeUiTest.density] and the bounds it reports stay the host's.
+ */
+internal fun ComposeUiTest.setTestContent(content: @Composable () -> Unit) {
+    setContent {
+        val scale = testDensity
+        if (scale == null) {
+            content()
+        } else {
+            val host = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(scale, host.fontScale),
+                LocalViewConfiguration provides
+                    ScaledViewConfiguration(LocalViewConfiguration.current, scale / host.density),
+                content = content,
+            )
+        }
+    }
+}
+
+/** [base], with its touch slop (in pixels) scaled by [scale]; times and sizes in dp are the same. */
+private class ScaledViewConfiguration(
+    private val base: ViewConfiguration,
+    private val scale: Float,
+) : ViewConfiguration by base {
+    override val touchSlop: Float get() = base.touchSlop * scale
+}
+
+/**
+ * The strip's viewport, [width] by [height], from the window's top-left. It keeps that size even
+ * when it overflows the window, as it does on the desktop host at a phone's [testDensity].
+ */
+internal fun Modifier.viewport(width: Dp, height: Dp) =
+    wrapContentSize(Alignment.TopStart, unbounded = true).size(width, height).testTag(VIEWPORT)
 
 internal fun ComposeUiTest.isFullyVisible(page: Int): Boolean {
     val viewport = onNodeWithTag(VIEWPORT).getUnclippedBoundsInRoot()
@@ -106,9 +175,11 @@ internal fun ComposeUiTest.showNarrowStrip(initialPage: Int, snapToPages: Boolea
     showStrip(initialPage, width = 300.dp, height = 500.dp, snapToPages = snapToPages)
 
 /** Drags from [startX] to [endX] (relative to the viewport's centre) over [durationMillis], then settles. */
-internal fun ComposeUiTest.drag(startX: Float, endX: Float, durationMillis: Long) {
+internal fun ComposeUiTest.drag(startX: Dp, endX: Dp, durationMillis: Long) {
+    val from = px(startX)
+    val to = px(endX)
     onNodeWithTag(VIEWPORT).performTouchInput {
-        swipe(Offset(centerX + startX, centerY), Offset(centerX + endX, centerY), durationMillis)
+        swipe(Offset(centerX + from, centerY), Offset(centerX + to, centerY), durationMillis)
     }
     mainClock.advanceTimeBy(TAP_SETTLE_MS)
     waitForIdle()
@@ -135,10 +206,10 @@ internal class SizedStrip(width: Dp, height: Dp) {
 
 internal fun ComposeUiTest.show(sized: SizedStrip, initialPage: Int, snapToPages: Boolean = true) {
     val strip = sized.strip
-    setContent {
+    setTestContent {
         strip.state = rememberPageStripState(initialPage, onFocusedPageChange = { strip.focusChanges += it })
         strip.scope = rememberCoroutineScope()
-        Box(Modifier.size(sized.width, sized.height).testTag(VIEWPORT)) {
+        Box(Modifier.viewport(sized.width, sized.height)) {
             if (sized.shown) {
                 PageStrip(
                     strip.state,
