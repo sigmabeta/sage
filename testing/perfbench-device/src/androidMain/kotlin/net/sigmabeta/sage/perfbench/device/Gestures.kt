@@ -37,6 +37,9 @@ class Gestures(
         (SCROLL_DP_PER_SECOND * density).toInt()
     }
 
+    /** Whether an unreadable system window list has already been logged: once per run is enough. */
+    private var windowReadFailed = false
+
     /** One no-fling [stroke] on a freshly resolved [scroller], then waits for the screen to settle. */
     fun stroke(scroller: ScrollerKind, stroke: Stroke) {
         withScroller(scroller) { it.scroll(stroke.direction.toDirection(), stroke.percent, speed) }
@@ -113,6 +116,7 @@ class Gestures(
         outPercent: Float = DEFAULT_OUT_PERCENT,
         returnPercent: Float = DEFAULT_RETURN_PERCENT,
     ) {
+        logSystemUi(what)
         val start = settledPosition(scroller, what)
         val strokes = outAndBack(direction, pages, outPercent, returnPercent)
         repeat(cycles) { cycle ->
@@ -158,7 +162,10 @@ class Gestures(
         percent: Float,
         returnPercent: Float,
         findTarget: () -> UiObject2?,
-    ): Reveal = reveal(DeviceRevealDriver(scroller, what, findTarget), scroller, what, percent, returnPercent)
+    ): Reveal {
+        logSystemUi(what)
+        return reveal(DeviceRevealDriver(scroller, what, findTarget), scroller, what, percent, returnPercent)
+    }
 
     private fun hasScroller(kind: ScrollerKind): Boolean = runCatching { finder.find(device, kind) }.isSuccess
 
@@ -221,11 +228,31 @@ class Gestures(
         val labels = nodes.mapNotNull { node ->
             runCatching { Label(node.text ?: node.contentDescription, node.visibleBounds.toBounds()) }.getOrNull()
         }
-        return positionOf(viewport, kind, labels)
+        return positionOf(viewport, kind, labels, coveredRegions())
+    }
+
+    /**
+     * The screen regions system UI covers, or none when the window list cannot be read: a position
+     * check that loses the covered regions still compares whole labels, as it always did, and the
+     * degradation is logged once.
+     */
+    private fun coveredRegions(): List<Bounds> = runCatching { systemUiCovered() }.getOrElse { failure ->
+        if (!windowReadFailed) {
+            windowReadFailed = true
+            logInfo("$BENCH_LABEL position checks cannot read the system window list, using none: $failure")
+        }
+        emptyList()
+    }
+
+    /** Logs the regions every position of [what] leaves out, once per cycle or reveal rather than per poll. */
+    private fun logSystemUi(what: String) {
+        val covered = coveredRegions().joinToString(", ") { "[${it.left},${it.top}]-[${it.right},${it.bottom}]" }
+        logInfo("$BENCH_LABEL position $what covered by system UI: ${covered.ifEmpty { "none" }}")
     }
 }
 
-private fun Rect.toBounds(): Bounds = Bounds(left, top, right, bottom)
+/** The bounds a UiAutomator [Rect] describes, as the position code reads them. */
+internal fun Rect.toBounds(): Bounds = Bounds(left, top, right, bottom)
 
 private fun StrokeDirection.toDirection(): Direction = when (this) {
     StrokeDirection.UP -> Direction.UP

@@ -3,6 +3,7 @@ package net.sigmabeta.sage.perfbench.device
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class PositionTest {
@@ -112,6 +113,63 @@ class PositionTest {
         val start = positionOf(detailList, ScrollerKind.VERTICAL, listOf(belowTheList))
         assertEquals(emptyList(), start)
         checkReturned("the list", start, listOf("Quis Eget@182,2275"), "after cycle 1 of 1")
+    }
+
+    // A Fire tablet (600x1024): the content scroller ends where the navigation bar starts. At the
+    // start a row's subtitle at y 976 was absent from the accessibility tree; after a cycle the app's
+    // content sat 1 px higher, the subtitle read 975 and was there.
+    private val fireScroller = Bounds(80, 88, 600, 1024)
+    private val fireScrollerAfterCycle = Bounds(80, 87, 600, 1024)
+    private val fireNavBar = Bounds(0, 976, 600, 1024)
+    private fun fireRows(shift: Int) = listOf(
+        Label("Exie Kelly", Bounds(100, 700 + shift, 300, 720 + shift)),
+        Label("Kai Wells", Bounds(100, 800 + shift, 300, 820 + shift)),
+    )
+
+    @Test
+    fun aLabelOnePixelUnderASystemWindowIsNotWhole() {
+        val under = Label("Exie Kelly", Bounds(100, 974, 300, 977))
+        val position = positionOf(screen, ScrollerKind.VERTICAL, listOf(under), listOf(fireNavBar))
+        assertEquals(emptyList(), position)
+    }
+
+    @Test
+    fun aLabelTouchingASystemWindowEdgeIsWhole() {
+        val touching = Label("Exie Kelly", Bounds(100, 956, 300, 976))
+        val position = positionOf(screen, ScrollerKind.VERTICAL, listOf(touching), listOf(fireNavBar))
+        assertEquals(listOf("Exie Kelly@100,956"), position)
+    }
+
+    @Test
+    fun aSystemWindowOutsideTheViewportChangesNothing() {
+        val offScreen = listOf(Bounds(1000, 1000, 1200, 1200))
+        assertEquals(
+            positionOf(screen, ScrollerKind.VERTICAL, labels),
+            positionOf(screen, ScrollerKind.VERTICAL, labels, offScreen),
+        )
+    }
+
+    @Test
+    fun aSystemWindowCoveringTheViewportIsIgnored() {
+        val shade = listOf(Bounds(0, 0, 1000, 1000))
+        assertEquals(
+            positionOf(screen, ScrollerKind.VERTICAL, labels),
+            positionOf(screen, ScrollerKind.VERTICAL, labels, shade),
+        )
+    }
+
+    @Test
+    fun theFireTabletNavBarNoLongerFlipsALabel() {
+        val afterCycle = fireRows(shift = -1) + Label("Exie Kelly", Bounds(332, 975, 500, 991))
+        // Without the nav bar the subtitle alone makes the two readings disagree.
+        assertNotEquals(
+            positionOf(fireScroller, ScrollerKind.VERTICAL, fireRows(shift = 0)),
+            positionOf(fireScrollerAfterCycle, ScrollerKind.VERTICAL, afterCycle),
+        )
+        val start = positionOf(fireScroller, ScrollerKind.VERTICAL, fireRows(shift = 0), listOf(fireNavBar))
+        val now = positionOf(fireScrollerAfterCycle, ScrollerKind.VERTICAL, afterCycle, listOf(fireNavBar))
+        assertEquals(listOf("Exie Kelly@20,612", "Kai Wells@20,712"), start)
+        checkReturned("the list", start, now, "after cycle 1 of 3")
     }
 
     @Test
