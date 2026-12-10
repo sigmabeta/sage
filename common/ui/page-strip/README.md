@@ -68,8 +68,10 @@ val DecoderState.decoderOrNull: DocumentRegionDecoder?
   clamped at its ends, and on release settles where `pageAfterDrag` says: the next or previous Page if
   the drag passed half a Page that way or the release was faster than 400 dp/s that way, otherwise back
   to the Focused page; never more than one Page per drag. The settle is a Turn's animation (250 ms,
-  FastOutSlowIn), so a drag ends the way a key Turn does; the landing Page is focused as it starts. A
-  press during a settle stops it where it is, and a drag carries on from there. When a pinch or a double
+  FastOutSlowIn), so a drag ends the way a key Turn does; the landing Page is focused as it starts,
+  and a key pressed then Turns on from it. A press during a settle stops it where it is, and a drag
+  carries on from there; a press that doesn't drag still counts as a tap (it calls `onTap`, and can
+  start a double tap). When a pinch or a double
   tap ends unzoomed between Pages, the strip settles on the Page under the centre. Telephoto's one-finger
   pan is off while paging; pinch, double tap, quick zoom, taps and keys work as before.
 - Otherwise (a wide viewport, zoomed in, or `snapToPages` off) swipes scroll freely, with telephoto's
@@ -86,7 +88,9 @@ val DecoderState.decoderOrNull: DocumentRegionDecoder?
   `placePage`. A height-only change never re-places it, even across that boundary. Applied to each
   frame of an animated resize (an app's chrome showing or hiding), the strip moves continuously and is
   drawn there in the frame the new size is laid out, and the Turn controls keep their values. A Turn in
-  flight carries on when only the height changes; otherwise it lands on its target, re-placed.
+  flight carries on when only the height changes; otherwise it lands on its target, re-placed. A free
+  drag (in a wide viewport) carries on through a width change, but a height change there ends it:
+  telephoto rescales its offset when the content size changes, which cancels its gesture.
 - The strip asks for keyboard focus when first shown. Taps call `onTap` and a double tap zooms; the strip
   draws no controls. A control drawn over the strip must consume the release of each tap it handles,
   or the strip counts it too, and two quick taps on a button zoom the strip.

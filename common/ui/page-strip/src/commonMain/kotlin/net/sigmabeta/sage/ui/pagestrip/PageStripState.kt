@@ -181,8 +181,9 @@ class PageStripState internal constructor(
         held = when {
             old == null || !sameDocument -> Scroll(layout, placePage(layout, focusedPage).offset)
 
-            // Telephoto owns a gesture in progress and keeps its own offset through the resize.
-            pointerDown && !dragging -> null
+            // Telephoto owns a gesture in progress and keeps its own offset through the resize. A
+            // finger resting during a Turn or a settle leaves that move to be re-anchored below.
+            pointerDown && !dragging && inFlight == null -> null
 
             // Nothing moves sideways (a height change in a narrow viewport): telephoto keeps the
             // offset as it is, and a Turn in flight carries on.
@@ -235,7 +236,8 @@ class PageStripState internal constructor(
      * Ends a paging drag released at [velocity] (finger pixels per second, positive rightwards):
      * telephoto is moved to where the finger left the strip, and the strip then settles where
      * [pageAfterDrag] says, with [flingVelocity] as its threshold, as a Turn does, focusing that
-     * Page. From then on a zoom, a key or a resize sees telephoto's own offset.
+     * Page. From then on a zoom, a key or a resize sees telephoto's own offset. The settle is in
+     * flight from the release, so a Turn counts from it and a resize re-anchors it.
      */
     internal fun endDrag(scope: CoroutineScope, velocity: Float, flingVelocity: Float) {
         val from = held?.takeIf { dragging }
@@ -243,7 +245,33 @@ class PageStripState internal constructor(
         if (from == null) return
         val target = pageAfterDrag(from.layout, from.offset, focusedPage, -velocity, flingVelocity)
         setFocusedPage(target.focusedPage)
-        pagingSettle = scope.launch { moveTo(target, tween(TURN_DURATION_MS, easing = FastOutSlowInEasing)) }
+        inFlight = target
+        pagingSettle = scope.launch { settleOnPage(target) }
+    }
+
+    /**
+     * Once telephoto has the released position, animates onto [claim]'s Page as placed in the layout
+     * the strip has then. Does nothing if a Turn has taken over [inFlight] meanwhile, or the strip
+     * has been zoomed.
+     */
+    private suspend fun settleOnPage(claim: StripPosition) {
+        try {
+            awaitHeld()
+            val start = currentScroll()?.takeIf { inFlight === claim && !isZoomed } ?: return
+            val target = placePage(start.layout, claim.focusedPage)
+            setFocusedPage(target.focusedPage)
+            holding(target) {
+                zoomableState.panBy(
+                    Offset(start.offset - target.offset, 0f),
+                    tween(TURN_DURATION_MS, easing = FastOutSlowInEasing),
+                )
+            }
+        } finally {
+            if (inFlight === claim) {
+                inFlight = null
+                lastScroll = currentScroll()
+            }
+        }
     }
 
     /**
@@ -277,19 +305,34 @@ class PageStripState internal constructor(
     }
 
     private suspend fun settle(target: Scroll) {
-        holding(StripPosition(target.offset, focusedPage)) {
-            var moved = false
-            while (!moved && held === target) {
-                val from = snapshotFlow { telephotoScroll()?.takeIf { it.layout.sameViewportAs(target.layout) } }
-                    .filterNotNull()
-                    .first()
-                if (abs(from.offset - target.offset) <= PageStripLayout.EPSILON) break
-                moved = panTelephotoBy(from.offset - target.offset)
-            }
+        // A zoom since the position was held (a pinch in the frame after a release) has moved
+        // telephoto's offset into another coordinate system: leave the offset to telephoto.
+        val transformation = zoomableState.contentTransformation
+        if (transformation.isSpecified && transformation.scale.scaleX != target.layout.zoom) {
+            if (held === target) held = null
+            return
+        }
+        // A move already in flight (a Turn, or the settle after a paging drag) keeps its claim.
+        if (inFlight == null) {
+            holding(StripPosition(target.offset, focusedPage)) { panTelephotoTo(target) }
+        } else {
+            panTelephotoTo(target)
         }
         if (held === target) {
             held = null
             lastScroll = currentScroll()
+        }
+    }
+
+    /** Snaps telephoto's offset to [target], retrying while telephoto cancels the pan. */
+    private suspend fun panTelephotoTo(target: Scroll) {
+        var moved = false
+        while (!moved && held === target) {
+            val from = snapshotFlow { telephotoScroll()?.takeIf { it.layout.sameViewportAs(target.layout) } }
+                .filterNotNull()
+                .first()
+            if (abs(from.offset - target.offset) <= PageStripLayout.EPSILON) break
+            moved = panTelephotoBy(from.offset - target.offset)
         }
     }
 

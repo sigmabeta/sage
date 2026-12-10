@@ -11,7 +11,9 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -91,6 +93,26 @@ class PageStripPagingUiTest {
         assertEquals(4, strip.state.focusedPage)
         assertTrue(distanceFromCentre(4) < 1.dp, "page 5 is in place")
         assertEquals(emptyList(), strip.focusChanges.toList())
+    }
+
+    @Test
+    fun `paging, a key at a release turns on from the settle's page`() = runComposeUiTest {
+        val strip = showNarrowStrip(initialPage = 1)
+        mainClock.autoAdvance = false
+        onNodeWithTag(VIEWPORT).performTouchInput {
+            down(Offset(centerX + 100f, centerY))
+            repeat(4) { moveBy(Offset(-50f, 0f), delayMillis = SLOW_MOVE_MS) }
+        }
+        // The Turn waits for the released position to reach telephoto, as the settle does.
+        onNodeWithTag(VIEWPORT).performKeyInput { pressKey(Key.DirectionRight) }
+        onNodeWithTag(VIEWPORT).performTouchInput { up() }
+        mainClock.autoAdvance = true
+        mainClock.advanceTimeBy(TAP_SETTLE_MS)
+        waitForIdle()
+
+        assertEquals(listOf(2, 3), strip.focusChanges.toList(), "each focus change is reported once")
+        assertEquals(3, strip.state.focusedPage)
+        assertTrue(distanceFromCentre(3) < 1.dp, "page 4 is in place")
     }
 
     @Test

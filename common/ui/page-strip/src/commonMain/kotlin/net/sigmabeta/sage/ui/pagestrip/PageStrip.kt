@@ -212,8 +212,9 @@ private fun PointerInputScope.isSecondTapAfter(tap: TapUp, down: PointerInputCha
 
 /**
  * Drags the strip with the pointer that went [down], once past touch slop; false if it never got
- * there. [caught] means a settle was caught by the press, and the drag carries on from it. If the
- * gesture is cancelled (the strip leaves the screen), the drag ends where it is.
+ * there. [caught] means a settle was caught by the press, and the drag carries on from it; if the
+ * press never gets past touch slop, the caller ends that drag. If the gesture is cancelled (the
+ * strip leaves the screen), the drag, caught or not, ends where it is.
  */
 private suspend fun AwaitPointerEventScope.dragPage(
     state: PageStripState,
@@ -221,14 +222,18 @@ private suspend fun AwaitPointerEventScope.dragPage(
     down: PointerInputChange,
     caught: Boolean,
 ): Boolean {
-    var ended = false
+    var finished = false
     try {
         val velocity = VelocityTracker().apply { addPointerInputChange(down) }
         var overSlop = 0f
         val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
             change.consume()
             overSlop = over
-        }?.takeIf { caught || state.startDrag(scope) } ?: return false
+        }?.takeIf { caught || state.startDrag(scope) }
+        if (start == null) {
+            finished = true
+            return false
+        }
         velocity.addPointerInputChange(start)
         state.dragBy(overSlop)
         val completed = horizontalDrag(start.id) { change ->
@@ -238,11 +243,11 @@ private suspend fun AwaitPointerEventScope.dragPage(
         }
         val releaseVelocity = if (completed) velocity.calculateVelocity().x else 0f
         state.endDrag(scope, releaseVelocity, PAGING_FLING_VELOCITY.toPx())
-        ended = true
+        finished = true
         return true
     } finally {
-        // A caught press that never dragged is ended by the caller.
-        if (!ended && !caught) state.cancelDrag()
+        // Cancelled before the drag could end: nothing settles it, so it must not stay dragging.
+        if (!finished) state.cancelDrag()
     }
 }
 

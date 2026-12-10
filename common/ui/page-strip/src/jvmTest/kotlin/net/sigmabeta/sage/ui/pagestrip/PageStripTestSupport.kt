@@ -173,6 +173,9 @@ internal const val HALF_TURN_MS = 125L
 /** A drag slow enough not to count as a fling. */
 internal const val SLOW_DRAG_MS = 1000L
 
+/** Between the moves of a drag too slow to count as a fling. */
+internal const val SLOW_MOVE_MS = 250L
+
 /** A drag fast enough to count as a fling whatever its distance. */
 internal const val FLING_MS = 30L
 
