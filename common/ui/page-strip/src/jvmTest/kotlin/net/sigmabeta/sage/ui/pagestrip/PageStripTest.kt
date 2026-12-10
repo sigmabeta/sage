@@ -1,40 +1,26 @@
 package net.sigmabeta.sage.ui.pagestrip
 
 import androidx.compose.animation.core.SnapSpec
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.ComposeUiTest
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performMouseInput
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -42,52 +28,10 @@ import kotlin.test.assertTrue
 
 /**
  * The page strip over a flat-colour fake document of five portrait Pages, in a landscape viewport
- * where one Page fits fully at a time.
+ * where one Page fits fully at a time: opening, Turns, zoom, taps and the scroll semantics.
  */
 @OptIn(ExperimentalTestApi::class)
 class PageStripTest {
-    private class Strip(val decoder: FlatColourDecoder) {
-        lateinit var state: PageStripState
-        lateinit var scope: CoroutineScope
-        val focusChanges = mutableStateListOf<Int>()
-        var taps = 0
-    }
-
-    private fun ComposeUiTest.showStrip(
-        initialPage: Int,
-        decoder: FlatColourDecoder = FlatColourDecoder(),
-        width: Dp = 400.dp,
-        height: Dp = 300.dp,
-    ): Strip {
-        val strip = Strip(decoder)
-        setContent {
-            strip.state = rememberPageStripState(initialPage, onFocusedPageChange = { strip.focusChanges += it })
-            strip.scope = rememberCoroutineScope()
-            Box(Modifier.size(width, height).testTag(VIEWPORT)) {
-                PageStrip(
-                    state = strip.state,
-                    decoder = strip.decoder,
-                    onTap = { strip.taps++ },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-        waitForIdle()
-        return strip
-    }
-
-    private fun ComposeUiTest.isFullyVisible(page: Int): Boolean {
-        val viewport = onNodeWithTag(VIEWPORT).getUnclippedBoundsInRoot()
-        val bounds = onNodeWithContentDescription("page ${page + 1}").getUnclippedBoundsInRoot()
-        return bounds.within(viewport)
-    }
-
-    private fun DpRect.within(outer: DpRect): Boolean {
-        val slack = 1.dp
-        return left >= outer.left - slack && right <= outer.right + slack &&
-            top >= outer.top - slack && bottom <= outer.bottom + slack
-    }
-
     @Test
     fun `opening on a page focuses it and shows it whole`() = runComposeUiTest {
         // Not the middle Page, which a centred strip would show without any placement.
@@ -97,12 +41,6 @@ class PageStripTest {
         assertTrue(isFullyVisible(3), "page 4 is fully visible")
         assertFalse(isFullyVisible(2), "page 3 is not")
         assertFalse(isFullyVisible(4), "page 5 is not")
-    }
-
-    private fun ComposeUiTest.press(key: Key) {
-        onNodeWithTag(VIEWPORT).performKeyInput { pressKey(key) }
-        mainClock.advanceTimeBy(TURN_SETTLE_MS)
-        waitForIdle()
     }
 
     @Test
@@ -162,7 +100,7 @@ class PageStripTest {
     @Test
     fun `nothing can turn before the document loads`() = runComposeUiTest {
         lateinit var state: PageStripState
-        setContent {
+        setTestContent {
             state = rememberPageStripState(initialPage = 2, onFocusedPageChange = {})
             PageStrip(state, decoder = null, onTap = {}, modifier = Modifier.size(400.dp, 300.dp))
         }
@@ -170,11 +108,6 @@ class PageStripTest {
 
         assertFalse(state.canTurnForward)
         assertFalse(state.canTurnBackward)
-    }
-
-    private fun ComposeUiTest.zoomIn(strip: Strip, factor: Float) {
-        strip.scope.launch { strip.state.zoomableState.zoomTo(factor, animationSpec = SnapSpec()) }
-        waitForIdle()
     }
 
     @Test
@@ -279,7 +212,7 @@ class PageStripTest {
 
         // Drag left by about a Page, slowly enough not to fling far.
         onNodeWithTag(VIEWPORT).performTouchInput {
-            swipeLeft(startX = centerX + 120f, endX = centerX - 120f, durationMillis = 1000)
+            swipeLeft(startX = centerX + px(120.dp), endX = centerX - px(120.dp), durationMillis = 1000)
         }
         mainClock.advanceTimeBy(TAP_SETTLE_MS)
         waitForIdle()
@@ -298,9 +231,6 @@ class PageStripTest {
 
         assertEquals(1, strip.taps)
     }
-
-    private fun ComposeUiTest.scroller() =
-        onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange))
 
     @Test
     fun `the strip is announced as a horizontal scroller that can scroll both ways`() = runComposeUiTest {
@@ -326,13 +256,6 @@ class PageStripTest {
         assertTrue(isFullyVisible(2), "page 3 is fully visible")
     }
 
-    /** How far [page]'s centre is from the viewport's centre, horizontally. */
-    private fun ComposeUiTest.distanceFromCentre(page: Int): Dp {
-        val viewport = onNodeWithTag(VIEWPORT).getUnclippedBoundsInRoot()
-        val bounds = onNodeWithContentDescription("page ${page + 1}").getUnclippedBoundsInRoot()
-        return abs(((bounds.left + bounds.right) - (viewport.left + viewport.right)).value / 2).dp
-    }
-
     @Test
     fun `a turn animates for about a quarter of a second`() = runComposeUiTest {
         showStrip(initialPage = 1)
@@ -346,28 +269,6 @@ class PageStripTest {
         mainClock.advanceTimeBy(TURN_SETTLE_MS)
 
         assertTrue(distanceFromCentre(2) < 1.dp, "page 3 has landed in the centre")
-    }
-
-    @Test
-    fun `a resize keeps the focused page focused and whole`() = runComposeUiTest {
-        val strip = Strip(FlatColourDecoder())
-        var width by mutableStateOf(400.dp)
-        setContent {
-            strip.state = rememberPageStripState(initialPage = 3, onFocusedPageChange = { strip.focusChanges += it })
-            Box(Modifier.size(width, 300.dp).testTag(VIEWPORT)) {
-                PageStrip(strip.state, strip.decoder, onTap = {}, modifier = Modifier.fillMaxSize())
-            }
-        }
-        waitForIdle()
-
-        for (newWidth in listOf(700.dp, 250.dp, 1000.dp, 400.dp)) {
-            width = newWidth
-            waitForIdle()
-
-            assertEquals(3, strip.state.focusedPage, "focus at width $newWidth")
-            assertTrue(isFullyVisible(3), "page 4 is fully visible at width $newWidth")
-        }
-        assertEquals(emptyList(), strip.focusChanges.toList())
     }
 
     @Test
@@ -390,23 +291,5 @@ class PageStripTest {
         assertEquals(2, strip.state.focusedPage)
         assertTrue(isFullyVisible(2), "page 3 is fully visible")
         assertTrue(distanceFromCentre(2) < 1.dp, "page 3 has landed in the centre")
-    }
-
-    private companion object {
-        /** Well inside a Turn's animation. */
-        const val QUICK_REPEAT_MS = 100L
-
-        const val HALF_TURN_MS = 125L
-
-        /** Longer than the wait for a second tap of a double tap. */
-        const val TAP_SETTLE_MS = 1000L
-
-        /** Longer than a Turn's animation. */
-        const val TURN_SETTLE_MS = 400L
-
-        const val VIEWPORT = "viewport"
-
-        /** Wheel notches per zoom gesture in the tests. */
-        const val WHEEL_NOTCHES = 3
     }
 }

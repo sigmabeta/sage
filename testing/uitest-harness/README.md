@@ -80,7 +80,9 @@ when results become visible, so it needs every consumer's specs run against it.
 
 On any failure, from the content or the test, `<TestClass>.<method>.png` and
 `<TestClass>.<method>-semantics.txt` are written and their paths logged as an error. The method is the one
-with the test annotation, so entry points and helpers in between do not matter. Each file is best effort and
+with the test annotation, so entry points and helpers in between do not matter. On a device, the plugin has
+rewritten a backticked name for DEX before API 30, so each space, comma or apostrophe in it is `_`, as it is in
+the test report and in `-e class Foo#method`. Each file is best effort and
 never hides the real failure. Content that crashed never becomes idle, so the dump waits for idle 2 s at most.
 
 | Target | Where |

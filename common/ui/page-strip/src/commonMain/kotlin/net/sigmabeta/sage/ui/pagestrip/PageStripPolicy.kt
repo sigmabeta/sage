@@ -42,8 +42,8 @@ fun turn(
 }
 
 /**
- * The position for opening the Sheet at [page], and for keeping the Focused page fully visible
- * after a resize or rotation (pass the new [layout] and the Focused page).
+ * The position for opening the Sheet at [page], and for the Focused page after a resize that changes
+ * how many Pages fit (see [resize]).
  *
  * [page] is placed as a forward Turn would place it: centred, or with an even number of Pages
  * fitting fully, with its left edge (the one it shares with the previous Page) centred. The
@@ -54,6 +54,84 @@ fun placePage(layout: PageStripLayout, page: Int): StripPosition {
     val target = page.coerceIn(0, layout.pageCount - 1)
     val offset = placementOffset(layout, target, TurnDirection.FORWARD)
     return StripPosition(layout.clampOffset(offset), target)
+}
+
+/**
+ * Where the strip sits after the viewport resizes from [old] to [new], when it sat at [oldOffset]
+ * with [focusedPage] focused. Applied to each frame of an animated resize, it moves the strip
+ * continuously.
+ *
+ * - When the viewport's width changes and with it [PageStripLayout.fullyVisibleCount] (a rotation,
+ *   a big window resize), and the strip isn't zoomed, [focusedPage] is placed as [placePage] says.
+ *   A height-only change never does this, even when it changes how many Pages fit: an app's chrome
+ *   animating would otherwise snap the strip in one frame.
+ * - Otherwise the strip point under the viewport's centre stays under it: the same fraction of the
+ *   strip, so it survives a change in Page width. Then, if [focusedPage] was fully visible at
+ *   [oldOffset], the strip isn't zoomed and the Page still fits in the viewport, the strip shifts by
+ *   the least amount that keeps it fully visible. A Focused page that was only partly visible (after
+ *   part of a swipe) isn't pulled back, which would jump.
+ * - The offset is then clamped with [PageStripLayout.clampOffset].
+ *
+ * The Focused page never changes.
+ */
+fun resize(
+    old: PageStripLayout,
+    oldOffset: Float,
+    new: PageStripLayout,
+    focusedPage: Int,
+): StripPosition {
+    val zoomed = isZoomedIn(new.zoom)
+    val widthChanged = abs(old.viewportWidth - new.viewportWidth) > PageStripLayout.EPSILON
+    if (!zoomed && widthChanged && old.fullyVisibleCount != new.fullyVisibleCount) {
+        return placePage(new, focusedPage)
+    }
+    val centreFraction = (oldOffset + old.viewportWidth / 2f) / old.stripWidth
+    var offset = centreFraction * new.stripWidth - new.viewportWidth / 2f
+    val keepWhole = !zoomed && new.pageWidth <= new.viewportWidth + PageStripLayout.EPSILON &&
+        old.isFullyVisible(focusedPage, oldOffset)
+    if (keepWhole) {
+        val start = new.pageStart(focusedPage)
+        val end = start + new.pageWidth
+        offset = when {
+            start < offset -> start
+            end > offset + new.viewportWidth -> end - new.viewportWidth
+            else -> offset
+        }
+    }
+    return StripPosition(new.clampOffset(offset), focusedPage)
+}
+
+/**
+ * Where a paging drag settles: the strip was dragged from [focusedPage]'s place ([placePage]) to
+ * [offset] and released moving at [velocity].
+ *
+ * - It Turns forward (see [turn]) when the drag passed half a Page forward, or [velocity] is over
+ *   [flingVelocity] forward; backward likewise. A release fast enough the other way overrides the
+ *   distance, so a drag past half a Page flicked back returns.
+ * - Otherwise, or past either end of the Sheet, it returns to [focusedPage]'s place.
+ *
+ * So one drag moves at most one Page from the Focused page.
+ *
+ * @param velocity the strip's speed at release, in strip pixels per second; positive moves towards
+ *   later Pages (the finger moving left).
+ * @param flingVelocity the speed, in the same units, past which a release Turns whatever the distance.
+ */
+fun pageAfterDrag(
+    layout: PageStripLayout,
+    offset: Float,
+    focusedPage: Int,
+    velocity: Float,
+    flingVelocity: Float,
+): StripPosition {
+    val home = placePage(layout, focusedPage)
+    val dragged = offset - home.offset
+    val half = layout.pageWidth / 2f
+    val direction = when {
+        velocity > flingVelocity || (dragged > half && velocity >= -flingVelocity) -> TurnDirection.FORWARD
+        velocity < -flingVelocity || (dragged < -half && velocity <= flingVelocity) -> TurnDirection.BACKWARD
+        else -> null
+    }
+    return direction?.let { turn(layout, home.offset, home.focusedPage, it) } ?: home
 }
 
 /**
