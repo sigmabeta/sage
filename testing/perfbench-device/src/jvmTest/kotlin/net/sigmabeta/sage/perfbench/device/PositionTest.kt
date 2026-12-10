@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PositionTest {
@@ -19,6 +20,7 @@ class PositionTest {
     @Test
     fun equalPositionsReturn() {
         val start = positionOf(screen, ScrollerKind.VERTICAL, labels)
+        assertEquals(0 to 0, returnShift(start, start))
         checkReturned("the list", start, positionOf(screen, ScrollerKind.VERTICAL, labels), "after cycle 1")
     }
 
@@ -112,6 +114,7 @@ class PositionTest {
         val belowTheList = Label("Quis Eget", Bounds(182, 2670, 400, 2754))
         val start = positionOf(detailList, ScrollerKind.VERTICAL, listOf(belowTheList))
         assertEquals(emptyList(), start)
+        assertNull(returnShift(start, listOf("Quis Eget@182,2275")))
         checkReturned("the list", start, listOf("Quis Eget@182,2275"), "after cycle 1 of 1")
     }
 
@@ -183,6 +186,104 @@ class PositionTest {
         assertTrue(message.startsWith("Home's image row did not return to where it started after cycle 1 of 3: "))
         assertTrue("Sit Consectetur@42,0" in message)
         assertTrue("Sit Consectetur@21,0" in message)
+    }
+
+    // A vertical game list on a phone, read before and after one cycle: the same six labels, every
+    // one 1 px higher. A fractional scroll offset rounded to whole pixels in the layout costs that,
+    // and the pass still scrolls the same content from the same place.
+    private val gamesStart = listOf(
+        "Belfenla Heroes@60,60",
+        "Belfenla Heroes@90,828",
+        "Belfensol Skies@735,60",
+        "Belfensol Skies@765,828",
+        "Belgor Frontier@60,950",
+        "Belgor Frontier@90,1718",
+    )
+    private val gamesNow = listOf(
+        "Belfenla Heroes@60,59",
+        "Belfenla Heroes@90,827",
+        "Belfensol Skies@735,59",
+        "Belfensol Skies@765,827",
+        "Belgor Frontier@60,949",
+        "Belgor Frontier@90,1717",
+    )
+
+    @Test
+    fun everyLabelOnePixelHigherReturns() {
+        assertEquals(0 to -1, returnShift(gamesStart, gamesNow))
+        checkReturned("the games list", gamesStart, gamesNow, "after cycle 1 of 3")
+    }
+
+    @Test
+    fun aUniformOnePixelShiftReturns() {
+        val start = listOf("a@10,20", "b@30,40")
+        val now = listOf("a@11,20", "b@31,40")
+        assertEquals(1 to 0, returnShift(start, now))
+        checkReturned("the list", start, now, "after cycle 1 of 2")
+    }
+
+    @Test
+    fun aDiagonalOnePixelShiftReturns() {
+        val start = listOf("a@10,20", "b@30,40")
+        val now = listOf("a@9,19", "b@29,39")
+        assertEquals(-1 to -1, returnShift(start, now))
+        checkReturned("the list", start, now, "after cycle 1 of 2")
+    }
+
+    @Test
+    fun aUniformTwoPixelShiftFails() {
+        val start = listOf("a@10,20", "b@30,40")
+        val now = listOf("a@10,22", "b@30,42")
+        assertNull(returnShift(start, now))
+        val failure = assertFailsWith<IllegalStateException> {
+            checkReturned("the list", start, now, "after cycle 2 of 3")
+        }
+        assertTrue(
+            failure.message.orEmpty()
+                .startsWith("the list did not return to where it started after cycle 2 of 3: "),
+        )
+    }
+
+    @Test
+    fun aNonUniformOnePixelShiftFails() {
+        val start = listOf("a@10,20", "b@30,40")
+        val now = listOf("a@10,20", "b@30,41")
+        assertNull(returnShift(start, now))
+        assertFailsWith<IllegalStateException> { checkReturned("the list", start, now, "after cycle 1 of 3") }
+    }
+
+    @Test
+    fun aLabelAddedWithAOnePixelShiftFails() {
+        val start = listOf("a@10,20", "b@30,40")
+        val now = listOf("a@10,19", "b@30,39", "c@50,59")
+        assertNull(returnShift(start, now))
+        assertFailsWith<IllegalStateException> { checkReturned("the list", start, now, "after cycle 1 of 3") }
+    }
+
+    @Test
+    fun aLabelDroppedWithAOnePixelShiftFails() {
+        val start = listOf("a@10,20", "b@30,40")
+        val now = listOf("a@10,19")
+        assertNull(returnShift(start, now))
+        assertFailsWith<IllegalStateException> { checkReturned("the list", start, now, "after cycle 1 of 3") }
+    }
+
+    @Test
+    fun duplicateTextsPairByOffsetUnderAOnePixelShift() {
+        // Sorting as text puts 10 before 9, so the two entries swap list positions once the offsets
+        // move: pairing them by place would read a 0 and a 2 px shift.
+        val start = listOf("Row@10,0", "Row@9,0")
+        val now = listOf("Row@10,0", "Row@11,0")
+        assertEquals(1 to 0, returnShift(start, now))
+        checkReturned("the list", start, now, "after cycle 1 of 1")
+    }
+
+    @Test
+    fun aTextContainingAtParses() {
+        val start = listOf("a@b@10,20", "c@30,40")
+        val now = listOf("a@b@11,20", "c@31,40")
+        assertEquals(1 to 0, returnShift(start, now))
+        checkReturned("the list", start, now, "after cycle 1 of 2")
     }
 
     // A portrait page strip: each page exactly spans the strip along its axis.

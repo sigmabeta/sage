@@ -82,11 +82,62 @@ fun positionDiff(start: Position, now: Position, entries: Int = DIFF_ENTRIES): S
     "only at start ${(start - now.toSet()).take(entries)}, only now ${(now - start.toSet()).take(entries)}"
 
 /**
- * Fails unless [now] equals [start]: a pass that starts anywhere else measures a different
- * workload. [what] names the surface and [whenChecked] the moment, for the message. An empty [start]
- * showed no whole label, so there is nothing to compare and the check passes; the caller logs it.
+ * The largest uniform offset, in pixels and in either axis, that still counts as returned: one.
+ *
+ * A scroll offset that lands on a fraction of a pixel is rounded to whole pixels when the layout
+ * is measured, so a list that did return can read one pixel off in either direction. Anything
+ * larger is a drift of the content, not a rounding.
+ */
+const val RETURN_SHIFT_TOLERANCE_PX = 1
+
+/** Every offset [returnShift] considers: the no-op and the 1 px shifts in each direction. */
+private val CONSIDERED_SHIFTS: List<Pair<Int, Int>> =
+    (-RETURN_SHIFT_TOLERANCE_PX..RETURN_SHIFT_TOLERANCE_PX).flatMap { dy ->
+        (-RETURN_SHIFT_TOLERANCE_PX..RETURN_SHIFT_TOLERANCE_PX).map { dx -> dx to dy }
+    }
+
+/**
+ * The uniform offset `(dx, dy)` by which [now] moved from [start] when [now] counts as returned to
+ * it, or null when it did not.
+ *
+ * The return check keeps a Scenario's workload fixed: every measured pass must scroll the same
+ * content from the same place. A cycle that ends with **every** label moved by the same pixel still
+ * scrolls the same labels in the same arrangement, so it is the same workload: a fractional scroll
+ * offset rounded to whole pixels, or a layout pass that shifts the content by one, costs exactly
+ * that. So a uniform shift of at most [RETURN_SHIFT_TOLERANCE_PX] px per axis counts as returned.
+ * Anything else is a real drift and does not: a different set of labels (one label scrolled in or
+ * out, or a whole label becoming clipped at an end and leaving the position) or a non-uniform
+ * offset (one label moved while the others stayed, so the content moved relative to itself).
+ *
+ * Pairing is by the whole entry: every entry of [start] moved by one offset must be an entry of
+ * [now]. Two labels showing the same text are therefore paired by their offsets, not by their
+ * place in the list, which a shift can reorder: [Position] sorts as text. An empty [start] showed
+ * no whole label, so there is nothing to compare and no shift to report; the check skips it.
+ */
+fun returnShift(start: Position, now: Position): Pair<Int, Int>? {
+    if (start.isEmpty() || start.size != now.size) return null
+    val returned = now.groupingBy { it }.eachCount()
+    return CONSIDERED_SHIFTS.firstOrNull { (dx, dy) ->
+        start.map { it.moved(dx, dy) }.groupingBy { it }.eachCount() == returned
+    }
+}
+
+/** [this] with its offset moved by [dx], [dy] px. The text may hold `@`, so the last one splits it. */
+private fun String.moved(dx: Int, dy: Int): String {
+    val at = lastIndexOf('@')
+    val offset = substring(at + 1).split(',')
+    return "${substring(0, at)}@${offset[0].toInt() + dx},${offset[1].toInt() + dy}"
+}
+
+/**
+ * Fails unless [now] returned to [start] (see [returnShift]): a pass that starts anywhere else
+ * measures a different workload. [what] names the surface and [whenChecked] the moment, for the
+ * message. An empty [start] showed no whole label, so there is nothing to compare and the check
+ * passes; the caller logs it.
  */
 fun checkReturned(what: String, start: Position, now: Position, whenChecked: String) {
     if (start.isEmpty()) return
-    check(now == start) { "$what did not return to where it started $whenChecked: ${positionDiff(start, now)}" }
+    check(returnShift(start, now) != null) {
+        "$what did not return to where it started $whenChecked: ${positionDiff(start, now)}"
+    }
 }
