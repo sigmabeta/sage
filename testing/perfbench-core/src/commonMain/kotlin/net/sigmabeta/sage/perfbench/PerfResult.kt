@@ -78,12 +78,24 @@ data class UiAxisConfig(
  * One UI scenario's measurement.
  *
  * [frameP50Ms]/[frameP90Ms]/[frameP99Ms] are percentiles of the pooled frame CPU durations across
- * iterations — the frame-time distribution a jank investigation reads. [jankPercent] is the share
- * of frames that missed their deadline (a positive `frameOverrunMs`), `null` on devices that can't
- * report frame overrun. [traceSections] carries the labelled trace sums the scenario was told to
- * watch (`GridImage`, `CrossfadeImage`), so a change in the work *behind* a frame is visible next
- * to the frame-time percentiles.
+ * iterations — the frame-time distribution a jank investigation reads.
+ *
+ * [slowFramePercent] is the share of those same frames whose CPU time exceeded [frameBudgetMs]
+ * (one 60 Hz frame, [FRAME_BUDGET_60HZ_MS]). It is computed on every API, because it needs only the
+ * frame durations. It is not jank: the figure is CPU time only — no GPU work, no pipelining — over a
+ * fixed budget rather than the display's deadline, so it undercounts what a user perceives. Compare
+ * it over time on one phone; don't read it against [jankPercent]. [frameBudgetMs] is written next to
+ * it so the threshold each document used is visible in the data.
+ *
+ * [jankPercent] is the share of frames that missed their deadline (a positive `frameOverrunMs`). The
+ * overrun comes from the platform's frame timeline, which androidx `FrameTimingMetric` reports only
+ * on API 31 and up, so it is `null` on older devices.
+ *
+ * [traceSections] carries the labelled trace sums the scenario was told to watch (`GridImage`,
+ * `CrossfadeImage`), so a change in the work *behind* a frame is visible next to the frame-time
+ * percentiles.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class UiResult(
     val scenario: String,
@@ -92,6 +104,12 @@ data class UiResult(
     @SerialName("frame_p90_ms") val frameP90Ms: Double,
     @SerialName("frame_p99_ms") val frameP99Ms: Double,
     @SerialName("jank_percent") val jankPercent: Double? = null,
+    @SerialName("slow_frame_percent")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val slowFramePercent: Double? = null,
+    @SerialName("frame_budget_ms")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val frameBudgetMs: Double? = null,
     @SerialName("trace_sections") val traceSections: List<TraceSectionSum> = emptyList(),
 )
 

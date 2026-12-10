@@ -13,7 +13,7 @@ on-device script that collects the documents is in [`:testing:perfbench`](../per
 |---|---|
 | Result document | `PerfResult` (+ optional `fixtureHash`, `provenance`), `PerfConfig`, `Axis` = `UiAxis` / `StartupAxis` / `GenericAxis` |
 | Device identity | `DeviceFingerprint`, `DeviceEnvironment`, `deviceFingerprint(...)` |
-| Report math | `uiResult`, `startupResult`, `percentile`, `jankPercent` |
+| Report math | `uiResult`, `startupResult`, `percentile`, `jankPercent`, `slowFramePercent`, `FRAME_BUDGET_60HZ_MS` |
 | Artifacts / JSON | `axisResultFileName(axis)`, `RESULTS_FILE_NAME`, `PerfbenchJson`, `AxisSerializer` |
 
 ## What an app supplies
@@ -41,7 +41,17 @@ axes are plain strings in the app's own results.
 ## Compatibility
 
 Documents written before `fixture_hash` and `provenance` existed read unchanged and are written back
-byte for byte (both are left out of the file when unset).
+byte for byte (both are left out of the file when unset). The same holds for `slow_frame_percent` and
+`frame_budget_ms`: a document without them decodes with both `null` and is written back untouched.
+
+## Two frame figures, two questions
+
+`UiResult` reports both `jank_percent` and `slow_frame_percent`, and they are not alternatives.
+`jank_percent` comes from the platform's frame timeline (`frameOverrunMs`), so it is only available on
+API 31 and up. `slow_frame_percent` is the share of frames whose CPU time exceeded one 60 Hz frame
+(`frame_budget_ms` = 1000/60): CPU only, no GPU, no pipelining, and a fixed budget rather than the
+display's deadline, so it undercounts what a user sees — but every API reports it. Read each over
+time on one phone; don't compare one against the other.
 
 ## Tests
 
