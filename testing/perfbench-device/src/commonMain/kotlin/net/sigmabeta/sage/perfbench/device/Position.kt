@@ -122,7 +122,7 @@ fun returnShift(start: Position, now: Position): Pair<Int, Int>? {
     }
 }
 
-/** [this] with its offset moved by [dx],[dy] px. The text may hold `@`, so the last one splits it. */
+/** [this] with its offset moved by [dx], [dy] px. The text may hold `@`, so the last one splits it. */
 private fun String.moved(dx: Int, dy: Int): String {
     val at = lastIndexOf('@')
     val offset = substring(at + 1).split(',')
