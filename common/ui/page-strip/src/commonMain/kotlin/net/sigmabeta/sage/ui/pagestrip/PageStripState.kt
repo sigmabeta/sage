@@ -1,6 +1,5 @@
 package net.sigmabeta.sage.ui.pagestrip
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.SnapSpec
@@ -66,8 +65,8 @@ class PageStripState internal constructor(
 
     /**
      * Where the strip is drawn ahead of telephoto, or null when it is drawn where telephoto has it:
-     * where a resize put it, from the frame the new size is laid out, or where a paging drag and its
-     * settle have it. [settleHeld] then moves telephoto's offset there and clears it.
+     * where a resize put it, from the frame the new size is laid out, or where a finger is paging
+     * it. [settleHeld] then moves telephoto's offset there and clears it, once no finger holds it.
      */
     private var held: Scroll? by mutableStateOf(null)
 
@@ -82,9 +81,17 @@ class PageStripState internal constructor(
         snapToPages && !isZoomed && shape?.layout()?.isWide == false
     }
 
-    /** True while a paging drag or its settle owns [held], so [settleHeld] leaves it alone. */
-    private var paging: Boolean by mutableStateOf(false)
+    /** True while a finger pages the strip through [held], so [settleHeld] leaves it alone. */
+    private var dragging: Boolean by mutableStateOf(false)
 
+    /**
+     * True while any pointer is down on the strip, set by [PageStrip]. Outside a paging drag,
+     * telephoto owns that gesture, so a resize doesn't hold the strip ahead of it: moving telephoto
+     * there would cancel the gesture.
+     */
+    internal var pointerDown: Boolean = false
+
+    /** The settle animating the strip onto a Page after a paging drag or gesture, while it runs. */
     private var pagingSettle: Job? = null
 
     /**
@@ -174,6 +181,9 @@ class PageStripState internal constructor(
         held = when {
             old == null || !sameDocument -> Scroll(layout, placePage(layout, focusedPage).offset)
 
+            // Telephoto owns a gesture in progress and keeps its own offset through the resize.
+            pointerDown && !dragging -> null
+
             // Nothing moves sideways (a height change in a narrow viewport): telephoto keeps the
             // offset as it is, and a Turn in flight carries on.
             old.layout.sameAcrossAs(layout) -> pending?.let { Scroll(layout, it.offset) }
@@ -186,12 +196,12 @@ class PageStripState internal constructor(
     }
 
     /**
-     * Moves telephoto's offset to each position left in [held] by a resize or a finished paging
-     * drag, then clears it. The strip already draws that position, so the move shows nothing. Runs
-     * for as long as the strip is shown.
+     * Moves telephoto's offset to each position left in [held] by a resize or a paging drag, once
+     * no finger holds it, then clears it. The strip already draws that position, so the move shows
+     * nothing. Runs for as long as the strip is shown.
      */
     internal suspend fun settleHeld() {
-        snapshotFlow { held?.takeIf { !paging } }.collectLatest { target -> if (target != null) settle(target) }
+        snapshotFlow { held?.takeIf { !dragging } }.collectLatest { target -> if (target != null) settle(target) }
     }
 
     /**
@@ -201,7 +211,7 @@ class PageStripState internal constructor(
     internal fun startDrag(scope: CoroutineScope): Boolean {
         val from = currentScroll() ?: return false
         pagingSettle?.cancel()
-        paging = true
+        dragging = true
         held = from
         // A Turn or a fling still moving telephoto would fight the move to where the drag ends.
         scope.launch { panTelephotoBy(0f) }
@@ -209,60 +219,61 @@ class PageStripState internal constructor(
     }
 
     /**
-     * Stops a paging settle where it is, for a press that may become a new drag; false when none is
-     * running. The caller ends the press with [endDrag].
+     * Stops a paging settle where it is, for a press that may become a new drag, and starts the
+     * drag; false when no settle is running. The caller ends the press with [endDrag].
      */
-    internal fun catchSettle(): Boolean {
-        val settle = pagingSettle?.takeIf { it.isActive } ?: return false
-        settle.cancel()
-        return true
-    }
+    internal fun catchSettle(scope: CoroutineScope): Boolean =
+        pagingSettle?.isActive == true && startDrag(scope)
 
     /** Moves a paging drag by [dx] pixels of finger movement (positive is rightwards), clamped. */
     internal fun dragBy(dx: Float) {
-        val from = held ?: return
+        val from = held?.takeIf { dragging } ?: return
         held = Scroll(from.layout, from.layout.clampOffset(from.offset - dx))
     }
 
     /**
-     * Ends a paging drag released at [velocity] (finger pixels per second, positive rightwards): it
-     * settles where [pageAfterDrag] says, with [flingVelocity] as its threshold, and focuses that Page.
+     * Ends a paging drag released at [velocity] (finger pixels per second, positive rightwards):
+     * telephoto is moved to where the finger left the strip, and the strip then settles where
+     * [pageAfterDrag] says, with [flingVelocity] as its threshold, as a Turn does, focusing that
+     * Page. From then on a zoom, a key or a resize sees telephoto's own offset.
      */
     internal fun endDrag(scope: CoroutineScope, velocity: Float, flingVelocity: Float) {
-        val from = held
-        if (from == null) {
-            paging = false
-            return
-        }
-        settlePaging(scope, pageAfterDrag(from.layout, from.offset, focusedPage, -velocity, flingVelocity))
+        val from = held?.takeIf { dragging }
+        dragging = false
+        if (from == null) return
+        val target = pageAfterDrag(from.layout, from.offset, focusedPage, -velocity, flingVelocity)
+        setFocusedPage(target.focusedPage)
+        pagingSettle = scope.launch { moveTo(target, tween(TURN_DURATION_MS, easing = FastOutSlowInEasing)) }
+    }
+
+    /**
+     * Ends a paging drag that was cancelled (the strip left the screen, or its gesture was taken):
+     * the strip stays where the finger left it.
+     */
+    internal fun cancelDrag() {
+        dragging = false
+    }
+
+    /** Called as the strip leaves the screen: nothing it held can be settled any more. */
+    internal fun onDetached() {
+        dragging = false
+        held = null
+        pointerDown = false
     }
 
     /**
      * After a gesture the strip didn't drag (a pinch or a double tap), and once telephoto has
      * stopped: while paging, settles on the Page under the centre if the strip is between Pages.
      */
-    internal suspend fun settleAfterGesture(scope: CoroutineScope) {
+    internal suspend fun settleAfterGesture() {
         // Telephoto starts its fling or zoom settle a frame after the gesture ends.
         withFrameNanos { }
         snapshotFlow { zoomableState.isAnimationRunning }.first { !it }
-        val scroll = currentScroll()?.takeIf { isPaging && !paging && held == null && inFlight == null } ?: return
+        val scroll = currentScroll()?.takeIf { isPaging && !dragging && held == null && inFlight == null } ?: return
         val target = placePage(scroll.layout, scroll.layout.pageUnderViewportCentre(scroll.offset))
         if (abs(target.offset - scroll.offset) <= PageStripLayout.EPSILON) return
-        paging = true
-        held = scroll
-        settlePaging(scope, target)
-    }
-
-    /** Focuses [target] and animates [held] there as a Turn does, then hands it to [settleHeld]. */
-    private fun settlePaging(scope: CoroutineScope, target: StripPosition) {
-        setFocusedPage(target.focusedPage)
-        val from = held ?: return
-        pagingSettle = scope.launch {
-            Animatable(from.offset).animateTo(target.offset, tween(TURN_DURATION_MS, easing = FastOutSlowInEasing)) {
-                held = Scroll(held?.layout ?: from.layout, value)
-            }
-            paging = false
-        }
+        pagingSettle = currentCoroutineContext()[Job]
+        moveTo(target, tween(TURN_DURATION_MS, easing = FastOutSlowInEasing))
     }
 
     private suspend fun settle(target: Scroll) {
@@ -375,7 +386,13 @@ class PageStripState internal constructor(
      */
     private fun currentScroll(): Scroll? {
         val shape = shape ?: return null
-        return held?.takeIf { it.layout.sameViewportAs(shape.layout()) } ?: telephotoScroll()
+        val transformation = zoomableState.contentTransformation
+        // A held position is only good for the viewport and zoom it was made for.
+        val stillFits = held?.layout?.let { layout ->
+            layout.sameViewportAs(shape.layout()) &&
+                (!transformation.isSpecified || layout.zoom == transformation.scale.scaleX)
+        } == true
+        return held?.takeIf { stillFits } ?: telephotoScroll()
     }
 
     /**

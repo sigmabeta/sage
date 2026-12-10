@@ -70,6 +70,20 @@ class PageStripResizeTest {
     }
 
     @Test
+    fun aHeightOnlyChangeAcrossHowManyPagesFitKeepsTheCentre() {
+        // 1000 wide: Pages grow from 480 to 520 wide, so two fit fully, then one.
+        val before = PageStripLayout(pageCount = 6, pageAspect = 0.5f, viewportWidth = 1000f, viewportHeight = 960f)
+        val after = before.copy(viewportHeight = 1040f)
+
+        // Pages 2 and 3 (960..1920) are whole around the centre at 1440, which keeps its fraction:
+        // 1440 / 2880 * 3120 - 500 = 1060. Page 2 (now 1040..1560) would be cut off, so it's held
+        // whole at 1040 rather than re-placed as placePage would (centred, at 800).
+        val result = resize(before, 940f, after, focusedPage = 2)
+
+        assertPosition(StripPosition(offset = 1040f, focusedPage = 2), result)
+    }
+
+    @Test
     fun whileZoomedOnlyTheCentreIsKeptAndClamped() {
         val before = PageStripLayout(
             pageCount = 5,

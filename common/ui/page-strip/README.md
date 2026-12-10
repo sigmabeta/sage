@@ -81,8 +81,9 @@ val DecoderState.decoderOrNull: DocumentRegionDecoder?
 - The Focused page follows `focusAfterScroll` on every pan or zoom and `placePage(initialPage)` on
   opening; each change calls `onFocusedPageChange`. A resize never changes it.
 - After a resize the strip sits where `resize` says: the strip point under the viewport's centre stays
-  there, a Focused page that was whole is kept whole, and the offset is clamped; when the number of
-  fully visible Pages changes (a rotation), the Focused page is placed with `placePage`. Applied to each
+  there, a Focused page that was whole is kept whole, and the offset is clamped; when the width
+  changes and with it the number of fully visible Pages (a rotation), the Focused page is placed with
+  `placePage`. A height-only change never re-places it, even across that boundary. Applied to each
   frame of an animated resize (an app's chrome showing or hiding), the strip moves continuously and is
   drawn there in the frame the new size is laid out, and the Turn controls keep their values. A Turn in
   flight carries on when only the height changes; otherwise it lands on its target, re-placed.

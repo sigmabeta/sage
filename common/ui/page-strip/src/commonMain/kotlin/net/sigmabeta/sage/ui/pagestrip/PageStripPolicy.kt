@@ -61,8 +61,10 @@ fun placePage(layout: PageStripLayout, page: Int): StripPosition {
  * with [focusedPage] focused. Applied to each frame of an animated resize, it moves the strip
  * continuously.
  *
- * - When [PageStripLayout.fullyVisibleCount] differs between the two (a rotation, a big window
- *   resize) and the strip isn't zoomed, [focusedPage] is placed as [placePage] says.
+ * - When the viewport's width changes and with it [PageStripLayout.fullyVisibleCount] (a rotation,
+ *   a big window resize), and the strip isn't zoomed, [focusedPage] is placed as [placePage] says.
+ *   A height-only change never does this, even when it changes how many Pages fit: an app's chrome
+ *   animating would otherwise snap the strip in one frame.
  * - Otherwise the strip point under the viewport's centre stays under it: the same fraction of the
  *   strip, so it survives a change in Page width. Then, if [focusedPage] was fully visible at
  *   [oldOffset], the strip isn't zoomed and the Page still fits in the viewport, the strip shifts by
@@ -79,7 +81,8 @@ fun resize(
     focusedPage: Int,
 ): StripPosition {
     val zoomed = isZoomedIn(new.zoom)
-    if (!zoomed && old.fullyVisibleCount != new.fullyVisibleCount) {
+    val widthChanged = abs(old.viewportWidth - new.viewportWidth) > PageStripLayout.EPSILON
+    if (!zoomed && widthChanged && old.fullyVisibleCount != new.fullyVisibleCount) {
         return placePage(new, focusedPage)
     }
     val centreFraction = (oldOffset + old.viewportWidth / 2f) / old.stripWidth
