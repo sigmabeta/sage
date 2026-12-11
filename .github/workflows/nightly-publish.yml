@@ -10,7 +10,7 @@ name: Publish the nightly
 #       permissions:
 #         contents: write
 #         actions: read
-#       uses: <owner>/sage/.github/workflows/nightly-publish.yml@v10
+#       uses: <owner>/sage/.github/workflows/nightly-publish.yml@v11
 #       with:
 #         date: ${{ needs.prepare.outputs.date }}
 #         sha: ${{ needs.prepare.outputs.sha }}

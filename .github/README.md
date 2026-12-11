@@ -366,7 +366,12 @@ reaches an app only when the app takes the bump.
   `v` or a `<path>/v` prefix. `ci-v1` matches neither, so Dependabot would never propose `ci-v2`.
 - `ci-v1` stays published, at the same commit as `v1`, for references made before the switch.
 
-**v10** (not yet tagged) is compatible. It adds the release process as
+**v11** (not yet tagged) is compatible. It fixes `nightly-prepare.yml`: a `nightly` release that
+does not exist yet is read as missing, not as present. `gh api` prints a 404's JSON body to stdout
+and exits 1, so the step kept the body as the tag and skipped a build for a release that was never
+published. An app takes it to stop missing nightlies.
+
+**v10** is published (annotated, on `5e6d1b1`) and compatible. It adds the release process as
 [Releasing SAGE apps](../docs/releasing.md) describes it: the five reusable workflows
 `release-cut.yml`, `release-publish.yml`, `nightly-prepare.yml`, `nightly-publish.yml` and
 `play-promote.yml`, plus the three versioning modes (release, nightly and dev) that
