@@ -554,31 +554,49 @@ end
 
 # A called workflow's job can only narrow what the calling job grants; asking for more fails the
 # whole run at startup, skipped or not. Each workflow's header comment carries the caller example it
-# documents (and docs/releasing.md repeats), so no job may ask for more than that example grants.
+# documents, docs/releasing.md repeats it, and no job may ask for more than either grants.
 PERMISSION_RANK = { 'write' => 2, 'read' => 1 }.freeze
-documented_permissions = lambda do |name|
+caller_grant = lambda do |doc, name|
+  next nil unless doc.is_a?(Hash) && doc['jobs'].is_a?(Hash)
+
+  job = doc['jobs'].values.find { |j| j.is_a?(Hash) && j['uses'].to_s.include?("workflows/#{name}.yml@") }
+  next nil if job.nil?
+
+  # A job's permissions fall back to the workflow's, which is where docs/releasing.md's release-cut
+  # example puts them.
+  if job['permissions'].is_a?(Hash)
+    job['permissions']
+  elsif doc['permissions'].is_a?(Hash)
+    doc['permissions']
+  else
+    {}
+  end
+end
+yaml_or_nil = lambda do |text|
+  YAML.safe_load(text, aliases: false)
+rescue StandardError
+  nil
+end
+header_grant = lambda do |name|
   lines = File.read(File.join(release_dir, "#{name}.yml")).lines.map(&:chomp)
   first = lines.index { |line| line.start_with?('#') } || lines.size
   header = lines.drop(first).take_while { |line| line.start_with?('#') }
   chunks = header.map { |line| line.sub(/\A#\s?/, '') }.slice_when { |_before, after| after.strip.empty? }
-  chunks.each do |chunk|
-    doc = begin
-      YAML.safe_load(chunk.join("\n").strip, aliases: false)
-    rescue StandardError
-      nil
-    end
-    next unless doc.is_a?(Hash) && doc['jobs'].is_a?(Hash)
-
-    job = doc['jobs'].values.find { |j| j.is_a?(Hash) && j['uses'].to_s.include?("workflows/#{name}.yml@") }
-    return job['permissions'] if job.is_a?(Hash) && job['permissions'].is_a?(Hash)
-  end
-  nil
+  chunks.map { |chunk| yaml_or_nil.call(chunk.join("\n").strip) }.compact
+        .map { |doc| caller_grant.call(doc, name) }.compact.first
+end
+releasing_md = File.expand_path(File.join(release_dir, '..', '..', 'docs', 'releasing.md'))
+docs_grant = lambda do |name|
+  File.read(releasing_md).scan(/^```yaml\n(.*?)^```$/m).flatten
+      .map { |block| yaml_or_nil.call(block) }.compact
+      .map { |doc| caller_grant.call(doc, name) }.compact.first
 end
 release.each do |name, doc|
   next if doc.nil?
 
-  granted = documented_permissions.call(name)
+  granted = header_grant.call(name)
   check(granted.is_a?(Hash) && !granted.empty?, "#{name} documents its caller's permissions in its header example")
+  check(docs_grant.call(name) == granted, "#{name}: docs/releasing.md's caller example grants what the header's does")
   next unless granted.is_a?(Hash)
 
   (doc['jobs'] || {}).each do |id, job|
