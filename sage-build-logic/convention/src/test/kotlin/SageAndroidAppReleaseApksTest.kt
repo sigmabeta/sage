@@ -93,6 +93,7 @@ class SageAndroidAppReleaseApksTest {
 
         assertFalse(task.versionNameFile.isPresent, "nothing reads the plugin's output")
         assertEquals("0.0.0-dev", task.syntheticVersionName.get())
+        assertFalse(task.nightly.get(), "a dev build is not a nightly")
     }
 
     private fun tempDir(): File = kotlin.io.path.createTempDirectory("sage-release-apks").toFile()
