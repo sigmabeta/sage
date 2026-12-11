@@ -71,11 +71,19 @@ if [ -z "$VERSION" ]; then usage >&2; exit 2; fi
 git rev-parse --git-dir >/dev/null 2>&1 || die "not a git repository: $PWD (run this from the app's repository root)"
 
 # ---- the version ------------------------------------------------------------------------------
+# A release starts at 1.0.0. macOS refuses a package version whose major is 0, so a 0.x tag
+# packages on the desktop as 1.x (`0.2.0` becomes `1.2.0`), and the first real 1.x release would
+# then install as a downgrade, which dpkg and MSI both refuse. Tags already published as 0.x keep
+# building: the versioning code still coerces their major, so an old one can be rebuilt.
+#
 # Strict, with no prefix, no pre-release label and no leading zeros: the beta *track* is Play's
 # pre-release, so a tag never needs a label, and `1.02.3` would pack exactly like `1.2.3`. The
 # standard version-code layout gives minor and patch one digit each, and it is frozen because
-# published codes depend on it; 10 in either one means the next component moves. That is checked
-# first, so 1.10.0 gets the advice to bump rather than "not a strict X.Y.Z".
+# published codes depend on it; 10 in either one means the next component moves. That rule is
+# checked before strictness, so 1.10.0 gets the advice to bump rather than "not a strict X.Y.Z".
+if printf '%s' "$VERSION" | grep -Eq '^0\.[0-9]+\.[0-9]+$'; then
+  die "version $VERSION starts below 1.0.0: the first tagged release is 1.0.0 or higher, because a major of 0 packages on desktop as 1 (0.2.0 becomes 1.2.0) and the first 1.x release would then install as a downgrade"
+fi
 if printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
   minor="$(printf '%s' "${VERSION#*.}" | sed 's/\..*$//')"
   patch="${VERSION##*.}"
