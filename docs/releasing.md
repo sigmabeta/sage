@@ -76,7 +76,7 @@ permissions:
 
 jobs:
   cut:
-    uses: sigmabeta/sage/.github/workflows/release-cut.yml@v12
+    uses: sigmabeta/sage/.github/workflows/release-cut.yml@v13
     with:
       version: ${{ inputs.version }}
     secrets:
@@ -177,7 +177,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v12
+      - uses: sigmabeta/sage/.github/actions/setup@v13
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
       - run: ./gradlew :apps:android:collectReleaseApks :apps:desktop:packageReleaseDistributionForCurrentOS
@@ -191,7 +191,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: sigmabeta/sage/.github/workflows/release-publish.yml@v12
+    uses: sigmabeta/sage/.github/workflows/release-publish.yml@v13
     with:
       artifact-pattern: 'release-*'
 
@@ -201,7 +201,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v12
+      - uses: sigmabeta/sage/.github/actions/setup@v13
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
       - run: ./gradlew :apps:android:publishReleaseBundle
@@ -258,7 +258,7 @@ jobs:
   promote:
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/play-promote.yml@v12
+    uses: sigmabeta/sage/.github/workflows/play-promote.yml@v13
     with:
       release-status: inProgress
       user-fraction: '0.1'
@@ -333,7 +333,7 @@ jobs:
   prepare:
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/nightly-prepare.yml@v12
+    uses: sigmabeta/sage/.github/workflows/nightly-prepare.yml@v13
     with:
       force: ${{ inputs.force || false }}
 
@@ -344,7 +344,7 @@ jobs:
     env:
       SAGE_NIGHTLY_DATE: ${{ needs.prepare.outputs.date }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v12
+      - uses: sigmabeta/sage/.github/actions/setup@v13
         with:
           ref: ${{ needs.prepare.outputs.sha }}
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -360,7 +360,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: sigmabeta/sage/.github/workflows/nightly-publish.yml@v12
+    uses: sigmabeta/sage/.github/workflows/nightly-publish.yml@v13
     with:
       date: ${{ needs.prepare.outputs.date }}
       sha: ${{ needs.prepare.outputs.sha }}

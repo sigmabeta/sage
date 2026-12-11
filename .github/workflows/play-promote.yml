@@ -7,7 +7,7 @@ name: Promote a Play release
 #     promote:
 #       permissions:
 #         contents: read
-#       uses: <owner>/sage/.github/workflows/play-promote.yml@v12
+#       uses: <owner>/sage/.github/workflows/play-promote.yml@v13
 #       with:
 #         release-status: inProgress
 #         user-fraction: '0.1'
