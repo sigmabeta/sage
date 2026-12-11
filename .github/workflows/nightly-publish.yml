@@ -1,0 +1,96 @@
+name: Publish the nightly
+
+# Reusable: replaces the rolling `nightly` prerelease with tonight's build. An app's nightly workflow
+# calls it after its build jobs, with the date and sha that nightly-prepare.yml produced:
+#
+#   jobs:
+#     publish:
+#       needs: [prepare, build]
+#       if: needs.prepare.outputs.skip != 'true'
+#       permissions:
+#         contents: write
+#         actions: read
+#       uses: <owner>/sage/.github/workflows/nightly-publish.yml@v9
+#       with:
+#         date: ${{ needs.prepare.outputs.date }}
+#         sha: ${{ needs.prepare.outputs.sha }}
+#
+# There is one release and one tag, both named `nightly`, and both move every night: the tag is not a
+# version (the strict X.Y.Z tags are), and it must never reach `git describe`. That is why it is
+# replaced through the API with `force`, rather than pushed.
+
+on:
+  workflow_call:
+    inputs:
+      date:
+        description: The UTC build date, `YYMMDD`, as nightly-prepare.yml reported it.
+        type: string
+        required: true
+      sha:
+        description: The commit the nightly was built from, as nightly-prepare.yml reported it.
+        type: string
+        required: true
+      artifact-pattern:
+        description: The names of the uploaded artifacts to attach, as a glob.
+        type: string
+        default: nightly-*
+      pages-workflow:
+        description: A workflow file to dispatch on the default branch after publishing. Empty dispatches nothing.
+        type: string
+        default: ''
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download the artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.artifact-pattern }}
+          path: nightly-assets
+          merge-multiple: true
+
+      - name: Replace the nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DATE: ${{ inputs.date }}
+          SHA: ${{ inputs.sha }}
+          PATTERN: ${{ inputs.artifact-pattern }}
+        run: |
+          set -euo pipefail
+          files=()
+          while IFS= read -r file; do files+=("$file"); done < <(find nightly-assets -type f | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::no files matched the artifact pattern $PATTERN"
+            exit 1
+          fi
+          # Last night's release goes first, so the tag can move. A first run has nothing to delete.
+          gh release delete nightly --yes 2>/dev/null || true
+          # The tag moves every night: point it at this build, creating it the first time.
+          if ! gh api --method PATCH "repos/$REPO/git/refs/tags/nightly" -f sha="$SHA" -F force=true >/dev/null; then
+            gh api --method POST "repos/$REPO/git/refs" -f ref=refs/tags/nightly -f sha="$SHA" >/dev/null
+          fi
+          gh release create nightly --prerelease --verify-tag --target "$SHA" \
+            --title "Nightly $DATE" \
+            --notes "Nightly build for $DATE (UTC), from commit ${SHA:0:7}." \
+            "${files[@]}"
+
+  pages:
+    needs: publish
+    if: inputs.pages-workflow != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_WORKFLOW: ${{ inputs.pages-workflow }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          gh workflow run "$PAGES_WORKFLOW" --ref "$DEFAULT_BRANCH"
