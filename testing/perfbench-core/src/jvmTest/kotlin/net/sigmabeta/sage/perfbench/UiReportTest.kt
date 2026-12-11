@@ -35,6 +35,27 @@ class UiReportTest {
     }
 
     @Test
+    fun `a frame exactly at the budget is not slow, one just over it is`() {
+        assertEquals(0.0, slowFramePercent(listOf(FRAME_BUDGET_60HZ_MS)), TOLERANCE)
+        assertEquals(100.0, slowFramePercent(listOf(FRAME_BUDGET_60HZ_MS + 0.001)), TOLERANCE)
+    }
+
+    @Test
+    fun `slow frame percent is the share of frames over the budget`() {
+        val budget = FRAME_BUDGET_60HZ_MS
+
+        assertEquals(0.0, slowFramePercent(listOf(1.0, 8.0, budget)), TOLERANCE)
+        assertEquals(100.0, slowFramePercent(listOf(budget * 2, budget * 3)), TOLERANCE)
+        val mixed = listOf(1.0, budget * 2, 1.0, budget * 2, 1.0, 1.0, budget * 2, 1.0)
+        assertEquals(37.5, slowFramePercent(mixed), TOLERANCE)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `slow frame percent of an empty list is rejected`() {
+        slowFramePercent(emptyList())
+    }
+
+    @Test
     fun `ui result reports frame percentiles, frame count, jank, and trace sums`() {
         val result = uiResult(
             UiMeasurement(
@@ -74,6 +95,21 @@ class UiReportTest {
         )
 
         assertNull(result.jankPercent)
+    }
+
+    @Test
+    fun `ui result reports a slow-frame share and its budget without overrun samples`() {
+        val result = uiResult(
+            UiMeasurement(
+                scenario = "ui.home_scroll",
+                frameCpuMillis = listOf(8.0, 10.0, 18.0, 40.0),
+                frameOverrunMillis = emptyList(),
+            ),
+        )
+
+        assertNull(result.jankPercent)
+        assertEquals(50.0, result.slowFramePercent!!, TOLERANCE)
+        assertEquals(FRAME_BUDGET_60HZ_MS, result.frameBudgetMs!!, TOLERANCE)
     }
 
     private companion object {

@@ -5,6 +5,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,6 +27,8 @@ class PerfResultSerializationTest {
                             frameP90Ms = 12.0,
                             frameP99Ms = 30.0,
                             jankPercent = 4.5,
+                            slowFramePercent = 6.25,
+                            frameBudgetMs = FRAME_BUDGET_60HZ_MS,
                             traceSections = listOf(
                                 TraceSectionSum(name = "GridImage", sumMs = 120.0, count = 240),
                             ),
@@ -63,6 +66,8 @@ class PerfResultSerializationTest {
         assertTrue(json.contains("\"app_version\""))
         assertTrue(json.contains("\"frame_p50_ms\""))
         assertTrue(json.contains("\"jank_percent\""))
+        assertTrue(json.contains("\"slow_frame_percent\""))
+        assertTrue(json.contains("\"frame_budget_ms\""))
         assertTrue(json.contains("\"trace_sections\""))
         assertTrue(json.contains("\"time_to_first_content_p50_ms\""))
         assertTrue(json.contains("\"samples_ms\""))
@@ -93,6 +98,33 @@ class PerfResultSerializationTest {
         }
     }
 
+    @Test
+    fun `a document written before the slow-frame fields decodes them as null`() {
+        val json = """
+            {
+              "class": "ui",
+              "config": { "iterations": 1 },
+              "results": [
+                {
+                  "scenario": "ui.home_scroll",
+                  "frames": 4,
+                  "frame_p50_ms": 8.0,
+                  "frame_p90_ms": 12.0,
+                  "frame_p99_ms": 30.0,
+                  "jank_percent": null,
+                  "trace_sections": []
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val axis = PerfbenchJson.decodeFromString<Axis>(json)
+        val result = assertIs<UiAxis>(axis).results.single()
+
+        assertNull(result.slowFramePercent)
+        assertNull(result.frameBudgetMs)
+    }
+
     private fun minimalResult(): PerfResult = PerfResult(
         generated = "2026-11-11T12:00:00+00:00",
         config = PerfConfig(scenarios = listOf("ui.home_scroll", "startup.cold")),
@@ -101,7 +133,16 @@ class PerfResultSerializationTest {
             "ui" to UiAxis(
                 config = UiAxisConfig(iterations = 5),
                 results = listOf(
-                    UiResult("ui.home_scroll", 100, 8.0, 12.0, 30.0, 4.5, emptyList()),
+                    UiResult(
+                        scenario = "ui.home_scroll",
+                        frames = 100,
+                        frameP50Ms = 8.0,
+                        frameP90Ms = 12.0,
+                        frameP99Ms = 30.0,
+                        jankPercent = 4.5,
+                        slowFramePercent = 6.25,
+                        frameBudgetMs = FRAME_BUDGET_60HZ_MS,
+                    ),
                 ),
             ),
             "startup" to StartupAxis(
