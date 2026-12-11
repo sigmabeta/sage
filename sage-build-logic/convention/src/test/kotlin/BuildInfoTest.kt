@@ -3,18 +3,16 @@ import net.sigmabeta.sage.plugins.buildinfo.BuildInfoFallbacks
 import net.sigmabeta.sage.plugins.buildinfo.BuildInfoOverrides
 import net.sigmabeta.sage.plugins.buildinfo.GitReader
 import net.sigmabeta.sage.plugins.buildinfo.ProcessGitReader
-import net.sigmabeta.sage.plugins.buildinfo.buildInfoWarning
 import net.sigmabeta.sage.plugins.buildinfo.firstNonBlank
 import net.sigmabeta.sage.plugins.buildinfo.resolveBuildInfo
+import net.sigmabeta.sage.plugins.buildinfo.versionOverridden
 import net.sigmabeta.sage.plugins.desktop.desktopBuildInfoPath
 import net.sigmabeta.sage.plugins.desktop.renderDesktopBuildInfo
-import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import net.sigmabeta.sage.plugins.versioning.AppVersion
 import net.sigmabeta.sage.plugins.web.renderWebBuildInfo
 import net.sigmabeta.sage.plugins.web.renderWebBuildInfoScript
 import net.sigmabeta.sage.plugins.web.webIndexHtmlProblem
 import net.sigmabeta.sage.plugins.web.webBuildInfoPath
-import net.sigmabeta.sage.plugins.web.webVersionWarning
 import org.gradle.testfixtures.ProjectBuilder
 import java.io.File
 import java.nio.file.Files
@@ -34,7 +32,7 @@ class BuildInfoTest {
         return GitReader { args -> table[args.toList()] }
     }
 
-    private val tagged = AppVersion(name = "1.2.0.3", code = 120990337, packageVersion = "1.2.0", fromTag = true)
+    private val tagged = AppVersion(name = "1.2.0", code = 120990037, packageVersion = "1.2.0")
 
     private val fullGit = fakeGit(
         listOf("rev-parse", "--abbrev-ref", "HEAD") to "main",
@@ -43,24 +41,26 @@ class BuildInfoTest {
     )
 
     @Test
-    fun `without git or overrides every value falls back`() {
-        val info = resolveBuildInfo(noOverrides, AppVersion.FALLBACK, noGit, BuildInfoFallbacks())
+    fun `a dev build without git or overrides takes every fallback, by default the dev version`() {
+        val info = resolveBuildInfo(noOverrides, AppVersion.DEV, noGit, BuildInfoFallbacks())
 
-        assertEquals(BuildInfo("0.0.0", 0, null, "unknown", "unknown"), info)
+        assertEquals(BuildInfo("0.0.0-dev", 1, null, "unknown", "unknown"), info)
     }
 
     @Test
     fun `the fallbacks are parameters`() {
-        val fallbacks = BuildInfoFallbacks(versionName = "0.0.0-dev", versionCode = 1, branch = "web", commit = "none")
+        val fallbacks = BuildInfoFallbacks(versionName = "desktop", versionCode = 5, branch = "web", commit = "none")
 
-        assertEquals(BuildInfo("0.0.0-dev", 1, null, "web", "none"), resolveBuildInfo(noOverrides, AppVersion.FALLBACK, noGit, fallbacks))
+        assertEquals(BuildInfo("desktop", 5, null, "web", "none"), resolveBuildInfo(noOverrides, AppVersion.DEV, noGit, fallbacks))
     }
 
     @Test
-    fun `git supplies every value it can, the version from the latest tag, and the time in milliseconds`() {
+    fun `git supplies every value it can, the version from the build's mode, and the time in milliseconds`() {
         val info = resolveBuildInfo(noOverrides, tagged, fullGit, BuildInfoFallbacks())
 
-        assertEquals(BuildInfo("1.2.0.3", 120990337, 1_700_000_000_000L, "main", "abc1234"), info)
+        assertEquals(BuildInfo("1.2.0", 120990037, 1_700_000_000_000L, "main", "abc1234"), info)
+        val nightly = AppVersion("261210", 2612103, "26.12.10")
+        assertEquals("261210" to 2612103, resolveBuildInfo(noOverrides, nightly, fullGit, BuildInfoFallbacks()).let { it.versionName to it.versionCode })
     }
 
     @Test
@@ -82,7 +82,7 @@ class BuildInfoTest {
 
         val info = resolveBuildInfo(overrides, tagged, fullGit, BuildInfoFallbacks())
 
-        assertEquals(120990337, info.versionCode)
+        assertEquals(120990037, info.versionCode)
         assertEquals(1_700_000_000_000L, info.buildTimeMs)
     }
 
@@ -91,68 +91,29 @@ class BuildInfoTest {
         val overrides = BuildInfoOverrides(versionName = "2.0", branch = "ci")
 
         assertEquals(
-            BuildInfo("2.0", 0, null, "ci", "unknown"),
-            resolveBuildInfo(overrides, AppVersion.FALLBACK, noGit, BuildInfoFallbacks()),
+            BuildInfo("2.0", 1, null, "ci", "unknown"),
+            resolveBuildInfo(overrides, AppVersion.DEV, noGit, BuildInfoFallbacks()),
         )
     }
 
     @Test
-    fun `a version that is the no-tag fallback counts as absent and the build's own fallback applies`() {
-        val fallbacks = BuildInfoFallbacks(versionName = "0.0.0-dev", versionCode = 1)
+    fun `the dev version counts as absent and the build's own fallback applies`() {
+        val fallbacks = BuildInfoFallbacks(versionName = "desktop", versionCode = 1)
 
-        val info = resolveBuildInfo(noOverrides, AppVersion.FALLBACK.copy(name = "ignored", code = 5), fullGit, fallbacks)
+        val info = resolveBuildInfo(noOverrides, AppVersion.DEV, fullGit, fallbacks)
 
-        assertEquals("0.0.0-dev", info.versionName)
+        assertEquals("desktop", info.versionName)
         assertEquals(1, info.versionCode)
     }
 
     @Test
-    fun `a tag whose code cannot be packed keeps its name and versions the web build 0, with one warning`() {
-        val unpackable = AppVersion("3.0.0.100", 0, "3.0.0", fromTag = true, codeProblem = "100 commits past tag '3.0.0': using 0.")
+    fun `a build whose name and code are both overridden needs no version of its own`() {
+        val both = BuildInfoOverrides(versionName = "3.1.0", versionCode = "310990037")
 
-        val info = resolveBuildInfo(noOverrides, unpackable, fullGit, BuildInfoFallbacks())
-
-        assertEquals("3.0.0.100", info.versionName)
-        assertEquals(0, info.versionCode)
-        val warning = webVersionWarning(noOverrides, unpackable, info)
-        assertTrue(warning != null && "3.0.0.100" in warning && "100 commits past tag '3.0.0'" in warning, warning)
-    }
-
-    @Test
-    fun `a version code override silences the unpackable-code warning`() {
-        val unpackable = AppVersion("3.0.0.100", 0, "3.0.0", fromTag = true, codeProblem = "100 commits past tag '3.0.0': using 0.")
-        val overrides = BuildInfoOverrides(versionCode = "7")
-
-        val info = resolveBuildInfo(overrides, unpackable, fullGit, BuildInfoFallbacks())
-
-        assertEquals(7, info.versionCode)
-        assertNull(webVersionWarning(overrides, unpackable, info))
-    }
-
-    @Test
-    fun `no tag warns unless a version name override is set, and a packable tag never warns`() {
-        val fallback = resolveBuildInfo(noOverrides, AppVersion.FALLBACK, noGit, BuildInfoFallbacks())
-        assertTrue(webVersionWarning(noOverrides, AppVersion.FALLBACK, fallback)?.startsWith("No git tag") == true)
-
-        val named = BuildInfoOverrides(versionName = "2.0")
-        assertNull(webVersionWarning(named, AppVersion.FALLBACK, resolveBuildInfo(named, AppVersion.FALLBACK, noGit, BuildInfoFallbacks())))
-        assertNull(webVersionWarning(noOverrides, tagged, resolveBuildInfo(noOverrides, tagged, fullGit, BuildInfoFallbacks())))
-    }
-
-    @Test
-    fun `the warnings name the platform they are for`() {
-        val fallback = resolveBuildInfo(noOverrides, AppVersion.FALLBACK, noGit, BuildInfoFallbacks())
-        val unpackable = AppVersion("3.0.0.100", 0, "3.0.0", fromTag = true, codeProblem = "100 commits past tag '3.0.0': using 0.")
-
-        assertTrue(buildInfoWarning(AppPlatform.Desktop, noOverrides, AppVersion.FALLBACK, fallback)!!.endsWith("the desktop build is versioned 0.0.0."))
-        assertEquals(
-            "The desktop build is versioned 3.0.0.100. 100 commits past tag '3.0.0': using 0.",
-            buildInfoWarning(AppPlatform.Desktop, noOverrides, unpackable, resolveBuildInfo(noOverrides, unpackable, fullGit, BuildInfoFallbacks())),
-        )
-        assertEquals(
-            "The web build is versioned 3.0.0.100. 100 commits past tag '3.0.0': using 0.",
-            buildInfoWarning(AppPlatform.Web, noOverrides, unpackable, resolveBuildInfo(noOverrides, unpackable, fullGit, BuildInfoFallbacks())),
-        )
+        assertTrue(both.versionOverridden())
+        assertFalse(BuildInfoOverrides(versionName = "3.1.0").versionOverridden())
+        assertFalse(BuildInfoOverrides(versionName = "3.1.0", versionCode = "soon").versionOverridden())
+        assertEquals(BuildInfo("3.1.0", 310990037, null, "unknown", "unknown"), resolveBuildInfo(both, null, noGit, BuildInfoFallbacks()))
     }
 
     @Test

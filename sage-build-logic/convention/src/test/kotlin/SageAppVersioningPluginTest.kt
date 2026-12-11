@@ -32,10 +32,10 @@ class SageAppVersioningPluginTest {
     @Test
     fun `the version prints as stable key=value lines`() {
         assertEquals(
-            "name=3.1.0-beta02.4\ncode=310320427\npackageVersion=3.1.0",
-            renderAppVersion(AppVersion("3.1.0-beta02.4", 310320427, "3.1.0", fromTag = true)),
+            "name=3.1.0\ncode=310990027\npackageVersion=3.1.0",
+            renderAppVersion(AppVersion("3.1.0", 310990027, "3.1.0")),
         )
-        assertEquals("name=0.0.0\ncode=0\npackageVersion=1.0.0", renderAppVersion(AppVersion.FALLBACK))
+        assertEquals("name=0.0.0-dev\ncode=1\npackageVersion=1.0.0", renderAppVersion(AppVersion.DEV))
     }
 
     @Test

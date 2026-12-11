@@ -1,6 +1,6 @@
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import net.sigmabeta.sage.plugins.versioning.AppVersion
-import net.sigmabeta.sage.plugins.versioning.appVersionFromDescribe
+import net.sigmabeta.sage.plugins.versioning.releaseAppVersion
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
@@ -11,7 +11,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Real builds of a desktop app module in a throwaway git repository, all with the configuration cache on.
+ * Real builds of a desktop app module in a throwaway git repository, all with the configuration cache on: releases
+ * (`-Psage.versioning.release=true`, [RELEASE]) read the tag, nightlies and dev builds don't read git for the version.
  *
  * Two things together show git never runs while the build configures:
  *
@@ -54,46 +55,111 @@ class SageDesktopAppBuildTest {
         commitAndTag("1.2.0")
     }
 
-    /** The environment without the variables that would change the branch digit or the build info. */
+    /** The environment without the variables that would change the mode, the branch digit or the build info. */
     private val environment: Map<String, String> = System.getenv().filterKeys {
-        it !in setOf("CI", "SAGE_BRANCH", "GITHUB_REF_NAME") && !it.startsWith("SAGE_DESKTOP_BUILD")
+        it !in setOf("CI", "SAGE_BRANCH", "GITHUB_REF_NAME", "SAGE_RELEASE", "SAGE_NIGHTLY_DATE") &&
+            !it.startsWith("SAGE_DESKTOP_BUILD")
     }
 
-    private fun run(vararg arguments: String, environment: Map<String, String> = emptyMap()): BuildResult =
+    private fun runner(arguments: Array<out String>, environment: Map<String, String>): GradleRunner =
         GradleRunner.create()
             .withProjectDir(dir)
             .withPluginClasspath()
             .withEnvironment(this.environment + environment)
             .withArguments(*arguments, "--configuration-cache", "--stacktrace")
-            .build()
+
+    private fun run(vararg arguments: String, environment: Map<String, String> = emptyMap()): BuildResult =
+        runner(arguments, environment).build()
+
+    private fun fail(vararg arguments: String, environment: Map<String, String> = emptyMap()): BuildResult =
+        runner(arguments, environment).buildAndFail()
 
     private fun BuildResult.versionLines(): Map<String, String> = output.lines()
         .filter { line -> listOf("name=", "code=", "packageVersion=").any(line::startsWith) }
         .associate { it.substringBefore('=') to it.substringAfter('=') }
 
-    private fun expected(describe: String, platform: AppPlatform): AppVersion = appVersionFromDescribe(describe, platform) { null }
+    private fun expected(describe: String, platform: AppPlatform): AppVersion = releaseAppVersion(describe, platform) { null }
 
     private fun buildInfo(): String = File(dir, "build/generated/desktopBuildInfo/com/example/desktop/DesktopBuildInfo.kt").readText()
 
     @Test
-    fun `printAppVersion prints each platform's version as key=value lines`() {
+    fun `printAppVersion prints each platform's release version as key=value lines`() {
         project()
 
         AppPlatform.entries.forEach { platform ->
             val version = expected("1.2.0-0-g0000000", platform)
             assertEquals(
-                mapOf("name" to "1.2.0.0", "code" to version.code.toString(), "packageVersion" to "1.2.0"),
-                run("-q", "printAppVersion", "--platform=${platform.name.lowercase()}").versionLines(),
+                mapOf("name" to "1.2.0", "code" to version.code.toString(), "packageVersion" to "1.2.0"),
+                run("-q", "printAppVersion", "--platform=${platform.name.lowercase()}", RELEASE).versionLines(),
                 platform.name,
             )
         }
     }
 
     @Test
+    fun `printAppVersion prints each platform's nightly and dev version`() {
+        project()
+        val nightly = mapOf("SAGE_NIGHTLY_DATE" to "261210")
+
+        AppPlatform.entries.forEach { platform ->
+            val option = "--platform=${platform.name.lowercase()}"
+            assertEquals(
+                mapOf("name" to "261210", "code" to "261210${platform.digit}", "packageVersion" to "26.12.10"),
+                run("-q", "printAppVersion", option, environment = nightly).versionLines(),
+                platform.name,
+            )
+            assertEquals(
+                mapOf("name" to "0.0.0-dev", "code" to "1", "packageVersion" to "1.0.0"),
+                run("-q", "printAppVersion", option).versionLines(),
+                platform.name,
+            )
+        }
+    }
+
+    @Test
+    fun `a release past its tag fails printAppVersion and the build info, as the build does`() {
+        project()
+        File(dir, "history.txt").appendText("after\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "after the tag")
+
+        assertTrue("1 commit(s) after tag '1.2.0'" in fail("printAppVersion", "--platform=web", RELEASE).output)
+        assertTrue("1 commit(s) after tag '1.2.0'" in fail("generateDesktopBuildInfo", RELEASE).output)
+        // A dev build of the same commit doesn't care.
+        assertEquals("0.0.0-dev", run("printAppVersion", "--platform=web").versionLines()["name"])
+    }
+
+    @Test
+    fun `overrides version a release built without git, which fails without them`() {
+        project()
+        File(dir, ".git").deleteRecursively()
+
+        val failed = fail("generateDesktopBuildInfo", RELEASE)
+        assertTrue("no X.Y.Z tag is reachable from HEAD" in failed.output, failed.output)
+
+        run(
+            "generateDesktopBuildInfo",
+            RELEASE,
+            environment = mapOf("SAGE_DESKTOP_BUILD_VERSION" to "3.1.0", "SAGE_DESKTOP_BUILD_VERSION_CODE" to "310990027"),
+        )
+        assertTrue("    val VERSION_NAME: String = \"3.1.0\"\n" in buildInfo() && "    val VERSION_CODE: Int = 310990027\n" in buildInfo(), buildInfo())
+    }
+
+    @Test
+    fun `a release and a nightly at once, or a bad nightly date, fail the build`() {
+        project()
+
+        val both = fail("printAppVersion", "--platform=desktop", RELEASE, environment = mapOf("SAGE_NIGHTLY_DATE" to "261210"))
+        assertTrue("both SAGE_RELEASE=true and a nightly date" in both.output, both.output)
+        val badDate = fail("printAppVersion", "--platform=desktop", environment = mapOf("SAGE_NIGHTLY_DATE" to "261332"))
+        assertTrue("'261332'" in badDate.output && "not a calendar date" in badDate.output, badDate.output)
+    }
+
+    @Test
     fun `printAppVersion prints the output alone under -q`() {
         project()
 
-        val output = run("-q", "printAppVersion", "--platform=web").output.trim()
+        val output = run("-q", "printAppVersion", "--platform=web", RELEASE).output.trim()
 
         assertEquals(listOf("name=", "code=", "packageVersion="), output.lines().map { it.substringBefore('=') + "=" }, output)
     }
@@ -101,28 +167,28 @@ class SageDesktopAppBuildTest {
     @Test
     fun `a new tag reuses the cached configuration and prints the new version`() {
         project()
-        assertEquals("1.2.0.0", run("printAppVersion", "--platform=desktop").versionLines()["name"])
+        assertEquals("1.2.0", run("printAppVersion", "--platform=desktop", RELEASE).versionLines()["name"])
 
         commitAndTag("1.3.0")
-        val second = run("printAppVersion", "--platform=desktop")
+        val second = run("printAppVersion", "--platform=desktop", RELEASE)
 
         assertTrue("Reusing configuration cache." in second.output, second.output)
-        assertEquals("1.3.0.0", second.versionLines()["name"])
+        assertEquals("1.3.0", second.versionLines()["name"])
         assertEquals(expected("1.3.0-0-g0000000", AppPlatform.Desktop).code.toString(), second.versionLines()["code"])
     }
 
     @Test
     fun `the build info is generated from the tag, and a new tag reuses the cached configuration`() {
         project()
-        run("generateDesktopBuildInfo")
-        assertTrue("    val VERSION_NAME: String = \"1.2.0.0\"\n" in buildInfo(), buildInfo())
+        run("generateDesktopBuildInfo", RELEASE)
+        assertTrue("    val VERSION_NAME: String = \"1.2.0\"\n" in buildInfo(), buildInfo())
 
         commitAndTag("1.3.0")
-        val second = run("generateDesktopBuildInfo")
+        val second = run("generateDesktopBuildInfo", RELEASE)
 
         assertTrue("Reusing configuration cache." in second.output, second.output)
         assertEquals(TaskOutcome.SUCCESS, second.task(":generateDesktopBuildInfo")?.outcome)
-        assertTrue("    val VERSION_NAME: String = \"1.3.0.0\"\n" in buildInfo(), buildInfo())
+        assertTrue("    val VERSION_NAME: String = \"1.3.0\"\n" in buildInfo(), buildInfo())
         assertTrue("    val BUILD_BRANCH: String = \"" in buildInfo(), buildInfo())
     }
 
@@ -132,6 +198,7 @@ class SageDesktopAppBuildTest {
 
         run(
             "generateDesktopBuildInfo",
+            RELEASE,
             "-Psage.desktop.build.version=from-property",
             "-Psage.desktop.build.branch=property-branch",
             "-Psage.desktop.build.versionCode=41",
@@ -152,10 +219,10 @@ class SageDesktopAppBuildTest {
         // Scheduling Compose's own packaging tasks would make the cache resolve their tool jars, which needs a
         // repository; a task reading the version from one of them shows the same thing without one.
         project(DESKTOP_APP + PRINT_PACKAGE_VERSION)
-        assertEquals("1.2.0", run("printPackageVersion").versionLines()["packageVersion"])
+        assertEquals("1.2.0", run("printPackageVersion", RELEASE).versionLines()["packageVersion"])
 
         commitAndTag("1.3.0")
-        val second = run("printPackageVersion")
+        val second = run("printPackageVersion", RELEASE)
 
         assertTrue("Reusing configuration cache." in second.output, second.output)
         assertEquals("1.3.0", second.versionLines()["packageVersion"])
@@ -176,12 +243,15 @@ class SageDesktopAppBuildTest {
             """,
         )
 
-        run("generateDesktopBuildInfo")
+        run("generateDesktopBuildInfo", RELEASE)
 
-        assertTrue("    val VERSION_NAME: String = \"1.2.0.0\"\n" in buildInfo(), buildInfo())
+        assertTrue("    val VERSION_NAME: String = \"1.2.0\"\n" in buildInfo(), buildInfo())
     }
 
     private companion object {
+        /** Makes the build a release. */
+        const val RELEASE = "-Psage.versioning.release=true"
+
         val DESKTOP_APP = """
             plugins {
                 id("org.jetbrains.kotlin.jvm")

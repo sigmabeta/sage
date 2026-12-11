@@ -6,6 +6,7 @@ import io.github.reactivecircus.appversioning.tasks.GenerateAppVersionInfo
 import net.sigmabeta.sage.plugins.versioning.APP_VERSIONING_PLUGIN_ID
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import net.sigmabeta.sage.plugins.versioning.AppVersioning
+import net.sigmabeta.sage.plugins.versioning.RELEASE_TAG_GLOB
 import net.sigmabeta.sage.plugins.versioning.StandardVersionCode
 import net.sigmabeta.sage.plugins.versioning.StandardVersionName
 import net.sigmabeta.sage.plugins.versioning.VersionInputs
@@ -31,7 +32,7 @@ class SageAndroidAppVersioningTest {
         return (getter.invoke(this) as Property<*>).orNull
     }
 
-    private val tag = GitTag("3.0.1-beta02", 13, "abc1234")
+    private val tag = GitTag("3.0.1", 0, "abc1234")
     private val release = VariantInfo("release", "", "release")
 
     @Test
@@ -42,7 +43,7 @@ class SageAndroidAppVersioningTest {
     }
 
     @Test
-    fun `only release builds are versioned from the tag, with the standard Android layout`() {
+    fun `only release builds are versioned from the tag, with the standard Android layout and the bare tag as name`() {
         val versioning = sageTestProject("sage.android.app").appVersioning()
 
         assertEquals(true, versioning.releaseBuildOnly.get())
@@ -50,10 +51,32 @@ class SageAndroidAppVersioningTest {
         val name = assertIs<StandardVersionName>(versioning.customizer("Name"))
         val project = sageTestProject()
         assertEquals(
-            calculateVersionCode(AppVersioning.standardLayout(AppPlatform.Android), VersionInputs("3.0.1-beta02", 13, env = System::getenv)).value,
+            calculateVersionCode(AppVersioning.standardLayout(AppPlatform.Android), VersionInputs("3.0.1", 0, env = System::getenv)).value,
             code(tag, project.providers, release),
         )
-        assertEquals("3.0.1-beta02.13", name(tag, project.providers, release))
+        assertEquals("3.0.1", name(tag, project.providers, release))
+    }
+
+    @Test
+    fun `the plugin reads only X Y Z tags, so the rolling nightly tag is never a release's`() {
+        assertEquals(RELEASE_TAG_GLOB, sageTestProject("sage.android.app").appVersioning().tagFilter.get())
+    }
+
+    @Test
+    fun `a release's code and name fail on a tag that is not strict X Y Z, or with commits after it`() {
+        val providers = sageTestProject().providers
+        val code = StandardVersionCode(AppPlatform.Android)
+        val name = StandardVersionName()
+
+        for (gitTag in listOf(GitTag("3.0.1-beta02", 0, "abc1234"), GitTag("3.0", 0, "abc1234"))) {
+            val failure = assertFailsWith<IllegalArgumentException> { code(gitTag, providers, release) }
+            assertTrue("of the form X.Y.Z" in failure.message.orEmpty(), failure.message)
+            assertFailsWith<IllegalArgumentException> { name(gitTag, providers, release) }
+        }
+        val past = GitTag("3.0.1", 2, "abc1234")
+        val failure = assertFailsWith<IllegalArgumentException> { name(past, providers, release) }
+        assertTrue("2 commit(s) after tag '3.0.1'" in failure.message.orEmpty(), failure.message)
+        assertFailsWith<IllegalArgumentException> { code(past, providers, release) }
     }
 
     @Test

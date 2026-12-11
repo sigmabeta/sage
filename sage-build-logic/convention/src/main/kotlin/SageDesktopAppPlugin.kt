@@ -24,15 +24,16 @@ abstract class SageDesktopAppExtension : BuildInfoSettings
  * The module of a desktop (JVM) application: its version, with nothing for the app to declare.
  *
  * - Applies `sage.app.versioning`, so `sageAppVersion.desktop` is there too.
- * - Generates a `DesktopBuildInfo` object (version name and code with platform digit 2, build time, branch,
- *   commit) into the JVM main source set: `main` under `org.jetbrains.kotlin.jvm`, `jvmMain` under
+ * - Generates a `DesktopBuildInfo` object (version name and code of the build's mode with platform digit 2, build
+ *   time, branch, commit) into the JVM main source set: `main` under `org.jetbrains.kotlin.jvm`, `jvmMain` under
  *   `org.jetbrains.kotlin.multiplatform`.
  * - When `org.jetbrains.compose` is applied, versions the jpackage tasks from the desktop version, unless the
  *   app's `nativeDistributions` block sets a version itself.
  *
  * It applies no Kotlin, Compose or packaging plugin: the module keeps `sage.jvm` (or its own base), the Compose
- * plugins and its `compose.desktop.application {}` block, if it packages at all. Git runs only when a task needs
- * the version, never while the build configures.
+ * plugins and its `compose.desktop.application {}` block, if it packages at all. Only a release reads git for the
+ * version, and only when a task needs it, never while the build configures. A nightly's `packageName` is the app's
+ * to set, from `sageAppVersion.nightly`.
  */
 class SageDesktopAppPlugin : Plugin<Project> {
     override fun apply(target: Project) {

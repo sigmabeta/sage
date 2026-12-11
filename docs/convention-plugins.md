@@ -16,7 +16,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory and action delay |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
 | `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](../sage-build-logic/sage-settings/README.md)) | repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
-| `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension; `printAppVersion`; the helpers on the build script's classpath |
+| `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension (each platform's version, and whether the build is a nightly); `printAppVersion`; the helpers on the build script's classpath |
 | `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion` |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 | `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo` (`WebBuildInfo` + `build-info.js`), `checkWebIndexHtml`, bundle variants |
@@ -95,15 +95,18 @@ sageJsApp {
     // myapp.build.version, .versionCode, .branch, .commit and .timeMs. Default prefixes: SAGE_WEB_BUILD, sage.web.build.
     overrideEnvironmentPrefix.set("MYAPP_BUILD")
     overridePropertyPrefix.set("myapp.build")
-    // Optional. What the build info says without a tag or an override: 0.0.0, 0, "unknown", "unknown".
-    fallbackVersionCode.set(1)
+    // Optional. What the build info says without an override: the version in a dev build (default 0.0.0-dev, 1),
+    // and the branch and commit without git (default "unknown", "unknown").
+    fallbackVersionName.set("dev")
     fallbackBranch.set("web")
 }
 ```
 
-Each value of `WebBuildInfo` comes from its override, else from git, else from the fallback. From git, the version
-name and code are the [standard app version](app-versioning.md) with the web platform digit; the branch, short hash and
-commit time are read directly. Without a tag or a version override the build warns that it falls back.
+Each value of `WebBuildInfo` comes from its override, else from the build, else from the fallback. The version name
+and code are the [app version](app-versioning.md) of the build's mode with the web platform digit: a release's tag
+(read from git, failing the build on a tag a release can't use), a nightly's date, or in a dev build, which reads no
+git for it, the fallback version. The branch, short hash and commit time are read from git directly. A version name
+and code override together stand in for the build's version, so a release built without `.git` needs no tag.
 
 **`WebBuildInfo` and `build-info.js`.** The build identity is not compiled into the app. `generateWebBuildInfo` writes
 two files:
@@ -123,7 +126,7 @@ two files:
   ```
 
 - `build-info.js`, which sets that global:
-  `globalThis.sageBuildInfo = Object.freeze({"versionName": "3.1.0.4", "versionCode": 310330427, ...});`. It is
+  `globalThis.sageBuildInfo = Object.freeze({"versionName": "3.1.0", "versionCode": 310990037, ...});`. It is
   added to `jsBrowserDistribution` and `jsBrowserDevelopmentExecutableDistribution` next to `index.html` (so it ships
   in the server's bundle), and served by the webpack dev server (`jsBrowser*Run`).
 
@@ -286,8 +289,8 @@ compose.desktop.application {
 package com.example.desktop
 
 internal object DesktopBuildInfo {
-    val VERSION_NAME: String = "3.1.0-beta02.4"
-    val VERSION_CODE: Int = 310320427
+    val VERSION_NAME: String = "3.1.0"
+    val VERSION_CODE: Int = 310990027
     val BUILD_TIME_MS: Long? = 1700000000000L  // the commit's time; null without git
     val BUILD_BRANCH: String = "main"
     val BUILD_COMMIT: String = "abc1234"
@@ -297,18 +300,32 @@ internal object DesktopBuildInfo {
 Read it like any object, e.g. `AppInfo(versionName = DesktopBuildInfo.VERSION_NAME, ...)`. The fields and their
 resolution are `WebBuildInfo`'s: each value comes from its override (`<prefix>_VERSION`, `_VERSION_CODE`, `_BRANCH`,
 `_COMMIT`, `_TIME_MS` in the environment, else the `<prefix>.version`, `.versionCode`, `.branch`, `.commit`, `.timeMs`
-Gradle properties), else from git, else from the fallback. The version from git is the standard one with the desktop
-platform digit 2, and the build warns when it falls back. The values are plain `val`s, not `const`: a `const` is
+Gradle properties), else from the build, else from the fallback. The version is the build mode's with the desktop
+platform digit 2: a release's tag, a nightly's date, or the fallback version in a dev build. The values are plain
+`val`s, not `const`: a `const` is
 inlined into every file that reads it, so each new commit would recompile all of them; a `val` leaves only the
 generated file to recompile. Unlike `WebBuildInfo`, the identity is still in the compiled source, so the JVM compile
 and the jar change with each commit; that recompile is one small file, not a bundle.
 
 **The package version.** When `org.jetbrains.compose` is applied, every jpackage task (`createDistributable`,
 `package<Format>`, and the release ones) gets `packageVersion`, and on macOS `packageBuildVersion`, from
-`sageAppVersion.desktop`'s `packageVersion`: the tag's numeric `MAJOR.MINOR.PATCH`. The DSL's
-`nativeDistributions.packageVersion` is a plain String, which would run git while the build configures, so the
-plugin sets the tasks' own properties instead, after Compose has configured them, and git runs only when a packaging
-task needs the value.
+`sageAppVersion.desktop`'s `packageVersion`: a release's `X.Y.Z`, a nightly's `YY.M.D` (`26.1.5`), or `1.0.0` in a
+dev build. The DSL's `nativeDistributions.packageVersion` is a plain String, which would run git while a release
+configures, so the plugin sets the tasks' own properties instead, after Compose has configured them, and git runs
+only when a packaging task needs the value.
+
+**A nightly's package name.** A nightly is a separate app, so it needs its own `packageName`, which
+`sage.desktop.app` doesn't own. Read `sageAppVersion.nightly` (`Provider<Boolean>`, true when the build has a nightly
+date) in the app's block:
+
+```kotlin
+nativeDistributions {
+    packageName = if (sageAppVersion.nightly.get()) "myapp-nightly" else "myapp"
+}
+```
+
+Reading it while configuring is safe: it reads only the switch, never git, and the configuration cache tracks the
+switch.
 
 A version the app sets itself wins, format by format, in Compose's own order: the format's
 (`linux.debPackageVersion`, `macOS.dmgPackageVersion`, …), else its OS's (`linux.packageVersion`, …), else

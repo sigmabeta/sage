@@ -4,7 +4,7 @@ import net.sigmabeta.sage.plugins.desktop.explicitPackageBuildVersion
 import net.sigmabeta.sage.plugins.desktop.explicitPackageVersion
 import net.sigmabeta.sage.plugins.desktop.hostPackageOs
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
-import net.sigmabeta.sage.plugins.versioning.appVersionFromDescribe
+import net.sigmabeta.sage.plugins.versioning.releaseAppVersion
 import org.gradle.api.Project
 import org.gradle.api.internal.project.ProjectInternal
 import org.gradle.testfixtures.ProjectBuilder
@@ -34,9 +34,10 @@ class SageDesktopAppPluginTest {
         check(process.waitFor() == 0) { "git ${args.toList()} failed: $output" }
     }
 
-    /** A throwaway repository whose HEAD is tagged [tag]. */
+    /** A throwaway repository whose HEAD is tagged [tag], built as a release (`sage.versioning.release=true`). */
     private fun taggedRepository(tag: String): File = tempDir().also { dir ->
         git(dir, "init", "-q")
+        File(dir, "gradle.properties").writeText("sage.versioning.release=true\n")
         commit(dir, "first")
         git(dir, "tag", tag)
     }
@@ -88,8 +89,8 @@ class SageDesktopAppPluginTest {
         val app = project.extensions.getByType(SageDesktopAppExtension::class.java)
         assertEquals("SAGE_DESKTOP_BUILD", app.overrideEnvironmentPrefix.get())
         assertEquals("sage.desktop.build", app.overridePropertyPrefix.get())
-        assertEquals("0.0.0", app.fallbackVersionName.get())
-        assertEquals(0, app.fallbackVersionCode.get())
+        assertEquals("0.0.0-dev", app.fallbackVersionName.get())
+        assertEquals(1, app.fallbackVersionCode.get())
         assertEquals("unknown", app.fallbackBranch.get())
         assertEquals("unknown", app.fallbackCommit.get())
     }
@@ -119,7 +120,7 @@ class SageDesktopAppPluginTest {
     }
 
     @Test
-    fun `the build info task writes DesktopBuildInfo from the latest tag, with platform digit 2`() {
+    fun `in a release the build info task writes DesktopBuildInfo from the tag, with platform digit 2`() {
         val dir = taggedRepository("1.2.0")
         val task = desktopApp(dir).tasks.getByName("generateDesktopBuildInfo") as GenerateDesktopBuildInfo
 
@@ -128,11 +129,38 @@ class SageDesktopAppPluginTest {
         val generated = File(task.outputDirectory.get().asFile, "com/example/desktop/DesktopBuildInfo.kt").readText()
         assertTrue("package com.example.desktop\n" in generated, generated)
         assertTrue("internal object DesktopBuildInfo {" in generated, generated)
-        assertTrue("    val VERSION_NAME: String = \"1.2.0.0\"\n" in generated, generated)
-        val code = appVersionFromDescribe("1.2.0-0-g0000000", AppPlatform.Desktop, System::getenv).code
+        assertTrue("    val VERSION_NAME: String = \"1.2.0\"\n" in generated, generated)
+        val code = releaseAppVersion("1.2.0-0-g0000000", AppPlatform.Desktop, System::getenv).code
         assertEquals(2, code / 10 % 10, "the desktop platform digit")
         assertTrue("    val VERSION_CODE: Int = $code\n" in generated, generated)
         assertFalse("const val" in generated, generated)
+    }
+
+    @Test
+    fun `a dev build's info states the dev version and a nightly's its date, without a tag or git`() {
+        fun generated(gradleProperties: String): String {
+            val dir = tempDir().also { File(it, "gradle.properties").writeText(gradleProperties) }
+            val task = desktopApp(dir).tasks.getByName("generateDesktopBuildInfo") as GenerateDesktopBuildInfo
+            task.generate()
+            return File(task.outputDirectory.get().asFile, "com/example/desktop/DesktopBuildInfo.kt").readText()
+        }
+
+        val dev = generated("")
+        assertTrue("    val VERSION_NAME: String = \"0.0.0-dev\"\n" in dev && "    val VERSION_CODE: Int = 1\n" in dev, dev)
+        val nightly = generated("sage.versioning.nightly=260105\n")
+        assertTrue("    val VERSION_NAME: String = \"260105\"\n" in nightly && "    val VERSION_CODE: Int = 2601052\n" in nightly, nightly)
+    }
+
+    @Test
+    fun `a nightly packages as YY M D and says it is a nightly, a dev build as 1 0 0`() {
+        val nightlyDir = tempDir().also { File(it, "gradle.properties").writeText("sage.versioning.nightly=260105\n") }
+        val nightly = packagedApp(nightlyDir)
+        assertEquals("26.1.5", nightly.jpackage("packageDeb").packageVersion.get())
+        assertTrue(nightly.extensions.getByType(SageAppVersionExtension::class.java).nightly.get())
+
+        val dev = packagedApp(tempDir())
+        assertEquals("1.0.0", dev.jpackage("createDistributable").packageVersion.get())
+        assertFalse(dev.extensions.getByType(SageAppVersionExtension::class.java).nightly.get())
     }
 
     @Test

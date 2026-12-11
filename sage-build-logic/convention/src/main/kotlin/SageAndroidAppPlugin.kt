@@ -13,8 +13,9 @@ import org.gradle.kotlin.dsl.configure
  * the plugin is applied, so the module's own `android {}` block overrides it. The application id,
  * signing, build config fields and proguard files stay in the module.
  *
- * Versioning is SAGE's standard ([configureStandardAppVersioning]): release builds are versioned from
- * the latest git tag by the app-versioning plugin, which this applies.
+ * Versioning is SAGE's standard ([configureStandardAppVersioning]): a release's release variants are versioned
+ * from the `X.Y.Z` tag HEAD is on by the app-versioning plugin, which this applies; a nightly's by its date; and
+ * everything else with the synthetic dev version.
  */
 class SageAndroidAppPlugin : Plugin<Project> {
     override fun apply(target: Project) {

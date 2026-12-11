@@ -12,8 +12,9 @@ import kotlin.test.assertTrue
 
 /**
  * Real builds of an app module: by default every variant builds as the synthetic `0.0.0-dev` (1), with or without a
- * tag; the release switch (`SAGE_RELEASE` / `sage.versioning.release`) versions the release from git, and fails it
- * without a tag; and without the switch, a release build on a tag (`GITHUB_REF_TYPE=tag`) fails.
+ * tag; the release switch (`SAGE_RELEASE` / `sage.versioning.release`) versions the release from the tag HEAD is on,
+ * and fails it otherwise; the nightly switch (`SAGE_NIGHTLY_DATE`) versions it by the date as a separate app; and in a
+ * dev build, a release build on a tag (`GITHUB_REF_TYPE=tag`) fails.
  *
  * [SageAndroidAppVersioningWiringTest] covers the variants' versions in more checkouts and an app's own
  * `appVersioning { }` block.
@@ -102,6 +103,12 @@ class SageAndroidAppReleaseVersioningBuildTest {
             .withEnvironment(System.getenv() - READ_VARIABLES + env)
             .withArguments(*arguments, "--stacktrace")
 
+    /** The applicationId in [variant]'s APK metadata. */
+    private fun apkApplicationId(variant: String): String {
+        val metadata = File(dir, "app/build/outputs/apk/$variant/output-metadata.json").readText()
+        return checkNotNull(Regex("\"applicationId\"\\s*:\\s*\"([^\"]*)\"").find(metadata)?.groupValues?.get(1)) { metadata }
+    }
+
     /** The version code and name in [variant]'s APK metadata. */
     private fun apkVersion(variant: String): Pair<Int, String> {
         val metadata = File(dir, "app/build/outputs/apk/$variant/output-metadata.json").readText()
@@ -129,8 +136,36 @@ class SageAndroidAppReleaseVersioningBuildTest {
         runner(mapOf("SAGE_RELEASE" to "true", "GITHUB_REF_TYPE" to "tag"), ":app:assembleRelease", ":app:assembleDebug").build()
 
         val code = calculateVersionCode(AppVersioning.standardLayout(AppPlatform.Android), VersionInputs("1.2.0", 0, env = { null })).value
-        assertEquals(code to "1.2.0.0", apkVersion("release"))
+        assertEquals(code to "1.2.0", apkVersion("release"))
         assertEquals(1 to "0.0.0-dev", apkVersion("debug"))
+    }
+
+    @Test
+    fun `a release past its tag fails`() {
+        project(tag = "1.2.0")
+        File(dir, "app/history.txt").writeText("after")
+        git("add", "-A")
+        git("commit", "-q", "-m", "after the tag")
+
+        val failed = runner(mapOf("SAGE_RELEASE" to "true"), ":app:assembleRelease").buildAndFail()
+
+        assertTrue("1 commit(s) after tag '1.2.0'" in failed.output, failed.output)
+    }
+
+    @Test
+    fun `a nightly builds the release as a separate app versioned by its date, and debug as it was`() {
+        project(tag = "1.2.0")
+        git("tag", "nightly")
+        val nightly = mapOf("SAGE_NIGHTLY_DATE" to "261210", "GITHUB_REF_TYPE" to "tag")
+
+        runner(nightly, ":app:assembleRelease", ":app:assembleDebug", ":app:collectReleaseApks").build()
+
+        assertEquals(2612101 to "261210", apkVersion("release"))
+        assertEquals("com.example.versioned.nightly", apkApplicationId("release"))
+        assertEquals(1 to "0.0.0-dev", apkVersion("debug"))
+        assertEquals("com.example.versioned", apkApplicationId("debug"))
+        val collected = File(dir, "app/build/outputs/release-apks").list().orEmpty().toSet()
+        assertTrue("versioned-app-261210-universal.apk" in collected, collected.toString())
     }
 
     @Test
@@ -139,7 +174,7 @@ class SageAndroidAppReleaseVersioningBuildTest {
 
         runner(emptyMap(), ":app:assembleRelease", "-Psage.versioning.release=true").build()
 
-        assertEquals("1.2.0.0", apkVersion("release").second)
+        assertEquals("1.2.0", apkVersion("release").second)
     }
 
     @Test
@@ -177,6 +212,6 @@ class SageAndroidAppReleaseVersioningBuildTest {
     }
 
     private companion object {
-        val READ_VARIABLES = setOf("SAGE_RELEASE", "GITHUB_REF_TYPE", "GITHUB_REF_NAME", "SAGE_BRANCH")
+        val READ_VARIABLES = setOf("SAGE_RELEASE", "SAGE_NIGHTLY_DATE", "GITHUB_REF_TYPE", "GITHUB_REF_NAME", "SAGE_BRANCH")
     }
 }
