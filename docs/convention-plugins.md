@@ -23,6 +23,18 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.js.emscripten` | A browser app that ships native C/C++ modules as WebAssembly | `checkEmsdk`, `configure<Dir>Wasm`/`build<Dir>Wasm` per module (Emscripten, cacheable build), `copyEmulatorWasm` into the app's resources, wired to webpack |
 | `sage.server.web` | A server that hosts the browser app's bundle | Copies the bundle into static resources; `installDist`/`distZip`/`distTar` ship the production one |
 
+## Compose compiler reports and metrics
+
+The Compose plugins (`sage.compose.android`, `sage.compose.kmp`) write the Compose compiler's reports and metrics
+only when asked, to `build/compose_compiler/{reports,metrics}` in each module:
+
+```sh
+./gradlew :some:module:compileKotlinJvm -Psage.compose.metrics=true
+```
+
+They are off by default because the compiler names its files after the Kotlin module, and a multiplatform module's
+name contains a `:`. Windows refuses that as a file name, so a JVM compile on Windows fails with "Invalid file path".
+
 ## What `sage.android` configures
 
 - `com.android.library` + `org.jetbrains.kotlin.android` + `dev.detekt` (detekt 2)

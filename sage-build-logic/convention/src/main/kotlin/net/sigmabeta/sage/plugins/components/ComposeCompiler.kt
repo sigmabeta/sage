@@ -11,7 +11,7 @@ import org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginE
  *  - App-level overrides: `<rootProject>/compose-stability.conf`, if present.
  *  - SAGE-shipped baseline: when SAGE is an included build (consumed by a downstream app), also
  *    read its `compose-stability.conf` so SAGE type rules don't have to be duplicated per consumer.
- *  - Point the compiler reports/metrics at the module build dir.
+ *  - With `-Psage.compose.metrics=true`, point the compiler reports/metrics at the module build dir.
  */
 internal fun Project.configureComposeCompiler() {
     extensions.configure<ComposeCompilerGradlePluginExtension> {
@@ -33,7 +33,15 @@ internal fun Project.configureComposeCompiler() {
             }
         }
 
-        reportsDestination.set(layout.buildDirectory.dir("compose_compiler/reports"))
-        metricsDestination.set(layout.buildDirectory.dir("compose_compiler/metrics"))
+        // Opt-in: the compiler names its files after the Kotlin module, and a multiplatform module's
+        // name holds a ':', which Windows refuses as a file name, failing the compile there.
+        val metrics = providers.gradleProperty(COMPOSE_METRICS_PROPERTY).map { it.toBoolean() }.orElse(false)
+        if (metrics.get()) {
+            reportsDestination.set(layout.buildDirectory.dir("compose_compiler/reports"))
+            metricsDestination.set(layout.buildDirectory.dir("compose_compiler/metrics"))
+        }
     }
 }
+
+/** Set to `true` to write the Compose compiler's reports and metrics under `build/compose_compiler/`. */
+internal const val COMPOSE_METRICS_PROPERTY = "sage.compose.metrics"
