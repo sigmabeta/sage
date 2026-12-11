@@ -35,6 +35,10 @@ A release tag is strict `X.Y.Z` on the release commit itself: no `v`, no `-beta0
 `3.1` shorthand. The beta *track* on Play is the pre-release, so the tag never needs to say so. A
 release build's commits-since-tag is therefore always 0.
 
+- **The first release is `1.0.0`, never `0.x`.** A major of 0 packages on the desktop as 1
+  (`0.2.0` becomes `1.2.0`, because macOS refuses a package version whose major is 0), so the
+  first real `1.x` release would install as a downgrade, which dpkg and MSI refuse. The script
+  refuses a `0.x` version. A tag already published as `0.x` still builds and can be rebuilt.
 - **Minor and patch are one digit each**, because the standard version code packs them that way and
   published codes depend on it. `1.10.0` is refused; bump to `2.0.0`. `1.2.10` is refused; bump to
   `1.3.0`. The major is not limited.

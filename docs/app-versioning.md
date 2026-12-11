@@ -18,8 +18,12 @@ How a release is cut, step by step, is in [Releasing](releasing.md).
 ## Release
 
 A release is built on the commit its tag names. The tag is strict `X.Y.Z`: digits only, no `v` prefix and no
-pre-release label (`3.1.0`, not `v3.1.0` or `3.1.0-beta02`). Tag the exact commit being released, then build it with
-the release switch:
+pre-release label (`3.1.0`, not `v3.1.0` or `3.1.0-beta02`). The first tag is `1.0.0`, never `0.x`: desktop
+packaging refuses a major of 0 (macOS fails with "The first number in an app-version cannot be zero or negative"),
+so `packageVersion` coerces a major below 1 to 1, and `0.2.0` would ship as `1.2.0`; the first real `1.x` release
+would then install as a downgrade, which dpkg and MSI refuse. `cut-release.sh` refuses a `0.x` version for that
+reason. The coercion stays for tags already published: a `0.x` tag still builds, and still packages as `1.x.y`.
+Tag the exact commit being released, then build it with the release switch:
 
 ```yaml
 env:
