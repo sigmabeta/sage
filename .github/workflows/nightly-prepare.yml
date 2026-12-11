@@ -9,7 +9,7 @@ name: Prepare a nightly
 #     prepare:
 #       permissions:
 #         contents: read
-#       uses: <owner>/sage/.github/workflows/nightly-prepare.yml@v9
+#       uses: <owner>/sage/.github/workflows/nightly-prepare.yml@v10
 #     build:
 #       needs: prepare
 #       if: needs.prepare.outputs.skip != 'true'
@@ -19,13 +19,16 @@ name: Prepare a nightly
 #
 # Skipping is per source commit, not per day: the rolling `nightly` tag points at the commit the last
 # nightly was built from, so a week without a push builds one nightly, and a fix pushed at 23:50
-# still ships. `force` builds anyway.
+# still ships. `force` builds anyway. A commit is skipped only when the `nightly` release exists and
+# its tag points at it: the tag alone is not enough, because a publish that failed after moving the
+# tag leaves a commit with no release to download, and skipping on the tag would then skip it
+# forever.
 
 on:
   workflow_call:
     inputs:
       force:
-        description: Prepare a nightly even when the `nightly` tag already points at the default branch's tip.
+        description: Prepare a nightly even when the `nightly` release already points at the default branch's tip.
         type: boolean
         default: false
     outputs:
@@ -64,13 +67,15 @@ jobs:
             echo "::error::could not resolve the tip of $branch"
             exit 1
           fi
-          # `commits/<ref>` resolves the tag to the commit it points at, annotated or not. No tag
-          # yet is not an error: it means nothing has been built.
+          # Two reads: whether tonight's release exists at all, and where the rolling tag points.
+          # `commits/<ref>` resolves the tag to the commit it points at, annotated or not. Neither a
+          # missing release nor a missing tag is an error: it means nothing has been published yet.
+          release="$(gh api "repos/$GH_REPO/releases/tags/nightly" --jq .tag_name 2>/dev/null || true)"
           nightly="$(gh api "repos/$GH_REPO/commits/nightly" --jq .sha 2>/dev/null || true)"
           skip=false
-          if [ "$FORCE" != 'true' ] && [ "$nightly" = "$sha" ]; then
+          if [ "$FORCE" != 'true' ] && [ -n "$release" ] && [ "$nightly" = "$sha" ]; then
             skip=true
-            echo "The nightly tag already points at $sha: nothing to build."
+            echo "The nightly release's tag already points at $sha: nothing to build."
           else
             echo "Nightly $date from $branch at $sha."
           fi

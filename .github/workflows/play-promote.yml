@@ -7,11 +7,16 @@ name: Promote a Play release
 #     promote:
 #       permissions:
 #         contents: read
-#       uses: <owner>/sage/.github/workflows/play-promote.yml@v9
+#       uses: <owner>/sage/.github/workflows/play-promote.yml@v10
 #       with:
+#         release-status: inProgress
 #         user-fraction: '0.1'
 #       secrets:
 #         play-credentials: ${{ secrets.PLAY_CREDENTIALS }}
+#
+# A user fraction is a staged rollout, and Play accepts one only while the release is `inProgress`
+# or `halted`: a `completed` release already went to every user, so asking for a fraction of them
+# fails. Pass both, as above, or leave the fraction empty for a full release.
 #
 # The secret is the Play service-account JSON, handled by gradle-play-publisher
 # (com.github.triplet.play) through ANDROID_PUBLISHER_CREDENTIALS. The service account needs release
@@ -37,7 +42,7 @@ on:
         type: string
         default: completed
       user-fraction:
-        description: A fraction of users to roll out to, 0 to 1. Empty releases to every user.
+        description: A fraction of users to roll out to, 0 to 1. Needs release-status inProgress or halted.
         type: string
         default: ''
       gradle-task:
@@ -56,7 +61,8 @@ jobs:
       contents: read
     steps:
       # The setup action is a local path in the submodule, so it needs a checkout first and is then
-      # called with its own checkout off.
+      # called with its own checkout off. Nothing is built here: the promote task reads the bundle
+      # the Play API reports on `from-track`, and Gradle is only the way to run it.
       - name: Check out
         uses: actions/checkout@v4
         with:
@@ -87,6 +93,12 @@ jobs:
           if [ -n "$USER_FRACTION" ]; then
             if ! printf '%s' "$USER_FRACTION" | grep -Eq '^(0(\.[0-9]+)?|1(\.0+)?)$'; then
               echo "::error::user-fraction must be between 0 and 1, got '$USER_FRACTION'"
+              exit 1
+            fi
+            # Play accepts a fraction only on a staged rollout. A completed release already reached
+            # every user, so this would fail at the API with a less obvious message.
+            if [ "$RELEASE_STATUS" = 'completed' ]; then
+              echo "::error::user-fraction needs release-status inProgress or halted, not completed: a completed release goes to every user"
               exit 1
             fi
             args+=(--user-fraction "$USER_FRACTION")

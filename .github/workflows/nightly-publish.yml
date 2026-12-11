@@ -10,10 +10,16 @@ name: Publish the nightly
 #       permissions:
 #         contents: write
 #         actions: read
-#       uses: <owner>/sage/.github/workflows/nightly-publish.yml@v9
+#       uses: <owner>/sage/.github/workflows/nightly-publish.yml@v10
 #       with:
 #         date: ${{ needs.prepare.outputs.date }}
 #         sha: ${{ needs.prepare.outputs.sha }}
+#
+# The caller's job grants exactly what the called job asks for. A Pages site is dispatched by the
+# app's own job after this one, never from here: a caller that grants `actions: read` would fail the
+# run as soon as a nested job asked for `actions: write`, skipped or not. The app adds
+# `needs: publish`, `permissions: actions: write` and `gh workflow run pages.yml` with `GH_REPO` set,
+# and passes no `--ref`, so the dispatch runs on the default branch (see release-publish.yml).
 #
 # There is one release and one tag, both named `nightly`, and both move every night: the tag is not a
 # version (the strict X.Y.Z tags are), and it must never reach `git describe`. That is why it is
@@ -34,10 +40,6 @@ on:
         description: The names of the uploaded artifacts to attach, as a glob.
         type: string
         default: nightly-*
-      pages-workflow:
-        description: A workflow file to dispatch on the default branch after publishing. Empty dispatches nothing.
-        type: string
-        default: ''
 
 jobs:
   publish:
@@ -78,20 +80,3 @@ jobs:
             --title "Nightly $DATE" \
             --notes "Nightly build for $DATE (UTC), from commit ${SHA:0:7}." \
             "${files[@]}"
-
-  pages:
-    needs: publish
-    if: inputs.pages-workflow != ''
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    steps:
-      - name: Dispatch the Pages build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PAGES_WORKFLOW: ${{ inputs.pages-workflow }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          set -euo pipefail
-          gh workflow run "$PAGES_WORKFLOW" --ref "$DEFAULT_BRANCH"

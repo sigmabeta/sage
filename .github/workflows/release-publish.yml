@@ -8,12 +8,34 @@ name: Publish a release
 #       permissions:
 #         contents: write
 #         actions: read
-#       uses: <owner>/sage/.github/workflows/release-publish.yml@v9
+#       uses: <owner>/sage/.github/workflows/release-publish.yml@v10
 #       with:
 #         artifact-pattern: release-*
 #
-# The caller needs `contents: write` to create the release, and `actions: read` to download the
-# artifacts of its own run.
+# The caller's job grants exactly what the called jobs ask for: `contents: write` to create the
+# release and `actions: read` to download the artifacts of its own run. A called workflow can only
+# narrow what the caller grants, and a job that asks for more fails the whole run at startup.
+#
+# A Pages site is dispatched by the app's own job after this one, never from here: a caller that
+# grants `actions: read` would fail the run as soon as this workflow had a job asking for
+# `actions: write`, even a skipped one. The app adds (see docs/releasing.md, Pages):
+#
+#   jobs:
+#     pages:
+#       needs: publish
+#       permissions:
+#         actions: write
+#       runs-on: ubuntu-latest
+#       steps:
+#         - name: Dispatch the Pages build
+#           env:
+#             GH_TOKEN: ${{ github.token }}
+#             GH_REPO: ${{ github.repository }}
+#           run: gh workflow run pages.yml
+#
+# and passes no `--ref`: the dispatch then runs on the default branch, which is where the site is
+# built. Naming `github.event.repository.default_branch` does not work in a called workflow, since a
+# scheduled or dispatched run does not set it.
 #
 # The check is the reason this is not a plain `gh release create` in the app: a tag named by hand,
 # or on a commit that is not on `release`, must not become a release, and every release commit must
@@ -26,10 +48,6 @@ on:
         description: The names of the uploaded artifacts to attach, as a glob.
         type: string
         default: release-*
-      pages-workflow:
-        description: A workflow file to dispatch on the default branch after publishing. Empty dispatches nothing.
-        type: string
-        default: ''
 
 jobs:
   check:
@@ -50,7 +68,9 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if ! printf '%s' "$TAG" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+          # Strict X.Y.Z, the same shape cut-release.sh and the versioning code accept: a leading
+          # zero (1.02.3) packs to the same code as 1.2.3, and minor and patch are one digit each.
+          if ! printf '%s' "$TAG" | grep -Eq '^(0|[1-9][0-9]*)\.[0-9]\.[0-9]$'; then
             echo "::error::$TAG is not a strict X.Y.Z release tag"
             exit 1
           fi
@@ -95,20 +115,3 @@ jobs:
           fi
           # --verify-tag: never create the tag here, the release is cut first and the tag is its record.
           gh release create "$TAG" --verify-tag --generate-notes "${files[@]}"
-
-  pages:
-    needs: publish
-    if: inputs.pages-workflow != ''
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    steps:
-      - name: Dispatch the Pages build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PAGES_WORKFLOW: ${{ inputs.pages-workflow }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          set -euo pipefail
-          gh workflow run "$PAGES_WORKFLOW" --ref "$DEFAULT_BRANCH"

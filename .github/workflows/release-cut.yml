@@ -8,14 +8,15 @@ name: Cut a release
 #       permissions:
 #         contents: write
 #         actions: read
-#       uses: <owner>/sage/.github/workflows/release-cut.yml@v9
+#       uses: <owner>/sage/.github/workflows/release-cut.yml@v10
 #       with:
 #         version: 1.2.3
 #       secrets:
 #         release-deploy-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 #
 # The caller needs `contents: write` and `actions: read`; a called workflow can only narrow what the
-# caller grants. Concurrency belongs to the caller's workflow, like every shared workflow here.
+# caller grants, and a job asking for more than that fails the whole run at startup. Concurrency
+# belongs to the caller's workflow, like every shared workflow here.
 #
 # The push goes over the deploy key on purpose: a push made with GITHUB_TOKEN does not start the
 # app's tag-triggered release workflow, so the release would be cut and then never published.
@@ -62,15 +63,20 @@ jobs:
       source-commit: ${{ steps.cut.outputs.source-commit }}
     steps:
       # Full history and tags: the release commit's parent is the previous release, and every
-      # existing version tag has to be compared. Submodules: the script lives in sage/.
+      # existing version tag has to be compared. No submodules yet: an app points at SAGE as an ssh
+      # URL (git@github.com:<owner>/sage.git), and a deploy key is scoped to its own repository, so
+      # checkout would fail on the submodule with that key. The next step fetches it over https,
+      # which needs no key.
       - name: Check out with the release deploy key
         uses: actions/checkout@v4
         with:
           ssh-key: ${{ secrets.release-deploy-key }}
-          ssh-known-hosts: github.com
           fetch-depth: 0
-          submodules: recursive
+          submodules: false
           lfs: false
+
+      - name: Check out SAGE over https
+        run: git -c url."https://github.com/".insteadOf="git@github.com:" submodule update --init --depth 1 sage
 
       # The release is cut at the commit CI passed, not at whatever the branch says later.
       - name: Resolve the source commit
@@ -109,7 +115,7 @@ jobs:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: |
           set -euo pipefail
-          git config user.name 'sage-release'
-          git config user.email 'sage-release@users.noreply.github.com'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           sage/scripts/release/cut-release.sh --push --source "$SOURCE_SHA" "$VERSION" \
             | tee -a "$GITHUB_OUTPUT"

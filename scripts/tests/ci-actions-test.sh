@@ -510,6 +510,12 @@ check(uploads.map { |step| step.dig('with', 'name') }.uniq.size == uploads.size,
 # outputs an app's caller and docs name. play-promote is the one that calls the setup action by
 # local path, out of the app's sage/ submodule, because a reusable workflow cannot name the SAGE tag
 # it was itself loaded from.
+#
+# None of them dispatches Pages: a called workflow can only narrow what the caller grants, and a
+# nested job that asks for `actions: write` fails the whole run at startup when the caller grants
+# only `actions: read`, even when the job is skipped. The app's own job dispatches the site after
+# the publish job. `caller_permissions` below is what keeps every job within the caller example each
+# workflow's header comment documents.
 release_dir = File.dirname(workflow_path)
 release_pieces = %w[release-cut release-publish nightly-prepare nightly-publish play-promote]
 release = {}
@@ -543,6 +549,48 @@ release.each do |name, doc|
   check(text !~ /pull_request_target/, "#{name}: no pull_request_target")
   (doc['jobs'] || {}).each do |id, job|
     check(job['permissions'].is_a?(Hash), "#{name}: job #{id} declares its own permissions")
+  end
+end
+
+# A called workflow's job can only narrow what the calling job grants; asking for more fails the
+# whole run at startup, skipped or not. Each workflow's header comment carries the caller example it
+# documents (and docs/releasing.md repeats), so no job may ask for more than that example grants.
+PERMISSION_RANK = { 'write' => 2, 'read' => 1 }.freeze
+documented_permissions = lambda do |name|
+  lines = File.read(File.join(release_dir, "#{name}.yml")).lines.map(&:chomp)
+  first = lines.index { |line| line.start_with?('#') } || lines.size
+  header = lines.drop(first).take_while { |line| line.start_with?('#') }
+  chunks = header.map { |line| line.sub(/\A#\s?/, '') }.slice_when { |_before, after| after.strip.empty? }
+  chunks.each do |chunk|
+    doc = begin
+      YAML.safe_load(chunk.join("\n").strip, aliases: false)
+    rescue StandardError
+      nil
+    end
+    next unless doc.is_a?(Hash) && doc['jobs'].is_a?(Hash)
+
+    job = doc['jobs'].values.find { |j| j.is_a?(Hash) && j['uses'].to_s.include?("workflows/#{name}.yml@") }
+    return job['permissions'] if job.is_a?(Hash) && job['permissions'].is_a?(Hash)
+  end
+  nil
+end
+release.each do |name, doc|
+  next if doc.nil?
+
+  granted = documented_permissions.call(name)
+  check(granted.is_a?(Hash) && !granted.empty?, "#{name} documents its caller's permissions in its header example")
+  next unless granted.is_a?(Hash)
+
+  (doc['jobs'] || {}).each do |id, job|
+    asked = job['permissions'] || {}
+    unknown = asked.keys - granted.keys
+    check(unknown.empty?, "#{name}: job #{id} asks for #{unknown.join(', ')}, which the caller example does not grant")
+    asked.each do |scope, level|
+      next unless granted.key?(scope)
+
+      check(PERMISSION_RANK.fetch(level.to_s, 0) <= PERMISSION_RANK.fetch(granted[scope].to_s, 0),
+            "#{name}: job #{id} asks for #{scope}: #{level}, more than the caller example grants")
+    end
   end
 end
 
@@ -587,24 +635,34 @@ check(runs_of.call('release-cut').include?('gh run list'), 'release-cut refuses 
 cut_checkout = steps_of(release['release-cut']).find { |s| s['uses'] == 'actions/checkout@v4' }
 check(!cut_checkout.nil? && (cut_checkout['with'] || {}).key?('ssh-key'),
       'release-cut checks out with the deploy key')
+# The deploy key opens its own repository only, so the SAGE submodule (an ssh URL in an app) is
+# fetched over https, with the submodule checkout off on the first pass.
+check(cut_checkout.dig('with', 'submodules') == false, 'release-cut checks out without submodules')
+check(!(cut_checkout['with'] || {}).key?('ssh-known-hosts'), 'release-cut does not name ssh-known-hosts')
+cut_run = runs_of.call('release-cut')
+check(cut_run.include?('url."https://github.com/".insteadOf="git@github.com:"') &&
+      cut_run.include?('submodule update --init --depth 1 sage'),
+      'release-cut fetches the SAGE submodule over https')
+check(cut_run.include?("git config user.name 'github-actions[bot]'") &&
+      cut_run.include?("git config user.email '41898282+github-actions[bot]@users.noreply.github.com'"),
+      'release-cut cuts with the GitHub Actions bot identity')
 check(File.read(File.join(release_dir, 'release-cut.yml')).include?('GITHUB_TOKEN') &&
       File.read(File.join(release_dir, 'release-cut.yml')).include?('does not start'),
       'release-cut says why the push is not made with GITHUB_TOKEN')
 
-# release-publish: the three checks, then the release, then optionally Pages.
+# release-publish: the three checks, then the release. Pages is the app's own job.
 pub = released.call('release-publish')
 check(pub.dig('inputs', 'artifact-pattern', 'default') == 'release-*', "release-publish attaches release-* by default")
-check(pub.dig('inputs', 'pages-workflow', 'default') == '', 'release-publish dispatches no Pages workflow by default')
+check(!(pub['inputs'] || {}).key?('pages-workflow'),
+      'release-publish has no pages input: the app dispatches Pages from its own job')
 publish_run = runs_of.call('release-publish')
-check(publish_run.include?("^[0-9]+\\.[0-9]+\\.[0-9]+$"), 'release-publish requires a strict X.Y.Z tag')
+check(publish_run.include?("^(0|[1-9][0-9]*)\\.[0-9]\\.[0-9]$"),
+      'release-publish requires a strict X.Y.Z tag with no leading zero')
 check(publish_run.include?('merge-base --is-ancestor'), 'release-publish checks the tag is on origin/release')
 check(publish_run.include?('Source-Commit'), 'release-publish requires the Source-Commit trailer')
 check(publish_run.include?('gh release create "$TAG" --verify-tag --generate-notes'),
       'release-publish creates the release with --verify-tag')
-check(publish_run.include?('gh workflow run'), 'release-publish dispatches Pages')
-pub_pages = (release['release-publish']['jobs'] || {})['pages'] || {}
-check(pub_pages['if'].to_s.include?("inputs.pages-workflow != ''"),
-      'release-publish dispatches Pages only when asked')
+check(!publish_run.include?('gh workflow run'), 'release-publish dispatches no workflow')
 
 # nightly-prepare: the date, the default branch's tip, and whether this commit already has a nightly.
 prep = released.call('nightly-prepare')
@@ -617,6 +675,10 @@ end
 prep_run = runs_of.call('nightly-prepare')
 check(prep_run.include?('date -u +%y%m%d'), 'nightly-prepare dates the build in UTC as YYMMDD')
 check(prep_run.include?('commits/nightly'), 'nightly-prepare reads where the nightly tag points')
+# A failed publish can leave the tag moved with no release, so the tag alone must not skip.
+check(prep_run.include?('releases/tags/nightly'), 'nightly-prepare checks that the nightly release exists')
+check(prep_run.include?('[ -n "$release" ] && [ "$nightly" = "$sha" ]'),
+      'nightly-prepare skips only on an existing release whose tag points at this commit')
 
 # nightly-publish: the rolling release and tag, replaced rather than created once.
 nightly = released.call('nightly-publish')
@@ -625,11 +687,14 @@ nightly = released.call('nightly-publish')
 end
 check(nightly.dig('inputs', 'artifact-pattern', 'default') == 'nightly-*',
       'nightly-publish attaches nightly-* by default')
+check(!(nightly['inputs'] || {}).key?('pages-workflow'),
+      'nightly-publish has no pages input: the app dispatches Pages from its own job')
 nightly_run = runs_of.call('nightly-publish')
 check(nightly_run.include?('gh release delete nightly'), 'nightly-publish deletes the previous nightly release')
 check(nightly_run.include?('git/refs/tags/nightly') && nightly_run.include?('-F force=true'),
       'nightly-publish force-moves the nightly tag')
 check(nightly_run.include?('gh release create nightly --prerelease'), 'nightly-publish recreates nightly as a prerelease')
+check(!nightly_run.include?('gh workflow run'), 'nightly-publish dispatches no workflow')
 
 # play-promote: nothing is rebuilt; the bundle on one track goes to another.
 play = released.call('play-promote')
@@ -653,6 +718,10 @@ check(play_steps.find { |s| s['uses'] == './sage/.github/actions/setup' }.dig('w
 play_run_step = play_steps.find { |s| s['run'].to_s.include?('gradlew') }
 check(play_run_step && (play_run_step['env'] || {})['ANDROID_PUBLISHER_CREDENTIALS'] == '${{ secrets.play-credentials }}',
       'play-promote hands the Play credentials to gradle-play-publisher')
+check(play.dig('inputs', 'user-fraction', 'description').to_s.include?('inProgress'),
+      'play-promote says a user fraction needs a staged status')
+check(play_run.include?('release-status inProgress or halted'),
+      'play-promote refuses a user fraction on a completed release')
 
 puts "ci-actions-test (structure): #{$passed} passed, #{$failed} failed"
 exit($failed.zero? ? 0 : 1)
@@ -948,6 +1017,44 @@ for bad_read_only in 'yes' 'TRUE' '1' ' true' 'true false'; do
   if grep -q '::error::cache-read-only must be' "$WORK/log"; then ok; else bad "cache-read-only '$bad_read_only': a clear error"; fi
   if [ -s "$ENVF" ]; then bad "cache-read-only '$bad_read_only' wrote the environment"; else ok; fi
 done
+
+# ---- play-promote's staged-rollout guard, through its own script -------------------------------
+# Play accepts a user fraction only on an inProgress or halted release. A completed release with a
+# fraction must fail here, before Gradle runs, rather than at the API with a vaguer message.
+PLAY="$WORK/play-promote.sh"
+ruby -ryaml -e '
+  doc = YAML.safe_load(File.read(ARGV[0]), aliases: false)
+  step = doc["jobs"].values.flat_map { |j| j["steps"] }.find { |s| s["run"].to_s.include?("gradlew") }
+  File.write(ARGV[1], step["run"])
+' "$ROOT/.github/workflows/play-promote.yml" "$PLAY"
+
+play_dir="$WORK/play"
+mkdir -p "$play_dir"
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" > "%s/play-args"\n' "$WORK" > "$play_dir/gradlew"
+chmod +x "$play_dir/gradlew"
+# Runs the step with a release status and a user fraction; the stub gradlew records its arguments.
+play_promote() {
+  : > "$WORK/play-args"
+  (
+    cd "$play_dir" || exit 1
+    ANDROID_PUBLISHER_CREDENTIALS='{"type":"service_account"}' GRADLE_TASK=':apps:android:promoteReleaseArtifact' \
+      FROM_TRACK=beta TO_TRACK=production RELEASE_STATUS="$1" USER_FRACTION="$2" bash "$PLAY"
+  ) > "$WORK/log" 2>&1
+  rc=$?
+}
+play_promote completed ''
+expect 'play: a full release passes' "$rc" 0
+play_promote completed '0.1'
+expect 'play: a fraction on a completed release is refused' "$rc" 1
+if grep -q '::error::user-fraction needs release-status inProgress or halted' "$WORK/log"; then ok; else bad 'play: the fraction error names the statuses'; fi
+if [ -s "$WORK/play-args" ]; then bad 'play: a refused fraction still ran Gradle'; else ok; fi
+play_promote inProgress '0.1'
+expect 'play: a fraction on an inProgress release passes' "$rc" 0
+expect 'play: the fraction reaches Gradle' "$(grep -x -- '0.1' "$WORK/play-args")" '0.1'
+play_promote halted '0.5'
+expect 'play: a fraction on a halted release passes' "$rc" 0
+play_promote inProgress '1.5'
+expect 'play: a fraction above 1 is refused' "$rc" 1
 
 # ---- the web workflow's input checks, through its own scripts ----------------------------------
 # Writes the `run` of web.yml's step named $1 to file $2.
