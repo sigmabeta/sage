@@ -366,17 +366,23 @@ reaches an app only when the app takes the bump.
   `v` or a `<path>/v` prefix. `ci-v1` matches neither, so Dependabot would never propose `ci-v2`.
 - `ci-v1` stays published, at the same commit as `v1`, for references made before the switch.
 
-**v12** (not yet tagged) is compatible. The setup action installs the Android SDK packages on
-`windows-latest` as it does on Linux and macOS: `ANDROID_HOME` is a Windows path there, and the
-command-line tools are `sdkmanager.bat`, which the old search never looked for, so the SDK step
-failed on every Windows runner. The steps run in Git Bash, so the root is converted with `cygpath`
-and the `.bat` is run by path from the SDK root. Linux and macOS resolve exactly as before. An app
-takes it to use the action on a Windows runner.
+**v13** (not yet tagged) is compatible. It states the first-release rule the script now enforces:
+the first tagged release is `1.0.0` or higher, and `cut-release.sh` refuses a `0.x` version,
+because a major of 0 packages on the desktop as 1 (`0.2.0` becomes `1.2.0`) and the first `1.x`
+release would then install as a downgrade. A tag already published as `0.x` still builds. An app
+takes it to start its release line at `1.0.0`.
 
-**v11** (not yet tagged) is compatible. It fixes `nightly-prepare.yml`: a `nightly` release that
-does not exist yet is read as missing, not as present. `gh api` prints a 404's JSON body to stdout
-and exits 1, so the step kept the body as the tag and skipped a build for a release that was never
-published. An app takes it to stop missing nightlies.
+**v12** is published (annotated, on `59c9226`) and compatible. The setup action installs the Android
+SDK packages on `windows-latest` as it does on Linux and macOS: `ANDROID_HOME` is a Windows path
+there, and the command-line tools are `sdkmanager.bat`, which the old search never looked for, so
+the SDK step failed on every Windows runner. The steps run in Git Bash, so the root is converted
+with `cygpath` and the `.bat` is run by path from the SDK root. Linux and macOS resolve exactly as
+before. An app takes it to use the action on a Windows runner.
+
+**v11** is published (annotated, on `2175863`) and compatible. It fixes `nightly-prepare.yml`: a
+`nightly` release that does not exist yet is read as missing, not as present. `gh api` prints a
+404's JSON body to stdout and exits 1, so the step kept the body as the tag and skipped a build for a
+release that was never published. An app takes it to stop missing nightlies.
 
 **v10** is published (annotated, on `5e6d1b1`) and compatible. It adds the release process as
 [Releasing SAGE apps](../docs/releasing.md) describes it: the five reusable workflows

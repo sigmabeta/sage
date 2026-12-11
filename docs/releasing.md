@@ -35,6 +35,10 @@ A release tag is strict `X.Y.Z` on the release commit itself: no `v`, no `-beta0
 `3.1` shorthand. The beta *track* on Play is the pre-release, so the tag never needs to say so. A
 release build's commits-since-tag is therefore always 0.
 
+- **The first release is `1.0.0`, never `0.x`.** A major of 0 packages on the desktop as 1
+  (`0.2.0` becomes `1.2.0`, because macOS refuses a package version whose major is 0), so the
+  first real `1.x` release would install as a downgrade, which dpkg and MSI refuse. The script
+  refuses a `0.x` version. A tag already published as `0.x` still builds and can be rebuilt.
 - **Minor and patch are one digit each**, because the standard version code packs them that way and
   published codes depend on it. `1.10.0` is refused; bump to `2.0.0`. `1.2.10` is refused; bump to
   `1.3.0`. The major is not limited.
@@ -72,7 +76,7 @@ permissions:
 
 jobs:
   cut:
-    uses: sigmabeta/sage/.github/workflows/release-cut.yml@v12
+    uses: sigmabeta/sage/.github/workflows/release-cut.yml@v13
     with:
       version: ${{ inputs.version }}
     secrets:
@@ -173,7 +177,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v12
+      - uses: sigmabeta/sage/.github/actions/setup@v13
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
       - run: ./gradlew :apps:android:collectReleaseApks :apps:desktop:packageReleaseDistributionForCurrentOS
@@ -187,7 +191,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: sigmabeta/sage/.github/workflows/release-publish.yml@v12
+    uses: sigmabeta/sage/.github/workflows/release-publish.yml@v13
     with:
       artifact-pattern: 'release-*'
 
@@ -197,7 +201,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v12
+      - uses: sigmabeta/sage/.github/actions/setup@v13
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
       - run: ./gradlew :apps:android:publishReleaseBundle
@@ -254,7 +258,7 @@ jobs:
   promote:
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/play-promote.yml@v12
+    uses: sigmabeta/sage/.github/workflows/play-promote.yml@v13
     with:
       release-status: inProgress
       user-fraction: '0.1'
@@ -329,7 +333,7 @@ jobs:
   prepare:
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/nightly-prepare.yml@v12
+    uses: sigmabeta/sage/.github/workflows/nightly-prepare.yml@v13
     with:
       force: ${{ inputs.force || false }}
 
@@ -340,7 +344,7 @@ jobs:
     env:
       SAGE_NIGHTLY_DATE: ${{ needs.prepare.outputs.date }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v12
+      - uses: sigmabeta/sage/.github/actions/setup@v13
         with:
           ref: ${{ needs.prepare.outputs.sha }}
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -356,7 +360,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: sigmabeta/sage/.github/workflows/nightly-publish.yml@v12
+    uses: sigmabeta/sage/.github/workflows/nightly-publish.yml@v13
     with:
       date: ${{ needs.prepare.outputs.date }}
       sha: ${{ needs.prepare.outputs.sha }}

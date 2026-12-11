@@ -167,6 +167,22 @@ assert_no_tag 'patch 10' 1.2.10
 run_release 10.0.0
 assert_rc 'a major of 10 is allowed' 0
 
+# ---- a major of 0 is not a release version -----------------------------------------------------
+# Desktop packaging refuses a major of 0 (macOS: "The first number in an app-version cannot be zero
+# or negative"), so a 0.x release packages as 1.x and the first real 1.x release would install as a
+# downgrade. The first tag is therefore 1.0.0 or higher.
+new_app majorzero
+for v in 0.1.0 0.2.3 0.0.1; do
+  run_release "$v"
+  assert_rc "version '$v' is refused" 1
+  assert_contains "version '$v': says it starts below 1.0.0" "$(cat "$ERR")" 'starts below 1.0.0: the first tagged release is 1.0.0 or higher'
+  assert_contains "version '$v': says why" "$(cat "$ERR")" 'would then install as a downgrade'
+  assert_no_tag "version '$v'" "$v"
+done
+run_release 1.0.0
+assert_rc 'major 1: the first release is allowed' 0
+assert_tag 'major 1' 1.0.0
+
 # ---- the version only goes up ------------------------------------------------------------------
 C="$TMP/first"; APP="$C/app"; ORIGIN="$C/origin.git"   # 1.0.0 and 1.1.0 are released here
 run_release 1.0.5
