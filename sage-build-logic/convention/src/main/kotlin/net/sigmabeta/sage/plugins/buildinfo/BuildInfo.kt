@@ -1,6 +1,5 @@
 package net.sigmabeta.sage.plugins.buildinfo
 
-import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import net.sigmabeta.sage.plugins.versioning.AppVersion
 import org.gradle.api.provider.Provider
 import java.io.File
@@ -36,10 +35,10 @@ data class BuildInfoOverrides(
     val timeMs: String? = null,
 )
 
-/** What a value becomes when neither an override nor git can supply it. */
+/** What a value becomes when no override supplies it and git can't, or, for the version, in a dev build. */
 data class BuildInfoFallbacks(
-    val versionName: String = AppVersion.FALLBACK.name,
-    val versionCode: Int = 0,
+    val versionName: String = AppVersion.DEV.name,
+    val versionCode: Int = AppVersion.DEV.code,
     val branch: String = "unknown",
     val commit: String = "unknown",
 )
@@ -55,19 +54,20 @@ data class BuildInfo(
 
 /**
  * Each value comes from its override, else from git, else from [fallbacks]. The version name and code come from
- * git through [tagVersion], the standard tag-derived version every platform shares; one that is not
- * [AppVersion.fromTag] counts as absent.
+ * [appVersion], the build's version in its [net.sigmabeta.sage.plugins.versioning.VersioningMode] (a release's tag or
+ * a nightly's date), which every platform shares; null (not needed, as both are overridden) or [AppVersion.DEV] counts
+ * as absent, so a dev build states the fallbacks.
  */
 fun resolveBuildInfo(
     overrides: BuildInfoOverrides,
-    tagVersion: AppVersion?,
+    appVersion: AppVersion?,
     git: GitReader,
     fallbacks: BuildInfoFallbacks,
 ): BuildInfo {
-    val tagged = tagVersion?.takeIf { it.fromTag }
+    val versioned = appVersion?.takeIf { it != AppVersion.DEV }
     return BuildInfo(
-        versionName = overrides.versionName.usable() ?: tagged?.name ?: fallbacks.versionName,
-        versionCode = overrides.versionCode.usable()?.toIntOrNull() ?: tagged?.code ?: fallbacks.versionCode,
+        versionName = overrides.versionName.usable() ?: versioned?.name ?: fallbacks.versionName,
+        versionCode = overrides.versionCode.usable()?.toIntOrNull() ?: versioned?.code ?: fallbacks.versionCode,
         branch = overrides.branch.usable()
             ?: git.read("rev-parse", "--abbrev-ref", "HEAD")
             ?: fallbacks.branch,
@@ -81,21 +81,9 @@ fun resolveBuildInfo(
 
 private fun String?.usable(): String? = this?.takeIf { it.isNotBlank() }
 
-/**
- * What the [platform] build should warn about, or null: no tag and no version override, or a tag-derived code of 0
- * that no code override replaces. A value an override supplies is never warned about.
- */
-fun buildInfoWarning(platform: AppPlatform, overrides: BuildInfoOverrides, tagVersion: AppVersion, info: BuildInfo): String? {
-    val build = "the ${platform.name.lowercase()} build"
-    return when {
-        !tagVersion.fromTag && overrides.versionName.usable() == null ->
-            "No git tag is reachable from HEAD (no tags, a shallow clone, or no .git), and no version override is " +
-                "set: $build is versioned ${info.versionName}."
-        tagVersion.codeProblem != null && overrides.versionCode.usable()?.toIntOrNull() == null ->
-            "${build.replaceFirstChar(Char::uppercase)} is versioned ${info.versionName}. ${tagVersion.codeProblem}"
-        else -> null
-    }
-}
+/** Whether [overrides] supply both the version name and code, so the build needn't know its own version. */
+fun BuildInfoOverrides.versionOverridden(): Boolean =
+    versionName.usable() != null && versionCode.usable()?.toIntOrNull() != null
 
 /** [primary] unless it is absent or blank, else [secondary] unless it is absent or blank. */
 fun firstNonBlank(primary: Provider<String>, secondary: Provider<String>): Provider<String> =

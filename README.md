@@ -18,9 +18,11 @@ its release tooling already done, and spends its own code on what makes it diffe
 - **Testing and measurement are built in.** A Paparazzi screenshot harness with a diff review tool, UI
   tests whose specs run both headless on the desktop and on a phone, a macrobenchmark harness for
   scrolling and startup, and fakes for unit tests.
-- **Releases are consistent.** Every app gets its version name and code from its latest git tag, the
-  same way on every platform. Reusable GitHub Actions workflows, a CI setup action and a shared
-  `verify.sh` runner mean each app's CI is a short table of tasks.
+- **Releases are consistent.** Every app is versioned the same way on every platform, in one of three
+  modes: a release from a strict version tag, a dated nightly that installs beside it, or a dev
+  build. Reusable GitHub Actions workflows cut the release, publish it, build nightlies and promote
+  Play releases, and a shared CI setup action and `verify.sh` runner mean each app's CI is a short
+  table of tasks.
 - **There is nothing to publish.** An app includes SAGE as a git submodule and a Gradle composite build.
   It pins the exact SAGE commit it builds against, and a change to SAGE is an ordinary source change the
   app compiles directly.
@@ -78,6 +80,7 @@ and updating SAGE later.
 | [Modules](docs/modules.md) | Every library module and its coordinates |
 | [Convention plugins](docs/convention-plugins.md) | Each plugin and what it configures |
 | [App versioning](docs/app-versioning.md) | Version names and codes from git tags |
+| [Releasing](docs/releasing.md) | The `main`/`release` branch model, strict tags, the release, nightly and Play promotion workflows |
 | [Detekt rules](docs/detekt.md) | SAGE's shared rule set and the move to detekt 2 |
 | [Warnings as errors](docs/warnings-as-errors.md) | Failing the build on warnings, and updating an app for it |
 | [Developing SAGE](docs/developing-sage.md) | Requirements, the verification gate and scripts for working on SAGE itself |

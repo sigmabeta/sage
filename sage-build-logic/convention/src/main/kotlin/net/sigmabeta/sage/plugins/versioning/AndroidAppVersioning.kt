@@ -15,35 +15,43 @@ import java.io.Serializable
 const val APP_VERSIONING_PLUGIN_ID = "io.github.reactivecircus.app-versioning"
 
 /**
- * The synthetic version: what every Android variant is versioned as unless [releaseVersioning] is on, and what
- * non-release variants always are. One constant means "not a release".
+ * The synthetic version: what every Android variant is versioned as in [VersioningMode.Dev], and what non-release
+ * variants always are. One constant means "not a release". Desktop and web dev builds take it too ([AppVersion.DEV]).
  */
 const val SYNTHETIC_VERSION_CODE = 1
 const val SYNTHETIC_VERSION_NAME = "0.0.0-dev"
 
 /**
- * The standard version code of [platform] for the app-versioning plugin's `overrideVersionCode`. A class rather
- * than a lambda so the configuration cache stores it without capturing a build script.
+ * The standard version code of [platform] for the app-versioning plugin's `overrideVersionCode`. Fails, as every
+ * platform's release does, unless HEAD is exactly on a strict `X.Y.Z` tag ([checkReleaseTag]) that the layout can
+ * pack. A class rather than a lambda so the configuration cache stores it without capturing a build script.
  */
 class StandardVersionCode(private val platform: AppPlatform) :
     (GitTag, ProviderFactory, VariantInfo) -> Int, Serializable {
-    override fun invoke(gitTag: GitTag, providers: ProviderFactory, variant: VariantInfo): Int =
-        AppVersioning.versionCode(
-            AppVersioning.standardLayout(platform),
-            gitTag.rawTagName,
-            gitTag.commitsSinceLatestTag,
-            providers,
-        )
+    override fun invoke(gitTag: GitTag, providers: ProviderFactory, variant: VariantInfo): Int {
+        checkReleaseTag(gitTag.rawTagName, gitTag.commitsSinceLatestTag)
+        return packReleaseTag(gitTag.rawTagName) {
+            AppVersioning.versionCode(
+                AppVersioning.standardLayout(platform),
+                gitTag.rawTagName,
+                gitTag.commitsSinceLatestTag,
+                providers,
+            )
+        }
+    }
 
     private companion object {
         private const val serialVersionUID = 1L
     }
 }
 
-/** The standard version name, `<tag>.<commits since the tag>`, for the plugin's `overrideVersionName`. */
+/**
+ * The standard release version name for the plugin's `overrideVersionName`: the tag itself, `3.1.0`. Fails like
+ * [StandardVersionCode] unless HEAD is exactly on a strict `X.Y.Z` tag.
+ */
 class StandardVersionName : (GitTag, ProviderFactory, VariantInfo) -> String, Serializable {
     override fun invoke(gitTag: GitTag, providers: ProviderFactory, variant: VariantInfo): String =
-        AppVersioning.versionName(gitTag.rawTagName, gitTag.commitsSinceLatestTag)
+        checkReleaseTag(gitTag.rawTagName, gitTag.commitsSinceLatestTag)
 
     private companion object {
         private const val serialVersionUID = 1L
@@ -52,29 +60,35 @@ class StandardVersionName : (GitTag, ProviderFactory, VariantInfo) -> String, Se
 
 /**
  * The versioning every SAGE Android app gets from `sage.android.app`: applies the app-versioning plugin and
- * sets, as conventions the module's own script can override:
- * - every variant gets the synthetic version, [SYNTHETIC_VERSION_CODE] and [SYNTHETIC_VERSION_NAME] from
- *   `defaultConfig`, unless [releaseVersioning] is on: a per-commit version would make R8 and lint-vital miss the
- *   build cache on every commit. The plugin's task still exists (`printAppVersionInfoForRelease` works) but nothing
- *   depends on it, so nothing reads git and a build with no tag, or no `.git`, succeeds;
- * - without the switch, a release variant built on a tag (`GITHUB_REF_TYPE=tag`) fails ([GuardReleaseVersion]);
- * - with [releaseVersioning] on, release variants take the standard layout's code (Android platform digit) and
- *   `<tag>.<commits>` name, and other variants keep the synthetic version;
- * - with it on, a release variant built where no tag is reachable (no tags, or a shallow clone) fails with a clear
- *   message instead of shipping the plugin's silent fallback of code 0 and an empty name;
+ * sets, as conventions the module's own script can override, per [VersioningMode]:
+ * - [VersioningMode.Dev]: every variant gets the synthetic version, [SYNTHETIC_VERSION_CODE] and
+ *   [SYNTHETIC_VERSION_NAME] from `defaultConfig`: a per-commit version would make R8 and lint-vital miss the build
+ *   cache on every commit. The plugin's task still exists (`printAppVersionInfoForRelease` works) but nothing
+ *   depends on it, so nothing reads git and a build with no tag, or no `.git`, succeeds. A release variant built on a
+ *   tag (`GITHUB_REF_TYPE=tag`) fails ([GuardReleaseVersion]);
+ * - [VersioningMode.Nightly]: nothing reads git either. Release-build-type variants take the nightly name (`YYMMDD`)
+ *   and code (`YYMMDD * 10 + 1`), and `.nightly` appended to their applicationId, so a nightly installs beside the
+ *   release app. Other variants keep the synthetic version and their id;
+ * - [VersioningMode.Release]: the plugin reads only [RELEASE_TAG_GLOB] tags (`tagFilter`), and release variants take
+ *   the standard layout's code (Android platform digit) and the bare tag as name; other variants keep the synthetic
+ *   version. A release variant fails unless HEAD is exactly on a strict `X.Y.Z` tag ([checkReleaseTag]), and where no
+ *   tag is reachable (no tags, or a shallow clone) it fails with a clear message instead of shipping the plugin's
+ *   silent fallback of code 0 and an empty name;
  * - in a checkout whose `.git` is a file (a linked worktree), where the plugin would fail, its task is pointed at
  *   the checkout's git files ([gitCheckout], [useCheckout]); without git at all it fails with a message that says so.
  *
  * An app that applies the plugin itself, by id or by catalog alias, gets the same plugin instance (Gradle applies
  * a plugin once). An app with its own `appVersioning { }` block overrides these settings property by property,
- * because its block runs after the convention; without the switch, whatever the block says, every variant keeps
- * `defaultConfig`'s version.
+ * because its block runs after the convention; outside a release, whatever the block says, every variant keeps
+ * `defaultConfig`'s version (or the nightly one).
  */
 internal fun Project.configureStandardAppVersioning() {
-    val release = releaseVersioning()
+    val mode = versioningMode()
+    val release = mode == VersioningMode.Release
+    val nightly = (mode as? VersioningMode.Nightly)?.let { nightlyAppVersion(it.date, AppPlatform.Android) }
     val project = this
 
-    // Without the switch, every variant keeps the version AGP gave it from the DSL (defaultConfig, or a flavour's
+    // Outside a release, every variant keeps the version AGP gave it from the DSL (defaultConfig, or a flavour's
     // own). Read here, in a callback registered before the plugin's, so the plugin's override can be undone below.
     val dslVersions = mutableMapOf<String, List<Pair<Int?, String?>>>()
     if (!release) {
@@ -94,6 +108,7 @@ internal fun Project.configureStandardAppVersioning() {
 
     extensions.configure<AppVersioningExtension> {
         releaseBuildOnly.set(true)
+        tagFilter.set(RELEASE_TAG_GLOB)
         overrideVersionCode(StandardVersionCode(AppPlatform.Android))
         overrideVersionName(StandardVersionName())
     }
@@ -114,24 +129,38 @@ internal fun Project.configureStandardAppVersioning() {
     // runs after the plugin's own.
     extensions.configure<ApplicationAndroidComponentsExtension> {
         onVariants(selector().all()) { variant ->
-            if (!release && variant.buildType == RELEASE_BUILD_TYPE) project.guardReleaseVersion(variant.name)
+            val releaseBuildType = variant.buildType == RELEASE_BUILD_TYPE
+            if (mode == VersioningMode.Dev && releaseBuildType) project.guardReleaseVersion(variant.name)
+            // A nightly is a separate app: it installs beside the release instead of over it.
+            if (nightly != null && releaseBuildType) {
+                variant.applicationId.set(variant.applicationId.get() + NIGHTLY_APPLICATION_ID_SUFFIX)
+            }
 
             val taskName = generateTaskName(variant.name)
-            if (taskName !in project.tasks.names) return@onVariants
-            val versioning = project.extensions.getByType(AppVersioningExtension::class.java)
-            val generate = project.tasks.named(taskName, GenerateAppVersionInfo::class.java)
-            generate.configure { useCheckout(checkout, versioning) }
+            val generate = if (taskName in project.tasks.names) {
+                val versioning = project.extensions.getByType(AppVersioningExtension::class.java)
+                project.tasks.named(taskName, GenerateAppVersionInfo::class.java).also { task ->
+                    task.configure { useCheckout(checkout, versioning) }
+                }
+            } else {
+                null
+            }
 
             if (!release) {
-                // Undo the plugin's git version: the variant builds as the DSL versioned it.
+                // Undo the plugin's git version: the variant builds as the DSL versioned it, or as the nightly.
                 variant.outputs.zip(dslVersions.getValue(variant.name)).forEach { (output, version) ->
-                    output.versionCode.set(version.first)
-                    output.versionName.set(version.second)
+                    if (nightly != null && releaseBuildType) {
+                        output.versionCode.set(nightly.code)
+                        output.versionName.set(nightly.name)
+                    } else {
+                        output.versionCode.set(version.first)
+                        output.versionName.set(version.second)
+                    }
                 }
                 return@onVariants
             }
 
-            if (variant.buildType != RELEASE_BUILD_TYPE) return@onVariants
+            if (generate == null || !releaseBuildType) return@onVariants
             val variantName = variant.name
             val code = generate.flatMap { it.versionCodeFile }.map { file ->
                 checkReleaseVersionCode(file.asFile.readText().trim().toInt(), variantName)
@@ -168,5 +197,8 @@ fun checkReleaseVersionCode(code: Int, variantName: String): Int {
     }
     return code
 }
+
+/** What a nightly appends to a release variant's applicationId. */
+const val NIGHTLY_APPLICATION_ID_SUFFIX = ".nightly"
 
 private const val RELEASE_BUILD_TYPE = "release"

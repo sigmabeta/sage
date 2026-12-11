@@ -1,0 +1,117 @@
+name: Publish a release
+
+# Reusable: called from an app's tag-push release workflow, after its build jobs. Verifies that the
+# tag is a release tag and only then creates the GitHub release from the uploaded artifacts.
+#
+#   jobs:
+#     publish:
+#       permissions:
+#         contents: write
+#         actions: read
+#       uses: <owner>/sage/.github/workflows/release-publish.yml@v10
+#       with:
+#         artifact-pattern: release-*
+#
+# The caller's job grants exactly what the called jobs ask for: `contents: write` to create the
+# release and `actions: read` to download the artifacts of its own run. A called workflow can only
+# narrow what the caller grants, and a job that asks for more fails the whole run at startup.
+#
+# A Pages site is dispatched by the app's own job after this one, never from here: a caller that
+# grants `actions: read` would fail the run as soon as this workflow had a job asking for
+# `actions: write`, even a skipped one. The app adds (see docs/releasing.md, Pages):
+#
+#   jobs:
+#     pages:
+#       needs: publish
+#       permissions:
+#         actions: write
+#       runs-on: ubuntu-latest
+#       steps:
+#         - name: Dispatch the Pages build
+#           env:
+#             GH_TOKEN: ${{ github.token }}
+#             GH_REPO: ${{ github.repository }}
+#           run: gh workflow run pages.yml
+#
+# and passes no `--ref`: the dispatch then runs on the default branch, which is where the site is
+# built. Naming `github.event.repository.default_branch` does not work in a called workflow, since a
+# scheduled or dispatched run does not set it.
+#
+# The check is the reason this is not a plain `gh release create` in the app: a tag named by hand,
+# or on a commit that is not on `release`, must not become a release, and every release commit must
+# say which main commit it was cut from.
+
+on:
+  workflow_call:
+    inputs:
+      artifact-pattern:
+        description: The names of the uploaded artifacts to attach, as a glob.
+        type: string
+        default: release-*
+
+jobs:
+  check:
+    # Read-only: nothing here writes anything but the log.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+          lfs: false
+
+      - name: Check the tag is a release of a release commit
+        env:
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # Strict X.Y.Z, the same shape cut-release.sh and the versioning code accept: a leading
+          # zero (1.02.3) packs to the same code as 1.2.3, and minor and patch are one digit each.
+          if ! printf '%s' "$TAG" | grep -Eq '^(0|[1-9][0-9]*)\.[0-9]\.[0-9]$'; then
+            echo "::error::$TAG is not a strict X.Y.Z release tag"
+            exit 1
+          fi
+          git fetch --no-tags origin '+refs/heads/release:refs/remotes/origin/release'
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/release; then
+            echo "::error::$TAG ($SHA) is not on origin/release: releases are tagged only on a release commit"
+            exit 1
+          fi
+          trailer="$(git log -1 --format='%(trailers:key=Source-Commit,valueonly)' "$SHA" | tr -d '[:space:]')"
+          if [ -z "$trailer" ]; then
+            echo "::error::$SHA carries no Source-Commit trailer: it was not cut from main"
+            exit 1
+          fi
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download the artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.artifact-pattern }}
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          PATTERN: ${{ inputs.artifact-pattern }}
+        run: |
+          set -euo pipefail
+          files=()
+          while IFS= read -r file; do files+=("$file"); done < <(find release-assets -type f | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::no files matched the artifact pattern $PATTERN"
+            exit 1
+          fi
+          # --verify-tag: never create the tag here, the release is cut first and the tag is its record.
+          gh release create "$TAG" --verify-tag --generate-notes "${files[@]}"

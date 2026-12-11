@@ -1,12 +1,9 @@
 package net.sigmabeta.sage.plugins.web
 
 import net.sigmabeta.sage.plugins.buildinfo.BuildInfo
-import net.sigmabeta.sage.plugins.buildinfo.BuildInfoOverrides
 import net.sigmabeta.sage.plugins.buildinfo.GenerateBuildInfo
 import net.sigmabeta.sage.plugins.buildinfo.buildInfoPath
-import net.sigmabeta.sage.plugins.buildinfo.buildInfoWarning
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
-import net.sigmabeta.sage.plugins.versioning.AppVersion
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
@@ -37,10 +34,6 @@ const val WEB_BUILD_INFO_SCRIPT = "build-info.js"
 const val WEB_BUILD_INFO_GLOBAL = "globalThis.sageBuildInfo"
 
 private const val WEB_BUILD_INFO = "WebBuildInfo"
-
-/** What the web build should warn about, or null; see [buildInfoWarning]. */
-fun webVersionWarning(overrides: BuildInfoOverrides, tagVersion: AppVersion, info: BuildInfo): String? =
-    buildInfoWarning(AppPlatform.Web, overrides, tagVersion, info)
 
 /** Where the generated file goes under its source root. */
 fun webBuildInfoPath(packageName: String): String = buildInfoPath(packageName, WEB_BUILD_INFO)

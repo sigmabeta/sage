@@ -290,7 +290,22 @@ the permission above, so a failed delete warns in the log instead of failing the
 
 ## Release workflows
 
-An Android build is versioned `0.0.0-dev` unless it asks for the git version, so that R8 and
+Every SAGE app releases the same way: `main` is the only development branch, `release` holds one
+commit per release, a strict `X.Y.Z` tag names each release commit, and reusable workflows publish
+it. The whole process — cutting, publishing, nightlies, Play promotion — is
+[Releasing SAGE apps](../docs/releasing.md); the pieces are `scripts/release/cut-release.sh` and five
+workflows: `release-cut.yml`, `release-publish.yml`, `nightly-prepare.yml`, `nightly-publish.yml` and
+`play-promote.yml`.
+
+A build is in one of three modes, chosen by a switch:
+
+| Mode | Switch | Version |
+| --- | --- | --- |
+| release | `SAGE_RELEASE: 'true'` | the strict `X.Y.Z` tag it is built on |
+| nightly | `SAGE_NIGHTLY_DATE: <YYMMDD>` | the date, e.g. `261210` |
+| dev | neither | `0.0.0-dev` |
+
+An Android build is versioned `0.0.0-dev` unless it asks for one of the other two, so that R8 and
 lint-vital hit the build cache on every commit (see
 [App versioning](../docs/app-versioning.md#android)). A workflow that publishes an Android release
 (on a tag push, or from a `workflow_run`) puts this at its top level:
@@ -300,9 +315,10 @@ env:
   SAGE_RELEASE: 'true'
 ```
 
-Check workflows (`ci.yml`, static analysis) need nothing. Never set it in one: they would
-version every build from git again and miss the cache. Without it, an Android release build in a
-tag-push run fails, rather than ship `0.0.0-dev`.
+Check workflows (`ci.yml`, static analysis) need nothing. Never set it in one: they would version
+every build from git again and miss the cache. Without it, an Android release build in a tag-push run
+fails, rather than ship `0.0.0-dev`. A nightly build sets `SAGE_NIGHTLY_DATE` to the date
+`nightly-prepare.yml` reported, instead of the release switch.
 
 ## Defaults
 
@@ -332,10 +348,11 @@ What stays per app:
 A tag `vN` names a state of the action and the workflow. Apps pin it, so a change to either
 reaches an app only when the app takes the bump.
 
-- **Needs a new tag:** any change to `.github/actions/setup/`, to `.github/workflows/static-analysis.yml`,
-  to `.github/workflows/web.yml`, to `.github/workflows/pr-cache-cleanup.yml`, or to a third-party action
-  version pinned inside them. Publish after merge, from the merged commit. (`templates/` is copied, not
-  referenced, so it needs none.)
+- **Needs a new tag:** any change to `.github/actions/setup/`, to a workflow an app references
+  (`.github/workflows/static-analysis.yml`, `web.yml`, `pr-cache-cleanup.yml`, `release-cut.yml`,
+  `release-publish.yml`, `nightly-prepare.yml`, `nightly-publish.yml`, `play-promote.yml`), or to a
+  third-party action version pinned inside them. Publish after merge, from the merged commit.
+  (`templates/` is copied, not referenced, so it needs none.)
 - **Does not:** `ci.yml`, tests, and docs.
 - **Compatible change** (a new input with a default that keeps today's behaviour): the next
   number, same `vN` scheme. Apps move when they want the input.
@@ -349,20 +366,27 @@ reaches an app only when the app takes the bump.
   `v` or a `<path>/v` prefix. `ci-v1` matches neither, so Dependabot would never propose `ci-v2`.
 - `ci-v1` stays published, at the same commit as `v1`, for references made before the switch.
 
-**v9** (not yet tagged) fixes v8: `gradle-home-cache-excludes` defaults to empty again. v8's default
+**v10** (not yet tagged) is compatible. It adds the release process as
+[Releasing SAGE apps](../docs/releasing.md) describes it: the five reusable workflows
+`release-cut.yml`, `release-publish.yml`, `nightly-prepare.yml`, `nightly-publish.yml` and
+`play-promote.yml`, plus the three versioning modes (release, nightly and dev) that
+[App versioning](../docs/app-versioning.md) documents. An app takes it when it adopts the release
+process; the pieces an app already calls are unchanged.
+
+**v9** is published, and fixes v8: `gradle-home-cache-excludes` defaults to empty again. v8's default
 (the artifact transforms) broke every reused configuration cache, because `setup-gradle` deletes
 excluded paths right after restoring and Gradle loads build-logic classes from instrumented jars under
 `caches/<version>/transforms`; the build failed with a class missing from the settings plugin's class
 loader. Don't use v8. v9 keeps v8's other changes: native packages the runner image already has are
 neither cached nor installed, and `pr-cache-cleanup.yml`.
 
-**v8** (not yet tagged, superseded by v9) is compatible. It adds `gradle-home-cache-excludes`, passed to setup-gradle and
-defaulting to Gradle's artifact transforms. Each app's Actions cache is over GitHub's 10 GB
-per-repository limit, so entries are evicted within minutes, the configuration-cache and build-logic
-entries v7 relies on included; setup-gradle's Gradle User Home bundles are most of what is stored, and
-the transforms in them are about half and are recomputable from the dependencies. A cold job transforms
-again, in exchange for cache space the other entries can keep. Empty restores v7's behaviour: cache
-everything.
+**v8** (superseded by v9; don't use it) is compatible. It adds `gradle-home-cache-excludes`, passed to
+setup-gradle and defaulting to Gradle's artifact transforms. Each app's Actions cache is over GitHub's
+10 GB per-repository limit, so entries are evicted within minutes, the configuration-cache and
+build-logic entries v7 relies on included; setup-gradle's Gradle User Home bundles are most of what is
+stored, and the transforms in them are about half and are recomputable from the dependencies. A cold
+job transforms again, in exchange for cache space the other entries can keep. Empty restores v7's
+behaviour: cache everything.
 
 Two more writers to the same limit go too. The setup caches and installs only the native SDK packages
 the runner image lacks: the `ubuntu-latest` image ships the spec's NDK, so only CMake is left, instead
@@ -371,13 +395,13 @@ caches, under `refs/pull/<n>/merge`, which no other ref can restore; an app adop
 caller workflow ([Pull-request caches](#pull-request-caches)), and nothing changes for one that does
 not. The SDK steps need nothing from an app.
 
-**v7** (not yet tagged) is compatible. It restores the included build-logic builds' `build/` outputs
+**v7** is compatible. It restores the included build-logic builds' `build/` outputs
 under an exact key (`build-logic-cache`, on by default): Gradle counts them as configuration-cache
 inputs, so without them a fresh runner rebuilds configuration even with `cache-encryption-key` set.
 It also adds `cache-read-only`, which forces setup-gradle's Gradle User Home cache writes on or off
 (empty keeps its default), so an app can let one job write the cache and the rest only read it.
 
-**v6** (not yet tagged) is a breaking change for apps that release on Android. Android builds are
+**v6** is a breaking change for apps that release on Android. Android builds are
 `0.0.0-dev` unless `SAGE_RELEASE` is `true` (see [Release workflows](#release-workflows)), so an app
 sets `SAGE_RELEASE: 'true'` at the top level of every workflow that publishes an Android release,
 and updates anything that expects the old debug version `0.1.0`. v6 also installs the Android SDK
@@ -391,7 +415,7 @@ passes `cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}` wherever it 
 openssl rand -base64 16 | gh secret set GRADLE_ENCRYPTION_KEY
 ```
 
-**v5** (not yet tagged) is compatible: it adds `web.yml` and changes nothing else. An app moves to
+**v5** is compatible: it adds `web.yml` and changes nothing else. An app moves to
 it when it adopts the web workflow.
 
 **v4** is a breaking change: the defaults above changed (`submodules`,

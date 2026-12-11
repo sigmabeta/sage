@@ -1,200 +1,236 @@
 package net.sigmabeta.sage.plugins.versioning
 
 import SageAppVersionExtension
+import org.gradle.api.GradleException
 import org.gradle.testfixtures.ProjectBuilder
 import java.io.File
-import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+/** Each platform's version in each [VersioningMode], and the release, nightly and switch failures. */
 class AppVersionTest {
     private val noBranch: (String) -> String? = { null }
+    private val repos = TestRepos()
 
-    @Test
-    fun `desktop and web take the Android name and code with their own platform digit`() {
-        val desktop = appVersionFromDescribe("3.0.1-beta02-13-gabc1234", AppPlatform.Desktop, noBranch)
-        val web = appVersionFromDescribe("3.0.1-beta02-13-gabc1234\n", AppPlatform.Web, noBranch)
-
-        assertEquals(AppVersion("3.0.1-beta02.13", 301321327, "3.0.1", fromTag = true), desktop)
-        assertEquals(AppVersion("3.0.1-beta02.13", 301321337, "3.0.1", fromTag = true), web)
+    /** A project in [dir] with `sage.app.versioning`, its `gradle.properties` holding [gradleProperties]. */
+    private fun extensionIn(dir: File, gradleProperties: String = ""): SageAppVersionExtension {
+        if (gradleProperties.isNotEmpty()) File(dir, "gradle.properties").writeText(gradleProperties)
+        val project = ProjectBuilder.builder().withProjectDir(dir).build()
+        project.pluginManager.apply("sage.app.versioning")
+        return project.extensions.getByType(SageAppVersionExtension::class.java)
     }
 
-    @Test
-    fun `the branch comes from SAGE_BRANCH, then GITHUB_REF_NAME`() {
-        val env = mapOf("SAGE_BRANCH" to "release", "GITHUB_REF_NAME" to "main")
+    private fun versionOf(dir: File, platform: AppPlatform, gradleProperties: String = ""): AppVersion =
+        extensionIn(dir, gradleProperties).forPlatform(platform).get()
 
-        assertEquals(300990029, appVersionFromDescribe("3.0.0-0-gabc1234", AppPlatform.Desktop, env::get).code)
-    }
+    /** The messages of [failure] and its causes, joined, since Gradle wraps a value source's failure. */
+    private fun messages(failure: Throwable): String =
+        generateSequence(failure) { it.cause }.joinToString(" | ") { it.message.orEmpty() }
 
-    @Test
-    fun `the package version is numeric and its major is at least 1`() {
-        fun packageVersion(describe: String) = appVersionFromDescribe(describe, AppPlatform.Desktop, noBranch).packageVersion
-
-        assertEquals("3.0.0", packageVersion("3.0-alpha01-0-gabc1234"))
-        assertEquals("2.1.1", packageVersion("2.1.1-0-gabc1234"))
-        assertEquals("1.4.0", packageVersion("0.4.0-2-gabc1234"))
-        assertEquals("1.0.0", packageVersion("prerelease-0-gabc1234"))
-    }
+    private class Case(val mode: String, val gradleProperties: String, val expected: Map<AppPlatform, AppVersion>)
 
     @Test
-    fun `a tag whose own name ends like a describe suffix still reads whole`() {
-        val version = appVersionFromDescribe("3.0.1-rc01-2-gdeadbeef", AppPlatform.Web, noBranch)
+    fun `every mode versions every platform`() {
+        // HEAD on 1.2.3, with the branch digit of a local build (7) where the machine sets no branch variable.
+        val branch = AppVersioning.standardLayout(AppPlatform.Android).branches.code(System::getenv)
+        val cases = listOf(
+            Case(
+                "release",
+                "sage.versioning.release=true\n",
+                mapOf(
+                    AppPlatform.Android to AppVersion("1.2.3", 123990010 + branch, "1.2.3"),
+                    AppPlatform.Desktop to AppVersion("1.2.3", 123990020 + branch, "1.2.3"),
+                    AppPlatform.Web to AppVersion("1.2.3", 123990030 + branch, "1.2.3"),
+                ),
+            ),
+            Case(
+                "nightly",
+                "sage.versioning.nightly=261210\n",
+                mapOf(
+                    AppPlatform.Android to AppVersion("261210", 2612101, "26.12.10"),
+                    AppPlatform.Desktop to AppVersion("261210", 2612102, "26.12.10"),
+                    AppPlatform.Web to AppVersion("261210", 2612103, "26.12.10"),
+                ),
+            ),
+            Case(
+                "dev",
+                "",
+                mapOf(
+                    AppPlatform.Android to AppVersion("0.0.0-dev", 1, "1.0.0"),
+                    AppPlatform.Desktop to AppVersion("0.0.0-dev", 1, "1.0.0"),
+                    AppPlatform.Web to AppVersion("0.0.0-dev", 1, "1.0.0"),
+                ),
+            ),
+        )
+        assertEquals(AppPlatform.entries.size * 3, cases.sumOf { it.expected.size }, "every mode names every platform")
 
-        assertEquals("3.0.1-rc01.2", version.name)
-    }
-
-    @Test
-    fun `no describe output, or output that is not a describe, is the 0 0 0 fallback`() {
-        assertEquals(AppVersion.FALLBACK, appVersionFromDescribe(null, AppPlatform.Desktop, noBranch))
-        assertEquals(AppVersion.FALLBACK, appVersionFromDescribe("", AppPlatform.Desktop, noBranch))
-        assertEquals(AppVersion.FALLBACK, appVersionFromDescribe("abc1234", AppPlatform.Desktop, noBranch))
-        assertEquals("0.0.0", AppVersion.FALLBACK.name)
-    }
-
-    @Test
-    fun `the hundredth commit past a tag keeps the name and package version and takes code 0, without failing`() {
-        val version = appVersionFromDescribe("3.0.0-100-gabc1234", AppPlatform.Desktop, noBranch)
-
-        assertEquals("3.0.0.100", version.name)
-        assertEquals("3.0.0", version.packageVersion)
-        assertEquals(0, version.code)
-        assertTrue(version.fromTag)
-        val problem = assertNotNull(version.codeProblem)
-        assertTrue("100 commits past tag '3.0.0'" in problem && "using 0" in problem, problem)
-    }
-
-    @Test
-    fun `an unknown pre-release label keeps the name and package version and takes code 0, without failing`() {
-        val version = appVersionFromDescribe("3.0.0-preview1-4-gabc1234", AppPlatform.Web, noBranch)
-
-        assertEquals("3.0.0-preview1.4", version.name)
-        assertEquals("3.0.0", version.packageVersion)
-        assertEquals(0, version.code)
-        val problem = assertNotNull(version.codeProblem)
-        assertTrue("4 commits past tag '3.0.0-preview1'" in problem && "preview1" in problem && "using 0" in problem, problem)
-    }
-
-    @Test
-    fun `a component past its capacity takes code 0 too`() {
-        val version = appVersionFromDescribe("3.10.0-0-gabc1234", AppPlatform.Desktop, noBranch)
-
-        assertEquals(0, version.code)
-        assertEquals("3.10.0", version.packageVersion)
-        assertNotNull(version.codeProblem)
-    }
-
-    @Test
-    fun `a tag that does not read as a version keeps the name and takes the fallback numbers`() {
-        for (tag in listOf("v1.2", "prerelease", "release-candidate", "1.x")) {
-            val version = appVersionFromDescribe("$tag-3-gabc1234", AppPlatform.Desktop, noBranch)
-
-            assertEquals("$tag.3", version.name, tag)
-            assertEquals(AppVersion.FALLBACK.code, version.code, tag)
-            assertEquals(AppVersion.FALLBACK.packageVersion, version.packageVersion, tag)
-            assertTrue(version.fromTag, tag)
-            val problem = assertNotNull(version.codeProblem, tag)
-            assertTrue("'$tag'" in problem, problem)
+        cases.forEach { case ->
+            val extension = extensionIn(repos.tagged("1.2.3"), case.gradleProperties)
+            AppPlatform.entries.forEach { platform ->
+                assertEquals(case.expected.getValue(platform), extension.forPlatform(platform).get(), "${case.mode} $platform")
+            }
+            assertEquals(case.mode == "nightly", extension.nightly.get(), "${case.mode}: nightly")
         }
     }
 
     @Test
-    fun `a packable tag has no problem to report`() {
-        assertNull(appVersionFromDescribe("3.0.1-beta02-13-gabc1234", AppPlatform.Desktop, noBranch).codeProblem)
-        assertNull(appVersionWarning(appVersionFromDescribe("3.0.1-13-gabc1234", AppPlatform.Desktop, noBranch), AppPlatform.Desktop))
+    fun `the switches select the mode, and a release switch other than true is off`() {
+        assertEquals(VersioningMode.Dev, versioningMode(release = null, nightly = null))
+        assertEquals(VersioningMode.Dev, versioningMode(release = "yes", nightly = " "))
+        assertEquals(VersioningMode.Release, versioningMode(release = "true", nightly = ""))
+        assertEquals(VersioningMode.Nightly(NightlyDate.parse("261210")), versioningMode(release = "false", nightly = "261210"))
     }
 
     @Test
-    fun `the warning names the platform, the version and why the code is 0`() {
-        val unpackable = appVersionFromDescribe("3.0.0-100-gabc1234", AppPlatform.Desktop, noBranch)
-        val warning = assertNotNull(appVersionWarning(unpackable, AppPlatform.Desktop))
-        assertTrue("desktop" in warning && "3.0.0.100" in warning && "100 commits past tag '3.0.0'" in warning, warning)
+    fun `both switches at once fail`() {
+        val failure = assertFailsWith<GradleException> { versioningMode(release = "true", nightly = "261210") }
+        assertTrue("both SAGE_RELEASE=true and a nightly date" in failure.message.orEmpty(), failure.message)
 
-        val noTag = assertNotNull(appVersionWarning(AppVersion.FALLBACK, AppPlatform.Web))
-        assertTrue("No git tag" in noTag && "web" in noTag, noTag)
-    }
-
-    // The value source runs the real git against a real repository.
-
-    private fun repository(): File = Files.createTempDirectory("app-version").toFile().also { it.deleteOnExit() }
-
-    private fun git(dir: File, vararg args: String) {
-        val process = ProcessBuilder(listOf("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false") + args)
-            .directory(dir)
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader().readText()
-        check(process.waitFor() == 0) { "git ${args.toList()} failed: $output" }
-    }
-
-    private fun commit(dir: File, message: String) = git(dir, "commit", "-q", "--allow-empty", "-m", message)
-
-    private fun versionOf(dir: File, platform: AppPlatform): AppVersion {
-        val project = ProjectBuilder.builder().withProjectDir(dir).build()
-        project.pluginManager.apply("sage.app.versioning")
-        return project.extensions.getByType(SageAppVersionExtension::class.java).forPlatform(platform).get()
+        val inProject = assertFailsWith<Exception> {
+            extensionIn(repos.tempDir(), "sage.versioning.release=true\nsage.versioning.nightly=261210\n").forPlatform(AppPlatform.Web)
+        }
+        assertTrue("both SAGE_RELEASE=true" in messages(inProject), messages(inProject))
     }
 
     @Test
-    fun `the provider reads the latest tag and the commits since it`() {
-        val dir = repository()
-        git(dir, "init", "-q")
-        commit(dir, "first")
-        git(dir, "tag", "2.1.0")
-        commit(dir, "second")
-        commit(dir, "third")
-
-        val desktop = versionOf(dir, AppPlatform.Desktop)
-
-        assertEquals("2.1.0.2", desktop.name)
-        assertEquals("2.1.0", desktop.packageVersion)
-        assertTrue(desktop.fromTag)
-        // The branch digit depends on the CI variables of the machine running the test.
-        assertEquals(21099022, desktop.code / 10)
+    fun `a nightly date must be six digits forming a calendar date`() {
+        mapOf(
+            "261332" to "not a calendar date",
+            "261131" to "not a calendar date",
+            "260229" to "not a calendar date",
+            "26121" to "not six digits",
+            "2612100" to "not six digits",
+            "26-12-10" to "not six digits",
+            "today" to "not six digits",
+        ).forEach { (value, why) ->
+            val failure = assertFailsWith<GradleException>(value) { NightlyDate.parse(value) }
+            assertTrue(why in failure.message.orEmpty() && "'$value'" in failure.message.orEmpty(), failure.message)
+        }
+        assertEquals("240229", NightlyDate.parse("240229").value)
     }
 
     @Test
-    fun `the provider does not fail a hundred commits past a tag`() {
-        val dir = repository()
-        git(dir, "init", "-q")
-        commit(dir, "tagged")
-        git(dir, "tag", "2.1.0")
-        repeat(100) { commit(dir, "after $it") }
-
-        val web = versionOf(dir, AppPlatform.Web)
-
-        assertEquals("2.1.0.100", web.name)
-        assertEquals("2.1.0", web.packageVersion)
-        assertEquals(0, web.code)
-        assertNotNull(web.codeProblem)
+    fun `a nightly's package version drops leading zeros`() {
+        assertEquals("26.1.5", NightlyDate.parse("260105").packageVersion)
+        assertEquals("27.10.1", NightlyDate.parse("271001").packageVersion)
+        assertEquals(AppVersion("260105", 2601052, "26.1.5"), nightlyAppVersion(NightlyDate.parse("260105"), AppPlatform.Desktop))
     }
 
     @Test
-    fun `a repository without tags falls back to 0 0 0`() {
-        val dir = repository()
-        git(dir, "init", "-q")
-        commit(dir, "first")
+    fun `a release takes the bare tag as its name and the branch from SAGE_BRANCH, then GITHUB_REF_NAME`() {
+        val env = mapOf("SAGE_BRANCH" to "release", "GITHUB_REF_NAME" to "main")
 
-        assertEquals(AppVersion.FALLBACK, versionOf(dir, AppPlatform.Web))
+        assertEquals(AppVersion("3.0.0", 300990029, "3.0.0"), releaseAppVersion("3.0.0-0-gabc1234", AppPlatform.Desktop, env::get))
+        assertEquals(AppVersion("0.4.0", 40990037, "1.4.0"), releaseAppVersion("0.4.0-0-gabc1234\n", AppPlatform.Web, noBranch))
     }
 
     @Test
-    fun `a directory without git falls back to 0 0 0`() {
-        assertEquals(AppVersion.FALLBACK, versionOf(repository(), AppPlatform.Desktop))
+    fun `a release on a tag that is not strict X Y Z fails`() {
+        for (tag in listOf("3.0.1-beta02", "3.0", "v1.2.0", "1.2.3.4", "nightly")) {
+            val failure = assertFailsWith<GradleException>(tag) { releaseAppVersion("$tag-0-gabc1234", AppPlatform.Desktop, noBranch) }
+            assertTrue("of the form X.Y.Z" in failure.message.orEmpty() && "'$tag'" in failure.message.orEmpty(), failure.message)
+        }
     }
 
     @Test
-    fun `a shallow clone that does not reach the tag falls back to 0 0 0`() {
-        val origin = repository()
-        git(origin, "init", "-q")
-        commit(origin, "first")
-        git(origin, "tag", "1.0.0")
-        commit(origin, "second")
-        val clone = repository()
-        git(clone, "clone", "-q", "--depth", "1", "--no-tags", "file://${origin.absolutePath}", ".")
+    fun `a release tag with a leading zero in a component fails`() {
+        // 1.02.3 would pack to the same code as 1.2.3, so two tags would name one release.
+        for (tag in listOf("01.2.3", "1.02.3", "1.2.03", "00.1.0")) {
+            val failure = assertFailsWith<GradleException>(tag) { releaseAppVersion("$tag-0-gabc1234", AppPlatform.Web, noBranch) }
+            assertTrue("of the form X.Y.Z" in failure.message.orEmpty() && "'$tag'" in failure.message.orEmpty(), failure.message)
+        }
+    }
 
-        assertEquals(AppVersion.FALLBACK, versionOf(clone, AppPlatform.Desktop))
+    @Test
+    fun `a release with commits after its tag fails`() {
+        val failure = assertFailsWith<GradleException> { releaseAppVersion("1.2.0-3-gabc1234", AppPlatform.Web, noBranch) }
+
+        assertTrue("3 commit(s) after tag '1.2.0'" in failure.message.orEmpty(), failure.message)
+    }
+
+    @Test
+    fun `a release whose minor or patch is 10 or more fails`() {
+        for (tag in listOf("3.10.0", "3.0.10")) {
+            val failure = assertFailsWith<GradleException>(tag) { releaseAppVersion("$tag-0-gabc1234", AppPlatform.Desktop, noBranch) }
+            assertTrue("release tag '$tag' doesn't fit the standard version code" in failure.message.orEmpty(), failure.message)
+        }
+    }
+
+    @Test
+    fun `a release with no tag fails`() {
+        for (describe in listOf(null, "", "abc1234")) {
+            val failure = assertFailsWith<GradleException> { releaseAppVersion(describe, AppPlatform.Desktop, noBranch) }
+            assertTrue("no X.Y.Z tag is reachable from HEAD" in failure.message.orEmpty(), failure.message)
+        }
+    }
+
+    // Real git, real repositories.
+
+    @Test
+    fun `describe ignores the rolling nightly tag`() {
+        val dir = repos.tagged("2.1.0")
+        repos.commit(dir, "nightly build")
+        repos.git(dir, "tag", "nightly")
+
+        assertTrue(gitDescribe(dir).orEmpty().startsWith("2.1.0-1-g"), gitDescribe(dir))
+    }
+
+    @Test
+    fun `a release on a commit tagged both X Y Z and nightly reads X Y Z`() {
+        val dir = repos.tagged("2.1.0")
+        repos.git(dir, "tag", "nightly")
+
+        assertEquals("2.1.0", versionOf(dir, AppPlatform.Desktop, RELEASE_ON).name)
+    }
+
+    @Test
+    fun `a release reads the git it is built in when the value is read`() {
+        val dir = repos.tagged("2.1.0")
+        val desktop = extensionIn(dir, RELEASE_ON).desktop
+
+        repos.commit(dir, "second")
+        repos.git(dir, "tag", "2.2.0")
+
+        assertEquals("2.2.0", desktop.get().name)
+    }
+
+    @Test
+    fun `a release past its tag, on a pre-release tag, or without git fails when its version is read`() {
+        val past = repos.tagged("2.1.0", commitsAfter = 2)
+        val pastFailure = assertFailsWith<Exception> { versionOf(past, AppPlatform.Web, RELEASE_ON) }
+        assertTrue("2 commit(s) after tag '2.1.0'" in messages(pastFailure), messages(pastFailure))
+
+        val beta = repos.tagged("3.0.0-beta02")
+        val betaFailure = assertFailsWith<Exception> { versionOf(beta, AppPlatform.Desktop, RELEASE_ON) }
+        assertTrue("'3.0.0-beta02'" in messages(betaFailure), messages(betaFailure))
+
+        val noGit = assertFailsWith<Exception> { versionOf(repos.tempDir(), AppPlatform.Desktop, RELEASE_ON) }
+        assertTrue("no X.Y.Z tag is reachable" in messages(noGit), messages(noGit))
+    }
+
+    @Test
+    fun `a shallow clone that does not reach the tag fails a release`() {
+        val origin = repos.tagged("1.0.0", commitsAfter = 1)
+        val clone = repos.tempDir()
+        repos.git(clone, "clone", "-q", "--depth", "1", "--no-tags", "file://${origin.absolutePath}", ".")
+
+        val failure = assertFailsWith<Exception> { versionOf(clone, AppPlatform.Desktop, RELEASE_ON) }
+        assertTrue("no X.Y.Z tag is reachable" in messages(failure), messages(failure))
+    }
+
+    @Test
+    fun `dev and nightly builds read no git, so they need none`() {
+        assertEquals(AppVersion.DEV, versionOf(repos.tempDir(), AppPlatform.Desktop))
+        assertEquals("261210", versionOf(repos.tempDir(), AppPlatform.Web, "sage.versioning.nightly=261210\n").name)
+        // Past a pre-release tag, where a release would fail.
+        assertEquals(AppVersion.DEV, versionOf(repos.tagged("3.0.0-beta02", commitsAfter = 2), AppPlatform.Web))
+        assertFalse(extensionIn(repos.tempDir()).nightly.get())
+    }
+
+    private companion object {
+        const val RELEASE_ON = "sage.versioning.release=true\n"
     }
 }
