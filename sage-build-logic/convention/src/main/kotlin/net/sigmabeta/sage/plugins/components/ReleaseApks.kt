@@ -7,8 +7,9 @@ import com.android.build.api.variant.BuiltArtifact
 import com.android.build.api.variant.BuiltArtifactsLoader
 import com.android.build.api.variant.FilterConfiguration
 import io.github.reactivecircus.appversioning.tasks.GenerateAppVersionInfo
+import net.sigmabeta.sage.plugins.versioning.VersioningMode
 import net.sigmabeta.sage.plugins.versioning.generateTaskName
-import net.sigmabeta.sage.plugins.versioning.releaseVersioning
+import net.sigmabeta.sage.plugins.versioning.versioningMode
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.Project
@@ -47,19 +48,27 @@ fun collectReleaseApksTaskName(variantName: String): String =
 fun releaseApkAbiLabel(apk: BuiltArtifact): String =
     apk.filters.firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier ?: UNIVERSAL_ABI_LABEL
 
-/** `<prefix>-<versionName>-<abi>.apk`, the name a release APK is published under. */
-fun releaseApkFileName(prefix: String, versionName: String, abi: String): String =
-    "$prefix-$versionName-$abi.apk"
+/**
+ * `<prefix>-[nightly-]<versionName>-<abi>.apk`, the name a release APK is published under. Only a nightly inserts
+ * `nightly` before its version name, which is the date, so its files read `an-app-nightly-261211-universal.apk` and
+ * can't be taken for a release's; a release and a dev build keep the plain shape.
+ */
+fun releaseApkFileName(prefix: String, versionName: String, abi: String, nightly: Boolean = false): String =
+    "$prefix-${if (nightly) "nightly-" else ""}$versionName-$abi.apk"
 
-/** `<prefix>-<versionName>-mapping.txt.gz`, the R8 mapping that retraces a crash from that release. */
-fun releaseMappingFileName(prefix: String, versionName: String): String =
-    "$prefix-$versionName-mapping.txt.gz"
+/**
+ * `<prefix>-[nightly-]<versionName>-mapping.txt.gz`, the R8 mapping that retraces a crash from that release.
+ * [nightly] adds the word exactly as it does in [releaseApkFileName].
+ */
+fun releaseMappingFileName(prefix: String, versionName: String, nightly: Boolean = false): String =
+    "$prefix-${if (nightly) "nightly-" else ""}$versionName-mapping.txt.gz"
 
 /**
  * `sage.android.app`'s `collect<variant>Apks`: copies a release variant's APKs (one per ABI split, or the universal
  * one) to `build/outputs/release-apks/`, named `<prefix>-<versionName>[-<abi>].apk`, and gzips the R8 mapping as
- * `<prefix>-<versionName>-mapping.txt.gz` when the build was minified. CI uploads that directory as the release
- * assets.
+ * `<prefix>-<versionName>-mapping.txt.gz` when the build was minified. A nightly inserts `nightly-` before the date
+ * that is its version name (`<prefix>-nightly-<date>-<abi>.apk`), so its files are not mistaken for a release's. CI
+ * uploads that directory as the release assets.
  *
  * In a release (`SAGE_RELEASE=true`), the version name is the app-versioning plugin's output (the file its generate
  * task writes), so the task never reads git itself and works with the configuration cache. Otherwise the name is the
@@ -72,7 +81,10 @@ internal fun Project.configureCollectReleaseApksTask(extension: ApplicationAndro
         val generateTaskName = generateTaskName(variant.name)
         // Outside a release the variant has a nightly or synthetic version of its own, which names the files, and the
         // plugin's task needn't run.
-        val synthetic = !releaseVersioning()
+        val mode = versioningMode()
+        val synthetic = mode != VersioningMode.Release
+        // Only a nightly adds "nightly" to the names; the version name alone would read as a release date.
+        val isNightly = mode is VersioningMode.Nightly
         if (!synthetic && generateTaskName !in project.tasks.names) {
             logger.warn(
                 "collect${variant.name.replaceFirstChar(Char::uppercaseChar)}Apks is skipped: " +
@@ -94,6 +106,7 @@ internal fun Project.configureCollectReleaseApksTask(extension: ApplicationAndro
                 versionNameFile.set(generate.flatMap { it.versionNameFile })
             }
             prefix.set(providers.gradleProperty(RELEASE_APK_PREFIX_PROPERTY).orElse(isolated.rootProject.name))
+            nightly.set(isNightly)
             outputDirectory.set(releaseApkOutputDirectory(variant))
             if (variant.isMinifyEnabled) {
                 mappingFile.set(variant.artifacts.get(SingleArtifact.OBFUSCATION_MAPPING_FILE))
@@ -112,7 +125,7 @@ private fun Project.releaseApkOutputDirectory(variant: ApplicationVariant) =
 
 /**
  * Copies a release variant's APKs and R8 mapping to a directory named by the version, so CI can upload them as the
- * release assets without renaming them.
+ * release assets without renaming them. A nightly ([nightly]) inserts `nightly-` before its date.
  */
 @DisableCachingByDefault(because = "Copies files; not worth caching")
 abstract class CollectReleaseApks : DefaultTask() {
@@ -145,6 +158,13 @@ abstract class CollectReleaseApks : DefaultTask() {
     @get:Input
     abstract val prefix: Property<String>
 
+    /**
+     * Whether this build is a nightly, which inserts `nightly-` before the version name. The mode is fixed when the
+     * task is configured, so the naming rule doesn't depend on anything read at execution time.
+     */
+    @get:Input
+    abstract val nightly: Property<Boolean>
+
     @get:OutputDirectory
     abstract val outputDirectory: DirectoryProperty
 
@@ -158,6 +178,7 @@ abstract class CollectReleaseApks : DefaultTask() {
             )
         }
         val prefix = prefix.get()
+        val isNightly = nightly.get()
         val apks = builtArtifactsLoader.get().load(apkDirectory.get())
             ?: throw GradleException("Cannot read the release APKs in ${apkDirectory.get().asFile}")
         check(apks.elements.isNotEmpty()) {
@@ -169,7 +190,7 @@ abstract class CollectReleaseApks : DefaultTask() {
         output.mkdirs()
 
         apks.elements.forEach { apk ->
-            val name = releaseApkFileName(prefix, versionName, releaseApkAbiLabel(apk))
+            val name = releaseApkFileName(prefix, versionName, releaseApkAbiLabel(apk), isNightly)
             fileSystemOperations.copy {
                 from(File(apk.outputFile))
                 into(output)
@@ -185,7 +206,7 @@ abstract class CollectReleaseApks : DefaultTask() {
                     "No R8 mapping at $mapping: the release was minified, so its mapping should exist.",
                 )
             }
-            val name = releaseMappingFileName(prefix, versionName)
+            val name = releaseMappingFileName(prefix, versionName, isNightly)
             GZIPOutputStream(File(output, name).outputStream().buffered()).use { gzip ->
                 mapping.inputStream().use { it.copyTo(gzip) }
             }
