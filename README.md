@@ -78,6 +78,7 @@ and updating SAGE later.
 | [Modules](docs/modules.md) | Every library module and its coordinates |
 | [Convention plugins](docs/convention-plugins.md) | Each plugin and what it configures |
 | [App versioning](docs/app-versioning.md) | Version names and codes from git tags |
+| [Releasing](docs/releasing.md) | The `main`/`release` branch model, strict tags, the release, nightly and Play promotion workflows |
 | [Detekt rules](docs/detekt.md) | SAGE's shared rule set and the move to detekt 2 |
 | [Warnings as errors](docs/warnings-as-errors.md) | Failing the build on warnings, and updating an app for it |
 | [Developing SAGE](docs/developing-sage.md) | Requirements, the verification gate and scripts for working on SAGE itself |
