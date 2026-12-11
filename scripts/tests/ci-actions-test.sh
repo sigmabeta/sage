@@ -1074,6 +1074,90 @@ expect 'play: a fraction on a halted release passes' "$rc" 0
 play_promote inProgress '1.5'
 expect 'play: a fraction above 1 is refused' "$rc" 1
 
+# ---- nightly-prepare's decision, through its own script ----------------------------------------
+# A missing release or ref is not an error for the step, but `gh api` does not agree: it exits 1 and
+# prints the 404 body to stdout, so a reader that keeps that output sees a release that is not
+# there. A stub `gh` over a state directory answers the two reads that matter and fails like the
+# real one on a missing one; the case that matters is a missing release with the tag at the tip,
+# which must still build.
+mkdir -p "$WORK/gh-api-bin"
+cat > "$WORK/gh-api-bin/gh" <<'GH'
+#!/usr/bin/env bash
+set -uo pipefail
+state="$GH_STATE"
+[ "${1:-}" = 'api' ] || { echo "unexpected gh $*" >&2; exit 1; }
+path="$2"
+case "$path" in
+  "repos/$GH_REPO") cat "$state/branch" ;;
+  "repos/$GH_REPO/commits/nightly")
+    if [ -f "$state/nightly" ]; then cat "$state/nightly"
+    else echo '{"message":"Not Found","documentation_url":"https://docs.github.com/rest","status":"404"}'; exit 1; fi
+    ;;
+  "repos/$GH_REPO/commits/"*) cat "$state/sha" ;;
+  "repos/$GH_REPO/releases/tags/nightly")
+    if [ -f "$state/release" ]; then cat "$state/release"
+    else echo '{"message":"Not Found","documentation_url":"https://docs.github.com/rest","status":"404"}'; exit 1; fi
+    ;;
+  *) echo "unexpected gh api $path" >&2; exit 1 ;;
+esac
+GH
+chmod +x "$WORK/gh-api-bin/gh"
+
+PREP="$WORK/nightly-prepare.sh"
+ruby -ryaml -e '
+  doc = YAML.safe_load(File.read(ARGV[0]), aliases: false)
+  step = doc["jobs"].values.flat_map { |j| j["steps"] }.find { |s| s["run"].to_s.include?("releases/tags/nightly") }
+  File.write(ARGV[1], step["run"])
+' "$ROOT/.github/workflows/nightly-prepare.yml" "$PREP"
+
+TIP='1111111111111111111111111111111111111111'
+OTHER='2222222222222222222222222222222222222222'
+# The stub's state: a default branch, the tip, and a nightly release (tag_name) and tag (sha).
+prep_state() { # <release tag or ''> <nightly ref sha or ''>
+  STATE="$WORK/prep-$RANDOM$RANDOM"
+  mkdir -p "$STATE"
+  printf 'main\n' > "$STATE/branch"
+  printf '%s\n' "$TIP" > "$STATE/sha"
+  if [ -n "$1" ]; then printf '%s\n' "$1" > "$STATE/release"; fi
+  if [ -n "$2" ]; then printf '%s\n' "$2" > "$STATE/nightly"; fi
+}
+# nightly-prepare writes single-line outputs as plain `name=value`, not `name<<delim` blocks.
+plain_of() { grep -m1 "^$2=" "$1" 2>/dev/null | cut -d= -f2-; }
+# Runs the step with force $1; its outputs land in $OUT, stdout in $WORK/log, status in $rc.
+prep_run() {
+  OUT="$STATE/out"
+  : > "$OUT"
+  PATH="$WORK/gh-api-bin:$PATH" GH_STATE="$STATE" GH_REPO='owner/repo' FORCE="${1:-false}" \
+    GITHUB_OUTPUT="$OUT" bash "$PREP" > "$WORK/log" 2>&1
+  rc=$?
+}
+
+prep_state nightly "$TIP"
+prep_run false
+expect 'prepare: release and tag at the tip succeeds' "$rc" 0
+expect 'prepare: release and tag at the tip skips' "$(plain_of "$OUT" skip)" 'true'
+expect 'prepare: reports the tip' "$(plain_of "$OUT" sha)" "$TIP"
+expect 'prepare: dates the build in UTC' "$(plain_of "$OUT" date)" "$(date -u +%y%m%d)"
+
+# The regression: gh exits 1 and prints {"message":"Not Found",…} to stdout for the missing
+# release. Reading that as a tag makes the release look present and skips a build that never ran.
+prep_state '' "$TIP"
+prep_run false
+expect 'prepare: a missing release succeeds' "$rc" 0
+expect 'prepare: a missing release does not skip a build at the tip' "$(plain_of "$OUT" skip)" 'false'
+
+prep_state nightly ''
+prep_run false
+expect 'prepare: a missing tag does not skip' "$(plain_of "$OUT" skip)" 'false'
+
+prep_state nightly "$OTHER"
+prep_run false
+expect 'prepare: a tag on another commit does not skip' "$(plain_of "$OUT" skip)" 'false'
+
+prep_state nightly "$TIP"
+prep_run true
+expect 'prepare: force builds anyway' "$(plain_of "$OUT" skip)" 'false'
+
 # ---- the web workflow's input checks, through its own scripts ----------------------------------
 # Writes the `run` of web.yml's step named $1 to file $2.
 web_step() {
