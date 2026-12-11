@@ -53,20 +53,20 @@ jobs:
         id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+          GH_REPO: ${{ github.repository }}
           FORCE: ${{ inputs.force }}
         run: |
           set -euo pipefail
           date="$(date -u +%y%m%d)"
-          branch="$(gh api "repos/$REPO" --jq .default_branch)"
-          sha="$(gh api "repos/$REPO/commits/$branch" --jq .sha)"
+          branch="$(gh api "repos/$GH_REPO" --jq .default_branch)"
+          sha="$(gh api "repos/$GH_REPO/commits/$branch" --jq .sha)"
           if [ -z "$sha" ]; then
             echo "::error::could not resolve the tip of $branch"
             exit 1
           fi
           # `commits/<ref>` resolves the tag to the commit it points at, annotated or not. No tag
           # yet is not an error: it means nothing has been built.
-          nightly="$(gh api "repos/$REPO/commits/nightly" --jq .sha 2>/dev/null || true)"
+          nightly="$(gh api "repos/$GH_REPO/commits/nightly" --jq .sha 2>/dev/null || true)"
           skip=false
           if [ "$FORCE" != 'true' ] && [ "$nightly" = "$sha" ]; then
             skip=true

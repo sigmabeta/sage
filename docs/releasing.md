@@ -250,6 +250,12 @@ can install beside the release build and that the site links to. Apps without a 
 - **One rolling release.** Every night deletes the `nightly` GitHub prerelease, moves the `nightly`
   tag to the new commit and recreates it with the new assets. Old nightlies are not kept. The tag is
   not a version and the versioning code ignores it.
+- **A short gap.** Deleting last night's release and creating tonight's are two API calls, so for a
+  few seconds there is no `nightly` release and no assets: a download link taken from the previous
+  night can 404 in that window and works again once the new release exists. The site build is
+  dispatched after publishing, so what it renders is the new release; the gap only matters to a link
+  someone already holds. Publishing a release under a temporary name and renaming it would remove the
+  gap, and is not worth a second moving name.
 - **Skipping.** A nightly is skipped when the `nightly` tag already points at the default branch's
   tip, so a quiet week builds one nightly, not seven. `force` builds anyway.
 

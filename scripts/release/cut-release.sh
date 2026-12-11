@@ -83,7 +83,9 @@ HAVE_REMOTE=0
 if git remote get-url "$REMOTE" >/dev/null 2>&1; then
   HAVE_REMOTE=1
   note "Fetching $REMOTE (with tags)"
-  git fetch --tags --prune "$REMOTE" >&2 || die "could not fetch the remote '$REMOTE'"
+  # Tags are only added, never removed: a tag that exists in this checkout but not on the remote
+  # (cut locally, or on a mirror) must survive the run. That rules out --prune-tags.
+  git fetch --tags "$REMOTE" >&2 || die "could not fetch the remote '$REMOTE'"
 elif [ "$PUSH" = 1 ]; then
   die "--push needs the remote '$REMOTE', which this repository does not have"
 fi

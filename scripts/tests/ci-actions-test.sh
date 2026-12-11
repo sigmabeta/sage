@@ -546,6 +546,24 @@ release.each do |name, doc|
   end
 end
 
+# `gh` infers the repository from the checkout, so a job that never checks out has none: every
+# step there that runs it must be handed GH_REPO. `gh api` with a full path is not enough, since the
+# steps also use `gh release` and `gh workflow`, which take the repository from the context.
+release.each do |name, doc|
+  next if doc.nil?
+
+  (doc['jobs'] || {}).each do |id, job|
+    steps = job['steps'] || []
+    next if steps.any? { |step| step['uses'].to_s.start_with?('actions/checkout@') }
+
+    steps.each do |step|
+      next unless step['run'].to_s =~ /(^|[^\w-])gh\s/
+      check((step['env'] || {}).key?('GH_REPO'),
+            "#{name}: job #{id} has no checkout, so step #{step['name'] || '?'} runs gh without GH_REPO")
+    end
+  end
+end
+
 released = lambda do |name|
   (trigger(release[name]) || {})['workflow_call'] || {}
 end

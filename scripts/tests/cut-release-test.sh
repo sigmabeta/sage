@@ -86,6 +86,7 @@ trailer_of() { g -C "$APP" log -1 --format='%(trailers:key=Source-Commit,valueon
 remote_ref() { g -C "$ORIGIN" rev-parse --verify --quiet "$1" 2>/dev/null; }
 
 assert_no_tag() { assert_eq "$1: no tag $2" '' "$(tag_commit "$2")"; }
+assert_tag() { if g -C "$APP" rev-parse --verify --quiet "refs/tags/$2" >/dev/null; then ok; else bad "$1: missing tag $2"; fi; }
 
 # ---- the first release: no parent, nothing pushed without --push --------------------------------
 new_app first
@@ -117,6 +118,19 @@ assert_eq 'second: the trailer is the source commit' "$MAIN" "$(trailer_of "$SEC
 assert_eq 'second: the tag is on the new release commit' "$SECOND" "$(tag_commit 1.1.0)"
 assert_eq 'second: the local branch moved to it' "$SECOND" "$(g -C "$APP" rev-parse refs/heads/release)"
 assert_eq 'second: still nothing pushed' '' "$(remote_ref refs/heads/release)"
+
+# ---- a local-only tag survives: the fetch adds tags, it never removes them ----------------------
+# Apps run this script locally, where a tag cut by hand but never pushed is still theirs.
+new_app localtags
+g -C "$APP" tag local-only
+g -C "$APP" tag 0.9.0                 # strict, and below the release: it must not block or move
+run_release --push 1.0.0
+assert_rc 'localtags: succeeds' 0
+assert_tag 'localtags: a non-version local tag survives' local-only
+assert_tag 'localtags: a local-only version tag survives' 0.9.0
+assert_eq 'localtags: neither was pushed' '' "$(remote_ref refs/tags/local-only)"
+assert_eq 'localtags: the local-only version tag was not pushed' '' "$(remote_ref refs/tags/0.9.0)"
+assert_eq 'localtags: the release tag was pushed' "$(out_value release-commit)" "$(remote_ref 'refs/tags/1.0.0^{commit}')"
 
 # ---- versions that are not strict ---------------------------------------------------------------
 new_app versions
