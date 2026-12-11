@@ -13,6 +13,11 @@
 # a release stops being reproducible from main. `--adopt-existing-release` skips the check once, for
 # a repository whose `release` branch predates this script.
 #
+# A cut is all or nothing: the annotated tag object is made before either ref moves, and a failure
+# after the branch moves (the tag, the push) puts both refs back, so a retry starts clean. Versions
+# only go up, counted against every tag that starts like `X.Y.Z`, so a legacy `3.1.0-beta05` sets the
+# floor at 3.1.0 without blocking 3.1.0 itself.
+#
 # Run from the app's repository root. An app includes SAGE as the submodule `sage`, so it calls
 # `sage/scripts/release/cut-release.sh`.
 #
@@ -66,16 +71,20 @@ if [ -z "$VERSION" ]; then usage >&2; exit 2; fi
 git rev-parse --git-dir >/dev/null 2>&1 || die "not a git repository: $PWD (run this from the app's repository root)"
 
 # ---- the version ------------------------------------------------------------------------------
-# Strict, with no prefix and no pre-release label: the beta *track* is Play's pre-release, so a tag
-# never needs a label. The standard version-code layout gives minor and patch one digit each, and it
-# is frozen because published codes depend on it; 10 in either one means the next component moves.
-if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-  die "version '$VERSION' is not a strict X.Y.Z release version: releases are tagged without a prefix or a pre-release label"
+# Strict, with no prefix, no pre-release label and no leading zeros: the beta *track* is Play's
+# pre-release, so a tag never needs a label, and `1.02.3` would pack exactly like `1.2.3`. The
+# standard version-code layout gives minor and patch one digit each, and it is frozen because
+# published codes depend on it; 10 in either one means the next component moves. That is checked
+# first, so 1.10.0 gets the advice to bump rather than "not a strict X.Y.Z".
+if printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+  minor="$(printf '%s' "${VERSION#*.}" | sed 's/\..*$//')"
+  patch="${VERSION##*.}"
+  if [ $((10#$minor)) -gt 9 ] || [ $((10#$patch)) -gt 9 ]; then
+    die "version $VERSION cannot be packed into a version code: minor and patch are one digit each (0-9), so bump the next component up instead (1.10.0 -> 2.0.0, 1.2.10 -> 1.3.0)"
+  fi
 fi
-minor="$(printf '%s' "${VERSION#*.}" | sed 's/\..*$//')"
-patch="${VERSION##*.}"
-if [ $((10#$minor)) -gt 9 ] || [ $((10#$patch)) -gt 9 ]; then
-  die "version $VERSION cannot be packed into a version code: minor and patch are one digit each (0-9), so bump the next component up instead (1.10.0 -> 2.0.0, 1.2.10 -> 1.3.0)"
+if ! printf '%s' "$VERSION" | grep -Eq '^(0|[1-9][0-9]*)\.[0-9]\.[0-9]$'; then
+  die "version '$VERSION' is not a strict X.Y.Z release version: releases are tagged without a prefix, a pre-release label or a leading zero in a component"
 fi
 
 # ---- the remote, the source and the existing tags ----------------------------------------------
@@ -84,8 +93,11 @@ if git remote get-url "$REMOTE" >/dev/null 2>&1; then
   HAVE_REMOTE=1
   note "Fetching $REMOTE (with tags)"
   # Tags are only added, never removed: a tag that exists in this checkout but not on the remote
-  # (cut locally, or on a mirror) must survive the run. That rules out --prune-tags.
-  git fetch --tags "$REMOTE" >&2 || die "could not fetch the remote '$REMOTE'"
+  # (cut locally, or on a mirror) must survive the run. That rules out --prune-tags. --force is the
+  # other half: the rolling `nightly` tag moves every night, and without it the second night's fetch
+  # refuses the update ("would clobber existing tag") and exits non-zero. --force updates a moved tag
+  # and deletes nothing.
+  git fetch --tags --force "$REMOTE" >&2 || die "could not fetch the remote '$REMOTE'"
 elif [ "$PUSH" = 1 ]; then
   die "--push needs the remote '$REMOTE', which this repository does not have"
 fi
@@ -109,17 +121,25 @@ if [ "$HAVE_REMOTE" = 1 ]; then
   esac
 fi
 
-# Every strict tag, from local refs (which the fetch above updates from the remote). A version only
-# goes up: published codes are ordered by it, and a lowered version would ship below what Play has.
+# Every tag that starts like a version, compared by its numeric X.Y.Z prefix, from local refs (which
+# the fetch above updates from the remote). A version only goes up: published codes are ordered by
+# it, and a lowered version would ship below what Play has. A legacy pre-release tag counts by its
+# prefix, because `3.1.0-beta05` shipped a code below `3.1.0`: cutting 3.1.0 after it is the next
+# step up (equal prefix, the final outranks the pre-release), and anything lower is refused.
 LATEST=""
+LATEST_TAG=""
 while IFS= read -r tag; do
   [ -n "$tag" ] || continue
-  printf '%s' "$tag" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || continue
-  if [ -z "$LATEST" ]; then LATEST="$tag"; continue; fi
-  if [ "$(printf '%s\n%s\n' "$LATEST" "$tag" | sort -V | tail -n 1)" = "$tag" ]; then LATEST="$tag"; fi
+  prefix="$(printf '%s' "$tag" | sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*$/\1/p')"
+  [ -n "$prefix" ] || continue
+  if [ -z "$LATEST" ] || [ "$(printf '%s\n%s\n' "$LATEST" "$prefix" | sort -V | tail -n 1)" = "$prefix" ]; then
+    LATEST="$prefix"
+    LATEST_TAG="$tag"
+  fi
 done < <(git tag -l)
-if [ -n "$LATEST" ] && [ "$(printf '%s\n%s\n' "$LATEST" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then
-  die "version $VERSION is not greater than the latest release tag, $LATEST: versions only go up"
+if [ -n "$LATEST" ] && [ "$LATEST" != "$VERSION" ] &&
+  [ "$(printf '%s\n%s\n' "$LATEST" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then
+  die "version $VERSION is not greater than the latest release tag, $LATEST_TAG: versions only go up"
 fi
 
 # ---- the release tip ---------------------------------------------------------------------------
@@ -158,6 +178,13 @@ else
   COMMIT="$(git commit-tree "$SRC_SHA^{tree}" -m "Release $VERSION" -m "Source-Commit: $SRC_SHA")"
 fi
 
+# The annotated tag is an object of its own, so it is made before any ref moves: a failure here
+# leaves `release` and the tags exactly as they were. (`git tag -a` would create the tag after the
+# branch had already moved, and a refused tag would leave a release nobody can retry.)
+TAG_OBJECT="$(printf 'object %s\ntype commit\ntag %s\ntagger %s\n\nRelease %s\n' \
+  "$COMMIT" "$VERSION" "$(git var GIT_COMMITTER_IDENT)" "$VERSION" | git mktag)" \
+  || die "could not create the annotated tag $VERSION"
+
 # The branch moves only through update-ref, so `release` need not be checked out and cannot be. If it
 # is checked out, a checkout would own the ref and the update would fight it.
 while IFS= read -r line; do
@@ -168,24 +195,35 @@ done < <(git worktree list --porcelain)
 
 if git rev-parse --verify --quiet "refs/heads/release" >/dev/null; then
   OLD="$(git rev-parse "refs/heads/release")"
-  git update-ref -m "release $VERSION" refs/heads/release "$COMMIT" "$OLD"
 else
   OLD=""
-  git update-ref -m "release $VERSION" refs/heads/release "$COMMIT" ""
 fi
-git tag -a -m "Release $VERSION" "$VERSION" "$COMMIT"
+
+# A half-cut release is not a release: from the first ref move on, any failure (the tag's update, the
+# push) puts both refs back where they were, so a retry does not meet its own tag or branch commit.
+MOVED=0
+undo_release() {
+  [ "$MOVED" = 1 ] || return 0
+  git update-ref -d "refs/tags/$VERSION" "$TAG_OBJECT" >/dev/null 2>&1 || true
+  if [ -n "$OLD" ]; then
+    git update-ref -m "undo release $VERSION" refs/heads/release "$OLD" "$COMMIT" >/dev/null 2>&1 || true
+  else
+    git update-ref -d refs/heads/release "$COMMIT" >/dev/null 2>&1 || true
+  fi
+}
+trap undo_release EXIT
+
+MOVED=1
+git update-ref -m "release $VERSION" refs/heads/release "$COMMIT" "$OLD" \
+  || die "could not move release to $COMMIT"
+git update-ref -m "release $VERSION" "refs/tags/$VERSION" "$TAG_OBJECT" \
+  || die "could not create the tag $VERSION; the release branch was not left moved"
 
 # ---- push, or say how to -----------------------------------------------------------------------
 if [ "$PUSH" = 1 ]; then
   note "Pushing $VERSION to $REMOTE"
   if ! git push --atomic "$REMOTE" "$COMMIT:refs/heads/release" "refs/tags/$VERSION" >&2; then
-    # Nothing left the remote, so undo the local refs: a retry must not meet its own tag.
-    git tag -d "$VERSION" >/dev/null 2>&1 || true
-    if [ -n "$OLD" ]; then
-      git update-ref refs/heads/release "$OLD" "$COMMIT" || true
-    else
-      git update-ref -d refs/heads/release "$COMMIT" || true
-    fi
+    # Nothing left the remote, so the trap undoes the local refs: a retry must not meet its own tag.
     die "the push failed; the local release ref and tag were removed"
   fi
 else
@@ -193,6 +231,7 @@ else
   note "  git push --atomic $REMOTE $COMMIT:refs/heads/release refs/tags/$VERSION"
 fi
 
+MOVED=0
 printf 'version=%s\n' "$VERSION"
 printf 'release-commit=%s\n' "$COMMIT"
 printf 'source-commit=%s\n' "$SRC_SHA"

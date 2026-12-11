@@ -132,9 +132,23 @@ assert_eq 'localtags: neither was pushed' '' "$(remote_ref refs/tags/local-only)
 assert_eq 'localtags: the local-only version tag was not pushed' '' "$(remote_ref refs/tags/0.9.0)"
 assert_eq 'localtags: the release tag was pushed' "$(out_value release-commit)" "$(remote_ref 'refs/tags/1.0.0^{commit}')"
 
+# ---- a moved tag on the remote is fetched, not refused ----------------------------------------
+# The rolling `nightly` tag moves every night. Plain `git fetch --tags` refuses an update that would
+# clobber the local tag and exits non-zero, which would stop the cut from the second night on.
+new_app nightlytag
+g -C "$APP" tag nightly
+g -C "$APP" push -q origin refs/tags/nightly
+advance_main two
+g -C "$APP" push -q --force origin "$(g -C "$APP" rev-parse main):refs/tags/nightly"
+assert_ne 'nightlytag: the local nightly is stale' "$(g -C "$APP" rev-parse main)" "$(tag_commit nightly)"
+run_release 1.0.0
+assert_rc 'nightlytag: a moved nightly tag does not stop the cut' 0
+assert_eq 'nightlytag: the fetch updated the local nightly' "$(g -C "$APP" rev-parse main)" "$(tag_commit nightly)"
+assert_tag 'nightlytag' 1.0.0
+
 # ---- versions that are not strict ---------------------------------------------------------------
 new_app versions
-for v in v1.2.3 1.2 1.2.3-beta01 1.2.3.4 1.2.x 01.2; do
+for v in v1.2.3 1.2 1.2.3-beta01 1.2.3.4 1.2.x 01.2 01.2.3 1.02.3 1.2.03 00.1.0; do
   run_release "$v"
   assert_rc "version '$v' is refused" 1
   assert_contains "version '$v': a strict X.Y.Z error" "$(cat "$ERR")" 'not a strict X.Y.Z release version'
@@ -159,6 +173,19 @@ run_release 1.0.5
 assert_rc 'a lower version is refused' 1
 assert_contains 'a lower version: names the latest tag' "$(cat "$ERR")" 'not greater than the latest release tag, 1.1.0'
 assert_no_tag 'a lower version' 1.0.5
+
+# A legacy pre-release tag counts by its numeric prefix: 3.1.0-beta05 shipped a code below 3.1.0, so
+# 3.1.0 is the next step up and anything lower would ship below it.
+new_app prefix
+g -C "$APP" tag 3.1.0-beta05
+run_release 3.0.9
+assert_rc 'prefix: a version below the pre-release prefix is refused' 1
+assert_contains 'prefix: names the pre-release tag' "$(cat "$ERR")" 'not greater than the latest release tag, 3.1.0-beta05'
+assert_no_tag 'prefix' 3.0.9
+run_release 3.1.0
+assert_rc 'prefix: the final release after its pre-release is allowed' 0
+assert_tag 'prefix' 3.1.0
+C="$TMP/first"; APP="$C/app"; ORIGIN="$C/origin.git"   # back to the app with 1.0.0 and 1.1.0
 
 # ---- a tag that already exists -----------------------------------------------------------------
 run_release 1.1.0
@@ -260,6 +287,36 @@ rm -f "$ORIGIN/hooks/pre-receive"
 run_release --push 1.0.0
 assert_rc 'atomic: a retry after the rollback succeeds' 0
 assert_eq 'atomic: the retry reached the remote' "$(out_value release-commit)" "$(remote_ref refs/heads/release)"
+
+# ---- a refused tag leaves the release branch where it was --------------------------------------
+# The branch has already moved when the tag is written. The reference-transaction hook refuses the
+# tag ref only, so the cut must undo the branch move and a plain retry must then work.
+new_app rollback
+mkdir -p "$APP/.git/hooks"
+cat > "$APP/.git/hooks/reference-transaction" <<'HOOK'
+#!/bin/sh
+# The state is $1 (prepared, committed, aborted); stdin is "<old> <new> <ref>" lines.
+status=0
+while read -r old new ref; do
+  if [ "$1" = prepared ]; then
+    case "$ref" in
+      refs/tags/*) echo "tag refs are blocked" >&2; status=1 ;;
+    esac
+  fi
+done
+exit $status
+HOOK
+chmod +x "$APP/.git/hooks/reference-transaction"
+run_release 1.0.0
+assert_rc 'rollback: a refused tag fails the cut' 1
+assert_contains 'rollback: says the branch was not left moved' "$(cat "$ERR")" 'the release branch was not left moved'
+assert_eq 'rollback: the release branch is unchanged' '' "$(g -C "$APP" rev-parse --verify --quiet refs/heads/release 2>/dev/null)"
+assert_no_tag 'rollback: no tag was left behind' 1.0.0
+rm -f "$APP/.git/hooks/reference-transaction"
+run_release 1.0.0
+assert_rc 'rollback: a retry after the undo succeeds' 0
+assert_eq 'rollback: the branch is the new release commit' "$(out_value release-commit)" "$(g -C "$APP" rev-parse refs/heads/release)"
+assert_tag 'rollback: the retry tags the release' 1.0.0
 
 # ---- usage -------------------------------------------------------------------------------------
 run_release
