@@ -26,11 +26,11 @@ fun renderAppVersion(version: AppVersion): String =
     "name=${version.name}\ncode=${version.code}\npackageVersion=${version.packageVersion}"
 
 /**
- * Prints one platform's standard tag-derived version as `key=value` lines, for CI steps that need it outside
- * Gradle (a container build without `.git`, say). It reads git only for the platform asked for, when it runs.
- * A fallback or a code of 0 is printed all the same, with a warning, as desktop and web builds do.
+ * Prints one platform's version in the build's [VersioningMode] as `key=value` lines, for CI steps that need it
+ * outside Gradle (a container build without `.git`, say). In a release it reads git only for the platform asked for,
+ * when it runs, and fails on a tag a release can't be built from, as the build does.
  */
-@UntrackedTask(because = "Prints the version from git; it has no outputs.")
+@UntrackedTask(because = "Prints the version, which a release reads from git; it has no outputs.")
 abstract class PrintAppVersion : DefaultTask() {
     @get:Input
     @get:Optional
@@ -54,7 +54,6 @@ abstract class PrintAppVersion : DefaultTask() {
             AppPlatform.Desktop -> desktop
             AppPlatform.Web -> web
         }.get()
-        appVersionWarning(version, platform)?.let { logger.warn(it) }
         logger.quiet(renderAppVersion(version))
     }
 }

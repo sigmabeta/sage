@@ -61,17 +61,17 @@ fun releaseMappingFileName(prefix: String, versionName: String): String =
  * `<prefix>-<versionName>-mapping.txt.gz` when the build was minified. CI uploads that directory as the release
  * assets.
  *
- * With the release switch on (`SAGE_RELEASE=true`), the version name is the app-versioning plugin's output (the file
- * its generate task writes), so the task never reads git itself and works with the configuration cache. Without it,
- * the name is the variant's own, the synthetic `0.0.0-dev`. [RELEASE_APK_PREFIX_PROPERTY] overrides the `<prefix>`,
+ * In a release (`SAGE_RELEASE=true`), the version name is the app-versioning plugin's output (the file its generate
+ * task writes), so the task never reads git itself and works with the configuration cache. Otherwise the name is the
+ * variant's own: the nightly's `YYMMDD`, or the synthetic `0.0.0-dev` in a dev build. [RELEASE_APK_PREFIX_PROPERTY] overrides the `<prefix>`,
  * which defaults to the root project's name.
  */
 internal fun Project.configureCollectReleaseApksTask(extension: ApplicationAndroidComponentsExtension) {
     extension.onVariants(extension.selector().withBuildType(RELEASE_BUILD_TYPE)) { variant ->
         // The app-versioning plugin registered its generate task in an earlier onVariants callback.
         val generateTaskName = generateTaskName(variant.name)
-        // Without the release switch the variant keeps its synthetic version, so its own version name names the files
-        // and the plugin's task needn't run.
+        // Outside a release the variant has a nightly or synthetic version of its own, which names the files, and the
+        // plugin's task needn't run.
         val synthetic = !releaseVersioning()
         if (!synthetic && generateTaskName !in project.tasks.names) {
             logger.warn(
@@ -132,7 +132,7 @@ abstract class CollectReleaseApks : DefaultTask() {
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val versionNameFile: RegularFileProperty
 
-    /** The variant's own version name, set instead of [versionNameFile] when the release switch is off. */
+    /** The variant's own version name (nightly or synthetic), set instead of [versionNameFile] outside a release. */
     @get:Input
     @get:Optional
     abstract val syntheticVersionName: Property<String>

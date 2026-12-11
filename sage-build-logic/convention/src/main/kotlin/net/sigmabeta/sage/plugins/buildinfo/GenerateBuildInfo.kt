@@ -2,7 +2,8 @@ package net.sigmabeta.sage.plugins.buildinfo
 
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import net.sigmabeta.sage.plugins.versioning.AppVersion
-import net.sigmabeta.sage.plugins.versioning.appVersionSource
+import net.sigmabeta.sage.plugins.versioning.AppVersionResult
+import net.sigmabeta.sage.plugins.versioning.appVersionResult
 import org.gradle.api.DefaultTask
 import org.gradle.api.Project
 import org.gradle.api.file.DirectoryProperty
@@ -38,7 +39,10 @@ interface BuildInfoSettings {
      */
     val overridePropertyPrefix: Property<String>
 
-    /** What the build info says when neither an override nor git supplies it. */
+    /**
+     * What the build info says when no override or git supplies it. The version name and code are what a dev build
+     * states: by default the dev version, `0.0.0-dev` and 1.
+     */
     val fallbackVersionName: Property<String>
     val fallbackVersionCode: Property<Int>
     val fallbackBranch: Property<String>
@@ -49,8 +53,8 @@ interface BuildInfoSettings {
 fun BuildInfoSettings.defaults(environmentPrefix: String, propertyPrefix: String) {
     overrideEnvironmentPrefix.convention(environmentPrefix)
     overridePropertyPrefix.convention(propertyPrefix)
-    fallbackVersionName.convention(AppVersion.FALLBACK.name)
-    fallbackVersionCode.convention(AppVersion.FALLBACK.code)
+    fallbackVersionName.convention(AppVersion.DEV.name)
+    fallbackVersionCode.convention(AppVersion.DEV.code)
     fallbackBranch.convention("unknown")
     fallbackCommit.convention("unknown")
 }
@@ -65,7 +69,7 @@ abstract class GenerateBuildInfo : DefaultTask() {
     @get:Internal
     protected abstract val objectName: String
 
-    /** The platform the build info describes, named in the warnings. */
+    /** The platform the build info describes. */
     @get:Internal
     protected abstract val platform: AppPlatform
 
@@ -101,9 +105,12 @@ abstract class GenerateBuildInfo : DefaultTask() {
     @get:Optional
     abstract val timeMsOverride: Property<String>
 
-    /** The standard tag-derived version of [platform]. */
+    /**
+     * The version of [platform] in the build's mode, or why a release has none. Unwrapped only when an override doesn't
+     * supply both the name and the code, so overrides can version a release build without `.git`.
+     */
     @get:Input
-    abstract val tagVersion: Property<AppVersion>
+    abstract val appVersion: Property<AppVersionResult>
 
     @get:Input
     abstract val fallbackVersionName: Property<String>
@@ -129,10 +136,9 @@ abstract class GenerateBuildInfo : DefaultTask() {
             commit = commitOverride.orNull,
             timeMs = timeMsOverride.orNull,
         )
-        val tag = tagVersion.get()
         val info = resolveBuildInfo(
             overrides = overrides,
-            tagVersion = tag,
+            appVersion = if (overrides.versionOverridden()) null else appVersion.get().get(),
             git = ProcessGitReader(repositoryRoot.get().asFile),
             fallbacks = BuildInfoFallbacks(
                 versionName = fallbackVersionName.get(),
@@ -141,7 +147,6 @@ abstract class GenerateBuildInfo : DefaultTask() {
                 commit = fallbackCommit.get(),
             ),
         )
-        buildInfoWarning(platform, overrides, tag, info)?.let { warning -> logger.warn(warning) }
         write(info)
     }
 
@@ -160,8 +165,8 @@ abstract class GenerateBuildInfo : DefaultTask() {
 
 /**
  * Registers [name], a [T] that generates into `build/generated/<outputName>` from [settings]: each override is the
- * first non-blank of its environment variable and its Gradle property, and the tag version is [platform]'s. Nothing
- * here reads git or an override while the build configures.
+ * first non-blank of its environment variable and its Gradle property, and the version is [platform]'s in the build's
+ * mode. Nothing here reads git or an override while the build configures.
  */
 fun <T : GenerateBuildInfo> Project.registerGenerateBuildInfo(
     name: String,
@@ -172,6 +177,8 @@ fun <T : GenerateBuildInfo> Project.registerGenerateBuildInfo(
     configure: T.() -> Unit = {},
 ): TaskProvider<T> {
     val projectPath = path
+    // The same version as every other platform, in the build's mode, with this platform's digit.
+    val version = appVersionResult(platform)
     return tasks.register(name, type) {
         group = "build"
         packageName.set(settings.buildInfoPackage)
@@ -188,8 +195,7 @@ fun <T : GenerateBuildInfo> Project.registerGenerateBuildInfo(
         branchOverride.set(override("BRANCH", "branch"))
         commitOverride.set(override("COMMIT", "commit"))
         timeMsOverride.set(override("TIME_MS", "timeMs"))
-        // The same tag-derived version as every other platform, with this platform's digit.
-        tagVersion.set(appVersionSource(platform))
+        appVersion.set(version)
 
         fallbackVersionName.set(settings.fallbackVersionName)
         fallbackVersionCode.set(settings.fallbackVersionCode)
