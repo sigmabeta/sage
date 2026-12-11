@@ -33,7 +33,8 @@ object AppVersioning {
      * | major | 21 | what the Play maximum leaves |
      *
      * Published codes must never go down, so this layout is frozen: `StandardLayoutTest` pins the codes of the
-     * tags already published with it.
+     * tags already published with it. A release is now built only on a strict `X.Y.Z` tag ([checkReleaseTag]), so a
+     * new release always takes pre-release 99 and commits 0; the other values stay for the codes already published.
      */
     fun standardLayout(platform: AppPlatform): VersionLayout = VersionLayout(
         minorCapacity = 10,
