@@ -366,7 +366,14 @@ reaches an app only when the app takes the bump.
   `v` or a `<path>/v` prefix. `ci-v1` matches neither, so Dependabot would never propose `ci-v2`.
 - `ci-v1` stays published, at the same commit as `v1`, for references made before the switch.
 
-**v13** (not yet tagged) is compatible. It states the first-release rule the script now enforces:
+**v14** (not yet tagged) is compatible. It adds the `adopt-existing-release` input to
+`release-cut.yml`, so an app whose `release` branch predates `cut-release.sh` can cut its first
+release from its own Cut a release workflow, with the deploy key, instead of a local run that needs a
+temporary bypass on the `release` ruleset. It passes `--adopt-existing-release` to the script and
+changes nothing else; every later cut leaves it off.
+
+**v13** is published (annotated, on `ea76ed6`) and compatible. It states the first-release rule the
+script now enforces:
 the first tagged release is `1.0.0` or higher, and `cut-release.sh` refuses a `0.x` version,
 because a major of 0 packages on the desktop as 1 (`0.2.0` becomes `1.2.0`) and the first `1.x`
 release would then install as a downgrade. A tag already published as `0.x` still builds. An app
