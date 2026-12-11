@@ -647,8 +647,12 @@ check(cut.dig('secrets', 'release-deploy-key', 'required') == true, 'release-cut
   check(cut.dig('outputs', name, 'value').to_s.include?("jobs.cut.outputs.#{name}"),
         "release-cut exposes the #{name} output")
 end
-check(runs_of.call('release-cut').include?('cut-release.sh --push'),
-      'release-cut cuts and pushes with cut-release.sh')
+check(runs_of.call('release-cut').include?('cut-release.sh'), 'release-cut cuts with cut-release.sh')
+check(runs_of.call('release-cut').include?('--push'), 'release-cut cuts and pushes')
+check(cut.dig('inputs', 'adopt-existing-release', 'default') == false,
+      'release-cut adopts a pre-existing release branch only when asked')
+check(runs_of.call('release-cut').include?("args+=(--adopt-existing-release)"),
+      'release-cut passes --adopt-existing-release from its input')
 check(runs_of.call('release-cut').include?('gh run list'), 'release-cut refuses without a green CI run')
 cut_checkout = steps_of(release['release-cut']).find { |s| s['uses'] == 'actions/checkout@v4' }
 check(!cut_checkout.nil? && (cut_checkout['with'] || {}).key?('ssh-key'),

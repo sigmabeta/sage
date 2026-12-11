@@ -9,7 +9,7 @@ name: Prepare a nightly
 #     prepare:
 #       permissions:
 #         contents: read
-#       uses: <owner>/sage/.github/workflows/nightly-prepare.yml@v13
+#       uses: <owner>/sage/.github/workflows/nightly-prepare.yml@v14
 #     build:
 #       needs: prepare
 #       if: needs.prepare.outputs.skip != 'true'

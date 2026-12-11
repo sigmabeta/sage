@@ -8,7 +8,7 @@ name: Cut a release
 #       permissions:
 #         contents: write
 #         actions: read
-#       uses: <owner>/sage/.github/workflows/release-cut.yml@v13
+#       uses: <owner>/sage/.github/workflows/release-cut.yml@v14
 #       with:
 #         version: 1.2.3
 #       secrets:
@@ -36,6 +36,12 @@ on:
         description: The workflow file whose successful run on the source commit gates the release.
         type: string
         default: ci.yml
+      adopt-existing-release:
+        description: >-
+          One time, for an app whose `release` branch predates cut-release.sh: allow a tip without a
+          Source-Commit trailer. Every later cut must not need it.
+        type: boolean
+        default: false
     secrets:
       release-deploy-key:
         description: An SSH deploy key with write access to this repository.
@@ -113,9 +119,13 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          ADOPT: ${{ inputs.adopt-existing-release }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          sage/scripts/release/cut-release.sh --push --source "$SOURCE_SHA" "$VERSION" \
+          # The version comes last: the script takes options first, then the X.Y.Z argument.
+          args=(--push --source "$SOURCE_SHA")
+          if [ "$ADOPT" = 'true' ]; then args+=(--adopt-existing-release); fi
+          sage/scripts/release/cut-release.sh "${args[@]}" "$VERSION" \
             | tee -a "$GITHUB_OUTPUT"

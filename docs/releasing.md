@@ -76,7 +76,7 @@ permissions:
 
 jobs:
   cut:
-    uses: sigmabeta/sage/.github/workflows/release-cut.yml@v13
+    uses: sigmabeta/sage/.github/workflows/release-cut.yml@v14
     with:
       version: ${{ inputs.version }}
     secrets:
@@ -94,6 +94,10 @@ sage/scripts/release/cut-release.sh --push --source <source-sha> <version>
 
 with a bot git identity, and pushes `release` and the tag in one `--atomic` push. It exposes the
 script's `version`, `release-commit` and `source-commit` lines as workflow outputs.
+
+Pass `adopt-existing-release: true` for the one first cut of an app whose `release` branch predates
+the script; it adds `--adopt-existing-release`. Every later cut runs on the deploy key alone, so the
+`release` ruleset needs no bypass.
 
 The push goes over the deploy key on purpose: **a push made with `GITHUB_TOKEN` does not start another
 workflow**, so the tag-triggered release workflow would never run. The tag push is what does the
@@ -177,7 +181,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v13
+      - uses: sigmabeta/sage/.github/actions/setup@v14
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
       - run: ./gradlew :apps:android:collectReleaseApks :apps:desktop:packageReleaseDistributionForCurrentOS
@@ -191,7 +195,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: sigmabeta/sage/.github/workflows/release-publish.yml@v13
+    uses: sigmabeta/sage/.github/workflows/release-publish.yml@v14
     with:
       artifact-pattern: 'release-*'
 
@@ -201,7 +205,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v13
+      - uses: sigmabeta/sage/.github/actions/setup@v14
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
       - run: ./gradlew :apps:android:publishReleaseBundle
@@ -258,7 +262,7 @@ jobs:
   promote:
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/play-promote.yml@v13
+    uses: sigmabeta/sage/.github/workflows/play-promote.yml@v14
     with:
       release-status: inProgress
       user-fraction: '0.1'
@@ -333,7 +337,7 @@ jobs:
   prepare:
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/nightly-prepare.yml@v13
+    uses: sigmabeta/sage/.github/workflows/nightly-prepare.yml@v14
     with:
       force: ${{ inputs.force || false }}
 
@@ -344,7 +348,7 @@ jobs:
     env:
       SAGE_NIGHTLY_DATE: ${{ needs.prepare.outputs.date }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v13
+      - uses: sigmabeta/sage/.github/actions/setup@v14
         with:
           ref: ${{ needs.prepare.outputs.sha }}
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -360,7 +364,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: sigmabeta/sage/.github/workflows/nightly-publish.yml@v13
+    uses: sigmabeta/sage/.github/workflows/nightly-publish.yml@v14
     with:
       date: ${{ needs.prepare.outputs.date }}
       sha: ${{ needs.prepare.outputs.sha }}
@@ -453,15 +457,26 @@ An app that released from `beta` and per-line `release/<maj>.<min>` branches mov
 1. Rename the default branch to `main` and fix the workflows that name `beta`.
 2. Point the protected `release` branch at the current release commit. Its tip predates this script, so
    it has no `Source-Commit` trailer.
-3. Cut the next version **once** with `--adopt-existing-release`:
+3. Cut the next version **once** with `adopt-existing-release`, from the app's own Cut a release
+   workflow, which passes it on to `release-cut.yml`:
+
+   ```yaml
+       with:
+         version: ${{ inputs.version }}
+         ci-workflow: ci.yml
+         adopt-existing-release: ${{ inputs.adopt-existing-release || false }}
+   ```
+
+   with the matching boolean input on the app's workflow, then
 
    ```sh
-   ./sage/scripts/release/cut-release.sh --push --adopt-existing-release 3.1.0
+   gh workflow run cut-release.yml -f version=3.1.0 -f adopt-existing-release=true
    ```
 
    That skips the hand-edit guard for this one cut and starts the chain: every later release has a
-   parent the guard can check. Do not use the flag routinely; a release that needs it was edited by
-   hand.
+   parent the guard can check. Do not use it routinely; a release that needs it was edited by hand.
+   The cut still goes over the deploy key, so the `release` ruleset needs no bypass and the branch is
+   never pushed by anything else.
 4. Delete `beta` and the `release/<maj>.<min>` branches, and the workflows that targeted them.
 5. Keep the old tags, but expect them to count. The script compares every tag that starts like
    `X.Y.Z` by its numeric prefix, so a legacy `3.0.1-beta02` sets the floor at `3.0.1`: the next
