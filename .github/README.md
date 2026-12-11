@@ -379,10 +379,10 @@ the SDK step failed on every Windows runner. The steps run in Git Bash, so the r
 with `cygpath` and the `.bat` is run by path from the SDK root. Linux and macOS resolve exactly as
 before. An app takes it to use the action on a Windows runner.
 
-**v11** (not yet tagged) is compatible. It fixes `nightly-prepare.yml`: a `nightly` release that
-does not exist yet is read as missing, not as present. `gh api` prints a 404's JSON body to stdout
-and exits 1, so the step kept the body as the tag and skipped a build for a release that was never
-published. An app takes it to stop missing nightlies.
+**v11** is published (annotated, on `2175863`) and compatible. It fixes `nightly-prepare.yml`: a
+`nightly` release that does not exist yet is read as missing, not as present. `gh api` prints a
+404's JSON body to stdout and exits 1, so the step kept the body as the tag and skipped a build for a
+release that was never published. An app takes it to stop missing nightlies.
 
 **v10** is published (annotated, on `5e6d1b1`) and compatible. It adds the release process as
 [Releasing SAGE apps](../docs/releasing.md) describes it: the five reusable workflows
