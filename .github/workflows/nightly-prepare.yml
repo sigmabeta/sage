@@ -1,0 +1,81 @@
+name: Prepare a nightly
+
+# Reusable: decides whether tonight's nightly gets built, and from which commit. An app's nightly
+# workflow calls this first, then builds only when `skip` is false, with:
+#
+#   SAGE_NIGHTLY_DATE: ${{ needs.prepare.outputs.date }}
+#
+#   jobs:
+#     prepare:
+#       permissions:
+#         contents: read
+#       uses: <owner>/sage/.github/workflows/nightly-prepare.yml@v9
+#     build:
+#       needs: prepare
+#       if: needs.prepare.outputs.skip != 'true'
+#
+# The date is the UTC build date, `YYMMDD`: it names the build everywhere (the version name, the
+# release title), so every job of one run agrees on it and nothing reads the clock twice.
+#
+# Skipping is per source commit, not per day: the rolling `nightly` tag points at the commit the last
+# nightly was built from, so a week without a push builds one nightly, and a fix pushed at 23:50
+# still ships. `force` builds anyway.
+
+on:
+  workflow_call:
+    inputs:
+      force:
+        description: Prepare a nightly even when the `nightly` tag already points at the default branch's tip.
+        type: boolean
+        default: false
+    outputs:
+      date:
+        description: The UTC build date, `YYMMDD`.
+        value: ${{ jobs.prepare.outputs.date }}
+      sha:
+        description: The tip of the default branch to build.
+        value: ${{ jobs.prepare.outputs.sha }}
+      skip:
+        description: "'true' when this commit already has a nightly, so there is nothing to build."
+        value: ${{ jobs.prepare.outputs.skip }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      date: ${{ steps.prepare.outputs.date }}
+      sha: ${{ steps.prepare.outputs.sha }}
+      skip: ${{ steps.prepare.outputs.skip }}
+    steps:
+      - name: Decide the nightly
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          date="$(date -u +%y%m%d)"
+          branch="$(gh api "repos/$GH_REPO" --jq .default_branch)"
+          sha="$(gh api "repos/$GH_REPO/commits/$branch" --jq .sha)"
+          if [ -z "$sha" ]; then
+            echo "::error::could not resolve the tip of $branch"
+            exit 1
+          fi
+          # `commits/<ref>` resolves the tag to the commit it points at, annotated or not. No tag
+          # yet is not an error: it means nothing has been built.
+          nightly="$(gh api "repos/$GH_REPO/commits/nightly" --jq .sha 2>/dev/null || true)"
+          skip=false
+          if [ "$FORCE" != 'true' ] && [ "$nightly" = "$sha" ]; then
+            skip=true
+            echo "The nightly tag already points at $sha: nothing to build."
+          else
+            echo "Nightly $date from $branch at $sha."
+          fi
+          {
+            printf 'date=%s\n' "$date"
+            printf 'sha=%s\n' "$sha"
+            printf 'skip=%s\n' "$skip"
+          } >> "$GITHUB_OUTPUT"

@@ -1,0 +1,387 @@
+# Releasing a SAGE app
+
+Every SAGE app releases the same way: one development branch, one release branch whose commits mirror
+it, a strict `X.Y.Z` tag on each release commit, and reusable workflows that publish, promote and
+build nightlies. The pieces are one script,
+[`scripts/release/cut-release.sh`](../scripts/release/cut-release.sh), and five reusable workflows in
+[`.github/workflows`](../.github/workflows), all described below.
+
+How a version name and code are read from the tag is [App versioning](app-versioning.md)'s job; this
+document is about producing the tag and publishing what it points at.
+
+## The branches
+
+| Branch | Holds | Written by |
+|---|---|---|
+| `main` | All development. The only branch anyone commits to. | People, through pull requests. |
+| `release` | One commit per release. Each commit's tree is exactly `main`'s tree at the released commit, and its message carries a `Source-Commit: <full sha>` trailer. | `cut-release.sh` only. |
+
+A release commit is made with `git commit-tree` from the source commit's tree, with the previous
+release commit as its parent. It is never a merge and never a rebase, so it cannot conflict, and a
+release's contents are provably the ones CI passed on `main`. `git log release` is the release list;
+`git log --format=%T release` shows the trees.
+
+`release` is never checked out to work in, and the script refuses if it is checked out in any worktree.
+A repository that needs the released code checked out (a build host, say) uses a worktree, then
+removes it before the next release.
+
+**Retired:** `beta`, `release/<maj>.<min>` and `master`. Two branches for two phases of one build is
+what Play tracks already do, and a per-line release branch turns the release branch into a second
+development line. `main`, plus a release branch that squashes each release, is the whole model.
+
+## The tags
+
+A release tag is strict `X.Y.Z` on the release commit itself: no `v`, no `-beta02`, no
+`3.1` shorthand. The beta *track* on Play is the pre-release, so the tag never needs to say so. A
+release build's commits-since-tag is therefore always 0.
+
+- **Minor and patch are one digit each**, because the standard version code packs them that way and
+  published codes depend on it. `1.10.0` is refused; bump to `2.0.0`. `1.2.10` is refused; bump to
+  `1.3.0`. The major is not limited.
+- **Versions only go up.** The script refuses a version that is not greater (by `sort -V`) than every
+  existing strict tag, because a lower code would ship below what Play already has.
+- **No tag is ever moved or deleted.** A release is a record.
+- `nightly` is not a version: it is a rolling prerelease (see [Nightlies](#nightlies)) and the
+  versioning code ignores it.
+
+## Cutting a release
+
+### From GitHub Actions
+
+An app with GitHub Actions runs its own thin caller of `release-cut.yml` by hand. It needs an
+`actions: read` permission for the CI check and `contents: write` for the push:
+
+```yaml
+name: Cut a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The X.Y.Z version to release
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  cut:
+    uses: sigmabeta/sage/.github/workflows/release-cut.yml@v9
+    with:
+      version: ${{ inputs.version }}
+    secrets:
+      release-deploy-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+```
+
+The workflow checks out with the deploy key, full history, tags and submodules, refuses unless the
+source commit has a successful run of `ci.yml` (the `ci-workflow` input names another workflow), then
+runs
+
+```sh
+sage/scripts/release/cut-release.sh --push --source <source-sha> <version>
+```
+
+with a bot git identity, and pushes `release` and the tag in one `--atomic` push. It exposes the
+script's `version`, `release-commit` and `source-commit` lines as workflow outputs.
+
+The push goes over the deploy key on purpose: **a push made with `GITHUB_TOKEN` does not start another
+workflow**, so the tag-triggered release workflow would never run. The tag push is what does the
+publishing.
+
+The release is cut from the commit CI passed, not from wherever `main` is when the build starts. If
+`main` moves in between, the release is that commit and the next release picks up the rest.
+
+### From a checkout, for an app hosted outside GitHub
+
+The same script runs by hand from the app root. An app includes SAGE as the `sage/` submodule:
+
+```sh
+./sage/scripts/release/cut-release.sh --push 1.2.3
+```
+
+| Option | Means |
+|---|---|
+| `--remote <name>` | The remote to fetch, check and push (default `origin`). |
+| `--source <ref>` | What to release (default `<remote>/main`, or `main` in a repository with no remote). |
+| `--push` | Push the branch and the tag, atomically. Without it the script prints the `git push` to run and pushes nothing. |
+| `--adopt-existing-release` | Skip the hand-edit guard, once, for a release branch that predates this script (see [Migrating](#migrating-from-beta)). |
+| `-h`, `--help` | The usage text. |
+
+It prints `version=…`, `release-commit=…` and `source-commit=…` on stdout and everything meant for a
+person on stderr, so a workflow can append it to `$GITHUB_OUTPUT`.
+
+The script fetches the remote with tags first, so the checks see the tags that exist, and it reads the
+release tip from `<remote>/release` when there is one, else local `release`. A first release says so
+and has no parent.
+
+### The hand-edit guard
+
+Before cutting, the script reads the release tip's `Source-Commit` trailer and compares that commit's
+tree with the tip's tree. A tip without the trailer, or with a tree that differs, was edited on
+`release` directly, and the release stops being reproducible from `main`:
+
+```
+error: release was edited by hand; releases are cut only from main
+```
+
+The fix is to land the change on `main` and cut the next version from there. There is no supported
+way to release a tree `main` never had: that is what the guard is for.
+
+## What the tag workflow does
+
+The app's release workflow runs on a strict version tag and owns everything that is specific to the
+app. It must:
+
+1. build once, with `SAGE_RELEASE: 'true'` at the top level, so the build takes the git version. An
+   Android release build without it fails on a tag rather than ship `0.0.0-dev` (see
+   [App versioning](app-versioning.md#android));
+2. upload the outputs as artifacts named `release-*`;
+3. call `release-publish.yml`, which checks the tag and creates the GitHub release from those
+   artifacts;
+4. for a Play app, upload the bundle from the same build to the **beta** track, and stop there.
+
+A minimal workflow:
+
+```yaml
+name: Release
+
+on:
+  push:
+    tags: ['[0-9]*.[0-9]*.[0-9]*']
+
+env:
+  SAGE_RELEASE: 'true'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: sigmabeta/sage/.github/actions/setup@v9
+        with:
+          cache-url: ${{ vars.GRADLE_CACHE_URL }}
+      - run: ./gradlew :apps:android:collectReleaseApks :apps:desktop:packageReleaseDistributionForCurrentOS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-apks
+          path: apps/android/build/outputs/release-apks/
+
+  publish:
+    needs: build
+    permissions:
+      contents: write
+      actions: read
+    uses: sigmabeta/sage/.github/workflows/release-publish.yml@v9
+    with:
+      artifact-pattern: 'release-*'
+```
+
+`release-publish.yml` refuses the tag unless all three hold:
+
+- it is strict `X.Y.Z`;
+- the tagged commit is the tip of, or on, `origin/release`;
+- the commit carries a `Source-Commit` trailer.
+
+Then it attaches the artifacts and runs `gh release create <tag> --verify-tag --generate-notes`. A tag
+pushed by hand, or an old `-beta02` tag re-pushed, therefore publishes nothing.
+
+The `tags:` glob above is deliberately loose (a tag filter cannot say "digits only"). The versioning
+code fails a release build on any tag that is not strict, and `release-publish.yml` refuses it, so a
+loose glob costs a failed run, never a wrong release.
+
+`pages-workflow` names a workflow to dispatch on the default branch once the release exists; see
+[Pages](#pages).
+
+## Play: beta, then promote
+
+The beta track is the pre-release. An app uploads to beta only, from its release workflow, and
+production is a separate, deliberate step:
+
+- `play-promote.yml`, called by hand or on a schedule, or
+- the Play Console's "Promote release" on the beta track.
+
+Either way **nothing is rebuilt**. The bundle on production is byte-identical to the one testers have
+been running, so promotion cannot introduce a difference no one has tested. Promotion changes the
+track; it does not produce a new artifact.
+
+```yaml
+jobs:
+  promote:
+    permissions:
+      contents: read
+    uses: sigmabeta/sage/.github/workflows/play-promote.yml@v9
+    with:
+      user-fraction: '0.1'
+    secrets:
+      play-credentials: ${{ secrets.PLAY_CREDENTIALS }}
+```
+
+| Input | Default | Means |
+|---|---|---|
+| `from-track` | `beta` | The track whose bundle is promoted. |
+| `to-track` | `production` | The track it is promoted to. |
+| `release-status` | `completed` | `completed`, `draft`, `halted` or `inProgress`. |
+| `user-fraction` | empty | A staged rollout, 0 to 1. Empty releases to everyone. |
+| `gradle-task` | `:apps:android:promoteReleaseArtifact` | The gradle-play-publisher task, for an app that names its module differently. |
+
+The workflow runs the task with the SAGE setup action and the service-account JSON in
+`ANDROID_PUBLISHER_CREDENTIALS`. It checks nothing out to build; there is no build.
+
+The app applies gradle-play-publisher's plugin (`com.github.triplet.play`) with its application id and
+service account, because the promote task reads the bundle the Play API reports on `from-track`. It
+does not read the filesystem.
+
+## Nightlies
+
+A nightly is for the apps with a Pages site: a build of the default branch, every night, that people
+can install beside the release build and that the site links to. Apps without a site do not need one.
+
+- **Name.** The UTC build date, `YYMMDD`: `261210`. Every job of one run reads the same date from
+  `nightly-prepare.yml`; nothing reads the clock twice.
+- **Separate identity.** A nightly installs beside the release and never replaces it:
+  - Android: `applicationIdSuffix = ".nightly"`, and its own label and icon badge;
+  - desktop: the package name `<app>-nightly`;
+  - web: `VERSION_NAME=261210`.
+- **One rolling release.** Every night deletes the `nightly` GitHub prerelease, moves the `nightly`
+  tag to the new commit and recreates it with the new assets. Old nightlies are not kept. The tag is
+  not a version and the versioning code ignores it.
+- **A short gap.** Deleting last night's release and creating tonight's are two API calls, so for a
+  few seconds there is no `nightly` release and no assets: a download link taken from the previous
+  night can 404 in that window and works again once the new release exists. The site build is
+  dispatched after publishing, so what it renders is the new release; the gap only matters to a link
+  someone already holds. Publishing a release under a temporary name and renaming it would remove the
+  gap, and is not worth a second moving name.
+- **Skipping.** A nightly is skipped when the `nightly` tag already points at the default branch's
+  tip, so a quiet week builds one nightly, not seven. `force` builds anyway.
+
+A minimal workflow:
+
+```yaml
+name: Nightly
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    permissions:
+      contents: read
+    uses: sigmabeta/sage/.github/workflows/nightly-prepare.yml@v9
+    with:
+      force: ${{ inputs.force || false }}
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    env:
+      SAGE_NIGHTLY_DATE: ${{ needs.prepare.outputs.date }}
+    steps:
+      - uses: sigmabeta/sage/.github/actions/setup@v9
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          cache-url: ${{ vars.GRADLE_CACHE_URL }}
+      - run: ./gradlew :apps:android:collectReleaseApks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-apks
+          path: apps/android/build/outputs/release-apks/
+
+  publish:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.skip != 'true'
+    permissions:
+      contents: write
+      actions: read
+    uses: sigmabeta/sage/.github/workflows/nightly-publish.yml@v9
+    with:
+      date: ${{ needs.prepare.outputs.date }}
+      sha: ${{ needs.prepare.outputs.sha }}
+```
+
+`nightly-prepare.yml` outputs `date`, `sha` (the default branch's tip) and `skip`; `nightly-publish.yml`
+takes the `date` and `sha` back, attaches the `nightly-*` artifacts and replaces the release. Both
+accept `pages-workflow`, which dispatches the site build so the site picks up the new nightly.
+
+## Pages
+
+The site is a build artifact of the app, published by a Pages workflow. It is **not** a file host:
+GitHub Pages allows a 1 GB site and 100 MB per file, and the APKs are bigger than that. Instead, the
+site build asks the Releases API at build time:
+
+- `GET /repos/{owner}/{repo}/releases/latest` for the current stable release, its tag and its assets;
+- the `nightly` release for the nightly build and the date it was made.
+
+The download links point at the release assets, so the browser downloads from GitHub's release
+storage, and the site itself only carries the page. There are **no bot commits** back to `release`
+and no generated file to keep in sync.
+
+The release and nightly workflows keep the site current by dispatching it: pass
+`pages-workflow: pages.yml` (the app's workflow file) to `release-publish.yml` or
+`nightly-publish.yml` and it runs `gh workflow run pages.yml` on the default branch after publishing.
+That job needs `actions: write`.
+
+## One-time setup in the app repository
+
+1. **The default branch is `main`.** Rename it if the app still uses `beta` or `master`, and update the
+   workflows' `branches:` and any branch-name checks.
+2. **Protect `release`.** A repository ruleset on `release` that blocks direct pushes, force pushes and
+   deletion, with the release deploy key as a bypass actor. Nothing but the script writes the branch,
+   and the ruleset is what keeps it that way.
+3. **Add the release deploy key.** Generate one that is used for nothing else:
+
+   ```sh
+   ssh-keygen -t ed25519 -N '' -C sage-release -f release_deploy_key
+   ```
+
+   Add `release_deploy_key.pub` as a deploy key with write access (repository settings, "Deploy keys",
+   "Allow write access"), delete both files, and store the private key as the `RELEASE_DEPLOY_KEY`
+   secret. The same key is the ruleset's bypass actor: pushes made with any other credential are
+   refused.
+4. **Let Actions call SAGE's pieces.** Repository settings must allow actions and reusable workflows
+   from outside the owner (see [CI workflows](../.github/README.md#reading-sages-actions-from-an-app)).
+5. **Play apps only:** create a Google Cloud service account, give it **release** permission on the
+   app in the Play Console (Administrator, or a custom role with "Release to production, exclude
+   devices, and use managed publishing" and the track permissions), download its JSON key, and store
+   it as the `PLAY_CREDENTIALS` secret. Upload-only permission cannot promote.
+6. **Pages apps only:** enable Pages with "GitHub Actions" as the source, and make sure the site
+   workflow can be dispatched (`on: workflow_dispatch`).
+
+The `RELEASE_DEPLOY_KEY` name is what the examples pass; any secret name works, passed as
+`release-deploy-key`.
+
+## Migrating from `beta`
+
+An app that released from `beta` and per-line `release/<maj>.<min>` branches moves in this order:
+
+1. Rename the default branch to `main` and fix the workflows that name `beta`.
+2. Point the protected `release` branch at the current release commit. Its tip predates this script, so
+   it has no `Source-Commit` trailer.
+3. Cut the next version **once** with `--adopt-existing-release`:
+
+   ```sh
+   ./sage/scripts/release/cut-release.sh --push --adopt-existing-release 3.1.0
+   ```
+
+   That skips the hand-edit guard for this one cut and starts the chain: every later release has a
+   parent the guard can check. Do not use the flag routinely; a release that needs it was edited by
+   hand.
+4. Delete `beta` and the `release/<maj>.<min>` branches, and the workflows that targeted them.
+5. Keep the old tags. They are not strict `X.Y.Z` tags (`3.0.1-beta02`), so the script ignores them
+   when comparing versions and `release-publish.yml` refuses them.
+6. Move the Play upload to the beta track and add promotion, if the app still rebuilt for
+   production.

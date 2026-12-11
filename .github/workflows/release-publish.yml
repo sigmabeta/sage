@@ -1,0 +1,114 @@
+name: Publish a release
+
+# Reusable: called from an app's tag-push release workflow, after its build jobs. Verifies that the
+# tag is a release tag and only then creates the GitHub release from the uploaded artifacts.
+#
+#   jobs:
+#     publish:
+#       permissions:
+#         contents: write
+#         actions: read
+#       uses: <owner>/sage/.github/workflows/release-publish.yml@v9
+#       with:
+#         artifact-pattern: release-*
+#
+# The caller needs `contents: write` to create the release, and `actions: read` to download the
+# artifacts of its own run.
+#
+# The check is the reason this is not a plain `gh release create` in the app: a tag named by hand,
+# or on a commit that is not on `release`, must not become a release, and every release commit must
+# say which main commit it was cut from.
+
+on:
+  workflow_call:
+    inputs:
+      artifact-pattern:
+        description: The names of the uploaded artifacts to attach, as a glob.
+        type: string
+        default: release-*
+      pages-workflow:
+        description: A workflow file to dispatch on the default branch after publishing. Empty dispatches nothing.
+        type: string
+        default: ''
+
+jobs:
+  check:
+    # Read-only: nothing here writes anything but the log.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+          lfs: false
+
+      - name: Check the tag is a release of a release commit
+        env:
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$TAG" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::$TAG is not a strict X.Y.Z release tag"
+            exit 1
+          fi
+          git fetch --no-tags origin '+refs/heads/release:refs/remotes/origin/release'
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/release; then
+            echo "::error::$TAG ($SHA) is not on origin/release: releases are tagged only on a release commit"
+            exit 1
+          fi
+          trailer="$(git log -1 --format='%(trailers:key=Source-Commit,valueonly)' "$SHA" | tr -d '[:space:]')"
+          if [ -z "$trailer" ]; then
+            echo "::error::$SHA carries no Source-Commit trailer: it was not cut from main"
+            exit 1
+          fi
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download the artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.artifact-pattern }}
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          PATTERN: ${{ inputs.artifact-pattern }}
+        run: |
+          set -euo pipefail
+          files=()
+          while IFS= read -r file; do files+=("$file"); done < <(find release-assets -type f | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::no files matched the artifact pattern $PATTERN"
+            exit 1
+          fi
+          # --verify-tag: never create the tag here, the release is cut first and the tag is its record.
+          gh release create "$TAG" --verify-tag --generate-notes "${files[@]}"
+
+  pages:
+    needs: publish
+    if: inputs.pages-workflow != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PAGES_WORKFLOW: ${{ inputs.pages-workflow }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          gh workflow run "$PAGES_WORKFLOW" --ref "$DEFAULT_BRANCH"

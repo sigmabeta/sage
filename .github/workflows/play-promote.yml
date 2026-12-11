@@ -1,0 +1,94 @@
+name: Promote a Play release
+
+# Reusable: move the bundle that is already on one Play track to another. Nothing is rebuilt, so the
+# build production gets is byte-identical to the one testers already have on beta.
+#
+#   jobs:
+#     promote:
+#       permissions:
+#         contents: read
+#       uses: <owner>/sage/.github/workflows/play-promote.yml@v9
+#       with:
+#         user-fraction: '0.1'
+#       secrets:
+#         play-credentials: ${{ secrets.PLAY_CREDENTIALS }}
+#
+# The secret is the Play service-account JSON, handled by gradle-play-publisher
+# (com.github.triplet.play) through ANDROID_PUBLISHER_CREDENTIALS. The service account needs release
+# permission on the app, not only the ability to upload.
+#
+# Apps upload to the beta track from their release workflow and stop there; production is this or the
+# Play Console. The setup action is called from the app's `sage/` submodule, because a reusable
+# workflow cannot name the SAGE tag it was itself loaded from.
+
+on:
+  workflow_call:
+    inputs:
+      from-track:
+        description: The track whose bundle is promoted.
+        type: string
+        default: beta
+      to-track:
+        description: The track it is promoted to.
+        type: string
+        default: production
+      release-status:
+        description: The status the promoted release gets - completed, draft, halted or inProgress.
+        type: string
+        default: completed
+      user-fraction:
+        description: A fraction of users to roll out to, 0 to 1. Empty releases to every user.
+        type: string
+        default: ''
+      gradle-task:
+        description: The gradle-play-publisher promote task to run.
+        type: string
+        default: ':apps:android:promoteReleaseArtifact'
+    secrets:
+      play-credentials:
+        description: The Play service-account JSON, as gradle-play-publisher reads it.
+        required: true
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # The setup action is a local path in the submodule, so it needs a checkout first and is then
+      # called with its own checkout off.
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+          lfs: false
+
+      - name: Set up the build
+        uses: ./sage/.github/actions/setup
+        with:
+          checkout: 'false'
+
+      - name: Promote the bundle
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.play-credentials }}
+          GRADLE_TASK: ${{ inputs.gradle-task }}
+          FROM_TRACK: ${{ inputs.from-track }}
+          TO_TRACK: ${{ inputs.to-track }}
+          RELEASE_STATUS: ${{ inputs.release-status }}
+          USER_FRACTION: ${{ inputs.user-fraction }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_PUBLISHER_CREDENTIALS:-}" ]; then
+            echo "::error::the play-credentials secret is empty"
+            exit 1
+          fi
+          args=(--from-track "$FROM_TRACK" --promote-track "$TO_TRACK" --release-status "$RELEASE_STATUS")
+          if [ -n "$USER_FRACTION" ]; then
+            if ! printf '%s' "$USER_FRACTION" | grep -Eq '^(0(\.[0-9]+)?|1(\.0+)?)$'; then
+              echo "::error::user-fraction must be between 0 and 1, got '$USER_FRACTION'"
+              exit 1
+            fi
+            args+=(--user-fraction "$USER_FRACTION")
+          fi
+          ./gradlew "$GRADLE_TASK" "${args[@]}" --no-daemon --console=plain
