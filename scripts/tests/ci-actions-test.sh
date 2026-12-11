@@ -586,10 +586,10 @@ header_grant = lambda do |name|
         .map { |doc| caller_grant.call(doc, name) }.compact.first
 end
 releasing_md = File.expand_path(File.join(release_dir, '..', '..', 'docs', 'releasing.md'))
+release_doc_examples = File.read(releasing_md).scan(/^```yaml\n(.*?)^```$/m).flatten
+                           .map { |block| yaml_or_nil.call(block) }.compact
 docs_grant = lambda do |name|
-  File.read(releasing_md).scan(/^```yaml\n(.*?)^```$/m).flatten
-      .map { |block| yaml_or_nil.call(block) }.compact
-      .map { |doc| caller_grant.call(doc, name) }.compact.first
+  release_doc_examples.map { |doc| caller_grant.call(doc, name) }.compact.first
 end
 release.each do |name, doc|
   next if doc.nil?

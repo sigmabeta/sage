@@ -178,20 +178,21 @@ else
   COMMIT="$(git commit-tree "$SRC_SHA^{tree}" -m "Release $VERSION" -m "Source-Commit: $SRC_SHA")"
 fi
 
+# The branch moves only through update-ref, so `release` need not be checked out and cannot be. If it
+# is checked out, a checkout would own the ref and the update would fight it. Checked before anything
+# is written.
+while IFS= read -r line; do
+  if [ "$line" = "branch refs/heads/release" ]; then
+    die "release is checked out in a worktree; remove that worktree and try again (git worktree list)"
+  fi
+done < <(git worktree list --porcelain)
+
 # The annotated tag is an object of its own, so it is made before any ref moves: a failure here
 # leaves `release` and the tags exactly as they were. (`git tag -a` would create the tag after the
 # branch had already moved, and a refused tag would leave a release nobody can retry.)
 TAG_OBJECT="$(printf 'object %s\ntype commit\ntag %s\ntagger %s\n\nRelease %s\n' \
   "$COMMIT" "$VERSION" "$(git var GIT_COMMITTER_IDENT)" "$VERSION" | git mktag)" \
   || die "could not create the annotated tag $VERSION"
-
-# The branch moves only through update-ref, so `release` need not be checked out and cannot be. If it
-# is checked out, a checkout would own the ref and the update would fight it.
-while IFS= read -r line; do
-  if [ "$line" = "branch refs/heads/release" ]; then
-    die "release is checked out in a worktree; remove that worktree and try again (git worktree list)"
-  fi
-done < <(git worktree list --porcelain)
 
 if git rev-parse --verify --quiet "refs/heads/release" >/dev/null; then
   OLD="$(git rev-parse "refs/heads/release")"
