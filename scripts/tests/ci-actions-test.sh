@@ -922,11 +922,13 @@ expect 'locate: nothing missing' "$(output_of "$OUT" missing)" ''
 expect 'locate: nothing cached' "$(output_of "$OUT" native-paths)" ''
 expect 'locate: no cache key' "$(output_of "$OUT" native-key)" ''
 
-# install: sdkmanager receives each id as its own argument.
-mkdir -p "$WORK/bin"
-printf '#!/usr/bin/env bash\nprintf "[%%s]" "$@" > "%s/sdkmanager-args"\n' "$WORK" > "$WORK/bin/sdkmanager"
-chmod +x "$WORK/bin/sdkmanager"
-PATH="$WORK/bin:$PATH" NATIVE='ndk;29.0.14206865 cmake;3.22.1' bash "$SDK" install > "$WORK/log" 2>&1
+# install: the located sdkmanager under the SDK root receives each id as its own argument.
+install_sdk="$WORK/install-sdk"
+mkdir -p "$install_sdk/cmdline-tools/latest/bin"
+printf '#!/usr/bin/env bash\nprintf "[%%s]" "$@" > "%s/sdkmanager-args"\n' "$WORK" \
+  > "$install_sdk/cmdline-tools/latest/bin/sdkmanager"
+chmod +x "$install_sdk/cmdline-tools/latest/bin/sdkmanager"
+ANDROID_HOME="$install_sdk" NATIVE='ndk;29.0.14206865 cmake;3.22.1' bash "$SDK" install > "$WORK/log" 2>&1
 expect 'install: runs sdkmanager with the ids' "$(cat "$WORK/sdkmanager-args" 2>/dev/null)" '[ndk;29.0.14206865][cmake;3.22.1]'
 
 # sdk: the runner's own sdkmanager (never a download), licences once, then every package in one
@@ -989,6 +991,115 @@ GITHUB_ENV="$ENVF" GITHUB_PATH="$PATHF" ANDROID_HOME="$sdk_root" PACKAGES='platf
   bash "$SDK" sdk > "$WORK/log" 2>&1
 expect 'sdk: rejects a bad package id' "$?" 1
 if [ -s "$WORK/used-20.0" ]; then bad 'sdk: a bad id reached sdkmanager'; else ok; fi
+
+# ---- Windows runners ---------------------------------------------------------------------------
+# There ANDROID_HOME is a Windows path (`C:\Android\android-sdk`) and the command-line tools are
+# `sdkmanager.bat`: Git Bash runs a .bat given by path, but never resolves a bare `sdkmanager` to it.
+# Most roots below are POSIX (this runs on Linux and macOS), so those cases prove the .bat search and
+# the located-path run; the last one puts a cygpath stub on PATH for the Windows root.
+win_sdk_root="$WORK/win-sdk"
+mkdir -p "$win_sdk_root/platform-tools"
+bat_stub() { # <cmdline-tools version>
+  mkdir -p "$win_sdk_root/cmdline-tools/$1/bin"
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/used-bat-%s"\n' "$WORK" "$1" \
+    > "$win_sdk_root/cmdline-tools/$1/bin/sdkmanager.bat"
+  chmod +x "$win_sdk_root/cmdline-tools/$1/bin/sdkmanager.bat"
+  : > "$WORK/used-bat-$1"
+}
+bat_stub latest
+: > "$ENVF"
+: > "$PATHF"
+GITHUB_ENV="$ENVF" GITHUB_PATH="$PATHF" ANDROID_HOME="$win_sdk_root" ANDROID_SDK_ROOT= \
+  PACKAGES='platform-tools build-tools;37.0.0' bash "$SDK" sdk > "$WORK/log" 2>&1
+expect 'sdk .bat: succeeds' "$?" 0
+expect 'sdk .bat: accepts licenses once' "$(grep -cx -- '--licenses' "$WORK/used-bat-latest")" 1
+expect 'sdk .bat: installs every package in one call' "$(grep -vx -- '--licenses' "$WORK/used-bat-latest")" \
+  'platform-tools build-tools;37.0.0'
+
+# install: nothing on PATH, so the located .bat is the only way in.
+: > "$WORK/used-bat-latest"
+NATIVE='cmake;3.22.1' ANDROID_HOME="$win_sdk_root" bash "$SDK" install > "$WORK/log" 2>&1
+expect 'install .bat: succeeds' "$?" 0
+expect 'install .bat: runs the located sdkmanager.bat' "$(cat "$WORK/used-bat-latest")" 'cmake;3.22.1'
+
+# Only a versioned cmdline-tools: the same newest-first search finds the .bat.
+rm -rf "$win_sdk_root/cmdline-tools/latest"
+bat_stub 13.0
+bat_stub 12.0
+: > "$PATHF"
+GITHUB_ENV="$ENVF" GITHUB_PATH="$PATHF" ANDROID_HOME="$win_sdk_root" ANDROID_SDK_ROOT= \
+  PACKAGES='platform-tools' bash "$SDK" sdk > "$WORK/log" 2>&1
+expect 'sdk .bat: no latest still succeeds' "$?" 0
+expect 'sdk .bat: found by the versioned search' "$(grep -vx -- '--licenses' "$WORK/used-bat-13.0")" \
+  'platform-tools'
+if [ -s "$WORK/used-bat-12.0" ]; then bad 'sdk .bat: an older version beat the newest'; else ok; fi
+
+# Neither tool under the root: the message names both, and nothing is exported.
+: > "$ENVF"
+: > "$PATHF"
+GITHUB_ENV="$ENVF" GITHUB_PATH="$PATHF" ANDROID_HOME="$WORK/sdk-empty" ANDROID_SDK_ROOT= \
+  PACKAGES='platform-tools' bash "$SDK" sdk > "$WORK/log" 2>&1
+expect 'sdk: fails with neither sdkmanager nor sdkmanager.bat' "$?" 1
+if grep -q '::error::no sdkmanager under the SDK root' "$WORK/log" && grep -q 'sdkmanager\.bat' "$WORK/log"; then
+  ok
+else
+  bad 'sdk: the error mentions sdkmanager.bat'
+fi
+if [ -s "$ENVF" ] || [ -s "$PATHF" ]; then bad 'sdk: a failed run exported environment'; else ok; fi
+
+# Both tools in one directory: `sdkmanager` wins, as it did before .bat support.
+rm -rf "$win_sdk_root/cmdline-tools"
+bat_stub latest
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/used-plain"\n' "$WORK" \
+  > "$win_sdk_root/cmdline-tools/latest/bin/sdkmanager"
+chmod +x "$win_sdk_root/cmdline-tools/latest/bin/sdkmanager"
+: > "$WORK/used-plain"
+: > "$PATHF"
+GITHUB_ENV="$ENVF" GITHUB_PATH="$PATHF" ANDROID_HOME="$win_sdk_root" ANDROID_SDK_ROOT= \
+  PACKAGES='platform-tools' bash "$SDK" sdk > "$WORK/log" 2>&1
+expect 'sdk: sdkmanager wins over sdkmanager.bat' "$(grep -vx -- '--licenses' "$WORK/used-plain")" \
+  'platform-tools'
+if [ -s "$WORK/used-bat-latest" ]; then bad 'sdk: the .bat ran despite sdkmanager'; else ok; fi
+
+# A Windows-style root: `cygpath -u` converts it for every file test, `find` and the sdkmanager
+# path; $GITHUB_PATH gets the Windows form back, because the runner reads that file as Windows paths
+# and the later Windows processes (Gradle, java) look the entries up on PATH. Later bash steps are
+# unaffected: MSYS turns PATH into POSIX form when the shell starts.
+win_dir_sdk="$WORK/win-dir-sdk"
+mkdir -p "$win_dir_sdk/cmdline-tools/latest/bin" "$win_dir_sdk/platform-tools"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/used-cygwin"\n' "$WORK" \
+  > "$win_dir_sdk/cmdline-tools/latest/bin/sdkmanager.bat"
+chmod +x "$win_dir_sdk/cmdline-tools/latest/bin/sdkmanager.bat"
+: > "$WORK/used-cygwin"
+mkdir -p "$WORK/cygpath-bin"
+cat > "$WORK/cygpath-bin/cygpath" <<'CYGPATH_EOF'
+#!/usr/bin/env bash
+# The harness's cygpath: the fake Windows SDK root maps to $WIN_SDK, and paths under $WIN_SDK map
+# back. It refuses any other -u argument, so the script must convert the root it was given.
+case "$1" in
+  -u)
+    [ "$2" = 'C:\Android\android-sdk' ] || { echo "unexpected cygpath -u $2" >&2; exit 1; }
+    printf '%s\n' "$WIN_SDK"
+    ;;
+  -w)
+    printf '%s\n' "C:\\Android\\android-sdk${2#$WIN_SDK}" | sed 's|/|\\|g'
+    ;;
+esac
+CYGPATH_EOF
+chmod +x "$WORK/cygpath-bin/cygpath"
+: > "$ENVF"
+: > "$PATHF"
+PATH="$WORK/cygpath-bin:$PATH" WIN_SDK="$win_dir_sdk" GITHUB_ENV="$ENVF" GITHUB_PATH="$PATHF" \
+  ANDROID_HOME='C:\Android\android-sdk' ANDROID_SDK_ROOT= PACKAGES='platform-tools' \
+  bash "$SDK" sdk > "$WORK/log" 2>&1
+expect 'windows root: succeeds' "$?" 0
+expect 'windows root: the .bat under the converted root ran' "$(grep -vx -- '--licenses' "$WORK/used-cygwin")" \
+  'platform-tools'
+expect 'windows root: keeps ANDROID_HOME in the form Gradle needs' "$(output_of "$ENVF" ANDROID_HOME)" \
+  'C:\Android\android-sdk'
+expect 'windows root: $GITHUB_PATH gets Windows paths' "$(cat "$PATHF")" \
+  'C:\Android\android-sdk\cmdline-tools\latest\bin
+C:\Android\android-sdk\platform-tools'
 
 # ---- cache-url, through the action's own export script ----------------------------------------
 EXPORT="$WORK/export.sh"

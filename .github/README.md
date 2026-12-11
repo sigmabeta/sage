@@ -366,6 +366,13 @@ reaches an app only when the app takes the bump.
   `v` or a `<path>/v` prefix. `ci-v1` matches neither, so Dependabot would never propose `ci-v2`.
 - `ci-v1` stays published, at the same commit as `v1`, for references made before the switch.
 
+**v12** (not yet tagged) is compatible. The setup action installs the Android SDK packages on
+`windows-latest` as it does on Linux and macOS: `ANDROID_HOME` is a Windows path there, and the
+command-line tools are `sdkmanager.bat`, which the old search never looked for, so the SDK step
+failed on every Windows runner. The steps run in Git Bash, so the root is converted with `cygpath`
+and the `.bat` is run by path from the SDK root. Linux and macOS resolve exactly as before. An app
+takes it to use the action on a Windows runner.
+
 **v11** (not yet tagged) is compatible. It fixes `nightly-prepare.yml`: a `nightly` release that
 does not exist yet is read as missing, not as present. `gh api` prints a 404's JSON body to stdout
 and exits 1, so the step kept the body as the tag and skipped a build for a release that was never
