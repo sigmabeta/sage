@@ -53,10 +53,13 @@ release build's commits-since-tag is therefore always 0.
 - `nightly` is not a version: it is a rolling prerelease (see [Nightlies](#nightlies)) and the
   versioning code ignores it.
 
-A tag is spent the moment it is pushed: a tag ref cannot be created twice, and a release never moves
-one, so a cut that fails after its tag exists costs that version, and the retry is the next patch.
-Prove the pipeline before spending a tag with a **forced nightly**, which builds, publishes and
-dispatches the site on a name that is free to move (see [Nightlies](#nightlies)).
+A tag is spent the moment it is pushed. The pipeline never re-creates or moves one — deleting and
+re-pushing is exactly what the no-move rule forbids — so a cut that fails after its tag exists costs
+that version, and the retry is the next version. A **forced nightly** (see [Nightlies](#nightlies))
+rehearses part of the release: the build, the artifact upload and publishing, and the site dispatch,
+all on a name that is free to move. It does not rehearse the release-only steps — the `SAGE_RELEASE`
+tag version, `release-publish.yml`'s tag and trailer check, and the Play upload — so those first run
+on the tag itself.
 
 A failed run may be re-run under the same tag only when what failed is infrastructure: a hosted runner
 that never started, a job cancelled before it began. The commit and the release are unchanged, so the
@@ -107,8 +110,11 @@ script's `version`, `release-commit` and `source-commit` lines as workflow outpu
 
 Pass `adopt-existing-release: true` for the one first cut of an app whose `release` branch predates
 the script; it adds `--adopt-existing-release`. Every later cut runs on the deploy key alone, so the
-`release` ruleset needs no bypass. The input is newer than the script: a SAGE before v14 does not pass
-it through, and a first cut run against one fails on the hand-edit guard.
+`release` ruleset needs no bypass. Older setups fail in two different places: calling
+`release-cut.yml` before v14 with the input fails when GitHub validates the call, because the input
+is not defined there, and the run never reaches the cut — bump the reference rather than re-run;
+leaving the input off while the `release` tip has no `Source-Commit` trailer reaches the script
+without the flag, and the first cut stops on the [hand-edit guard](#the-hand-edit-guard).
 
 The push goes over the deploy key on purpose: **a push made with `GITHUB_TOKEN` does not start another
 workflow**, so the tag-triggered release workflow would never run. The tag push is what does the
@@ -258,22 +264,25 @@ would not work, because a scheduled run does not set it. See [Pages](#pages).
 
 ### Checking a release
 
-A green run says the jobs exited zero. It does not say the release exists, and the failure modes
-below all leave green jobs behind, so read the outputs:
+A green run says the jobs exited zero. It does not say the release is complete or that the site took
+it, and the failure modes below all leave green jobs behind, so read the outputs:
 
-- **The release and its assets.** `gh release view <tag> --json tagName,assets` shows the new tag with
-  the `release-*` artifacts attached. `release-publish.yml` creates the release even when the build
-  produced nothing to attach, so an empty asset list is the signal, not a missing release.
+- **The release and its assets.** `gh release view <tag> --json tagName,assets` shows the tag and what
+  was attached to it. A release that exists proves only that some artifact matched:
+  `release-publish.yml` fails its publish job when none does (`::error::no files matched`), so the
+  quiet failure is a partial release — one platform's build produced nothing, and the release was
+  created from the rest. Compare the assets with what the release should carry, the APKs, the mapping
+  file and the desktop installers, one for each platform and variant the app ships.
 - **The latest release.** `gh api repos/{owner}/{repo}/releases/latest --jq .tag_name` names the tag
-  just cut. A draft or prerelease is left out of that endpoint, so an older tag there means the new
-  release is one of those.
+  just cut, which is the release the site's stable download reads (see [Pages](#pages)).
 - **The Play upload.** The upload log carries `Starting App Bundle upload` and its progress. A task
   line marked `NO-SOURCE` instead means Gradle found no bundle: the task succeeded, Play received
   nothing, and the beta track still has the previous build.
 - **The site.** The dispatch job reports only that the build was queued. Open the run it started,
   check that its deploy succeeded, then look at the page itself (see [Pages](#pages)).
 
-A nightly is proved the same way, by its release, its assets and the site it links to.
+A nightly is proved the same way: its `nightly` release, one asset for each platform it builds, and
+the site it links to.
 
 ## Play: beta, then promote
 
@@ -343,9 +352,10 @@ can install beside the release build and that the site links to. Apps without a 
   gap, and is not worth a second moving name.
 - **Skipping.** A nightly is skipped when the `nightly` *release* exists and its tag points at the
   default branch's tip, so a quiet week builds one nightly, not seven. `force` builds anyway, which is
-  how a release pipeline is proved before a tag is spent (see [The tags](#the-tags)). The
-  release has to exist as well as the tag: a publish that failed after moving the tag leaves a commit
-  with no release, and skipping on the tag alone would then skip it forever.
+  the way to rehearse the build, publish and site steps before a tag is spent (see
+  [The tags](#the-tags)). The release has to exist as well as the tag: a publish that failed after
+  moving the tag leaves a commit with no release, and skipping on the tag alone would then skip it
+  forever.
 
 A minimal workflow:
 
@@ -537,8 +547,9 @@ An app that released from `beta` and per-line `release/<maj>.<min>` branches mov
   `GITHUB_TOKEN`, and GitHub refuses a token that would publish changes under `.github/workflows`
   unless the repository allows it, so a night whose commit changed the workflows may fail to move
   the tag; the job fails, the nightly is not published, and the next night tries again.
-- **A Compose metrics path on an older SAGE pin.** Before v14 the Compose plugins always wrote the
-  compiler's reports and metrics to a directory named after the Kotlin module, and a multiplatform
-  module's name contains a `:`, which Windows refuses as a file name: a JVM compile there failed with
-  "Invalid file path", including a desktop release build. v14 writes them only with
-  `-Psage.compose.metrics=true`.
+- **A Compose metrics path on an older `sage/` pin.** Build logic reaches an app through its `sage/`
+  submodule, not the `vN` tag that versions the actions and workflows, so an app whose pin predates
+  the opt-in still writes the Compose compiler's reports and metrics to a directory named after the
+  Kotlin module. A multiplatform module's name contains a `:`, which Windows refuses as a file name,
+  so a JVM compile there fails with "Invalid file path", including a desktop release build. From the
+  opt-in on, the files are written only with `-Psage.compose.metrics=true`.
