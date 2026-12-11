@@ -136,6 +136,15 @@ class AppVersionTest {
     }
 
     @Test
+    fun `a release tag with a leading zero in a component fails`() {
+        // 1.02.3 would pack to the same code as 1.2.3, so two tags would name one release.
+        for (tag in listOf("01.2.3", "1.02.3", "1.2.03", "00.1.0")) {
+            val failure = assertFailsWith<GradleException>(tag) { releaseAppVersion("$tag-0-gabc1234", AppPlatform.Web, noBranch) }
+            assertTrue("of the form X.Y.Z" in failure.message.orEmpty() && "'$tag'" in failure.message.orEmpty(), failure.message)
+        }
+    }
+
+    @Test
     fun `a release with commits after its tag fails`() {
         val failure = assertFailsWith<GradleException> { releaseAppVersion("1.2.0-3-gabc1234", AppPlatform.Web, noBranch) }
 

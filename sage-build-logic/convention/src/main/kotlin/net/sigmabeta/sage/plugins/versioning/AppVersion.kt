@@ -39,16 +39,16 @@ data class AppVersion(
  */
 const val RELEASE_TAG_GLOB = "[0-9]*.[0-9]*.[0-9]*"
 
-private val STRICT_RELEASE_TAG = Regex("""\d+\.\d+\.\d+""")
+private val STRICT_RELEASE_TAG = Regex("""(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)""")
 
 /**
- * [rawTagName] when a release may be built from it: it is exactly `X.Y.Z` (digits only) and HEAD is on it
- * ([commitsSinceTag] is 0). Fails with an [IllegalArgumentException] that says what to do otherwise.
+ * [rawTagName] when a release may be built from it: it is exactly `X.Y.Z` (digits only, no leading zero) and HEAD is
+ * on it ([commitsSinceTag] is 0). Fails with an [IllegalArgumentException] that says what to do otherwise.
  */
 fun checkReleaseTag(rawTagName: String, commitsSinceTag: Int): String {
     require(STRICT_RELEASE_TAG.matches(rawTagName)) {
-        "SAGE: a release is built from a tag of the form X.Y.Z (digits only, e.g. 3.1.0), but the latest tag is " +
-            "'$rawTagName'. Tag the release commit X.Y.Z, without a prefix or a pre-release label."
+        "SAGE: a release is built from a tag of the form X.Y.Z (digits only, no leading zero, e.g. 3.1.0), but the " +
+            "latest tag is '$rawTagName'. Tag the release commit X.Y.Z, without a prefix or a pre-release label."
     }
     require(commitsSinceTag == 0) {
         "SAGE: a release is built on the commit its tag names, but HEAD is $commitsSinceTag commit(s) after tag " +
