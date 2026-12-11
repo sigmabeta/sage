@@ -186,8 +186,11 @@ version with platform digit 3.
 
 The overrides still win over every mode: `<prefix>_VERSION` / `<prefix>_VERSION_CODE` environment variables, then the
 `<prefix>.version` / `<prefix>.versionCode` properties (see
-[What `sage.js.app` configures](convention-plugins.md#what-sagejsapp-and-sageserverweb-configure)). With both set, the
-build doesn't need its own version, so a release built without `.git` (a container build) is versioned by them alone.
+[What `sage.js.app` configures](convention-plugins.md#what-sagejsapp-and-sageserverweb-configure)). They version the
+build info only: with both set, a build without its own version (a release built without `.git`, say) states the name
+and code from them in `BuildInfo`. They do not supply the desktop's package version, because jpackage's
+`packageVersion` reads `sageAppVersion.desktop`, which in a release still reads git and fails without it; a
+distribution packaged from a release needs the git version.
 
 A module that needs the version elsewhere reads `sageAppVersion.desktop` or `.web` (`Provider<AppVersion>`: `name`,
 `code`, `packageVersion`), and `sageAppVersion.nightly` (`Provider<Boolean>`), which `sage.app.versioning` adds; map the
@@ -213,11 +216,14 @@ fails on a tag a release can't use, as the build does. In a nightly it prints th
 `0.0.0-dev`, `1`, `1.0.0`. Android's line is the standard reading; an app that customizes `appVersioning {}` has
 `printAppVersionInfoForRelease` for its own.
 
-A container build without `.git` takes the web version this way, as build arguments that become the overrides
-above. In a GitHub Actions step:
+A container build without `.git` takes the web version this way: the step runs in a checkout that has the tag, and
+its values become the build arguments that turn into the overrides above. It needs the mode's switch, or it is a dev
+build and prints `0.0.0-dev`, `1`, `1.0.0`:
 
 ```yaml
 - id: version
+  env:
+    SAGE_RELEASE: 'true'          # or SAGE_NIGHTLY_DATE: ${{ needs.prepare.outputs.date }}
   run: ./gradlew -q :apps:jvm:printAppVersion --platform=web >> "$GITHUB_OUTPUT"
 # then, for the image: MYAPP_BUILD_VERSION=${{ steps.version.outputs.name }}
 #                      MYAPP_BUILD_VERSION_CODE=${{ steps.version.outputs.code }}

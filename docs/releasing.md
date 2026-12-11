@@ -38,8 +38,13 @@ release build's commits-since-tag is therefore always 0.
 - **Minor and patch are one digit each**, because the standard version code packs them that way and
   published codes depend on it. `1.10.0` is refused; bump to `2.0.0`. `1.2.10` is refused; bump to
   `1.3.0`. The major is not limited.
+- **No leading zero in a component.** `1.02.3` would pack to the same code as `1.2.3`, so two tags
+  would name one release; it is refused.
 - **Versions only go up.** The script refuses a version that is not greater (by `sort -V`) than every
-  existing strict tag, because a lower code would ship below what Play already has.
+  existing version-like tag, compared by its numeric `X.Y.Z` prefix and not by its label. A legacy
+  pre-release tag such as `3.1.0-beta05` therefore sets the floor at `3.1.0`: 3.1.0 itself is the
+  next step up (the final release outranks its pre-release), and 3.0.9 is refused, because it would
+  ship below what Play already has.
 - **No tag is ever moved or deleted.** A release is a record.
 - `nightly` is not a version: it is a rolling prerelease (see [Nightlies](#nightlies)) and the
   versioning code ignores it.
@@ -67,16 +72,17 @@ permissions:
 
 jobs:
   cut:
-    uses: sigmabeta/sage/.github/workflows/release-cut.yml@v9
+    uses: sigmabeta/sage/.github/workflows/release-cut.yml@v10
     with:
       version: ${{ inputs.version }}
     secrets:
       release-deploy-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 ```
 
-The workflow checks out with the deploy key, full history, tags and submodules, refuses unless the
-source commit has a successful run of `ci.yml` (the `ci-workflow` input names another workflow), then
-runs
+The workflow checks out with the deploy key, then fetches the `sage/` submodule over https: an app
+points at SAGE as `git@github.com:sigmabeta/sage.git`, and a deploy key opens only its own
+repository. It refuses unless the source commit has a successful run of `ci.yml` (the `ci-workflow`
+input names another workflow), then runs
 
 ```sh
 sage/scripts/release/cut-release.sh --push --source <source-sha> <version>
@@ -139,7 +145,12 @@ app. It must:
 2. upload the outputs as artifacts named `release-*`;
 3. call `release-publish.yml`, which checks the tag and creates the GitHub release from those
    artifacts;
-4. for a Play app, upload the bundle from the same build to the **beta** track, and stop there.
+4. for a Play app, upload the bundle from the same build to the **beta** track, and stop there;
+5. for a Pages app, dispatch the site build.
+
+Every job that ships something waits for the tag check: the Play upload and the Pages dispatch both
+have `needs: publish`. A tag pushed by hand onto a commit that is not a release commit then fails
+before a byte reaches Play or the site.
 
 A minimal workflow:
 
@@ -148,7 +159,7 @@ name: Release
 
 on:
   push:
-    tags: ['[0-9]*.[0-9]*.[0-9]*']
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
 
 env:
   SAGE_RELEASE: 'true'
@@ -162,7 +173,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v9
+      - uses: sigmabeta/sage/.github/actions/setup@v10
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
       - run: ./gradlew :apps:android:collectReleaseApks :apps:desktop:packageReleaseDistributionForCurrentOS
@@ -176,9 +187,34 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: sigmabeta/sage/.github/workflows/release-publish.yml@v9
+    uses: sigmabeta/sage/.github/workflows/release-publish.yml@v10
     with:
       artifact-pattern: 'release-*'
+
+  play:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: sigmabeta/sage/.github/actions/setup@v10
+        with:
+          cache-url: ${{ vars.GRADLE_CACHE_URL }}
+      - run: ./gradlew :apps:android:publishReleaseBundle
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_CREDENTIALS }}
+
+  pages:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run pages.yml
 ```
 
 `release-publish.yml` refuses the tag unless all three hold:
@@ -190,12 +226,16 @@ jobs:
 Then it attaches the artifacts and runs `gh release create <tag> --verify-tag --generate-notes`. A tag
 pushed by hand, or an old `-beta02` tag re-pushed, therefore publishes nothing.
 
-The `tags:` glob above is deliberately loose (a tag filter cannot say "digits only"). The versioning
-code fails a release build on any tag that is not strict, and `release-publish.yml` refuses it, so a
-loose glob costs a failed run, never a wrong release.
+The `tags:` filter above names digits-only components: `[0-9]` is one digit and `+` is one or more,
+in GitHub's filter patterns as in globs, and `.` is literal. It still accepts a leading zero
+(`1.02.3`) or a two-digit patch (`1.2.10`), which the versioning code and `release-publish.yml`
+refuse, so a loose filter costs a failed run, never a wrong release.
 
-`pages-workflow` names a workflow to dispatch on the default branch once the release exists; see
-[Pages](#pages).
+The `pages` job is the app's own, not part of the reused workflows: a called workflow can only
+narrow what its caller grants, and a job there asking for `actions: write` would fail every caller
+that grants only `actions: read`, skipped or not. `gh workflow run` without `--ref` dispatches on the
+default branch, which is where the site is built; naming `github.event.repository.default_branch`
+would not work, because a scheduled run does not set it. See [Pages](#pages).
 
 ## Play: beta, then promote
 
@@ -214,8 +254,9 @@ jobs:
   promote:
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/play-promote.yml@v9
+    uses: sigmabeta/sage/.github/workflows/play-promote.yml@v10
     with:
+      release-status: inProgress
       user-fraction: '0.1'
     secrets:
       play-credentials: ${{ secrets.PLAY_CREDENTIALS }}
@@ -226,11 +267,16 @@ jobs:
 | `from-track` | `beta` | The track whose bundle is promoted. |
 | `to-track` | `production` | The track it is promoted to. |
 | `release-status` | `completed` | `completed`, `draft`, `halted` or `inProgress`. |
-| `user-fraction` | empty | A staged rollout, 0 to 1. Empty releases to everyone. |
+| `user-fraction` | empty | A staged rollout, 0 to 1. Needs `release-status: inProgress` or `halted`; empty releases to everyone. |
 | `gradle-task` | `:apps:android:promoteReleaseArtifact` | The gradle-play-publisher task, for an app that names its module differently. |
 
-The workflow runs the task with the SAGE setup action and the service-account JSON in
-`ANDROID_PUBLISHER_CREDENTIALS`. It checks nothing out to build; there is no build.
+A user fraction is a staged rollout, and Play accepts one only while the release is `inProgress` or
+`halted`. Asking for a fraction with the default `completed` status fails the job at once, before
+Gradle runs, with a message saying so: a completed release already went to every user.
+
+The workflow checks the app out, with the `sage/` submodule, to run the task through Gradle with the
+SAGE setup action and the service-account JSON in `ANDROID_PUBLISHER_CREDENTIALS`. It builds nothing:
+there is no build.
 
 The app applies gradle-play-publisher's plugin (`com.github.triplet.play`) with its application id and
 service account, because the promote task reads the bundle the Play API reports on `from-track`. It
@@ -244,7 +290,8 @@ can install beside the release build and that the site links to. Apps without a 
 - **Name.** The UTC build date, `YYMMDD`: `261210`. Every job of one run reads the same date from
   `nightly-prepare.yml`; nothing reads the clock twice.
 - **Separate identity.** A nightly installs beside the release and never replaces it:
-  - Android: `applicationIdSuffix = ".nightly"`, and its own label and icon badge;
+  - Android: SAGE appends `.nightly` to the release variants' applicationId
+    (`com.example.app.nightly`); any label or icon badge is the app's own;
   - desktop: the package name `<app>-nightly`;
   - web: `VERSION_NAME=261210`.
 - **One rolling release.** Every night deletes the `nightly` GitHub prerelease, moves the `nightly`
@@ -256,8 +303,10 @@ can install beside the release build and that the site links to. Apps without a 
   dispatched after publishing, so what it renders is the new release; the gap only matters to a link
   someone already holds. Publishing a release under a temporary name and renaming it would remove the
   gap, and is not worth a second moving name.
-- **Skipping.** A nightly is skipped when the `nightly` tag already points at the default branch's
-  tip, so a quiet week builds one nightly, not seven. `force` builds anyway.
+- **Skipping.** A nightly is skipped when the `nightly` *release* exists and its tag points at the
+  default branch's tip, so a quiet week builds one nightly, not seven. `force` builds anyway. The
+  release has to exist as well as the tag: a publish that failed after moving the tag leaves a commit
+  with no release, and skipping on the tag alone would then skip it forever.
 
 A minimal workflow:
 
@@ -280,7 +329,7 @@ jobs:
   prepare:
     permissions:
       contents: read
-    uses: sigmabeta/sage/.github/workflows/nightly-prepare.yml@v9
+    uses: sigmabeta/sage/.github/workflows/nightly-prepare.yml@v10
     with:
       force: ${{ inputs.force || false }}
 
@@ -291,7 +340,7 @@ jobs:
     env:
       SAGE_NIGHTLY_DATE: ${{ needs.prepare.outputs.date }}
     steps:
-      - uses: sigmabeta/sage/.github/actions/setup@v9
+      - uses: sigmabeta/sage/.github/actions/setup@v10
         with:
           ref: ${{ needs.prepare.outputs.sha }}
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
@@ -307,15 +356,27 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: sigmabeta/sage/.github/workflows/nightly-publish.yml@v9
+    uses: sigmabeta/sage/.github/workflows/nightly-publish.yml@v10
     with:
       date: ${{ needs.prepare.outputs.date }}
       sha: ${{ needs.prepare.outputs.sha }}
+
+  pages:
+    needs: publish
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch the Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run pages.yml
 ```
 
 `nightly-prepare.yml` outputs `date`, `sha` (the default branch's tip) and `skip`; `nightly-publish.yml`
-takes the `date` and `sha` back, attaches the `nightly-*` artifacts and replaces the release. Both
-accept `pages-workflow`, which dispatches the site build so the site picks up the new nightly.
+takes the `date` and `sha` back, attaches the `nightly-*` artifacts and replaces the release. The app
+dispatches its site itself, from a job that needs `publish`; see [Pages](#pages).
 
 ## Pages
 
@@ -330,10 +391,27 @@ The download links point at the release assets, so the browser downloads from Gi
 storage, and the site itself only carries the page. There are **no bot commits** back to `release`
 and no generated file to keep in sync.
 
-The release and nightly workflows keep the site current by dispatching it: pass
-`pages-workflow: pages.yml` (the app's workflow file) to `release-publish.yml` or
-`nightly-publish.yml` and it runs `gh workflow run pages.yml` on the default branch after publishing.
-That job needs `actions: write`.
+The site is dispatched by the app's own job, after the publish job, and never from the reusable
+workflows: a called workflow can only narrow what its caller grants, and a job there asking for
+`actions: write` fails every caller that grants only `actions: read`, skipped or not. The job is:
+
+```yaml
+  pages:
+    needs: publish
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch the Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run pages.yml
+```
+
+`gh workflow run` without `--ref` runs the workflow on the default branch, which is where the site is
+built. Do not name the branch: `github.event.repository.default_branch` is empty in a scheduled or
+dispatched run.
 
 ## One-time setup in the app repository
 
@@ -381,7 +459,17 @@ An app that released from `beta` and per-line `release/<maj>.<min>` branches mov
    parent the guard can check. Do not use the flag routinely; a release that needs it was edited by
    hand.
 4. Delete `beta` and the `release/<maj>.<min>` branches, and the workflows that targeted them.
-5. Keep the old tags. They are not strict `X.Y.Z` tags (`3.0.1-beta02`), so the script ignores them
-   when comparing versions and `release-publish.yml` refuses them.
+5. Keep the old tags, but expect them to count. The script compares every tag that starts like
+   `X.Y.Z` by its numeric prefix, so a legacy `3.0.1-beta02` sets the floor at `3.0.1`: the next
+   release is `3.0.1` (the final release of that line) or higher, and anything below it is refused,
+   because its code would ship under what Play already has. `release-publish.yml` never publishes
+   one of those tags.
 6. Move the Play upload to the beta track and add promotion, if the app still rebuilt for
    production.
+
+## Known risks
+
+- **Moving the `nightly` tag when the workflows changed.** The nightly tag is moved with the run's
+  `GITHUB_TOKEN`, and GitHub refuses a token that would publish changes under `.github/workflows`
+  unless the repository allows it, so a night whose commit changed the workflows may fail to move
+  the tag; the job fails, the nightly is not published, and the next night tries again.
