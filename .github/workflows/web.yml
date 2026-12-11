@@ -307,11 +307,15 @@ jobs:
           #            `native-paths` (where those live under the SDK root) and `native-key` (their cache key).
           #            A package is present when `<SDK root>/<id with ; as />/source.properties` exists, so one
           #            the image preinstalls (the NDK) is neither cached nor installed.
-          #   install  reads NATIVE (locate's `missing`) and installs it with sdkmanager.
+          #   install  reads NATIVE (locate's `missing`) and installs it with the SDK root's sdkmanager.
           #
           # The spec is key=value lines, `#` comments; values are space-separated sdkmanager ids. It is read
           # line by line, never sourced, and every id must match a strict character set. Values reach this
           # script through the environment only.
+          #
+          # On Windows runners the steps run in Git Bash, where ANDROID_HOME is a Windows path and the
+          # command-line tools are sdkmanager.bat. sdk_root below converts the root for the file tests and find,
+          # and find_sdkmanager accepts either tool; a .bat is run by path.
           #
           # The static-analysis and web workflows carry an inlined copy (they cannot reach this directory);
           # scripts/tests/ci-actions-test.sh fails if a copy differs.
@@ -480,29 +484,79 @@ jobs:
             ids_of "${NATIVE:-}"
             native=(${IDS[@]+"${IDS[@]}"})
             [ "${#native[@]}" -gt 0 ] || return 0
-            sdkmanager "${native[@]}"
+            # The located path, not a bare `sdkmanager`: Git Bash on Windows would not resolve that to the
+            # sdkmanager.bat the runner image ships.
+            find_sdkmanager
+            "$SDKMANAGER" "${native[@]}"
           }
 
           SDKMANAGER=''
+          SDK_ROOT=''
+          SDK_ROOT_WINDOWS=0
+
+          # Sets SDK_ROOT to the root this shell can test and run tools from. On Windows runners ANDROID_HOME
+          # arrives as a Windows path (`C:\Android\android-sdk`), which `[ -f ]`, `find` and a path given to a
+          # shell need in POSIX form (`/c/Android/android-sdk`). Cygpath is consulted only when the root looks
+          # like a Windows path (a drive letter or a backslash), so Linux and macOS roots are used untouched,
+          # and SDK_ROOT_WINDOWS says whether $GITHUB_PATH needs the Windows form back.
+          sdk_root() {
+            local root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+            [ -n "$root" ] || fail "neither ANDROID_HOME nor ANDROID_SDK_ROOT is set; cannot find sdkmanager under the SDK root"
+            SDK_ROOT_WINDOWS=0
+            if [[ "$root" == [A-Za-z]:* || "$root" == *\\* ]]; then
+              command -v cygpath >/dev/null 2>&1 ||
+                fail "the SDK root '$root' is a Windows path but cygpath is not on PATH; this script needs Git Bash on Windows"
+              SDK_ROOT_WINDOWS=1
+              root="$(cygpath -u "$root")"
+            fi
+            SDK_ROOT="$root"
+          }
+
+          # A candidate sdkmanager this shell can run. `sdkmanager` must be executable. A `sdkmanager.bat` only
+          # has to be a regular file: Git Bash runs it when given by path, and an MSYS `-x` test on a .bat is
+          # not reliable (the file may carry no execute bit at all).
+          sdkmanager_usable() {
+            case "$1" in
+              *.bat) [ -f "$1" ] ;;
+              *) [ -x "$1" ] ;;
+            esac
+          }
+
+          # A path in the form $GITHUB_PATH wants: the Windows form on a Windows runner, because the runner
+          # reads that file as Windows paths and the later Windows processes (Gradle, java) look the entries up
+          # on PATH; a POSIX `/c/...` entry would mean nothing to them. The later bash steps are unaffected,
+          # since MSYS converts PATH into POSIX form when the shell starts. Elsewhere the path is already right.
+          runner_path() {
+            if [ "$SDK_ROOT_WINDOWS" = 1 ]; then
+              cygpath -w "$1"
+            else
+              printf '%s' "$1"
+            fi
+          }
 
           # Sets SDKMANAGER to the SDK root's cmdline-tools/latest if present, else the newest
           # cmdline-tools/* version. Any version is fine: the runner image preinstalls one, and this never
-          # downloads. The root is ANDROID_HOME first, then ANDROID_SDK_ROOT.
+          # downloads. The root is ANDROID_HOME first, then ANDROID_SDK_ROOT. `sdkmanager` is preferred over
+          # `sdkmanager.bat` wherever both exist, so Linux and macOS resolve exactly as they always did.
           find_sdkmanager() {
-            local root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" candidate
-            [ -n "$root" ] || fail "neither ANDROID_HOME nor ANDROID_SDK_ROOT is set; cannot find sdkmanager under the SDK root"
-            candidate="$root/cmdline-tools/latest/bin/sdkmanager"
-            if [ -x "$candidate" ]; then
-              SDKMANAGER="$candidate"
-              return 0
-            fi
-            while IFS= read -r candidate; do
-              if [ -x "$candidate" ]; then
+            local name candidate
+            sdk_root
+            for name in sdkmanager sdkmanager.bat; do
+              candidate="$SDK_ROOT/cmdline-tools/latest/bin/$name"
+              if sdkmanager_usable "$candidate"; then
                 SDKMANAGER="$candidate"
                 return 0
               fi
-            done < <(find "$root/cmdline-tools" -mindepth 3 -maxdepth 3 -name sdkmanager -type f 2>/dev/null | sort -rV)
-            fail "no sdkmanager under the SDK root '$root' (looked in cmdline-tools/latest/bin and cmdline-tools/*/bin); the runner image must preinstall the command-line tools"
+            done
+            for name in sdkmanager sdkmanager.bat; do
+              while IFS= read -r candidate; do
+                if sdkmanager_usable "$candidate"; then
+                  SDKMANAGER="$candidate"
+                  return 0
+                fi
+              done < <(find "$SDK_ROOT/cmdline-tools" -mindepth 3 -maxdepth 3 -name "$name" -type f 2>/dev/null | sort -rV)
+            done
+            fail "no sdkmanager under the SDK root '$SDK_ROOT' (looked in cmdline-tools/latest/bin and cmdline-tools/*/bin for sdkmanager or sdkmanager.bat); the runner image must preinstall the command-line tools"
           }
 
           sdk() {
@@ -519,11 +573,16 @@ jobs:
             set -o pipefail
             # One call for every package: the sdkmanager start-up dominates a per-package loop.
             "$SDKMANAGER" "${packages[@]}"
-            # What the later steps and Gradle's Android plugin expect from the SDK setup.
-            local root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-            env_var ANDROID_HOME "$root"
-            env_var ANDROID_SDK_ROOT "$root"
-            { printf '%s\n' "$(dirname "$SDKMANAGER")"; printf '%s\n' "${root%/}/platform-tools"; } >> "$GITHUB_PATH"
+            # What the later steps and Gradle's Android plugin expect from the SDK setup. The root keeps the
+            # form it arrived in (Gradle runs as a Windows process and needs the Windows path); the PATH
+            # entries are built from the converted root and converted back where that form is what the runner
+            # reads.
+            env_var ANDROID_HOME "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+            env_var ANDROID_SDK_ROOT "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+            {
+              printf '%s\n' "$(runner_path "$(dirname "$SDKMANAGER")")"
+              printf '%s\n' "$(runner_path "${SDK_ROOT%/}/platform-tools")"
+            } >> "$GITHUB_PATH"
           }
 
           case "${1:-}" in
