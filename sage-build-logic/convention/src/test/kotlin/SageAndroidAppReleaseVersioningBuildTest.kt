@@ -165,7 +165,7 @@ class SageAndroidAppReleaseVersioningBuildTest {
         assertEquals(1 to "0.0.0-dev", apkVersion("debug"))
         assertEquals("com.example.versioned", apkApplicationId("debug"))
         val collected = File(dir, "app/build/outputs/release-apks").list().orEmpty().toSet()
-        assertTrue("versioned-app-261210-universal.apk" in collected, collected.toString())
+        assertTrue("versioned-app-nightly-261210-universal.apk" in collected, collected.toString())
     }
 
     @Test

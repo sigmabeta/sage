@@ -144,9 +144,14 @@ sets it in `defaultConfig`.
 A release variant also gets `collect<variant>Apks` (`collectReleaseApks` for the plain `release` variant). It copies
 each APK from AGP's APK artifact — one per ABI split, or the universal one — to `build/outputs/release-apks/` as:
 
-- `<prefix>-<versionName>-<abi>.apk`, e.g. `my-app-3.1.0-arm64-v8a.apk` or `my-app-261210-arm64-v8a.apk`;
+- `<prefix>-<versionName>-<abi>.apk`, e.g. `my-app-3.1.0-arm64-v8a.apk`;
 - `<prefix>-<versionName>-universal.apk` when the APK has no ABI split;
 - `<prefix>-<versionName>-mapping.txt.gz`, the R8 mapping, when the release was minified.
+
+A nightly's version name is its date, and its APK and mapping add `nightly` before it, so they can't be mistaken for a
+release's: `<prefix>-nightly-<date>-<abi>.apk` and `<prefix>-nightly-<date>-mapping.txt.gz`, e.g.
+`my-app-nightly-261210-arm64-v8a.apk`. Only a nightly adds the word; a release and a dev build keep the plain
+`<prefix>-<versionName>-…` shape (`my-app-3.1.0-arm64-v8a.apk`, `my-app-0.0.0-dev-universal.apk`).
 
 `<prefix>` is the Gradle property `sage.releaseApk.prefix`, defaulting to the root project's name exactly as
 written. Most apps set the property because the root name is capitalised or differs from the published name:
