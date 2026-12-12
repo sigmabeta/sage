@@ -12,8 +12,10 @@ inside telephoto's `zoomable`, the same on Android and desktop.
 
 | File | What it is |
 | --- | --- |
-| `PageStripLayout.kt` | `data class PageStripLayout(pageCount, pageAspect, viewportWidth, viewportHeight, zoom = 1f)`: the strip's geometry (`pageWidth`, `stripWidth`, `isWide`, `fullyVisibleCount`) and queries on it (`pageStart`, `isFullyVisible`, `pageUnderViewportCentre`, `clampOffset`). |
-| `PageStripPolicy.kt` | `TurnDirection`, `StripPosition(offset, focusedPage)`, and the policy functions `turn`, `canTurn`, `placePage`, `resize`, `pageAfterDrag` and `focusAfterScroll`. |
+| `DocumentStripLayout.kt` | `data class DocumentStripLayout(documents, viewportWidth, viewportHeight, zoom = 1f, gap = 0f)`: the geometry of several documents (Sheets) in one strip, with a gap between them. `StripDocumentShape(pageCount, pageAspect)` per document, `PagePosition(document, page)` and the global Page index with conversions both ways, per-Page and per-document queries, and `DocumentStripPosition(offset, focused)`. |
+| `DocumentStripPolicy.kt` | The policy over a `DocumentStripLayout`, on global Pages: `turn`, `canTurn`, `placePage`, `resize`, `pageAfterDrag`, `focusAfterScroll`, and `panBounds`, the one place that says how far a pan may go. |
+| `PageStripLayout.kt` | `data class PageStripLayout(pageCount, pageAspect, viewportWidth, viewportHeight, zoom = 1f)`: one Sheet's strip (`pageWidth`, `stripWidth`, `isWide`, `fullyVisibleCount`, `pageStart`, `isFullyVisible`, `pageUnderViewportCentre`, `clampOffset`). It is a one-document `DocumentStripLayout` with no gap underneath. |
+| `PageStripPolicy.kt` | `TurnDirection`, `StripPosition(offset, focusedPage)`, and the single-document policy functions `turn`, `canTurn`, `placePage`, `resize`, `pageAfterDrag` and `focusAfterScroll`, each running the document-strip function on one document. |
 | `PageStrip.kt` | The `PageStrip` composable. |
 | `PageStripState.kt` | `PageStripState` and `rememberPageStripState`. |
 | `RememberDocumentRegionDecoder.kt` | `rememberDocumentRegionDecoder(source, config)`: opens and closes the document for a strip, as a `DecoderState`. |
@@ -61,6 +63,75 @@ sealed interface DecoderState { Loading; Ready(decoder); Failed(cause, retry) }
 val DecoderState.decoderOrNull: DocumentRegionDecoder?
 ```
 
+The pure layout and policy, for one Sheet:
+
+```kotlin
+data class PageStripLayout(pageCount: Int, pageAspect: Float, viewportWidth: Float,
+    viewportHeight: Float, zoom: Float = 1f)   // pageWidth, stripWidth, isWide, fullyVisibleCount,
+                                               // pageStart, isFullyVisible, pageUnderViewportCentre, clampOffset
+enum class TurnDirection { FORWARD, BACKWARD }
+data class StripPosition(offset: Float, focusedPage: Int)
+fun turn(layout: PageStripLayout, offset: Float, focusedPage: Int, direction: TurnDirection): StripPosition
+fun canTurn(layout: PageStripLayout, offset: Float, focusedPage: Int, direction: TurnDirection): Boolean
+fun placePage(layout: PageStripLayout, page: Int): StripPosition
+fun resize(old: PageStripLayout, oldOffset: Float, new: PageStripLayout, focusedPage: Int): StripPosition
+fun pageAfterDrag(layout: PageStripLayout, offset: Float, focusedPage: Int, velocity: Float,
+    flingVelocity: Float): StripPosition
+fun focusAfterScroll(layout: PageStripLayout, previousOffset: Float, newOffset: Float, focusedPage: Int): Int
+```
+
+and for several Sheets in one strip (the single-Sheet functions are these with one document):
+
+```kotlin
+data class StripDocumentShape(pageCount: Int, pageAspect: Float)
+data class PagePosition(document: Int, page: Int)
+data class DocumentStripPosition(offset: Float, focused: PagePosition)
+data class DocumentStripLayout(documents: List<StripDocumentShape>, viewportWidth: Float,
+    viewportHeight: Float, zoom: Float = 1f, gap: Float = 0f) {
+    val zoomedGap: Float; val pageCount: Int; val stripWidth: Float
+    fun globalIndex(position: PagePosition): Int; fun positionOf(page: Int): PagePosition
+    fun isWide(document: Int): Boolean; fun fullyVisibleCount(document: Int): Int
+    fun documentStart(document: Int): Float; fun documentEnd(document: Int): Float
+    fun pageWidth(page: Int): Float; fun pageStart(page: Int): Float   // page = global index
+    fun isFullyVisible(page: Int, offset: Float): Boolean
+    fun pageUnderViewportCentre(offset: Float): Int
+    fun offsetBounds(): ClosedFloatingPointRange<Float>
+    fun offsetBoundsWithin(document: Int): ClosedFloatingPointRange<Float>
+    fun clampOffset(offset: Float): Float; fun clampOffsetWithin(document: Int, offset: Float): Float
+}
+fun panBounds(layout: DocumentStripLayout, focused: PagePosition): ClosedFloatingPointRange<Float>
+fun turn(layout: DocumentStripLayout, offset: Float, focused: PagePosition, direction: TurnDirection): DocumentStripPosition
+fun canTurn(layout: DocumentStripLayout, offset: Float, focused: PagePosition, direction: TurnDirection): Boolean
+fun placePage(layout: DocumentStripLayout, position: PagePosition): DocumentStripPosition
+fun resize(old: DocumentStripLayout, oldOffset: Float, new: DocumentStripLayout,
+    focused: PagePosition): DocumentStripPosition
+fun pageAfterDrag(layout: DocumentStripLayout, offset: Float, focused: PagePosition, velocity: Float,
+    flingVelocity: Float): DocumentStripPosition
+fun focusAfterScroll(layout: DocumentStripLayout, previousOffset: Float, newOffset: Float,
+    focused: PagePosition): PagePosition
+```
+
+### Several documents in one strip
+
+The `DocumentStripLayout` functions hold the rules for a strip of several Sheets; the composable
+that uses them comes later, and `PageStrip` uses them through `PageStripLayout`.
+
+- Each document's Pages sit edge to edge, sized as one Sheet's are, so Pages of documents with
+  different aspects differ in width. `gap` sits only between documents, in unzoomed units, and is
+  zoomed like the Pages.
+- The policy works on global Pages: a forward Turn on a document's last Page lands on the next
+  document's first Page, a backward Turn on a first Page on the previous document's last, and a
+  paging drag crossing into another document is its one Page. The strip's ends stop as a Sheet's do.
+- Narrow or wide is decided by the Focused page's document (`isWide(document)`). A Turn's even/odd
+  placement uses the target's document; with an even number fitting it centres the target's own
+  edge on the side the Turn came from, so a gap never cuts the target off.
+- "Fully visible" counts the gap, and a viewport centre in a gap belongs to the nearer Page.
+- `panBounds` clamps every pan, resize and Turn: zoomed in a viewport narrow for the Focused page's
+  document, to that document's span; otherwise to the whole strip. `focusAfterScroll` takes its
+  offsets as given, so the caller clamps a pan first.
+- `resize` keeps the strip point under the centre at the same fraction of the same document (or
+  gap), so it holds when only some documents' Pages change width.
+
 ### Behaviour
 
 - Paging: with `snapToPages` on (the default), a narrow viewport (a Page fills its width, as in
@@ -106,7 +177,8 @@ val DecoderState.decoderOrNull: DocumentRegionDecoder?
 ## Coordinates
 
 - `pageAspect` is a Page's `width / height`. At zoom 1 a Page is `min(viewportWidth, viewportHeight *
-  pageAspect)` wide, and Pages sit edge to edge with no gaps.
+  pageAspect)` wide, and Pages sit edge to edge with no gaps. In a `DocumentStripLayout` each
+  document uses its own `pageAspect`, and `gap * zoom` separates consecutive documents.
 - Every length and offset is in **zoomed** strip coordinates: Page widths are multiplied by `zoom`,
   and an offset is the zoomed strip x at the viewport's left edge.
 - Offsets are clamped to `[0, stripWidth - viewportWidth]`. A strip no wider than the viewport is
@@ -155,6 +227,14 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   `pageAfterDrag` (return, half a Page, a fast release either way, one Page at most, the ends), and the
   tiling maths (sample size, visible region,
   tile grid coverage and edges, base layer).
+- `commonTest` also pins strips of several documents: addressing, the gap in Page starts, in "fully
+  visible", under the centre and in Turn placement, documents with different aspects, one-Page
+  documents, Turns and drags across a document boundary (narrow and wide) and at the strip's ends,
+  focus after a scroll across a boundary, the zoomed-narrow pan bound against the whole-strip one, and
+  `resize` keeping the Focused page across a rotation. `PageStripParityTest` checks `PageStripLayout`
+  and a one-document `DocumentStripLayout` (with and without a gap) against a copy of the
+  single-document rules over a grid of Page counts, aspects, portrait and landscape viewports, zooms,
+  offsets, directions and release speeds.
 - `jvmTest` drives `PageStrip` over a flat-colour fake decoder in a desktop Compose UI test: opening
   on a Page, key Turns and their 250 ms animation, two quick Turns, `canTurn` at the ends and before
   loading, a zoomed key press (it resets the zoom and keeps the Focused page whole), a resize, an animated
