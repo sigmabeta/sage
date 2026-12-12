@@ -6,27 +6,27 @@
 OTLP `LogRecord`s and POSTs them to an OpenTelemetry collector's logs endpoint (`{"resourceLogs":[...]}`
 with `Content-Type: application/json` and a bearer token). Events wait in a bounded JSON-lines queue
 file, so they survive a restart and an offline spell. A batcher flushes the queue on launch, on an
-interval and when the network comes online, and backs off exponentially after a failure. Only type
-names and redacted text are sent: paths are cut to their file name, free text is capped, and nothing
-is recorded or sent without consent. Everything is `commonMain`: the app supplies the Ktor engine and
+interval and when the network comes online, and backs off exponentially after a failure. Delivery is
+at least once. Only type names and redacted text are sent: paths and URLs are cut to their last
+segment, free text is capped, and nothing is recorded or sent without consent. Everything is `commonMain`: the app supplies the Ktor engine and
 the okio file system.
 
 ## Contents
 
 | File | What it is |
 | --- | --- |
-| `AnalyticsHttpReporter.kt` | `class AnalyticsHttpReporter` with `analytics: Analytics`, `sink: TelemetrySink` and `start()`, built by `AnalyticsHttpReporter.create(config, httpClient, fileSystem, queuePath, scope, dispatchers, hatchet, networkStatusProvider = null, clock = Clock.System)`. Construction does no I/O; `start()` begins the triggers. A blank endpoint yields a `NoopAnalytics` and a discarding sink, with no file and no request. |
-| `AnalyticsHttpConfig.kt` | `data class AnalyticsHttpConfig`: endpoint, token, install id, service name, `AppInfo`, the `consent` provider, and the queue bound (500), batch size (100), flush interval (60 s) and backoff (30 s doubling to 1 h). |
+| `AnalyticsHttpReporter.kt` | `class AnalyticsHttpReporter` with `analytics: Analytics`, `sink: TelemetrySink` and `start()`, built by `AnalyticsHttpReporter.create(config, httpClient, fileSystem, queuePath, scope, dispatchers, hatchet, networkStatusProvider = null, clock = Clock.System, timeSource = TimeSource.Monotonic)`. `clock` stamps events; the monotonic `timeSource` times the backoff. Construction does no I/O; `start()` begins the triggers. A blank endpoint yields a `NoopAnalytics` and a discarding sink, with no file and no request. |
+| `AnalyticsHttpConfig.kt` | `class AnalyticsHttpConfig`: endpoint, token, install id, service name, `AppInfo`, the `consent` provider, and the queue bound (500), batch size (100), flush interval (60 s) and backoff (30 s doubling to 1 h). A plain class whose `toString()` shows the token as `***` (or `<blank>`). |
 | `TelemetryEvent.kt` | `data class TelemetryEvent(name, severity, attributes, timestamp?)`: one record before encoding. A null timestamp is stamped when recorded. |
 | `TelemetryValue.kt` | `sealed interface TelemetryValue`: `Text`, `Integer`, `Decimal`, `Flag`, one per OTLP `AnyValue` kind. |
 | `TelemetrySeverity.kt` | `enum TelemetrySeverity` (`TRACE` … `FATAL`) with its OTLP `severityNumber`. |
 | `TelemetrySink.kt` | `interface TelemetrySink { fun record(event) }`: non-suspending and never throws. App-side mappers write into it. |
-| `Redaction.kt` | `redactPaths(text)` (Unix, Windows and `file://` paths → file name), `capLength(text, max)` (truncates with `…`) and `redact(text, max = 256)`, which does both. |
-| `HttpAnalytics.kt` | *internal*. Maps the five `Analytics` calls onto `sage.*` events (`sage.screen_view`, `sage.action`, `sage.event`, `sage.auto_refresh`, `sage.error`), using class simple names and redacted text only. |
-| `OtlpJsonEncoder.kt` | *internal*. Encodes a `LogRecord` (`timeUnixNano` as a decimal string, severity, `body`, `event.name` and typed attributes) and the request envelope. The resource carries `service.name`, `service.version`, `service.instance.id`, `deployment.environment`, `sage.version_code` and `sage.build_branch`. The scope is `net.sigmabeta.sage.analytics.http`. |
-| `TelemetryQueue.kt` | *internal*. The bounded FIFO on an okio `FileSystem`, one record per line. Past the bound it drops the oldest record. It reloads after a restart, skips corrupt lines, and rewrites through a temp file and `atomicMove`. |
-| `OtlpHttpTransport.kt` | *internal*. Sends one POST and maps the outcome: 2xx → `Sent`; 408, 429, 5xx, other statuses and any failure → `Retry(afterMs)`, with `Retry-After` read by `parseRetryAfterMs`; other 4xx → `Rejected` (the batch is dropped). |
-| `TelemetryBatcher.kt` | *internal*. Runs the flush triggers and backoff, confined to one dispatcher. Flushes never overlap, and with consent off a flush clears the queue. |
+| `Redaction.kt` | `redactPaths(text)`: any `scheme://` URL (`https`, `file`, `content`, …) → `scheme://…/last-segment`, percent-decoded, with userinfo, host, port, query and fragment dropped (`scheme://…` without a path); absolute Unix, `~/` and Windows paths → file name. Paths are matched as space-free runs, so a path with spaces keeps the text after its first space. `capLength(text, max)` truncates with `…` without splitting a surrogate pair, and `redact(text, max = 256)` does both. |
+| `HttpAnalytics.kt` | *internal*. Maps the five `Analytics` calls onto `sage.*` events (`sage.screen_view`, `sage.action`, `sage.event`, `sage.auto_refresh`, `sage.error`), using class simple names and redacted text only. A screen id is sent as an enum's `name`, otherwise its `toString()`. |
+| `OtlpJsonEncoder.kt` | *internal*. Encodes a queue entry, `{"resource":…,"logRecord":…}`: the recording build's resource (`service.name`, `service.version`, `service.instance.id`, `deployment.environment.name` and the older `deployment.environment`, `sage.version_code`, `sage.build_branch`) and a `LogRecord` (`timeUnixNano` as a decimal string, severity, `eventName`, `body`, the `event.name` attribute and typed attributes). The envelope has one `resourceLogs` entry per distinct resource, so events queued by an earlier build go out under that build's version. The scope is `net.sigmabeta.sage.analytics.http`. |
+| `TelemetryQueue.kt` | *internal*. The bounded FIFO on an okio `FileSystem`, one entry per line. It never holds more than the bound: an add past it evicts the oldest entries down to 90 % of the bound in one rewrite. It reloads after a restart, skips corrupt or unrecognised lines, and rewrites through a temp file and `atomicMove`. A batch is removed only after it is sent, so a crash in between resends it. |
+| `OtlpHttpTransport.kt` | *internal*. Sends one POST and maps the outcome per the OTLP/HTTP spec: 2xx → `Sent`; 429, 502, 503, 504 and an I/O failure (`kotlinx.io.IOException`, Ktor timeouts included) → `Retry(afterMs)`, with `Retry-After` read by `parseRetryAfterMs`; every other status → `Rejected` (the batch is dropped). Other exceptions propagate. |
+| `TelemetryBatcher.kt` | *internal*. Runs the flush triggers and backoff, confined to one dispatcher. Flushes never overlap. Consent is checked before every batch, and once it is off the flush clears the queue. A server `Retry-After` longer than the backoff wins, up to four times the maximum backoff. |
 
 ## Why depend on this module
 
@@ -64,10 +64,17 @@ reporter.sink.record(
 ```
 
 - **Engine.** The `HttpClient` is the app's: it picks the engine and any timeouts. The transport
-  maps statuses itself, whatever the client's `expectSuccess`.
+  maps statuses itself, whatever the client's `expectSuccess`. Only I/O failures are retried; an
+  engine that reports a network failure with another exception type stops the reporter's
+  coroutines, so check that your engine throws `IOException` for connection errors.
 - **Queue path.** Put the file in a directory the app owns, such as its data or cache directory.
   The parent directory is created on the first write. Nothing touches the file before the first
   recorded event or flush.
+- **Browser.** okio has no `FileSystem.SYSTEM` for the browser. Pass an in-memory `FakeFileSystem`
+  from `okio-fakefilesystem`, which means the queue doesn't survive a page reload, or don't create
+  the reporter in the browser app.
+- **Delivery.** At least once: a batch leaves the queue only after the collector accepts it, so a
+  crash between the send and the removal sends it again. A full queue evicts its oldest tenth.
 - **Blank endpoint.** A build with no endpoint configured gets `NoopAnalytics` (logging through
   `Hatchet`) and a sink that discards. Nothing is written or sent, so debug and fork builds can
   ship without a collector.
@@ -75,6 +82,9 @@ reporter.sink.record(
   and the next flush deletes the queue without sending it.
 - **Redaction.** `HttpAnalytics` redacts every free-text attribute. App mappers that write to
   `sink` should pass their own free text through `redact` too.
+- **App-supplied strings.** A screen id's `toString()` (an enum's `name`) and the argument of
+  `SageAction.InitWithString` are sent, redacted, with screen views and actions. Keep personal
+  data out of both.
 
 ## Module facts
 
@@ -86,7 +96,9 @@ reporter.sink.record(
   `:common:coroutines` (all `api`), `:common:logging`; tests use `:testing:test-support`
 - **Libraries:** `ktor-client-core` and `okio` (`api`, both in public signatures),
   `kotlinx-serialization-json` (JSON built with `buildJsonObject`; no compiler plugin)
-- **Tests:** the encoder's payload shape and the severity table; queue bound, order, reload and
-  corrupt lines; the transport's headers and status table, `Retry-After` and failures; the batcher's
-  triggers, backoff, rejection, consent, overlap and bound drops; redaction; the `Analytics`
-  mapping; and the blank-endpoint no-op. Run them with `./gradlew :common:analytics-http:check`.
+- **Tests:** the encoder's payload shape, per-build resource grouping and the severity table; queue
+  bound and eviction, order, reload and corrupt lines; the transport's headers and status table,
+  `Retry-After`, timeouts and failures; the batcher's triggers, backoff (monotonic, capped
+  `Retry-After`), rejection, consent (including mid-flush), overlap, cancellation and bound drops;
+  redaction of paths, URLs and surrogate pairs; the config's masked token; the `Analytics` mapping;
+  and the blank-endpoint no-op. Run them with `./gradlew :common:analytics-http:check`.
