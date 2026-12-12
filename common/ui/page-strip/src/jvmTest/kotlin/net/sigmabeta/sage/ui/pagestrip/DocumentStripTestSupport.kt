@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import net.sigmabeta.sage.images.PdfSize
 import net.sigmabeta.sage.pdf.DocumentRegionDecoder
 import net.sigmabeta.sage.pdf.DocumentRegionDecoderSource
@@ -70,6 +72,9 @@ internal class FakeSource(
 
     private val holds = mutableMapOf<Long, CompletableDeferred<Unit>>()
 
+    /** Documents whose open, once started, ignores cancellation until released, as a blocking open does. */
+    private val stubborn = mutableSetOf<Long>()
+
     /** The documents open now. */
     val openNow: List<Long>
         get() = opened.toMutableList().apply { closed.forEach { remove(it) } }
@@ -79,6 +84,12 @@ internal class FakeSource(
         holds[id] = CompletableDeferred()
     }
 
+    /** As [hold], but the open carries on through a cancellation and returns its decoder anyway. */
+    fun holdThroughCancellation(id: Long) {
+        hold(id)
+        stubborn += id
+    }
+
     fun release(id: Long) {
         holds.remove(id)?.complete(Unit)
     }
@@ -86,7 +97,8 @@ internal class FakeSource(
     override suspend fun open(config: PdfConfigById): DocumentRegionDecoder {
         val id = config.documentId
         attempts += id
-        holds[id]?.await()
+        val hold = holds[id]
+        if (id in stubborn) withContext(NonCancellable) { hold?.await() } else hold?.await()
         if (id in failing) throw IOException("document $id is unavailable")
         opened += id
         mostOpen = maxOf(mostOpen, openNow.size)

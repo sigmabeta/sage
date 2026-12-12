@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filterNotNull
 import net.sigmabeta.sage.pdf.DocumentRegionDecoderSource
 import net.sigmabeta.sage.pdf.PdfConfigById
@@ -217,6 +219,9 @@ private class OpenDocuments(private val state: DocumentStripState) {
                 awaitCancellation()
             }
             try {
+                // A source can hand back its decoder after the document left the window: close it at
+                // once, recording nothing from it.
+                currentCoroutineContext().ensureActive()
                 val tiles = DocumentTiles(state, key, decoder)
                 learned[key] = config to StripDocumentShape(decoder.pageCount, decoder.pageAspectRatio)
                 current = Entry(config, DecoderState.Ready(decoder), tiles)
