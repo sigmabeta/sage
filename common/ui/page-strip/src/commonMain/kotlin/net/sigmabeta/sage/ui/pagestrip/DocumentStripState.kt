@@ -105,6 +105,9 @@ class DocumentStripState internal constructor(
         snapToPages && !isZoomed && shape != null && position != null && !shape.isWide(position.document)
     }
 
+    /** True while [easeHeldTo] moves [held], so [settleHeld] leaves it alone. */
+    private var easing: Boolean by mutableStateOf(false)
+
     /** True while a finger pages the strip through [held], so [settleHeld] leaves it alone. */
     private var dragging: Boolean by mutableStateOf(false)
 
@@ -335,7 +338,9 @@ class DocumentStripState internal constructor(
      * nothing. Runs for as long as the strip is shown.
      */
     internal suspend fun settleHeld() {
-        snapshotFlow { held?.takeIf { !dragging } }.collectLatest { target -> if (target != null) settle(target) }
+        snapshotFlow { held?.takeIf { !dragging && !easing } }.collectLatest { target ->
+            if (target != null) settle(target)
+        }
     }
 
     /**
@@ -349,7 +354,32 @@ class DocumentStripState internal constructor(
     internal suspend fun applyPanBounds() {
         snapshotFlow { PanSpanRequest(wantedPanSpan()).takeIf { !telephotoBusy() } }
             .filterNotNull()
-            .collect { request -> confinePansTo(request.key) }
+            .collect { request -> confinePansTo(request.key)?.let { easeHeldTo(it) } }
+    }
+
+    /**
+     * Eases what's drawn from [held] to [target] over [BOUNDS_EASE_MS], then leaves [target] held for
+     * [settleHeld] to move telephoto there (telephoto, clamped to its new bounds, is already there). A
+     * finger coming down ends the easing at [target] at once.
+     */
+    private suspend fun easeHeldTo(target: Scroll) {
+        val from = held?.offset ?: return
+        easing = true
+        try {
+            var start = -1L
+            var fraction = 0f
+            while (fraction < 1f && !pointerDown && held?.layout === target.layout) {
+                withFrameNanos { now ->
+                    if (start < 0) start = now
+                    fraction = ((now - start) / NANOS_PER_MS / BOUNDS_EASE_MS).coerceAtMost(1f)
+                }
+                val eased = FastOutSlowInEasing.transform(fraction)
+                held = Scroll(target.layout, from + (target.offset - from) * eased)
+            }
+        } finally {
+            if (held?.layout === target.layout) held = target
+            easing = false
+        }
     }
 
     /** The document [panBounds] confines pans to now, or null for the whole strip. */
@@ -364,16 +394,21 @@ class DocumentStripState internal constructor(
 
     internal fun telephotoBusy(): Boolean = (pointerDown && !dragging) || zoomableState.isAnimationRunning
 
-    private fun confinePansTo(key: Any?) = Snapshot.withoutReadObservation {
-        if (key == panSpan) return@withoutReadObservation
-        val shape = shape ?: return@withoutReadObservation
+    /**
+     * Hands telephoto [key]'s span (or the whole strip) as its content, holding what's drawn where it
+     * was. Returns where the new bounds clamp it to, when that differs, for the caller to move there.
+     */
+    private fun confinePansTo(key: Any?): Scroll? = Snapshot.withoutReadObservation {
+        val shape = shape
+        if (key == panSpan || shape == null) return@withoutReadObservation null
         val from = currentScroll()
         panSpan = key
         zoomableState.setContentLocation(contentLocation(shape, key))
         val position = focusPosition(shape)
-        if (from != null && position != null) {
-            held = Scroll(from.layout, from.offset.coerceIn(panBounds(from.layout, position)))
-        }
+        if (from == null || position == null) return@withoutReadObservation null
+        held = from
+        val clamped = from.offset.coerceIn(panBounds(from.layout, position))
+        Scroll(from.layout, clamped).takeIf { abs(clamped - from.offset) > DocumentStripLayout.EPSILON }
     }
 
     /**
@@ -588,7 +623,7 @@ class DocumentStripState internal constructor(
         awaitHeld()
         // A zoom that just ended may still confine telephoto to one document: free it first.
         if (!telephotoBusy() && wantedPanSpan() != panSpan) {
-            confinePansTo(wantedPanSpan())
+            confinePansTo(wantedPanSpan())?.let { held = it }
             awaitHeld()
         }
         val start = currentScroll() ?: return
@@ -687,6 +722,11 @@ class DocumentStripState internal constructor(
 
         /** How long a Turn animates. */
         internal const val TURN_DURATION_MS = 250
+
+        /** How long what's drawn eases into new pan bounds that clamp it. */
+        private const val BOUNDS_EASE_MS = 150f
+
+        private const val NANOS_PER_MS = 1_000_000f
     }
 }
 
