@@ -7,7 +7,8 @@ actions, generic events, auto-refreshes, and errors, expressed in terms of the
 `:common:appcomm` action/event vocabulary. It ships `NoopAnalytics`, which logs
 everything through `Hatchet` instead of sending it anywhere — the safe default
 when no real backend is wired. Concrete reporters live elsewhere and are wired
-via DI.
+via DI: `:common:analytics-http` sends OTLP/HTTP logs to an OpenTelemetry
+collector.
 
 ## Contents
 

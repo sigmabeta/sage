@@ -7,6 +7,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | Module | Coordinates | Description |
 |--------|-------------|-------------|
 | `analytics` | `net.sigmabeta.sage:analytics` | Analytics event abstraction |
+| `analytics-http` | `net.sigmabeta.sage:analytics-http` | `Analytics` reporter that sends OTLP/HTTP JSON logs to an OpenTelemetry collector, with a bounded on-disk queue, batching, backoff, consent and redaction (KMP) |
 | `app-dirs` | `net.sigmabeta.sage:app-dirs` | Per-OS data and config directories for plain JVM code |
 | `appcomm` | `net.sigmabeta.sage:appcomm` | App-wide communication bus (Moshi + KSP) |
 | `appinfo` | `net.sigmabeta.sage:appinfo` | App version / build info |
