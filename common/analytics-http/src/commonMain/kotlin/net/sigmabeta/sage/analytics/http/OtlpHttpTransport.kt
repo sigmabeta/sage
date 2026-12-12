@@ -10,7 +10,6 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.isSuccess
-import kotlinx.io.IOException
 import net.sigmabeta.sage.connectivity.parseRetryAfterMs
 import net.sigmabeta.sage.logging.Hatchet
 
@@ -19,7 +18,7 @@ internal sealed interface SendResult {
     /** A 2xx: the batch is delivered. */
     data object Sent : SendResult
 
-    /** Worth sending again later: 429, 502, 503, 504, or an I/O failure (timeouts included). */
+    /** Worth sending again later: 429, 502, 503, 504, or a request that failed to complete. */
     data class Retry(val afterMs: Long?) : SendResult
 
     /** Any other status: the collector won't take this batch, so it is dropped rather than retried. */
@@ -28,13 +27,13 @@ internal sealed interface SendResult {
 
 /** Sends one encoded request body. The batcher's only view of the network. */
 internal fun interface TelemetryTransport {
-    /** Maps a response or an I/O failure onto a [SendResult]; cancellation propagates. */
+    /** Maps a response or a failed request onto a [SendResult]; only cancellation propagates. */
     suspend fun send(body: String): SendResult
 }
 
 /**
  * POSTs an OTLP/HTTP JSON body to [endpoint] with [httpClient], whose engine is the app's choice.
- * An I/O failure is a [SendResult.Retry]; cancellation and other exceptions propagate.
+ * A request that fails to complete is a [SendResult.Retry]; only cancellation propagates.
  */
 internal class OtlpHttpTransport(
     private val httpClient: HttpClient,
@@ -43,10 +42,11 @@ internal class OtlpHttpTransport(
     private val hatchet: Hatchet,
 ) : TelemetryTransport {
     /**
-     * Only an I/O failure becomes a [SendResult.Retry]: `kotlinx.io.IOException`, which Ktor's timeouts
-     * and the JVM engines' connection errors extend. Cancellation and any other exception propagate.
+     * Any failure to complete the request becomes a [SendResult.Retry]: I/O errors, Ktor timeouts and
+     * anything else the engine throws, including the `kotlin.Error` Ktor's JS engine uses for a failed
+     * fetch. A failed send must never crash the host. Cancellation propagates.
      */
-    override suspend fun send(body: String): SendResult = try {
+    override suspend fun send(body: String): SendResult = contained(hatchet, "send", SendResult.Retry(afterMs = null)) {
         val response = httpClient.post(endpoint) {
             // Status codes are mapped below, whatever the client's own default.
             expectSuccess = false
@@ -54,9 +54,6 @@ internal class OtlpHttpTransport(
             setBody(TextContent(body, ContentType.Application.Json))
         }
         classify(response.status, response.headers[HttpHeaders.RetryAfter])
-    } catch (failure: IOException) {
-        hatchet.w("Telemetry send failed: ${failure::class.simpleName}: ${failure.message}")
-        SendResult.Retry(afterMs = null)
     }
 
     // The OTLP/HTTP spec's retryable set; everything else that isn't 2xx won't succeed on a resend.

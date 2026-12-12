@@ -18,7 +18,6 @@ import kotlinx.io.IOException
 import net.sigmabeta.sage.testing.RecordingHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class OtlpHttpTransportTest {
@@ -130,9 +129,20 @@ class OtlpHttpTransportTest {
     }
 
     @Test
-    fun `lets a failure that is not I-O propagate`() = runTest {
-        assertFailsWith<IllegalStateException> {
-            transport { error("engine blew up") }.send("{}")
-        }
+    @Suppress("TooGenericExceptionThrown") // reproduces exactly what Ktor's JS engine throws
+    fun `turns a JS fetch failure into a retry`() = runTest {
+        // Ktor's JS engine reports a failed fetch as kotlin.Error, not an exception.
+        val result = transport { throw Error("Fail to fetch") }.send("{}")
+
+        assertEquals(SendResult.Retry(null), result)
+        assertEquals(listOf("w: Telemetry send failed: Error: Fail to fetch"), hatchet.formatted)
+    }
+
+    @Test
+    fun `turns any other failure into a retry, logging a redacted message`() = runTest {
+        val result = transport { error("engine blew up at /home/someone/cache/x") }.send("{}")
+
+        assertEquals(SendResult.Retry(null), result)
+        assertEquals(listOf("w: Telemetry send failed: IllegalStateException: engine blew up at x"), hatchet.formatted)
     }
 }

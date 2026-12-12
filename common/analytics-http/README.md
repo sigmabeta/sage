@@ -25,7 +25,7 @@ the okio file system.
 | `HttpAnalytics.kt` | *internal*. Maps the five `Analytics` calls onto `sage.*` events (`sage.screen_view`, `sage.action`, `sage.event`, `sage.auto_refresh`, `sage.error`), using class simple names and redacted text only. A screen id is sent as an enum's `name`, otherwise its `toString()`. |
 | `OtlpJsonEncoder.kt` | *internal*. Encodes a queue entry, `{"resource":…,"logRecord":…}`: the recording build's resource (`service.name`, `service.version`, `service.instance.id`, `deployment.environment.name` and the older `deployment.environment`, `sage.version_code`, `sage.build_branch`) and a `LogRecord` (`timeUnixNano` as a decimal string, severity, `eventName`, `body`, the `event.name` attribute and typed attributes). The envelope has one `resourceLogs` entry per distinct resource, so events queued by an earlier build go out under that build's version. The scope is `net.sigmabeta.sage.analytics.http`. |
 | `TelemetryQueue.kt` | *internal*. The bounded FIFO on an okio `FileSystem`, one entry per line. It never holds more than the bound: an add past it evicts the oldest entries down to 90 % of the bound in one rewrite. It reloads after a restart, skips corrupt or unrecognised lines, and rewrites through a temp file and `atomicMove`. A batch is removed only after it is sent, so a crash in between resends it. |
-| `OtlpHttpTransport.kt` | *internal*. Sends one POST and maps the outcome per the OTLP/HTTP spec: 2xx → `Sent`; 429, 502, 503, 504 and an I/O failure (`kotlinx.io.IOException`, Ktor timeouts included) → `Retry(afterMs)`, with `Retry-After` read by `parseRetryAfterMs`; every other status → `Rejected` (the batch is dropped). Other exceptions propagate. |
+| `OtlpHttpTransport.kt` | *internal*. Sends one POST and maps the outcome per the OTLP/HTTP spec: 2xx → `Sent`; 429, 502, 503, 504 and an I/O failure (Ktor timeouts included) → `Retry(afterMs)`, with `Retry-After` read by `parseRetryAfterMs`; every other status → `Rejected` (the batch is dropped). Any other failure to complete the request, including the `kotlin.Error` Ktor's JS engine throws for a failed fetch, is also a `Retry`; only cancellation propagates. |
 | `TelemetryBatcher.kt` | *internal*. Runs the flush triggers and backoff, confined to one dispatcher. Flushes never overlap. Consent is checked before every batch, and once it is off the flush clears the queue. A server `Retry-After` longer than the backoff wins, up to four times the maximum backoff. |
 
 ## Why depend on this module
@@ -64,9 +64,7 @@ reporter.sink.record(
 ```
 
 - **Engine.** The `HttpClient` is the app's: it picks the engine and any timeouts. The transport
-  maps statuses itself, whatever the client's `expectSuccess`. Only I/O failures are retried; an
-  engine that reports a network failure with another exception type stops the reporter's
-  coroutines, so check that your engine throws `IOException` for connection errors.
+  maps statuses itself, whatever the client's `expectSuccess`.
 - **Queue path.** Put the file in a directory the app owns, such as its data or cache directory.
   The parent directory is created on the first write. Nothing touches the file before the first
   recorded event or flush.
