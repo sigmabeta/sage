@@ -261,12 +261,18 @@ class DocumentStripState internal constructor(
         newShape: StripShape,
         layout: DocumentStripLayout,
     ): Float {
+        val focus = focusPosition(newShape)
+        // A move onto the Focused page (such as a settle) follows it as found again, which may be a
+        // requested Page the old shape had clamped; a Turn's target is found again by its key.
         val flight = inFlight?.let { flight ->
             val key = oldShape.keys[flight.focused.document]
-            newShape.keys.indexOf(key).takeIf { it >= 0 }?.let { PagePosition(it, flight.focused.page) }
+            if (flight.focused == oldFocus) {
+                focus
+            } else {
+                newShape.keys.indexOf(key).takeIf { it >= 0 }?.let { PagePosition(it, flight.focused.page) }
+            }
         }
         inFlight = null
-        val focus = focusPosition(newShape)
         return when {
             flight != null -> {
                 val target = placePage(layout, flight)
