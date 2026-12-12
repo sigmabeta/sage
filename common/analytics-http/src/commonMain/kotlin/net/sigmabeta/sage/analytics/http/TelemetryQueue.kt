@@ -1,0 +1,141 @@
+package net.sigmabeta.sage.analytics.http
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import net.sigmabeta.sage.logging.Hatchet
+import okio.FileSystem
+import okio.IOException
+import okio.Buffer
+import okio.Path
+import okio.Path.Companion.toPath
+import okio.Sink
+
+/**
+ * A bounded, persistent FIFO of encoded log records: one JSON object per line in [path] on
+ * [fileSystem]. Adding past [maxSize] drops the oldest record.
+ *
+ * Nothing touches the file until the first operation, which loads it. A line that doesn't parse as a
+ * JSON object (a torn last write, a hand edit) is skipped with a warning, and the file is rewritten
+ * without it. An add appends one line; anything that removes a record rewrites the whole file through
+ * a temp file and an atomic move. A failed write is logged and the in-memory queue carries on, so
+ * events are lost on a restart at worst.
+ *
+ * Not thread-safe: the batcher confines every call to one dispatcher.
+ */
+internal class TelemetryQueue(
+    private val fileSystem: FileSystem,
+    private val path: Path,
+    private val maxSize: Int,
+    private val hatchet: Hatchet,
+) {
+    private val records = ArrayDeque<JsonObject>()
+    private var loaded = false
+
+    private val tempPath: Path = "$path.tmp".toPath()
+
+    /** How many records the bound has dropped since construction; the batcher reads it around a send. */
+    var droppedCount: Long = 0
+        private set
+
+    val size: Int
+        get() {
+            ensureLoaded()
+            return records.size
+        }
+
+    fun add(record: JsonObject) {
+        ensureLoaded()
+        records.addLast(record)
+        if (records.size > maxSize) {
+            dropOldest(records.size - maxSize)
+            rewrite()
+        } else {
+            append(record)
+        }
+    }
+
+    /** Up to [count] records from the front, oldest first, without removing them. */
+    fun peek(count: Int): List<JsonObject> {
+        ensureLoaded()
+        return records.take(count)
+    }
+
+    /** Removes up to [count] records from the front. */
+    fun remove(count: Int) {
+        ensureLoaded()
+        if (count <= 0 || records.isEmpty()) return
+        repeat(minOf(count, records.size)) { records.removeFirst() }
+        rewrite()
+    }
+
+    fun clear() {
+        records.clear()
+        loaded = true
+        ioSafely("clear") {
+            fileSystem.delete(path, mustExist = false)
+            fileSystem.delete(tempPath, mustExist = false)
+        }
+    }
+
+    private fun ensureLoaded() {
+        if (loaded) return
+        loaded = true
+        var corrupt = 0
+        val read = ioSafely("read") {
+            if (fileSystem.exists(path)) {
+                fileSystem.read(path) {
+                    while (true) {
+                        val line = readUtf8Line() ?: break
+                        val record = parse(line)
+                        if (record == null) corrupt++ else records.addLast(record)
+                    }
+                }
+            }
+        }
+        if (corrupt > 0) hatchet.w("Telemetry queue skipped $corrupt corrupt line(s).")
+        val excess = records.size - maxSize
+        if (excess > 0) dropOldest(excess)
+        if (read && (corrupt > 0 || excess > 0)) rewrite()
+    }
+
+    private fun parse(line: String): JsonObject? =
+        runCatching { Json.parseToJsonElement(line) }.getOrNull() as? JsonObject
+
+    private fun dropOldest(count: Int) {
+        repeat(count) { records.removeFirst() }
+        droppedCount += count
+    }
+
+    private fun append(record: JsonObject) {
+        val appended = ioSafely("append") {
+            path.parent?.let(fileSystem::createDirectories)
+            fileSystem.appendingSink(path).use { sink -> sink.writeLine(record) }
+        }
+        // A failed append may have left a torn line; rewriting from memory repairs the file.
+        if (!appended) rewrite()
+    }
+
+    private fun rewrite() {
+        ioSafely("rewrite") {
+            path.parent?.let(fileSystem::createDirectories)
+            fileSystem.write(tempPath) {
+                records.forEach { writeUtf8(it.toString()).writeUtf8("\n") }
+            }
+            fileSystem.atomicMove(tempPath, path)
+        }
+    }
+
+    private fun Sink.writeLine(record: JsonObject) {
+        val buffer = Buffer().writeUtf8(record.toString()).writeUtf8("\n")
+        write(buffer, buffer.size)
+    }
+
+    /** Runs [block], logging and returning false on an I/O failure. */
+    private inline fun ioSafely(operation: String, block: () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (e: IOException) {
+        hatchet.w("Telemetry queue $operation failed: ${e.message}")
+        false
+    }
+}
