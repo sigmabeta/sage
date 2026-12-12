@@ -158,4 +158,15 @@ class RedactionTest {
             "ratio 256.300.1.1",
         ).forEach { assertEquals(it, redactPaths(it)) }
     }
+
+    @Test
+    fun `treats a backslash inside a URL as a path separator`() {
+        mapOf(
+            """file://C:\Users\alice\a.txt""" to "file://…/a.txt",
+            """file:///C:\Users\alice\a.txt""" to "file://…/a.txt",
+            """smb://server\share\alice\doc.txt""" to "smb://…/doc.txt",
+            """open file://C:\Users\alice\My%20Song.vgm failed.""" to "open file://…/My Song.vgm failed.",
+            """file://C:\Users\alice\""" to "file://…/alice",
+        ).forEach { (input, expected) -> assertEquals(expected, redactPaths(input), input) }
+    }
 }

@@ -9,8 +9,12 @@ const val TRUNCATION_MARKER = "…"
 /** What [redactPaths] puts in place of a URL's authority and leading path. */
 private const val ELIDED = "…"
 
-// `scheme://…` up to whitespace, a quote, a bracket or a pipe, and not inside a longer word.
-private val URL = Regex("""(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*://[^\s"'<>()\[\]{}|\\^`]*""")
+// `scheme://…` up to whitespace, a quote, a bracket or a pipe, and not inside a longer word. A
+// backslash stays in the match: inside a URL it is a path separator (`file://C:\Users\me\a.txt`).
+private val URL = Regex("""(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*://[^\s"'<>()\[\]{}|^`]*""")
+
+// The separators a URL's path is split on.
+private val URL_SEPARATORS = charArrayOf('/', '\\')
 
 // Punctuation that usually ends the sentence around a URL rather than the URL itself.
 private val URL_TRAILING_PUNCTUATION = charArrayOf(',', '.', ';', ':', '!')
@@ -58,7 +62,8 @@ private const val ESCAPE_LENGTH = 3
  * - A URL with any scheme (`https`, `file`, `content`, …) becomes `scheme://…/last`. Userinfo, host,
  *   port, the rest of the path, the query and the fragment are dropped, and the last segment is
  *   percent-decoded (`content://…/tree/primary%3AMusic%2FJohn%20Smith` → `content://…/John Smith`).
- *   A URL without a path becomes `scheme://…`.
+ *   A URL without a path becomes `scheme://…`. A backslash in a URL separates path segments like a
+ *   slash (`file://C:\Users\me\a.txt` → `file://…/a.txt`).
  * - An absolute Unix path (`/home/me/a.txt`), a home-relative one (`~/Music/a.txt`) or a Windows path
  *   (`C:\Users\me\a.txt`) becomes its file name (`a.txt`).
  * - An IPv4 address, with an optional leading `/` or `host.name/` and an optional `:port`, becomes
@@ -78,8 +83,6 @@ private const val ESCAPE_LENGTH = 3
  *   path (`/Users/alice` → `alice`).
  * - A scheme-relative URL (`//cdn.example/x/y.js`) and a `~user/…` path are left whole, host and
  *   user name included.
- * - A backslash ends a URL, so `file://C:\Users\alice\a.txt` keeps everything after the drive
- *   (`file://…:\Users\alice\a.txt`); `file:///C:\…` loses all but the file name.
  */
 fun redactPaths(text: String): String = text
     .replace(URL) { reduceUrl(it.value) }
@@ -114,12 +117,13 @@ private fun reduceUrl(match: String): String {
     val url = match.trimEnd(*URL_TRAILING_PUNCTUATION)
     val trailing = match.substring(url.length)
     val scheme = url.substringBefore("://")
-    val path = url.substringAfter("://")
+    val rest = url.substringAfter("://")
         .substringBefore('#')
         .substringBefore('?')
-        .substringAfter('/', missingDelimiterValue = "")
-        .trimEnd('/')
-    val segment = percentDecode(path.substringAfterLast('/'))
+    // The authority ends at the first separator of either kind; without one there is no path.
+    val pathStart = rest.indexOfAny(URL_SEPARATORS)
+    val path = if (pathStart < 0) "" else rest.substring(pathStart + 1).trimEnd(*URL_SEPARATORS)
+    val segment = percentDecode(path.substring(path.lastIndexOfAny(URL_SEPARATORS) + 1))
         .let { it.substring(it.lastIndexOfAny(charArrayOf('/', '\\', ':')) + 1) }
     val reduced = if (segment.isEmpty()) "$scheme://$ELIDED" else "$scheme://$ELIDED/$segment"
     return reduced + trailing
