@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -21,11 +22,16 @@ import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.connectivity.NetworkStatus
 import net.sigmabeta.sage.connectivity.NetworkStatusProvider
 import net.sigmabeta.sage.testing.RecordingHatchet
+import okio.FileSystem
+import okio.ForwardingFileSystem
+import okio.IOException
+import okio.Path
 import okio.Path.Companion.toPath
 import okio.fakefilesystem.FakeFileSystem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -33,6 +39,7 @@ import kotlin.time.Instant
 
 class TelemetryBatcherTest {
     private val fileSystem = FakeFileSystem()
+    private val flaky = FlakyFileSystem(fileSystem)
     private val path = "/telemetry/queue.jsonl".toPath()
     private val hatchet = RecordingHatchet()
     private var consent = true
@@ -65,6 +72,27 @@ class TelemetryBatcherTest {
         }
     }
 
+    /** Fails the okio operations named in [failing] with an I/O error, as a full or read-only disk does. */
+    private class FlakyFileSystem(delegate: FileSystem) : ForwardingFileSystem(delegate) {
+        val failing = mutableSetOf<String>()
+
+        override fun onPathParameter(path: Path, functionName: String, parameterName: String): Path {
+            if (functionName in failing) throw IOException("injected $functionName failure")
+            return path
+        }
+    }
+
+    /** A scope standing in for the app's: a plain child Job, so an escaped exception cancels it. */
+    private fun TestScope.appScope(): Pair<Job, CoroutineScope> {
+        val job = Job(backgroundScope.coroutineContext[Job])
+        return job to CoroutineScope(backgroundScope.coroutineContext + job)
+    }
+
+    /** The event names in the queue file, as a restart would load them. */
+    private fun namesOnDisk(): List<String> = TelemetryQueue(fileSystem, path, 500, hatchet).peek(500).map {
+        it.getValue("logRecord").jsonObject.getValue("body").jsonObject.getValue("stringValue").jsonPrimitive.content
+    }
+
     private class FakeNetwork(initial: NetworkStatus) : NetworkStatusProvider {
         override val status = MutableStateFlow(initial)
         override suspend fun checkApiAvailability() = Unit
@@ -94,7 +122,7 @@ class TelemetryBatcherTest {
             initialBackoff = 30.seconds,
             maxBackoff = 60.seconds,
         )
-        val queue = TelemetryQueue(fileSystem, path, maxQueued, hatchet)
+        val queue = TelemetryQueue(flaky, path, maxQueued, hatchet)
         private val encoder = OtlpJsonEncoder("s", "i", appInfo, clock)
         val batcher = TelemetryBatcher(
             queue = queue,
@@ -415,5 +443,84 @@ class TelemetryBatcherTest {
         advance(30.seconds)
 
         assertEquals(2, transport.bodies.size)
+    }
+
+    @Test
+    fun `a failed append keeps the reporter running and the record in memory`() = runTest {
+        val (app, scope) = appScope()
+        val h = harness(workScope = scope)
+        flaky.failing += setOf("appendingSink", "sink")
+        h.enqueue("a")
+        runCurrent()
+
+        flaky.failing.clear()
+        h.enqueue("b")
+        h.batcher.start()
+        runCurrent()
+
+        assertTrue(app.isActive)
+        assertEquals(listOf(listOf("a", "b")), transport.batches())
+    }
+
+    @Test
+    fun `a failed rewrite keeps the reporter running and the next write repairs the file`() = runTest {
+        val (app, scope) = appScope()
+        val h = harness(workScope = scope)
+        h.enqueue("a", "b")
+        runCurrent()
+        flaky.failing += "atomicMove"
+        h.batcher.start()
+        runCurrent() // sends [a, b]; rewriting the file without them fails
+
+        assertTrue(app.isActive)
+        assertEquals(0, h.queue.size)
+        flaky.failing.clear()
+        h.enqueue("c")
+        runCurrent()
+
+        // The file is rewritten from memory, so a restart wouldn't send a and b again.
+        assertEquals(listOf("c"), namesOnDisk())
+        advance(10.seconds)
+        assertEquals(listOf(listOf("a", "b"), listOf("c")), transport.batches())
+    }
+
+    @Test
+    fun `a failed read on load keeps the reporter running and sends later records`() = runTest {
+        val (app, scope) = appScope()
+        val h = harness(workScope = scope)
+        h.enqueue("old")
+        runCurrent()
+        val restarted = harness(workScope = scope)
+        flaky.failing += "source"
+
+        restarted.enqueue("new")
+        restarted.batcher.start()
+        runCurrent()
+
+        assertTrue(app.isActive)
+        assertEquals(listOf(listOf("new")), transport.batches())
+    }
+
+    @Test
+    fun `a failed clear keeps the reporter running and cleared records never come back`() = runTest {
+        val (app, scope) = appScope()
+        val h = harness(workScope = scope)
+        h.enqueue("a")
+        runCurrent()
+        consent = false
+        flaky.failing += "delete"
+        h.batcher.start()
+        runCurrent()
+
+        assertTrue(app.isActive)
+        assertEquals(0, h.queue.size)
+        consent = true
+        flaky.failing.clear()
+        h.enqueue("b")
+        runCurrent()
+
+        assertEquals(listOf("b"), namesOnDisk())
+        advance(10.seconds)
+        assertEquals(listOf(listOf("b")), transport.batches())
     }
 }

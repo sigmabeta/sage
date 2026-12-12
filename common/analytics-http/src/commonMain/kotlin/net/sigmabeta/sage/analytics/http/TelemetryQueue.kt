@@ -19,8 +19,12 @@ import okio.use
  * Nothing touches the file until the first operation, which loads it. A line that doesn't parse as a
  * JSON object that [accepts] takes (a torn last write, a hand edit, an older format) is skipped with
  * a warning, and the file is rewritten without it. An add appends one line; anything that removes a
- * record rewrites the whole file through a temp file and an atomic move. A failed write is logged and
- * the in-memory queue carries on, so events are lost on a restart at worst.
+ * record rewrites the whole file through a temp file and an atomic move.
+ *
+ * A file-system failure (a full or read-only disk) is logged and never thrown: the in-memory queue is
+ * the truth and carries on. A failed append falls back to a rewrite; after a failed rewrite or delete
+ * the file is stale, so the next write rewrites it from memory instead of appending to it. At worst,
+ * events are lost on a restart. A failed read on load starts from whatever was read before it failed.
  *
  * Delivery is at least once: a batch is removed only after it is sent, so a crash between the send and
  * the removal sends that batch again on the next run.
@@ -36,6 +40,9 @@ internal class TelemetryQueue(
 ) {
     private val records = ArrayDeque<JsonObject>()
     private var loaded = false
+
+    // True when the file no longer matches memory (a rewrite or delete failed); the next write rewrites.
+    private var fileStale = false
 
     // Where an add past the bound evicts down to: 90 % of it, but at least one record kept.
     private val evictionTarget: Int = (maxSize.toLong() * EVICT_TO_PERCENT / PERCENT).toInt().coerceAtLeast(1)
@@ -80,10 +87,11 @@ internal class TelemetryQueue(
     fun clear() {
         records.clear()
         loaded = true
-        ioSafely("clear") {
+        val deleted = ioSafely("clear") {
             fileSystem.delete(path, mustExist = false)
             fileSystem.delete(tempPath, mustExist = false)
         }
+        fileStale = !deleted
     }
 
     private fun ensureLoaded() {
@@ -116,6 +124,10 @@ internal class TelemetryQueue(
     }
 
     private fun append(record: JsonObject) {
+        if (fileStale) {
+            rewrite()
+            return
+        }
         val appended = ioSafely("append") {
             path.parent?.let(fileSystem::createDirectories)
             fileSystem.appendingSink(path).buffer().use { it.writeUtf8(record.toString()).writeUtf8("\n") }
@@ -125,7 +137,7 @@ internal class TelemetryQueue(
     }
 
     private fun rewrite() {
-        ioSafely("rewrite") {
+        fileStale = !ioSafely("rewrite") {
             path.parent?.let(fileSystem::createDirectories)
             fileSystem.write(tempPath) {
                 records.forEach { writeUtf8(it.toString()).writeUtf8("\n") }
