@@ -22,7 +22,13 @@ class OtlpJsonEncoderTest {
     private fun encoder(isDebug: Boolean = false) = OtlpJsonEncoder(
         serviceName = "demo",
         installId = "install-1",
-        appInfo = AppInfo(isDebug = isDebug, versionName = "1.2.3", versionCode = 42, buildTimeMs = null, buildBranch = "main"),
+        appInfo = AppInfo(
+            isDebug = isDebug,
+            versionName = "1.2.3",
+            versionCode = 42,
+            buildTimeMs = null,
+            buildBranch = "main",
+        ),
         clock = clock,
     )
 
@@ -44,7 +50,8 @@ class OtlpJsonEncoderTest {
         val scopeLogs = resourceLogs[0].jsonObject.getValue("scopeLogs").jsonArray
         assertEquals(1, scopeLogs.size)
         val scope = scopeLogs[0].jsonObject
-        assertEquals("net.sigmabeta.sage.analytics.http", scope.getValue("scope").jsonObject.getValue("name").jsonPrimitive.content)
+        val scopeName = scope.getValue("scope").jsonObject.getValue("name").jsonPrimitive.content
+        assertEquals("net.sigmabeta.sage.analytics.http", scopeName)
         assertEquals(JsonArray(listOf(first, second)), scope.getValue("logRecords"))
     }
 

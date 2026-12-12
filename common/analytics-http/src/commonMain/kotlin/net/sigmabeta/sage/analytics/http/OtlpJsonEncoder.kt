@@ -71,11 +71,14 @@ internal class OtlpJsonEncoder(
         when (value) {
             is TelemetryValue.Text -> put("stringValue", value.value)
             is TelemetryValue.Integer -> put("intValue", value.value.toString())
-            is TelemetryValue.Decimal ->
-                // JSON has no NaN or infinity, and a record that can't be parsed back is lost.
-                if (value.value.isFinite()) put("doubleValue", value.value) else put("stringValue", value.value.toString())
+            is TelemetryValue.Decimal -> putDecimal(value.value)
             is TelemetryValue.Flag -> put("boolValue", value.value)
         }
+    }
+
+    // JSON has no NaN or infinity, and a record that can't be parsed back is lost, so those go as text.
+    private fun JsonObjectBuilder.putDecimal(value: Double) {
+        if (value.isFinite()) put("doubleValue", value) else put("stringValue", value.toString())
     }
 
     companion object {
