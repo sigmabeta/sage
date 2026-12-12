@@ -2,10 +2,10 @@ package net.sigmabeta.sage.ui.pagestrip
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,9 +87,14 @@ fun DocumentStrip(
     val opened = remember(state) { OpenDocuments(state) }
     val currentDocuments by rememberUpdatedState(documents)
     val window by remember(state) { derivedStateOf { documentWindow(state, currentDocuments) } }
+    val recent = remember(state) { RecentlyLeft() }
+    // Decided here rather than in an effect, so a document leaving the window is never closed for a
+    // frame and then reopened.
+    val kept = window + recent.update(window, documents)
     documents.forEach { document ->
-        if (document.key in window) key(document.key) { OpenDocument(opened, document, source) }
+        if (document.key in kept) key(document.key) { OpenDocument(opened, document, source) }
     }
+    SideEffect { opened.forgetFailuresExcept(documents) }
 
     // A document's real shape replaces its hint only between gestures that telephoto owns: its
     // offset jumps when its content changes, which would show mid-pinch or mid-fling.
@@ -155,11 +160,35 @@ private fun documentWindow(state: DocumentStripState, documents: List<StripDocum
 /** Opens [document] through [source] while it is in the window, and again on each retry. */
 @Composable
 private fun OpenDocument(opened: OpenDocuments, document: StripDocument, source: DocumentRegionDecoderSource) {
-    var attempt by remember(document.config) { mutableIntStateOf(0) }
-    LaunchedEffect(source, document.config, attempt) {
-        opened.open(document.key, document.config, source, retry = { attempt++ })
+    LaunchedEffect(source, document.config, opened.attempt(document.key)) {
+        opened.open(document.key, document.config, source)
     }
 }
+
+/**
+ * The documents that left a [DocumentStrip]'s window most recently, kept open a little longer so
+ * that scrolling back and forth across the window's edge doesn't reopen and decode them again.
+ */
+private class RecentlyLeft {
+    private var lastWindow = emptySet<Any>()
+    private var recent = emptyList<Any>()
+
+    /** The documents to keep open besides [window], after the window has moved to [window]. */
+    fun update(window: Set<Any>, documents: List<StripDocument>): List<Any> {
+        if (window != lastWindow) {
+            val keys = documents.mapTo(mutableSetOf()) { it.key }
+            recent = ((lastWindow - window).toList() + recent)
+                .filter { it !in window && it in keys }
+                .distinct()
+                .take(WINDOW_SLACK)
+            lastWindow = window
+        }
+        return recent
+    }
+}
+
+/** How many documents that left the window stay open. */
+private const val WINDOW_SLACK = 2
 
 /**
  * The documents a [DocumentStrip] has open, by key, and the real shape of each document it has
@@ -171,6 +200,19 @@ private class OpenDocuments(private val state: DocumentStripState) {
     private val entries = mutableStateMapOf<Any, Entry>()
 
     private val learned = mutableStateMapOf<Any, Pair<PdfConfigById, StripDocumentShape>>()
+
+    /** Documents that failed to open, kept until their retry runs, so the window never retries them. */
+    private val failures = mutableStateMapOf<Any, Entry>()
+
+    /** Each document's open attempt, bumped by a retry. */
+    private val attempts = mutableStateMapOf<Any, Int>()
+
+    fun attempt(key: Any): Int = attempts[key] ?: 0
+
+    fun forgetFailuresExcept(documents: List<StripDocument>) {
+        val keys = documents.mapTo(mutableSetOf()) { it.key }
+        failures.keys.retainAll(keys)
+    }
 
     fun placeOf(document: StripDocument): DocumentPlace {
         val real = learned[document.key]?.takeIf { it.first == document.config }?.second
@@ -201,7 +243,12 @@ private class OpenDocuments(private val state: DocumentStripState) {
      * decodes, waits for them to end, and only then closes it. A failure to open is kept as
      * [DecoderState.Failed] with [retry] until cancelled.
      */
-    suspend fun open(key: Any, config: PdfConfigById, source: DocumentRegionDecoderSource, retry: () -> Unit) {
+    suspend fun open(key: Any, config: PdfConfigById, source: DocumentRegionDecoderSource) {
+        val failure = failures[key]?.takeIf { it.config == config }
+        if (failure != null) {
+            showWhileInWindow(key, failure)
+            return
+        }
         // A newer open of the same key may start before this one has wound down.
         val loading = Entry(config, DecoderState.Loading, tiles = null)
         entries[key] = loading
@@ -214,7 +261,12 @@ private class OpenDocuments(private val state: DocumentStripState) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                val retry = {
+                    failures.remove(key)
+                    attempts[key] = attempt(key) + 1
+                }
                 current = Entry(config, DecoderState.Failed(failure, retry), tiles = null)
+                failures[key] = current
                 entries[key] = current
                 awaitCancellation()
             }
@@ -234,6 +286,16 @@ private class OpenDocuments(private val state: DocumentStripState) {
             }
         } finally {
             if (entries[key] === current) entries.remove(key)
+        }
+    }
+
+    /** Shows a kept [failure] for [key] until cancelled. */
+    private suspend fun showWhileInWindow(key: Any, failure: Entry) {
+        entries[key] = failure
+        try {
+            awaitCancellation()
+        } finally {
+            if (entries[key] === failure) entries.remove(key)
         }
     }
 }

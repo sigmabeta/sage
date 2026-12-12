@@ -196,9 +196,10 @@ class DocumentStripUiTest {
         repeat(9) { press(Key.DirectionRight) }
 
         assertEquals(StripFocus(9L, 0), strip.state.focused)
-        assertEquals(setOf(8L, 9L), source.openNow.toSet())
-        assertTrue(source.mostOpen <= 4, "at most four open at once, was ${source.mostOpen}")
-        assertTrue(source.closed.containsAll((0L..7L).toList()), "the early documents closed: ${source.closed}")
+        // The window, and the two documents that left it last.
+        assertEquals(setOf(6L, 7L, 8L, 9L), source.openNow.toSet())
+        assertTrue(source.mostOpen <= 5, "at most five open at once, was ${source.mostOpen}")
+        assertTrue(source.closed.containsAll((0L..5L).toList()), "the early documents closed: ${source.closed}")
         assertEquals(source.opened.size - source.openNow.size, source.closed.size)
     }
 
