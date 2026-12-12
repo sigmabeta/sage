@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.analytics.http
 
 import net.sigmabeta.sage.analytics.AnalyticsScreen
+import net.sigmabeta.sage.analytics.AnalyticsScreenId
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
 import kotlin.test.Test
@@ -21,6 +22,16 @@ class HttpAnalyticsTest {
 
     /** An app event whose toString carries user data that must never be sent. */
     private data class SharedNote(val text: String) : SageEvent()
+
+    /** A screen enum whose toString is not its name. */
+    private enum class Screen : AnalyticsScreenId {
+        LIBRARY;
+
+        override fun toString(): String = "Library screen"
+    }
+
+    /** A non-enum screen id, sent through its toString. */
+    private data class DetailScreen(val kind: String) : AnalyticsScreenId
 
     private class FileFailure(message: String) : Exception(message)
 
@@ -51,6 +62,17 @@ class HttpAnalyticsTest {
         assertEquals(
             mapOf("sage.screen" to text("HUD"), "sage.action.type" to text("InitNoArgs")),
             sink.events.single().attributes,
+        )
+    }
+
+    @Test
+    fun `an enum screen is sent by its name and any other screen by its toString`() {
+        analytics.logAction(SageAction.Resume, Screen.LIBRARY)
+        analytics.logAction(SageAction.Resume, DetailScreen("album"))
+
+        assertEquals(
+            listOf(text("LIBRARY"), text("DetailScreen(kind=album)")),
+            sink.events.map { it.attributes.getValue("sage.screen") },
         )
     }
 

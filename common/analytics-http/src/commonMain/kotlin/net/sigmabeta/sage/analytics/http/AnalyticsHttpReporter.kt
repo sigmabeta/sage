@@ -16,6 +16,10 @@ import kotlin.time.TimeSource
  * An [Analytics] that ships telemetry to an OpenTelemetry collector as OTLP/HTTP JSON logs, through a
  * bounded on-disk queue. Build it with [create], bind [analytics] (and [sink], for app-specific
  * events) in the app graph, and call [start] once the app is up.
+ *
+ * [analytics] sends class names and redacted free text, plus two strings the app controls: each
+ * `AnalyticsScreenId`'s `toString()` (an enum's `name`) and the argument of
+ * `SageAction.InitWithString` on screen views. They are redacted, but must not carry personal data.
  */
 class AnalyticsHttpReporter private constructor(
     /** The [Analytics] to bind: an OTLP reporter, or a [NoopAnalytics] when reporting is disabled. */
@@ -29,7 +33,7 @@ class AnalyticsHttpReporter private constructor(
      * the network comes online. Events recorded before this call wait in the queue. Calling it again
      * does nothing.
      */
-    fun start() = onStart()
+    fun start(): Unit = onStart()
 
     companion object {
         /**

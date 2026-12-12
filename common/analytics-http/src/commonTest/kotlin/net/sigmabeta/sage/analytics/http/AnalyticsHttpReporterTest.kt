@@ -24,12 +24,20 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlin.test.fail
 
 class AnalyticsHttpReporterTest {
     private val fileSystem = FakeFileSystem()
     private val queuePath = "/data/telemetry/queue.jsonl".toPath()
     private val hatchet = RecordingHatchet()
+    private var engineCalls = 0
+
+    /** A client whose engine counts its calls and answers 200. */
+    private fun countingClient() = HttpClient(
+        MockEngine {
+            engineCalls++
+            respond("", HttpStatusCode.OK)
+        },
+    )
 
     private fun config(endpoint: String) = AnalyticsHttpConfig(
         endpoint = endpoint,
@@ -59,8 +67,7 @@ class AnalyticsHttpReporterTest {
     @Test
     fun `a blank endpoint gives a no-op reporter that touches no file and sends nothing`() = runTest {
         listOf("", "  ").forEach { endpoint ->
-            val client = HttpClient(MockEngine { fail("no request expected") })
-            val reporter = reporter(endpoint, client)
+            val reporter = reporter(endpoint, countingClient())
 
             reporter.start()
             reporter.sink.record(TelemetryEvent("x"))
@@ -70,13 +77,16 @@ class AnalyticsHttpReporterTest {
             assertIs<NoopAnalytics>(reporter.analytics)
             assertTrue(fileSystem.allPaths.isEmpty(), fileSystem.allPaths.toString())
         }
+        assertEquals(0, engineCalls)
     }
 
     @Test
     fun `construction does no I-O`() = runTest {
-        reporter("https://collector.example/v1/logs", HttpClient(MockEngine { fail("no request expected") }))
+        reporter("https://collector.example/v1/logs", countingClient())
+        testScheduler.advanceUntilIdle()
 
         assertTrue(fileSystem.allPaths.isEmpty(), fileSystem.allPaths.toString())
+        assertEquals(0, engineCalls)
     }
 
     @Test

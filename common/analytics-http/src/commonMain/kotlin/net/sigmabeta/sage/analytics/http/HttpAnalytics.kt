@@ -11,7 +11,9 @@ import net.sigmabeta.sage.appcomm.SageEvent
  *
  * Only type names and redacted text leave the device: an action or event is named by its class's
  * simple name and never by `toString()`, which can carry what the user typed. Errors carry no stack
- * trace.
+ * trace. Two app-supplied strings are sent, redacted: a screen id (an enum's `name`, otherwise its
+ * `toString()`) and a screen view's `SageAction.getDetails()`, which includes
+ * `SageAction.InitWithString.arg`. Neither may carry personal data.
  */
 internal class HttpAnalytics(
     private val sink: TelemetrySink,
@@ -21,7 +23,7 @@ internal class HttpAnalytics(
         record(
             SCREEN_VIEW,
             attributes = buildMap {
-                put(SCREEN, text(screen.toString()))
+                put(SCREEN, screenName(screen))
                 put(ACTION_TYPE, TelemetryValue.Text(typeOf(action)))
                 action.getDetails()?.let { put(ACTION_DETAILS, text(it)) }
             },
@@ -32,7 +34,7 @@ internal class HttpAnalytics(
         record(
             ACTION,
             attributes = mapOf(
-                SCREEN to text(fromScreen.toString()),
+                SCREEN to screenName(fromScreen),
                 ACTION_TYPE to TelemetryValue.Text(typeOf(action)),
             ),
         )
@@ -68,6 +70,9 @@ internal class HttpAnalytics(
     }
 
     private fun text(value: String) = TelemetryValue.Text(redact(value))
+
+    // An enum screen is sent by its name, which an overridden toString can't change.
+    private fun screenName(screen: AnalyticsScreenId) = text((screen as? Enum<*>)?.name ?: screen.toString())
 
     // simpleName, not qualifiedName: the latter is unavailable on JS.
     private fun typeOf(value: Any): String = value::class.simpleName ?: UNNAMED_TYPE
