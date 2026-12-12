@@ -30,8 +30,12 @@ import kotlin.test.assertTrue
 class DocumentStripLifecycleUiTest {
     private val three = listOf(document(1), document(2), document(3))
 
+    /**
+     * A guard: the strip already closed such a decoder before it checked for cancellation after the
+     * open, so this passed before that check too. It keeps the decoder from leaking.
+     */
     @Test
-    fun `a document that opens after leaving the strip is closed`() = runComposeUiTest {
+    fun `guard - a document that opens after leaving the strip is still closed`() = runComposeUiTest {
         val source = FakeSource().apply { holdThroughCancellation(3L) }
         val strip = showDocumentStrip(three, initialKey = 2L, initialPage = 0, source = source)
 
