@@ -4,13 +4,15 @@ import net.sigmabeta.sage.analytics.AnalyticsScreen
 import net.sigmabeta.sage.analytics.AnalyticsScreenId
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.testing.RecordingHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class HttpAnalyticsTest {
     private val sink = RecordingSink()
     private var consent = true
-    private val analytics = HttpAnalytics(sink) { consent }
+    private val hatchet = RecordingHatchet()
+    private val analytics = HttpAnalytics(sink, hatchet) { consent }
 
     private class RecordingSink : TelemetrySink {
         val events = mutableListOf<TelemetryEvent>()
@@ -32,6 +34,11 @@ class HttpAnalyticsTest {
 
     /** A non-enum screen id, sent through its toString. */
     private data class DetailScreen(val kind: String) : AnalyticsScreenId
+
+    /** A screen id whose toString fails, as app code can. */
+    private data object BrokenScreen : AnalyticsScreenId {
+        override fun toString(): String = error("no screen name")
+    }
 
     private class FileFailure(message: String) : Exception(message)
 
@@ -147,6 +154,33 @@ class HttpAnalyticsTest {
         analytics.logEvent(SharedNote("x"))
         analytics.logAutoRefresh()
         analytics.logError("op", "message", IllegalStateException("boom"))
+
+        assertEquals(emptyList(), sink.events)
+    }
+
+    @Test
+    fun `app code that throws while mapping never reaches the caller`() {
+        analytics.logAction(SageAction.Resume, BrokenScreen)
+        analytics.logScreenView(SageAction.InitNoArgs, BrokenScreen)
+
+        analytics.logAutoRefresh()
+
+        assertEquals(listOf(TelemetryEvent(name = "sage.auto_refresh")), sink.events)
+        assertEquals(
+            listOf(
+                "w: Telemetry logAction failed: IllegalStateException: no screen name",
+                "w: Telemetry logScreenView failed: IllegalStateException: no screen name",
+            ),
+            hatchet.formatted,
+        )
+    }
+
+    @Test
+    fun `a throwing consent check records nothing and never reaches the caller`() {
+        val throwing = HttpAnalytics(sink, hatchet) { error("settings unavailable") }
+
+        throwing.logAutoRefresh()
+        throwing.logError("op", "message", IllegalStateException("boom"))
 
         assertEquals(emptyList(), sink.events)
     }

@@ -26,6 +26,8 @@ the okio file system.
 | `OtlpJsonEncoder.kt` | *internal*. Encodes a queue entry, `{"resource":…,"logRecord":…}`: the recording build's resource (`service.name`, `service.version`, `service.instance.id`, `deployment.environment.name` and the older `deployment.environment`, `sage.version_code`, `sage.build_branch`) and a `LogRecord` (`timeUnixNano` as a decimal string, severity, `eventName`, `body`, the `event.name` attribute and typed attributes). The envelope has one `resourceLogs` entry per distinct resource, so events queued by an earlier build go out under that build's version. The scope is `net.sigmabeta.sage.analytics.http`. |
 | `TelemetryQueue.kt` | *internal*. The bounded FIFO on an okio `FileSystem`, one entry per line. It never holds more than the bound: an add past it evicts the oldest entries down to 90 % of the bound in one rewrite. It reloads after a restart, skips corrupt or unrecognised lines, and rewrites through a temp file and `atomicMove`. A batch is removed only after it is sent, so a crash in between resends it. |
 | `OtlpHttpTransport.kt` | *internal*. Sends one POST and maps the outcome per the OTLP/HTTP spec: 2xx → `Sent`; 429, 502, 503, 504 and an I/O failure (Ktor timeouts included) → `Retry(afterMs)`, with `Retry-After` read by `parseRetryAfterMs`; every other status → `Rejected` (the batch is dropped). Any other failure to complete the request, including the `kotlin.Error` Ktor's JS engine throws for a failed fetch, is also a `Retry`; only cancellation propagates. |
+| `Containment.kt` | *internal*. `contained(hatchet, what, fallback) { … }`: runs code the reporter doesn't control (the HTTP engine, the file system, the app's consent lambda, clock and screen ids), logs any failure except cancellation with a redacted message, and returns the fallback. It holds the module's one generic catch. |
+| `ConsentCheck.kt` | *internal*. Asks the consent lambda; a throw is logged and treated as unknown. |
 | `TelemetryBatcher.kt` | *internal*. Runs the flush triggers and backoff, confined to one dispatcher. Flushes never overlap. Consent is checked before every batch, and once it is off the flush clears the queue. A server `Retry-After` longer than the backoff wins, up to four times the maximum backoff. |
 
 ## Why depend on this module
@@ -76,8 +78,13 @@ reporter.sink.record(
 - **Blank endpoint.** A build with no endpoint configured gets `NoopAnalytics` (logging through
   `Hatchet`) and a sink that discards. Nothing is written or sent, so debug and fork builds can
   ship without a collector.
-- **Consent.** `consent()` is read on every record and every flush. Turning it off stops recording,
-  and the next flush deletes the queue without sending it.
+- **Consent.** `consent()` is read on every record and before every batch. Turning it off stops
+  recording, and the next flush deletes the queue without sending it. If `consent()` throws, that
+  event is dropped and the flush neither sends nor clears, then asks again on the next trigger.
+- **Failures never reach the app.** No call into the reporter throws, and nothing it launches fails
+  the app's scope. A failed request is retried with backoff. A file-system failure is logged and the
+  queue carries on in memory, rewriting the file on its next write. A throwing consent lambda,
+  clock or screen id drops that one event.
 - **Redaction.** `HttpAnalytics` redacts every free-text attribute. App mappers that write to
   `sink` should pass their own free text through `redact` too.
 - **App-supplied strings.** A screen id's `toString()` (an enum's `name`) and the argument of

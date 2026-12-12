@@ -43,6 +43,7 @@ class TelemetryBatcherTest {
     private val path = "/telemetry/queue.jsonl".toPath()
     private val hatchet = RecordingHatchet()
     private var consent = true
+    private var consentThrows = false
     private val transport = ScriptedTransport()
 
     private val appInfo =
@@ -76,8 +77,12 @@ class TelemetryBatcherTest {
     private class FlakyFileSystem(delegate: FileSystem) : ForwardingFileSystem(delegate) {
         val failing = mutableSetOf<String>()
 
+        /** Operations that fail with something other than an I/O error. */
+        val crashing = mutableSetOf<String>()
+
         override fun onPathParameter(path: Path, functionName: String, parameterName: String): Path {
             if (functionName in failing) throw IOException("injected $functionName failure")
+            check(functionName !in crashing) { "injected $functionName crash" }
             return path
         }
     }
@@ -115,7 +120,7 @@ class TelemetryBatcherTest {
             installId = "i",
             serviceName = "s",
             appInfo = appInfo,
-            consent = { consent },
+            consent = { if (consentThrows) error("settings unavailable") else consent },
             maxQueuedEvents = maxQueued,
             maxBatchSize = maxBatchSize,
             flushInterval = 10.seconds,
@@ -129,6 +134,7 @@ class TelemetryBatcherTest {
             transport = transport,
             encoder = encoder,
             config = config,
+            consent = ConsentCheck(config.consent, hatchet),
             scope = workScope,
             dispatcher = StandardTestDispatcher(scope.testScheduler),
             timeSource = scope.testScheduler.timeSource,
@@ -522,5 +528,64 @@ class TelemetryBatcherTest {
         assertEquals(listOf("b"), namesOnDisk())
         advance(10.seconds)
         assertEquals(listOf(listOf("b")), transport.batches())
+    }
+
+    @Test
+    fun `a throwing consent check skips the flush and keeps the queue`() = runTest {
+        val (app, scope) = appScope()
+        val h = harness(workScope = scope)
+        h.enqueue("a")
+        runCurrent()
+        consentThrows = true
+
+        h.batcher.start()
+        runCurrent()
+
+        assertTrue(app.isActive)
+        assertEquals(emptyList(), transport.bodies)
+        assertEquals(1, h.queue.size)
+        consentThrows = false
+        advance(10.seconds)
+        assertEquals(listOf(listOf("a")), transport.batches())
+    }
+
+    @Test
+    fun `a consent check that throws between batches stops the flush and keeps the rest`() = runTest {
+        val (app, scope) = appScope()
+        val h = harness(workScope = scope)
+        h.enqueue("a", "b", "c")
+        transport.gate = CompletableDeferred()
+        val gate = transport.gate!!
+        h.batcher.start()
+        runCurrent() // sending [a, b]
+
+        consentThrows = true
+        gate.complete(Unit)
+        runCurrent()
+
+        assertTrue(app.isActive)
+        assertEquals(1, h.queue.size)
+        consentThrows = false
+        advance(10.seconds)
+        assertEquals(listOf(listOf("a", "b"), listOf("c")), transport.batches())
+    }
+
+    @Test
+    fun `a file system failure that is not I-O keeps the reporter running`() = runTest {
+        val (app, scope) = appScope()
+        val h = harness(workScope = scope)
+        h.enqueue("a", "b")
+        runCurrent()
+        flaky.crashing += "atomicMove"
+        h.batcher.start()
+        runCurrent() // sends [a, b]; rewriting the file crashes
+
+        assertTrue(app.isActive)
+        flaky.crashing.clear()
+        h.enqueue("c")
+        advance(10.seconds)
+
+        assertEquals(listOf(listOf("a", "b"), listOf("c")), transport.batches())
+        assertEquals(emptyList(), namesOnDisk())
     }
 }

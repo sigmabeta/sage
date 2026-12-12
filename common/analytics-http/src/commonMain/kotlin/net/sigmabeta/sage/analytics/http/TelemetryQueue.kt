@@ -4,7 +4,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
-import okio.IOException
 import okio.Path
 import okio.Path.Companion.toPath
 import okio.buffer
@@ -21,7 +20,8 @@ import okio.use
  * a warning, and the file is rewritten without it. An add appends one line; anything that removes a
  * record rewrites the whole file through a temp file and an atomic move.
  *
- * A file-system failure (a full or read-only disk) is logged and never thrown: the in-memory queue is
+ * A file-system failure (a full or read-only disk, or anything else the file system throws) is logged
+ * and never thrown: the in-memory queue is
  * the truth and carries on. A failed append falls back to a rewrite; after a failed rewrite or delete
  * the file is stale, so the next write rewrites it from memory instead of appending to it. At worst,
  * events are lost on a restart. A failed read on load starts from whatever was read before it failed.
@@ -146,14 +146,15 @@ internal class TelemetryQueue(
         }
     }
 
-    /** Runs [block], logging and returning false on an I/O failure. */
-    private inline fun ioSafely(operation: String, block: () -> Unit): Boolean = try {
-        block()
-        true
-    } catch (e: IOException) {
-        hatchet.w("Telemetry queue $operation failed: ${e.message}")
-        false
-    }
+    /**
+     * Runs [block] on the injected file system, logging and returning false if it fails. Any failure
+     * counts, not just an I/O error: the file system is the app's, and it must not crash the host.
+     */
+    private inline fun ioSafely(operation: String, block: () -> Unit): Boolean =
+        contained(hatchet, "queue $operation", fallback = false) {
+            block()
+            true
+        }
 
     private companion object {
         const val EVICT_TO_PERCENT = 90

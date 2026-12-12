@@ -69,6 +69,7 @@ class AnalyticsHttpReporter private constructor(
                 return AnalyticsHttpReporter(NoopAnalytics(hatchet), DiscardingSink, onStart = {})
             }
             val encoder = OtlpJsonEncoder(config.serviceName, config.installId, config.appInfo, clock)
+            val consent = ConsentCheck(config.consent, hatchet)
             val batcher = TelemetryBatcher(
                 queue = TelemetryQueue(
                     fileSystem = fileSystem,
@@ -80,26 +81,34 @@ class AnalyticsHttpReporter private constructor(
                 transport = OtlpHttpTransport(httpClient, config.endpoint, config.token, hatchet),
                 encoder = encoder,
                 config = config,
+                consent = consent,
                 scope = scope,
                 dispatcher = dispatchers.disk.limitedParallelism(1),
                 timeSource = timeSource,
                 networkStatusProvider = networkStatusProvider,
                 hatchet = hatchet,
             )
-            val sink = QueueingSink(encoder, batcher, config.consent)
-            return AnalyticsHttpReporter(HttpAnalytics(sink, config.consent), sink, batcher::start)
+            val sink = QueueingSink(encoder, batcher, consent, hatchet)
+            return AnalyticsHttpReporter(HttpAnalytics(sink, hatchet, config.consent), sink, batcher::start)
         }
     }
 }
 
-/** Encodes on the caller's thread (so the timestamp is the call's) and hands off to the batcher. */
+/**
+ * Encodes on the caller's thread (so the timestamp is the call's) and hands off to the batcher. A
+ * failure in the app's consent lambda or clock drops the event and is logged; it never reaches the
+ * caller.
+ */
 private class QueueingSink(
     private val encoder: OtlpJsonEncoder,
     private val batcher: TelemetryBatcher,
-    private val consent: () -> Boolean,
+    private val consent: ConsentCheck,
+    private val hatchet: Hatchet,
 ) : TelemetrySink {
     override fun record(event: TelemetryEvent) {
-        if (consent()) batcher.enqueue(encoder.encodeRecord(event))
+        contained(hatchet, "record", fallback = Unit) {
+            if (consent.granted()) batcher.enqueue(encoder.encodeRecord(event))
+        }
     }
 }
 

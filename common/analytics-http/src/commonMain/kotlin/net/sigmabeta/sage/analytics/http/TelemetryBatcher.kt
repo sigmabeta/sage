@@ -29,7 +29,8 @@ import kotlin.time.TimeSource
  * [AnalyticsHttpConfig.maxBackoff], or the server's `Retry-After` when that is longer, capped at four
  * times [AnalyticsHttpConfig.maxBackoff]) and no trigger sends until the wait is over; a
  * [SendResult.Sent] resets the backoff. A [SendResult.Rejected] batch is dropped so it can't block the
- * queue. Consent is checked before every batch: once it is off, the flush clears the queue and stops.
+ * queue. Consent is checked before every batch: once it is off, the flush clears the queue and stops;
+ * if the check throws, the flush stops and keeps the queue.
  * The backoff is timed on [timeSource], a monotonic source, so a wall-clock change can't stretch or
  * skip it.
  */
@@ -38,6 +39,7 @@ internal class TelemetryBatcher(
     private val transport: TelemetryTransport,
     private val encoder: OtlpJsonEncoder,
     private val config: AnalyticsHttpConfig,
+    private val consent: ConsentCheck,
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher,
     private val timeSource: TimeSource,
@@ -68,10 +70,14 @@ internal class TelemetryBatcher(
 
     /** One flush, subject to consent, backoff, connectivity and overlap. Call on [dispatcher]. */
     suspend fun flush() {
-        when {
-            flushing -> Unit
-            !config.consent() -> dropQueued()
-            maySend() -> sendGuarded()
+        if (flushing) return
+        when (consent.state()) {
+            true -> if (maySend()) sendGuarded()
+
+            false -> dropQueued()
+
+            // The check threw and was logged: neither send nor clear, and ask again next trigger.
+            null -> Unit
         }
     }
 
@@ -116,8 +122,9 @@ internal class TelemetryBatcher(
     private suspend fun sendQueued() {
         var keepSending = queue.size > 0
         while (keepSending) {
-            if (!config.consent()) {
-                dropQueued()
+            val granted = consent.state()
+            if (granted != true) {
+                if (granted == false) dropQueued()
                 break
             }
             val batch = queue.peek(config.maxBatchSize)

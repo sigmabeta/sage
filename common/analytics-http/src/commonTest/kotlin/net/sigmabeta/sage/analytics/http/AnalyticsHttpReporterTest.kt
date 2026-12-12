@@ -7,6 +7,7 @@ import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -24,6 +25,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 class AnalyticsHttpReporterTest {
     private val fileSystem = FakeFileSystem()
@@ -39,6 +42,16 @@ class AnalyticsHttpReporterTest {
         },
     )
 
+    private var consentThrows = false
+    private var clockThrows = false
+
+    private val clock = object : Clock {
+        override fun now(): Instant {
+            check(!clockThrows) { "clock unavailable" }
+            return Instant.fromEpochSeconds(1_700_000_000)
+        }
+    }
+
     private fun config(endpoint: String) = AnalyticsHttpConfig(
         endpoint = endpoint,
         token = "secret",
@@ -51,7 +64,7 @@ class AnalyticsHttpReporterTest {
             buildTimeMs = null,
             buildBranch = "main",
         ),
-        consent = { true },
+        consent = { if (consentThrows) error("settings unavailable") else true },
     )
 
     private fun TestScope.reporter(endpoint: String, client: HttpClient) = AnalyticsHttpReporter.create(
@@ -62,6 +75,7 @@ class AnalyticsHttpReporterTest {
         scope = backgroundScope,
         dispatchers = SageDispatchers.single(StandardTestDispatcher(testScheduler)),
         hatchet = hatchet,
+        clock = clock,
     )
 
     @Test
@@ -111,5 +125,33 @@ class AnalyticsHttpReporterTest {
         assertTrue(body.contains("\"sage.screen_view\""), body)
         assertTrue(body.contains("\"app.custom\""), body)
         assertTrue(body.contains("\"service.instance.id\""), body)
+    }
+
+    @Test
+    fun `a throwing consent check or clock never reaches the caller, and later events are sent`() = runTest {
+        val received = CompletableDeferred<String>()
+        val client = HttpClient(
+            MockEngine { request ->
+                received.complete(request.body.toByteArray().decodeToString())
+                respond("", HttpStatusCode.OK)
+            },
+        )
+        val reporter = reporter("https://collector.example/v1/logs", client)
+
+        consentThrows = true
+        reporter.sink.record(TelemetryEvent("during-consent-failure"))
+        reporter.analytics.logAutoRefresh()
+        consentThrows = false
+        clockThrows = true
+        reporter.sink.record(TelemetryEvent("during-clock-failure"))
+        clockThrows = false
+        reporter.sink.record(TelemetryEvent("later"))
+        reporter.start()
+        val body = received.await()
+
+        assertTrue(backgroundScope.isActive)
+        assertTrue(body.contains("\"later\""), body)
+        assertFalse(body.contains("during-"), body)
+        assertFalse(body.contains("sage.auto_refresh"), body)
     }
 }
