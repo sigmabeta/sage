@@ -12,13 +12,18 @@ import okio.use
 
 /**
  * A bounded, persistent FIFO of encoded log records: one JSON object per line in [path] on
- * [fileSystem]. Adding past [maxSize] drops the oldest record.
+ * [fileSystem]. The queue never holds more than [maxSize] records: an add that would pass it evicts the
+ * oldest records down to 90 % of [maxSize] (evicting at least one) in a single rewrite, so a full
+ * queue rewrites its file once per tenth of the bound rather than on every add.
  *
  * Nothing touches the file until the first operation, which loads it. A line that doesn't parse as a
  * JSON object that [accepts] takes (a torn last write, a hand edit, an older format) is skipped with
  * a warning, and the file is rewritten without it. An add appends one line; anything that removes a
  * record rewrites the whole file through a temp file and an atomic move. A failed write is logged and
  * the in-memory queue carries on, so events are lost on a restart at worst.
+ *
+ * Delivery is at least once: a batch is removed only after it is sent, so a crash between the send and
+ * the removal sends that batch again on the next run.
  *
  * Not thread-safe: the batcher confines every call to one dispatcher.
  */
@@ -31,6 +36,9 @@ internal class TelemetryQueue(
 ) {
     private val records = ArrayDeque<JsonObject>()
     private var loaded = false
+
+    // Where an add past the bound evicts down to: 90 % of it, but at least one record kept.
+    private val evictionTarget: Int = (maxSize.toLong() * EVICT_TO_PERCENT / PERCENT).toInt().coerceAtLeast(1)
 
     private val tempPath: Path = "$path.tmp".toPath()
 
@@ -48,7 +56,7 @@ internal class TelemetryQueue(
         ensureLoaded()
         records.addLast(record)
         if (records.size > maxSize) {
-            dropOldest(records.size - maxSize)
+            dropOldest(records.size - evictionTarget)
             rewrite()
         } else {
             append(record)
@@ -133,5 +141,10 @@ internal class TelemetryQueue(
     } catch (e: IOException) {
         hatchet.w("Telemetry queue $operation failed: ${e.message}")
         false
+    }
+
+    private companion object {
+        const val EVICT_TO_PERCENT = 90
+        const val PERCENT = 100
     }
 }

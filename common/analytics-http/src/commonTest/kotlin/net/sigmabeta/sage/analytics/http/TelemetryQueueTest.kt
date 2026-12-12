@@ -46,14 +46,33 @@ class TelemetryQueueTest {
     }
 
     @Test
-    fun `adding past the bound drops the oldest`() {
+    fun `adding past the bound evicts the oldest down to 90 percent of it`() {
         val queue = queue()
-        (1..501).forEach { queue.add(record(it)) }
+        var largest = 0
 
-        assertEquals(500, queue.size)
-        assertEquals(record(2), queue.peek(1).single())
-        assertEquals(record(501), queue.peek(500).last())
-        assertEquals(1L, queue.droppedCount)
+        (1..501).forEach {
+            queue.add(record(it))
+            largest = maxOf(largest, queue.size)
+        }
+
+        assertEquals(500, largest)
+        assertEquals(450, queue.size)
+        assertEquals(record(52), queue.peek(1).single())
+        assertEquals(record(501), queue.peek(450).last())
+        assertEquals(51L, queue.droppedCount)
+        assertEquals((52..501).map(::record), queue().peek(500))
+    }
+
+    @Test
+    fun `a small bound still evicts at least one and keeps the newest`() {
+        val three = queue(maxSize = 3)
+        (1..4).forEach { three.add(record(it)) }
+        assertEquals(listOf(record(3), record(4)), three.peek(10))
+
+        fileSystem.delete(path)
+        val one = queue(maxSize = 1)
+        (1..2).forEach { one.add(record(it)) }
+        assertEquals(listOf(record(2)), one.peek(10))
     }
 
     @Test
