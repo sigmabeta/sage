@@ -838,8 +838,18 @@ internal data class StripShape(
 
     fun isWide(document: Int): Boolean = base.isWide(document)
 
-    fun layout(zoom: Float = 1f, viewport: Size = this.viewport): DocumentStripLayout =
-        DocumentStripLayout(documents, viewport.width, viewport.height, zoom, gap)
+    /** The last layout built at the shape's own viewport, reused while the zoom stays the same. */
+    private var lastLayout: DocumentStripLayout? = null
+
+    /**
+     * The strip at [zoom] in [viewport]. The strip asks for its own viewport at the current zoom
+     * every frame, so that one layout is kept rather than rebuilt.
+     */
+    fun layout(zoom: Float = 1f, viewport: Size = this.viewport): DocumentStripLayout {
+        if (viewport != this.viewport) return DocumentStripLayout(documents, viewport.width, viewport.height, zoom, gap)
+        return lastLayout?.takeIf { it.zoom == zoom }
+            ?: DocumentStripLayout(documents, viewport.width, viewport.height, zoom, gap).also { lastLayout = it }
+    }
 
     fun sameDocumentsAs(other: StripShape): Boolean =
         documents == other.documents && keys == other.keys && opened == other.opened && gap == other.gap
