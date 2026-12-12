@@ -53,6 +53,14 @@ internal class TelemetryQueue(
     var droppedCount: Long = 0
         private set
 
+    /**
+     * True when the file no longer matches memory because a rewrite or delete failed. Records the file
+     * still holds would come back on a restart, so a caller clearing for revoked consent must clear even
+     * when the queue is empty.
+     */
+    val needsRepair: Boolean
+        get() = fileStale
+
     val size: Int
         get() {
             ensureLoaded()

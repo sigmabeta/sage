@@ -618,4 +618,30 @@ class TelemetryBatcherTest {
         assertEquals(listOf(listOf("a"), listOf("a")), transport.batches())
         assertEquals(0, h.queue.size)
     }
+
+    @Test
+    fun `a failed clear is retried by the next flush while consent stays off, so a restart sends nothing old`() =
+        runTest {
+            val (app, scope) = appScope()
+            val h = harness(workScope = scope)
+            h.enqueue("a")
+            runCurrent()
+            consent = false
+            flaky.failing += "delete"
+            h.batcher.start()
+            runCurrent()
+            assertEquals(listOf("a"), namesOnDisk())
+
+            flaky.failing.clear()
+            advance(10.seconds) // nothing enqueued; the interval flush retries the delete
+
+            assertTrue(app.isActive)
+            assertEquals(emptyList(), namesOnDisk())
+            scope.coroutineContext[Job]!!.cancel()
+            consent = true
+            val restarted = harness()
+            restarted.batcher.start()
+            advance(10.seconds)
+            assertEquals(emptyList(), transport.bodies)
+        }
 }

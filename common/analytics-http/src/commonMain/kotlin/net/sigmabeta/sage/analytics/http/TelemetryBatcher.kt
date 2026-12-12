@@ -112,8 +112,9 @@ internal class TelemetryBatcher(
         return !waiting && connected
     }
 
+    // Also clears an empty queue whose file is stale: a failed delete left records on disk.
     private fun dropQueued() {
-        if (queue.size > 0) {
+        if (queue.size > 0 || queue.needsRepair) {
             hatchet.d("Telemetry consent is off; dropping ${queue.size} queued event(s).")
             queue.clear()
         }
