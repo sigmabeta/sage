@@ -5,10 +5,10 @@ import kotlinx.serialization.json.JsonObject
 import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
 import okio.IOException
-import okio.Buffer
 import okio.Path
 import okio.Path.Companion.toPath
-import okio.Sink
+import okio.buffer
+import okio.use
 
 /**
  * A bounded, persistent FIFO of encoded log records: one JSON object per line in [path] on
@@ -109,7 +109,7 @@ internal class TelemetryQueue(
     private fun append(record: JsonObject) {
         val appended = ioSafely("append") {
             path.parent?.let(fileSystem::createDirectories)
-            fileSystem.appendingSink(path).use { sink -> sink.writeLine(record) }
+            fileSystem.appendingSink(path).buffer().use { it.writeUtf8(record.toString()).writeUtf8("\n") }
         }
         // A failed append may have left a torn line; rewriting from memory repairs the file.
         if (!appended) rewrite()
@@ -123,11 +123,6 @@ internal class TelemetryQueue(
             }
             fileSystem.atomicMove(tempPath, path)
         }
-    }
-
-    private fun Sink.writeLine(record: JsonObject) {
-        val buffer = Buffer().writeUtf8(record.toString()).writeUtf8("\n")
-        write(buffer, buffer.size)
     }
 
     /** Runs [block], logging and returning false on an I/O failure. */
