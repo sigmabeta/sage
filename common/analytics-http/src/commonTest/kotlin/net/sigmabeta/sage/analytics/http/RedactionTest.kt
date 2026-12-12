@@ -20,9 +20,58 @@ class RedactionTest {
     }
 
     @Test
-    fun `reduces a file URI to its file name`() {
-        assertEquals("bad uri b.mp3", redactPaths("bad uri file:///storage/emulated/0/b.mp3"))
-        assertEquals("c.txt", redactPaths("""file:///C:/Users/someone/c.txt"""))
+    fun `reduces a file URI to its scheme and file name`() {
+        assertEquals("bad uri file://…/b.mp3", redactPaths("bad uri file:///storage/emulated/0/b.mp3"))
+        assertEquals("file://…/c.txt", redactPaths("""file:///C:/Users/someone/c.txt"""))
+    }
+
+    @Test
+    fun `reduces a URL to its scheme and last path segment`() {
+        assertEquals("https://…/b.json", redactPaths("https://user:pw@host:8080/a/b.json?token=x#f"))
+        assertEquals("see https://…/b", redactPaths("see https://example.com/a/b"))
+        assertEquals("https://…/a", redactPaths("https://example.com/a/"))
+    }
+
+    @Test
+    fun `reduces the URL in a Ktor timeout message`() {
+        assertEquals(
+            "Request timeout has expired [url=http://…/library, request_timeout=10000 ms]",
+            redactPaths(
+                "Request timeout has expired " +
+                    "[url=http://192.168.1.20:32400/library?X-Token=abcd, request_timeout=10000 ms]",
+            ),
+        )
+        assertEquals(
+            "Client request(GET https://…/a) invalid: 401",
+            redactPaths("Client request(GET https://host/a?api_key=x) invalid: 401"),
+        )
+    }
+
+    @Test
+    fun `percent-decodes a content URI before taking its last segment`() {
+        assertEquals(
+            "picked content://…/John Smith",
+            redactPaths("picked content://com.android.externalstorage.documents/tree/primary%3AMusic%2FJohn%20Smith"),
+        )
+    }
+
+    @Test
+    fun `reduces a URL without a path to its scheme`() {
+        assertEquals("cannot reach https://…", redactPaths("cannot reach https://host:8080"))
+        assertEquals("https://…", redactPaths("https://host/?token=x"))
+        assertEquals("https://….", redactPaths("https://user@host#frag."))
+    }
+
+    @Test
+    fun `reduces a home-relative path to its file name`() {
+        assertEquals("song.vgm", redactPaths("~/Music/song.vgm"))
+        assertEquals("open a.txt failed", redactPaths("open ~/a.txt failed"))
+    }
+
+    @Test
+    fun `handles each space-free run of a path with spaces on its own`() {
+        // The run before the space is reduced to "John"; the rest is relative and stays.
+        assertEquals("John Smith/a.txt", redactPaths("/home/John Smith/a.txt"))
     }
 
     @Test
@@ -36,7 +85,6 @@ class RedactionTest {
             "",
             "plain message",
             "and/or relative/path.txt",
-            "see https://example.com/a/b",
             "ratio 3/4",
             "/single",
             "profile:x",
@@ -50,6 +98,13 @@ class RedactionTest {
         assertEquals(3, capLength("abcdefgh", 3).length)
         assertEquals("…", capLength("abcd", 1))
         assertEquals("", capLength("abcd", 0))
+    }
+
+    @Test
+    fun `capLength never splits a surrogate pair`() {
+        // The emoji is two chars at indices 2 and 3; a cut at 3 would keep only its high half.
+        assertEquals("ab…", capLength("ab\uD83D\uDE00cd", 4))
+        assertEquals("ab\uD83D\uDE00…", capLength("ab\uD83D\uDE00cd", 5))
     }
 
     @Test
