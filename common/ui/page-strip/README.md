@@ -151,7 +151,9 @@ runs on them, and `PageStrip` is the same composable's internals over one docume
 - The policy works on global Pages: a forward Turn on a document's last Page lands on the next
   document's first Page, a backward Turn on a first Page on the previous document's last, and a
   paging drag crossing into another document is its one Page. The strip's ends stop as a Sheet's do.
-- Narrow or wide is decided by the Focused page's document (`isWide(document)`). A Turn's even/odd
+- Narrow or wide is decided by the Focused page's document (`isWide(document)`), so in a strip that
+  mixes portrait and landscape Sheets, paging and the zoomed pan bound switch on and off as the focus
+  crosses documents. A Turn's even/odd
   placement uses the target's document; with an even number fitting it centres the target's own
   edge on the side the Turn came from, so a gap never cuts the target off.
 - "Fully visible" counts the gap, and a viewport centre in a gap belongs to the nearer Page.
@@ -213,26 +215,42 @@ runs on them, and `PageStrip` is the same composable's internals over one docume
   that document; wide, or unzoomed, they cross the whole strip (`panBounds`). The strip hands
   telephoto the Focused page's document's span as its content, so telephoto clamps every pan itself.
   The span changes only between gestures and telephoto animations (telephoto re-bases its offset
-  when its content moves), and the strip draws where it was, then moves telephoto back there.
+  when its content moves), and the strip draws where it was, then moves telephoto back there. When
+  the new span clamps the strip (a pinch that ended across two documents), it eases inside over
+  150 ms rather than snapping; a finger coming down ends the ease. The announced scroll range is the
+  span pans are confined to.
 - **Focus by key.** The Focused page is a `StripFocus(key, page)`, saved with `rememberSaveable`, so
   keys must be saveable (a Long, an Int or a String). When `documents` changes, it is found again by
   its key and its centre stays where it was on screen (kept whole if it was). If its document is
   removed, the next document in the old order that remains is focused on its first Page, or else the
   nearest earlier one on its last. A key the strip has never laid out focuses the first document.
+  Keys must be unique; a list with a repeated key throws `IllegalArgumentException`. When the list
+  empties, nothing is focused, the Turn controls are off and a Turn does nothing; documents added
+  later open as the strip first did.
+- **Focus notices.** `onFocusedChange` reports the Page as `focused` resolves it, never a request
+  such as `LAST_PAGE`. A change the strip makes while it is measured (its document removed, or a
+  document opening shorter than the requested Page) is reported just after that measure pass, from
+  an effect, so the callback never runs inside layout; notices arrive in order.
 - **The window.** The strip opens documents itself, through `source`, and only the Focused page's
-  document, its neighbours in the list and any document on screen. Each open document has its own
-  tile cache and base layer. A document that leaves the window has its tile decodes cancelled and
-  awaited, and only then is closed (`AutoCloseable.close`); its tiles go with it. Leaving the
+  document, its neighbours in the list and any document on screen, plus the two documents that left
+  the window last, so scrolling back and forth across its edge doesn't reopen them. Each open
+  document has its own tile cache and base layer. A document that leaves those has its tile decodes
+  cancelled and awaited, and only then is closed (`AutoCloseable.close`); its tiles go with it. A
+  decoder the source hands back after its document has left is closed at once. Leaving the
   composition closes every document.
 - **Hints.** Until a document opens, its place is sized from `pageCount` and `pageAspectHint`. When
   it opens, its real Page count and aspect win: the strip re-lays out and keeps the Focused page where
   it is on screen. A new shape waits while telephoto owns a gesture or an animation, whose offset
   would jump. `initialPage = DocumentStripState.LAST_PAGE` (or any Page past the end) opens on the
-  document's last Page as it turns out to be, once it opens.
+  document's last Page as it turns out to be, once it opens. A backward Turn or paging drag onto the
+  hinted last Page of a document still opening lands on its real last Page the same way. A forward
+  move out of a document still opening (or failed) is not held back: that could strand the reader on
+  it, so it crosses at the hinted end.
 - **Placeholders.** While a document in the window is opening or failed to open, `placeholder(key,
   state)` is drawn in its place (its whole span, its fitted Page height), panned and zoomed with the
-  strip. `DecoderState.Failed.retry` opens it again. A document that is open but not yet laid out
-  at its real shape shows as `Loading`.
+  strip. `DecoderState.Failed.retry` opens it again. A failure is kept until that retry, so a failed
+  document coming back into the window shows its failure rather than trying again by itself. A
+  document that is open but not yet laid out at its real shape shows as `Loading`.
 - **Semantics.** One horizontal scroller, as `PageStrip`; every Page of an open document is a node
   described by `pageDescription(key, page)`. Pages of documents outside the window have no node.
 - Pages of documents with different aspects are each centred vertically in the strip's height.
@@ -317,3 +335,10 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   failed documents and the retry; a real Page count and aspect replacing the hints; adding and
   removing documents, the focused one included; a rotation; the semantics; opening on the last Page.
   `DocumentStripRelayoutTest` (`commonTest`) pins `relayout`.
+- `DocumentStripLifecycleUiTest` covers what the strip opens, closes and reports: a decoder handed
+  back after its document left, the window's slack and kept failures, an emptied list, closing only
+  after decodes end, a document coming back while its last copy closes, a Page count arriving mid
+  drag, save and restore with a `Long` key, leaving the composition, repeated keys, focus notices
+  made while measuring, and backward moves into a document still opening.
+  `DocumentStripPanBoundsUiTest` follows the switch of pan bounds frame by frame and the announced
+  range; `PageStripOutOfRangeUiTest` a `PageStrip` opened past its last Page.
