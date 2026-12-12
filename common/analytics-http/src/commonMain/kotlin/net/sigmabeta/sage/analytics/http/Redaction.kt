@@ -65,9 +65,9 @@ private val UNKNOWN_HOST = Regex("""(UnknownHostException: )$HOST_NAME(?=:|$)"""
 // The host in OkHttp's `Hostname myserver.lan not verified`.
 private val HOSTNAME_NOT_VERIFIED = Regex("""(Hostname )$HOST_NAME(?= not verified)""")
 
-// [redact] cuts its input to this many times the final length before redacting, so the regexes never
-// scan more than a bounded amount of text.
-private const val PRE_CAP_FACTOR = 8L
+// How many times the final length [redactionWindow] keeps, so the regexes never scan more than a
+// bounded amount of text.
+private const val WINDOW_FACTOR = 8L
 
 // `::` alone takes two colons; a third rules out `a::b`.
 private const val MIN_COMPRESSED_IPV6_COLONS = 3
@@ -143,13 +143,19 @@ fun capLength(text: String, max: Int): String = when {
 }
 
 /**
- * [redactPaths] then [capLength]: apply it to every free-text attribute before it is recorded. The text
- * is first cut to a few times [max], so a huge message costs bounded time to redact.
+ * [redactPaths] then [capLength]: apply it to every free-text attribute before it is recorded. Only
+ * [redactionWindow] of the text is redacted, so a huge message costs bounded time.
  */
-fun redact(text: String, max: Int = DEFAULT_REDACTED_LENGTH): String {
-    val preCap = (max.toLong() * PRE_CAP_FACTOR).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-    return capLength(redactPaths(capLength(text, preCap)), max)
-}
+fun redact(text: String, max: Int = DEFAULT_REDACTED_LENGTH): String =
+    capLength(redactPaths(redactionWindow(text, max)), max)
+
+/**
+ * The part of [text] that [redact] looks at: at most 8 × [max] characters, cut by [capLength]. A match
+ * that crosses the cut is redacted as far as the cut, so a URL whose last segment lies past it keeps
+ * the cut-off part of its path instead.
+ */
+internal fun redactionWindow(text: String, max: Int): String =
+    capLength(text, (max.toLong() * WINDOW_FACTOR).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
 
 private fun reduceUrl(match: String): String {
     val url = match.trimEnd(*URL_TRAILING_PUNCTUATION)

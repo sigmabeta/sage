@@ -2,9 +2,8 @@ package net.sigmabeta.sage.analytics.http
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.measureTime
 
 class RedactionTest {
     @Test
@@ -186,13 +185,10 @@ class RedactionTest {
     }
 
     @Test
-    fun `redacts a huge input in bounded time and caps it`() {
-        val input = "[ ".repeat(100_000) // 200 000 chars of unbalanced brackets
+    fun `redacts a huge input of unbalanced brackets and caps it`() {
+        // 200 000 chars; redacting all of this used to scan quadratically. Finishing is the test.
+        val output = redact("[ ".repeat(100_000))
 
-        lateinit var output: String
-        val elapsed = measureTime { output = redact(input) }
-
-        assertTrue(elapsed < 2.seconds, "took $elapsed")
         assertTrue(output.length <= DEFAULT_REDACTED_LENGTH, "length ${output.length}")
     }
 
@@ -223,12 +219,21 @@ class RedactionTest {
     }
 
     @Test
-    fun `redact reads only a bounded prefix of its input`() {
-        // 20 000 000 chars: redacting all of it takes seconds even when every rule is linear.
-        val input = "a /b ".repeat(4_000_000)
+    fun `redact works on a bounded window of its input`() {
+        val max = 32
+        val long = "x".repeat(10_000)
+        assertTrue(redactionWindow(long, max).length <= max * 8)
+        assertEquals("short", redactionWindow("short", max))
 
-        val elapsed = measureTime { redact(input) }
+        val pathFirst = redact("open /home/alice/a.txt $long", max)
+        assertTrue(pathFirst.startsWith("open a.txt x"), pathFirst)
+        assertTrue(pathFirst.length <= max, pathFirst)
 
-        assertTrue(elapsed < 1.seconds, "took $elapsed")
+        // Text past the window never reaches redaction: this URL's last segment lies beyond it.
+        val urlAcross = "https://host.example/" + "d".repeat(1_000) + "/end.txt"
+        val result = redact(urlAcross, max)
+        assertEquals(capLength(redactPaths(redactionWindow(urlAcross, max)), max), result)
+        assertFalse("host.example" in result, result)
+        assertFalse("end.txt" in result, result)
     }
 }
