@@ -52,7 +52,7 @@ internal class OtlpJsonEncoder(
     private val resource: JsonObject = buildJsonObject {
         // Built-ins first, then the app's keys in map order; a built-in key always wins.
         val attributes = LinkedHashMap(builtInAttributes)
-        resourceAttributes.forEach { (key, value) -> attributes.putIfAbsent(key, value) }
+        resourceAttributes.forEach { (key, value) -> if (key !in attributes) attributes[key] = value }
         putAttributes(attributes)
     }
 

@@ -55,8 +55,10 @@ class AnalyticsHttpConfig(
     /** True when [endpoint] is blank, which turns the reporter into a no-op. */
     val isDisabled: Boolean get() = endpoint.isBlank()
 
-    /** Every field except [consent] and the attribute values, with the token shown as `***` (or
-     * `<blank>`), never its value. */
+    /**
+     * Every field except [consent] and the attribute values, with the token shown as `***` (or
+     * `<blank>`), never its value.
+     */
     override fun toString(): String = "AnalyticsHttpConfig(" +
         "endpoint=$endpoint, token=${if (token.isBlank()) "<blank>" else "***"}, installId=$installId, " +
         "serviceName=$serviceName, appInfo=$appInfo, resourceAttributes=${resourceAttributes.keys}, " +
