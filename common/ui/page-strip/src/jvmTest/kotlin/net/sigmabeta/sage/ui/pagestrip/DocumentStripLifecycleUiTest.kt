@@ -1,9 +1,23 @@
 package net.sigmabeta.sage.ui.pagestrip
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import java.io.Serializable
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -104,5 +118,122 @@ class DocumentStripLifecycleUiTest {
 
         assertEquals(StripFocus(2L, 0), strip.state.focused)
         assertTrue(isFullyVisible(2L, 0), "document 2's first page is fully visible")
+    }
+
+    @Test
+    fun `a document leaving the strip is closed only after its decodes end`() = runComposeUiTest {
+        val source = FakeSource().apply { gateDecodes(2L) }
+        val strip = showDocumentStrip(three, initialKey = 2L, initialPage = 0, source = source)
+        assertTrue(source.decodingNow(2L) > 0, "document 2 is decoding")
+
+        strip.documents = listOf(document(1), document(3))
+        waitForIdle()
+        assertFalse(2L in source.closed, "not closed mid-decode")
+
+        source.releaseDecodes(2L)
+        waitForIdle()
+        assertTrue(2L in source.closed)
+        assertEquals(emptyList(), source.closedMidDecode)
+    }
+
+    @Test
+    fun `a document coming back while its last copy is still closing opens again`() = runComposeUiTest {
+        val source = FakeSource().apply { gateDecodes(2L) }
+        val strip = showDocumentStrip(three, initialKey = 2L, initialPage = 0, source = source)
+
+        strip.documents = listOf(document(1), document(3))
+        waitForIdle()
+        strip.documents = three
+        waitForIdle()
+        source.releaseDecodes(2L)
+        waitForIdle()
+
+        onAllNodesWithContentDescription(describe(2L, 0)).assertCountEquals(1)
+        assertEquals(source.closed.count { it == 2L } + 1, source.opened.count { it == 2L })
+        assertTrue(2L in source.openNow)
+        assertEquals(emptyList(), source.closedMidDecode)
+    }
+
+    @Test
+    fun `a page count arriving mid paging drag neither jumps nor misplaces the turn`() = runComposeUiTest {
+        val source = FakeSource { id -> FlatColourDecoder(pageCount = if (id == 1L) 5 else 3) }.apply { hold(1L) }
+        val strip = showDocumentStrip(three, initialKey = 2L, initialPage = 0, source = source)
+
+        onNodeWithTag(VIEWPORT).performTouchInput {
+            down(center)
+            moveBy(Offset(px(DRAG_STEP), 0f), delayMillis = DRAG_STEP_MS)
+            moveBy(Offset(px(DRAG_STEP), 0f), delayMillis = DRAG_STEP_MS)
+        }
+        waitForIdle()
+        val before = pageBounds(2L, 0).left
+
+        source.release(1L)
+        waitForIdle()
+        assertTrue(abs((pageBounds(2L, 0).left - before).value) < 1f, "document 2 stayed under the finger")
+
+        onNodeWithTag(VIEWPORT).performTouchInput {
+            moveBy(Offset(px(DRAG_STEP), 0f), delayMillis = DRAG_STEP_MS)
+            up()
+        }
+        mainClock.advanceTimeBy(TAP_SETTLE_MS)
+        waitForIdle()
+        assertEquals(StripFocus(1L, 4), strip.state.focused)
+        assertTrue(isFullyVisible(1L, 4), "document 1's real last page is whole")
+    }
+
+    @Test
+    fun `a long key and its page survive saving and restoring`() = runComposeUiTest {
+        val strip = DocStrip(FakeSource(), three, 300.dp, 500.dp)
+        var registry by mutableStateOf(SaveableStateRegistry(null, ::bundleable))
+        var present by mutableStateOf(true)
+        setTestContent {
+            if (present) {
+                CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                    DocumentStripContent(strip, initialKey = 2L, initialPage = 0)
+                }
+            }
+        }
+        waitForIdle()
+        press(Key.DirectionRight)
+        assertEquals(StripFocus(2L, 1), strip.state.focused)
+
+        // Save, drop the strip and restore it, as a recreated activity would.
+        val saved = registry.performSave()
+        present = false
+        waitForIdle()
+        registry = SaveableStateRegistry(saved, ::bundleable)
+        present = true
+        waitForIdle()
+
+        assertEquals(StripFocus(2L, 1), strip.state.focused)
+        assertIs<Long>(strip.state.focused?.key)
+        assertTrue(isFullyVisible(2L, 1), "document 2's second page is whole")
+    }
+
+    /**
+     * Whether [value] could go in an Android Bundle: the strip's own state must be [Serializable];
+     * telephoto's is Parcelable there.
+     */
+    private fun bundleable(value: Any): Boolean =
+        value is Serializable || value.javaClass.name.startsWith("me.saket.telephoto.")
+
+    @Test
+    fun `leaving the composition closes every document`() = runComposeUiTest {
+        val source = FakeSource()
+        val strip = showDocumentStrip(three, initialKey = 2L, initialPage = 0, source = source)
+        assertEquals(3, source.openNow.size)
+
+        strip.shown = false
+        waitForIdle()
+
+        assertEquals(emptyList(), source.openNow)
+        assertEquals(source.opened.sorted(), source.closed.sorted())
+    }
+
+    private companion object {
+        const val DRAG_STEP_MS = 100L
+
+        /** Three of these make a drag long enough to turn. */
+        val DRAG_STEP = 70.dp
     }
 }

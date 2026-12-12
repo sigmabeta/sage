@@ -5,6 +5,7 @@ package net.sigmabeta.sage.ui.pagestrip
 import androidx.compose.animation.core.SnapSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -13,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
@@ -72,6 +75,26 @@ internal class FakeSource(
 
     private val holds = mutableMapOf<Long, CompletableDeferred<Unit>>()
 
+    /** Documents whose decodes wait, ignoring cancellation as a blocking render does, until [releaseDecodes]. */
+    private val decodeGates = mutableMapOf<Long, CompletableDeferred<Unit>>()
+
+    /** Decodes running now, per document. */
+    private val decoding = mutableMapOf<Long, Int>()
+
+    /** How many of [id]'s decodes are running now. */
+    fun decodingNow(id: Long): Int = decoding[id] ?: 0
+
+    /** Documents closed while one of their decodes was still running. */
+    val closedMidDecode = mutableListOf<Long>()
+
+    fun gateDecodes(id: Long) {
+        decodeGates[id] = CompletableDeferred()
+    }
+
+    fun releaseDecodes(id: Long) {
+        decodeGates.remove(id)?.complete(Unit)
+    }
+
     /** Documents whose open, once started, ignores cancellation until released, as a blocking open does. */
     private val stubborn = mutableSetOf<Long>()
 
@@ -104,7 +127,18 @@ internal class FakeSource(
         mostOpen = maxOf(mostOpen, openNow.size)
         val decoder = decoderFor(id)
         return object : DocumentRegionDecoder by decoder {
+            override suspend fun decodeRegion(region: IntRect, sampleSize: Int): ImageBitmap {
+                decoding[id] = (decoding[id] ?: 0) + 1
+                try {
+                    decodeGates[id]?.let { gate -> withContext(NonCancellable) { gate.await() } }
+                    return decoder.decodeRegion(region, sampleSize)
+                } finally {
+                    decoding[id] = decoding.getValue(id) - 1
+                }
+            }
+
             override fun close() {
+                if ((decoding[id] ?: 0) > 0) closedMidDecode += id
                 closed += id
             }
         }
@@ -118,6 +152,7 @@ internal class DocStrip(val source: FakeSource, documents: List<StripDocument>, 
     var documents by mutableStateOf(documents)
     var width by mutableStateOf(width)
     var height by mutableStateOf(height)
+    var shown by mutableStateOf(true)
     val focusChanges = mutableStateListOf<StripFocus>()
 
     /** What each document's placeholder was last drawn with. */
@@ -133,7 +168,15 @@ internal fun ComposeUiTest.showDocumentStrip(
     height: Dp = 500.dp,
 ): DocStrip {
     val strip = DocStrip(source, documents, width, height)
-    setTestContent {
+    setTestContent { DocumentStripContent(strip, initialKey, initialPage) }
+    waitForIdle()
+    return strip
+}
+
+/** [strip] on screen, opening on [initialPage] of [initialKey], for any way of setting content. */
+@Composable
+internal fun DocumentStripContent(strip: DocStrip, initialKey: Any, initialPage: Int) {
+    run {
         strip.state = rememberDocumentStripState(
             initialKey,
             initialPage,
@@ -141,7 +184,8 @@ internal fun ComposeUiTest.showDocumentStrip(
         )
         strip.scope = rememberCoroutineScope()
         Box(Modifier.viewport(strip.width, strip.height)) {
-            DocumentStrip(
+            if (strip.shown) {
+                DocumentStrip(
                 state = strip.state,
                 documents = strip.documents,
                 source = strip.source,
@@ -153,10 +197,9 @@ internal fun ComposeUiTest.showDocumentStrip(
                     Box(Modifier.fillMaxSize().testTag(placeholderTag(key)))
                 },
             )
+            }
         }
     }
-    waitForIdle()
-    return strip
 }
 
 internal fun describe(key: Any, page: Int) = "document $key page ${page + 1}"
