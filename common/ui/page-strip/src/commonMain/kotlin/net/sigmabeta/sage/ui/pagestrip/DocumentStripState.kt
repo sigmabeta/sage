@@ -649,11 +649,16 @@ class DocumentStripState internal constructor(
         setFocused(shape, position)
     }
 
+    /**
+     * Focuses [position]. A requested Page past the end of a document that hasn't opened yet (such as
+     * [LAST_PAGE]) is kept while it still resolves to [position], since the real document may be
+     * longer; otherwise the Page is stored as it is.
+     */
     private fun setFocused(shape: StripShape, position: PagePosition) {
         val key = shape.keys.getOrNull(position.document) ?: return
-        val current = focusPosition(shape)
-        if (current == position && rawFocus.key == key) return
-        setRawFocus(StripFocus(key, position.page))
+        val target = StripFocus(key, position.page)
+        val keepRequest = !shape.opened[position.document] && focusPosition(shape) == position
+        if (rawFocus != target && !keepRequest) setRawFocus(target)
     }
 
     private fun setRawFocus(focus: StripFocus) {
