@@ -9,7 +9,8 @@ Orientation for coding agents. Prefer a pointer over repeating the docs below.
 - [`CODING_STANDARDS.md`](CODING_STANDARDS.md): architecture rules for code built on SAGE.
 
 The gate is `scripts/verify.sh`: it runs what CI's `verify` job runs and ends with `OVERALL: PASS`
-(see "The gate for SAGE itself" in [`docs/developing-sage.md`](docs/developing-sage.md)). JavaScript compiles and tests only in CI. A change
+(see "The gate for SAGE itself" in [`docs/developing-sage.md`](docs/developing-sage.md)). The gate leaves JavaScript out; a change to a module with a JS target also runs
+`./gradlew -Psage.js=true jsTest compileKotlinJs` (CI's `js` job), scoped to the touched modules if you like. A change
 to a plugin, a shared script or a public API should also pass a consuming app's
 `scripts/ci/verify.sh` with SAGE pinned to the change.
 
