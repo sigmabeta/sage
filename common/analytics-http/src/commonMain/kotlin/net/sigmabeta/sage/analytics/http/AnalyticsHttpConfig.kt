@@ -8,6 +8,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * What [AnalyticsHttpReporter] reports to and how often. Data and the consent provider only; the
  * collaborators (HTTP client, file system, scope) are arguments of [AnalyticsHttpReporter.create].
+ * A plain class, not a data class, so that [toString] can mask the token.
  *
  * @property endpoint the full OTLP/HTTP logs URL the batches are POSTed to, for example
  *   `https://collector.example.com/v1/logs`. A blank endpoint disables reporting entirely.
@@ -24,7 +25,7 @@ import kotlin.time.Duration.Companion.seconds
  * @property initialBackoff the wait after the first failed send; each further failure doubles it.
  * @property maxBackoff the cap on the doubled wait. A larger `Retry-After` from the server still wins.
  */
-data class AnalyticsHttpConfig(
+class AnalyticsHttpConfig(
     val endpoint: String,
     val token: String,
     val installId: String,
@@ -47,6 +48,13 @@ data class AnalyticsHttpConfig(
 
     /** True when [endpoint] is blank, which turns the reporter into a no-op. */
     val isDisabled: Boolean get() = endpoint.isBlank()
+
+    /** Every field except [consent], with the token shown as `***` (or `<blank>`), never its value. */
+    override fun toString(): String = "AnalyticsHttpConfig(" +
+        "endpoint=$endpoint, token=${if (token.isBlank()) "<blank>" else "***"}, installId=$installId, " +
+        "serviceName=$serviceName, appInfo=$appInfo, maxQueuedEvents=$maxQueuedEvents, " +
+        "maxBatchSize=$maxBatchSize, flushInterval=$flushInterval, initialBackoff=$initialBackoff, " +
+        "maxBackoff=$maxBackoff)"
 
     companion object {
         const val DEFAULT_MAX_QUEUED_EVENTS = 500
