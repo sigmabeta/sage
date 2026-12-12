@@ -644,4 +644,23 @@ class TelemetryBatcherTest {
             advance(10.seconds)
             assertEquals(emptyList(), transport.bodies)
         }
+
+    @Test
+    fun `an auth failure keeps the batch and backs off instead of dropping it`() = runTest {
+        val h = harness()
+        transport.results += SendResult.Unauthorized(401)
+        h.enqueue("a", "b", "c")
+
+        h.batcher.start()
+        runCurrent()
+        assertEquals(listOf(listOf("a", "b")), transport.batches()) // the flush stops at the failure
+        assertEquals(3, h.queue.size)
+        advance(20.seconds) // inside the 30 s backoff: the interval doesn't send
+        assertEquals(1, transport.bodies.size)
+
+        advance(10.seconds)
+        assertEquals(listOf(listOf("a", "b"), listOf("a", "b"), listOf("c")), transport.batches())
+        assertEquals(0, h.queue.size)
+        assertEquals(1, hatchet.formatted.count { "refused the token (401)" in it })
+    }
 }

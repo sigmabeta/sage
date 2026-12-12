@@ -67,7 +67,7 @@ class OtlpHttpTransportTest {
     }
 
     @Test
-    fun `retries only what the OTLP spec calls retryable and rejects every other failure status`() = runTest {
+    fun `retries what the OTLP spec calls retryable, holds auth failures and rejects every other status`() = runTest {
         val expected = mapOf(
             200 to SendResult.Sent,
             202 to SendResult.Sent,
@@ -79,8 +79,8 @@ class OtlpHttpTransportTest {
             301 to SendResult.Rejected(301),
             308 to SendResult.Rejected(308),
             400 to SendResult.Rejected(400),
-            401 to SendResult.Rejected(401),
-            403 to SendResult.Rejected(403),
+            401 to SendResult.Unauthorized(401),
+            403 to SendResult.Unauthorized(403),
             404 to SendResult.Rejected(404),
             408 to SendResult.Rejected(408),
             413 to SendResult.Rejected(413),

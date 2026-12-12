@@ -23,6 +23,12 @@ internal sealed interface SendResult {
 
     /** Any other status: the collector won't take this batch, so it is dropped rather than retried. */
     data class Rejected(val code: Int) : SendResult
+
+    /**
+     * A 401 or 403: the token is missing, wrong or revoked. The batcher keeps the batch and backs off
+     * as for a [Retry], so a bad token can't wipe the queue; the queue's bound still limits growth.
+     */
+    data class Unauthorized(val code: Int) : SendResult
 }
 
 /** Sends one encoded request body. The batcher's only view of the network. */
@@ -58,15 +64,20 @@ internal class OtlpHttpTransport(
             classify(response.status, response.headers[HttpHeaders.RetryAfter])
         }
 
-    // The OTLP/HTTP spec's retryable set; everything else that isn't 2xx won't succeed on a resend.
+    // The OTLP/HTTP spec's retryable set is retried; everything else that isn't 2xx won't succeed on a
+    // resend. Auth failures depart from the spec: the batch is held until the token is fixed.
     private fun classify(status: HttpStatusCode, retryAfter: String?): SendResult = when {
         status.isSuccess() -> SendResult.Sent
         status.value in RETRYABLE -> SendResult.Retry(parseRetryAfterMs(retryAfter))
+        status.value in AUTH_FAILURES -> SendResult.Unauthorized(status.value)
         else -> SendResult.Rejected(status.value)
     }
 
     private companion object {
         // 429 Too Many Requests, 502 Bad Gateway, 503 Service Unavailable, 504 Gateway Timeout.
         val RETRYABLE = setOf(429, 502, 503, 504)
+
+        // 401 Unauthorized, 403 Forbidden.
+        val AUTH_FAILURES = setOf(401, 403)
     }
 }

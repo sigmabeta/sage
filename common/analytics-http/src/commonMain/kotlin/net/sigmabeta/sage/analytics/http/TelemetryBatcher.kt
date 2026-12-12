@@ -28,8 +28,9 @@ import kotlin.time.TimeSource
  * fails. A [SendResult.Retry] backs off ([AnalyticsHttpConfig.initialBackoff], doubling up to
  * [AnalyticsHttpConfig.maxBackoff], or the server's `Retry-After` when that is longer, capped at four
  * times [AnalyticsHttpConfig.maxBackoff]) and no trigger sends until the wait is over; a
- * [SendResult.Sent] resets the backoff. A [SendResult.Rejected] batch is dropped so it can't block the
- * queue. Consent is checked before every batch: once it is off, the flush clears the queue and stops;
+ * [SendResult.Sent] resets the backoff. A [SendResult.Unauthorized] batch is kept and backs off the
+ * same way, so a revoked token can't wipe the queue. A [SendResult.Rejected] batch is dropped so it
+ * can't block the queue. Consent is checked before every batch: once it is off, the flush clears the queue and stops;
  * if the check throws, the flush stops and keeps the queue.
  * The backoff is timed on [timeSource], a monotonic source, so a wall-clock change can't stretch or
  * skip it.
@@ -140,6 +141,11 @@ internal class TelemetryBatcher(
                     blockedUntil = null
                 }
 
+                is SendResult.Unauthorized -> {
+                    hatchet.w("Telemetry collector refused the token (${result.code}); keeping the batch.")
+                    backOff(retryAfterMs = null)
+                }
+
                 is SendResult.Rejected -> {
                     hatchet.w("Telemetry collector rejected a batch of ${batch.size} with ${result.code}; dropped it.")
                     queue.remove(stillQueued)
@@ -147,7 +153,7 @@ internal class TelemetryBatcher(
 
                 is SendResult.Retry -> backOff(result.afterMs)
             }
-            keepSending = result !is SendResult.Retry && queue.size > 0
+            keepSending = (result is SendResult.Sent || result is SendResult.Rejected) && queue.size > 0
         }
     }
 
