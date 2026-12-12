@@ -78,7 +78,9 @@ reporter.sink.record(
 - **Auth failures hold the queue.** The OTLP/HTTP spec drops a batch on any non-retryable status;
   this reporter departs from it on purpose for 401 and 403. Those keep the batch and back off like a
   retryable failure, so a revoked or mistyped token doesn't wipe the queue; the queue's bound still
-  limits how much it holds until the token is fixed.
+  limits how much it holds until the token is fixed. The catch: a 403 the collector gives for one
+  batch's content, not the token, holds that batch at the front of the queue until eviction pushes
+  it out.
 - **Blank endpoint.** A build with no endpoint configured gets `NoopAnalytics` (logging through
   `Hatchet`) and a sink that discards. Nothing is written or sent, so debug and fork builds can
   ship without a collector.
