@@ -195,11 +195,7 @@ data class DocumentStripLayout(
     }
 
     /** The document holding the Page at global index [page]; the nearest one for a [page] outside. */
-    internal fun documentOf(page: Int): Int {
-        var document = 0
-        while (document < documents.lastIndex && page >= firstPages[document + 1]) document++
-        return document
-    }
+    internal fun documentOf(page: Int): Int = lastDocumentWhere { page >= firstPages[it] }
 
     /** [document]'s first Page as a global index, for a [document] coerced into the strip. */
     internal fun firstPageOf(document: Int): Int = firstPages[document.coerceIn(documents.indices)]
@@ -234,10 +230,20 @@ data class DocumentStripLayout(
     private fun documentWidth(document: Int): Float = documents[document].pageCount * pageWidths[document]
 
     /** The document whose span, widened by half a gap on each side, holds strip point [x]. */
-    private fun documentAt(x: Float): Int {
-        var document = 0
-        while (document < documents.lastIndex && x >= documentStarts[document + 1] - zoomedGap / 2f) document++
-        return document
+    private fun documentAt(x: Float): Int = lastDocumentWhere { x >= documentStarts[it] - zoomedGap / 2f }
+
+    /**
+     * The last document from the second on that [reached] holds for, or the first: [reached] must
+     * hold for a run of documents from the second on and then stop, as documents start in order.
+     */
+    private inline fun lastDocumentWhere(reached: (document: Int) -> Boolean): Int {
+        var low = 0
+        var high = documents.lastIndex
+        while (low < high) {
+            val middle = (low + high + 1) ushr 1
+            if (reached(middle)) low = middle else high = middle - 1
+        }
+        return low
     }
 
     private fun boundsBetween(start: Float, end: Float): ClosedFloatingPointRange<Float> {

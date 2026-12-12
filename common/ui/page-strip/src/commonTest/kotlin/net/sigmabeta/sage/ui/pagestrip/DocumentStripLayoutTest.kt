@@ -35,6 +35,32 @@ class DocumentStripLayoutTest {
     }
 
     @Test
+    fun everyPageOfALongUnevenStripIsFoundByIndexAndByPosition() {
+        val documents = List(LONG_STRIP) {
+            StripDocumentShape(pageCount = 1 + it % 4, pageAspect = 0.5f + (it % 3) * 0.25f)
+        }
+        val layout = DocumentStripLayout(documents, 400f, viewportHeight = 1000f, zoom = 1.5f, gap = 40f)
+
+        var page = 0
+        documents.forEachIndexed { document, shape ->
+            repeat(shape.pageCount) { inDocument ->
+                assertEquals(PagePosition(document, inDocument), layout.positionOf(page))
+                val centred = layout.pageStart(page) + layout.pageWidth(page) / 2f - layout.viewportWidth / 2f
+                assertEquals(page, layout.pageUnderViewportCentre(centred), "page $page under the centre")
+                page++
+            }
+            if (document > 0) {
+                // Either side of the middle of the gap before this document.
+                val middle = layout.documentStart(document) - layout.zoomedGap / 2f - layout.viewportWidth / 2f
+                val first = layout.globalIndex(PagePosition(document, 0))
+                assertEquals(first, layout.pageUnderViewportCentre(middle + 1f))
+                assertEquals(first - 1, layout.pageUnderViewportCentre(middle - 1f))
+            }
+        }
+        assertEquals(page, layout.pageCount)
+    }
+
+    @Test
     fun theGapSitsOnlyBetweenDocuments() {
         assertEquals(0f, twoByTwo.pageStart(0), TOLERANCE)
         assertEquals(400f, twoByTwo.pageStart(1), TOLERANCE)
@@ -128,6 +154,8 @@ class DocumentStripLayoutTest {
     }
 
     private companion object {
+        const val LONG_STRIP = 200
+
         const val TOLERANCE = 0.01f
     }
 }
