@@ -1,7 +1,8 @@
 # `:common:ui:page-strip`
 
-> A page-strip viewer: every Page of a document in one horizontal strip that pans and zooms as one
-> surface, plus the pure rules for where a Turn lands and which Page is the Focused page.
+> A page-strip viewer: every Page of a document, or of several documents, in one horizontal strip
+> that pans and zooms as one surface, plus the pure rules for where a Turn lands and which Page is the
+> Focused page.
 
 A page-strip viewer shows a Sheet as one horizontal strip of Pages, each sized to fit whole in the
 viewport. The policy lives in pure functions, so the rules are tested without a UI; the `PageStrip`
@@ -16,8 +17,12 @@ inside telephoto's `zoomable`, the same on Android and desktop.
 | `DocumentStripPolicy.kt` | The policy over a `DocumentStripLayout`, on global Pages: `turn`, `canTurn`, `placePage`, `resize`, `pageAfterDrag`, `focusAfterScroll`, and `panBounds`, the one place that says how far a pan may go. |
 | `PageStripLayout.kt` | `data class PageStripLayout(pageCount, pageAspect, viewportWidth, viewportHeight, zoom = 1f)`: one Sheet's strip (`pageWidth`, `stripWidth`, `isWide`, `fullyVisibleCount`, `pageStart`, `isFullyVisible`, `pageUnderViewportCentre`, `clampOffset`). It is a one-document `DocumentStripLayout` with no gap underneath. |
 | `PageStripPolicy.kt` | `TurnDirection`, `StripPosition(offset, focusedPage)`, and the single-document policy functions `turn`, `canTurn`, `placePage`, `resize`, `pageAfterDrag` and `focusAfterScroll`, each running the document-strip function on one document. |
-| `PageStrip.kt` | The `PageStrip` composable. |
-| `PageStripState.kt` | `PageStripState` and `rememberPageStripState`. |
+| `DocumentStripRelayout.kt` | Internal `relayout`: where the strip sits when its documents change under the same viewport. |
+| `DocumentStrip.kt` | `StripDocument` and the `DocumentStrip` composable: several documents in one strip, opened through a source a window at a time. |
+| `DocumentStripState.kt` | `DocumentStripState`, `StripFocus` and `rememberDocumentStripState`: the state both strips run on. |
+| `PageStrip.kt` | The `PageStrip` composable: a `DocumentStrip`'s internals over one document the caller opened. |
+| `PageStripState.kt` | `PageStripState` (a `DocumentStripState` over one document) and `rememberPageStripState`. |
+| `StripFrame.kt` | Internal: the frame both strips share (keys, scroll semantics, the paging drag, telephoto) and the strip's content and tiles. |
 | `RememberDocumentRegionDecoder.kt` | `rememberDocumentRegionDecoder(source, config)`: opens and closes the document for a strip, as a `DecoderState`. |
 | `DecoderState.kt` | `DecoderState` (`Loading`, `Ready(decoder)`, `Failed(cause, retry)`) and `decoderOrNull`. |
 | `StripTiling.kt` | Internal tiling maths: `sampleSizeFor`, `visibleRegion`, `tilesCovering`, `baseTiles`. |
@@ -30,6 +35,13 @@ val decoder = rememberDocumentRegionDecoder(source, config.copy(pageNumber = nul
 if (decoder is DecoderState.Failed) return ErrorMessage(decoder.cause, onClick = decoder.retry)
 val state = rememberPageStripState(initialPage = 0, onFocusedPageChange = { page -> … })
 PageStrip(state, decoder.decoderOrNull, onTap = { toggleControls() }, pageDescription = { "page ${it + 1}" })
+
+// Several documents in one strip; the strip opens them itself.
+val strip = rememberDocumentStripState(initialKey = entry.id, initialPage = 0,
+    onFocusedChange = { key, page -> … })
+DocumentStrip(strip, documents = entries.map { StripDocument(it.id, it.config, it.pageCount, LETTER_ASPECT) },
+    source = source, onTap = { … }, pageDescription = { key, page -> … },
+    placeholder = { key, state -> if (state is DecoderState.Failed) RetryButton(onClick = state.retry) })
 
 // Turn controls drawn by the caller:
 Button(enabled = state.canTurnForward, onClick = { scope.launch { state.turn(TurnDirection.FORWARD) } })
@@ -61,6 +73,23 @@ for example a flat-colour fake in tests.
     config: PdfConfigById): DecoderState
 sealed interface DecoderState { Loading; Ready(decoder); Failed(cause, retry) }
 val DecoderState.decoderOrNull: DocumentRegionDecoder?
+
+data class StripDocument(key: Any, config: PdfConfigById, pageCount: Int, pageAspectHint: Float)
+data class StripFocus(key: Any, page: Int)
+val DEFAULT_DOCUMENT_GAP: Dp   // 16.dp
+@Composable fun DocumentStrip(state: DocumentStripState, documents: List<StripDocument>,
+    source: DocumentRegionDecoderSource, onTap: () -> Unit, modifier: Modifier = Modifier,
+    pageDescription: (key: Any, page: Int) -> String = { _, p -> "page ${p + 1}" },
+    gap: Dp = DEFAULT_DOCUMENT_GAP, snapToPages: Boolean = true,
+    placeholder: @Composable (key: Any, state: DecoderState) -> Unit = { _, _ -> })
+@Stable class DocumentStripState {
+    val focused: StripFocus?   // null until laid out with the focused key
+    val isZoomed: Boolean; val canTurnForward: Boolean; val canTurnBackward: Boolean
+    suspend fun turn(direction: TurnDirection); suspend fun resetZoom()
+    companion object { const val LAST_PAGE: Int }   // Int.MAX_VALUE
+}
+@Composable fun rememberDocumentStripState(initialKey: Any, initialPage: Int,
+    onFocusedChange: (key: Any, page: Int) -> Unit, maxZoom: Float = DEFAULT_MAX_ZOOM): DocumentStripState
 ```
 
 The pure layout and policy, for one Sheet:
@@ -113,8 +142,8 @@ fun focusAfterScroll(layout: DocumentStripLayout, previousOffset: Float, newOffs
 
 ### Several documents in one strip
 
-The `DocumentStripLayout` functions hold the rules for a strip of several Sheets; the composable
-that uses them comes later, and `PageStrip` uses them through `PageStripLayout`.
+The `DocumentStripLayout` functions hold the rules for a strip of several Sheets. `DocumentStrip`
+runs on them, and `PageStrip` is the same composable's internals over one document with no gap.
 
 - Each document's Pages sit edge to edge, sized as one Sheet's are, so Pages of documents with
   different aspects differ in width. `gap` sits only between documents, in unzoomed units, and is
@@ -173,6 +202,40 @@ that uses them comes later, and `PageStrip` uses them through `PageStripLayout`.
   maximum) and a `scrollBy` action that pans like a drag, or while paging Turns one Page in the sign of
   its x. Accessibility services and UI automation (for
   example UiAutomator's `By.scrollable(true)`) find it by these.
+
+### `DocumentStrip`
+
+- It behaves as `PageStrip` does across the whole list: paging crosses from a document's last Page
+  to the next one's first in one drag (one Page at most), a drag that ends short (in the gap, say)
+  springs back, and keys and `turn` cross documents. The strip's ends stop. `gap` is in dp at the
+  fitted size and zooms with the Pages.
+- Zoomed in a viewport narrow for the Focused page's document, pans, flings and zooms stay inside
+  that document; wide, or unzoomed, they cross the whole strip (`panBounds`). The strip hands
+  telephoto the Focused page's document's span as its content, so telephoto clamps every pan itself.
+  The span changes only between gestures and telephoto animations (telephoto re-bases its offset
+  when its content moves), and the strip draws where it was, then moves telephoto back there.
+- **Focus by key.** The Focused page is a `StripFocus(key, page)`, saved with `rememberSaveable`, so
+  keys must be saveable (a Long, an Int or a String). When `documents` changes, it is found again by
+  its key and its centre stays where it was on screen (kept whole if it was). If its document is
+  removed, the next document in the old order that remains is focused on its first Page, or else the
+  nearest earlier one on its last. A key the strip has never laid out focuses the first document.
+- **The window.** The strip opens documents itself, through `source`, and only the Focused page's
+  document, its neighbours in the list and any document on screen. Each open document has its own
+  tile cache and base layer. A document that leaves the window has its tile decodes cancelled and
+  awaited, and only then is closed (`AutoCloseable.close`); its tiles go with it. Leaving the
+  composition closes every document.
+- **Hints.** Until a document opens, its place is sized from `pageCount` and `pageAspectHint`. When
+  it opens, its real Page count and aspect win: the strip re-lays out and keeps the Focused page where
+  it is on screen. A new shape waits while telephoto owns a gesture or an animation, whose offset
+  would jump. `initialPage = DocumentStripState.LAST_PAGE` (or any Page past the end) opens on the
+  document's last Page as it turns out to be, once it opens.
+- **Placeholders.** While a document in the window is opening or failed to open, `placeholder(key,
+  state)` is drawn in its place (its whole span, its fitted Page height), panned and zoomed with the
+  strip. `DecoderState.Failed.retry` opens it again. A document that is open but not yet laid out
+  at its real shape shows as `Loading`.
+- **Semantics.** One horizontal scroller, as `PageStrip`; every Page of an open document is a node
+  described by `pageDescription(key, page)`. Pages of documents outside the window have no node.
+- Pages of documents with different aspects are each centred vertically in the strip's height.
 
 ## Coordinates
 
@@ -246,3 +309,11 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   double tap out settles on a Page, and a semantic scroll Turns. `TileCacheTest` covers a tile wanted
   again while its old decode winds down. It also covers
   `rememberDocumentRegionDecoder` opening, closing and reporting a failure to open.
+- `jvmTest` drives `DocumentStrip` over a fake source that counts opens and closes and can fail or
+  hold a document (`DocumentStripUiTest`): Turns, keys and paging drags across documents both ways,
+  a drag into the gap springing back, the ends; zoomed pans stopping at the focused document's edges
+  in a narrow viewport and crossing the gap in a wide one; a Turn while zoomed; the window of open
+  documents with ten documents, narrow and wide, and closing on leaving; placeholders for loading and
+  failed documents and the retry; a real Page count and aspect replacing the hints; adding and
+  removing documents, the focused one included; a rotation; the semantics; opening on the last Page.
+  `DocumentStripRelayoutTest` (`commonTest`) pins `relayout`.
