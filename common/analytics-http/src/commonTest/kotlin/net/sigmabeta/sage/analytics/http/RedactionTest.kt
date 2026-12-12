@@ -114,4 +114,48 @@ class RedactionTest {
         assertEquals(256, redact(long).length)
         assertEquals("ab…", redact("abcd", max = 3))
     }
+
+    @Test
+    fun `removes an IPv4 address with its leading slash and port`() {
+        assertEquals("Failed to connect to …", redactPaths("Failed to connect to /192.168.1.20:32400"))
+    }
+
+    @Test
+    fun `removes a host name with its address, and a bare address`() {
+        assertEquals(
+            "failed to connect to … (port 32400) from … (port 41234)",
+            redactPaths("failed to connect to myserver.lan/192.168.1.20 (port 32400) from /192.168.1.5 (port 41234)"),
+        )
+    }
+
+    @Test
+    fun `removes the quoted host name a lookup failed for`() {
+        assertEquals(
+            "Unable to resolve host \"…\": No address associated with hostname",
+            redactPaths("Unable to resolve host \"myserver.home.lan\": No address associated with hostname"),
+        )
+    }
+
+    @Test
+    fun `removes bracketed and bare IPv6 addresses`() {
+        assertEquals(
+            "connect to … failed; from … (port 41234); peer ….",
+            redactPaths(
+                "connect to [fe80::a00:27ff:fe4e:66a1%wlan0]:8443 failed; " +
+                    "from /2001:db8:85a3::8a2e:370:7334 (port 41234); peer 2001:db8:0:0:1:0:0:1.",
+            ),
+        )
+    }
+
+    @Test
+    fun `leaves times, Kotlin references, versions and class names alone`() {
+        listOf(
+            "at 12:30:45 the queue was full",
+            "12:30:45:120",
+            "see a::b and String::length",
+            "java.net.UnknownHostException: no host",
+            "version 1.2.3 build 4.5",
+            "ratio 256.300.1.1",
+        ).forEach { assertEquals(it, redactPaths(it)) }
+    }
 }

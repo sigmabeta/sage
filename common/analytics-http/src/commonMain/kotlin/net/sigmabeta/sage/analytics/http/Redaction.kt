@@ -22,13 +22,38 @@ private val WINDOWS_PATH = Regex("""(?<![A-Za-z0-9])[A-Za-z]:[\\/](?:[^\s"'<>|?*
 // relative paths and fractions survive.
 private val UNIX_PATH = Regex("""(?<![\w.~/:\\-])(?:~|/[^\s"'<>|?*/]+)/(?:[^\s"'<>|?*/]+/)*[^\s"'<>|?*/]*""")
 
+// An optional `host.name/` or `/` before an address, as Java's `InetAddress.toString()` writes it.
+private const val HOST_PREFIX = """(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*/|/)?"""
+
+private const val OCTET = """(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"""
+
+// An IPv4 address with an optional port.
+private val IPV4 = Regex("""(?<![\w.:/-])$HOST_PREFIX$OCTET(?:\.$OCTET){3}(?::\d{1,5})?(?!\w|\.\d)""")
+
+// A bracketed IPv6 address: at least two colons and a hex digit, an optional zone and port.
+private val BRACKETED_IPV6 =
+    Regex("""(?<![\w.:/-])$HOST_PREFIX\[(?=[^\]]*[0-9A-Fa-f])[0-9A-Fa-f.]*(?::[0-9A-Fa-f.]*){2,}(?:%[\w.-]+)?\](?::\d{1,5})?""")
+
+// Something shaped like a bare IPv6 address; [isIpv6] decides, so times and `a::b` survive.
+private val BARE_IPV6_CANDIDATE =
+    Regex("""(?<![\w.:/-])$HOST_PREFIX([0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7})(?:%[\w.-]+)?(?![\w:]|\.\w)""")
+
+private const val FULL_IPV6_COLONS = 7
+
+// `::` alone takes two colons; a third rules out `a::b`.
+private const val MIN_COMPRESSED_IPV6_COLONS = 3
+
+// The host a failed DNS lookup names, as Android and OkHttp quote it.
+private val RESOLVE_HOST = Regex("""(resolve host ")[^"]*(")""", RegexOption.IGNORE_CASE)
+
 private const val HEX_RADIX = 16
 
 // `%` plus two hex digits.
 private const val ESCAPE_LENGTH = 3
 
 /**
- * Removes locations from [text] that can identify a user or a server, keeping only the last segment:
+ * Removes locations from [text] that can identify a user or a server. Network addresses go entirely;
+ * paths and URLs keep only their last segment:
  *
  * - A URL with any scheme (`https`, `file`, `content`, …) becomes `scheme://…/last`. Userinfo, host,
  *   port, the rest of the path, the query and the fragment are dropped, and the last segment is
@@ -36,6 +61,12 @@ private const val ESCAPE_LENGTH = 3
  *   A URL without a path becomes `scheme://…`.
  * - An absolute Unix path (`/home/me/a.txt`), a home-relative one (`~/Music/a.txt`) or a Windows path
  *   (`C:\Users\me\a.txt`) becomes its file name (`a.txt`).
+ * - An IPv4 address, with an optional leading `/` or `host.name/` and an optional `:port`, becomes
+ *   `…` (`myserver.lan/192.168.1.20` → `…`). So does an IPv6 address: bracketed with at least two
+ *   colons, or bare when it has `::` and at least three colons or all eight groups. A time such as
+ *   `12:30:45` and Kotlin text such as `a::b` are left alone.
+ * - The quoted host after `resolve host` becomes `"…"`. Host names elsewhere are kept: a generic
+ *   `a.b.c` rule would also take class names such as `java.net.UnknownHostException`.
  *
  * Paths are found as space-free runs. A path with a space in it is handled run by run, so
  * `/home/John Smith/a.txt` becomes `John Smith/a.txt`: the text after the space is not treated as part
@@ -43,6 +74,10 @@ private const val ESCAPE_LENGTH = 3
  */
 fun redactPaths(text: String): String = text
     .replace(URL) { reduceUrl(it.value) }
+    .replace(RESOLVE_HOST) { "${it.groupValues[1]}$ELIDED${it.groupValues[2]}" }
+    .replace(BRACKETED_IPV6, ELIDED)
+    .replace(BARE_IPV6_CANDIDATE) { if (isIpv6(it.groupValues[1])) ELIDED else it.value }
+    .replace(IPV4, ELIDED)
     .replace(WINDOWS_PATH) { basename(it.value) }
     .replace(UNIX_PATH) { basename(it.value) }
 
@@ -79,6 +114,13 @@ private fun reduceUrl(match: String): String {
         .let { it.substring(it.lastIndexOfAny(charArrayOf('/', '\\', ':')) + 1) }
     val reduced = if (segment.isEmpty()) "$scheme://$ELIDED" else "$scheme://$ELIDED/$segment"
     return reduced + trailing
+}
+
+private fun isIpv6(candidate: String): Boolean {
+    val colons = candidate.count { it == ':' }
+    val compressed = "::" in candidate && colons >= MIN_COMPRESSED_IPV6_COLONS
+    val full = colons == FULL_IPV6_COLONS && candidate.split(':').none { it.isEmpty() }
+    return compressed || full
 }
 
 private fun basename(path: String): String {
