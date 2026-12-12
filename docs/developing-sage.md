@@ -33,7 +33,9 @@ checks and the shell tests — and ends with `OVERALL: PASS` or `OVERALL: FAIL`.
 is called done. In SAGE's own build detekt and ktlint analyse every Kotlin source set under `src`
 (commonMain, jvmSharedMain, jsMain, every test set), not only `src/main`; an app that includes SAGE keeps
 the narrower default. Existing detekt findings are listed in each module's `detekt-baseline.xml`. Modules are picked up by Gradle task name, so a new module needs no edit to the script.
-JavaScript compiles and tests only in CI (the `js` job, `-Psage.js=true`).
+JavaScript is not in the gate: CI's `js` job compiles and tests it, and the same command runs locally
+with system Node 22+ and Yarn 1.x: `./gradlew -Psage.js=true jsTest compileKotlinJs`. Run it (or its
+per-module tasks) when a change touches a module with a JS target.
 
 **Verifying an app the way CI does:** an app's `verify.sh` sources `scripts/verify-lib.sh` (runner,
 output-folder guard, submodule warnings, artifact collection) and keeps only its task table. See

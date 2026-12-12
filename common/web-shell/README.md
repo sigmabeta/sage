@@ -63,4 +63,4 @@ every navigation (`push = true` for a forward navigation, `false` for an in-app 
 - **Targets:** Android, JVM, JS (when `-Psage.js=true`)
 - **Source sets:** `commonMain`, `commonTest` (fake browser history), `jsMain`
 - **SAGE dependencies:** none (leaf)
-- **Verified by:** JVM unit tests locally; the `jsMain` adapters compile and run only in CI's web job.
+- **Verified by:** JVM unit tests in the gate; the `jsMain` adapters compile and run with `-Psage.js=true` (CI's `js` job).

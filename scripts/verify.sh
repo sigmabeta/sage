@@ -15,7 +15,8 @@
 # test, plus the Gradle deviceScriptTest). Modules are found by Gradle's task-name selectors, so a new
 # module is covered without editing this file.
 #
-# JavaScript is not here: compiling and testing it is CI-only (the `js` job in .github/workflows/ci.yml).
+# JavaScript is not here: CI's `js` job (.github/workflows/ci.yml) compiles and tests it, and the same
+# command runs locally: ./gradlew -Psage.js=true jsTest compileKotlinJs
 #
 # Output: build/verification/summary.txt (task table, OVERALL: PASS|FAIL), logs/ and collected reports.
 # Exit status: 0 if every task passed, 1 if any failed, 2 on a usage error.

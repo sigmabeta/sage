@@ -44,6 +44,6 @@ class Fetcher(private val network: NetworkStatusProvider) {
 ## Module facts
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
-- **Targets:** Android + JVM; JS when built with `-Psage.js` (never in local checks)
+- **Targets:** Android + JVM; JS when built with `-Psage.js`
 - **Source sets:** `commonMain` (status types, the probing state machine, `HttpException` expect) + `src/main/java` (`jvmSharedMain`, `IOException` actual and `NetworkUnavailableException`) + `jsMain`; `commonTest`, `jvmSharedTest`
 - **SAGE/module dependencies:** `:common:coroutines`, `:common:logging` (both `api`); tests use `:testing:test-support`

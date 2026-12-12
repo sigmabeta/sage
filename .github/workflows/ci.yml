@@ -74,7 +74,7 @@ jobs:
           if-no-files-found: ignore
 
   js:
-    # Kotlin/JS: tests, and a compile of every module with a JS target. CI-only.
+    # Kotlin/JS: tests, and a compile of every module with a JS target. scripts/verify.sh leaves these out.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
