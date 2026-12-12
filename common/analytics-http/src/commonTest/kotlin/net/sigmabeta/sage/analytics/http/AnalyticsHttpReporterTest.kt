@@ -6,6 +6,10 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.isActive
 import kotlin.coroutines.cancellation.CancellationException
@@ -18,6 +22,7 @@ import net.sigmabeta.sage.analytics.NoopAnalytics
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.logging.Severity
 import net.sigmabeta.sage.testing.RecordingHatchet
 import net.sigmabeta.sage.testing.single
 import okio.Path.Companion.toPath
@@ -55,7 +60,10 @@ class AnalyticsHttpReporterTest {
         }
     }
 
-    private fun config(endpoint: String) = AnalyticsHttpConfig(
+    private fun config(
+        endpoint: String,
+        resourceAttributes: Map<String, TelemetryValue> = emptyMap(),
+    ) = AnalyticsHttpConfig(
         endpoint = endpoint,
         token = "secret",
         installId = "install-1",
@@ -72,10 +80,15 @@ class AnalyticsHttpReporterTest {
             if (consentThrows) error("settings unavailable")
             true
         },
+        resourceAttributes = resourceAttributes,
     )
 
-    private fun TestScope.reporter(endpoint: String, client: HttpClient) = AnalyticsHttpReporter.create(
-        config = config(endpoint),
+    private fun TestScope.reporter(
+        endpoint: String,
+        client: HttpClient,
+        resourceAttributes: Map<String, TelemetryValue> = emptyMap(),
+    ) = AnalyticsHttpReporter.create(
+        config = config(endpoint, resourceAttributes),
         httpClient = client,
         fileSystem = fileSystem,
         queuePath = queuePath,
@@ -134,6 +147,61 @@ class AnalyticsHttpReporterTest {
         assertTrue(body.contains("\"sage.screen_view\""), body)
         assertTrue(body.contains("\"app.custom\""), body)
         assertTrue(body.contains("\"service.instance.id\""), body)
+    }
+
+    @Test
+    fun `every event carries the app's resource attributes`() = runTest {
+        val received = CompletableDeferred<String>()
+        val client = HttpClient(
+            MockEngine { request ->
+                received.complete(request.body.toByteArray().decodeToString())
+                respond("", HttpStatusCode.OK)
+            },
+        )
+        val reporter = reporter(
+            endpoint = "https://collector.example/v1/logs",
+            client = client,
+            resourceAttributes = linkedMapOf(
+                "session.id" to TelemetryValue.Text("session-1"),
+                "device.model" to TelemetryValue.Text("pixel"),
+            ),
+        )
+
+        reporter.analytics.logScreenView(SageAction.InitNoArgs, AnalyticsScreen.SETTINGS)
+        reporter.sink.record(TelemetryEvent("app.custom"))
+        reporter.start()
+        val resourceLogs = Json.parseToJsonElement(received.await()).jsonObject.getValue("resourceLogs").jsonArray
+
+        assertEquals(1, resourceLogs.size)
+        val log = resourceLogs[0].jsonObject
+        val attributes = log.getValue("resource").jsonObject.getValue("attributes").jsonArray.associateBy {
+            it.jsonObject.getValue("key").jsonPrimitive.content
+        }
+        fun textAttribute(key: String): String = attributes.getValue(key).jsonObject
+            .getValue("value").jsonObject.getValue("stringValue").jsonPrimitive.content
+        assertEquals("session-1", textAttribute("session.id"))
+        assertEquals("pixel", textAttribute("device.model"))
+        val names = log.getValue("scopeLogs").jsonArray[0].jsonObject.getValue("logRecords").jsonArray
+            .map { it.jsonObject.getValue("eventName").jsonPrimitive.content }
+        assertEquals(listOf("sage.screen_view", "app.custom"), names)
+    }
+
+    @Test
+    fun `a colliding resource attribute key is ignored with one warning naming it and no value`() = runTest {
+        reporter(
+            endpoint = "https://collector.example/v1/logs",
+            client = countingClient(),
+            resourceAttributes = linkedMapOf(
+                "service.name" to TelemetryValue.Text("not-sent"),
+                "session.id" to TelemetryValue.Text("session-1"),
+            ),
+        )
+
+        assertEquals(
+            listOf("resourceAttributes keys ignored because the reporter sets them already: service.name"),
+            hatchet.messagesAt(Severity.WARN),
+        )
+        assertFalse(hatchet.formatted.any { it.contains("not-sent") }, hatchet.formatted.toString())
     }
 
     @Test

@@ -21,19 +21,24 @@ class OtlpJsonEncoderTest {
         override fun now(): Instant = now
     }
 
-    private fun encoder(isDebug: Boolean = false, versionName: String = "1.2.3", versionCode: Int = 42) =
-        OtlpJsonEncoder(
-            serviceName = "demo",
-            installId = "install-1",
-            appInfo = AppInfo(
-                isDebug = isDebug,
-                versionName = versionName,
-                versionCode = versionCode,
-                buildTimeMs = null,
-                buildBranch = "main",
-            ),
-            clock = clock,
-        )
+    private fun encoder(
+        isDebug: Boolean = false,
+        versionName: String = "1.2.3",
+        versionCode: Int = 42,
+        resourceAttributes: Map<String, TelemetryValue> = emptyMap(),
+    ) = OtlpJsonEncoder(
+        serviceName = "demo",
+        installId = "install-1",
+        appInfo = AppInfo(
+            isDebug = isDebug,
+            versionName = versionName,
+            versionCode = versionCode,
+            buildTimeMs = null,
+            buildBranch = "main",
+        ),
+        clock = clock,
+        resourceAttributes = resourceAttributes,
+    )
 
     private fun JsonObject.attributes(): Map<String, JsonObject> =
         getValue("attributes").jsonArray.associate {
@@ -118,6 +123,87 @@ class OtlpJsonEncoderTest {
     }
 
     @Test
+    fun `merges app resource attributes after the built-ins in map order, with their kinds`() {
+        val encoder = encoder(
+            resourceAttributes = linkedMapOf(
+                "session.id" to TelemetryValue.Text("session-1"),
+                "device.sdk" to TelemetryValue.Integer(36),
+                "device.scale" to TelemetryValue.Decimal(2.75),
+                "device.emulator" to TelemetryValue.Flag(false),
+            ),
+        )
+
+        val attributes = encoder.resource().attributes()
+
+        assertEquals(
+            listOf(
+                "service.name",
+                "service.version",
+                "service.instance.id",
+                "deployment.environment.name",
+                "deployment.environment",
+                "sage.version_code",
+                "sage.build_branch",
+                "session.id",
+                "device.sdk",
+                "device.scale",
+                "device.emulator",
+            ),
+            attributes.keys.toList(),
+        )
+        assertEquals(string("session-1"), attributes.getValue("session.id"))
+        assertEquals(value("intValue", JsonPrimitive("36")), attributes.getValue("device.sdk"))
+        assertEquals(value("doubleValue", JsonPrimitive(2.75)), attributes.getValue("device.scale"))
+        assertEquals(value("boolValue", JsonPrimitive(false)), attributes.getValue("device.emulator"))
+        assertEquals(emptyList(), encoder.ignoredResourceAttributes)
+    }
+
+    @Test
+    fun `a built-in resource key wins over an app attribute and is reported as ignored`() {
+        val encoder = encoder(
+            resourceAttributes = linkedMapOf(
+                "deployment.environment.name" to TelemetryValue.Text("staging"),
+                "session.id" to TelemetryValue.Text("session-1"),
+                "service.version" to TelemetryValue.Text("9.9.9"),
+            ),
+        )
+
+        val attributes = encoder.resource().attributes()
+
+        assertEquals(string("release"), attributes.getValue("deployment.environment.name"))
+        assertEquals(string("1.2.3"), attributes.getValue("service.version"))
+        assertEquals(string("session-1"), attributes.getValue("session.id"))
+        assertEquals(listOf("deployment.environment.name", "service.version"), encoder.ignoredResourceAttributes)
+    }
+
+    @Test
+    fun `keeps each launch's resource attributes with the events it queued`() {
+        val early = encoder(resourceAttributes = mapOf("session.id" to TelemetryValue.Text("early")))
+        val late = encoder(resourceAttributes = mapOf("session.id" to TelemetryValue.Text("late")))
+        val entries = listOf(
+            early.encodeRecord(TelemetryEvent("a")),
+            late.encodeRecord(TelemetryEvent("b")),
+            early.encodeRecord(TelemetryEvent("c")),
+        )
+
+        val resourceLogs = late.envelope(entries).getValue("resourceLogs").jsonArray.map { it.jsonObject }
+
+        assertEquals(
+            listOf(
+                string("early") to listOf("a", "c"),
+                string("late") to listOf("b"),
+            ),
+            resourceLogs.map { resourceLog ->
+                val session = resourceLog.getValue("resource").jsonObject.attributes().getValue("session.id")
+                val names = resourceLog.getValue("scopeLogs").jsonArray[0].jsonObject
+                    .getValue("logRecords").jsonArray
+                    .map { it.jsonObject.getValue("body").jsonObject.getValue("stringValue").jsonPrimitive.content }
+                session to names
+            },
+        )
+    }
+
+    @Test
     fun `encodes a record with its name, time as a decimal string and every attribute kind`() {
         val record = encoder().logRecord(
             TelemetryEvent(
@@ -188,6 +274,10 @@ class OtlpJsonEncoderTest {
 
     private fun OtlpJsonEncoder.logRecord(event: TelemetryEvent): JsonObject =
         encodeRecord(event).getValue("logRecord").jsonObject
+
+    private fun OtlpJsonEncoder.resource(): JsonObject =
+        envelope(listOf(encodeRecord(TelemetryEvent("x"))))
+            .getValue("resourceLogs").jsonArray[0].jsonObject.getValue("resource").jsonObject
 
     @Test
     fun `an entry is self-contained and recognised, and anything else is not`() {

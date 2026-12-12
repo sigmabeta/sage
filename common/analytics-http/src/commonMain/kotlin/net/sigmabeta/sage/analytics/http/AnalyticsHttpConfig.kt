@@ -19,6 +19,11 @@ import kotlin.time.Duration.Companion.seconds
  *   `deployment.environment` (`debug` or `release`).
  * @property consent read on every record and every flush. While it returns false nothing is
  *   recorded, and a flush clears the queue instead of sending it.
+ * @property resourceAttributes extra OTLP resource attributes, merged after the built-in ones. A key
+ *   the reporter already sets (`service.name`, `service.version`, `service.instance.id`,
+ *   `deployment.environment.name`, `deployment.environment`, `sage.version_code`,
+ *   `sage.build_branch`) is ignored, and the reporter logs a warning naming it. Read once when the
+ *   reporter is created, so it stays with the events that launch queues.
  * @property maxQueuedEvents the queue's bound; recording past it drops the oldest event.
  * @property maxBatchSize the most events sent in one request.
  * @property flushInterval how often the queue is flushed while the reporter runs.
@@ -32,6 +37,7 @@ class AnalyticsHttpConfig(
     val serviceName: String,
     val appInfo: AppInfo,
     val consent: () -> Boolean,
+    val resourceAttributes: Map<String, TelemetryValue> = emptyMap(),
     val maxQueuedEvents: Int = DEFAULT_MAX_QUEUED_EVENTS,
     val maxBatchSize: Int = DEFAULT_MAX_BATCH_SIZE,
     val flushInterval: Duration = 60.seconds,
@@ -49,12 +55,13 @@ class AnalyticsHttpConfig(
     /** True when [endpoint] is blank, which turns the reporter into a no-op. */
     val isDisabled: Boolean get() = endpoint.isBlank()
 
-    /** Every field except [consent], with the token shown as `***` (or `<blank>`), never its value. */
+    /** Every field except [consent] and the attribute values, with the token shown as `***` (or
+     * `<blank>`), never its value. */
     override fun toString(): String = "AnalyticsHttpConfig(" +
         "endpoint=$endpoint, token=${if (token.isBlank()) "<blank>" else "***"}, installId=$installId, " +
-        "serviceName=$serviceName, appInfo=$appInfo, maxQueuedEvents=$maxQueuedEvents, " +
-        "maxBatchSize=$maxBatchSize, flushInterval=$flushInterval, initialBackoff=$initialBackoff, " +
-        "maxBackoff=$maxBackoff)"
+        "serviceName=$serviceName, appInfo=$appInfo, resourceAttributes=${resourceAttributes.keys}, " +
+        "maxQueuedEvents=$maxQueuedEvents, maxBatchSize=$maxBatchSize, flushInterval=$flushInterval, " +
+        "initialBackoff=$initialBackoff, maxBackoff=$maxBackoff)"
 
     companion object {
         const val DEFAULT_MAX_QUEUED_EVENTS = 500

@@ -19,28 +19,41 @@ import kotlin.time.Instant
  *
  * Each encoded entry is self-contained: `{"resource":{...},"logRecord":{...}}`, where the resource
  * is the identity of the build that recorded it (service, version, install id, environment, version
- * code, branch). A record queued by an earlier build is therefore sent under that build's identity.
+ * code, branch, plus the app's [resourceAttributes]). A record queued by an earlier build is
+ * therefore sent under that build's identity.
  */
 internal class OtlpJsonEncoder(
     serviceName: String,
     installId: String,
     appInfo: AppInfo,
     private val clock: Clock,
+    resourceAttributes: Map<String, TelemetryValue> = emptyMap(),
 ) {
+    private val environment: TelemetryValue = TelemetryValue.Text(if (appInfo.isDebug) "debug" else "release")
+
+    private val builtInAttributes: Map<String, TelemetryValue> = linkedMapOf(
+        "service.name" to TelemetryValue.Text(serviceName),
+        "service.version" to TelemetryValue.Text(appInfo.versionName),
+        "service.instance.id" to TelemetryValue.Text(installId),
+        "deployment.environment.name" to environment,
+        // The pre-1.27 semantic-conventions name, for collectors and backends that still read it.
+        "deployment.environment" to environment,
+        "sage.version_code" to TelemetryValue.Integer(appInfo.versionCode.toLong()),
+        "sage.build_branch" to TelemetryValue.Text(appInfo.buildBranch),
+    )
+
+    /**
+     * App-supplied resource keys dropped because a built-in key already uses them. The built-in
+     * value is kept; this names the ignored keys so the caller can warn about the collision.
+     */
+    val ignoredResourceAttributes: List<String> =
+        resourceAttributes.keys.filter { it in builtInAttributes }
+
     private val resource: JsonObject = buildJsonObject {
-        val environment = TelemetryValue.Text(if (appInfo.isDebug) "debug" else "release")
-        putAttributes(
-            linkedMapOf(
-                "service.name" to TelemetryValue.Text(serviceName),
-                "service.version" to TelemetryValue.Text(appInfo.versionName),
-                "service.instance.id" to TelemetryValue.Text(installId),
-                "deployment.environment.name" to environment,
-                // The pre-1.27 semantic-conventions name, for collectors and backends that still read it.
-                "deployment.environment" to environment,
-                "sage.version_code" to TelemetryValue.Integer(appInfo.versionCode.toLong()),
-                "sage.build_branch" to TelemetryValue.Text(appInfo.buildBranch),
-            ),
-        )
+        // Built-ins first, then the app's keys in map order; a built-in key always wins.
+        val attributes = LinkedHashMap(builtInAttributes)
+        resourceAttributes.forEach { (key, value) -> attributes.putIfAbsent(key, value) }
+        putAttributes(attributes)
     }
 
     /** One queue entry: this build's resource and the `LogRecord`, stamped with [clock] if untimed. */

@@ -68,7 +68,19 @@ class AnalyticsHttpReporter private constructor(
             if (config.isDisabled) {
                 return AnalyticsHttpReporter(NoopAnalytics(hatchet), DiscardingSink, onStart = {})
             }
-            val encoder = OtlpJsonEncoder(config.serviceName, config.installId, config.appInfo, clock)
+            val encoder = OtlpJsonEncoder(
+                serviceName = config.serviceName,
+                installId = config.installId,
+                appInfo = config.appInfo,
+                clock = clock,
+                resourceAttributes = config.resourceAttributes,
+            )
+            if (encoder.ignoredResourceAttributes.isNotEmpty()) {
+                hatchet.w(
+                    "resourceAttributes keys ignored because the reporter sets them already: " +
+                        encoder.ignoredResourceAttributes.joinToString(", "),
+                )
+            }
             val consent = ConsentCheck(config.consent, hatchet)
             val batcher = TelemetryBatcher(
                 queue = TelemetryQueue(
