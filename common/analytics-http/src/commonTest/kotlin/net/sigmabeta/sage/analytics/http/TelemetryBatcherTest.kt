@@ -4,7 +4,9 @@
 package net.sigmabeta.sage.analytics.http
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -68,8 +70,15 @@ class TelemetryBatcherTest {
         override suspend fun checkApiAvailability() = Unit
     }
 
-    private inner class Harness(scope: TestScope, maxQueued: Int, network: NetworkStatusProvider?) {
-        private val clock = object : Clock {
+    private inner class Harness(
+        scope: TestScope,
+        maxQueued: Int,
+        maxBatchSize: Int,
+        network: NetworkStatusProvider?,
+        workScope: CoroutineScope,
+        wallClock: Clock?,
+    ) {
+        private val clock = wallClock ?: object : Clock {
             override fun now(): Instant = Instant.fromEpochMilliseconds(scope.testScheduler.currentTime)
         }
         val config = AnalyticsHttpConfig(
@@ -80,7 +89,7 @@ class TelemetryBatcherTest {
             appInfo = appInfo,
             consent = { consent },
             maxQueuedEvents = maxQueued,
-            maxBatchSize = 2,
+            maxBatchSize = maxBatchSize,
             flushInterval = 10.seconds,
             initialBackoff = 30.seconds,
             maxBackoff = 60.seconds,
@@ -92,9 +101,9 @@ class TelemetryBatcherTest {
             transport = transport,
             encoder = encoder,
             config = config,
-            scope = scope.backgroundScope,
+            scope = workScope,
             dispatcher = StandardTestDispatcher(scope.testScheduler),
-            clock = clock,
+            timeSource = scope.testScheduler.timeSource,
             networkStatusProvider = network,
             hatchet = hatchet,
         )
@@ -102,8 +111,13 @@ class TelemetryBatcherTest {
         fun enqueue(vararg names: String) = names.forEach { batcher.enqueue(encoder.encodeRecord(TelemetryEvent(it))) }
     }
 
-    private fun TestScope.harness(maxQueued: Int = 500, network: NetworkStatusProvider? = null) =
-        Harness(this, maxQueued, network)
+    private fun TestScope.harness(
+        maxQueued: Int = 500,
+        maxBatchSize: Int = 2,
+        network: NetworkStatusProvider? = null,
+        workScope: CoroutineScope = backgroundScope,
+        wallClock: Clock? = null,
+    ) = Harness(this, maxQueued, maxBatchSize, network, workScope, wallClock)
 
     private fun TestScope.advance(by: Duration) {
         advanceTimeBy(by)
@@ -285,5 +299,121 @@ class TelemetryBatcherTest {
         runCurrent()
 
         assertEquals(listOf(listOf("a", "b"), listOf("c", "d"), listOf("e")), transport.batches())
+    }
+
+    @Test
+    fun `stops sending and clears the queue when consent is revoked during a flush`() = runTest {
+        val h = harness()
+        h.enqueue("a", "b", "c", "d", "e", "f")
+        transport.gate = CompletableDeferred()
+        val gate = transport.gate!!
+        h.batcher.start()
+        runCurrent() // sending [a, b]
+
+        consent = false
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf(listOf("a", "b")), transport.batches())
+        assertEquals(0, h.queue.size)
+    }
+
+    @Test
+    fun `a batch partly pushed out during its send removes only the survivor`() = runTest {
+        val h = harness(maxQueued = 10, maxBatchSize = 3)
+        h.enqueue("a", "b", "c", "d", "e", "f", "g", "h", "i", "j")
+        transport.gate = CompletableDeferred()
+        val gate = transport.gate!!
+        h.batcher.start()
+        runCurrent() // sending [a, b, c]
+
+        h.enqueue("k") // past the bound: evicts down to 9, which drops a and b but not c
+        runCurrent()
+        assertEquals(9, h.queue.size)
+        gate.complete(Unit)
+        runCurrent()
+
+        // c was delivered and removed once; d onwards and the newcomer k are all still sent.
+        assertEquals(
+            listOf(listOf("a", "b", "c"), listOf("d", "e", "f"), listOf("g", "h", "i"), listOf("j", "k")),
+            transport.batches(),
+        )
+    }
+
+    @Test
+    fun `cancelling the scope during a send leaves the batch queued`() = runTest {
+        val work = Job(backgroundScope.coroutineContext[Job])
+        val h = harness(workScope = CoroutineScope(backgroundScope.coroutineContext + work))
+        h.enqueue("a", "b", "c")
+        transport.gate = CompletableDeferred()
+        h.batcher.start()
+        runCurrent() // sending [a, b]
+
+        work.cancel()
+        runCurrent()
+
+        assertEquals(1, transport.bodies.size)
+        assertEquals(3, h.queue.size)
+        assertEquals(3, TelemetryQueue(fileSystem, path, 500, hatchet).size)
+    }
+
+    @Test
+    fun `a second start adds no second set of triggers`() = runTest {
+        val network = FakeNetwork(NetworkStatus.ONLINE)
+        val h = harness(network = network)
+
+        h.batcher.start()
+        h.batcher.start()
+        runCurrent()
+
+        assertEquals(1, network.status.subscriptionCount.value)
+    }
+
+    @Test
+    fun `an online edge during the backoff sends nothing`() = runTest {
+        val network = FakeNetwork(NetworkStatus.ONLINE)
+        val h = harness(network = network)
+        transport.results += SendResult.Retry(null)
+        h.enqueue("a")
+        h.batcher.start()
+        runCurrent() // t = 0: fails, waits 30 s
+
+        advance(5.seconds)
+        network.status.value = NetworkStatus.OFFLINE
+        runCurrent()
+        network.status.value = NetworkStatus.ONLINE
+        runCurrent()
+
+        assertEquals(1, transport.bodies.size)
+    }
+
+    @Test
+    fun `caps a server Retry-After at four times the maximum backoff`() = runTest {
+        val h = harness()
+        transport.results += SendResult.Retry(afterMs = 86_400_000)
+        h.enqueue("a")
+        h.batcher.start()
+        runCurrent() // maxBackoff is 60 s, so the wait is capped at 240 s
+
+        advance(239.seconds)
+        assertEquals(1, transport.bodies.size)
+        advance(1.seconds)
+        assertEquals(2, transport.bodies.size)
+    }
+
+    @Test
+    fun `times the backoff on the monotonic source, not the wall clock`() = runTest {
+        val frozen = object : Clock {
+            override fun now(): Instant = Instant.fromEpochSeconds(0)
+        }
+        val h = harness(wallClock = frozen)
+        transport.results += SendResult.Retry(null)
+        h.enqueue("a")
+        h.batcher.start()
+        runCurrent()
+
+        advance(30.seconds)
+
+        assertEquals(2, transport.bodies.size)
     }
 }

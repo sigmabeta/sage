@@ -10,6 +10,7 @@ import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
 import okio.Path
 import kotlin.time.Clock
+import kotlin.time.TimeSource
 
 /**
  * An [Analytics] that ships telemetry to an OpenTelemetry collector as OTLP/HTTP JSON logs, through a
@@ -45,7 +46,8 @@ class AnalyticsHttpReporter private constructor(
          * @param dispatchers the queue's work runs one coroutine at a time on [SageDispatchers.disk].
          * @param networkStatusProvider when given, nothing is sent while its status doesn't allow API
          *   requests, and going online triggers a flush.
-         * @param clock stamps events and times the backoff.
+         * @param clock stamps events.
+         * @param timeSource times the backoff; monotonic, so wall-clock changes don't affect it.
          */
         fun create(
             config: AnalyticsHttpConfig,
@@ -57,6 +59,7 @@ class AnalyticsHttpReporter private constructor(
             hatchet: Hatchet,
             networkStatusProvider: NetworkStatusProvider? = null,
             clock: Clock = Clock.System,
+            timeSource: TimeSource = TimeSource.Monotonic,
         ): AnalyticsHttpReporter {
             if (config.isDisabled) {
                 return AnalyticsHttpReporter(NoopAnalytics(hatchet), DiscardingSink, onStart = {})
@@ -75,7 +78,7 @@ class AnalyticsHttpReporter private constructor(
                 config = config,
                 scope = scope,
                 dispatcher = dispatchers.disk.limitedParallelism(1),
-                clock = clock,
+                timeSource = timeSource,
                 networkStatusProvider = networkStatusProvider,
                 hatchet = hatchet,
             )

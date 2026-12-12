@@ -11,10 +11,10 @@ import net.sigmabeta.sage.connectivity.NetworkStatus
 import net.sigmabeta.sage.connectivity.NetworkStatusProvider
 import net.sigmabeta.sage.connectivity.allowsApiRequests
 import net.sigmabeta.sage.logging.Hatchet
-import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Instant
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * Moves records from the [queue] to the [transport] in batches.
@@ -26,9 +26,12 @@ import kotlin.time.Instant
  *
  * A flush sends batches of up to [AnalyticsHttpConfig.maxBatchSize] until the queue is empty or a send
  * fails. A [SendResult.Retry] backs off ([AnalyticsHttpConfig.initialBackoff], doubling up to
- * [AnalyticsHttpConfig.maxBackoff], or the server's `Retry-After` when that is longer) and no trigger
- * sends until the wait is over; a [SendResult.Sent] resets the backoff. A [SendResult.Rejected] batch
- * is dropped so it can't block the queue. With consent off a flush clears the queue and sends nothing.
+ * [AnalyticsHttpConfig.maxBackoff], or the server's `Retry-After` when that is longer, capped at four
+ * times [AnalyticsHttpConfig.maxBackoff]) and no trigger sends until the wait is over; a
+ * [SendResult.Sent] resets the backoff. A [SendResult.Rejected] batch is dropped so it can't block the
+ * queue. Consent is checked before every batch: once it is off, the flush clears the queue and stops.
+ * The backoff is timed on [timeSource], a monotonic source, so a wall-clock change can't stretch or
+ * skip it.
  */
 internal class TelemetryBatcher(
     private val queue: TelemetryQueue,
@@ -37,14 +40,14 @@ internal class TelemetryBatcher(
     private val config: AnalyticsHttpConfig,
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher,
-    private val clock: Clock,
+    private val timeSource: TimeSource,
     private val networkStatusProvider: NetworkStatusProvider?,
     private val hatchet: Hatchet,
 ) {
     private var started = false
     private var flushing = false
     private var backoff: Duration? = null
-    private var blockedUntil: Instant? = null
+    private var blockedUntil: TimeMark? = null
 
     /** Queues [record] on the batcher's dispatcher; returns at once. */
     fun enqueue(record: JsonObject) {
@@ -98,7 +101,7 @@ internal class TelemetryBatcher(
     }
 
     private fun maySend(): Boolean {
-        val waiting = blockedUntil?.let { clock.now() < it } ?: false
+        val waiting = blockedUntil?.hasNotPassedNow() ?: false
         val connected = networkStatusProvider?.status?.value?.allowsApiRequests ?: true
         return !waiting && connected
     }
@@ -113,6 +116,10 @@ internal class TelemetryBatcher(
     private suspend fun sendQueued() {
         var keepSending = queue.size > 0
         while (keepSending) {
+            if (!config.consent()) {
+                dropQueued()
+                break
+            }
             val batch = queue.peek(config.maxBatchSize)
             val droppedBefore = queue.droppedCount
             val result = transport.send(encoder.envelope(batch).toString())
@@ -139,9 +146,14 @@ internal class TelemetryBatcher(
     private fun backOff(retryAfterMs: Long?) {
         val next = backoff?.let { (it * 2).coerceAtMost(config.maxBackoff) } ?: config.initialBackoff
         backoff = next
-        val serverHint = retryAfterMs?.milliseconds ?: Duration.ZERO
+        val serverHint = (retryAfterMs?.milliseconds ?: Duration.ZERO).coerceAtMost(config.maxBackoff * RETRY_AFTER_CAP)
         val wait = maxOf(next, serverHint)
-        blockedUntil = clock.now() + wait
+        blockedUntil = timeSource.markNow() + wait
         hatchet.d("Telemetry send failed; next attempt in $wait.")
+    }
+
+    private companion object {
+        /** A server's `Retry-After` is honoured up to this many times the maximum backoff. */
+        const val RETRY_AFTER_CAP = 4
     }
 }
