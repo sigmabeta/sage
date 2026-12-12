@@ -74,3 +74,5 @@ ktlint.html
 
 # Kotlin 2.0
 .kotlin/
+# Kotlin/JS yarn lock written by local -Psage.js=true runs; SAGE does not track it
+/kotlin-js-store/
