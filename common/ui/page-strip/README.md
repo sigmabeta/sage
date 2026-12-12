@@ -230,7 +230,10 @@ runs on them, and `PageStrip` is the same composable's internals over one docume
 - **Focus notices.** `onFocusedChange` reports the Page as `focused` resolves it, never a request
   such as `LAST_PAGE`. A change the strip makes while it is measured (its document removed, or a
   document opening shorter than the requested Page) is reported just after that measure pass, from
-  an effect, so the callback never runs inside layout; notices arrive in order.
+  an effect, so the callback never runs inside layout; notices arrive in order. Several changes
+  within one measure pass are coalesced: only the last is reported. A notice still pending when the
+  list empties is dropped, and a Page is not reported twice in a row (as when a document opens with
+  exactly its hinted Page count).
 - **The window.** The strip opens documents itself, through `source`, and only the Focused page's
   document, its neighbours in the list and any document on screen, plus the two documents that left
   the window last, so scrolling back and forth across its edge doesn't reopen them. Each open

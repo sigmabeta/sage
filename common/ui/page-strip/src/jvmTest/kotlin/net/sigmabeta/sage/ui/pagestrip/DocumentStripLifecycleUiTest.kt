@@ -299,6 +299,48 @@ class DocumentStripLifecycleUiTest {
         assertEquals(listOf(StripFocus(2L, 2)), strip.focusChanges.toList())
     }
 
+    @Test
+    fun `a focus notice still pending as the list empties never reports the last-page request`() =
+        runComposeUiTest {
+            // Document 2 stays unopened, so the focus falling back onto it keeps the last-Page request.
+            val source = FakeSource().apply { hold(2L) }
+            val strip = showDocumentStrip(three, initialKey = 3L, initialPage = 0, source = source)
+
+            // Measured without document 3, which moves the focus during measure, and emptied before
+            // the notice's effect can run: both in one go on the UI thread.
+            val shape = strip.state.shape!!
+            runOnUiThread {
+                val withoutThree = shape.copy(
+                    documents = shape.documents.take(2),
+                    keys = shape.keys.take(2),
+                    opened = shape.opened.take(2),
+                )
+                strip.state.onMeasured(withoutThree)
+                strip.state.onEmptied()
+            }
+            strip.documents = emptyList()
+            waitForIdle()
+
+            assertTrue(
+                strip.focusChanges.none { it.page == DocumentStripState.LAST_PAGE },
+                "no raw request reported: ${strip.focusChanges.toList()}",
+            )
+        }
+
+    @Test
+    fun `a document opening with exactly its hinted pages is not reported twice`() = runComposeUiTest {
+        val source = FakeSource().apply { hold(2L) }
+        val strip = showDocumentStrip(three, initialKey = 3L, initialPage = 0, source = source)
+
+        strip.documents = listOf(document(1), document(2))
+        waitForIdle()
+        source.release(2L)
+        waitForIdle()
+
+        assertEquals(StripFocus(2L, 2), strip.state.focused)
+        assertEquals(listOf(StripFocus(2L, 2)), strip.focusChanges.toList())
+    }
+
     private companion object {
         const val DRAG_STEP_MS = 100L
 

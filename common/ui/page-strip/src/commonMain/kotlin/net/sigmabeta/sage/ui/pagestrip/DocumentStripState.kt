@@ -86,6 +86,9 @@ class DocumentStripState internal constructor(
     /** The latest focus change made while measuring, not yet reported. */
     private var pendingNotice: StripFocus? by mutableStateOf(null)
 
+    /** The focus [onFocusedChange] was last called with. */
+    private var lastReported: StripFocus? = null
+
     /** What the strip lays out: set by [onMeasured] as the strip is measured. */
     internal var shape: StripShape? by mutableStateOf(null)
         private set
@@ -540,6 +543,10 @@ class DocumentStripState internal constructor(
         lastScroll = null
         panSpan = null
         dragging = false
+        // A focus moved by the last measure means nothing now, and with no shape it would be
+        // reported as its raw request.
+        pendingNotice = null
+        lastReported = null
         zoomableState.setContentLocation(ZoomableContentLocation.Unspecified)
     }
 
@@ -732,7 +739,9 @@ class DocumentStripState internal constructor(
 
     /**
      * Calls [onFocusedChange] with [focus], its Page resolved as [focused] resolves it: a requested
-     * Page past the end, such as [LAST_PAGE], is reported as the last Page the strip knows of.
+     * Page past the end, such as [LAST_PAGE], is reported as the last Page the strip knows of. A
+     * request that turns out to be the Page last reported (a document opening with exactly its
+     * hinted Page count) isn't reported again.
      */
     private fun report(focus: StripFocus) {
         val shape = shape
@@ -742,6 +751,9 @@ class DocumentStripState internal constructor(
         } else {
             focus.page
         }
+        val reported = StripFocus(focus.key, page)
+        if (reported == lastReported) return
+        lastReported = reported
         onFocusedChange(focus.key, page)
     }
 
