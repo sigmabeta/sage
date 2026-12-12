@@ -69,6 +69,8 @@ val DEFAULT_DOCUMENT_GAP: Dp = 16.dp
  * [DecoderState] (whose [DecoderState.Failed.retry] opens it again), panned and zoomed with the
  * strip.
  *
+ * @throws IllegalArgumentException if two of [documents] share a key.
+ *
  * Each Page of an open document is a semantics node described by [pageDescription] with the
  * document's key and the 0-based Page, and the strip is announced as one horizontal scroller.
  */
@@ -84,6 +86,7 @@ fun DocumentStrip(
     snapToPages: Boolean = true,
     placeholder: @Composable (key: Any, state: DecoderState) -> Unit = { _, _ -> },
 ) {
+    remember(documents) { requireUniqueKeys(documents) }
     val opened = remember(state) { OpenDocuments(state) }
     val currentDocuments by rememberUpdatedState(documents)
     val window by remember(state) { derivedStateOf { documentWindow(state, currentDocuments) } }
@@ -126,6 +129,13 @@ fun DocumentStrip(
                 placeholder = placeholder,
             )
         }
+    }
+}
+
+private fun requireUniqueKeys(documents: List<StripDocument>) {
+    val seen = HashSet<Any>(documents.size)
+    documents.forEach { document ->
+        require(seen.add(document.key)) { "Document keys must be unique; ${document.key} is repeated" }
     }
 }
 

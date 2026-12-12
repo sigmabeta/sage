@@ -20,6 +20,7 @@ import java.io.Serializable
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -228,6 +229,14 @@ class DocumentStripLifecycleUiTest {
 
         assertEquals(emptyList(), source.openNow)
         assertEquals(source.opened.sorted(), source.closed.sorted())
+    }
+
+    @Test
+    fun `a list with a repeated key is refused`() = runComposeUiTest {
+        val failure = assertFailsWith<IllegalArgumentException> {
+            showDocumentStrip(listOf(document(1), document(2), document(1)), initialKey = 1L, initialPage = 0)
+        }
+        assertTrue("1" in failure.message.orEmpty(), "names the key: ${failure.message}")
     }
 
     private companion object {
