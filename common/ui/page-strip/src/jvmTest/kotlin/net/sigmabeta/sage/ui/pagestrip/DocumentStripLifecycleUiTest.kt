@@ -316,7 +316,7 @@ class DocumentStripLifecycleUiTest {
                     opened = shape.opened.take(2),
                 )
                 strip.state.onMeasured(withoutThree)
-                strip.state.onEmptied()
+                strip.state.onEmptied(strip.scope)
             }
             strip.documents = emptyList()
             waitForIdle()
@@ -339,6 +339,23 @@ class DocumentStripLifecycleUiTest {
 
         assertEquals(StripFocus(2L, 2), strip.state.focused)
         assertEquals(listOf(StripFocus(2L, 2)), strip.focusChanges.toList())
+    }
+
+    @Test
+    fun `a document added to a strip emptied while zoomed opens unzoomed`() = runComposeUiTest {
+        val strip = showDocumentStrip(three, initialKey = 2L, initialPage = 1)
+        zoomIn(strip, 2f)
+        strip.documents = emptyList()
+        waitForIdle()
+
+        strip.documents = listOf(document(4))
+        waitForIdle()
+
+        assertFalse(strip.state.isZoomed)
+        assertEquals(1f, strip.state.drawnScroll!!.first.zoom, 0.01f)
+        assertEquals(StripFocus(4L, 0), strip.state.focused)
+        assertTrue(isFullyVisible(4L, 0), "document 4's first page is whole, as on first open")
+        assertTrue(distanceFromCentre(4L, 0) < 1.dp, "and centred")
     }
 
     private companion object {

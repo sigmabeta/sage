@@ -9,6 +9,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -108,10 +109,11 @@ fun DocumentStrip(
         snapshotFlow { currentWanted.takeIf { !state.telephotoBusy() } }.filterNotNull().collect { applied = it }
     }
     val gapPx = with(LocalDensity.current) { gap.toPx() }
+    val scope = rememberCoroutineScope()
 
     StripFrame(state, onTap, modifier, snapToPages) {
         val places = applied
-        SideEffect { if (places.isEmpty()) state.onEmptied() }
+        SideEffect { if (places.isEmpty()) state.onEmptied(scope) }
         if (places.isNotEmpty()) {
             StripContent(
                 state = state,

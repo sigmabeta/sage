@@ -534,7 +534,7 @@ class DocumentStripState internal constructor(
      * Called when the strip has no documents left: nothing is laid out, focused or turnable until
      * documents arrive again, when the strip opens as it first did.
      */
-    internal fun onEmptied() = Snapshot.withoutReadObservation {
+    internal fun onEmptied(scope: CoroutineScope) = Snapshot.withoutReadObservation {
         if (shape == null) return@withoutReadObservation
         pagingSettle?.cancel()
         shape = null
@@ -547,7 +547,12 @@ class DocumentStripState internal constructor(
         // reported as its raw request.
         pendingNotice = null
         lastReported = null
-        zoomableState.setContentLocation(ZoomableContentLocation.Unspecified)
+        // Documents added later open unzoomed, as on first open, not at a stale zoom and offset. The
+        // reset needs the old content: with none, telephoto keeps its offset for the next.
+        scope.launch {
+            zoomableState.resetZoom(SnapSpec())
+            if (shape == null) zoomableState.setContentLocation(ZoomableContentLocation.Unspecified)
+        }
     }
 
     /** Called as the strip leaves the screen: nothing it held can be settled any more. */
