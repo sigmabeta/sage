@@ -23,9 +23,8 @@ class PdfRendererDocumentRegionDecoderFactory(
     private val trace: PdfRenderTrace = PdfRenderTrace.None,
 ) : DocumentRegionDecoderFactory(fileSource, scale) {
     override suspend fun openFile(path: Path, scale: Float): DocumentRegionDecoder =
-        withContext(dispatcher) {
-            PdfRendererDocumentRegionDecoder.open(path, scale, dispatcher, trace)
-        }
+        // A decoder opened as the caller is cancelled is closed, not lost.
+        openOn(dispatcher) { PdfRendererDocumentRegionDecoder.open(path, scale, dispatcher, trace) }
 }
 
 internal class PdfRendererDocumentRegionDecoder private constructor(

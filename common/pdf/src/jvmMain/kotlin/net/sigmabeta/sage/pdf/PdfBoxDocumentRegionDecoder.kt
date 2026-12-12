@@ -24,7 +24,8 @@ class PdfBoxDocumentRegionDecoderFactory(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : DocumentRegionDecoderFactory(fileSource, scale) {
     override suspend fun openFile(path: Path, scale: Float): DocumentRegionDecoder =
-        withContext(dispatcher) { PdfBoxDocumentRegionDecoder.open(path, scale, dispatcher) }
+        // A decoder opened as the caller is cancelled is closed, not lost.
+        openOn(dispatcher) { PdfBoxDocumentRegionDecoder.open(path, scale, dispatcher) }
 }
 
 /**

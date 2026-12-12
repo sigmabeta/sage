@@ -1,8 +1,5 @@
 package net.sigmabeta.sage.ui.pagestrip
 
-import kotlin.math.floor
-import kotlin.math.min
-
 /**
  * The geometry of a Sheet laid out as one horizontal strip of Pages inside a viewport.
  *
@@ -13,6 +10,9 @@ import kotlin.math.min
  *
  * Layout at zoom 1: each Page is sized to fit whole in the viewport, so its width is
  * `min(viewportWidth, viewportHeight * pageAspect)`. Pages sit edge to edge with no gaps.
+ *
+ * This is the one-document case of [DocumentStripLayout]: every query here, and every policy
+ * function taking a [PageStripLayout], runs on that layout with one document and no gap.
  *
  * @property pageCount number of Pages in the Sheet; at least 1.
  * @property pageAspect a Page's `width / height`; every Page shares it.
@@ -36,51 +36,50 @@ data class PageStripLayout(
         require(zoom > 0f) { "zoom must be positive, was $zoom" }
     }
 
+    /** The same strip as a [DocumentStripLayout] of one document with no gap. */
+    internal val asDocumentStrip: DocumentStripLayout = DocumentStripLayout(
+        documents = listOf(StripDocumentShape(pageCount, pageAspect)),
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+        zoom = zoom,
+    )
+
     /** One Page's width in zoomed strip coordinates. */
-    val pageWidth: Float = min(viewportWidth, viewportHeight * pageAspect) * zoom
+    val pageWidth: Float = asDocumentStrip.pageWidth(0)
 
     /** The whole strip's width in zoomed strip coordinates. */
-    val stripWidth: Float = pageWidth * pageCount
+    val stripWidth: Float = asDocumentStrip.stripWidth
 
     /**
      * True when the viewport is wider than one height-fitted Page. This compares shapes only, so
      * it does not depend on [zoom].
      */
-    val isWide: Boolean = viewportWidth > viewportHeight * pageAspect + EPSILON
+    val isWide: Boolean = asDocumentStrip.isWide(0)
 
     /**
      * How many Pages fit fully in the viewport side by side: `floor(viewportWidth / pageWidth)`,
      * allowing for float error.
      */
-    val fullyVisibleCount: Int = floor((viewportWidth + EPSILON) / pageWidth).toInt()
+    val fullyVisibleCount: Int = asDocumentStrip.fullyVisibleCount(0)
 
     /** The x where [page] starts, in zoomed strip coordinates. */
-    fun pageStart(page: Int): Float = page * pageWidth
+    fun pageStart(page: Int): Float = asDocumentStrip.pageStart(page)
 
     /** True when the whole of [page] is inside the viewport when the strip sits at [offset]. */
-    fun isFullyVisible(page: Int, offset: Float): Boolean {
-        val start = pageStart(page)
-        return start >= offset - EPSILON && start + pageWidth <= offset + viewportWidth + EPSILON
-    }
+    fun isFullyVisible(page: Int, offset: Float): Boolean = asDocumentStrip.isFullyVisible(page, offset)
 
     /** The Page under the centre of the viewport when the strip sits at [offset]. */
-    fun pageUnderViewportCentre(offset: Float): Int =
-        floor((offset + viewportWidth / 2f) / pageWidth).toInt().coerceIn(0, pageCount - 1)
+    fun pageUnderViewportCentre(offset: Float): Int = asDocumentStrip.pageUnderViewportCentre(offset)
 
     /**
      * Clamps [offset] to `[0, stripWidth - viewportWidth]`. A strip no wider than the viewport is
      * centred instead: the result is then the negative offset `-(viewportWidth - stripWidth) / 2`
      * whatever [offset] was.
      */
-    fun clampOffset(offset: Float): Float =
-        if (stripWidth <= viewportWidth + EPSILON) {
-            -(viewportWidth - stripWidth) / 2f
-        } else {
-            offset.coerceIn(0f, stripWidth - viewportWidth)
-        }
+    fun clampOffset(offset: Float): Float = asDocumentStrip.clampOffset(offset)
 
     internal companion object {
         /** Tolerance for float error when comparing lengths. */
-        const val EPSILON = 0.01f
+        const val EPSILON = DocumentStripLayout.EPSILON
     }
 }
