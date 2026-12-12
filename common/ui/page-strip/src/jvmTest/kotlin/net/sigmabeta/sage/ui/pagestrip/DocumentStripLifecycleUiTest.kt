@@ -254,6 +254,51 @@ class DocumentStripLifecycleUiTest {
         assertEquals(emptyList(), strip.focusChangesInMeasure)
     }
 
+    /** Document 1 hinted at three Pages and still opening; it has five. */
+    private fun longerThanHinted() =
+        FakeSource { id -> FlatColourDecoder(pageCount = if (id == 1L) 5 else 3) }.apply { hold(1L) }
+
+    @Test
+    fun `a backward turn onto a document still opening lands on its real last page`() = runComposeUiTest {
+        val source = longerThanHinted()
+        val strip = showDocumentStrip(three, initialKey = 2L, initialPage = 0, source = source)
+
+        press(Key.DirectionLeft)
+        assertEquals(StripFocus(1L, 2), strip.state.focused)
+        source.release(1L)
+        waitForIdle()
+
+        assertEquals(StripFocus(1L, 4), strip.state.focused)
+        assertTrue(isFullyVisible(1L, 4), "document 1's real last page is whole")
+        assertEquals(listOf(StripFocus(1L, 2), StripFocus(1L, 4)), strip.focusChanges.toList())
+    }
+
+    @Test
+    fun `a backward drag onto a document still opening lands on its real last page`() = runComposeUiTest {
+        val source = longerThanHinted()
+        val strip = showDocumentStrip(three, initialKey = 2L, initialPage = 0, source = source)
+
+        drag(startX = -100.dp, endX = 100.dp, durationMillis = SLOW_DRAG_MS)
+        assertEquals(StripFocus(1L, 2), strip.state.focused)
+        source.release(1L)
+        waitForIdle()
+
+        assertEquals(StripFocus(1L, 4), strip.state.focused)
+        assertTrue(isFullyVisible(1L, 4), "document 1's real last page is whole")
+        assertEquals(listOf(StripFocus(1L, 2), StripFocus(1L, 4)), strip.focusChanges.toList())
+    }
+
+    @Test
+    fun `removing the last document reports the previous one's real last page`() = runComposeUiTest {
+        val strip = showDocumentStrip(three, initialKey = 3L, initialPage = 0)
+
+        strip.documents = listOf(document(1), document(2))
+        waitForIdle()
+
+        assertEquals(StripFocus(2L, 2), strip.state.focused)
+        assertEquals(listOf(StripFocus(2L, 2)), strip.focusChanges.toList())
+    }
+
     private companion object {
         const val DRAG_STEP_MS = 100L
 

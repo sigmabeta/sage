@@ -688,14 +688,19 @@ class DocumentStripState internal constructor(
     }
 
     /**
-     * Focuses [position]. A requested Page past the end of a document that hasn't opened yet (such as
-     * [LAST_PAGE]) is kept while it still resolves to [position], since the real document may be
-     * longer; otherwise the Page is stored as it is.
+     * Focuses [position]. A document that hasn't opened yet may turn out longer than its hint, so:
+     * coming back to its hinted last Page from a later document stores [LAST_PAGE], which becomes
+     * its real last Page once it opens; and a requested Page past its end (such as [LAST_PAGE]) is
+     * kept while it still resolves to [position]. Otherwise the Page is stored as it is.
      */
     private fun setFocused(shape: StripShape, position: PagePosition) {
         val key = shape.keys.getOrNull(position.document) ?: return
-        val target = StripFocus(key, position.page)
-        val keepRequest = !shape.opened[position.document] && focusPosition(shape) == position
+        val current = focusPosition(shape)
+        val hinted = !shape.opened[position.document]
+        val backToEnd = hinted && current != null && current.document > position.document &&
+            position.page == shape.documents[position.document].pageCount - 1
+        val target = StripFocus(key, if (backToEnd) LAST_PAGE else position.page)
+        val keepRequest = hinted && current == position
         if (rawFocus != target && !keepRequest) setRawFocus(target)
     }
 
@@ -710,7 +715,7 @@ class DocumentStripState internal constructor(
             pendingNotice = focus
         } else {
             deliverPendingNotice()
-            onFocusedChange(focus.key, focus.page)
+            report(focus)
         }
     }
 
@@ -722,7 +727,22 @@ class DocumentStripState internal constructor(
     private fun deliverPendingNotice() {
         val notice = pendingNotice ?: return
         pendingNotice = null
-        onFocusedChange(notice.key, notice.page)
+        report(notice)
+    }
+
+    /**
+     * Calls [onFocusedChange] with [focus], its Page resolved as [focused] resolves it: a requested
+     * Page past the end, such as [LAST_PAGE], is reported as the last Page the strip knows of.
+     */
+    private fun report(focus: StripFocus) {
+        val shape = shape
+        val document = shape?.keys?.indexOf(focus.key) ?: -1
+        val page = if (shape != null && document >= 0) {
+            focus.page.coerceIn(0, shape.documents[document].pageCount - 1)
+        } else {
+            focus.page
+        }
+        onFocusedChange(focus.key, page)
     }
 
     /** The Focused page in [shape], its Page clamped to its document; null when [shape] lacks it. */
