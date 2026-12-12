@@ -5,6 +5,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.ContentType
@@ -17,6 +18,7 @@ import kotlinx.io.IOException
 import net.sigmabeta.sage.testing.RecordingHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class OtlpHttpTransportTest {
@@ -61,22 +63,26 @@ class OtlpHttpTransportTest {
     }
 
     @Test
-    fun `maps each status class onto a result`() = runTest {
+    fun `retries only what the OTLP spec calls retryable and rejects every other failure status`() = runTest {
         val expected = mapOf(
             200 to SendResult.Sent,
             202 to SendResult.Sent,
             204 to SendResult.Sent,
+            429 to SendResult.Retry(null),
+            502 to SendResult.Retry(null),
+            503 to SendResult.Retry(null),
+            504 to SendResult.Retry(null),
+            301 to SendResult.Rejected(301),
+            308 to SendResult.Rejected(308),
             400 to SendResult.Rejected(400),
             401 to SendResult.Rejected(401),
             403 to SendResult.Rejected(403),
             404 to SendResult.Rejected(404),
+            408 to SendResult.Rejected(408),
             413 to SendResult.Rejected(413),
-            408 to SendResult.Retry(null),
-            429 to SendResult.Retry(null),
-            500 to SendResult.Retry(null),
-            502 to SendResult.Retry(null),
-            503 to SendResult.Retry(null),
-            308 to SendResult.Retry(null),
+            500 to SendResult.Rejected(500),
+            501 to SendResult.Rejected(501),
+            505 to SendResult.Rejected(505),
         )
 
         expected.forEach { (code, result) ->
@@ -115,9 +121,18 @@ class OtlpHttpTransportTest {
     }
 
     @Test
-    fun `turns any other failure into a retry`() = runTest {
-        val result = transport { error("engine blew up") }.send("{}")
+    fun `turns a Ktor timeout into a retry`() = runTest {
+        val timeout = HttpRequestTimeoutException("https://collector.example/v1/logs", 10_000)
+
+        val result = transport { throw timeout }.send("{}")
 
         assertEquals(SendResult.Retry(null), result)
+    }
+
+    @Test
+    fun `lets a failure that is not I-O propagate`() = runTest {
+        assertFailsWith<IllegalStateException> {
+            transport { error("engine blew up") }.send("{}")
+        }
     }
 }
