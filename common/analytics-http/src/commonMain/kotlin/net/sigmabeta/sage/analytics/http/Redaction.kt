@@ -71,6 +71,15 @@ private const val ESCAPE_LENGTH = 3
  * Paths are found as space-free runs. A path with a space in it is handled run by run, so
  * `/home/John Smith/a.txt` becomes `John Smith/a.txt`: the text after the space is not treated as part
  * of the path. Text without a path or URL is returned unchanged.
+ *
+ * Known limits, kept on purpose or not yet handled:
+ * - The last segment is kept by design, so a secret there survives
+ *   (`https://h.example/a/tok_SECRET` → `https://…/tok_SECRET`), and so does a user name that ends a
+ *   path (`/Users/alice` → `alice`).
+ * - A scheme-relative URL (`//cdn.example/x/y.js`) and a `~user/…` path are left whole, host and
+ *   user name included.
+ * - A backslash ends a URL, so `file://C:\Users\alice\a.txt` keeps everything after the drive
+ *   (`file://…:\Users\alice\a.txt`); `file:///C:\…` loses all but the file name.
  */
 fun redactPaths(text: String): String = text
     .replace(URL) { reduceUrl(it.value) }
