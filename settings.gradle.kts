@@ -62,6 +62,7 @@ rootProject.name = "SAGE"
 
 include(
     ":common:analytics",
+    ":common:analytics-http",
     ":common:app-dirs",
     ":common:appcomm",
     ":common:appinfo",
