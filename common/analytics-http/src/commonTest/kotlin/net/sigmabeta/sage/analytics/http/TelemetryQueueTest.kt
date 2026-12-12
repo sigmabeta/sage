@@ -5,6 +5,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import net.sigmabeta.sage.testing.RecordingHatchet
+import okio.FileSystem
+import okio.ForwardingFileSystem
+import okio.IOException
+import okio.Path
 import okio.Path.Companion.toPath
 import okio.fakefilesystem.FakeFileSystem
 import kotlin.test.AfterTest
@@ -19,6 +23,17 @@ class TelemetryQueueTest {
     private val hatchet = RecordingHatchet()
 
     private fun queue(maxSize: Int = 500) = TelemetryQueue(fileSystem, path, maxSize, hatchet)
+
+    /** Fails the next [failures] file reads with an I/O error. */
+    private class ReadFailing(delegate: FileSystem, var failures: Int) : ForwardingFileSystem(delegate) {
+        override fun onPathParameter(path: Path, functionName: String, parameterName: String): Path {
+            if (functionName == "source" && failures > 0) {
+                failures--
+                throw IOException("injected read failure")
+            }
+            return path
+        }
+    }
 
     private fun record(n: Int): JsonObject = buildJsonObject { put("n", n) }
 
@@ -172,5 +187,32 @@ class TelemetryQueueTest {
 
         val lines = fileSystem.read(path) { readUtf8() }.trimEnd('\n').split('\n')
         assertEquals(2, lines.size)
+    }
+
+    @Test
+    fun `a failed read on load is retried by the next operation, keeping records added meanwhile`() {
+        val first = queue()
+        (1..2).forEach { first.add(record(it)) }
+        val restarted = TelemetryQueue(ReadFailing(fileSystem, failures = 1), path, 500, hatchet)
+
+        restarted.add(record(3)) // the load fails; the record is held in memory
+
+        assertEquals((1..3).map(::record), restarted.peek(10))
+        assertEquals((1..3).map(::record), queue().peek(10))
+    }
+
+    @Test
+    fun `after three failed reads the queue carries on and the next write rewrites the file`() {
+        val first = queue()
+        (1..2).forEach { first.add(record(it)) }
+        val restarted = TelemetryQueue(ReadFailing(fileSystem, failures = 3), path, 500, hatchet)
+
+        restarted.add(record(3))
+        restarted.size
+        restarted.size // the third failure: give up on the file
+        restarted.add(record(4))
+
+        assertEquals(listOf(record(3), record(4)), restarted.peek(10))
+        assertEquals(listOf(record(3), record(4)), queue().peek(10))
     }
 }

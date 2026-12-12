@@ -21,13 +21,17 @@ import okio.use
  * record rewrites the whole file through a temp file and an atomic move.
  *
  * A file-system failure (a full or read-only disk, or anything else the file system throws) is logged
- * and never thrown: the in-memory queue is
- * the truth and carries on. A failed append falls back to a rewrite; after a failed rewrite or delete
- * the file is stale, so the next write rewrites it from memory instead of appending to it. At worst,
- * events are lost on a restart. A failed read on load starts from whatever was read before it failed.
+ * and never thrown: the in-memory queue is the truth and carries on. A failed append falls back to a
+ * rewrite; after a failed rewrite or delete the file is stale, so the next write rewrites it from
+ * memory instead of appending to it. A failed read on load is retried by the next operation, with
+ * records added meanwhile held in memory only; after [MAX_LOAD_ATTEMPTS] failures the queue carries on
+ * with what the last read got and marks the file stale.
  *
- * Delivery is at least once: a batch is removed only after it is sent, so a crash between the send and
- * the removal sends that batch again on the next run.
+ * Delivery is at least once, so the two ways a record goes wrong are different:
+ * - **Lost:** a record whose write failed lives only in memory until a later write succeeds, so the
+ *   process ending first loses it; so do the unread records of a file that could not be loaded.
+ * - **Duplicated:** a batch is removed only after it is sent, so a crash between the send and the
+ *   removal, or a failed rewrite after it, sends that batch again on the next run.
  *
  * Not thread-safe: the batcher confines every call to one dispatcher.
  */
@@ -40,6 +44,7 @@ internal class TelemetryQueue(
 ) {
     private val records = ArrayDeque<JsonObject>()
     private var loaded = false
+    private var failedLoads = 0
 
     // True when the file no longer matches memory (a rewrite or delete failed); the next write rewrites.
     private var fileStale = false
@@ -104,23 +109,34 @@ internal class TelemetryQueue(
 
     private fun ensureLoaded() {
         if (loaded) return
-        loaded = true
         var corrupt = 0
+        val fromFile = mutableListOf<JsonObject>()
         val read = ioSafely("read") {
             if (fileSystem.exists(path)) {
                 fileSystem.read(path) {
                     while (true) {
                         val line = readUtf8Line() ?: break
                         val record = parse(line)
-                        if (record == null) corrupt++ else records.addLast(record)
+                        if (record == null) corrupt++ else fromFile.add(record)
                     }
                 }
             }
         }
+        // Leave the queue unloaded so the next operation tries again; it works from memory meanwhile.
+        if (!read && ++failedLoads < MAX_LOAD_ATTEMPTS) return
+        loaded = true
+        // Records added while the file couldn't be read go after the ones in it.
+        val addedMeanwhile = records.size
+        records.addAll(0, fromFile)
         if (corrupt > 0) hatchet.w("Telemetry queue skipped $corrupt corrupt line(s).")
         val excess = records.size - maxSize
         if (excess > 0) dropOldest(excess)
-        if (read && (corrupt > 0 || excess > 0)) rewrite()
+        if (!read) {
+            hatchet.w("Telemetry queue gave up reading its file; it will be rewritten from memory.")
+            fileStale = true
+        } else if (corrupt > 0 || excess > 0 || addedMeanwhile > 0) {
+            rewrite()
+        }
     }
 
     private fun parse(line: String): JsonObject? =
@@ -132,6 +148,7 @@ internal class TelemetryQueue(
     }
 
     private fun append(record: JsonObject) {
+        if (!loaded) return // written with the file's records once a load succeeds
         if (fileStale) {
             rewrite()
             return
@@ -145,6 +162,7 @@ internal class TelemetryQueue(
     }
 
     private fun rewrite() {
+        if (!loaded) return // the file holds records memory hasn't read yet; don't overwrite them
         fileStale = !ioSafely("rewrite") {
             path.parent?.let(fileSystem::createDirectories)
             fileSystem.write(tempPath) {
@@ -167,5 +185,8 @@ internal class TelemetryQueue(
     private companion object {
         const val EVICT_TO_PERCENT = 90
         const val PERCENT = 100
+
+        /** Reads of the file before the queue gives up on what it couldn't read. */
+        const val MAX_LOAD_ATTEMPTS = 3
     }
 }
