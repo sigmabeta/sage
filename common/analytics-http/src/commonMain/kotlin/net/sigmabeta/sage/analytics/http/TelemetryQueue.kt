@@ -83,10 +83,14 @@ internal class TelemetryQueue(
         }
     }
 
-    /** Up to [count] records from the front, oldest first, without removing them. */
+    /**
+     * Up to [count] records from the front, oldest first, without removing them. Empty while the file
+     * is still unloaded: a later load puts the file's records in front, so a batch peeked from memory
+     * alone would no longer be the front, and removing it would remove unsent records instead.
+     */
     fun peek(count: Int): List<JsonObject> {
         ensureLoaded()
-        return records.take(count)
+        return if (loaded) records.take(count) else emptyList()
     }
 
     /** Removes up to [count] records from the front. */

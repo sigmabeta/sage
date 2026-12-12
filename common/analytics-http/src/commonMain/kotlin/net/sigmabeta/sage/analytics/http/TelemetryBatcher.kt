@@ -125,11 +125,12 @@ internal class TelemetryBatcher(
         var keepSending = queue.size > 0
         while (keepSending) {
             val granted = consent.state()
-            if (granted != true) {
+            // Empty when consent isn't given, or while the queue file is still unloaded.
+            val batch = if (granted == true) queue.peek(config.maxBatchSize) else emptyList()
+            if (batch.isEmpty()) {
                 if (granted == false) dropQueued()
                 break
             }
-            val batch = queue.peek(config.maxBatchSize)
             val droppedBefore = queue.droppedCount
             val result = transport.send(encoder.envelope(batch).toString())
             // Records added during the send may have pushed some of this batch out of the bounded queue.

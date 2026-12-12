@@ -215,4 +215,17 @@ class TelemetryQueueTest {
         assertEquals(listOf(record(3), record(4)), restarted.peek(10))
         assertEquals(listOf(record(3), record(4)), queue().peek(10))
     }
+
+    @Test
+    fun `peek returns nothing until the file is loaded, so older records can't jump a peeked batch`() {
+        val first = queue()
+        (1..2).forEach { first.add(record(it)) }
+        val restarted = TelemetryQueue(ReadFailing(fileSystem, failures = 2), path, 500, hatchet)
+        restarted.add(record(3)) // the first load fails
+
+        val whileUnloaded = restarted.peek(10) // the second load fails
+
+        assertEquals(emptyList(), whileUnloaded)
+        assertEquals((1..3).map(::record), restarted.peek(10)) // the third load succeeds
+    }
 }
