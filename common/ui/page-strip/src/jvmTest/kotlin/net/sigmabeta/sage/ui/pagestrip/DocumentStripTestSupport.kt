@@ -155,6 +155,9 @@ internal class DocStrip(val source: FakeSource, documents: List<StripDocument>, 
     var shown by mutableStateOf(true)
     val focusChanges = mutableStateListOf<StripFocus>()
 
+    /** Focus notices that arrived while the strip was being measured. */
+    val focusChangesInMeasure = mutableListOf<StripFocus>()
+
     /** What each document's placeholder was last drawn with. */
     val placeholders = mutableStateMapOf<Any, DecoderState>()
 }
@@ -180,7 +183,10 @@ internal fun DocumentStripContent(strip: DocStrip, initialKey: Any, initialPage:
         strip.state = rememberDocumentStripState(
             initialKey,
             initialPage,
-            onFocusedChange = { key, page -> strip.focusChanges += StripFocus(key, page) },
+            onFocusedChange = { key, page ->
+                strip.focusChanges += StripFocus(key, page)
+                if (isInMeasure()) strip.focusChangesInMeasure += StripFocus(key, page)
+            },
         )
         strip.scope = rememberCoroutineScope()
         Box(Modifier.viewport(strip.width, strip.height)) {
@@ -201,6 +207,9 @@ internal fun DocumentStripContent(strip: DocStrip, initialKey: Any, initialPage:
         }
     }
 }
+
+/** True when called from within the strip's measure pass. */
+private fun isInMeasure() = Thread.currentThread().stackTrace.any { it.methodName.startsWith("onMeasured") }
 
 internal fun describe(key: Any, page: Int) = "document $key page ${page + 1}"
 

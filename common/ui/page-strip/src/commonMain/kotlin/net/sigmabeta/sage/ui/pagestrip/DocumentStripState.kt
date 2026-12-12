@@ -80,6 +80,12 @@ class DocumentStripState internal constructor(
 
     internal var onFocusedChange: (key: Any, page: Int) -> Unit = { _, _ -> }
 
+    /** True while [onMeasured] runs. */
+    private var measuring = false
+
+    /** The latest focus change made while measuring, not yet reported. */
+    private var pendingNotice: StripFocus? by mutableStateOf(null)
+
     /** What the strip lays out: set by [onMeasured] as the strip is measured. */
     internal var shape: StripShape? by mutableStateOf(null)
         private set
@@ -213,7 +219,16 @@ class DocumentStripState internal constructor(
      * [settleHeld] then moves telephoto's offset there, so no frame shows telephoto's interim
      * position. A Turn in flight is re-anchored: its target is resized and the strip lands there.
      */
-    internal fun onMeasured(newShape: StripShape) = Snapshot.withoutReadObservation {
+    internal fun onMeasured(newShape: StripShape) {
+        measuring = true
+        try {
+            measure(newShape)
+        } finally {
+            measuring = false
+        }
+    }
+
+    private fun measure(newShape: StripShape) = Snapshot.withoutReadObservation {
         val oldShape = shape
         if (newShape == oldShape) return@withoutReadObservation
         // Telephoto still has the old viewport here, so this is the position drawn last frame.
@@ -661,10 +676,30 @@ class DocumentStripState internal constructor(
         if (rawFocus != target && !keepRequest) setRawFocus(target)
     }
 
+    /**
+     * Stores [focus] and reports it. A change made while the strip is measured is reported once
+     * measuring is done (see [deliverFocusNotices]), so the caller never runs inside a measure pass.
+     */
     private fun setRawFocus(focus: StripFocus) {
         if (focus == focusHolder.value) return
         focusHolder.value = focus
-        onFocusedChange(focus.key, focus.page)
+        if (measuring) {
+            pendingNotice = focus
+        } else {
+            deliverPendingNotice()
+            onFocusedChange(focus.key, focus.page)
+        }
+    }
+
+    /** Reports the focus changes made while measuring, as they come. */
+    internal suspend fun deliverFocusNotices() {
+        snapshotFlow { pendingNotice }.collect { deliverPendingNotice() }
+    }
+
+    private fun deliverPendingNotice() {
+        val notice = pendingNotice ?: return
+        pendingNotice = null
+        onFocusedChange(notice.key, notice.page)
     }
 
     /** The Focused page in [shape], its Page clamped to its document; null when [shape] lacks it. */

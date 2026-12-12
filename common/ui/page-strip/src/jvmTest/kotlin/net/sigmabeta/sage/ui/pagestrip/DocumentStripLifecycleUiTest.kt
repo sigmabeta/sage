@@ -239,6 +239,21 @@ class DocumentStripLifecycleUiTest {
         assertTrue("1" in failure.message.orEmpty(), "names the key: ${failure.message}")
     }
 
+    @Test
+    fun `the focus moving as documents change is reported after measuring`() = runComposeUiTest {
+        val strip = showDocumentStrip(three, initialKey = 1L, initialPage = 0)
+
+        // The focused document is removed twice: the focus moves on to the next each time.
+        strip.documents = listOf(document(2), document(3))
+        waitForIdle()
+        strip.documents = listOf(document(3))
+        waitForIdle()
+
+        assertEquals(StripFocus(3L, 0), strip.state.focused)
+        assertEquals(listOf(StripFocus(2L, 0), StripFocus(3L, 0)), strip.focusChanges.toList())
+        assertEquals(emptyList(), strip.focusChangesInMeasure)
+    }
+
     private companion object {
         const val DRAG_STEP_MS = 100L
 

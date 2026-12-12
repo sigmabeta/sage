@@ -83,6 +83,7 @@ internal fun StripFrame(
         snapshotFlow { state.zoomableState.contentTransformation }.collect { state.onScrolled() }
     }
     LaunchedEffect(state) { state.settleHeld() }
+    LaunchedEffect(state) { state.deliverFocusNotices() }
     LaunchedEffect(state) { state.applyPanBounds() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
