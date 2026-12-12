@@ -28,6 +28,12 @@ internal sealed interface SendResult {
     data class Rejected(val code: Int) : SendResult
 }
 
+/** Sends one encoded request body. The batcher's only view of the network. */
+internal fun interface TelemetryTransport {
+    /** Never throws except to propagate the caller's cancellation. */
+    suspend fun send(body: String): SendResult
+}
+
 /**
  * POSTs an OTLP/HTTP JSON body to [endpoint] with [httpClient], whose engine is the app's choice.
  * [send] never throws except to propagate its own cancellation.
@@ -37,8 +43,8 @@ internal class OtlpHttpTransport(
     private val endpoint: String,
     private val token: String,
     private val hatchet: Hatchet,
-) {
-    suspend fun send(body: String): SendResult = runCatching {
+) : TelemetryTransport {
+    override suspend fun send(body: String): SendResult = runCatching {
         httpClient.post(endpoint) {
             // Status codes are mapped below, whatever the client's own default.
             expectSuccess = false
