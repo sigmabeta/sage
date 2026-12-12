@@ -111,6 +111,20 @@ class TelemetryQueueTest {
     }
 
     @Test
+    fun `skips a line the validator rejects`() {
+        fileSystem.createDirectories(path.parent!!)
+        fileSystem.write(path) {
+            writeUtf8("""{"n":1}""" + "\n")
+            writeUtf8("""{"old":true}""" + "\n")
+            writeUtf8("""{"n":2}""" + "\n")
+        }
+
+        val queue = TelemetryQueue(fileSystem, path, 500, hatchet) { "n" in it }
+
+        assertEquals(listOf(record(1), record(2)), queue.peek(10))
+    }
+
+    @Test
     fun `clear empties the queue and removes the file`() {
         val queue = queue()
         (1..3).forEach { queue.add(record(it)) }

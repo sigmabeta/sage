@@ -10,6 +10,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import net.sigmabeta.sage.appinfo.AppInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -19,18 +21,19 @@ class OtlpJsonEncoderTest {
         override fun now(): Instant = now
     }
 
-    private fun encoder(isDebug: Boolean = false) = OtlpJsonEncoder(
-        serviceName = "demo",
-        installId = "install-1",
-        appInfo = AppInfo(
-            isDebug = isDebug,
-            versionName = "1.2.3",
-            versionCode = 42,
-            buildTimeMs = null,
-            buildBranch = "main",
-        ),
-        clock = clock,
-    )
+    private fun encoder(isDebug: Boolean = false, versionName: String = "1.2.3", versionCode: Int = 42) =
+        OtlpJsonEncoder(
+            serviceName = "demo",
+            installId = "install-1",
+            appInfo = AppInfo(
+                isDebug = isDebug,
+                versionName = versionName,
+                versionCode = versionCode,
+                buildTimeMs = null,
+                buildBranch = "main",
+            ),
+            clock = clock,
+        )
 
     private fun JsonObject.attributes(): Map<String, JsonObject> =
         getValue("attributes").jsonArray.associate {
@@ -52,12 +55,43 @@ class OtlpJsonEncoderTest {
         val scope = scopeLogs[0].jsonObject
         val scopeName = scope.getValue("scope").jsonObject.getValue("name").jsonPrimitive.content
         assertEquals("net.sigmabeta.sage.analytics.http", scopeName)
-        assertEquals(JsonArray(listOf(first, second)), scope.getValue("logRecords"))
+        assertEquals(
+            JsonArray(listOf(first.getValue("logRecord"), second.getValue("logRecord"))),
+            scope.getValue("logRecords"),
+        )
+    }
+
+    @Test
+    fun `sends records queued by an earlier build under that build's identity`() {
+        val old = encoder(versionName = "1.0", versionCode = 10)
+        val new = encoder(versionName = "2.0", versionCode = 20)
+        val entries = listOf(
+            old.encodeRecord(TelemetryEvent("old-1")),
+            old.encodeRecord(TelemetryEvent("old-2")),
+            new.encodeRecord(TelemetryEvent("new-1")),
+            old.encodeRecord(TelemetryEvent("old-3")),
+        )
+
+        val resourceLogs = new.envelope(entries).getValue("resourceLogs").jsonArray.map { it.jsonObject }
+
+        val byVersion = resourceLogs.map { resourceLog ->
+            val version = resourceLog.getValue("resource").jsonObject.attributes().getValue("service.version")
+            val names = resourceLog.getValue("scopeLogs").jsonArray[0].jsonObject.getValue("logRecords").jsonArray
+                .map { it.jsonObject.getValue("body").jsonObject.getValue("stringValue").jsonPrimitive.content }
+            version to names
+        }
+        assertEquals(
+            listOf(
+                string("1.0") to listOf("old-1", "old-2", "old-3"),
+                string("2.0") to listOf("new-1"),
+            ),
+            byVersion,
+        )
     }
 
     @Test
     fun `carries the service identity as resource attributes`() {
-        val resource = encoder().envelope(emptyList())
+        val resource = encoder().let { it.envelope(listOf(it.encodeRecord(TelemetryEvent("x")))) }
             .getValue("resourceLogs").jsonArray[0].jsonObject.getValue("resource").jsonObject
 
         assertEquals(
@@ -65,6 +99,7 @@ class OtlpJsonEncoderTest {
                 "service.name" to string("demo"),
                 "service.version" to string("1.2.3"),
                 "service.instance.id" to string("install-1"),
+                "deployment.environment.name" to string("release"),
                 "deployment.environment" to string("release"),
                 "sage.version_code" to value("intValue", JsonPrimitive("42")),
                 "sage.build_branch" to string("main"),
@@ -75,15 +110,16 @@ class OtlpJsonEncoderTest {
 
     @Test
     fun `names a debug build's environment debug`() {
-        val resource = encoder(isDebug = true).envelope(emptyList())
+        val resource = encoder(isDebug = true).let { it.envelope(listOf(it.encodeRecord(TelemetryEvent("x")))) }
             .getValue("resourceLogs").jsonArray[0].jsonObject.getValue("resource").jsonObject
 
+        assertEquals(string("debug"), resource.attributes().getValue("deployment.environment.name"))
         assertEquals(string("debug"), resource.attributes().getValue("deployment.environment"))
     }
 
     @Test
     fun `encodes a record with its name, time as a decimal string and every attribute kind`() {
-        val record = encoder().encodeRecord(
+        val record = encoder().logRecord(
             TelemetryEvent(
                 name = "sage.thing",
                 severity = TelemetrySeverity.WARN,
@@ -100,6 +136,7 @@ class OtlpJsonEncoderTest {
         assertEquals(JsonPrimitive("1000000005"), record.getValue("timeUnixNano"))
         assertEquals(JsonPrimitive(13), record.getValue("severityNumber"))
         assertEquals(JsonPrimitive("WARN"), record.getValue("severityText"))
+        assertEquals(JsonPrimitive("sage.thing"), record.getValue("eventName"))
         assertEquals(string("sage.thing"), record.getValue("body"))
         assertEquals(
             mapOf(
@@ -115,19 +152,19 @@ class OtlpJsonEncoderTest {
 
     @Test
     fun `stamps an event without a timestamp with the clock`() {
-        val record = encoder().encodeRecord(TelemetryEvent("x"))
+        val record = encoder().logRecord(TelemetryEvent("x"))
 
         assertEquals(JsonPrimitive("1700000000123456789"), record.getValue("timeUnixNano"))
     }
 
     @Test
     fun `sends a non-finite double as a string so the record stays valid JSON`() {
-        val record = encoder().encodeRecord(
+        val entry = encoder().encodeRecord(
             TelemetryEvent("x", attributes = mapOf("nan" to TelemetryValue.Decimal(Double.NaN))),
         )
 
-        assertEquals(string("NaN"), record.attributes().getValue("nan"))
-        assertEquals(record, Json.parseToJsonElement(record.toString()))
+        assertEquals(string("NaN"), entry.getValue("logRecord").jsonObject.attributes().getValue("nan"))
+        assertEquals(entry, Json.parseToJsonElement(entry.toString()))
     }
 
     @Test
@@ -143,10 +180,22 @@ class OtlpJsonEncoderTest {
         assertEquals(TelemetrySeverity.entries.toSet(), expected.keys)
 
         expected.forEach { (severity, number) ->
-            val record = encoder().encodeRecord(TelemetryEvent("x", severity = severity))
+            val record = encoder().logRecord(TelemetryEvent("x", severity = severity))
             assertEquals(JsonPrimitive(number), record.getValue("severityNumber"), "$severity")
             assertEquals(JsonPrimitive(severity.name), record.getValue("severityText"), "$severity")
         }
+    }
+
+    private fun OtlpJsonEncoder.logRecord(event: TelemetryEvent): JsonObject =
+        encodeRecord(event).getValue("logRecord").jsonObject
+
+    @Test
+    fun `an entry is self-contained and recognised, and anything else is not`() {
+        val entry = encoder().encodeRecord(TelemetryEvent("x"))
+
+        assertTrue(OtlpJsonEncoder.isEntry(entry))
+        assertFalse(OtlpJsonEncoder.isEntry(entry.getValue("logRecord").jsonObject))
+        assertEquals(emptyList(), encoder().envelope(listOf(JsonObject(emptyMap()))).getValue("resourceLogs").jsonArray)
     }
 
     private fun string(text: String) = value("stringValue", JsonPrimitive(text))

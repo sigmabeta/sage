@@ -15,10 +15,10 @@ import okio.use
  * [fileSystem]. Adding past [maxSize] drops the oldest record.
  *
  * Nothing touches the file until the first operation, which loads it. A line that doesn't parse as a
- * JSON object (a torn last write, a hand edit) is skipped with a warning, and the file is rewritten
- * without it. An add appends one line; anything that removes a record rewrites the whole file through
- * a temp file and an atomic move. A failed write is logged and the in-memory queue carries on, so
- * events are lost on a restart at worst.
+ * JSON object that [accepts] takes (a torn last write, a hand edit, an older format) is skipped with
+ * a warning, and the file is rewritten without it. An add appends one line; anything that removes a
+ * record rewrites the whole file through a temp file and an atomic move. A failed write is logged and
+ * the in-memory queue carries on, so events are lost on a restart at worst.
  *
  * Not thread-safe: the batcher confines every call to one dispatcher.
  */
@@ -27,6 +27,7 @@ internal class TelemetryQueue(
     private val path: Path,
     private val maxSize: Int,
     private val hatchet: Hatchet,
+    private val accepts: (JsonObject) -> Boolean = { true },
 ) {
     private val records = ArrayDeque<JsonObject>()
     private var loaded = false
@@ -99,7 +100,7 @@ internal class TelemetryQueue(
     }
 
     private fun parse(line: String): JsonObject? =
-        runCatching { Json.parseToJsonElement(line) }.getOrNull() as? JsonObject
+        (runCatching { Json.parseToJsonElement(line) }.getOrNull() as? JsonObject)?.takeIf(accepts)
 
     private fun dropOldest(count: Int) {
         repeat(count) { records.removeFirst() }

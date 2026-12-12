@@ -63,7 +63,13 @@ class AnalyticsHttpReporter private constructor(
             }
             val encoder = OtlpJsonEncoder(config.serviceName, config.installId, config.appInfo, clock)
             val batcher = TelemetryBatcher(
-                queue = TelemetryQueue(fileSystem, queuePath, config.maxQueuedEvents, hatchet),
+                queue = TelemetryQueue(
+                    fileSystem = fileSystem,
+                    path = queuePath,
+                    maxSize = config.maxQueuedEvents,
+                    hatchet = hatchet,
+                    accepts = OtlpJsonEncoder::isEntry,
+                ),
                 transport = OtlpHttpTransport(httpClient, config.endpoint, config.token, hatchet),
                 encoder = encoder,
                 config = config,
