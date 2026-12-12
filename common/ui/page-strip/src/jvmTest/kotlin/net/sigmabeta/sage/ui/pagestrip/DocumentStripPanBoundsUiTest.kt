@@ -3,8 +3,12 @@ package net.sigmabeta.sage.ui.pagestrip
 import androidx.compose.animation.core.SnapSpec
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.test.Test
@@ -66,6 +70,33 @@ class DocumentStripPanBoundsUiTest {
         val frames = liftAndSample(strip)
 
         assertTrue(frames.all { abs(it - before) < 0.5f }, "unchanged from $before: $frames")
+    }
+
+    @Test
+    fun `zoomed in a narrow viewport, the announced scroll range is the focused document's`() = runComposeUiTest {
+        val strip = showDocumentStrip(three, initialKey = 2L, initialPage = 0)
+        zoomIn(strip, 2f)
+
+        // Zoomed Pages are 600 wide, so document 2 spans 1800 and the viewport 300 of it.
+        val range = scroller().fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
+        assertEquals(px(1500.dp), range.maxValue(), 1f)
+        assertTrue(range.value() in 0f..range.maxValue(), "within the range: ${range.value()}")
+
+        scroller().performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(-5000f, 0f)) }
+        waitForIdle()
+        assertEquals(0f, announcedOffset(), 1f, "at document 2's start")
+        scroller().performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(5000f, 0f)) }
+        waitForIdle()
+        assertEquals(range.maxValue(), announcedOffset(), 1f, "at document 2's end")
+    }
+
+    @Test
+    fun `unzoomed, the announced scroll range is the whole strip`() = runComposeUiTest {
+        showDocumentStrip(three, initialKey = 2L, initialPage = 0)
+
+        val range = scroller().fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
+        // Nine 300-wide Pages and two 16 gaps, less the viewport.
+        assertEquals(px(2432.dp), range.maxValue(), 1f)
     }
 
     private companion object {

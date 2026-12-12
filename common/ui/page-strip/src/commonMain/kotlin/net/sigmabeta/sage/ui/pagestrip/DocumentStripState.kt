@@ -190,12 +190,35 @@ class DocumentStripState internal constructor(
         moveTo(target, tween(TURN_DURATION_MS, easing = FastOutSlowInEasing))
     }
 
-    /** How far the strip is scrolled, in zoomed strip pixels; 0 before it is shown. */
-    internal val scrollOffset: Float get() = currentScroll()?.offset?.coerceAtLeast(0f) ?: 0f
+    /**
+     * How far the strip is scrolled within the bounds pans have now (see [appliedBounds]), in zoomed
+     * strip pixels; 0 before it is shown.
+     */
+    internal val scrollOffset: Float
+        get() {
+            val scroll = currentScroll() ?: return 0f
+            val bounds = appliedBounds(scroll.layout)
+            return (scroll.offset - bounds.start).coerceIn(0f, maxOf(0f, bounds.endInclusive - bounds.start))
+        }
 
-    /** The furthest the strip can scroll, in zoomed strip pixels; 0 before it is shown or when it fits. */
+    /**
+     * The furthest the strip can scroll within the bounds pans have now, in zoomed strip pixels; 0
+     * before it is shown or when it fits.
+     */
     internal val maxScrollOffset: Float
-        get() = currentScroll()?.layout?.let { it.stripWidth - it.viewportWidth }?.coerceAtLeast(0f) ?: 0f
+        get() {
+            val bounds = appliedBounds(currentScroll()?.layout ?: return 0f)
+            return (bounds.endInclusive - bounds.start).coerceAtLeast(0f)
+        }
+
+    /**
+     * The offsets telephoto lets pans reach now: the document pans are confined to ([panSpan]), or
+     * the whole strip. They follow [panBounds] once a gesture has ended.
+     */
+    private fun appliedBounds(layout: DocumentStripLayout): ClosedFloatingPointRange<Float> {
+        val document = panSpan?.let { shape?.keys?.indexOf(it) }?.takeIf { it in layout.documents.indices }
+        return if (document == null) layout.offsetBounds() else layout.offsetBoundsWithin(document)
+    }
 
     /**
      * The strip as drawn now: its layout at the current zoom and its offset, or null before it is
