@@ -2,6 +2,9 @@ package net.sigmabeta.sage.analytics.http
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 
 class RedactionTest {
     @Test
@@ -156,6 +159,9 @@ class RedactionTest {
             "java.net.UnknownHostException: no host",
             "version 1.2.3 build 4.5",
             "ratio 256.300.1.1",
+            "[12:30:45] request failed",
+            "Hostname lookup failed",
+            "java.net.UnknownHostException: Unable to resolve host",
         ).forEach { assertEquals(it, redactPaths(it)) }
     }
 
@@ -168,5 +174,61 @@ class RedactionTest {
             """open file://C:\Users\alice\My%20Song.vgm failed.""" to "open file://…/My Song.vgm failed.",
             """file://C:\Users\alice\""" to "file://…/alice",
         ).forEach { (input, expected) -> assertEquals(expected, redactPaths(input), input) }
+    }
+
+    @Test
+    fun `removes an IPv4 address after a single colon and an IPv4-mapped IPv6 address`() {
+        assertEquals("addr:…", redactPaths("addr:192.168.1.20"))
+        assertEquals(
+            "failed to connect to … (port 80)",
+            redactPaths("failed to connect to /::ffff:192.168.1.20 (port 80)"),
+        )
+    }
+
+    @Test
+    fun `redacts a huge input in bounded time and caps it`() {
+        val input = "[ ".repeat(100_000) // 200 000 chars of unbalanced brackets
+
+        lateinit var output: String
+        val elapsed = measureTime { output = redact(input) }
+
+        assertTrue(elapsed < 2.seconds, "took $elapsed")
+        assertTrue(output.length <= DEFAULT_REDACTED_LENGTH, "length ${output.length}")
+    }
+
+    @Test
+    fun `removes MAC addresses, colon or dash separated`() {
+        assertEquals(
+            "wlan0 … and …, up",
+            redactPaths("wlan0 00:1A:2B:3C:4D:5E and 00-1a-2b-3c-4d-5e, up"),
+        )
+    }
+
+    @Test
+    fun `removes the host from JVM host-name messages`() {
+        assertEquals(
+            "java.net.UnknownHostException: …: Name or service not known",
+            redactPaths("java.net.UnknownHostException: myserver.lan: Name or service not known"),
+        )
+        assertEquals(
+            "Hostname … not verified",
+            redactPaths("Hostname myserver.lan not verified"),
+        )
+    }
+
+    @Test
+    fun `drops userinfo that contains a backslash`() {
+        assertEquals("https://…", redactPaths("""https://DOMAIN\user:pw@host"""))
+        assertEquals("https://…/b.txt", redactPaths("""https://DOMAIN\user:pw@host/a/b.txt"""))
+    }
+
+    @Test
+    fun `redact reads only a bounded prefix of its input`() {
+        // 20 000 000 chars: redacting all of it takes seconds even when every rule is linear.
+        val input = "a /b ".repeat(4_000_000)
+
+        val elapsed = measureTime { redact(input) }
+
+        assertTrue(elapsed < 1.seconds, "took $elapsed")
     }
 }

@@ -31,18 +31,43 @@ private const val HOST_PREFIX = """(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*/|/)?"""
 
 private const val OCTET = """(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"""
 
-// An IPv4 address with an optional port.
-private val IPV4 = Regex("""(?<![\w.:/-])$HOST_PREFIX$OCTET(?:\.$OCTET){3}(?::\d{1,5})?(?!\w|\.\d)""")
+private const val IPV4_ADDRESS = """$OCTET(?:\.$OCTET){3}"""
 
-// A bracketed IPv6 address: at least two colons and a hex digit, an optional zone and port.
-private val BRACKETED_IPV6 =
-    Regex("""(?<![\w.:/-])$HOST_PREFIX\[(?=[^\]]*[0-9A-Fa-f])[0-9A-Fa-f.]*(?::[0-9A-Fa-f.]*){2,}(?:%[\w.-]+)?\](?::\d{1,5})?""")
+// An IPv4 address with an optional port. It may follow a single colon (`addr:192.168.1.20`), but not
+// `::`, which makes it part of an IPv6 address.
+private val IPV4 = Regex("""(?<![\w./-])(?<!::)$HOST_PREFIX$IPV4_ADDRESS(?::\d{1,5})?(?!\w|\.\d)""")
 
-// Something shaped like a bare IPv6 address; [isIpv6] decides, so times and `a::b` survive.
+// Something shaped like a bracketed IPv6 address, with an optional zone and port; [isIpv6] decides,
+// so a bracketed time such as `[12:30:45]` survives.
+private val BRACKETED_IPV6_CANDIDATE =
+    Regex("""(?<![\w.:/-])$HOST_PREFIX\[([0-9A-Fa-f.]*(?::[0-9A-Fa-f.]*){2,})(?:%[\w.-]+)?\](?::\d{1,5})?""")
+
+// Something shaped like a bare IPv6 address, IPv4-mapped (`::ffff:192.168.1.20`) or not; [isIpv6]
+// decides, so times and `a::b` survive.
+private const val MAPPED_IPV6 = """(?:[0-9A-Fa-f]{0,4}:){2,6}$IPV4_ADDRESS"""
+private const val PLAIN_IPV6 = """[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}"""
 private val BARE_IPV6_CANDIDATE =
-    Regex("""(?<![\w.:/-])$HOST_PREFIX([0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7})(?:%[\w.-]+)?(?![\w:]|\.\w)""")
+    Regex("""(?<![\w.:/-])$HOST_PREFIX($MAPPED_IPV6|$PLAIN_IPV6)(?:%[\w.-]+)?(?![\w:]|\.\w)""")
 
 private const val FULL_IPV6_COLONS = 7
+
+// All six leading groups of an IPv4-mapped address written out: `0:0:0:0:0:ffff:1.2.3.4`.
+private const val FULL_MAPPED_IPV6_COLONS = 6
+
+// A MAC address: six hex pairs separated by `:` or `-`, the same separator throughout.
+private val MAC = Regex("""(?<![\w:.-])[0-9A-Fa-f]{2}([:-])[0-9A-Fa-f]{2}(?:\1[0-9A-Fa-f]{2}){4}(?![\w:-]|\.\w)""")
+
+private const val HOST_NAME = """[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*"""
+
+// The host in the JVM's `UnknownHostException: myserver.lan: Name or service not known`.
+private val UNKNOWN_HOST = Regex("""(UnknownHostException: )$HOST_NAME(?=:|$)""")
+
+// The host in OkHttp's `Hostname myserver.lan not verified`.
+private val HOSTNAME_NOT_VERIFIED = Regex("""(Hostname )$HOST_NAME(?= not verified)""")
+
+// [redact] cuts its input to this many times the final length before redacting, so the regexes never
+// scan more than a bounded amount of text.
+private const val PRE_CAP_FACTOR = 8L
 
 // `::` alone takes two colons; a third rules out `a::b`.
 private const val MIN_COMPRESSED_IPV6_COLONS = 3
@@ -70,8 +95,12 @@ private const val ESCAPE_LENGTH = 3
  *   `…` (`myserver.lan/192.168.1.20` → `…`). So does an IPv6 address: bracketed with at least two
  *   colons, or bare when it has `::` and at least three colons or all eight groups. A time such as
  *   `12:30:45` and Kotlin text such as `a::b` are left alone.
- * - The quoted host after `resolve host` becomes `"…"`. Host names elsewhere are kept: a generic
- *   `a.b.c` rule would also take class names such as `java.net.UnknownHostException`.
+ *   An IPv4 address may follow a single colon (`addr:…`), and an IPv4-mapped IPv6 address
+ *   (`::ffff:192.168.1.20`) goes whole. A bracketed time (`[12:30:45]`) is left alone.
+ * - A MAC address (`00:1A:2B:3C:4D:5E` or `00-1A-2B-3C-4D-5E`) becomes `…`.
+ * - The host is replaced by `…` in three messages: the quoted host after `resolve host`, the host after
+ *   `UnknownHostException: ` and the host in `Hostname … not verified`. Host names elsewhere are kept: a
+ *   generic `a.b.c` rule would also take class names such as `java.net.UnknownHostException`.
  *
  * Paths are found as space-free runs. A path with a space in it is handled run by run, so
  * `/home/John Smith/a.txt` becomes `John Smith/a.txt`: the text after the space is not treated as part
@@ -87,8 +116,11 @@ private const val ESCAPE_LENGTH = 3
 fun redactPaths(text: String): String = text
     .replace(URL) { reduceUrl(it.value) }
     .replace(RESOLVE_HOST) { "${it.groupValues[1]}$ELIDED${it.groupValues[2]}" }
-    .replace(BRACKETED_IPV6, ELIDED)
+    .replace(UNKNOWN_HOST) { "${it.groupValues[1]}$ELIDED" }
+    .replace(HOSTNAME_NOT_VERIFIED) { "${it.groupValues[1]}$ELIDED" }
+    .replace(BRACKETED_IPV6_CANDIDATE) { if (isIpv6(it.groupValues[1])) ELIDED else it.value }
     .replace(BARE_IPV6_CANDIDATE) { if (isIpv6(it.groupValues[1])) ELIDED else it.value }
+    .replace(MAC, ELIDED)
     .replace(IPV4, ELIDED)
     .replace(WINDOWS_PATH) { basename(it.value) }
     .replace(UNIX_PATH) { basename(it.value) }
@@ -110,16 +142,24 @@ fun capLength(text: String, max: Int): String = when {
     }
 }
 
-/** [redactPaths] then [capLength]: apply it to every free-text attribute before it is recorded. */
-fun redact(text: String, max: Int = DEFAULT_REDACTED_LENGTH): String = capLength(redactPaths(text), max)
+/**
+ * [redactPaths] then [capLength]: apply it to every free-text attribute before it is recorded. The text
+ * is first cut to a few times [max], so a huge message costs bounded time to redact.
+ */
+fun redact(text: String, max: Int = DEFAULT_REDACTED_LENGTH): String {
+    val preCap = (max.toLong() * PRE_CAP_FACTOR).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    return capLength(redactPaths(capLength(text, preCap)), max)
+}
 
 private fun reduceUrl(match: String): String {
     val url = match.trimEnd(*URL_TRAILING_PUNCTUATION)
     val trailing = match.substring(url.length)
     val scheme = url.substringBefore("://")
-    val rest = url.substringAfter("://")
-        .substringBefore('#')
-        .substringBefore('?')
+    val rest = withoutUserinfo(
+        url.substringAfter("://")
+            .substringBefore('#')
+            .substringBefore('?'),
+    )
     // The authority ends at the first separator of either kind; without one there is no path.
     val pathStart = rest.indexOfAny(URL_SEPARATORS)
     val path = if (pathStart < 0) "" else rest.substring(pathStart + 1).trimEnd(*URL_SEPARATORS)
@@ -129,11 +169,20 @@ private fun reduceUrl(match: String): String {
     return reduced + trailing
 }
 
+// Drops everything up to the authority's last `@`. The authority ends at the first `/`, not at a
+// backslash, so `DOMAIN\user:pw@host` loses its userinfo before the path is split.
+private fun withoutUserinfo(rest: String): String {
+    val authorityEnd = rest.indexOf('/').let { if (it < 0) rest.length else it }
+    val at = rest.lastIndexOf('@', authorityEnd - 1)
+    return if (at < 0) rest else rest.substring(at + 1)
+}
+
 private fun isIpv6(candidate: String): Boolean {
     val colons = candidate.count { it == ':' }
+    val noEmptyGroup = candidate.split(':').none { it.isEmpty() }
     val compressed = "::" in candidate && colons >= MIN_COMPRESSED_IPV6_COLONS
-    val full = colons == FULL_IPV6_COLONS && candidate.split(':').none { it.isEmpty() }
-    return compressed || full
+    val fullColons = if ('.' in candidate) FULL_MAPPED_IPV6_COLONS else FULL_IPV6_COLONS
+    return compressed || (colons == fullColons && noEmptyGroup)
 }
 
 private fun basename(path: String): String {
