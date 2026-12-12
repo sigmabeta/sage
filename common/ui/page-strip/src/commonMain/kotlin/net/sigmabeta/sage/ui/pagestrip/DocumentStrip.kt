@@ -108,6 +108,7 @@ fun DocumentStrip(
 
     StripFrame(state, onTap, modifier, snapToPages) {
         val places = applied
+        SideEffect { if (places.isEmpty()) state.onEmptied() }
         if (places.isNotEmpty()) {
             StripContent(
                 state = state,

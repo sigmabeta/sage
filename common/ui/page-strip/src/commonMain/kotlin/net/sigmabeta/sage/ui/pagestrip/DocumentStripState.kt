@@ -454,6 +454,22 @@ class DocumentStripState internal constructor(
         dragging = false
     }
 
+    /**
+     * Called when the strip has no documents left: nothing is laid out, focused or turnable until
+     * documents arrive again, when the strip opens as it first did.
+     */
+    internal fun onEmptied() = Snapshot.withoutReadObservation {
+        if (shape == null) return@withoutReadObservation
+        pagingSettle?.cancel()
+        shape = null
+        held = null
+        inFlight = null
+        lastScroll = null
+        panSpan = null
+        dragging = false
+        zoomableState.setContentLocation(ZoomableContentLocation.Unspecified)
+    }
+
     /** Called as the strip leaves the screen: nothing it held can be settled any more. */
     internal fun onDetached() {
         dragging = false

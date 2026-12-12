@@ -3,6 +3,7 @@ package net.sigmabeta.sage.ui.pagestrip
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runComposeUiTest
+import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -73,5 +74,35 @@ class DocumentStripLifecycleUiTest {
 
         assertEquals(2, source.attempts.count { it == 1L })
         assertTrue(1L in source.openNow)
+    }
+
+    @Test
+    fun `removing the last document leaves nothing focused and nothing to turn`() = runComposeUiTest {
+        val strip = showDocumentStrip(listOf(document(1)), initialKey = 1L, initialPage = 1)
+
+        strip.documents = emptyList()
+        waitForIdle()
+
+        assertEquals(null, strip.state.focused)
+        assertFalse(strip.state.canTurnForward)
+        assertFalse(strip.state.canTurnBackward)
+        strip.scope.launch { strip.state.turn(TurnDirection.FORWARD) }
+        mainClock.advanceTimeBy(TURN_SETTLE_MS)
+        waitForIdle()
+        assertEquals(null, strip.state.focused)
+        assertEquals(emptyList(), strip.focusChanges.toList())
+    }
+
+    @Test
+    fun `a document added to an emptied strip is focused`() = runComposeUiTest {
+        val strip = showDocumentStrip(listOf(document(1)), initialKey = 1L, initialPage = 0)
+        strip.documents = emptyList()
+        waitForIdle()
+
+        strip.documents = listOf(document(2))
+        waitForIdle()
+
+        assertEquals(StripFocus(2L, 0), strip.state.focused)
+        assertTrue(isFullyVisible(2L, 0), "document 2's first page is fully visible")
     }
 }
