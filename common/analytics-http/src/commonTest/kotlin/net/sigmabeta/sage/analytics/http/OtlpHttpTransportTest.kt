@@ -13,12 +13,17 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.io.IOException
 import net.sigmabeta.sage.testing.RecordingHatchet
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class OtlpHttpTransportTest {
     private val requests = mutableListOf<HttpRequestData>()
@@ -144,5 +149,31 @@ class OtlpHttpTransportTest {
 
         assertEquals(SendResult.Retry(null), result)
         assertEquals(listOf("w: Telemetry send failed: IllegalStateException: engine blew up at x"), hatchet.formatted)
+    }
+
+    @Test
+    fun `turns a cancellation thrown by the engine into a retry while the caller is active`() = runTest {
+        val result = transport { throw CancellationException("engine") }.send("{}")
+
+        assertEquals(SendResult.Retry(null), result)
+    }
+
+    @Test
+    fun `propagates the caller's own cancellation`() = runTest {
+        val requested = CompletableDeferred<Unit>()
+        var result: SendResult? = null
+        val job = launch {
+            result = transport {
+                requested.complete(Unit)
+                awaitCancellation()
+            }.send("{}")
+        }
+        requested.await()
+
+        job.cancel()
+        job.join()
+
+        assertTrue(job.isCancelled)
+        assertNull(result)
     }
 }

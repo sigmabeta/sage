@@ -8,6 +8,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.isActive
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -43,6 +45,7 @@ class AnalyticsHttpReporterTest {
     )
 
     private var consentThrows = false
+    private var consentCancels = false
     private var clockThrows = false
 
     private val clock = object : Clock {
@@ -64,7 +67,11 @@ class AnalyticsHttpReporterTest {
             buildTimeMs = null,
             buildBranch = "main",
         ),
-        consent = { if (consentThrows) error("settings unavailable") else true },
+        consent = {
+            if (consentCancels) throw CancellationException("app job cancelled")
+            if (consentThrows) error("settings unavailable")
+            true
+        },
     )
 
     private fun TestScope.reporter(endpoint: String, client: HttpClient) = AnalyticsHttpReporter.create(
@@ -76,6 +83,8 @@ class AnalyticsHttpReporterTest {
         dispatchers = SageDispatchers.single(StandardTestDispatcher(testScheduler)),
         hatchet = hatchet,
         clock = clock,
+        // Backoff on virtual time, like the triggers; a real clock would hold every retry for 30 s.
+        timeSource = testScheduler.timeSource,
     )
 
     @Test
@@ -153,5 +162,37 @@ class AnalyticsHttpReporterTest {
         assertTrue(body.contains("\"later\""), body)
         assertFalse(body.contains("during-"), body)
         assertFalse(body.contains("sage.auto_refresh"), body)
+    }
+
+    @Test
+    fun `a cancellation thrown by the engine doesn't stop later flushes`() = runTest(timeout = 20.seconds) {
+        var calls = 0
+        val secondRequest = CompletableDeferred<Unit>()
+        val client = HttpClient(
+            MockEngine {
+                calls++
+                if (calls == 1) throw CancellationException("engine")
+                secondRequest.complete(Unit)
+                respond("", HttpStatusCode.OK)
+            },
+        )
+        val reporter = reporter("https://collector.example/v1/logs", client)
+        reporter.sink.record(TelemetryEvent("a"))
+
+        reporter.start()
+        // Virtual time runs the backoff and the next interval at once; the wait is for the engine's
+        // real thread. If the triggers died, nothing sends and the test times out.
+        secondRequest.await()
+
+        assertTrue(backgroundScope.isActive)
+    }
+
+    @Test
+    fun `a cancellation thrown by app code never reaches the caller of the sink`() = runTest {
+        consentCancels = true
+
+        reporter("https://collector.example/v1/logs", countingClient()).sink.record(TelemetryEvent("a"))
+
+        assertEquals(0, engineCalls)
     }
 }

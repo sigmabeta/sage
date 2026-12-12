@@ -44,17 +44,19 @@ internal class OtlpHttpTransport(
     /**
      * Any failure to complete the request becomes a [SendResult.Retry]: I/O errors, Ktor timeouts and
      * anything else the engine throws, including the `kotlin.Error` Ktor's JS engine uses for a failed
-     * fetch. A failed send must never crash the host. Cancellation propagates.
+     * fetch. A failed send must never crash the host. A cancellation propagates only when this
+     * coroutine is itself cancelled; one the engine throws while it is active is a failed send.
      */
-    override suspend fun send(body: String): SendResult = contained(hatchet, "send", SendResult.Retry(afterMs = null)) {
-        val response = httpClient.post(endpoint) {
-            // Status codes are mapped below, whatever the client's own default.
-            expectSuccess = false
-            if (token.isNotBlank()) header(HttpHeaders.Authorization, "Bearer $token")
-            setBody(TextContent(body, ContentType.Application.Json))
+    override suspend fun send(body: String): SendResult =
+        containedSuspending(hatchet, "send", SendResult.Retry(afterMs = null)) {
+            val response = httpClient.post(endpoint) {
+                // Status codes are mapped below, whatever the client's own default.
+                expectSuccess = false
+                if (token.isNotBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                setBody(TextContent(body, ContentType.Application.Json))
+            }
+            classify(response.status, response.headers[HttpHeaders.RetryAfter])
         }
-        classify(response.status, response.headers[HttpHeaders.RetryAfter])
-    }
 
     // The OTLP/HTTP spec's retryable set; everything else that isn't 2xx won't succeed on a resend.
     private fun classify(status: HttpStatusCode, retryAfter: String?): SendResult = when {

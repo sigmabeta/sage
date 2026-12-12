@@ -28,6 +28,7 @@ import okio.IOException
 import okio.Path
 import okio.Path.Companion.toPath
 import okio.fakefilesystem.FakeFileSystem
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -53,6 +54,9 @@ class TelemetryBatcherTest {
         val bodies = mutableListOf<String>()
         val results = ArrayDeque<SendResult>()
 
+        /** When set, the next send runs it instead of answering, as an engine call would. */
+        var engineCall: (suspend () -> SendResult)? = null
+
         /** When set, the next send waits for it before answering. */
         var gate: CompletableDeferred<Unit>? = null
 
@@ -61,6 +65,10 @@ class TelemetryBatcherTest {
             gate?.let {
                 gate = null
                 it.await()
+            }
+            engineCall?.let {
+                engineCall = null
+                return it()
             }
             return results.removeFirstOrNull() ?: SendResult.Sent
         }
@@ -587,5 +595,27 @@ class TelemetryBatcherTest {
 
         assertEquals(listOf(listOf("a", "b"), listOf("c")), transport.batches())
         assertEquals(emptyList(), namesOnDisk())
+    }
+
+    @Test
+    fun `an engine-thrown cancellation backs off and the interval still sends afterwards`() = runTest {
+        val (app, scope) = appScope()
+        val h = harness(workScope = scope)
+        h.enqueue("a")
+        runCurrent()
+        // The real transport's containment, around an engine that throws a cancellation of its own.
+        transport.engineCall = {
+            containedSuspending(hatchet, "send", SendResult.Retry(afterMs = null)) {
+                throw CancellationException("engine")
+            }
+        }
+
+        h.batcher.start()
+        runCurrent()
+        advance(40.seconds) // the 30 s backoff passes; the next interval tick sends
+
+        assertTrue(app.isActive)
+        assertEquals(listOf(listOf("a"), listOf("a")), transport.batches())
+        assertEquals(0, h.queue.size)
     }
 }

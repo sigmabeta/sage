@@ -5,8 +5,11 @@ import net.sigmabeta.sage.analytics.AnalyticsScreenId
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.testing.RecordingHatchet
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+
+private fun cancelled(): Nothing = throw CancellationException("app job cancelled")
 
 class HttpAnalyticsTest {
     private val sink = RecordingSink()
@@ -34,6 +37,11 @@ class HttpAnalyticsTest {
 
     /** A non-enum screen id, sent through its toString. */
     private data class DetailScreen(val kind: String) : AnalyticsScreenId
+
+    /** A screen id whose toString throws a cancellation, as app code can. */
+    private data object CancellingScreen : AnalyticsScreenId {
+        override fun toString(): String = cancelled()
+    }
 
     /** A screen id whose toString fails, as app code can. */
     private data object BrokenScreen : AnalyticsScreenId {
@@ -181,6 +189,13 @@ class HttpAnalyticsTest {
 
         throwing.logAutoRefresh()
         throwing.logError("op", "message", IllegalStateException("boom"))
+
+        assertEquals(emptyList(), sink.events)
+    }
+
+    @Test
+    fun `a cancellation thrown by app code never reaches the caller`() {
+        analytics.logAction(SageAction.Resume, CancellingScreen)
 
         assertEquals(emptyList(), sink.events)
     }
