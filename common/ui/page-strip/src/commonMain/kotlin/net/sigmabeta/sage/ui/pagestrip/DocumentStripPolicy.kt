@@ -177,7 +177,10 @@ fun focusAfterScroll(
     focused: PagePosition,
 ): PagePosition {
     if (isZoomedIn(layout.zoom)) return layout.positionOf(layout.pageUnderViewportCentre(newOffset))
-    val revealed = (0 until layout.pageCount).filter { page ->
+    // Only a Page fully visible at newOffset can be revealed: those around the new viewport.
+    val first = layout.pageUnderViewportCentre(newOffset - layout.viewportWidth / 2f) - 1
+    val last = layout.pageUnderViewportCentre(newOffset + layout.viewportWidth / 2f) + 1
+    val revealed = (first.coerceAtLeast(0)..last.coerceAtMost(layout.pageCount - 1)).filter { page ->
         layout.isFullyVisible(page, newOffset) && !layout.isFullyVisible(page, previousOffset)
     }
     return when {
