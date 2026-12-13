@@ -1,7 +1,8 @@
 name: Static analysis
 
-# Reusable: ktlint, detekt (or whatever tasks the caller names) behind the same setup as
-# .github/actions/setup, then an upload of the reports. Reference it at a pinned tag:
+# Reusable: ktlint, detekt and the Android API check of sage.jvm modules (or whatever tasks the
+# caller names) behind the same setup as .github/actions/setup, then an upload of the reports.
+# Reference it at a pinned tag:
 #
 #   jobs:
 #     static-analysis:
@@ -57,9 +58,11 @@ on:
         type: string
         default: 'auto'
       tasks:
-        description: Gradle tasks to run.
+        description: >-
+          Gradle tasks to run. The default includes androidApiCheck, which only `sage.jvm` modules
+          have: a build with none of them passes its own list without it.
         type: string
-        default: 'ktlintCheck detekt'
+        default: 'ktlintCheck detekt androidApiCheck'
       gradle-args:
         description: Arguments after the tasks, split on spaces, for example '--continue --build-cache --no-daemon'.
         type: string
