@@ -39,7 +39,8 @@ object AtomicFiles {
 
     /**
      * Writes [text] as UTF-8 to [target], replacing it if it exists. Encodes and writes the bytes rather than
-     * calling `Files.writeString`, which Android does not have.
+     * calling `Files.writeString`, which Android does not have, so a lone surrogate is written as `?` where
+     * `Files.writeString` would throw.
      */
     fun write(
         target: Path,

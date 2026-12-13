@@ -77,7 +77,7 @@ jobs:
       contents: read
     uses: <owner>/sage/.github/workflows/static-analysis.yml@v4
     with:
-      tasks: ktlintCheck detekt
+      tasks: ktlintCheck detekt androidApiCheck
       pre-script: sage/scripts/check-user-facing-strings.sh --string-id-type AppStringId
     secrets:
       cache-user: ${{ secrets.<your secret> }}
