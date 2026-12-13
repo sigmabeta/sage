@@ -114,7 +114,7 @@ class SageJvmAndroidApiCheckTest {
     private fun runner(): GradleRunner = GradleRunner.create()
         .withProjectDir(dir)
         .withPluginClasspath()
-        .withArguments(":app:androidApiCheck", "--configuration-cache", "--stacktrace")
+        .withArguments(":app:androidApiCheck", "--configuration-cache", "--stacktrace", *mavenMirrorArguments())
 
     private fun BuildResult.outcome(path: String = ":app:androidApiCheck"): TaskOutcome? = task(path)?.outcome
 
