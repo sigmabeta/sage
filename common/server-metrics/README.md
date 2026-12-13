@@ -118,7 +118,8 @@ a malformed name or label key is rejected.
 
 ## Module facts
 
-- **Plugin:** `sage.jvm`
+- **Plugin:** `sage.jvm`; opted out of its Android API check (`sageJvm { androidApiCheck = false }`), since no
+  Android code depends on a server's metrics
 - **Targets:** JVM only (Ktor's server)
 - **Source sets:** `main`, `test`
 - **Dependencies:** `ktor-server-core` (`api`: `Application` is in public signatures) and

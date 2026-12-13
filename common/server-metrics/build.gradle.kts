@@ -2,6 +2,11 @@ plugins {
     alias(libs.plugins.sage.jvm)
 }
 
+sageJvm {
+    // Server only: a server's metrics on Ktor, Netty and Micrometer, which no Android code depends on.
+    androidApiCheck = false
+}
+
 // A server's metrics surface: the app installs Micrometer once and gets a Prometheus exposition on
 // its own listener. `ktor-server-core` is `api` because the facade takes the app's `Application`;
 // Netty is here because the exposition listener runs its own engine. Apps bring their own engine for
