@@ -139,7 +139,7 @@ class SageLintBuildTest {
     private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
         .withProjectDir(dir)
         .withPluginClasspath()
-        .withArguments(*arguments, "--configuration-cache", "--stacktrace")
+        .withArguments(*arguments, "--configuration-cache", "--stacktrace", *mavenMirrorArguments())
 
     private fun lint(): BuildResult = runner(":app:lintDebug").build()
 

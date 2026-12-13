@@ -101,7 +101,7 @@ class SageAndroidAppReleaseVersioningBuildTest {
             .withProjectDir(dir)
             .withPluginClasspath()
             .withEnvironment(System.getenv() - READ_VARIABLES + env)
-            .withArguments(*arguments, "--stacktrace")
+            .withArguments(*arguments, "--stacktrace", *mavenMirrorArguments())
 
     /** The applicationId in [variant]'s APK metadata. */
     private fun apkApplicationId(variant: String): String {

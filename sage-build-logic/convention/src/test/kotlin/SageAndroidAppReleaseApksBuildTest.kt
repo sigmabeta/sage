@@ -79,7 +79,7 @@ class SageAndroidAppReleaseApksBuildTest {
         val first = GradleRunner.create()
             .withProjectDir(dir)
             .withPluginClasspath()
-            .withArguments(":app:help", "--configuration-cache", "--stacktrace")
+            .withArguments(":app:help", "--configuration-cache", "--stacktrace", *mavenMirrorArguments())
             .build()
 
         assertTrue("Isolated Projects" in first.output, first.output)
@@ -87,7 +87,7 @@ class SageAndroidAppReleaseApksBuildTest {
         val second = GradleRunner.create()
             .withProjectDir(dir)
             .withPluginClasspath()
-            .withArguments(":app:help", "--configuration-cache", "--stacktrace")
+            .withArguments(":app:help", "--configuration-cache", "--stacktrace", *mavenMirrorArguments())
             .build()
 
         assertTrue("Reusing configuration cache." in second.output, second.output)

@@ -66,7 +66,7 @@ class SageDesktopAppBuildTest {
             .withProjectDir(dir)
             .withPluginClasspath()
             .withEnvironment(this.environment + environment)
-            .withArguments(*arguments, "--configuration-cache", "--stacktrace")
+            .withArguments(*arguments, "--configuration-cache", "--stacktrace", *mavenMirrorArguments())
 
     private fun run(vararg arguments: String, environment: Map<String, String> = emptyMap()): BuildResult =
         runner(arguments, environment).build()
