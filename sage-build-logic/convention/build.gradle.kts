@@ -118,6 +118,10 @@ tasks.test {
     inputs.file(layout.projectDirectory.file("../../gradle/android-sdk.properties"))
         .withPathSensitivity(PathSensitivity.NONE)
         .withPropertyName("androidSdkSpec")
+    // SageJvmAndroidApiCheckTest's fixture build takes its catalog versions from SAGE's catalog.
+    inputs.file(layout.projectDirectory.file("../../gradle/libs.versions.toml"))
+        .withPathSensitivity(PathSensitivity.NONE)
+        .withPropertyName("versionCatalog")
     systemProperty("sage.test.androidSdk", androidSdk.get())
     // A TestKit build uses its own Gradle user home, so it never loads the Maven Central mirror init script CI
     // installs in this build's `init.d`; without it, the fixture builds hit Maven Central from a shared runner IP
