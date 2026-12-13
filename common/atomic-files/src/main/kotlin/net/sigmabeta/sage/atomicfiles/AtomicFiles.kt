@@ -37,14 +37,18 @@ object AtomicFiles {
         writeVia(target, permissions, mover) { Files.write(it, bytes) }
     }
 
-    /** Writes [text] as UTF-8 to [target], replacing it if it exists. */
+    /**
+     * Writes [text] as UTF-8 to [target], replacing it if it exists. Encodes and writes the bytes rather than
+     * calling `Files.writeString`, which Android does not have, so a lone surrogate is written as `?` where
+     * `Files.writeString` would throw.
+     */
     fun write(
         target: Path,
         text: String,
         permissions: Set<PosixFilePermission>? = null,
         mover: FileMover = FileMover.Default,
     ) {
-        writeVia(target, permissions, mover) { Files.writeString(it, text) }
+        write(target, text.toByteArray(Charsets.UTF_8), permissions, mover)
     }
 
     /**

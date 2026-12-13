@@ -44,7 +44,7 @@ set -uo pipefail
 VERIFY_ROOT="$ROOT"
 VERIFY_GRADLE_FLAGS=(--build-cache --configuration-cache --console=plain)
 VERIFY_TASKS=(
-  "static-analysis|gradle|ktlintCheck detekt --continue"
+  "static-analysis|gradle|ktlintCheck detekt androidApiCheck --continue"   # androidApiCheck: see docs/convention-plugins.md
   "unit-test|gradle|jvmTest --continue"
   "screenshot|gradle|verifyPaparazziDebug --continue"
   "apk|gradle|:apps:android:assembleRelease"

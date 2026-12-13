@@ -3,6 +3,8 @@ adaptive = "1.3.0"
 adaptiveNavigation = "1.4.0"
 androidDesugarJdkLibs = "2.1.5"
 androidGradlePlugin = "9.5.1"
+# The animal-sniffer checker (mojohaus) that sage.jvm runs to check a plain JVM module against Android's API.
+animalSniffer = "1.29.2"
 androidxActivity = "1.13.0"
 androidxAppCompat = "1.8.0"
 androidXComposeAnimationAlpha = "1.12.1"
@@ -55,6 +57,10 @@ firebasePerfPlugin = "2.0.2"
 gitVersion = "1.6.0"
 gradlePublisher = "4.1.2"
 gmsPlugin = "4.6.0"
+# Animal-sniffer signatures of the Android API, including what D8 desugars. sage.jvm checks against
+# `gummy-bears-api-<min SDK>`, classifier `coreLib2`: the default `desugar_jdk_libs` 2.x flavour
+# (`androidDesugarJdkLibs`), which needs 2.1.5 or later.
+gummyBears = "0.16.0"
 jankStatsVersion = "1.0.0"
 junit4 = "4.13.2"
 kotlin = "2.5.0"
@@ -336,6 +342,8 @@ sage-android-wakelocks = { group = "net.sigmabeta.sage.android", name = "wakeloc
 
 # Dependencies of the included build-logic
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "androidGradlePlugin" }
+# On the build-logic classpath: sage.jvm's androidApiCheck task runs its SignatureChecker.
+animalSniffer = { group = "org.codehaus.mojo", name = "animal-sniffer", version.ref = "animalSniffer" }
 detekt-gradlePlugin = { group = "dev.detekt", name = "detekt-gradle-plugin", version.ref = "detekt" }
 # On the build-logic classpath so sage.android.app can apply io.github.reactivecircus.app-versioning itself.
 appVersioning-gradlePlugin = { group = "io.github.reactivecircus.appversioning", name = "app-versioning-gradle-plugin", version.ref = "gitVersion" }

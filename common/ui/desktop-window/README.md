@@ -106,7 +106,8 @@ owner built on a holder follows it.
 ## Module facts
 
 - **Plugin:** `sage.jvm` + the Compose compiler + Compose Multiplatform (the last for the tests' desktop runtime
-  and UI test library)
+  and UI test library); opted out of `sage.jvm`'s Android API check (`sageJvm { androidApiCheck = false }`), since
+  AWT and Compose Desktop are not on Android
 - **Targets:** JVM (desktop) only: every API here is Compose Desktop or AWT
 - **Source sets:** `main`, `test`
 - **Dependencies:** `:common:storage:common`, Compose UI, AndroidX lifecycle runtime and coroutines (all `api`:

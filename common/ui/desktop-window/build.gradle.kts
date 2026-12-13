@@ -6,6 +6,11 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
 }
 
+sageJvm {
+    // Desktop only: AWT and Compose Desktop, which Android does not have.
+    androidApiCheck = false
+}
+
 dependencies {
     // WindowState, LifecycleOwner and StateFlow appear in public signatures.
     api(libs.jetbrains.compose.ui)

@@ -91,7 +91,8 @@ directory and a class loader on it, including traversal, symlink, directory and 
 
 ## Module facts
 
-- **Plugin:** `sage.jvm`
+- **Plugin:** `sage.jvm`; opted out of its Android API check (`sageJvm { androidApiCheck = false }`), since no
+  Android code depends on a Ktor server
 - **Targets:** JVM only (Ktor's server)
 - **Source sets:** `main`, `test`
 - **Dependencies:** `ktor-server-core` (`api`: routes and content types are in public signatures); tests use
