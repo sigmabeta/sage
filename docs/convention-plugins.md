@@ -5,7 +5,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | Plugin ID | Use for | Auto-deps |
 |-----------|---------|-----------|
 | `sage.android` | Android library modules | `kotlin-stdlib`, `logging`, core library desugaring |
-| `sage.jvm` | Pure Kotlin/JVM modules | `kotlin-stdlib` |
+| `sage.jvm` | Pure Kotlin/JVM modules | `kotlin-stdlib`, the [Android API check](#what-sagejvm-configures) |
 | `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android targets |
 | `sage.compose.android` | Android library modules with Compose | same as `sage.android` + Compose compiler |
 | `sage.android.app` | Android application modules | none |
@@ -42,6 +42,35 @@ name contains a `:`. Windows refuses that as a file name, so a JVM compile on Wi
 - JVM 17 source/target compatibility
 - Core library desugaring enabled
 - `detekt-config.yml` from repo root
+
+## What `sage.jvm` configures
+
+- `org.jetbrains.kotlin.jvm` + `dev.detekt` (detekt 2) and ktlint
+- JVM 17 source/target compatibility
+- `androidApiCheck`, which `check` runs: the module's main classes against the Android API at minSdk 26
+
+A plain JVM module can end up on an Android app's classpath, and nothing else catches a `java.*` call Android
+lacks: Android lint's NewApi check reads Android modules' sources, never the bytecode of a JVM library they
+depend on, and the module's unit tests run on a desktop JVM, where the method exists. The app then throws
+`NoSuchMethodError` at run time (`Files.writeString` is one such call).
+
+The check runs animal-sniffer against the [gummy-bears](https://github.com/open-toast/gummy-bears)
+`gummy-bears-api-26` signature, classifier `coreLib2`: the platform API plus what D8 backports and the default
+`desugar_jdk_libs` 2.x flavour adds. That is what an app built with `sage.android.app` ships, since core
+library desugaring is on, so a module that passes the check needs the app to keep desugaring on. Test sources
+are not checked. A call into another library is allowed; only the platform API is checked. Violations are
+printed and written to `build/reports/androidApiCheck/main.txt`.
+
+A module that no Android code can depend on turns it off, with a comment saying why:
+
+```kotlin
+sageJvm {
+    // Desktop only: AWT and Compose Desktop, which Android does not have.
+    androidApiCheck = false
+}
+```
+
+The task still appears in the build, as `SKIPPED`.
 
 ## What the app and benchmark plugins configure
 
