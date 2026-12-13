@@ -32,26 +32,40 @@ import java.io.File
  *
  * The signature is gummy-bears' `coreLib2` flavour: the platform API plus what D8 backports and the default
  * `desugar_jdk_libs` 2.x adds, which SAGE's apps ship with. Test sources are not checked. [enabled] gates the
- * task, so a JVM-only module turns it off from its own build script after the plugin applied.
+ * task and its inputs, so a JVM-only module turns it off from its own build script after the plugin applied,
+ * and then compiles and resolves nothing for it.
  */
 internal fun Project.configureAndroidApiCheck(enabled: Provider<Boolean>) {
-    val gummyBears = libs.findVersion("gummyBears").get().requiredVersion
-    val signature = configurations.create("androidApiSignature") {
-        isCanBeConsumed = false
+    val gummyBears = libs.findVersion("gummyBears").orElseThrow {
+        GradleException(
+            "sage.jvm's androidApiCheck needs the `gummyBears` version in the `libs` version catalog " +
+                "(SAGE's gradle/libs.versions.toml declares it).",
+        )
+    }.requiredVersion
+
+    val signatureDeclared = configurations.dependencyScope("androidApiSignature") {
         description = "The animal-sniffer signature of the Android API that androidApiCheck checks against."
     }
+    val signature = configurations.resolvable("androidApiSignatureFiles") {
+        extendsFrom(signatureDeclared.get())
+    }
     dependencies.add(
-        signature.name,
+        signatureDeclared.name,
         "com.toasttab.android:gummy-bears-api-${SageAndroidSdk.MIN_SDK}:$gummyBears:coreLib2@signature",
     )
 
     val main = extensions.getByType<SourceSetContainer>().named("main")
+
+    // Through `enabled`, so an opted-out module's inputs are empty and carry no task dependencies: onlyIf
+    // alone would still compile the module and resolve the signature before skipping the task.
+    fun whenEnabled(files: () -> Any): Provider<Any> = enabled.map { on -> if (on) files() else emptyList<File>() }
+
     val androidApiCheck = tasks.register<AndroidApiCheckTask>("androidApiCheck") {
         description = "Checks the main classes against the Android API at min SDK ${SageAndroidSdk.MIN_SDK}."
         group = "verification"
-        classes.from(main.map { it.output.classesDirs })
-        classpath.from(main.map { it.compileClasspath })
-        signatures.from(signature)
+        classes.from(whenEnabled { main.get().output.classesDirs })
+        classpath.from(whenEnabled { main.get().compileClasspath })
+        signatures.from(whenEnabled { signature.get() })
         report.set(layout.buildDirectory.file("reports/androidApiCheck/main.txt"))
         onlyIf("the module checks the Android API (sageJvm.androidApiCheck)") { enabled.get() }
     }
@@ -61,7 +75,7 @@ internal fun Project.configureAndroidApiCheck(enabled: Provider<Boolean>) {
 /**
  * Runs animal-sniffer's [SignatureChecker] over [classes]. A class on [classpath] or in [classes] is allowed
  * whatever the signature says, so only calls into the platform (`java.*`, `android.*`) are checked. Writes
- * every violation to [report] and fails when there is one.
+ * every violation to [report] and fails when the checker reports the signature broken.
  */
 @CacheableTask
 abstract class AndroidApiCheckTask : DefaultTask() {
@@ -80,38 +94,50 @@ abstract class AndroidApiCheckTask : DefaultTask() {
 
     @TaskAction
     fun check() {
-        val log = CollectingLogger(logger)
-        val ownClasses = ClassListBuilder(log).apply {
-            (classpath.files + classes.files).filter { it.exists() }.forEach { process(it) }
+        val classDirs = classes.files.filter { it.exists() }
+
+        // The allowed classes. A class file the scan can't read is a build problem, not an API violation.
+        val scanLog = CollectingLogger(logger)
+        val ownClasses = ClassListBuilder(scanLog).apply {
+            (classpath.files + classDirs).filter { it.exists() }.forEach { process(it) }
         }.packages
+        if (scanLog.errors.isNotEmpty()) {
+            throw GradleException(
+                "androidApiCheck could not read class file(s) on the classpath:\n" +
+                    scanLog.errors.joinToString("\n") { "  $it" },
+            )
+        }
 
         val violations = mutableListOf<String>()
+        var broken = false
         signatures.files.forEach { signature ->
-            val checker = signature.inputStream().use { SignatureChecker(it, ownClasses, log) }.apply {
+            val checkLog = CollectingLogger(logger)
+            val checker = signature.inputStream().use { SignatureChecker(it, ownClasses, checkLog) }.apply {
                 // Both default to null, which the checker dereferences. No sources: violations name the
                 // class file and line instead of a source path.
                 setSourcePath(emptyList())
                 setAnnotationTypes(emptyList())
             }
-            val classDirs = classes.files.filter { it.exists() }
             classDirs.forEach { checker.process(it) }
+            broken = broken || checker.isSignatureBroken
             // The checker names each class by its absolute path; the package path reads better.
-            violations += log.errors.map { error ->
+            violations += checkLog.errors.map { error ->
                 classDirs.fold(error) { message, dir -> message.removePrefix(dir.path + File.separator) }
             }
-            log.errors.clear()
         }
 
         val reportFile = report.get().asFile
         reportFile.writeText(violations.joinToString(separator = "\n", postfix = if (violations.isEmpty()) "" else "\n"))
-        if (violations.isNotEmpty()) {
+        if (broken) {
+            val detail = violations.ifEmpty { listOf("(the checker gave no detail)") }
             throw GradleException(
                 "${violations.size} call(s) to an API Android lacks at min SDK ${SageAndroidSdk.MIN_SDK} " +
-                    "(see $reportFile):\n" + violations.joinToString("\n") { "  $it" },
+                    "(see $reportFile):\n" + detail.joinToString("\n") { "  $it" },
             )
         }
     }
 
+    /** Collects errors for the task to report; everything else goes to the Gradle log. */
     private class CollectingLogger(private val gradle: org.gradle.api.logging.Logger) : Logger {
         val errors = mutableListOf<String>()
 
