@@ -78,6 +78,10 @@ dependencies {
     // implementation, not compileOnly: SageAndroidAppPlugin applies "io.github.reactivecircus.app-versioning"
     // by id and configures its extension, so every app gets versioning without declaring the plugin.
     implementation(libs.appVersioning.gradlePlugin)
+    // The checker sage.jvm's androidApiCheck task runs in the build. Not the ru.vyarus.animalsniffer plugin:
+    // its 2.0.1 calls Configuration.setVisible and ReportingExtension.file(String), which Gradle deprecates,
+    // and SAGE's builds fail on deprecation warnings.
+    implementation(libs.animalSniffer)
 
     testImplementation(libs.kotlin.test.junit)
     // The app and browser-app plugin tests apply the plugins to a ProjectBuilder project, which needs the same
