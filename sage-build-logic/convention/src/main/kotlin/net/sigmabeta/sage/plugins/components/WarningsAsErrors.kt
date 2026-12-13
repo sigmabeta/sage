@@ -7,7 +7,9 @@ import org.gradle.api.provider.ValueSource
 import org.gradle.api.provider.ValueSourceParameters
 import org.jetbrains.kotlin.gradle.dsl.HasConfigurableKotlinCompilerOptions
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
 /** The Gradle property that turns every Kotlin compiler warning and every lint warning into an error. */
@@ -75,26 +77,55 @@ internal abstract class SageLintConfigFile : ValueSource<String, SageLintConfigF
             "SAGE's lint configuration $SAGE_LINT_RESOURCE is missing from the build logic"
         }.bufferedReader().use { it.readText() }
 
-        val target = parameters.target.get().asFile
-        if (!target.isFile || target.readText() != text) {
-            // Projects configure in parallel; write a private copy and move it into place in one step.
+        installSageLintConfig(parameters.target.get().asFile, text)
+        return text
+    }
+}
+
+/**
+ * Makes [target] hold [text], writing it only when it does not already.
+ *
+ * Every project's `sage.android` runs this, and projects configure in parallel. Windows refuses to replace a file that
+ * another thread has open or is itself moving into place, so the check and the write hold a lock on the target's path.
+ * The lock is an interned string because it must be one object across the class loaders an app and its included SAGE
+ * build may each load this code in. Another process (a second daemon) can still race, so a failed move counts as done
+ * when the target already holds the text, and is otherwise retried a few times before it fails the build.
+ */
+internal fun installSageLintConfig(
+    target: File,
+    text: String,
+    move: (Path, Path) -> Unit = { from, to ->
+        Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    },
+) {
+    synchronized(target.absoluteFile.normalize().path.intern()) {
+        var attempt = 1
+        while (!target.holds(text)) {
             target.parentFile.mkdirs()
             val temporary = File.createTempFile("sage-lint", ".xml", target.parentFile)
             try {
                 temporary.writeText(text)
-                Files.move(
-                    temporary.toPath(),
-                    target.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE,
-                )
+                move(temporary.toPath(), target.toPath())
+            } catch (e: IOException) {
+                if (target.holds(text)) return
+                if (attempt >= LINT_CONFIG_WRITE_ATTEMPTS) throw e
+                Thread.sleep(LINT_CONFIG_RETRY_MILLIS * attempt)
+                attempt++
             } finally {
                 // Gone after a successful move; left behind only if the write or move threw.
                 Files.deleteIfExists(temporary.toPath())
             }
         }
-        return text
     }
 }
 
+/** Whether this is a file whose text is [text]; false, rather than an error, when it cannot be read just now. */
+private fun File.holds(text: String): Boolean = try {
+    isFile && readText() == text
+} catch (_: IOException) {
+    false
+}
+
 private const val SAGE_LINT_RESOURCE = "/net/sigmabeta/sage/lint/sage-lint.xml"
+private const val LINT_CONFIG_WRITE_ATTEMPTS = 5
+private const val LINT_CONFIG_RETRY_MILLIS = 50L
