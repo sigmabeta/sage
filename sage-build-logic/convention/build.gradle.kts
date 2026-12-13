@@ -115,6 +115,11 @@ tasks.test {
         .withPathSensitivity(PathSensitivity.NONE)
         .withPropertyName("androidSdkSpec")
     systemProperty("sage.test.androidSdk", androidSdk.get())
+    // A TestKit build uses its own Gradle user home, so it never loads the Maven Central mirror init script CI
+    // installs in this build's `init.d`; without it, the fixture builds hit Maven Central from a shared runner IP
+    // and get 429s. The tests pass the script on with `--init-script` (TestKit.kt); empty when it isn't installed.
+    val mavenMirrorInit = gradle.gradleUserHomeDir.resolve("init.d/maven-central-mirror.init.gradle")
+    systemProperty("sage.test.mavenMirrorInit", if (mavenMirrorInit.isFile) mavenMirrorInit.absolutePath else "")
 }
 
 // Compose reads the host from `os.name` and configures macOS-only jpackage settings only on macOS. The desktop
