@@ -21,6 +21,7 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.named
 import org.gradle.kotlin.dsl.register
+import java.io.File
 
 /**
  * Registers `androidApiCheck`, which checks a plain JVM module's main classes against the Android API at
@@ -92,8 +93,12 @@ abstract class AndroidApiCheckTask : DefaultTask() {
                 setSourcePath(emptyList())
                 setAnnotationTypes(emptyList())
             }
-            classes.files.filter { it.exists() }.forEach { checker.process(it) }
-            violations += log.errors
+            val classDirs = classes.files.filter { it.exists() }
+            classDirs.forEach { checker.process(it) }
+            // The checker names each class by its absolute path; the package path reads better.
+            violations += log.errors.map { error ->
+                classDirs.fold(error) { message, dir -> message.removePrefix(dir.path + File.separator) }
+            }
             log.errors.clear()
         }
 
