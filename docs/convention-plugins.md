@@ -72,6 +72,18 @@ sageJvm {
 
 The task still appears in the build, as `SKIPPED`.
 
+`check` runs it, but neither gate runs `check`, so the gates name it. SAGE's `scripts/verify.sh` static-analysis
+row runs `ktlintCheck detekt androidApiCheck`, and so does the reusable static-analysis workflow by default. An app
+that has `sage.jvm` modules must:
+
+- add `androidApiCheck` to the `tasks:` it passes to the static-analysis workflow (`ktlintCheck detekt
+  androidApiCheck`), and to the static-analysis row of its `scripts/ci/verify.sh`;
+- opt out each of its `sage.jvm` modules that only runs on a desktop or server JVM (a CLI, a server, a test or
+  benchmark tool), as above.
+
+Named at the root, `androidApiCheck` runs in every project that has it and is ignored by the rest. A build with no
+`sage.jvm` module has no such task, and Gradle fails on the name: such an app leaves it out of both lists.
+
 ## What the app and benchmark plugins configure
 
 `sage.android.app`, `sage.compose.android.app` and `sage.android.benchmark` set what an application and its
