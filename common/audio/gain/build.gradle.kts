@@ -4,7 +4,7 @@ plugins {
 
 kotlin {
     android {
-        namespace = "net.sigmabeta.sage.audio.gain"
+        namespace = "net.sigmabeta.sage.common.audio.gain"
     }
 
     sourceSets {
