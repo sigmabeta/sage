@@ -44,6 +44,11 @@ class AndroidSdkSpecTest {
     }
 
     @Test
+    fun `the spec installs the CMake the native convention pins`() {
+        assertEquals(listOf(SageAndroidSdk.CMAKE), versionsOf("cmake;"))
+    }
+
+    @Test
     fun `the conventions take compile SDK, build tools and NDK from the constants`() {
         // sage.android also adds catalog libraries, which a test project can't resolve; its defaults come from here.
         val libraryProject = sageTestProject("com.android.library")

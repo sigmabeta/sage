@@ -392,6 +392,7 @@ paparazzi = { id = "app.cash.paparazzi", version.ref = "paparazzi" }
 sage-android = { id = "sage.android" }
 sage-android-app = { id = "sage.android.app" }
 sage-android-benchmark = { id = "sage.android.benchmark" }
+sage-android-native = { id = "sage.android.native" }
 sage-jvm = { id = "sage.jvm" }
 sage-kmp = { id = "sage.kmp" }
 sage-kmp-js = { id = "sage.kmp.js" }

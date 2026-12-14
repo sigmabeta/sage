@@ -151,6 +151,12 @@ gradlePlugin {
             version = "1.0"
         }
 
+        register("sageAndroidNative") {
+            id = "sage.android.native"
+            implementationClass = "SageAndroidNativePlugin"
+            version = "1.0"
+        }
+
         register("sageJvm") {
             id = "sage.jvm"
             implementationClass = "SageJvmModulePlugin"

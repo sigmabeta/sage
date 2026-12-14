@@ -10,7 +10,8 @@ import java.util.Optional
 /**
  * A project with [plugins] applied, in a fresh `git init` repository: what an app's checkout looks like, so the
  * plugins take their normal-clone paths. A project built in a test has no version catalog, and the plugins read
- * versions from it, so it gets one that answers every version lookup with `1.8.0` (a ktlint version).
+ * versions and libraries from it, so it gets one that answers every version lookup with `1.8.0` (a ktlint version)
+ * and every library lookup with a placeholder coordinate.
  */
 fun sageTestProject(vararg plugins: String): Project = sageTestProjectIn(directory = null, gitInit = true, *plugins)
 
@@ -25,7 +26,7 @@ fun sageTestProjectIn(directory: File?, gitInit: Boolean, vararg plugins: String
         if (gitInit) gitInit(project.projectDir)
         // Not under Gradle's own name, "versionCatalogs": evaluating the project registers that one (empty here).
         // Lookups are by type, and the first registered match wins.
-        project.extensions.add(VersionCatalogsExtension::class.java, "sageTestVersionCatalogs", catalogWithKtlint("1.8.0"))
+        project.extensions.add(VersionCatalogsExtension::class.java, "sageTestVersionCatalogs", catalog(project, "1.8.0"))
         plugins.forEach { project.pluginManager.apply(it) }
     }
 }
@@ -41,8 +42,19 @@ private inline fun <reified T> stub(crossinline answer: (String, Array<Any?>?) -
         answer(method.name, args)
     } as T
 
-private fun catalogWithKtlint(version: String): VersionCatalogsExtension {
+/**
+ * A catalog that answers every version lookup with [version] (a ktlint version), and every library lookup with a
+ * coordinate named after the alias, at that version. The coordinates are never resolved: a test project only
+ * declares them, as `sage.android` does with `kotlin-stdlib`.
+ */
+private fun catalog(project: Project, version: String): VersionCatalogsExtension {
     val constraint = stub<VersionConstraint> { name, _ -> if (name == "getRequiredVersion") version else "" }
-    val catalog = stub<VersionCatalog> { name, _ -> if (name == "findVersion") Optional.of(constraint) else null }
+    val catalog = stub<VersionCatalog> { name, args ->
+        when (name) {
+            "findVersion" -> Optional.of(constraint)
+            "findLibrary" -> Optional.of(project.provider { "sage.test:${args?.single()}:$version" })
+            else -> null
+        }
+    }
     return stub { name, _ -> if (name == "named") catalog else null }
 }
