@@ -105,6 +105,13 @@ an API:
 - A native change is verified on host and device by rendering the same corpus through both builds and
   diffing the output.
 
+An Android-only native leaf whose platform library exists only on Android — an Oboe audio stream, for
+example — keeps no host build: there is no host implementation to build against, so the host-build
+and host-versus-device corpus rules above do not apply to it. It still follows the thin JNI object and
+the one-thread confinement with its test, and a device test opens the real stream. Its README states
+that it has no host build and why. The exception is only for a platform library that is genuinely
+Android-only; a core that compiles for the host keeps the host build and the corpus diff.
+
 ## DI is Metro, and screen ViewModels are screen-scoped
 
 - DI is Metro (`dev.zacsweers.metro`), with `AppScope` (`:common:di`) as the application scope. Do
@@ -233,7 +240,8 @@ it touches have run on their target.
 - Fixtures never read the clock, network or dependency graph; a failure produces a screenshot and a
   semantics dump.
 - A change to native or rendered output is verified by rendering the same corpus through both builds
-  and diffing the result, not only by a build.
+  and diffing the result, not only by a build. An Android-only native leaf (see "Split a logical
+  module …") has no host build; its device test is the proof.
 - A device, browser, WASM or release gate is done when it has run on that target. Record what ran and
   what a human must still run in the change description.
 
