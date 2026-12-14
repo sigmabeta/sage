@@ -67,6 +67,7 @@ include(
     ":common:appcomm",
     ":common:appinfo",
     ":common:atomic-files",
+    ":common:audio:synth",
     ":common:connectivity",
     ":common:coroutines",
     ":common:coroutines-bindings",
