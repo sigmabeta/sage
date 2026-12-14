@@ -282,6 +282,7 @@ sage-common-app-dirs = { group = "net.sigmabeta.sage", name = "app-dirs" }
 sage-common-appcomm = { group = "net.sigmabeta.sage", name = "appcomm" }
 sage-common-appinfo = { group = "net.sigmabeta.sage", name = "appinfo" }
 sage-common-atomic-files = { group = "net.sigmabeta.sage", name = "atomic-files" }
+sage-common-audio-synth = { group = "net.sigmabeta.sage", name = "synth" }
 sage-common-connectivity = { group = "net.sigmabeta.sage", name = "connectivity" }
 sage-common-analytics-http = { group = "net.sigmabeta.sage", name = "analytics-http" }
 sage-common-server-metrics = { group = "net.sigmabeta.sage", name = "server-metrics" }

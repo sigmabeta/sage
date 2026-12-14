@@ -54,6 +54,8 @@ object Synth {
     }
 }
 
+private const val TWO_PI = 2.0 * PI
+
 /** One run of the oscillator; its phase and filter advance once per rendered frame. */
 private class Voice(
     private val waveform: Waveform,
@@ -113,7 +115,6 @@ private class Voice(
     }
 
     private companion object {
-        const val TWO_PI = 2.0 * PI
         const val PHASE_PERIOD = 1.0
         const val UNITY = 1.0
         const val HIGH_LEVEL = 1f
@@ -137,5 +138,5 @@ private fun onePoleCoefficient(filter: NoiseFilter, sampleRate: Int): Double = w
 
 private fun onePoleCoefficient(cutoffHz: Double, sampleRate: Int): Double {
     require(cutoffHz > 0.0) { "cutoffHz must be positive" }
-    return exp(-2.0 * PI * cutoffHz / sampleRate)
+    return exp(-TWO_PI * cutoffHz / sampleRate)
 }
