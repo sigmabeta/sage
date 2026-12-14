@@ -70,6 +70,7 @@ include(
     ":common:audio:gain",
     ":common:audio:output:api",
     ":common:audio:output:fake",
+    ":common:audio:output:native",
     ":common:audio:output:real",
     ":common:audio:synth",
     ":common:connectivity",
