@@ -8,10 +8,17 @@ import androidx.test.platform.app.InstrumentationRegistry
 import net.sigmabeta.sage.audio.output.AudioRenderer
 import net.sigmabeta.sage.audio.output.AudioStreamFacts
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -52,6 +59,81 @@ class AndroidAudioOutputDeviceTest {
             )
         } finally {
             output.stop()
+        }
+    }
+
+    @Test
+    fun aThrowingRendererStopsFeedingWithoutCrashing() {
+        val armed = AtomicBoolean(false)
+        val failures = AtomicInteger()
+        val uncaught = AtomicReference<Throwable?>(null)
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught.set(e) }
+        val sine = SineRenderer(SAMPLE_RATE, TONE_HZ)
+        val output = AndroidAudioOutput(SAMPLE_RATE) { buffer, frames ->
+            if (armed.get()) {
+                failures.incrementAndGet()
+                error("renderer failure for the test")
+            }
+            sine.render(buffer, frames)
+        }
+        try {
+            output.start()
+            awaitFramesPlayed(output) { it > 0L }
+            armed.set(true)
+            awaitCondition { failures.get() > 0 }
+            SystemClock.sleep(SETTLE_MILLIS)
+            val stalled = output.framesPlayed
+            SystemClock.sleep(FROZEN_CHECK_MILLIS)
+
+            assertEquals(1, failures.get(), "the render thread stopped feeding after the renderer threw")
+            assertEquals(stalled, output.framesPlayed, "the clock stops once the stream winds down")
+            assertNull(uncaught.get(), "the renderer's exception reached the uncaught-exception handler")
+
+            armed.set(false)
+            output.stop()
+            output.start()
+            awaitFramesPlayed(output) { it > stalled }
+        } finally {
+            output.stop()
+            Thread.setDefaultUncaughtExceptionHandler(previousHandler)
+        }
+    }
+
+    @Test
+    fun aRestartNeverOverlapsARenderThreadAnAbandonedStartLeftRunning() {
+        val release = CountDownLatch(1)
+        val rendering = AtomicInteger()
+        val maxRendering = AtomicInteger()
+        val sine = SineRenderer(SAMPLE_RATE, TONE_HZ)
+        val output = AndroidAudioOutput(SAMPLE_RATE) { buffer, frames ->
+            maxRendering.accumulateAndGet(rendering.incrementAndGet(), ::maxOf)
+            release.await()
+            val written = sine.render(buffer, frames)
+            rendering.decrementAndGet()
+            written
+        }
+        try {
+            // The renderer blocks while priming, so the open times out and start() abandons it.
+            assertFailsWith<IllegalStateException> { output.start() }
+            // The abandoned render thread is still in the renderer: no second one may start.
+            assertFailsWith<IllegalStateException> { output.start() }
+
+            release.countDown()
+            output.start()
+            awaitFramesPlayed(output) { it > 0L }
+            output.stop()
+            assertEquals(1, maxRendering.get(), "the renderer ran on one thread at a time")
+        } finally {
+            release.countDown()
+            output.stop()
+        }
+    }
+
+    private fun awaitCondition(condition: () -> Boolean) {
+        val deadline = SystemClock.elapsedRealtime() + CLOCK_DEADLINE_MILLIS
+        while (!condition() && SystemClock.elapsedRealtime() < deadline) {
+            SystemClock.sleep(POLL_MILLIS)
         }
     }
 
@@ -108,6 +190,7 @@ class AndroidAudioOutputDeviceTest {
         const val AMPLITUDE = 0.2
         const val PLAY_MILLIS = 300L
         const val FROZEN_CHECK_MILLIS = 100L
+        const val SETTLE_MILLIS = 200L
         const val CLOCK_DEADLINE_MILLIS = 3_000L
         const val POLL_MILLIS = 10L
         const val STATUS_IN_PROGRESS = 2

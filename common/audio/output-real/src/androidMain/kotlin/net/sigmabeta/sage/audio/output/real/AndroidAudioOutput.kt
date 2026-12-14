@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.audio.output.real
 
 import android.os.Process
+import android.util.Log
 import net.sigmabeta.sage.audio.output.AudioOutput
 import net.sigmabeta.sage.audio.output.AudioPerformanceMode
 import net.sigmabeta.sage.audio.output.AudioRenderer
@@ -24,8 +25,15 @@ import kotlin.concurrent.withLock
  * call for a stream happens on that stream's render thread.
  *
  * [framesPlayed] is the stream's frames read (`getFramesRead`) plus the frames read by earlier
- * streams, as last published by the render thread. [streamFacts] reports what the platform granted
- * while a stream is open: the performance and sharing modes, the burst size and the latency.
+ * streams, as last published by the render thread; it counts whole render windows, including the
+ * silence that pads a short render. [streamFacts] reports what the platform granted while a stream
+ * is open: the performance and sharing modes, the burst size and the latency.
+ *
+ * [start] throws [IllegalStateException] when the stream cannot open or start, and waits, bounded,
+ * for a render thread left running by an abandoned [start] or a slow [stop] before starting another,
+ * so the renderer is never called from two threads at once. An exception from the renderer after
+ * [start] has returned is caught and logged on the render thread, which stops feeding and closes
+ * the stream.
  */
 class AndroidAudioOutput(
     override val sampleRate: Int,
@@ -38,6 +46,12 @@ class AndroidAudioOutput(
     private val stateLock = Any()
 
     private var activeStream: Stream? = null
+
+    /**
+     * The render thread of the last stream that was stopped, abandoned or failed, which [start] waits
+     * for before starting another. Guarded by [lifecycleLock].
+     */
+    private var previousWorker: Thread? = null
 
     /** Frames read by streams this output has already stopped. */
     private var baseFramesPlayed = 0L
@@ -62,16 +76,38 @@ class AndroidAudioOutput(
     override fun start() {
         lifecycleLock.withLock {
             if (synchronized(stateLock) { activeStream } != null) return
+            awaitPreviousWorker()
             val stream = Stream()
             val worker = Thread({ runStream(stream) }, THREAD_NAME)
             worker.isDaemon = true
             stream.thread = worker
+            // Recorded before the wait, so a start that fails or gives up leaves it for the next one.
+            previousWorker = worker
             worker.start()
 
             awaitOpened(stream, worker)
             stream.openFailure?.let { throw IllegalStateException("Could not start the audio output", it) }
             synchronized(stateLock) { activeStream = stream }
         }
+    }
+
+    /**
+     * Waits, bounded, for the render thread of the last stopped, abandoned or failed stream, so a
+     * restart never overlaps a renderer that is still winding down. Throws if it is still running;
+     * an interrupt stays set on the calling thread.
+     */
+    private fun awaitPreviousWorker() {
+        val previous = previousWorker ?: return
+        if (previous !== Thread.currentThread()) {
+            try {
+                previous.join(PREVIOUS_WORKER_JOIN_TIMEOUT_MILLIS)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw IllegalStateException("Interrupted while waiting for the previous render thread", e)
+            }
+            check(!previous.isAlive) { "The previous render thread is still running; not starting another" }
+        }
+        previousWorker = null
     }
 
     /**
@@ -136,7 +172,8 @@ class AndroidAudioOutput(
                 if (!stream.running) return
                 Feeder(stream, handle, granted.framesPerBurst).also { feeder ->
                     feeder.prime()
-                    stream.native { nativeStart(handle) }
+                    // Abandoned while priming: leave the stream unstarted; the loop below ends at once.
+                    if (stream.running) stream.native { nativeStart(handle) }
                 }
             } catch (e: Throwable) {
                 stream.openFailure = e
@@ -144,13 +181,28 @@ class AndroidAudioOutput(
             } finally {
                 stream.opened.countDown()
             }
-            feeder.run()
+            feedUntilStopped(feeder)
         } finally {
             if (handle != NO_HANDLE) {
                 stream.native { nativeStop(handle) }
                 stream.framesRead = maxOf(stream.framesRead, stream.native { nativeFramesRead(handle) })
                 stream.native { nativeClose(handle) }
             }
+        }
+    }
+
+    /**
+     * Runs [feeder] until the stream stops. Anything thrown while feeding (a renderer exception
+     * included) is logged and ends the feeding, so the stream winds down instead of the exception
+     * reaching this thread's uncaught-exception handler, which would kill the process.
+     */
+    // The renderer is consumer code, so any Throwable from it must end this thread quietly.
+    @Suppress("TooGenericExceptionCaught")
+    private fun feedUntilStopped(feeder: Feeder) {
+        try {
+            feeder.run()
+        } catch (e: Throwable) {
+            Log.e(LOG_TAG, "The render thread failed and stopped feeding the audio stream", e)
         }
     }
 
@@ -171,7 +223,7 @@ class AndroidAudioOutput(
          */
         fun prime() {
             var queued = stream.native { nativeQueuedFrames(handle) }
-            while (queued < target) {
+            while (queued < target && stream.running) {
                 val added = renderInto(minOf(burst, target - queued))
                 // Cannot happen with one writer and target <= capacity; stops a spin if it ever does.
                 if (added == 0) break
@@ -298,6 +350,7 @@ class AndroidAudioOutput(
 
     private companion object {
         const val THREAD_NAME = "sage-audio-output"
+        const val LOG_TAG = "SageAudioOutput"
         const val NO_HANDLE = 0L
         const val SILENCE = 0f
 
@@ -314,6 +367,7 @@ class AndroidAudioOutput(
 
         const val OPEN_TIMEOUT_MILLIS = 5_000L
         const val THREAD_JOIN_TIMEOUT_MILLIS = 2_000L
+        const val PREVIOUS_WORKER_JOIN_TIMEOUT_MILLIS = 2_000L
 
         /** The ring is kept this far ahead of the stream, or [HEADROOM_BURSTS] bursts if more. */
         const val HEADROOM_MILLIS = 10L

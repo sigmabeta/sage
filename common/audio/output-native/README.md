@@ -4,10 +4,10 @@
 
 Build and packaging glue for `:common:audio:output-real`, never an API. It builds one shared
 library, `libsage_audio_output.so`, from C++ sources with CMake and links Oboe through prefab. It has
-no Kotlin sources: `:real` declares it `runtimeOnly` for Android, loads the library and calls it
+no Kotlin sources: `:output-real` declares it `runtimeOnly` for Android, loads the library and calls it
 through one thin object of `external` functions. Nothing compiles against this module.
 
-The desktop output is `javax.sound` in `:real`'s `jvmMain`, so this native tree has no host build.
+The desktop output is `javax.sound` in `:output-real`'s `jvmMain`, so this native tree has no host build.
 
 ## Contents
 
@@ -16,7 +16,7 @@ The desktop output is `javax.sound` in `:real`'s `jvmMain`, so this native tree 
 | `CMakeLists.txt` | The `sage_audio_output` shared library, C++17, `-Wall -Wextra -Werror`, `find_package(oboe REQUIRED CONFIG)`, linked to `oboe::oboe` and `log`. |
 | `spsc_float_ring.h` | `SpscFloatRing<Capacity>`: a lock-free single-producer/single-consumer ring of mono floats. |
 | `audio_engine.h` / `.cpp` | `AudioEngine`: one Oboe output stream, its ring, the data callback and an error callback. |
-| `jni_bridge.cpp` | The JNI functions behind `:real`'s `NativeAudio` object. |
+| `jni_bridge.cpp` | The JNI functions behind `:output-real`'s `NativeAudio` object. |
 
 ## Behaviour to know
 
@@ -27,7 +27,7 @@ The desktop output is `javax.sound` in `:real`'s `jvmMain`, so this native tree 
   side allocates. The render thread keeps only a few milliseconds queued; the rest is slack.
 - **The audio callback.** Oboe's data callback only copies from the ring into Oboe's buffer and pads
   with silence when the ring runs short (an underrun). It never locks, allocates, logs or calls into
-  the JVM. All rendering happens on `:real`'s render thread.
+  the JVM. All rendering happens on `:output-real`'s render thread.
 - **The Oboe stream.** Output, `Float`, mono, the requested sample rate,
   `PerformanceMode::LowLatency`, `SharingMode::Exclusive`. Oboe falls back to a shared stream, and to
   OpenSL ES on devices without AAudio, by itself. Format, channel and sample-rate conversion are
@@ -38,7 +38,7 @@ The desktop output is `javax.sound` in `:real`'s `jvmMain`, so this native tree 
   sharing modes, `getFramesPerBurst()`, and `calculateLatencyMillis()` rounded to whole
   milliseconds; OpenSL ES streams report no latency.
 - **Errors.** The error callback logs to logcat under the tag `SageAudioOutput`. After an error such
-  as a device disconnect Oboe has already closed the stream, which stays silent until `:real` is
+  as a device disconnect Oboe has already closed the stream, which stays silent until `:output-real` is
   stopped and started again. The callback is held through a `shared_ptr`, so Oboe's error thread can
   outlive the engine. A failed open or start throws `IllegalStateException` into Kotlin with Oboe's
   reason.
@@ -49,7 +49,7 @@ The desktop output is `javax.sound` in `:real`'s `jvmMain`, so this native tree 
   `nativeFramesRead`, `nativeStreamFacts(handle, IntArray(4))`, `nativeStop` and `nativeClose` (closes
   the stream and frees the engine). Every call for one handle comes from the same render thread.
 - **The package-name coupling.** The JNI symbols are `Java_net_sigmabeta_sage_audio_output_real_NativeAudio_*`,
-  so they embed the Kotlin package and name of `:real`'s `NativeAudio` object. Moving or renaming
+  so they embed the Kotlin package and name of `:output-real`'s `NativeAudio` object. Moving or renaming
   that object or one of its functions fails at run time with `UnsatisfiedLinkError`; change both
   sides together.
 - **ABIs.** `arm64-v8a` and `x86_64` only: every device the low-latency path targets ships a 64-bit

@@ -8,6 +8,7 @@ import net.sigmabeta.sage.audio.output.AudioStreamFacts
 import java.util.concurrent.locks.ReentrantLock
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
+import javax.sound.sampled.LineUnavailableException
 import javax.sound.sampled.SourceDataLine
 import kotlin.concurrent.withLock
 import kotlin.math.roundToInt
@@ -21,7 +22,13 @@ import kotlin.math.roundToInt
  * thread.
  *
  * [framesPlayed] is the line's own frame position (plus the frames played by earlier lines), so it
- * counts frames the device has played, not frames written into its buffer.
+ * counts frames the device has played, not frames written into its buffer. A short render is padded
+ * with silence and the whole window is written, so the clock counts that silence too.
+ *
+ * [start] throws [IllegalStateException] when the line cannot open or start, and waits, bounded, for
+ * the render thread of the previous line before starting another, so the renderer is never called
+ * from two threads at once. An exception from the renderer is caught and logged to `System.err` on
+ * the render thread, which then stops feeding the line.
  */
 class DesktopAudioOutput(
     override val sampleRate: Int,
@@ -36,6 +43,9 @@ class DesktopAudioOutput(
 
     /** The frozen clock while no line is open. */
     private var stoppedFramesPlayed = 0L
+
+    /** The render thread of the last stopped line, which [start] waits for before starting another. */
+    private var previousWorker: Thread? = null
 
     override val framesPlayed: Long
         get() = lock.withLock {
@@ -59,24 +69,59 @@ class DesktopAudioOutput(
     override fun start() {
         lock.withLock {
             if (activeStream != null) return
-            val format = AudioFormat(
-                sampleRate.toFloat(),
-                BITS_PER_SAMPLE,
-                CHANNELS,
-                SIGNED,
-                LITTLE_ENDIAN,
-            )
-            val opened = AudioSystem.getSourceDataLine(format).apply {
-                open(format, framesPerBurst * BYTES_PER_FRAME * LINE_BUFFER_BURSTS)
-                start()
-            }
-            val stream = Stream(opened)
+            awaitPreviousWorker()
+            val stream = Stream(openLine())
             val worker = Thread({ renderLoop(stream) }, THREAD_NAME)
             worker.isDaemon = true
             stream.thread = worker
             activeStream = stream
             worker.start()
         }
+    }
+
+    /**
+     * Waits, bounded, for the render thread of the last stopped line, so a restart never overlaps a
+     * renderer that a slow [stop] left running. Throws if it is still running; an interrupt stays
+     * set on the calling thread.
+     */
+    private fun awaitPreviousWorker() {
+        val previous = previousWorker ?: return
+        if (previous !== Thread.currentThread()) {
+            try {
+                previous.join(PREVIOUS_WORKER_JOIN_TIMEOUT_MILLIS)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw IllegalStateException("Interrupted while waiting for the previous render thread", e)
+            }
+            check(!previous.isAlive) { "The previous render thread is still running; not starting another" }
+        }
+        previousWorker = null
+    }
+
+    /**
+     * Opens and starts a line in this output's format, or throws [IllegalStateException] with the
+     * platform's exception as the cause. A line that opened but could not start is closed again.
+     */
+    private fun openLine(): SourceDataLine {
+        val format = AudioFormat(sampleRate.toFloat(), BITS_PER_SAMPLE, CHANNELS, SIGNED, LITTLE_ENDIAN)
+        var line: SourceDataLine? = null
+        val failure: Exception? = try {
+            line = AudioSystem.getSourceDataLine(format)
+            line.open(format, framesPerBurst * BYTES_PER_FRAME * LINE_BUFFER_BURSTS)
+            line.start()
+            null
+        } catch (e: LineUnavailableException) {
+            e
+        } catch (e: IllegalArgumentException) {
+            e
+        } catch (e: SecurityException) {
+            e
+        }
+        if (failure != null) {
+            line?.close()
+            throw IllegalStateException("Could not start the audio output", failure)
+        }
+        return checkNotNull(line)
     }
 
     override fun stop() {
@@ -97,20 +142,35 @@ class DesktopAudioOutput(
         val stream = activeStream ?: return@withLock null
         activeStream = null
         stream.running = false
+        previousWorker = stream.thread
         stoppedFramesPlayed = baseFramesPlayed + stream.line.longFramePosition
         baseFramesPlayed = stoppedFramesPlayed
         stream.line.stop()
         stream
     }
 
+    /**
+     * Renders and writes one burst at a time until the stream stops. Anything thrown here (a
+     * renderer exception included) is logged and ends the loop: the line keeps playing what it
+     * holds and then starves, and nothing reaches the thread's uncaught-exception handler.
+     */
+    // The renderer is consumer code, so any Throwable from it must end this thread quietly.
+    @Suppress("TooGenericExceptionCaught")
     private fun renderLoop(stream: Stream) {
         val samples = FloatArray(framesPerBurst)
         val bytes = ByteArray(framesPerBurst * BYTES_PER_FRAME)
-        while (stream.running) {
-            val written = renderer.render(samples, framesPerBurst).coerceIn(0, framesPerBurst)
-            if (written < framesPerBurst) samples.fill(SILENCE, written, framesPerBurst)
-            encode(samples, bytes)
-            if (!writeFully(stream, bytes)) return
+        try {
+            var writing = true
+            while (writing && stream.running) {
+                val written = renderer.render(samples, framesPerBurst).coerceIn(0, framesPerBurst)
+                if (written < framesPerBurst) samples.fill(SILENCE, written, framesPerBurst)
+                encode(samples, bytes)
+                writing = writeFully(stream, bytes)
+            }
+        } catch (e: Throwable) {
+            System.err.println(
+                "$THREAD_NAME: the render thread failed and stopped feeding the line\n${e.stackTraceToString()}",
+            )
         }
     }
 
@@ -164,6 +224,7 @@ class DesktopAudioOutput(
         const val LINE_BUFFER_BURSTS = 4
         const val MILLIS_PER_SECOND = 1_000
         const val THREAD_JOIN_TIMEOUT_MILLIS = 2_000L
+        const val PREVIOUS_WORKER_JOIN_TIMEOUT_MILLIS = 2_000L
         const val THREAD_NAME = "sage-audio-output"
         const val SILENCE = 0f
         const val MIN_SAMPLE = -1.0f

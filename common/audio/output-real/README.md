@@ -30,18 +30,25 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   and plays silence on an underrun. `stop()` clears the thread's flag and joins it with a 2 s bound;
   the thread stops and closes the stream on its way out. The thread asks for
   `THREAD_PRIORITY_URGENT_AUDIO` and keeps its default priority if refused.
+- **One render thread.** Before starting a new thread, `start()` joins the previous one (from a
+  `stop()`, a failed `start()` or one it abandoned on a timeout) with a 2 s bound, and throws
+  `IllegalStateException` if it is still running, so the renderer is never called from two threads.
+  A thread abandoned while priming stops rendering and closes its stream unstarted.
 - **Feeding the ring.** Before starting the stream the thread fills the ring to its full target,
-  rendering through the renderer, so the stream's first callbacks play rendered audio. After that it
+  rendering through the renderer, so the stream's first callbacks play rendered audio; the last
+  priming call may ask for less than a burst. After that it
   renders one burst at a time, the size Oboe reports, while the ring
   holds no more than its target: 10 ms of audio or 4 bursts, whichever is more. Otherwise it parks for
   half a burst, between 0.25 and 2 ms, and checks again. The ring holds 8192 frames, so the target
   always fits.
 - **The clock.** `framesPlayed` is the stream's `getFramesRead()` plus the frames read by earlier
-  streams. The render thread publishes it after every step, so it lags the stream by at most about
+  streams: frames the stream consumed, counted in whole render windows, so the silence that pads a
+  short render counts. The render thread publishes it after every step, so it lags the stream by at most about
   one park. `stop()` freezes it at the last published value; frames the stream reads while it winds
   down are not counted, so a restart continues from exactly the frozen value. The clock is what the
   device played, so frames it played as silence during an underrun still count; priming the ring
-  before the stream starts keeps the startup free of that silence.
+  before the stream starts keeps the startup free of that silence. Subtracting
+  `streamFacts.latencyMillis` approximates what is audible.
 - **Facts.** While a stream is open, `streamFacts` reports what Oboe granted that stream: the
   performance and sharing modes, the burst size and `calculateLatencyMillis()`, which the render
   thread refreshes every 250 ms. Devices on OpenSL ES report no latency. While none is open (before
@@ -55,6 +62,10 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   then restores the interrupt flag, and the thread closes the stream unstarted if it opens later.
   `stop()` is safe to call afterwards. After a device disconnect Oboe closes the stream and
   it stays silent until `stop()` and `start()` open a new one.
+- **Renderer exceptions.** One thrown while priming fails `start()` (it is the cause). One thrown
+  after `start()` has returned is logged with `Log.e` under the tag `SageAudioOutput`; the thread
+  stops feeding, stops and closes the stream, and the clock freezes. It never reaches the thread's
+  uncaught-exception handler, which would kill the process. `stop()` and `start()` recover.
 - **Minified apps.** The module publishes a keep rule for `NativeAudio`, whose name and `external`
   functions the JNI symbols embed.
 
@@ -64,16 +75,24 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   `sage-audio-output`. `stop()` stops the line (which unblocks a `write` in progress), joins that
   thread with a bounded timeout, then flushes and closes the line. Neither call renders on the
   caller's thread.
+- **One render thread.** If that join timed out (the renderer was still running), the next `start()`
+  joins the old thread again with a 2 s bound and throws `IllegalStateException` if it is still
+  running, rather than start a second renderer.
 - **The clock.** `framesPlayed` is the line's own long frame position plus the frames played by
-  earlier lines: frames the device played, not frames written into its buffer. It is frozen when the
-  line closes and a restart continues from there.
+  earlier lines: frames the device played, not frames written into its buffer. Every burst is written
+  whole, a short render padded with silence, so that silence counts. It is frozen when the line
+  closes and a restart continues from there. Subtracting `streamFacts.latencyMillis` approximates
+  what is audible.
 - **Latency.** The line has no latency getter, so `streamFacts.latencyMillis` is the line buffer's
   duration, in milliseconds, and is `null` until `start()` has opened the line.
 - **Facts.** Performance mode `None`, sharing mode `Shared`, burst size the constructor's
   `framesPerBurst`.
-- **No device.** `start()` throws `javax.sound.sampled.LineUnavailableException` when the platform
-  cannot open a line, and `IllegalArgumentException` when it does not support the format. `stop()`
-  is safe to call afterwards.
+- **No device.** `start()` throws `IllegalStateException` when the line cannot open or start; the
+  cause is the platform's `LineUnavailableException`, `IllegalArgumentException` (format not
+  supported) or `SecurityException`. `stop()` is safe to call afterwards.
+- **Renderer exceptions.** One thrown on the render thread is printed to `System.err`; the thread
+  stops feeding, the line plays what it holds and then starves, and the clock stops. `stop()` and
+  `start()` recover.
 
 ## Using it
 
@@ -103,12 +122,18 @@ output.stop()
 - **SAGE dependencies:** `:common:audio:output-api` (`api`), `:common:audio:output-native`
   (`runtimeOnly`, Android only)
 - **Consumer keep rules:** `consumer-rules.pro` (keeps `NativeAudio`)
-- **Tests:** `DesktopAudioOutputTest` renders a short 440 Hz tone, waits on a bounded deadline for
-  `framesPlayed` to advance and stops. With no audio line available it prints why and passes.
+- **Tests:** `DesktopAudioOutputTest` renders a short 440 Hz tone and waits on a bounded deadline
+  for `framesPlayed` to advance; checks a throwing renderer is called once, never reaches the
+  uncaught-exception handler, and recovers on `stop()`/`start()`; and checks a `start()` after a
+  timed-out `stop()` throws while the old renderer is blocked, then succeeds with the renderer never
+  on two threads. With no audio line available (`start()` throws) each prints why and passes.
   `AndroidAudioOutputDeviceTest` (instrumented, run with
   `./gradlew :common:audio:output-real:connectedAndroidDeviceTest` on a connected device; the gate
   does not run it) opens a 48 kHz stream, plays a quiet 440 Hz sine for about 300 ms, checks the clock
   advances, freezes on `stop()` and resumes on a restart, and checks every native call came from the
-  render thread. It logs the granted facts under the tag `SageAudioOutput` and sends them as
-  instrumentation status keys (`sage_audio_performance_mode`, `sage_audio_sharing_mode`,
+  render thread. Two more pin the failure model: a renderer that throws after `start()` is called once,
+  the clock stops and the process survives; and a renderer that blocks while priming makes `start()`
+  time out, a second `start()` refuse while that thread runs, and a third succeed once it ends. The
+  first logs the granted facts under the tag `SageAudioOutput` and sends them as instrumentation
+  status keys (`sage_audio_performance_mode`, `sage_audio_sharing_mode`,
   `sage_audio_frames_per_burst`, `sage_audio_latency_ms`), which `am instrument -r` prints.
