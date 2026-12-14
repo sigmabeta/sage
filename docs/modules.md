@@ -16,7 +16,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `audio/output-api` | `net.sigmabeta.sage:output-api` | Pull-based audio-output contract: render callback, output interface and stream facts (KMP, contract only) |
 | `audio/output-fake` | `net.sigmabeta.sage:output-fake` | Deterministic audio output that tests pump by hand, with no clock and no I/O (KMP; add to test source sets) |
 | `audio/output-native` | `net.sigmabeta.sage:output-native` | The Android output's native half: an Oboe stream fed from a lock-free ring buffer, built with CMake (Android only; packaging for `audio/output-real`, never an API) |
-| `audio/output-real` | `net.sigmabeta.sage:output-real` | Audio output with a dedicated render thread: Oboe through a lock-free ring on Android, `javax.sound.sampled.SourceDataLine` on desktop (KMP) |
+| `audio/output-real` | `net.sigmabeta.sage:output-real` | Audio output with a dedicated render thread: Oboe through a lock-free ring on Android, `javax.sound.sampled.SourceDataLine` on desktop (KMP; Android needs the NDK and CMake) |
 | `audio/synth` | `net.sigmabeta.sage:synth` | Deterministic mono synth rendering: sine, square and seeded noise through a time-based envelope, mixed into a float buffer (KMP) |
 | `connectivity` | `net.sigmabeta.sage:connectivity` | Network connectivity state |
 | `coroutines` | `net.sigmabeta.sage:coroutines` | Dispatcher sets, app-scope factory with a `SupervisorJob` |

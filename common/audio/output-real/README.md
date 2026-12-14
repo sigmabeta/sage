@@ -42,13 +42,15 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   half a burst, between 0.25 and 2 ms, and checks again. The ring holds 8192 frames, so the target
   always fits.
 - **The clock.** `framesPlayed` is the stream's `getFramesRead()` plus the frames read by earlier
-  streams: frames the stream consumed, counted in whole render windows, so the silence that pads a
-  short render counts. The render thread publishes it after every step, so it lags the stream by at most about
-  one park. `stop()` freezes it at the last published value; frames the stream reads while it winds
-  down are not counted, so a restart continues from exactly the frozen value. The clock is what the
-  device played, so frames it played as silence during an underrun still count; priming the ring
-  before the stream starts keeps the startup free of that silence. Subtracting
-  `streamFacts.latencyMillis` approximates what is audible.
+  streams: the frames the stream has consumed, not the frames the speaker has finished. Oboe counts
+  what its mixer or DSP took, which runs ahead of the speaker by roughly the output latency. It is
+  counted in whole render windows, so the silence that pads a short render counts; frames the stream
+  consumed as silence during an underrun count too, and priming the ring before the stream starts
+  keeps the startup free of that silence. The render thread publishes it after every step, so it lags
+  the stream by at most about one park. `stop()` freezes it at the last published value; frames the
+  stream reads while it winds down are not counted, so a restart continues from exactly the frozen
+  value. A consumer that lines a visual beat up with this clock subtracts
+  `streamFacts.latencyMillis`, which approximates what is audible.
 - **Facts.** While a stream is open, `streamFacts` reports what Oboe granted that stream: the
   performance and sharing modes, the burst size and `calculateLatencyMillis()`, which the render
   thread refreshes every 250 ms. Devices on OpenSL ES report no latency. While none is open (before
@@ -78,13 +80,15 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
 - **One render thread.** If that join timed out (the renderer was still running), the next `start()`
   joins the old thread again with a 2 s bound and throws `IllegalStateException` if it is still
   running, rather than start a second renderer.
-- **The clock.** `framesPlayed` is the line's own long frame position plus the frames played by
-  earlier lines: frames the device played, not frames written into its buffer. Every burst is written
-  whole, a short render padded with silence, so that silence counts. It is frozen when the line
-  closes and a restart continues from there. Subtracting `streamFacts.latencyMillis` approximates
-  what is audible.
+- **The clock.** `framesPlayed` is `SourceDataLine.getLongFramePosition()` plus the frames played by
+  earlier lines: frames the line has rendered, so frames still sitting in the line's buffer are not
+  counted. The position therefore already accounts for that buffer on this target: do not subtract
+  `streamFacts.latencyMillis` from it for visual sync. Every burst is written whole, a short render
+  padded with silence, so that silence counts. It is frozen when the line closes and a restart
+  continues from there.
 - **Latency.** The line has no latency getter, so `streamFacts.latencyMillis` is the line buffer's
-  duration, in milliseconds, and is `null` until `start()` has opened the line.
+  duration, in milliseconds, and is `null` until `start()` has opened the line. It describes how far
+  ahead writes run on this target, not a correction to subtract from the clock.
 - **Facts.** Performance mode `None`, sharing mode `Shared`, burst size the constructor's
   `framesPerBurst`.
 - **No device.** `start()` throws `IllegalStateException` when the line cannot open or start; the
@@ -121,6 +125,13 @@ output.stop()
   instrumented test)
 - **SAGE dependencies:** `:common:audio:output-api` (`api`), `:common:audio:output-native`
   (`runtimeOnly`, Android only)
+- **Native toolchain:** the Android target builds `:common:audio:output-native` with CMake and the
+  pinned NDK, so a consumer's Android build needs both installed. An app that keeps SAGE in a
+  subdirectory and lets its CI setup resolve native modules automatically (`android-native: auto`) has
+  no CMake files outside SAGE's own tree to find, so the setup skips the NDK and CMake and the Android
+  build fails; set `android-native: 'true'` there so both are installed. An app that ships its own
+  `libc++_shared.so` adds a `pickFirsts` rule for `**/libc++_shared.so` to avoid a duplicate-file
+  packaging error.
 - **Consumer keep rules:** `consumer-rules.pro` (keeps `NativeAudio`)
 - **Tests:** `DesktopAudioOutputTest` renders a short 440 Hz tone and waits on a bounded deadline
   for `framesPlayed` to advance; checks a throwing renderer is called once, never reaches the
