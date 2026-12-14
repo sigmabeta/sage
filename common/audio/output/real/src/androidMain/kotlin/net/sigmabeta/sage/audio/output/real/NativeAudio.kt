@@ -25,7 +25,10 @@ internal object NativeAudio {
     /** Starts the stream. Throws [IllegalStateException] with Oboe's reason when it cannot. */
     external fun nativeStart(handle: Long)
 
-    /** Copies up to [count] frames from [frames] into the ring and returns how many fitted. */
+    /**
+     * Copies up to [count] frames from [frames] into the ring and returns how many fitted. A [count]
+     * that is not positive or exceeds `frames.size` writes nothing and returns `0`, without throwing.
+     */
     external fun nativeWrite(handle: Long, frames: FloatArray, count: Int): Int
 
     /** Frames in the ring that the stream has not read yet. */

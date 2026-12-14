@@ -27,7 +27,10 @@ class SpscFloatRing {
 public:
     static constexpr size_t kCapacity = Capacity;
 
-    /** Frames written but not yet read. Exact for the producer; a lower bound for anyone else. */
+    /**
+     * Frames written but not yet read. For the producer it is an upper bound: the reader may advance
+     * right after the load, so the true count can only be smaller, and the free space only larger.
+     */
     size_t queued() const {
         const uint64_t write = writeIndex_.load(std::memory_order_relaxed);
         const uint64_t read = readIndex_.load(std::memory_order_acquire);

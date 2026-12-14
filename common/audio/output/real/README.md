@@ -24,27 +24,36 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
 ### Android
 
 - **Threading.** `start()` starts a daemon thread named `sage-audio-output` and waits, at most 5 s,
-  for it to open and start the stream. That thread makes every native call for its stream (a guard
-  refuses any other thread) and does all rendering: Oboe's audio callback only copies from the ring,
+  for it to open the stream, prime the ring and start the stream. That thread makes every native
+  call for its stream (a guard records the calling thread, then refuses any other) and does all
+  rendering: Oboe's audio callback only copies from the ring,
   and plays silence on an underrun. `stop()` clears the thread's flag and joins it with a 2 s bound;
   the thread stops and closes the stream on its way out. The thread asks for
   `THREAD_PRIORITY_URGENT_AUDIO` and keeps its default priority if refused.
-- **Feeding the ring.** The thread renders one burst at a time, the size Oboe reports, while the ring
+- **Feeding the ring.** Before starting the stream the thread fills the ring to its full target,
+  rendering through the renderer, so the stream's first callbacks play rendered audio. After that it
+  renders one burst at a time, the size Oboe reports, while the ring
   holds no more than its target: 10 ms of audio or 4 bursts, whichever is more. Otherwise it parks for
   half a burst, between 0.25 and 2 ms, and checks again. The ring holds 8192 frames, so the target
   always fits.
 - **The clock.** `framesPlayed` is the stream's `getFramesRead()` plus the frames read by earlier
   streams. The render thread publishes it after every step, so it lags the stream by at most about
   one park. `stop()` freezes it at the last published value; frames the stream reads while it winds
-  down are not counted, so a restart continues from exactly the frozen value.
-- **Facts.** Until a stream has opened, `streamFacts` reports the requested modes (`LowLatency`,
-  `Exclusive`), a burst of 256 frames and no latency. Once one opens it reports what Oboe granted:
-  the performance and sharing modes, the burst size and `calculateLatencyMillis()`, which the render
-  thread refreshes every 250 ms. After `stop()` the latency is `null` again and the rest keeps its
-  last value. Devices on OpenSL ES report no latency.
-- **Failures.** `start()` throws `IllegalStateException` when the stream cannot open or start (with
-  Oboe's reason as the cause), when the native library cannot load, or when opening takes longer
-  than 5 s. `stop()` is safe to call afterwards. After a device disconnect Oboe closes the stream and
+  down are not counted, so a restart continues from exactly the frozen value. The clock is what the
+  device played, so frames it played as silence during an underrun still count; priming the ring
+  before the stream starts keeps the startup free of that silence.
+- **Facts.** While a stream is open, `streamFacts` reports what Oboe granted that stream: the
+  performance and sharing modes, the burst size and `calculateLatencyMillis()`, which the render
+  thread refreshes every 250 ms. Devices on OpenSL ES report no latency. While none is open (before
+  `start()` and after `stop()`) it reports the requested modes (`LowLatency`, `Exclusive`), a burst
+  of 256 frames and no latency. The facts belong to each stream, so a late stream that `start()`
+  abandoned cannot overwrite a newer one's.
+- **Failures.** `start()` throws `IllegalStateException` when the stream cannot open, prime or
+  start, with the cause: Oboe's reason, a native library that cannot load, or anything else thrown
+  on the way (it is handed to `start()`, never to the thread's uncaught-exception handler). It also
+  throws when opening takes longer than 5 s or the calling thread is interrupted while waiting; it
+  then restores the interrupt flag, and the thread closes the stream unstarted if it opens later.
+  `stop()` is safe to call afterwards. After a device disconnect Oboe closes the stream and
   it stays silent until `stop()` and `start()` open a new one.
 - **Minified apps.** The module publishes a keep rule for `NativeAudio`, whose name and `external`
   functions the JNI symbols embed.

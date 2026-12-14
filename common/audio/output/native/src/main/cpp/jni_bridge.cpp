@@ -61,7 +61,9 @@ Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeStart(JNIEnv *env, j
 JNIEXPORT jint JNICALL
 Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeWrite(JNIEnv *env, jobject /*thiz*/, jlong handle,
                                                                  jfloatArray frames, jint count) {
-    if (count <= 0) return 0;
+    // A count outside the array would make GetFloatArrayRegion throw, leaving a JNI exception pending
+    // after the ring had already advanced over unwritten slots. Refuse it: write nothing, return 0.
+    if (count <= 0 || frames == nullptr || count > env->GetArrayLength(frames)) return 0;
     // GetFloatArrayRegion copies straight into the ring's slots: no intermediate buffer.
     const size_t written = engineFrom(handle)->ring().write(
         static_cast<size_t>(count), [env, frames](float *destination, size_t offset, size_t length) {

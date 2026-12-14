@@ -44,7 +44,8 @@ The desktop output is `javax.sound` in `:real`'s `jvmMain`, so this native tree 
   reason.
 - **The JNI surface.** `nativeOpen(sampleRate): Long` (the engine handle), `nativeStart`,
   `nativeWrite(handle, frames, count): Int` (copies straight into the ring with
-  `GetFloatArrayRegion`, returns how many fitted), `nativeQueuedFrames`, `nativeRingCapacity`,
+  `GetFloatArrayRegion`, returns how many fitted; a count that is not positive or exceeds the array
+  writes nothing and returns 0), `nativeQueuedFrames`, `nativeRingCapacity`,
   `nativeFramesRead`, `nativeStreamFacts(handle, IntArray(4))`, `nativeStop` and `nativeClose` (closes
   the stream and frees the engine). Every call for one handle comes from the same render thread.
 - **The package-name coupling.** The JNI symbols are `Java_net_sigmabeta_sage_audio_output_real_NativeAudio_*`,
