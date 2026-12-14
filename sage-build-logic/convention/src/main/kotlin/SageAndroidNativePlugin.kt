@@ -12,7 +12,8 @@ import org.gradle.kotlin.dsl.getByType
 abstract class SageAndroidNativeExtension {
     /**
      * The `CMakeLists.txt` the module's native build starts from. Defaults to `src/main/cpp/CMakeLists.txt`. A path
-     * the module sets itself in `android.externalNativeBuild.cmake` wins over this one.
+     * the module sets itself in `android.externalNativeBuild.cmake` wins over this one. Read, and made final, once the
+     * module's script has run: a later change fails.
      */
     abstract val cmakePath: RegularFileProperty
 }
@@ -35,8 +36,10 @@ class SageAndroidNativePlugin : Plugin<Project> {
             }
 
             // The path is a plain File in AGP's DSL, so it is set once the module's script has run, from whatever the
-            // script left in the extension. finalizeDsl runs before AGP locks the DSL.
+            // script left in the extension. finalizeDsl runs before AGP locks the DSL. The value is final from then
+            // on, so a later write fails instead of being ignored.
             extensions.getByType<LibraryAndroidComponentsExtension>().finalizeDsl { android ->
+                sageAndroidNative.cmakePath.finalizeValue()
                 val cmake = android.externalNativeBuild.cmake
                 if (cmake.path == null) cmake.path = sageAndroidNative.cmakePath.get().asFile
             }

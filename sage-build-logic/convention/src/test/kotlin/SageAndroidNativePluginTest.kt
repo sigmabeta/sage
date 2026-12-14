@@ -4,8 +4,10 @@ import org.gradle.api.Project
 import org.gradle.api.internal.project.ProjectInternal
 import java.io.File
 import java.nio.file.Files
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -15,7 +17,12 @@ import kotlin.test.assertTrue
  * is built: AGP only reads the NDK and CMake when a native build runs.
  */
 class SageAndroidNativePluginTest {
-    private val dir: File = Files.createTempDirectory("sage-native").toFile().also { it.deleteOnExit() }
+    private val dir: File = Files.createTempDirectory("sage-native").toFile()
+
+    @AfterTest
+    fun deleteProject() {
+        dir.deleteRecursively()
+    }
 
     private fun project(): Project = sageTestProjectIn(directory = dir, gitInit = true, "sage.android.native")
 
@@ -97,5 +104,14 @@ class SageAndroidNativePluginTest {
         }
 
         assertEquals(File(dir, "other/CMakeLists.txt").canonicalFile, project.cmakePath())
+    }
+
+    @Test
+    fun `the extension's CMake path cannot change once it has been read`() {
+        val project = evaluated()
+
+        assertFailsWith<IllegalStateException> {
+            project.sageAndroidNative().cmakePath.set(project.layout.projectDirectory.file("late/CMakeLists.txt"))
+        }
     }
 }

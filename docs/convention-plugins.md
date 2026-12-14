@@ -79,8 +79,16 @@ the plugin is applied, so the module's `android {}` block overrides them by assi
 `defaultConfig.externalNativeBuild.cmake.arguments += ...`.
 
 The plugin does not install or look up the NDK or CMake while configuring: AGP finds them in the SDK when a native
-build runs. A machine or CI runner that builds the module needs both installed (SAGE's setup action installs the spec's
-`native-packages` when the repository tracks a `CMakeLists.txt`).
+build runs. A machine or CI runner that builds the module needs both installed. SAGE's setup action installs the spec's
+`native-packages` by default only when the repository tracks a `CMakeLists.txt` outside `sage/`, so an app that
+builds a SAGE `sage.android.native` module but has no CMake sources of its own gets neither. Such an app sets
+`android-native: 'true'` on the setup action and the static-analysis workflow in every job that builds the module
+(see [`.github/README.md`](../.github/README.md)).
+
+Each native library packages its own `libc++_shared.so`, so an app with two such modules, or one and an AAR that
+bundles the shared STL, fails packaging on the duplicate file. The app keeps one copy with
+`android { packaging.jniLibs.pickFirsts += "**/libc++_shared.so" }`, which is safe as long as every copy comes from
+an NDK at least as new as the others need.
 
 ## What `sage.jvm` configures
 

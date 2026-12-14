@@ -50,7 +50,7 @@ class AndroidSdkSpecTest {
 
     @Test
     fun `the conventions take compile SDK, build tools and NDK from the constants`() {
-        // sage.android also adds catalog libraries, which a test project can't resolve; its defaults come from here.
+        // Only the library defaults, without the rest of sage.android: they are what the constants feed.
         val libraryProject = sageTestProject("com.android.library")
         val library = libraryProject.extensions.getByType(LibraryExtension::class.java)
         libraryProject.configureAndroidLibraryDefaults(library)
