@@ -18,5 +18,8 @@ object SageAndroidSdk {
     /** The libraries' NDK. An application module picks its own. */
     const val NDK = "29.0.14206865"
 
+    /** The CMake `sage.android.native` builds a library's C/C++ code with. */
+    const val CMAKE = "3.22.1"
+
     const val MIN_SDK = 26
 }

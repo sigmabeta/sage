@@ -101,8 +101,8 @@ dependencies {
     testKitPlugins("org.jlleitschuh.gradle.ktlint:org.jlleitschuh.gradle.ktlint.gradle.plugin:${libs.versions.ktlintGradle.get()}")
 }
 
-// SageLintBuildTest runs real lint, which needs the Android SDK: CI sets ANDROID_HOME, a developer's checkout
-// names it in SAGE's local.properties.
+// SageLintBuildTest runs real lint and SageAndroidNativePluginTest evaluates an Android library, and both need the
+// Android SDK: CI sets ANDROID_HOME, a developer's checkout names it in SAGE's local.properties.
 val androidSdk: Provider<String> = providers.environmentVariable("ANDROID_HOME")
     .orElse(providers.environmentVariable("ANDROID_SDK_ROOT"))
     .orElse(
@@ -148,6 +148,12 @@ gradlePlugin {
         register("sageAndroid") {
             id = "sage.android"
             implementationClass = "SageAndroidModulePlugin"
+            version = "1.0"
+        }
+
+        register("sageAndroidNative") {
+            id = "sage.android.native"
+            implementationClass = "SageAndroidNativePlugin"
             version = "1.0"
         }
 
