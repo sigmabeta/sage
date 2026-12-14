@@ -34,9 +34,16 @@ class GainProcessor(
     @Volatile
     private var published = Published(emptyMap(), UNITY)
 
+    // Written only by the audio thread inside process(); the ramp carries over between calls.
+    private var applied = STARTING_GAIN
+
     /** The product of every registered stage scale; unity when the registry is empty. */
     val targetGain: Double
         get() = published.targetGain
+
+    /** The gain applied to the next frame. Audio thread only. */
+    val appliedGain: Double
+        get() = applied
 
     fun setStage(key: String, scale: Double) {
         publish(published.stages + (key to scale.coerceIn(0.0, maxGain)))
@@ -45,6 +52,26 @@ class GainProcessor(
     fun clearStage(key: String) {
         if (key !in published.stages) return
         publish(published.stages - key)
+    }
+
+    /**
+     * Scales [buffer] in place and advances the ramp by one step per frame.
+     *
+     * Each frame is multiplied by the gain in force when the frame starts, then the applied gain
+     * moves toward the target by at most [rampStep]. Only one thread may call this at a time.
+     */
+    fun process(buffer: FloatArray) {
+        val target = published.targetGain
+        for (index in buffer.indices) {
+            buffer[index] = (buffer[index] * applied).toFloat()
+            applied = approach(target)
+        }
+    }
+
+    private fun approach(target: Double): Double = when {
+        applied < target -> (applied + rampStep).coerceAtMost(target)
+        applied > target -> (applied - rampStep).coerceAtLeast(target)
+        else -> applied
     }
 
     private fun publish(stages: Map<String, Double>) {
