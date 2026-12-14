@@ -63,7 +63,7 @@ Nothing calls this module directly. An app depends on `:common:audio:output:real
 in at run time for Android:
 
 ```kotlin
-// :common:audio:output:real's build.gradle.kts
+// :common:audio:output:real's build.gradle.kts, inside kotlin { sourceSets { } }
 named("androidMain") {
     dependencies {
         runtimeOnly(projects.common.audio.output.native)

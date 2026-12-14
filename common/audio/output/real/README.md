@@ -1,22 +1,55 @@
 # `:common:audio:output:real`
 
-> The desktop audio output: a `SourceDataLine` fed by a dedicated render thread.
+> The production audio outputs: Oboe through a lock-free ring on Android, a `SourceDataLine` on
+> desktop, each fed by a dedicated render thread.
 
-The production implementation of `:common:audio:output:api` for the JVM target. It opens the line at
-the requested sample rate as mono signed 16-bit little-endian PCM, pulls mono floats from the
-renderer on its own thread, converts them to PCM and writes them to the line.
+The production implementations of `:common:audio:output:api`. Both pull mono floats from the
+renderer on their own thread. On Android the thread writes them into a lock-free ring that an Oboe
+stream's audio callback drains; on desktop it converts them to signed 16-bit PCM and writes them to a
+line. `commonMain` is empty: each target's implementation lives in its own source set.
 
-The Android half lands separately and is not in this module yet: `:common:audio:output:real`
-currently provides the desktop implementation only, and its `commonMain` is empty so an Android
-implementation can be added as `androidMain` without reshaping the module.
+The Android native code (the Oboe stream, the ring and the JNI functions) is in
+`:common:audio:output:native`, which this module pulls in at run time for Android only.
 
 ## Contents
 
 | Type | Source set | What it is |
 | --- | --- | --- |
+| `AndroidAudioOutput` | `androidMain` | `class AndroidAudioOutput(sampleRate: Int, renderer: AudioRenderer)`: the `AudioOutput` over an Oboe stream (mono float, low latency, exclusive where granted). |
+| `NativeAudio` | `androidMain` | `internal object`: the thin JNI surface, `external` functions plus `loadNativeLib()`. |
 | `DesktopAudioOutput` | `jvmMain` | `class DesktopAudioOutput(sampleRate: Int, renderer: AudioRenderer, framesPerBurst: Int = 512)`: the `AudioOutput` over `javax.sound.sampled.SourceDataLine`. |
 
 ## Behaviour to know
+
+### Android
+
+- **Threading.** `start()` starts a daemon thread named `sage-audio-output` and waits, at most 5 s,
+  for it to open and start the stream. That thread makes every native call for its stream (a guard
+  refuses any other thread) and does all rendering: Oboe's audio callback only copies from the ring,
+  and plays silence on an underrun. `stop()` clears the thread's flag and joins it with a 2 s bound;
+  the thread stops and closes the stream on its way out. The thread asks for
+  `THREAD_PRIORITY_URGENT_AUDIO` and keeps its default priority if refused.
+- **Feeding the ring.** The thread renders one burst at a time, the size Oboe reports, while the ring
+  holds no more than its target: 10 ms of audio or 4 bursts, whichever is more. Otherwise it parks for
+  half a burst, between 0.25 and 2 ms, and checks again. The ring holds 8192 frames, so the target
+  always fits.
+- **The clock.** `framesPlayed` is the stream's `getFramesRead()` plus the frames read by earlier
+  streams. The render thread publishes it after every step, so it lags the stream by at most about
+  one park. `stop()` freezes it at the last published value; frames the stream reads while it winds
+  down are not counted, so a restart continues from exactly the frozen value.
+- **Facts.** Until a stream has opened, `streamFacts` reports the requested modes (`LowLatency`,
+  `Exclusive`), a burst of 256 frames and no latency. Once one opens it reports what Oboe granted:
+  the performance and sharing modes, the burst size and `calculateLatencyMillis()`, which the render
+  thread refreshes every 250 ms. After `stop()` the latency is `null` again and the rest keeps its
+  last value. Devices on OpenSL ES report no latency.
+- **Failures.** `start()` throws `IllegalStateException` when the stream cannot open or start (with
+  Oboe's reason as the cause), when the native library cannot load, or when opening takes longer
+  than 5 s. `stop()` is safe to call afterwards. After a device disconnect Oboe closes the stream and
+  it stays silent until `stop()` and `start()` open a new one.
+- **Minified apps.** The module publishes a keep rule for `NativeAudio`, whose name and `external`
+  functions the JNI symbols embed.
+
+### Desktop
 
 - **Threading.** `start()` opens and starts the line, then hands rendering to a daemon thread named
   `sage-audio-output`. `stop()` stops the line (which unblocks a `write` in progress), joins that
@@ -36,24 +69,29 @@ implementation can be added as `androidMain` without reshaping the module.
 ## Using it
 
 ```kotlin
-val output = DesktopAudioOutput(
-    sampleRate = 44_100,
-    renderer = { buffer, frames ->
-        buffer.fill(0f, 0, frames)          // fill exactly `frames` mono floats
-        frames
-    },
-)
+val renderer = AudioRenderer { buffer, frames ->
+    buffer.fill(0f, 0, frames)              // fill exactly `frames` mono floats
+    frames
+}
+
+// androidMain
+val output: AudioOutput = AndroidAudioOutput(sampleRate = 48_000, renderer = renderer)
+// jvmMain
+val output: AudioOutput = DesktopAudioOutput(sampleRate = 44_100, renderer = renderer)
 
 output.start()
-// ... read output.framesPlayed as the audio clock
+// ... read output.framesPlayed as the audio clock, size buffers from output.streamFacts
 output.stop()
 ```
 
 ## Module facts
 
 - **Plugin:** `sage.kmp`
-- **Targets:** Android, JVM; the implementation is in `jvmMain`, so Android has none yet
-- **Source sets:** `commonMain` (empty), `jvmMain` (the implementation), `jvmTest` (the smoke test)
-- **SAGE dependencies:** `:common:audio:output:api` (`api`)
+- **Targets:** Android, JVM
+- **Source sets:** `commonMain` (empty), `androidMain` (the Oboe output and its JNI object),
+  `jvmMain` (the desktop output), `jvmTest` (the desktop smoke test)
+- **SAGE dependencies:** `:common:audio:output:api` (`api`), `:common:audio:output:native`
+  (`runtimeOnly`, Android only)
+- **Consumer keep rules:** `consumer-rules.pro` (keeps `NativeAudio`)
 - **Tests:** `DesktopAudioOutputTest` renders a short 440 Hz tone, waits on a bounded deadline for
   `framesPlayed` to advance and stops. With no audio line available it prints why and passes.
