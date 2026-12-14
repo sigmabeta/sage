@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.common.audio.synth
 
 import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.sin
 
 /**
@@ -53,7 +54,7 @@ object Synth {
     }
 }
 
-/** One run of the oscillator; its phase advances once per rendered frame. */
+/** One run of the oscillator; its phase and filter advance once per rendered frame. */
 private class Voice(
     private val waveform: Waveform,
     sampleRate: Int,
@@ -61,10 +62,16 @@ private class Voice(
 ) {
     private val phaseStep = frequencyHz / sampleRate
     private var phase = 0.0
+    private val noise = waveform as? Waveform.Noise
+    private var noiseState = noise?.seed ?: 0
+    private val filterAlpha = noise?.let { onePoleCoefficient(it.filter, sampleRate) } ?: 0.0
+    private var filterLastInput = 0f
+    private var filterLastOutput = 0f
 
     fun next(): Float = when (waveform) {
         Waveform.Sine -> nextSine()
         is Waveform.Square -> nextSquare(waveform.effectiveDutyCycle)
+        is Waveform.Noise -> nextNoise(waveform)
     }
 
     private fun nextSine(): Float {
@@ -79,6 +86,28 @@ private class Voice(
         return sample
     }
 
+    private fun nextNoise(noise: Waveform.Noise): Float {
+        noiseState = noiseState * LCG_MULTIPLIER + LCG_INCREMENT
+        val raw = ((noiseState shr NOISE_SHIFT) / NOISE_SCALE).coerceIn(LOW_LEVEL, HIGH_LEVEL)
+        return when (noise.filter) {
+            NoiseFilter.None -> raw
+            is NoiseFilter.LowPass -> lowPass(raw)
+            is NoiseFilter.HighPass -> highPass(raw)
+        }
+    }
+
+    private fun lowPass(sample: Float): Float {
+        filterLastOutput = ((UNITY - filterAlpha) * sample + filterAlpha * filterLastOutput).toFloat()
+        filterLastInput = sample
+        return filterLastOutput
+    }
+
+    private fun highPass(sample: Float): Float {
+        filterLastOutput = (filterAlpha * (filterLastOutput + sample - filterLastInput)).toFloat()
+        filterLastInput = sample
+        return filterLastOutput
+    }
+
     private fun advancePhase() {
         phase = (phase + phaseStep) % PHASE_PERIOD
     }
@@ -86,7 +115,27 @@ private class Voice(
     private companion object {
         const val TWO_PI = 2.0 * PI
         const val PHASE_PERIOD = 1.0
+        const val UNITY = 1.0
         const val HIGH_LEVEL = 1f
         const val LOW_LEVEL = -1f
+
+        // A 32-bit linear congruential generator: branch-free, allocation-free and identical on
+        // every target (Kotlin's Int arithmetic wraps).
+        const val LCG_MULTIPLIER = 1_664_525
+        const val LCG_INCREMENT = 1_013_904_223
+        const val NOISE_SHIFT = 8
+        const val NOISE_SCALE = 8_388_608f
     }
+}
+
+/** The one-pole smoothing coefficient for [filter] at [sampleRate]; 0 when there is no filter. */
+private fun onePoleCoefficient(filter: NoiseFilter, sampleRate: Int): Double = when (filter) {
+    NoiseFilter.None -> 0.0
+    is NoiseFilter.LowPass -> onePoleCoefficient(filter.cutoffHz, sampleRate)
+    is NoiseFilter.HighPass -> onePoleCoefficient(filter.cutoffHz, sampleRate)
+}
+
+private fun onePoleCoefficient(cutoffHz: Double, sampleRate: Int): Double {
+    require(cutoffHz > 0.0) { "cutoffHz must be positive" }
+    return exp(-2.0 * PI * cutoffHz / sampleRate)
 }
