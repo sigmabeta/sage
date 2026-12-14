@@ -24,7 +24,8 @@ interface AudioOutput {
     /**
      * Facts about the live stream, for buffer sizing and diagnostics.
      *
-     * The performance mode, sharing mode and burst size are fixed when the output is built.
+     * The performance mode, sharing mode and burst size are fixed when the output is built, or, on a
+     * platform that negotiates them, become what it granted once [start] has opened the stream.
      * [AudioStreamFacts.latencyMillis] may be `null` until [start] has opened the platform stream.
      */
     val streamFacts: AudioStreamFacts

@@ -26,7 +26,8 @@ contract stays free of Android and `javax.sound` types, so every target compiles
   and never moves backwards. `stop()` freezes it; a later `start` continues from where it stopped.
   Frames rendered but never played (for example those flushed by `stop`) do not advance it.
 - **The facts are mostly fixed.** Performance mode, sharing mode and burst size are fixed when the
-  output is built. `latencyMillis` may be `null` until `start` has opened the platform stream.
+  output is built, or, where the platform negotiates them (Android), become what it granted once
+  `start` has opened the stream. `latencyMillis` may be `null` until `start` has opened the platform stream.
 - **Ownership.** `start` renders on the output's own thread and never blocks the caller; `stop` is
   safe when not started and safe to repeat.
 
