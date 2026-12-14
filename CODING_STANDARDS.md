@@ -76,7 +76,7 @@ each implementation apart so a consumer can depend on the contract without dragg
 | `:real` | The production implementation of `:api` | KMP; use `androidMain`/`jvmMain`/`jsMain` only for a genuine platform seam |
 | `:fake` | Deterministic, in-memory test doubles implementing `:api` | KMP; no I/O and no clock |
 | `:di` | Metro bindings that select the implementation | The targets its consumers need; plain `sage.di` setup, no logic |
-| `:native` | Build/packaging companion for a `:real` that wraps a native library | Android-only CMake/NDK leaf; host targets build the same source tree |
+| `:native` | Build/packaging companion for a `:real` that wraps a native library | Android-only CMake/NDK leaf; host targets build the same source tree, unless the platform library exists only on Android (see the exception below) |
 
 A feature with Paparazzi goldens adds an Android-only `:screenshot` companion. It is a test module
 and never a runtime dependency.
@@ -96,21 +96,24 @@ Rules:
 A `:real` that wraps a native core adds a `:native` companion. It is build and packaging glue, never
 an API:
 
-- `:real` declares it `runtimeOnly` for Android and host-builds the same native source tree for the
-  JVM target. Nothing compiles against `:native`.
+- `:real` declares it `runtimeOnly` for Android and, when the platform library is host-buildable,
+  host-builds the same native source tree for the JVM target. Nothing compiles against `:native`.
 - The JNI surface is one thin object of `external` functions plus `loadNativeLib`; no pointer, handle
   or platform type escapes into `commonMain`.
 - Every native call is confined to one thread. Shared code owns the dispatcher and the lifecycle, and
-  a test asserts the confinement.
+  a test asserts the confinement. An Android-only leaf has no shared code to hand them to, so the
+  platform implementation (`androidMain`) owns the render thread and its lifecycle.
 - A native change is verified on host and device by rendering the same corpus through both builds and
   diffing the output.
 
 An Android-only native leaf whose platform library exists only on Android — an Oboe audio stream, for
 example — keeps no host build: there is no host implementation to build against, so the host-build
 and host-versus-device corpus rules above do not apply to it. It still follows the thin JNI object and
-the one-thread confinement with its test, and a device test opens the real stream. Its README states
-that it has no host build and why. The exception is only for a platform library that is genuinely
-Android-only; a core that compiles for the host keeps the host build and the corpus diff.
+the one-thread confinement with its test, and a device test opens the real stream. Helper code that
+serves only the Android stream — a portable ring buffer that feeds it, say — may ship without a host
+test, since no host consumer builds it; a helper that a host consumer also builds keeps its host test.
+Its README states that it has no host build and why. The exception is only for a platform library that
+is genuinely Android-only; a core that compiles for the host keeps the host build and the corpus diff.
 
 ## DI is Metro, and screen ViewModels are screen-scoped
 
@@ -241,7 +244,7 @@ it touches have run on their target.
   semantics dump.
 - A change to native or rendered output is verified by rendering the same corpus through both builds
   and diffing the result, not only by a build. An Android-only native leaf (see "Split a logical
-  module …") has no host build; its device test is the proof.
+  module …") has no host build; its device test is the proof, for the helper code it carries as well.
 - A device, browser, WASM or release gate is done when it has run on that target. Record what ran and
   what a human must still run in the change description.
 

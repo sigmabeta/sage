@@ -19,6 +19,9 @@ gain, so a note renders identically on every target.
 - `Synth.render` adds into the buffer, so several calls mix. Every written sample is clamped to
   `Synth.MIN_SAMPLE..Synth.MAX_SAMPLE` (`-1f..1f`), whatever the gain.
 - Each call renders one note from phase zero: call once per note, not once per buffer chunk.
+- `render` renders one whole note from phase zero and takes no start frame, so a pull renderer must
+  pre-render a click into a buffer and copy the window it needs; it cannot resume a click across
+  render boundaries.
 - The envelope is time-based: stage lengths are seconds × sample rate, rounded to frames. When the
   note is shorter than all its stages they squeeze proportionally and release keeps the frames that
   remain, so a release is never skipped and the last frame of the note is exactly zero.
