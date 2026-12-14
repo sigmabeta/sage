@@ -11,6 +11,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.android.app` | Android application modules | none |
 | `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin |
 | `sage.android.benchmark` | Macrobenchmark (`com.android.test`) modules | none |
+| `sage.android.native` | Android library modules with C/C++ code built by CMake | same as `sage.android`; the [NDK, CMake and prefab](#what-sageandroidnative-configures) |
 | `sage.compose.kmp` | Multiplatform Compose modules | same as `sage.kmp` + Compose Multiplatform |
 | `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
 | `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory and action delay |
@@ -42,6 +43,55 @@ name contains a `:`. Windows refuses that as a file name, so a JVM compile on Wi
 - JVM 17 source/target compatibility
 - Core library desugaring enabled
 - `detekt-config.yml` from repo root
+
+## What `sage.android.native` configures
+
+Everything `sage.android` does, plus the native build of a library module's C/C++ code:
+
+- NDK 29.0.14206865 and CMake 3.22.1, pinned (both in the [SDK spec](consuming-sage.md#android-sdk-packages)'s
+  `native-packages`)
+- `externalNativeBuild.cmake` pointed at the module's `src/main/cpp/CMakeLists.txt`
+- `buildFeatures.prefab`, so the module can link native libraries published to Maven (Oboe, for one) with
+  `find_package` in its `CMakeLists.txt`
+- the CMake argument `-DANDROID_STL=c++_shared`, the STL prefab packages expect
+
+The module keeps its sources, ABIs and compiler flags in its own `CMakeLists.txt` and `android {}` block:
+
+```
+my-module/
+  build.gradle.kts
+  src/main/cpp/CMakeLists.txt   # add_library(... SHARED ...), find_package(...) for prefab packages
+  src/main/cpp/*.cpp
+```
+
+The Kotlin side lives in the `:real` that wraps the library, not here: `:real` declares the leaf
+`runtimeOnly` for Android and loads it through one thin JNI object of `external` functions. Nothing
+compiles against the native module, so it holds no Kotlin sources.
+
+A module whose `CMakeLists.txt` lives elsewhere names it in the `sageAndroidNative` block:
+
+```kotlin
+sageAndroidNative {
+    cmakePath = layout.projectDirectory.file("native/CMakeLists.txt")
+}
+```
+
+The path is read once the module's script has run, so the block can come anywhere in it. A path the module sets
+itself in `android.externalNativeBuild.cmake` wins over the block's. The versions and the STL argument are set when
+the plugin is applied, so the module's `android {}` block overrides them by assigning, and adds CMake arguments with
+`defaultConfig.externalNativeBuild.cmake.arguments += ...`.
+
+The plugin does not install or look up the NDK or CMake while configuring: AGP finds them in the SDK when a native
+build runs. A machine or CI runner that builds the module needs both installed. SAGE's setup action installs the spec's
+`native-packages` by default only when the repository tracks a `CMakeLists.txt` outside `sage/`, so an app that
+builds a SAGE `sage.android.native` module but has no CMake sources of its own gets neither. Such an app sets
+`android-native: 'true'` on the setup action and the static-analysis workflow in every job that builds the module
+(see [`.github/README.md`](../.github/README.md)).
+
+Each native library packages its own `libc++_shared.so`, so an app with two such modules, or one and an AAR that
+bundles the shared STL, fails packaging on the duplicate file. The app keeps one copy with
+`android { packaging.jniLibs.pickFirsts += "**/libc++_shared.so" }`, which is safe as long as every copy comes from
+an NDK at least as new as the others need.
 
 ## What `sage.jvm` configures
 

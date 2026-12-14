@@ -12,6 +12,12 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `appcomm` | `net.sigmabeta.sage:appcomm` | App-wide communication bus (Moshi + KSP) |
 | `appinfo` | `net.sigmabeta.sage:appinfo` | App version / build info |
 | `atomic-files` | `net.sigmabeta.sage:atomic-files` | Atomic file writes for plain JVM code |
+| `audio/gain` | `net.sigmabeta.sage:gain` | Keyed gain stages whose product is the target, an anti-click ramp and an output clamp for mono float frames (KMP) |
+| `audio/output-api` | `net.sigmabeta.sage:output-api` | Pull-based audio-output contract: render callback, output interface and stream facts (KMP, contract only) |
+| `audio/output-fake` | `net.sigmabeta.sage:output-fake` | Deterministic audio output that tests pump by hand, with no clock and no I/O (KMP; add to test source sets) |
+| `audio/output-native` | `net.sigmabeta.sage:output-native` | The Android output's native half: an Oboe stream fed from a lock-free ring buffer, built with CMake (Android only; packaging for `audio/output-real`, never an API) |
+| `audio/output-real` | `net.sigmabeta.sage:output-real` | Audio output with a dedicated render thread: Oboe through a lock-free ring on Android, `javax.sound.sampled.SourceDataLine` on desktop (KMP; Android needs the NDK and CMake) |
+| `audio/synth` | `net.sigmabeta.sage:synth` | Deterministic mono synth rendering: sine, square and seeded noise through a time-based envelope, mixed into a float buffer (KMP) |
 | `connectivity` | `net.sigmabeta.sage:connectivity` | Network connectivity state |
 | `coroutines` | `net.sigmabeta.sage:coroutines` | Dispatcher sets, app-scope factory with a `SupervisorJob` |
 | `coroutines-bindings` | `net.sigmabeta.sage:coroutines-bindings` | Opt-in Metro binding containers for dispatchers and the app scope |

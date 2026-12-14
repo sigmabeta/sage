@@ -7,8 +7,11 @@ warningsAsErrors=true
 ```
 
 - Kotlin: `allWarningsAsErrors` on every compilation of `sage.android`, `sage.jvm`, `sage.kmp` (and so
-  `sage.compose.*`, `sage.screenshot`, `sage.compose.uitest`, `sage.kmp.js`), `sage.android.app`,
-  `sage.compose.android.app`, `sage.android.benchmark` and `sage.js.app`.
+  `sage.android.native`, `sage.compose.*`, `sage.screenshot`, `sage.compose.uitest`, `sage.kmp.js`), `sage.android.app`,
+  `sage.compose.android.app`, `sage.android.benchmark` and `sage.js.app`. C/C++ in a `sage.android.native` module
+  is not covered: the convention passes none, though a module's own `CMakeLists.txt` may add
+  `-Werror` (SAGE's audio output native module does). Whatever a module does not turn into an error
+  stays a warning.
 - Android lint, in the same Android modules: `warningsAsErrors`, with `abortOnError` always on. Lint reads SAGE's
   configuration (`sage-build-logic/convention/src/main/resources/net/sigmabeta/sage/lint/sage-lint.xml`, written to
   `.gradle/sage/sage-lint.xml` because lint takes a file), which ignores findings in third-party binaries no module
