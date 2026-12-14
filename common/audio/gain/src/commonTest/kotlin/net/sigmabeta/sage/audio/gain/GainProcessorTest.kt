@@ -1,7 +1,9 @@
 package net.sigmabeta.sage.audio.gain
 
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class GainProcessorTest {
     @Test
@@ -103,5 +105,67 @@ class GainProcessorTest {
     @Test
     fun `the default ramp step reaches full scale in ten milliseconds at 48 kHz`() {
         assertEquals(1.0 / (0.010 * 48_000.0), GainProcessor.DEFAULT_RAMP_STEP)
+    }
+
+    @Test
+    fun `process scales only the frames in the requested range`() {
+        val processor = GainProcessor(rampStep = 10.0)
+        processor.setStage("master", 0.5)
+        processor.process(FloatArray(1))
+        val buffer = FloatArray(5) { 1f }
+
+        processor.process(buffer, offset = 1, count = 3)
+
+        assertContentEquals(floatArrayOf(1f, 0.5f, 0.5f, 0.5f, 1f), buffer)
+    }
+
+    @Test
+    fun `a boosted buffer latches at unity instead of wrapping`() {
+        val processor = GainProcessor(rampStep = 10.0)
+        processor.setStage("boost", 2.0)
+        processor.process(FloatArray(1))
+        val buffer = floatArrayOf(-1f, -0.4f, 0.4f, 1f)
+
+        processor.process(buffer)
+
+        assertContentEquals(floatArrayOf(-1f, -0.8f, 0.8f, 1f), buffer)
+    }
+
+    @Test
+    fun `a unity full buffer is left untouched even outside the clamp range`() {
+        val processor = GainProcessor()
+        val buffer = floatArrayOf(-1.5f, 0f, 1.5f)
+        val expected = buffer.copyOf()
+
+        processor.process(buffer)
+
+        assertContentEquals(expected, buffer)
+    }
+
+    @Test
+    fun `a sub-range process still clamps outside the clamp range`() {
+        val processor = GainProcessor()
+        val buffer = floatArrayOf(-1.5f, 1.5f)
+
+        processor.process(buffer, offset = 0, count = 1)
+
+        assertEquals(-1f, buffer[0])
+        assertEquals(1.5f, buffer[1])
+    }
+
+    @Test
+    fun `a stage change mid-ramp keeps every frame within one step`() {
+        val processor = GainProcessor(rampStep = 0.1)
+        processor.setStage("master", 0.25)
+        processor.process(FloatArray(2))
+
+        processor.setStage("master", 2.0)
+        var previous = processor.appliedGain
+        repeat(20) {
+            processor.process(FloatArray(1))
+            val delta = processor.appliedGain - previous
+            assertTrue(delta >= 0.0 && delta <= 0.1 + 1e-9, "delta $delta left the bound")
+            previous = processor.appliedGain
+        }
     }
 }

@@ -55,15 +55,27 @@ class GainProcessor(
     }
 
     /**
-     * Scales [buffer] in place and advances the ramp by one step per frame.
+     * Scales `buffer[offset until offset + count]` in place and advances the ramp by one step per
+     * frame.
      *
-     * Each frame is multiplied by the gain in force when the frame starts, then the applied gain
-     * moves toward the target by at most [rampStep]. Only one thread may call this at a time.
+     * Each frame is multiplied by the gain in force when the frame starts and clamped to
+     * [MIN_SAMPLE]..[MAX_SAMPLE], then the applied gain moves toward the target by at most
+     * [rampStep]. When the target and the applied gain are both unity and the whole buffer is
+     * requested, the buffer is left untouched. Only one thread may call this at a time.
      */
-    fun process(buffer: FloatArray) {
+    fun process(
+        buffer: FloatArray,
+        offset: Int = 0,
+        count: Int = buffer.size - offset,
+    ) {
+        require(offset >= 0 && count >= 0 && offset + count <= buffer.size) {
+            "offset $offset and count $count do not fit a buffer of ${buffer.size} frames."
+        }
         val target = published.targetGain
-        for (index in buffer.indices) {
-            buffer[index] = (buffer[index] * applied).toFloat()
+        val wholeBuffer = offset == 0 && count == buffer.size
+        if (wholeBuffer && applied == UNITY && target == UNITY) return
+        for (index in offset until offset + count) {
+            buffer[index] = (buffer[index] * applied).coerceIn(MIN_SAMPLE, MAX_SAMPLE).toFloat()
             applied = approach(target)
         }
     }
