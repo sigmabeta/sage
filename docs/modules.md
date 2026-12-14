@@ -14,6 +14,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `atomic-files` | `net.sigmabeta.sage:atomic-files` | Atomic file writes for plain JVM code |
 | `audio/output/api` | `net.sigmabeta.sage:api` | Pull-based audio-output contract: render callback, output interface and stream facts (KMP, contract only) |
 | `audio/output/fake` | `net.sigmabeta.sage:fake` | Deterministic audio output that tests pump by hand, with no clock and no I/O (KMP; add to test source sets) |
+| `audio/output/real` | `net.sigmabeta.sage:real` | Desktop audio output over `javax.sound.sampled.SourceDataLine` with a dedicated render thread (KMP; Android implementation lands separately) |
 | `connectivity` | `net.sigmabeta.sage:connectivity` | Network connectivity state |
 | `coroutines` | `net.sigmabeta.sage:coroutines` | Dispatcher sets, app-scope factory with a `SupervisorJob` |
 | `coroutines-bindings` | `net.sigmabeta.sage:coroutines-bindings` | Opt-in Metro binding containers for dispatchers and the app scope |

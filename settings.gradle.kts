@@ -69,6 +69,7 @@ include(
     ":common:atomic-files",
     ":common:audio:output:api",
     ":common:audio:output:fake",
+    ":common:audio:output:real",
     ":common:connectivity",
     ":common:coroutines",
     ":common:coroutines-bindings",
