@@ -1,4 +1,4 @@
-package net.sigmabeta.sage.common.audio.synth
+package net.sigmabeta.sage.audio.synth
 
 import kotlin.math.abs
 import kotlin.test.Test

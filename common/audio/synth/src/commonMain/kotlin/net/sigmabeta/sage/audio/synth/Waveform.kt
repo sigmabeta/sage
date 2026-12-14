@@ -1,4 +1,4 @@
-package net.sigmabeta.sage.common.audio.synth
+package net.sigmabeta.sage.audio.synth
 
 /** A waveform [Synth] can render. */
 sealed interface Waveform {
