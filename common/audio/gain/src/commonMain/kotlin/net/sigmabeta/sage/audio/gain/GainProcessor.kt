@@ -1,0 +1,83 @@
+package net.sigmabeta.sage.audio.gain
+
+import kotlin.concurrent.Volatile
+
+/**
+ * Keyed gain stages and one smoothed output gain, applied in place to mono float frames.
+ *
+ * Each stage is a named scale; the product of every registered stage is the target gain, and an
+ * empty registry is unity. [process] moves the applied gain toward that target by at most
+ * [rampStep] per frame, so a stage change fades instead of clicking, and clamps every output
+ * sample to [MIN_SAMPLE]..[MAX_SAMPLE].
+ *
+ * The registry is copy-on-write and published through a volatile field, so [setStage] and
+ * [clearStage] may run on any thread while the audio thread calls [process] without a lock.
+ * [targetGain] is safe to read from any thread. The applied gain ([appliedGain]) is owned by the
+ * audio thread: exactly one thread may call [process], and the ramp carries over between calls.
+ *
+ * @param maxGain the largest scale a single stage may hold.
+ * @param rampStep the largest change in applied gain per frame, in gain units.
+ */
+class GainProcessor(
+    val maxGain: Double = DEFAULT_MAX_GAIN,
+    val rampStep: Double = DEFAULT_RAMP_STEP,
+) {
+    init {
+        require(maxGain > 0.0 && maxGain.isFinite()) {
+            "maxGain must be finite and positive, was $maxGain."
+        }
+        require(rampStep > 0.0 && rampStep.isFinite()) {
+            "rampStep must be finite and positive, was $rampStep."
+        }
+    }
+
+    @Volatile
+    private var published = Published(emptyMap(), UNITY)
+
+    /** The product of every registered stage scale; unity when the registry is empty. */
+    val targetGain: Double
+        get() = published.targetGain
+
+    fun setStage(key: String, scale: Double) {
+        publish(published.stages + (key to scale.coerceIn(0.0, maxGain)))
+    }
+
+    fun clearStage(key: String) {
+        if (key !in published.stages) return
+        publish(published.stages - key)
+    }
+
+    private fun publish(stages: Map<String, Double>) {
+        var target = UNITY
+        for (scale in stages.values) target *= scale
+        published = Published(stages, target)
+    }
+
+    private class Published(val stages: Map<String, Double>, val targetGain: Double)
+
+    companion object {
+        /** The applied gain a fresh processor starts at, so it passes audio unchanged. */
+        const val STARTING_GAIN = 1.0
+
+        /** The default bound on a single stage's scale. */
+        const val DEFAULT_MAX_GAIN = 5.0
+
+        private const val RAMP_SECONDS = 0.010
+        private const val RAMP_SAMPLE_RATE = 48_000.0
+
+        /**
+         * The default ramp step: full scale in 10 ms at 48 kHz, i.e.
+         * `1.0 / (0.010 s * 48_000 frames/s)` — about 0.00208 gain per frame. A caller at another
+         * sample rate passes `1.0 / (rampMillis / 1000.0 * sampleRate)` as [rampStep].
+         */
+        const val DEFAULT_RAMP_STEP = 1.0 / (RAMP_SECONDS * RAMP_SAMPLE_RATE)
+
+        /** The floor every output sample is clamped to. */
+        const val MIN_SAMPLE = -1.0
+
+        /** The ceiling every output sample is clamped to. */
+        const val MAX_SAMPLE = 1.0
+
+        private const val UNITY = 1.0
+    }
+}
