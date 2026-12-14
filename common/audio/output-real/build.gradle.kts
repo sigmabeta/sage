@@ -26,13 +26,13 @@ kotlin {
     sourceSets {
         named("commonMain") {
             dependencies {
-                api(projects.common.audio.output.api)
+                api(projects.common.audio.outputApi)
             }
         }
         named("androidMain") {
             dependencies {
                 // libsage_audio_output.so and Oboe, loaded at run time; nothing compiles against it.
-                runtimeOnly(projects.common.audio.output.native)
+                runtimeOnly(projects.common.audio.outputNative)
             }
         }
         named("jvmTest") {

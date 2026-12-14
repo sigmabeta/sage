@@ -1,15 +1,15 @@
-# `:common:audio:output:real`
+# `:common:audio:output-real`
 
 > The production audio outputs: Oboe through a lock-free ring on Android, a `SourceDataLine` on
 > desktop, each fed by a dedicated render thread.
 
-The production implementations of `:common:audio:output:api`. Both pull mono floats from the
+The production implementations of `:common:audio:output-api`. Both pull mono floats from the
 renderer on their own thread. On Android the thread writes them into a lock-free ring that an Oboe
 stream's audio callback drains; on desktop it converts them to signed 16-bit PCM and writes them to a
 line. `commonMain` is empty: each target's implementation lives in its own source set.
 
 The Android native code (the Oboe stream, the ring and the JNI functions) is in
-`:common:audio:output:native`, which this module pulls in at run time for Android only.
+`:common:audio:output-native`, which this module pulls in at run time for Android only.
 
 ## Contents
 
@@ -100,13 +100,13 @@ output.stop()
 - **Source sets:** `commonMain` (empty), `androidMain` (the Oboe output and its JNI object),
   `jvmMain` (the desktop output), `jvmTest` (the desktop smoke test), `androidDeviceTest` (the
   instrumented test)
-- **SAGE dependencies:** `:common:audio:output:api` (`api`), `:common:audio:output:native`
+- **SAGE dependencies:** `:common:audio:output-api` (`api`), `:common:audio:output-native`
   (`runtimeOnly`, Android only)
 - **Consumer keep rules:** `consumer-rules.pro` (keeps `NativeAudio`)
 - **Tests:** `DesktopAudioOutputTest` renders a short 440 Hz tone, waits on a bounded deadline for
   `framesPlayed` to advance and stops. With no audio line available it prints why and passes.
   `AndroidAudioOutputDeviceTest` (instrumented, run with
-  `./gradlew :common:audio:output:real:connectedAndroidDeviceTest` on a connected device; the gate
+  `./gradlew :common:audio:output-real:connectedAndroidDeviceTest` on a connected device; the gate
   does not run it) opens a 48 kHz stream, plays a quiet 440 Hz sine for about 300 ms, checks the clock
   advances, freezes on `stop()` and resumes on a restart, and checks every native call came from the
   render thread. It logs the granted facts under the tag `SageAudioOutput` and sends them as

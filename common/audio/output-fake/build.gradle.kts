@@ -10,7 +10,7 @@ kotlin {
     sourceSets {
         named("commonMain") {
             dependencies {
-                api(projects.common.audio.output.api)
+                api(projects.common.audio.outputApi)
             }
         }
         named("commonTest") {

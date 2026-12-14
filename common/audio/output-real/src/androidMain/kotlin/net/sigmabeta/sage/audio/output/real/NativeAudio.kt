@@ -1,7 +1,7 @@
 package net.sigmabeta.sage.audio.output.real
 
 /**
- * The JNI surface of `libsage_audio_output.so` (built by `:common:audio:output:native`): one thin
+ * The JNI surface of `libsage_audio_output.so` (built by `:common:audio:output-native`): one thin
  * object of `external` functions over an Oboe stream and the ring that feeds it.
  *
  * The native symbols embed this object's package and name

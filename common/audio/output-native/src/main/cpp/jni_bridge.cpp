@@ -1,4 +1,4 @@
-// The JNI surface of :common:audio:output:real's Android output.
+// The JNI surface of :common:audio:output-real's Android output.
 //
 // Coupling: these symbol names embed the Kotlin class that declares the `external` functions,
 // `net.sigmabeta.sage.audio.output.real.NativeAudio` (an `object`, so each function receives the

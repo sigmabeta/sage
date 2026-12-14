@@ -1,5 +1,5 @@
 plugins {
-    // Android-only native packaging for :common:audio:output:real. It has no Kotlin sources and no
+    // Android-only native packaging for :common:audio:output-real. It has no Kotlin sources and no
     // API: :real loads the library it builds, and nothing compiles against it.
     alias(libs.plugins.sage.android.native)
 }

@@ -1,8 +1,8 @@
-# `:common:audio:output:native`
+# `:common:audio:output-native`
 
 > The native half of the Android audio output: an Oboe stream fed from a lock-free ring buffer.
 
-Build and packaging glue for `:common:audio:output:real`, never an API. It builds one shared
+Build and packaging glue for `:common:audio:output-real`, never an API. It builds one shared
 library, `libsage_audio_output.so`, from C++ sources with CMake and links Oboe through prefab. It has
 no Kotlin sources: `:real` declares it `runtimeOnly` for Android, loads the library and calls it
 through one thin object of `external` functions. Nothing compiles against this module.
@@ -60,14 +60,14 @@ The desktop output is `javax.sound` in `:real`'s `jvmMain`, so this native tree 
 
 ## Using it
 
-Nothing calls this module directly. An app depends on `:common:audio:output:real`, which brings it
+Nothing calls this module directly. An app depends on `:common:audio:output-real`, which brings it
 in at run time for Android:
 
 ```kotlin
-// :common:audio:output:real's build.gradle.kts, inside kotlin { sourceSets { } }
+// :common:audio:output-real's build.gradle.kts, inside kotlin { sourceSets { } }
 named("androidMain") {
     dependencies {
-        runtimeOnly(projects.common.audio.output.native)
+        runtimeOnly(projects.common.audio.outputNative)
     }
 }
 ```
@@ -79,4 +79,4 @@ named("androidMain") {
 - **Source sets:** `src/main/cpp` (C++ only)
 - **Dependencies:** Oboe (`com.google.oboe:oboe`, `implementation`, prefab)
 - **SAGE dependencies:** none (leaf)
-- **Tests:** none here; `:common:audio:output:real`'s device test exercises the library on a phone.
+- **Tests:** none here; `:common:audio:output-real`'s device test exercises the library on a phone.

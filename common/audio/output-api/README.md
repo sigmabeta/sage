@@ -1,9 +1,9 @@
-# `:common:audio:output:api`
+# `:common:audio:output-api`
 
 > The pull-based audio-output contract: a render callback, the output interface, and its stream facts.
 
 A leaf module of interfaces and value types. Nothing here opens a device: an app binds `AudioOutput`
-to the implementation its target provides, and a test binds it to `:common:audio:output:fake`. The
+to the implementation its target provides, and a test binds it to `:common:audio:output-fake`. The
 contract stays free of Android and `javax.sound` types, so every target compiles it unchanged.
 
 ## Contents
