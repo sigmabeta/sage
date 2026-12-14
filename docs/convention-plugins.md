@@ -62,8 +62,11 @@ my-module/
   build.gradle.kts
   src/main/cpp/CMakeLists.txt   # add_library(... SHARED ...), find_package(...) for prefab packages
   src/main/cpp/*.cpp
-  src/main/kotlin/...           # the Kotlin side, loading the library with System.loadLibrary
 ```
+
+The Kotlin side lives in the `:real` that wraps the library, not here: `:real` declares the leaf
+`runtimeOnly` for Android and loads it through one thin JNI object of `external` functions. Nothing
+compiles against the native module, so it holds no Kotlin sources.
 
 A module whose `CMakeLists.txt` lives elsewhere names it in the `sageAndroidNative` block:
 
