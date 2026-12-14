@@ -8,6 +8,11 @@ kotlin {
     android {
         namespace = "net.sigmabeta.sage.common.audio.output.real"
 
+        // The instrumented test that opens a real Oboe stream on a phone. The gate does not run it.
+        withDeviceTest {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
+
         // Keeps NativeAudio's name and its external functions, which the JNI symbols embed, in a
         // minified app.
         optimization {
@@ -33,6 +38,13 @@ kotlin {
         named("jvmTest") {
             dependencies {
                 implementation(kotlin("test"))
+            }
+        }
+        named("androidDeviceTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.androidx.test.runner)
+                implementation(libs.androidx.test.ext.junit)
             }
         }
     }

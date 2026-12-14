@@ -89,9 +89,17 @@ output.stop()
 - **Plugin:** `sage.kmp`
 - **Targets:** Android, JVM
 - **Source sets:** `commonMain` (empty), `androidMain` (the Oboe output and its JNI object),
-  `jvmMain` (the desktop output), `jvmTest` (the desktop smoke test)
+  `jvmMain` (the desktop output), `jvmTest` (the desktop smoke test), `androidDeviceTest` (the
+  instrumented test)
 - **SAGE dependencies:** `:common:audio:output:api` (`api`), `:common:audio:output:native`
   (`runtimeOnly`, Android only)
 - **Consumer keep rules:** `consumer-rules.pro` (keeps `NativeAudio`)
 - **Tests:** `DesktopAudioOutputTest` renders a short 440 Hz tone, waits on a bounded deadline for
   `framesPlayed` to advance and stops. With no audio line available it prints why and passes.
+  `AndroidAudioOutputDeviceTest` (instrumented, run with
+  `./gradlew :common:audio:output:real:connectedAndroidDeviceTest` on a connected device; the gate
+  does not run it) opens a 48 kHz stream, plays a quiet 440 Hz sine for about 300 ms, checks the clock
+  advances, freezes on `stop()` and resumes on a restart, and checks every native call came from the
+  render thread. It logs the granted facts under the tag `SageAudioOutput` and sends them as
+  instrumentation status keys (`sage_audio_performance_mode`, `sage_audio_sharing_mode`,
+  `sage_audio_frames_per_burst`, `sage_audio_latency_ms`), which `am instrument -r` prints.
