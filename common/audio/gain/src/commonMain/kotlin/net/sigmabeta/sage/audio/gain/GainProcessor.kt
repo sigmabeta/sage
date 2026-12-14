@@ -45,10 +45,12 @@ class GainProcessor(
     val appliedGain: Double
         get() = applied
 
+    /** Registers [key] at [scale], clamped to `0.0..maxGain`. Safe from any thread. */
     fun setStage(key: String, scale: Double) {
         publish(published.stages + (key to scale.coerceIn(0.0, maxGain)))
     }
 
+    /** Removes [key]; other stages keep their scales. Safe from any thread. */
     fun clearStage(key: String) {
         if (key !in published.stages) return
         publish(published.stages - key)
