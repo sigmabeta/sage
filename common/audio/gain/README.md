@@ -46,8 +46,16 @@ gain.setStage("master", 0.8) // target 0.8, fades from unity
 gain.setStage("duck", 0.5) // target 0.4
 gain.clearStage("duck") // target back to 0.8
 
-gain.process(frames) // the whole buffer
-gain.process(frames, offset = 64, count = 256) // one range of it
+gain.process(samples) // a whole buffer
+gain.process(samples, offset = 64, count = 256) // one range of it
+
+// Inside an audio-output renderer only buffer[0 until frames] is this call's audio,
+// and the buffer may be larger, so process exactly that range.
+val renderer = AudioRenderer { buffer, frames ->
+    source.render(buffer, frames)
+    gain.process(buffer, 0, frames)
+    frames
+}
 ```
 
 ## Module facts

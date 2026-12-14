@@ -85,14 +85,25 @@ class FakeAudioOutputTest {
     }
 
     @Test
-    fun `a short render advances by the frames the renderer wrote`() {
+    fun `a short render advances by the whole window`() {
         val renderer = RecordingRenderer(shortFrames = 10)
         val output = FakeAudioOutput(renderer)
 
         output.start()
         output.renderFrames(32)
 
-        assertEquals(10L, output.framesPlayed)
+        assertEquals(32L, output.framesPlayed)
+    }
+
+    @Test
+    fun `the renderer's return value never shrinks the clock`() {
+        val output = FakeAudioOutput(renderer = { _, _ -> -5 })
+
+        output.start()
+        output.renderFrames(16)
+        output.renderFrames(16)
+
+        assertEquals(32L, output.framesPlayed)
     }
 
     @Test

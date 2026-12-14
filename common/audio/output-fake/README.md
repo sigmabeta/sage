@@ -17,8 +17,11 @@ until a real device catches up. Add it to a module's test source set, never to i
 
 - `start()` only flips a flag; `stop()` flips it back. There is no thread and no device.
 - `renderFrames(frames)` calls the renderer once with a fresh `FloatArray(frames)` and advances
-  `framesPlayed` by the number the renderer wrote (a short render advances less). While stopped it
-  does nothing and does not call the renderer.
+  `framesPlayed` by `frames`, the whole window, as a real output does: a short render is padded
+  with silence that still plays, so the renderer's return value never shrinks the clock. While
+  stopped it does nothing and does not call the renderer.
+- `renderFrames` runs the renderer on the caller's thread, so an exception it throws reaches the
+  test with the clock unchanged; the real outputs catch and log it on their render thread instead.
 - `framesPlayed` starts at `0`, never moves backwards, and a restart continues from where it
   stopped.
 - `streamFacts` reports exactly what the constructor was given; the defaults are 44 100 Hz, a
@@ -49,4 +52,5 @@ output.renderFrames(128)                    // frozen: still 128
 - **SAGE dependencies:** `:common:audio:output-api` (`api`)
 - **Tests:** `FakeAudioOutputTest` pins the external behaviour of the contract — the zero clock
   before start, a 128-frame pump, the buffer the renderer receives, the frozen clock after stop,
-  repeated pumps, a restart, a short render, and the stream facts it was built with.
+  repeated pumps, a restart, a short render advancing by the whole window, a return value that
+  never shrinks the clock, and the stream facts it was built with.

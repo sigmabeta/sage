@@ -38,16 +38,18 @@ class FakeAudioOutput(
     private var started = false
 
     /**
-     * Pulls [frames] frames from the renderer once and advances [framesPlayed] by the number the
-     * renderer wrote.
+     * Pulls [frames] frames from the renderer once and advances [framesPlayed] by [frames], the
+     * whole window, as a real output does: a short render is padded with silence that still plays,
+     * so the renderer's return value never shrinks the clock.
      *
      * Does nothing while the output is not started, so a test can stop it and assert the clock
-     * froze. The renderer receives a fresh array of exactly [frames] entries.
+     * froze. The renderer receives a fresh array of exactly [frames] entries, and an exception it
+     * throws reaches the caller with the clock unchanged.
      */
     fun renderFrames(frames: Int) {
         if (!started || frames <= 0) return
-        val buffer = FloatArray(frames)
-        framesPlayed += renderer.render(buffer, frames).coerceIn(0, frames)
+        renderer.render(FloatArray(frames), frames)
+        framesPlayed += frames
     }
 
     override fun start() {

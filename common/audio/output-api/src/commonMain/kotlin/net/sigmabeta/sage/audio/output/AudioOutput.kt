@@ -13,11 +13,18 @@ interface AudioOutput {
     val sampleRate: Int
 
     /**
-     * The audio clock: frames played since the output was first started.
+     * The audio clock: frames the stream has consumed (played) since the output was first started.
      *
+     * It counts whole render windows, including the silence an output pads after a short
+     * [AudioRenderer.render] and the silence a platform plays on an underrun, because the device
+     * played those frames too. On a real output it comes from the platform's own playback position.
      * It is `0` before the first [start], advances only as frames are played, and never moves
      * backwards: [stop] freezes it and a later [start] continues from where it stopped. Frames
      * rendered but not played (for example those flushed by [stop]) do not advance it.
+     *
+     * The value is what the stream has consumed, which runs ahead of what is audible by the output
+     * latency; subtracting [AudioStreamFacts.latencyMillis] (as frames) approximates what the
+     * listener hears now.
      */
     val framesPlayed: Long
 
@@ -33,9 +40,12 @@ interface AudioOutput {
     /**
      * Opens the platform stream and starts pulling from the renderer on the output's own thread.
      *
-     * Never blocks on the caller's thread beyond opening the device. Calling it while started does
-     * nothing. A platform that cannot open the stream throws from here; the desktop implementation
-     * throws `javax.sound.sampled.LineUnavailableException` when no line is available.
+     * Never blocks on the caller's thread beyond opening the device and, bounded, waiting for an
+     * earlier render thread to finish. Calling it while started does nothing.
+     *
+     * @throws IllegalStateException when the stream cannot open or start, with the platform's
+     *   exception as the cause, or when an earlier render thread is still running, so the
+     *   [AudioRenderer] is never called from two threads at once. [stop] is safe to call afterwards.
      */
     fun start()
 
