@@ -137,8 +137,9 @@ private val PAGING_FLING_VELOCITY = 400.dp
  * While [DocumentStripState.isPaging], drags the strip horizontally 1:1 with one finger and settles
  * it on a Page on release (see [pageAfterDrag]). Other gestures are left to telephoto, and once one
  * ends the strip settles on the nearest Page (see [DocumentStripState.settleAfterGesture]). It also
- * tells [state] whether a pointer is down, for every gesture. Whether a gesture pages is decided
- * when it starts.
+ * tells [state] when each press starts and ends, for every gesture, so a resize telephoto took
+ * during a press that didn't pan or zoom is applied once it ends. Whether a gesture pages is
+ * decided when it starts.
  *
  * A press that telephoto will take as the second tap of a double tap is never dragged, so double
  * tap and quick zoom work; the test mirrors telephoto's (see [isSecondTapAfter]). Past touch slop
@@ -148,7 +149,7 @@ private fun Modifier.pagingDrag(state: DocumentStripState, scope: CoroutineScope
     var lastTap: TapUp? = null
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        state.pointerDown = true
+        state.startPress()
         try {
             val canDrag = state.isPaging && lastTap?.let { isSecondTapAfter(it, down) } != true
             lastTap = null
@@ -163,14 +164,15 @@ private fun Modifier.pagingDrag(state: DocumentStripState, scope: CoroutineScope
                 event = awaitPointerEvent()
                 pointers = maxOf(pointers, event.changes.size)
             }
+            val resized = state.endPress()
             if (!dragged) {
                 lastTap = event.changes.singleOrNull()?.takeIf { pointers == 1 && isTap(down, it) }?.let {
                     TapUp(it.position, it.uptimeMillis)
                 }
-                scope.launch { state.settleAfterGesture() }
+                scope.launch { state.settleAfterGesture(resized) }
             }
         } finally {
-            state.pointerDown = false
+            state.endPress()
         }
     }
 }

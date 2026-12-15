@@ -22,6 +22,7 @@ inside telephoto's `zoomable`, the same on Android and desktop.
 | `DocumentStripState.kt` | `DocumentStripState`, `StripFocus` and `rememberDocumentStripState`: the state both strips run on. |
 | `PageStrip.kt` | The `PageStrip` composable: a `DocumentStrip`'s internals over one document the caller opened. |
 | `PageStripState.kt` | `PageStripState` (a `DocumentStripState` over one document) and `rememberPageStripState`. |
+| `PressedResize.kt` | Internal: where the strip was before a resize under a press, and whether the press panned or zoomed. |
 | `StripFrame.kt` | Internal: the frame both strips share (keys, scroll semantics, the paging drag, telephoto) and the strip's content and tiles. |
 | `RememberDocumentRegionDecoder.kt` | `rememberDocumentRegionDecoder(source, config)`: opens and closes the document for a strip, as a `DecoderState`. |
 | `DecoderState.kt` | `DecoderState` (`Loading`, `Ready(decoder)`, `Failed(cause, retry)`) and `decoderOrNull`. |
@@ -194,6 +195,12 @@ runs on them, and `PageStrip` is the same composable's internals over one docume
   flight carries on when only the height changes; otherwise it lands on its target, re-placed. A free
   drag (in a wide viewport) carries on through a width change, but a height change there ends it:
   telephoto rescales its offset when the content size changes, which cancels its gesture.
+- A press that is down when the viewport resizes (a finger resting on the strip, or a tap on a control
+  in a placeholder) belongs to telephoto, and moving telephoto would cancel it, so the strip leaves
+  the resize to telephoto until the press ends. If the press neither panned nor zoomed, the strip then
+  moves where `resize` says from where it was before the first resize, paging or not; a press that
+  panned or zoomed stays where it left the strip. Telephoto's own change of offset through the resize
+  never moves the focus.
 - The strip asks for keyboard focus when first shown. Taps call `onTap` and a double tap zooms; the strip
   draws no controls. A control drawn over the strip must consume the release of each tap it handles,
   or the strip counts it too, and two quick taps on a button zoom the strip.
@@ -345,3 +352,6 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   made while measuring, and backward moves into a document still opening.
   `DocumentStripPanBoundsUiTest` follows the switch of pan bounds frame by frame and the announced
   range; `PageStripOutOfRangeUiTest` a `PageStrip` opened past its last Page.
+  `StripPressResizeUiTest` holds a press (and taps a placeholder's control) across a resize in a wide
+  viewport, wider and shorter, and checks the strip ends where `resize` says with the focus kept, and
+  that a press that pans stays where the pan left it.
