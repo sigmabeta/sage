@@ -14,11 +14,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.composables.subs.ElevatedPill
 import net.sigmabeta.sage.ui.composables.subs.Flasher
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
-import net.sigmabeta.sage.ui.composables.utils.lineBoxHeight
 import net.sigmabeta.sage.ui.composables.utils.nextPercentageFloat
 import net.sigmabeta.sage.ui.composables.utils.outerFocusPadding
 import kotlin.random.Random
@@ -34,9 +32,9 @@ fun LoadingCtaItem(
     modifier: Modifier,
     padding: PaddingValues,
 ) {
-    val style = LocalSageRenderers.current.style
     val randomizer = Random(seed)
     val randomDelay = randomizer.nextInt(200)
+    val labelLineHeight = rememberMeasuredLineHeight(MaterialTheme.typography.titleMedium)
     Row(
         modifier = modifier
             .outerFocusPadding(padding)
@@ -47,20 +45,20 @@ fun LoadingCtaItem(
         ElevatedPill(
             modifier = Modifier
                 .align(Alignment.CenterVertically)
-                .padding(vertical = style.actionIconVerticalPadding)
-                .size(style.actionIconSize)
+                .padding(vertical = ACTION_ICON_VERTICAL_PADDING)
+                .size(ACTION_ICON_SIZE)
         ) {
             Flasher(startDelay = randomDelay)
         }
 
         Spacer(
-            modifier = Modifier.width(style.actionIconLabelSpacing)
+            modifier = Modifier.width(ACTION_ICON_LABEL_SPACING)
         )
 
         Box(
             modifier = Modifier
-                .padding(vertical = style.rowTextVerticalPadding)
-                .height(MaterialTheme.typography.titleMedium.lineBoxHeight())
+                .padding(vertical = ROW_TEXT_VERTICAL_PADDING)
+                .height(labelLineHeight)
         ) {
             ElevatedPill(
                 modifier = Modifier
@@ -77,5 +75,3 @@ fun LoadingCtaItem(
         }
     }
 }
-
-private val LOADING_PILL_HEIGHT = 14.dp

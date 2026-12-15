@@ -12,11 +12,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.composables.subs.ElevatedPill
 import net.sigmabeta.sage.ui.composables.subs.Flasher
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
-import net.sigmabeta.sage.ui.composables.utils.lineBoxHeight
 import net.sigmabeta.sage.ui.composables.utils.nextPercentageFloat
 import net.sigmabeta.sage.ui.composables.utils.outerFocusPadding
 import kotlin.random.Random
@@ -32,9 +30,10 @@ fun LoadingLabelValueItem(
     modifier: Modifier,
     padding: PaddingValues,
 ) {
-    val style = LocalSageRenderers.current.style
     val randomizer = Random(seed)
     val randomDelay = randomizer.nextInt(200)
+    val labelLineHeight = rememberMeasuredLineHeight(MaterialTheme.typography.titleMedium)
+    val valueLineHeight = rememberMeasuredLineHeight(MaterialTheme.typography.labelLarge)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
@@ -45,8 +44,8 @@ fun LoadingLabelValueItem(
         Box(
             modifier = Modifier
                 .weight(1.0f)
-                .padding(vertical = style.rowTextVerticalPadding)
-                .height(MaterialTheme.typography.titleMedium.lineBoxHeight())
+                .padding(vertical = ROW_TEXT_VERTICAL_PADDING)
+                .height(labelLineHeight)
         ) {
             ElevatedPill(
                 modifier = Modifier
@@ -64,13 +63,13 @@ fun LoadingLabelValueItem(
         }
 
         Spacer(
-            modifier = Modifier.width(style.labeledRowSpacing)
+            modifier = Modifier.width(LABELED_ROW_SPACING)
         )
 
         Box(
             modifier = Modifier
-                .padding(vertical = style.rowTextVerticalPadding)
-                .height(MaterialTheme.typography.labelLarge.lineBoxHeight())
+                .padding(vertical = ROW_TEXT_VERTICAL_PADDING)
+                .height(valueLineHeight)
         ) {
             ElevatedPill(
                 modifier = Modifier
@@ -88,5 +87,3 @@ fun LoadingLabelValueItem(
         }
     }
 }
-
-private val LOADING_PILL_HEIGHT = 14.dp

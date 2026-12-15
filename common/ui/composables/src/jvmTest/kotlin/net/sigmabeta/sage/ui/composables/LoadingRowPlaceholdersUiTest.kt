@@ -6,13 +6,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
@@ -35,20 +40,34 @@ class LoadingRowPlaceholdersUiTest {
     private fun ComposeUiTest.renderPair(
         placeholder: ListModel,
         row: ListModel,
-        style: SageRendererStyle = SageRendererStyle(),
+        density: Density? = null,
+        typography: Typography? = null,
     ) {
         setContent {
-            MaterialTheme {
-                ProvideSageRenderers(
-                    stringProvider = MapStringProvider(SageComponentStrings.english) { it.toString() },
-                    renderers = SageRenderers(style = style),
-                ) {
-                    Box(Modifier.width(360.dp)) {
-                        Column(Modifier.fillMaxWidth()) {
-                            TaggedRow("placeholder", placeholder)
-                            TaggedRow("row", row)
-                        }
+            val currentDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides (density ?: currentDensity)) {
+                if (typography == null) {
+                    MaterialTheme {
+                        PairContent(placeholder, row)
                     }
+                } else {
+                    MaterialTheme(typography = typography) {
+                        PairContent(placeholder, row)
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun PairContent(placeholder: ListModel, row: ListModel) {
+        ProvideSageRenderers(
+            stringProvider = MapStringProvider(SageComponentStrings.english) { it.toString() },
+        ) {
+            Box(Modifier.width(360.dp)) {
+                Column(Modifier.fillMaxWidth()) {
+                    TaggedRow("placeholder", placeholder)
+                    TaggedRow("row", row)
                 }
             }
         }
@@ -104,6 +123,14 @@ class LoadingRowPlaceholdersUiTest {
         clickAction = SageAction.Noop,
     )
 
+    private fun unspecifiedLineHeightTypography(): Typography {
+        val base = Typography()
+        return Typography(
+            titleMedium = base.titleMedium.copy(lineHeight = TextUnit.Unspecified),
+            labelLarge = base.labelLarge.copy(lineHeight = TextUnit.Unspecified),
+        )
+    }
+
     @Test
     fun `CTA placeholder matches ActionItem row height`() = runComposeUiTest {
         renderPair(ctaPlaceholder(), ctaRow())
@@ -117,22 +144,27 @@ class LoadingRowPlaceholdersUiTest {
     }
 
     @Test
-    fun `CTA placeholder follows the row style`() = runComposeUiTest {
-        renderPair(
-            ctaPlaceholder(),
-            ctaRow(),
-            style = SageRendererStyle(rowTextVerticalPadding = 24.dp, actionIconVerticalPadding = 24.dp),
-        )
-        assertEqualHeights("CTA with row style")
+    fun `CTA placeholder matches ActionItem row height at scaled density`() = runComposeUiTest {
+        renderPair(ctaPlaceholder(), ctaRow(), density = Density(2.625f, fontScale = 1.3f))
+        assertEqualHeights("CTA scaled")
     }
 
     @Test
-    fun `LABEL_VALUE placeholder follows the row style`() = runComposeUiTest {
-        renderPair(
-            labelValuePlaceholder(),
-            labelValueRow(),
-            style = SageRendererStyle(rowTextVerticalPadding = 24.dp),
-        )
-        assertEqualHeights("LABEL_VALUE with row style")
+    fun `LABEL_VALUE placeholder matches LabelValueListItem row height at scaled density`() = runComposeUiTest {
+        renderPair(labelValuePlaceholder(), labelValueRow(), density = Density(2.625f, fontScale = 1.3f))
+        assertEqualHeights("LABEL_VALUE scaled")
     }
+
+    @Test
+    fun `CTA placeholder matches ActionItem row height with unspecified line height`() = runComposeUiTest {
+        renderPair(ctaPlaceholder(), ctaRow(), typography = unspecifiedLineHeightTypography())
+        assertEqualHeights("CTA unspecified line height")
+    }
+
+    @Test
+    fun `LABEL_VALUE placeholder matches LabelValueListItem row height with unspecified line height`() =
+        runComposeUiTest {
+            renderPair(labelValuePlaceholder(), labelValueRow(), typography = unspecifiedLineHeightTypography())
+            assertEqualHeights("LABEL_VALUE unspecified line height")
+        }
 }

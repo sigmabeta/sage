@@ -32,8 +32,8 @@ enum class ComponentLibraryLayout {
 }
 
 /**
- * The five gallery-tunable `SageRendererStyle` tokens in whole dp, kept Compose-free so feature
- * modules can hold them in state. Defaults equal `SageRendererStyle()`; see [toRendererStyle].
+ * The five `SageRendererStyle` tokens in whole dp, kept Compose-free so feature modules can hold
+ * them in state. Defaults equal `SageRendererStyle()`; see [toRendererStyle].
  */
 data class ComponentLibraryStyle(
     /** Corner radius of a grid cell. */
