@@ -14,13 +14,15 @@ It knows the SAGE events that carry user text, and the argument that carries it:
 
 In each, the argument must not be a string literal — not `"Saved"`, not an interpolated template
 `"Saved $name"`, not a raw string `"""Saved"""`, and not a literal that starts on a line after the
-call. It must be an expression, such as `stringProvider.getString(AppStringId.SAVED)` or a variable
-already resolved from one. `source = "..."` and the other arguments are not text a user reads, so
-they are left alone, and so is `SageEvent.ScreenOnTimerEnded(reason = ...)` (a diagnostic log) and the
-navigation events (`destination` is a route).
+call, including one whose opening `(` is on a later line (`ShowSnackbar\n    ("Saved")`). It must be
+an expression, such as `stringProvider.getString(AppStringId.SAVED)` or a variable already resolved
+from one. `source = "..."` and the other arguments are not text a user reads, so they are left
+alone, and so is `SageEvent.ScreenOnTimerEnded(reason = ...)` (a diagnostic log) and the navigation
+events (`destination` is a route).
 
 Output is one `file:line: Call(...) — message` per violation, sorted by path then line. Exit 0 is
-clean, 1 is a violation, 2 is a usage error or a directory outside a git repository.
+clean, 1 is a violation or a failed self-test, 2 is a usage error or a directory outside a git
+repository.
 
 ## What it scans
 
@@ -39,7 +41,8 @@ previews (`screenshot/`, `preview/`, `*Preview*.kt`).
 The match is textual and conservative: a commented-out `// ShowSnackbar("...")` is skipped (full-line
 comments only), Material's lower-case `showSnackbar(...)` never matches, a `)` inside the message
 does not end the call, and anything the scanner cannot read as a literal passes. A call's arguments
-are read across line breaks until its parentheses balance, so a multiline call is inspected in full.
+are read across line breaks until its parentheses balance, so a multiline call is inspected in full,
+including a call whose name and opening `(` are on different lines.
 
 ## Running it
 
@@ -55,6 +58,7 @@ Options:
 | `--exclude <glob>` | Also skip files matching this shell glob. Repeatable. |
 | `--string-id-type <name>` | The app's string-id type, named in the hint, e.g. `AppStringId`. |
 | `--list-files` | Print the files that would be scanned, then exit 0. |
+| `--self-test` | Run the built-in fixture self-test only, printing each case, then exit. |
 | `-h`, `--help` | Print the usage. |
 
 A glob is matched against the path as written and with a leading `/`, so `*/src/main/*.kt` covers
@@ -63,6 +67,23 @@ both `src/main/A.kt` and `module/src/main/A.kt`, while `sage/*` anchors at the r
 `CHECK_USER_FACING_STRINGS_INCLUDE` and `CHECK_USER_FACING_STRINGS_EXCLUDE` hold newline-separated
 globs with the same meaning. They are read only when no `--include` / no `--exclude` is given, which
 helps a CI job that cannot spell a long option list.
+
+## Self-test
+
+The script has a built-in self-test: it writes throwaway fixture files to a temp directory, runs them
+through the same path filters and matcher as a real scan, and exits 1 if any expectation is wrong.
+The fixtures cover positional, named, template, raw and next-line-paren literals (flagged); variable
+and resource expressions, full-line comments, and out-of-scope paths such as test sources, previews,
+`sage/`, `build/`, `screenshot/` and paths without a main source set (clean). It needs no git
+checkout, no network and no build, never scans the real repository, and removes its temp directory.
+
+The default invocation runs the self-test first, quietly (it prints only on failure), before scanning
+the app. That way every consuming app's gate — its `verify.sh` or CI job calling the script plainly —
+exercises the matcher on its own host (macOS bash 3.2, GNU vs BSD tools, other awk builds) instead of
+only SAGE's own `verify.sh`, so a matcher break shows up where the check is used. `--self-test` runs
+only the self-test and prints each case, which is handy when checking the script by hand. The
+self-test always uses the built-in default path filters even if `--include` or `--exclude` is passed
+to a real scan.
 
 ## From CI
 
@@ -101,9 +122,12 @@ repositories in `scripts/tests/check-user-facing-strings-test.sh`.
 ## Tests
 
 `scripts/tests/check-user-facing-strings-test.sh` builds a throwaway git repository with one file per
-shape the check must get right, and asserts the exact findings. It needs no build, device or network,
-and runs under bash 3.2 (macOS) and bash 5.
+shape the check must get right, and asserts the exact findings. It also checks `--self-test` (a
+passing run, temp-dir cleanup, and a copy of the script with one expectation broken exiting 1 on
+both `--self-test` and the default invocation). It needs no build, device or network, and runs under
+bash 3.2 (macOS) and bash 5.
 
 ```sh
 /bin/bash scripts/tests/check-user-facing-strings-test.sh
+/bin/bash scripts/check-user-facing-strings.sh --self-test
 ```

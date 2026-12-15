@@ -32,10 +32,19 @@
 # Matching is textual and conservative: a commented-out `// ShowSnackbar("...")` is skipped
 # (full-line comments only), a Kotlin raw string is treated as a literal, and anything the scanner
 # cannot parse as a literal passes. A call's arguments are read across line breaks until its
-# parentheses balance, so a multiline call is inspected in full.
+# parentheses balance, so a multiline call is inspected in full, including one whose `(` sits on a
+# later line (`ShowSnackbar\n    ("...")`).
+#
+# Self-test: the default invocation runs the self-test first (quietly, failing loudly), and
+# `--self-test` runs only the self-test. It writes throwaway fixtures to a temp dir and drives them
+# through the same path filters and matcher as a real scan, covering positional, named, template,
+# raw, and next-line-paren literals (flagged); variable and resource expressions, full-line
+# comments, and out-of-scope paths (clean). It needs no git checkout and never scans the real repo.
+# Running it by default makes every consuming app's gate exercise the matcher on its own host (macOS
+# bash 3.2, GNU vs BSD tools) instead of only SAGE's own verify.sh.
 #
 # Output: one `file:line: Call(...) — message` per violation, sorted by path then line. Exit 0 =
-# clean, 1 = violation(s) found, 2 = usage error or not inside a git repository.
+# clean, 1 = violation(s) found or self-test failed, 2 = usage error or not inside a git repository.
 #
 # Usage:
 #   scripts/check-user-facing-strings.sh [options]
@@ -54,6 +63,8 @@
 #                           the app's string-id type, named in the hint (e.g. `AppStringId`). With
 #                           none, the hint names a generic `…StringId` value.
 #   --list-files            print the files that would be scanned, then exit 0.
+#   --self-test             run the built-in fixture self-test only, then exit (the default
+#                           invocation runs it first, quietly).
 #   -h, --help              print this usage.
 #
 # Environment: CHECK_USER_FACING_STRINGS_INCLUDE and CHECK_USER_FACING_STRINGS_EXCLUDE hold
@@ -103,6 +114,8 @@ INCLUDE=()
 EXCLUDE=()
 STRING_ID_TYPE=""
 LIST_FILES=0
+SELF_TEST=0
+SELF_TEST_VERBOSE=0
 
 usage() {
   cat >&2 <<'EOF'
@@ -117,6 +130,7 @@ subtitle, SnackbarActionDetails' clickActionLabel) is given a string literal.
   --exclude <glob>         also skip files matching this shell glob; repeatable.
   --string-id-type <name>  the app's string-id type, named in the hint.
   --list-files             print the files that would be scanned, then exit 0.
+  --self-test              run the built-in fixture self-test only, then exit.
   -h, --help               print this message.
 
 Environment: CHECK_USER_FACING_STRINGS_INCLUDE and CHECK_USER_FACING_STRINGS_EXCLUDE hold
@@ -131,6 +145,7 @@ while [ $# -gt 0 ]; do
     --exclude)  EXCLUDE[${#EXCLUDE[@]}]="${2:?--exclude needs a glob}"; shift 2 ;;
     --string-id-type) STRING_ID_TYPE="${2:?--string-id-type needs a name}"; shift 2 ;;
     --list-files) LIST_FILES=1; shift ;;
+    --self-test) SELF_TEST=1; shift ;;
     -*) echo "check-user-facing-strings: unknown option: $1" >&2; exit 2 ;;
     *)  echo "check-user-facing-strings: unexpected argument: $1" >&2; exit 2 ;;
   esac
@@ -150,12 +165,6 @@ if [ "${#INCLUDE[@]}" -eq 0 ]; then
   INCLUDE=("${DEFAULT_INCLUDE[@]}")
 fi
 EXCLUDE=("${DEFAULT_EXCLUDE[@]}" "${EXCLUDE[@]+"${EXCLUDE[@]}"}")
-
-APP_ROOT="$(sage_app_root "$HERE")" || {
-  echo "check-user-facing-strings: not inside a git repository" >&2
-  exit 2
-}
-cd "$APP_ROOT" || exit 2
 
 # `$1` is the path; the rest are shell globs. Both the bare path and `/path` are tried, so a glob
 # may anchor at the repository root (`sage/*`) or match anywhere (`*/src/main/*.kt`).
@@ -295,20 +304,205 @@ END {
 }
 '
 
+# True when a path is a Kotlin file selected by the path filters (defaults or --include/--exclude).
+is_scanned_file() {
+  case "$1" in *.kt) ;; *) return 1 ;; esac
+  matches_any "$1" "${EXCLUDE[@]}" && return 1
+  matches_any "$1" "${INCLUDE[@]}" || return 1
+  return 0
+}
+
+# check_file <path> — print violations for one file (nothing when clean or out of scope). Split out
+# from the scan loop so the self-test drives the exact same path filters and matcher.
+check_file() {
+  is_scanned_file "$1" || return 0
+  awk -v HINT="$HINT" "$CHECK_AWK" "$1"
+}
+
+# self_test — throwaway fixtures under a temp dir; return 1 if any expectation is wrong.
+# Prints each case only when SELF_TEST_VERBOSE=1; failures always print to stderr.
+self_test() {
+  local tmpbase tmp cases failures desc rel want out
+  tmpbase="${TMPDIR:-/tmp}"
+  tmpbase="${tmpbase%/}"
+  tmp="$(mktemp -d "$tmpbase/check-user-facing-strings.XXXXXX")" || {
+    echo "check-user-facing-strings: cannot create a temp dir for the self-test" >&2
+    return 1
+  }
+  cases=0
+  failures=0
+
+  # Run the cases in a subshell with the built-in path filters, so caller options such as --include
+  # or --exclude cannot change what the self-test expects, and the caller's options survive.
+  (
+  INCLUDE=("${DEFAULT_INCLUDE[@]}")
+  EXCLUDE=("${DEFAULT_EXCLUDE[@]}")
+
+  mkdir -p \
+    "$tmp/src/commonMain/kotlin" \
+    "$tmp/src/commonTest/kotlin" \
+    "$tmp/sage/src/main/kotlin" \
+    "$tmp/build/src/main/kotlin" \
+    "$tmp/screenshot/src/main/kotlin" \
+    "$tmp/notsrc/main/kotlin"
+
+  cat >"$tmp/src/commonMain/kotlin/Positional.kt" <<'FIXTURE'
+fun positional() = emit(ShowSnackbar("Library cleared."))
+FIXTURE
+
+  cat >"$tmp/src/commonMain/kotlin/Named.kt" <<'FIXTURE'
+fun named() = emit(ShowSnackbar(message = "Library cleared."))
+FIXTURE
+
+  cat >"$tmp/src/commonMain/kotlin/NextLineParen.kt" <<'FIXTURE'
+fun nextLineParen() = emit(
+    ShowSnackbar
+    (
+        "Library cleared."
+    )
+)
+FIXTURE
+
+  cat >"$tmp/src/commonMain/kotlin/NextLineArg.kt" <<'FIXTURE'
+fun nextLineArg() = emit(
+    ShowSnackbar(
+        "Library cleared."
+    )
+)
+FIXTURE
+
+  cat >"$tmp/src/commonMain/kotlin/Template.kt" <<'FIXTURE'
+fun template(path: String) = emit(ShowSnackbar("Snapshot not found: $path"))
+FIXTURE
+
+  cat >"$tmp/src/commonMain/kotlin/Raw.kt" <<'FIXTURE'
+fun raw() = emit(ShowSnackbar("""Library cleared."""))
+FIXTURE
+
+  cat >"$tmp/src/commonMain/kotlin/Title.kt" <<'FIXTURE'
+fun title() = emit(UpdateTitle(title = "Home", subtitle = null))
+FIXTURE
+
+  cat >"$tmp/src/commonMain/kotlin/ActionLabel.kt" <<'FIXTURE'
+fun actionLabel(sink: ActionSink) =
+    emit(SnackbarActionDetails(sink, Undo, clickActionLabel = "Undo"))
+FIXTURE
+
+  cat >"$tmp/src/commonMain/kotlin/NamedVariable.kt" <<'FIXTURE'
+fun namedVariable(message: String) = emit(ShowSnackbar(message = message))
+fun resource() = emit(ShowSnackbar(stringProvider.getString(AppStringId.SAVED)))
+FIXTURE
+
+  cat >"$tmp/src/commonMain/kotlin/Comment.kt" <<'FIXTURE'
+// emit(ShowSnackbar("Library cleared."))
+FIXTURE
+
+  cat >"$tmp/src/commonTest/kotlin/TestSource.kt" <<'FIXTURE'
+fun testSource() = emit(ShowSnackbar("Library cleared."))
+FIXTURE
+
+  cat >"$tmp/src/commonMain/kotlin/SettingsPreview.kt" <<'FIXTURE'
+fun preview() = emit(ShowSnackbar("Library cleared."))
+FIXTURE
+
+  cat >"$tmp/sage/src/main/kotlin/Vendored.kt" <<'FIXTURE'
+fun vendored() = emit(ShowSnackbar("Library cleared."))
+FIXTURE
+
+  cat >"$tmp/build/src/main/kotlin/Generated.kt" <<'FIXTURE'
+fun generated() = emit(ShowSnackbar("Library cleared."))
+FIXTURE
+
+  cat >"$tmp/screenshot/src/main/kotlin/Shot.kt" <<'FIXTURE'
+fun shot() = emit(ShowSnackbar("Library cleared."))
+FIXTURE
+
+  cat >"$tmp/notsrc/main/kotlin/Sneaky.kt" <<'FIXTURE'
+fun sneaky() = emit(ShowSnackbar("Library cleared."))
+FIXTURE
+
+  # expect <description> <relative path> <hit|clean>
+  expect() {
+    desc="$1"
+    rel="$2"
+    want="$3"
+    cases=$((cases + 1))
+    out="$(cd "$tmp" && check_file "$rel")"
+    if [ "$want" = "hit" ]; then
+      if [ -n "$out" ]; then
+        [ "$SELF_TEST_VERBOSE" -eq 1 ] && echo "  ok   $desc (flagged)"
+      else
+        echo "  FAIL $desc: expected a violation, got none" >&2
+        failures=$((failures + 1))
+      fi
+    else
+      if [ -z "$out" ]; then
+        [ "$SELF_TEST_VERBOSE" -eq 1 ] && echo "  ok   $desc (clean)"
+      else
+        echo "  FAIL $desc: expected clean, got: $out" >&2
+        failures=$((failures + 1))
+      fi
+    fi
+  }
+
+  expect "positional literal" src/commonMain/kotlin/Positional.kt hit
+  expect "named message literal" src/commonMain/kotlin/Named.kt hit
+  expect "open paren on the next line" src/commonMain/kotlin/NextLineParen.kt hit
+  expect "argument on the next line" src/commonMain/kotlin/NextLineArg.kt hit
+  expect "interpolated template" src/commonMain/kotlin/Template.kt hit
+  expect "raw string" src/commonMain/kotlin/Raw.kt hit
+  expect "UpdateTitle title literal" src/commonMain/kotlin/Title.kt hit
+  expect "SnackbarActionDetails clickActionLabel literal" src/commonMain/kotlin/ActionLabel.kt hit
+  expect "named variable and resource expressions" src/commonMain/kotlin/NamedVariable.kt clean
+  expect "full-line comment" src/commonMain/kotlin/Comment.kt clean
+  expect "test source set" src/commonTest/kotlin/TestSource.kt clean
+  expect "preview file" src/commonMain/kotlin/SettingsPreview.kt clean
+  expect "vendored sage/ path" sage/src/main/kotlin/Vendored.kt clean
+  expect "build directory" build/src/main/kotlin/Generated.kt clean
+  expect "screenshot module" screenshot/src/main/kotlin/Shot.kt clean
+  expect "path without a main source set" notsrc/main/kotlin/Sneaky.kt clean
+
+  rm -rf "$tmp"
+
+  if [ "$failures" -ne 0 ]; then
+    echo "check-user-facing-strings: self-test FAILED ($failures of $cases case(s))" >&2
+    exit 1
+  fi
+  if [ "$SELF_TEST_VERBOSE" -eq 1 ]; then
+    echo "check-user-facing-strings: self-test OK ($cases cases)"
+  fi
+  exit 0
+  )
+  return $?
+}
+
+if [ "$SELF_TEST" -eq 1 ]; then
+  SELF_TEST_VERBOSE=1
+  self_test || exit 1
+  exit 0
+fi
+
+# A check that can silently stop matching is worse than no check: prove the matcher first. Every
+# consuming app's gate therefore exercises the self-test on its own host; a failure is loud.
+self_test || exit 1
+
+APP_ROOT="$(sage_app_root "$HERE")" || {
+  echo "check-user-facing-strings: not inside a git repository" >&2
+  exit 2
+}
+cd "$APP_ROOT" || exit 2
+
 scanned=0
 violations=0
 while IFS= read -r -d '' file; do
-  case "$file" in *.kt) ;; *) continue ;; esac
-  matches_any "$file" "${EXCLUDE[@]}" && continue
-  matches_any "$file" "${INCLUDE[@]}" || continue
-
+  is_scanned_file "$file" || continue
   scanned=$((scanned + 1))
   if [ "$LIST_FILES" -eq 1 ]; then
     printf '%s\n' "$file"
     continue
   fi
 
-  hit="$(awk -v HINT="$HINT" "$CHECK_AWK" "$file")"
+  hit="$(check_file "$file")"
   if [ -n "$hit" ]; then
     printf '%s\n' "$hit"
     violations=$((violations + $(printf '%s\n' "$hit" | wc -l | tr -d ' ')))

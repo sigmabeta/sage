@@ -9,7 +9,9 @@
 # in each excluded place (test source set, screenshot module, build directory, vendored SAGE). It
 # also covers an untracked file, a path that merely contains `src/main`, the `--include` override,
 # the two environment overrides, `--string-id-type`, `--list-files`, `--help`, running from a
-# subdirectory (the app root is the checkout's top), and the exit codes.
+# subdirectory (the app root is the checkout's top), and the exit codes. It also covers
+# `--self-test`: a passing run, temp-dir cleanup, and a copy with one broken expectation exiting 1
+# (on `--self-test` and on the default invocation) without touching unrelated files.
 #
 # Runs under /bin/bash (macOS: 3.2) and bash 5, on macOS and Linux.
 #
@@ -364,6 +366,41 @@ git -C "$CLEAN" add -A
 run_in "$CLEAN"
 assert_eq "a clean app exits 0" "0" "$RC"
 assert_eq "a clean app prints nothing" "" "$OUT"
+
+# ---- self-test -------------------------------------------------------------
+SELF_TMP="$TMP/selftest-tmp"
+mkdir -p "$SELF_TMP"
+out="$(cd "$APP" && TMPDIR="$SELF_TMP" /bin/bash "$SCRIPT" --self-test 2>"$TMP/stderr")"
+RC=$?
+err="$(cat "$TMP/stderr")"
+assert_eq "--self-test exits 0" "0" "$RC"
+assert_contains "--self-test reports its result" "$out" "check-user-facing-strings: self-test OK"
+assert_contains "--self-test covers the paren-on-next-line case" "$out" "open paren on the next line (flagged)"
+assert_eq "--self-test leaves no temp files" "0" "$(ls -A "$SELF_TMP" | wc -l | tr -d ' ')"
+
+# A copy with one expectation flipped must fail loudly, clean up its own temp dir, and leave
+# unrelated files in the temp root alone.
+BROKEN="$TMP/broken-script"
+mkdir -p "$BROKEN/lib"
+cp -Rp "$SCRIPTS/lib/." "$BROKEN/lib/"
+sed 's#expect "positional literal" src/commonMain/kotlin/Positional.kt hit#expect "positional literal" src/commonMain/kotlin/Positional.kt clean#' \
+  "$SCRIPT" >"$BROKEN/check-user-facing-strings.sh"
+touch "$SELF_TMP/keep-me"
+out="$(cd "$APP" && TMPDIR="$SELF_TMP" /bin/bash "$BROKEN/check-user-facing-strings.sh" --self-test 2>"$TMP/stderr")"
+RC=$?
+err="$(cat "$TMP/stderr")"
+assert_eq "a broken self-test expectation exits 1" "1" "$RC"
+assert_contains "a broken self-test expectation says why" "$err" "FAIL positional literal: expected clean, got:"
+assert_contains "a broken self-test expectation summarises the failure" "$err" "self-test FAILED (1 of 16 case(s))"
+assert_eq "a broken self-test leaves no temp files" "1" "$(ls -A "$SELF_TMP" | wc -l | tr -d ' ')"
+assert_contains "a broken self-test leaves unrelated files alone" "$(ls -A "$SELF_TMP")" "keep-me"
+
+# The default invocation runs the self-test first, so the same broken copy fails on a clean app.
+out="$(cd "$CLEAN" && TMPDIR="$SELF_TMP" /bin/bash "$BROKEN/check-user-facing-strings.sh" 2>"$TMP/stderr")"
+RC=$?
+err="$(cat "$TMP/stderr")"
+assert_eq "default invocation runs the self-test" "1" "$RC"
+assert_contains "default invocation reports the self-test failure" "$err" "self-test FAILED"
 
 # ---- not a git repository --------------------------------------------------
 PLAIN="$TMP/plain"
