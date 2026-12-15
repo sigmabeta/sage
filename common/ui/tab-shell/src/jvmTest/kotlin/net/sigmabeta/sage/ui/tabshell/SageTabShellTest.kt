@@ -14,15 +14,23 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.screen.Screen
+import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.list.WidthClass
-import net.sigmabeta.sage.ui.composables.TopBarScroll
+import net.sigmabeta.sage.ui.navscaffold.ShellChrome
 import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
 import net.sigmabeta.sage.ui.navscaffold.ShellNavPlacement
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -83,6 +91,47 @@ private object TablessDetail : Screen, TablessScreen {
     }
 }
 
+private object HideTopBarScreen : Screen {
+    override val key: String = "hide-top-bar"
+
+    @Composable
+    override fun Content() {
+        RequestShellChrome(ShellChrome(showTopBar = false))
+        Text("Hide top bar", Modifier.testTag("screen-hide-top-bar"))
+    }
+}
+
+private object HideNavBarScreen : Screen {
+    override val key: String = "hide-nav-bar"
+
+    @Composable
+    override fun Content() {
+        RequestShellChrome(ShellChrome(showNavBar = false))
+        Text("Hide nav bar", Modifier.testTag("screen-hide-nav-bar"))
+    }
+}
+
+private object HideOverlayScreen : Screen {
+    override val key: String = "hide-overlay"
+
+    @Composable
+    override fun Content() {
+        RequestShellChrome(ShellChrome(showBottomOverlay = false))
+        Text("Hide overlay", Modifier.testTag("screen-hide-overlay"))
+    }
+}
+
+private class TitleScreen(
+    override val key: String,
+    private val model: TitleBarModel,
+) : Screen {
+    @Composable
+    override fun Content() {
+        ReportShellTitle(model)
+        Text("Title screen", Modifier.testTag("screen-$key"))
+    }
+}
+
 private class TestTab(
     key: String,
     label: String,
@@ -107,10 +156,17 @@ private val testTabs = listOf(
 
 private class ShellHarness {
     var navigator: ShellNavigator? = null
-    var scroll: TopBarScroll? = null
     val routes = mutableListOf<ShellRoute>()
     val tick = mutableStateOf(0)
+    var menuClicks = 0
+    var outerBacks = 0
 }
+
+private fun defaultTopBarOptions(harness: ShellHarness): ShellTopBarOptions = ShellTopBarOptions(
+    menuDescription = "Menu",
+    backDescription = "Back",
+    onMenu = { harness.menuClicks++ },
+)
 
 @OptIn(ExperimentalTestApi::class)
 class SageTabShellTest {
@@ -121,6 +177,9 @@ class SageTabShellTest {
 
     private fun ComposeUiTest.setupHarness(
         widthClass: WidthClass = WidthClass.COMPACT,
+        bottomOverlay: (@Composable () -> Unit)? = null,
+        withMenu: Boolean = true,
+        topBar: (ShellHarness) -> ShellTopBarOptions = { harness -> defaultTopBarOptions(harness) },
     ): ShellHarness {
         val harness = ShellHarness()
         setContent {
@@ -128,17 +187,27 @@ class SageTabShellTest {
                 SageTabShell(
                     tabs = testTabs,
                     widthClass = widthClass,
-                    topBar = {
-                        val navigator = LocalShellNavigator.current
-                        val scroll = LocalShellTopBarScroll.current
-                        SideEffect {
-                            harness.navigator = navigator
-                            harness.scroll = scroll
-                        }
-                        Text("Top bar ${harness.tick.value}", Modifier.testTag("top-bar"))
+                    topBar = run {
+                        // Reading tick makes ordinary recompositions reachable from the tests.
+                        check(harness.tick.value >= 0)
+                        val base = topBar(harness)
+                        ShellTopBarOptions(
+                            menuDescription = base.menuDescription,
+                            backDescription = base.backDescription,
+                            onMenu = if (withMenu) base.onMenu else null,
+                            centered = base.centered,
+                            colors = base.colors,
+                            actions = {
+                                val navigation = LocalShellNavigator.current
+                                SideEffect { harness.navigator = navigation }
+                                base.actions(this)
+                            },
+                            titleContent = base.titleContent,
+                        )
                     },
+                    bottomOverlay = bottomOverlay,
                     onRouteChanged = { harness.routes += it },
-                    onOuterBack = {},
+                    onOuterBack = { harness.outerBacks++ },
                 )
             }
         }
@@ -146,12 +215,19 @@ class SageTabShellTest {
         return harness
     }
 
+    private fun ComposeUiTest.navItem(label: String) = onNode(hasText(label) and hasClickAction())
+
+    private fun ComposeUiTest.assertTopBarTitle(title: String) {
+        onNode(hasText(title) and hasAnyAncestor(hasTestTag(SHELL_TOP_BAR_TAG)))
+            .assertIsDisplayed()
+    }
+
     @Test
     fun `selecting a tab shows its root`() = runComposeUiTest {
         val harness = setupHarness()
-        assertNotNull(harness.scroll)
+        assertNotNull(harness.navigator)
         onNodeWithText("Home root").assertIsDisplayed()
-        onNodeWithText("Browse").performClick()
+        navItem("Browse").performClick()
         settle()
         onNodeWithText("Browse root").assertIsDisplayed()
         onNodeWithText("Home root").assertDoesNotExist()
@@ -164,11 +240,11 @@ class SageTabShellTest {
         settle()
         onNodeWithText("Home detail").assertIsDisplayed()
 
-        onNodeWithText("Browse").performClick()
+        navItem("Browse").performClick()
         settle()
         onNodeWithText("Browse root").assertIsDisplayed()
 
-        onNodeWithText("Home").performClick()
+        navItem("Home").performClick()
         settle()
         onNodeWithText("Home root").assertIsDisplayed()
         onNodeWithText("Home detail").assertDoesNotExist()
@@ -181,7 +257,7 @@ class SageTabShellTest {
         settle()
         onNodeWithText("Home detail").assertIsDisplayed()
 
-        onNodeWithText("Home").performClick()
+        navItem("Home").performClick()
         settle()
         onNodeWithText("Home root").assertIsDisplayed()
         onNodeWithText("Home detail").assertDoesNotExist()
@@ -193,25 +269,27 @@ class SageTabShellTest {
         runOnIdle { harness.navigator!!.navigateTo(ShellTarget("browse", BrowseDetail)) }
         settle()
         onNodeWithText("Browse detail").assertIsDisplayed()
-        onNodeWithText("Browse").assertIsSelected()
-        onNodeWithText("Home").assertIsNotSelected()
+        navItem("Browse").assertIsSelected()
+        navItem("Home").assertIsNotSelected()
     }
 
     @Test
-    fun `a tabless screen on top clears the selected nav item`() = runComposeUiTest {
+    fun `a tabless screen on top clears the selected nav item and gets Back`() = runComposeUiTest {
         val harness = setupHarness()
-        onNodeWithText("Home").assertIsSelected()
+        navItem("Home").assertIsSelected()
 
         runOnIdle { harness.navigator!!.push(TablessDetail) }
         settle()
         onNodeWithText("Tabless detail").assertIsDisplayed()
-        onNodeWithText("Home").assertIsNotSelected()
-        onNodeWithText("Browse").assertIsNotSelected()
+        navItem("Home").assertIsNotSelected()
+        navItem("Browse").assertIsNotSelected()
+        onNodeWithContentDescription("Back").assertIsDisplayed()
+        onNodeWithContentDescription("Menu").assertDoesNotExist()
 
         runOnIdle { assertTrue(harness.navigator!!.pop()) }
         settle()
         onNodeWithText("Home root").assertIsDisplayed()
-        onNodeWithText("Home").assertIsSelected()
+        navItem("Home").assertIsSelected()
     }
 
     @Test
@@ -237,7 +315,7 @@ class SageTabShellTest {
             harness.routes,
         )
 
-        onNodeWithText("Browse").performClick()
+        navItem("Browse").performClick()
         settle()
         assertEquals(
             listOf(
@@ -267,9 +345,152 @@ class SageTabShellTest {
     @Test
     fun `a rail-only tab is reachable on a medium window`() = runComposeUiTest {
         setupHarness(widthClass = WidthClass.MEDIUM)
-        onNodeWithText("Profile").performClick()
+        navItem("Profile").performClick()
         settle()
         onNodeWithText("Profile root").assertIsDisplayed()
-        onNodeWithText("Profile").assertIsSelected()
+        navItem("Profile").assertIsSelected()
+    }
+
+    @Test
+    fun `a screen request hides the top bar and pushing and popping follows the top screen`() =
+        runComposeUiTest {
+            val harness = setupHarness()
+            onNodeWithTag(SHELL_TOP_BAR_TAG).assertIsDisplayed()
+
+            runOnIdle { harness.navigator!!.push(HideTopBarScreen) }
+            settle()
+            onNodeWithTag(SHELL_TOP_BAR_TAG).assertDoesNotExist()
+
+            runOnIdle { harness.navigator!!.push(HomeDetail) }
+            settle()
+            onNodeWithTag(SHELL_TOP_BAR_TAG).assertIsDisplayed()
+
+            runOnIdle { assertTrue(harness.navigator!!.pop()) }
+            settle()
+            onNodeWithTag(SHELL_TOP_BAR_TAG).assertDoesNotExist()
+        }
+
+    @Test
+    fun `the title follows the top screen report and falls back to the tab label`() =
+        runComposeUiTest {
+            val harness = setupHarness()
+            assertTopBarTitle("Home")
+
+            runOnIdle {
+                harness.navigator!!.push(
+                    TitleScreen("title-detail", TitleBarModel(title = "Detail title")),
+                )
+            }
+            settle()
+            assertTopBarTitle("Detail title")
+
+            runOnIdle { assertTrue(harness.navigator!!.pop()) }
+            settle()
+            assertTopBarTitle("Home")
+
+            navItem("Browse").performClick()
+            settle()
+            assertTopBarTitle("Browse")
+        }
+
+    @Test
+    fun `the leading shows Menu at a root and Back after a push`() = runComposeUiTest {
+        val harness = setupHarness()
+        onNodeWithContentDescription("Menu").assertIsDisplayed()
+        onNodeWithContentDescription("Back").assertDoesNotExist()
+        onNodeWithContentDescription("Menu").performClick()
+        runOnIdle { assertEquals(1, harness.menuClicks) }
+
+        runOnIdle { harness.navigator!!.push(HomeDetail) }
+        settle()
+        onNodeWithContentDescription("Back").assertIsDisplayed()
+        onNodeWithContentDescription("Menu").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a root without onMenu shows no leading affordance`() = runComposeUiTest {
+        setupHarness(withMenu = false)
+        onNodeWithTag(SHELL_TOP_BAR_TAG).assertIsDisplayed()
+        onNodeWithContentDescription("Back").assertDoesNotExist()
+        onNodeWithContentDescription("Menu").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a pushed screen reporting shouldShowBack false shows Menu`() = runComposeUiTest {
+        val harness = setupHarness()
+        runOnIdle {
+            harness.navigator!!.push(
+                TitleScreen("no-back", TitleBarModel(title = "No back", shouldShowBack = false)),
+            )
+        }
+        settle()
+        assertTopBarTitle("No back")
+        onNodeWithContentDescription("Menu").assertIsDisplayed()
+        onNodeWithContentDescription("Back").assertDoesNotExist()
+    }
+
+    @Test
+    fun `centered actions and titleContent style the top bar`() = runComposeUiTest {
+        val harness = setupHarness(
+            topBar = { harness ->
+                ShellTopBarOptions(
+                    menuDescription = "Menu",
+                    backDescription = "Back",
+                    onMenu = { harness.menuClicks++ },
+                    centered = true,
+                    actions = { Text("Action", Modifier.testTag("top-action")) },
+                    titleContent = { model ->
+                        Text(
+                            "Custom ${model?.title ?: "none"}",
+                            Modifier.testTag("custom-title"),
+                        )
+                    },
+                )
+            },
+        )
+        runOnIdle {
+            harness.navigator!!.push(
+                TitleScreen("styled", TitleBarModel(title = "Styled", subtitle = "Sub")),
+            )
+        }
+        settle()
+        onNodeWithTag("top-action").assertIsDisplayed()
+        onNodeWithText("Custom Styled").assertIsDisplayed()
+        val bar = onNodeWithTag(SHELL_TOP_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val title = onNodeWithTag("custom-title").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            abs(title.center.x - bar.center.x) <= 2f,
+            "centered title at ${title.center.x} should sit at bar centre ${bar.center.x}",
+        )
+    }
+
+    @Test
+    fun `a screen request hides the bottom bar and the bottom overlay`() = runComposeUiTest {
+        val harness = setupHarness(
+            bottomOverlay = { Box(Modifier.size(40.dp).testTag("bottom-overlay")) },
+        )
+        onNodeWithTag("sage-nav-bar").assertIsDisplayed()
+        onNodeWithTag("bottom-overlay").assertIsDisplayed()
+
+        runOnIdle { harness.navigator!!.push(HideNavBarScreen) }
+        settle()
+        onNodeWithTag("sage-nav-bar").assertDoesNotExist()
+        onNodeWithTag("bottom-overlay").assertIsDisplayed()
+
+        runOnIdle { assertTrue(harness.navigator!!.pop()) }
+        settle()
+        runOnIdle { harness.navigator!!.push(HideOverlayScreen) }
+        settle()
+        onNodeWithTag("bottom-overlay").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a screen request hides the rail on a medium window`() = runComposeUiTest {
+        val harness = setupHarness(widthClass = WidthClass.MEDIUM)
+        onNodeWithTag("sage-nav-rail").assertIsDisplayed()
+
+        runOnIdle { harness.navigator!!.push(HideNavBarScreen) }
+        settle()
+        onNodeWithTag("sage-nav-rail").assertDoesNotExist()
     }
 }

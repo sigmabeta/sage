@@ -41,10 +41,11 @@ fun AppShell(widthClass: WidthClass) {
     SageTabShell(
         tabs = listOf(HomeTab, SearchTab, ProfileTab),
         widthClass = widthClass,
-        topBar = {
-            val scroll = LocalShellTopBarScroll.current
-            SageTopBar(title = title, scroll = scroll, leading = leading)
-        },
+        topBar = ShellTopBarOptions(
+            menuDescription = strings.openMenu,
+            backDescription = strings.back,
+            onMenu = { shellNavigator.navigateTo(ShellTarget("settings")) },
+        ),
         snackbarHostState = snackbarHostState,
     )
 }
@@ -53,6 +54,51 @@ fun AppShell(widthClass: WidthClass) {
 `root` should be a long-lived object (a `data object` or app singleton): its screen key is stable,
 so Voyager keeps that screen's view model and saveable state while its tab is off screen. The tab's
 `key` is both Voyager's `ScreenKey` for the tab and the key the nav chrome selects.
+
+## Chrome and title
+
+The shell owns chrome and the title, and draws the top bar itself. A screen hides part of the
+chrome or reports its title with the request composables:
+
+```kotlin
+@Composable
+fun PlayerScreen() {
+    RequestShellChrome(ShellChrome(showTopBar = false, showBottomOverlay = false))
+    ReportShellTitle(TitleBarModel(title = nowPlayingTitle, subtitle = artist, shouldShowBack = true))
+    // ...
+}
+```
+
+- `RequestShellChrome(chrome)` registers a `ShellChrome` request for the screen that calls it while
+  that screen is composed; `ReportShellTitle(model)` does the same for a `TitleBarModel`.
+- Requests are keyed by the screen making them. `SageTabShell` provides an internal per-screen key
+  to each screen inside its tab's `SlideTransition`, and `RequestShellChrome`/`ReportShellTitle`
+  register in a `DisposableEffect` and remove the entry on dispose.
+- The effective chrome and title are those of the shell's active top screen (`activeScreen`), else
+  `defaultChrome` for chrome and no report (so the title falls back to the tab label) for the
+  title. That gives reset-to-defaults on every route change without the ordering race between a
+  shell reset effect and the new screen's request, and stops the outgoing screen's request from
+  applying the moment the route changes.
+- `LocalShellChrome` exposes the `ShellChromeController` itself for code that needs the controller
+  in an effect; screens should use the two request composables.
+
+## The top bar
+
+`ShellTopBarOptions` configures the `SageTopBar` the shell draws; the shell supplies the rest:
+
+- `menuDescription` and `backDescription` are the app's localized accessibility descriptions.
+- `onMenu` is the menu action. With `onMenu == null` a root shows no leading affordance
+  (`TopBarLeading.None`).
+- `centered`, `colors` and `actions` pass through to `SageTopBar`.
+- `titleContent`, when set, replaces the text title and receives the top screen's reported
+  `TitleBarModel?` (for example to draw a subtitle).
+
+The title text is the reported `title` or, without one, the current tab's `navItem.label`. The
+leading affordance is Back when the reported `TitleBarModel.shouldShowBack` is true, or when there
+is no report and the active tab can pop (a tabless screen is always pushed, so it gets Back);
+otherwise it is Menu when `onMenu` is set, else nothing. The bar's visibility is the effective
+chrome's `showTopBar`; the shell scrolls it with its own `TopBarScroll` and re-expands it on route
+changes.
 
 ## Navigation
 
@@ -89,13 +135,10 @@ Back handling is one internal `handleShellBack` function: for now it pops the ac
 calls `onOuterBack`. `onRouteChanged(ShellRoute)` fires once for the initial route and once for each
 visible route change, keyed by the tab and top screen keys (with a fallback to the current tab's
 root while a tab's navigator registration lags one frame behind a switch). The shell also owns the
-`TopBarScroll` and calls `ReExpandTopBarOnRouteChange` on the same key. The scroll is exposed to
-`topBar` through `LocalShellTopBarScroll`; read it inside that slot.
+`TopBarScroll` and calls `ReExpandTopBarOnRouteChange` on the same key.
 
 ## Seams for later work
 
-- **Shell-owned chrome and title**: `chrome` is passed through to `SageNavScaffold` for now; a
-  controller and reset-on-route-change will slot in between `SageTabShell` and the scaffold.
 - **Back policy**: `handleShellBack` is the single place the platform Back, top-bar arrow and screen
   Back requests meet; a wider policy replaces its body.
 - **Browser history**: `ShellTarget`/`ShellRoute` are the route types a URL codec and history bridge

@@ -1,0 +1,47 @@
+package net.sigmabeta.sage.ui.tabshell
+
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import net.sigmabeta.sage.components.TitleBarModel
+import net.sigmabeta.sage.ui.composables.TopBarColors
+
+/**
+ * App configuration for the top bar [SageTabShell] draws.
+ *
+ * The shell supplies the title, leading Back/Menu choice, visibility and scroll behaviour. Apps
+ * supply the localized accessibility descriptions (including the menu button, which is why
+ * [onMenu] is required even when a navigation has no menu at all), the menu action and optional
+ * presentational overrides.
+ */
+@Immutable
+class ShellTopBarOptions(
+    val menuDescription: String,
+    val backDescription: String,
+    val onMenu: (() -> Unit)?,
+    val centered: Boolean = false,
+    val colors: TopBarColors = TopBarColors(),
+    val actions: @Composable RowScope.() -> Unit = {},
+    val titleContent: (@Composable (TitleBarModel?) -> Unit)? = null,
+)
+
+/** The leading affordance the shell's top bar shows. */
+internal enum class ShellTopBarLeadingChoice { Back, Menu, None }
+
+/**
+ * The top bar's leading affordance: Back when the active screen reports it or the active tab can
+ * pop, otherwise Menu when the app supplied one, otherwise nothing.
+ */
+internal fun topBarLeadingFor(
+    reported: TitleBarModel?,
+    canPop: Boolean,
+    hasMenu: Boolean,
+): ShellTopBarLeadingChoice = when {
+    reported?.shouldShowBack ?: canPop -> ShellTopBarLeadingChoice.Back
+    hasMenu -> ShellTopBarLeadingChoice.Menu
+    else -> ShellTopBarLeadingChoice.None
+}
+
+/** The top bar's text title: the active screen's reported title, else the current tab's label. */
+internal fun shellTopBarTitle(reported: TitleBarModel?, tabLabel: String): String =
+    reported?.title ?: tabLabel

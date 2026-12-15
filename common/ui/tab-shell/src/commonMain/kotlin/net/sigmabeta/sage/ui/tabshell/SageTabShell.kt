@@ -11,15 +11,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.tab.TabNavigator
+import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.composables.LocalAnimationScale
 import net.sigmabeta.sage.ui.composables.ReExpandTopBarOnRouteChange
+import net.sigmabeta.sage.ui.composables.SageTopBar
+import net.sigmabeta.sage.ui.composables.TopBarLeading
 import net.sigmabeta.sage.ui.composables.TopBarScroll
 import net.sigmabeta.sage.ui.composables.rememberTopBarScroll
 import net.sigmabeta.sage.ui.composables.tabSwitchSpec
@@ -28,27 +31,7 @@ import net.sigmabeta.sage.ui.navscaffold.SageNavScaffold
 import net.sigmabeta.sage.ui.navscaffold.ShellChrome
 import net.sigmabeta.sage.ui.navscaffold.TopBarCollapse
 
-/**
- * The [TopBarScroll] the shell uses for its [SageNavScaffold], provided to [SageTabShell]'s `topBar`
- * slot so the top bar can wire its collapse behaviour and nested scroll. Read it inside `topBar`:
- *
- * ```kotlin
- * SageTabShell(
- *     tabs = tabs,
- *     widthClass = widthClass,
- *     topBar = {
- *         val scroll = LocalShellTopBarScroll.current
- *         SageTopBar(title = title, scroll = scroll, leading = ..., visible = chrome.showTopBar)
- *     },
- *     ...
- * )
- * ```
- *
- * The shell already calls `ReExpandTopBarOnRouteChange` on this scroll for every route change.
- */
-val LocalShellTopBarScroll = staticCompositionLocalOf<TopBarScroll> {
-    error("No TopBarScroll provided — read LocalShellTopBarScroll inside SageTabShell's topBar.")
-}
+internal const val SHELL_TOP_BAR_TAG = "sage-tab-shell-top-bar"
 
 /**
  * The Voyager tab shell: one [TabNavigator] of [tabs], each owning an inner Voyager [Navigator]
@@ -64,21 +47,23 @@ val LocalShellTopBarScroll = staticCompositionLocalOf<TopBarScroll> {
  * - [onRouteChanged] runs once for the initial route and once per visible route change (keyed by
  *   the tab and top screen keys, with the active-screen fallback during the registration lag);
  *   `ReExpandTopBarOnRouteChange` runs on the same key.
- * - [LocalShellNavigator] is provided to the top bar and every screen; [LocalShellTopBarScroll] is
- *   provided to [topBar].
+ * - The shell owns the top bar ([ShellTopBarOptions]), scrolling it with its [TopBarScroll]. Chrome
+ *   and title come from the active top screen's [RequestShellChrome] and [ReportShellTitle]
+ *   requests, falling back to [defaultChrome] and the current tab's label.
+ * - [LocalShellNavigator] and [LocalShellChrome] are provided to every screen.
  *
- * [homeTabKey] must be one of [tabs]. [onOuterBack] is called when Back reaches the active tab's
- * root (until the wider Back policy replaces it).
+ * [homeTabKey] must be one of [tabs]. [onOuterBack] is called when the shell's Back policy cannot
+ * pop or select the home tab (see [shellBackActionFor]).
  */
 @Composable
 @Suppress("LongParameterList", "LongMethod")
 fun SageTabShell(
     tabs: List<ShellTab>,
     widthClass: WidthClass,
-    topBar: @Composable () -> Unit,
+    topBar: ShellTopBarOptions,
     modifier: Modifier = Modifier,
     homeTabKey: String = tabs.first().key,
-    chrome: ShellChrome = ShellChrome.Default,
+    defaultChrome: ShellChrome = ShellChrome.Default,
     topBarCollapse: TopBarCollapse = TopBarCollapse.Always,
     snackbarHostState: SnackbarHostState? = null,
     bottomOverlay: (@Composable () -> Unit)? = null,
@@ -90,6 +75,7 @@ fun SageTabShell(
     val activeTabNavigator = rememberSaveable(saver = ShellActiveTabNavigator.Saver) {
         ShellActiveTabNavigator()
     }
+    val chromeController = remember { ShellChromeController() }
 
     TabNavigator(tab = homeTab) { tabNavigator ->
         val outerBack = rememberUpdatedState(onOuterBack)
@@ -111,6 +97,9 @@ fun SageTabShell(
         val route = shellRouteFor(currentTab, activeScreen)
         val routeKey = shellRouteKey(currentTab.key, activeScreen.key)
         val topBarScroll = rememberTopBarScroll()
+        val chrome = chromeController.chromeFor(activeScreen.key, defaultChrome)
+        val reportedTitle = chromeController.titleFor(activeScreen.key)
+        val canPop = activeNavigator?.canPop == true
 
         val reportRoute by rememberUpdatedState(onRouteChanged)
         LaunchedEffect(routeKey) { reportRoute(route) }
@@ -127,6 +116,7 @@ fun SageTabShell(
 
         CompositionLocalProvider(
             LocalShellNavigator provides navigation,
+            LocalShellChrome provides chromeController,
             LocalShellBackHandler provides backHandler,
             LocalShellActiveTabNavigator provides activeTabNavigator,
         ) {
@@ -138,9 +128,15 @@ fun SageTabShell(
                 chrome = chrome,
                 topBarScroll = topBarScroll,
                 topBar = {
-                    CompositionLocalProvider(LocalShellTopBarScroll provides topBarScroll) {
-                        topBar()
-                    }
+                    ShellTopBarContent(
+                        options = topBar,
+                        reported = reportedTitle,
+                        tabLabel = currentTab.navItem.label,
+                        canPop = canPop,
+                        scroll = topBarScroll,
+                        visible = chrome.showTopBar,
+                        onBack = backHandler::back,
+                    )
                 },
                 modifier = modifier,
                 topBarCollapse = topBarCollapse,
@@ -150,6 +146,58 @@ fun SageTabShell(
                 ShellCurrentTab(tabNavigator)
             }
         }
+    }
+}
+
+/** Draws the shell's [SageTopBar] from the app's [ShellTopBarOptions] and the active screen's state. */
+@Composable
+private fun ShellTopBarContent(
+    options: ShellTopBarOptions,
+    reported: TitleBarModel?,
+    tabLabel: String,
+    canPop: Boolean,
+    scroll: TopBarScroll,
+    visible: Boolean,
+    onBack: () -> Unit,
+) {
+    val leading: TopBarLeading = when (
+        topBarLeadingFor(reported = reported, canPop = canPop, hasMenu = options.onMenu != null)
+    ) {
+        ShellTopBarLeadingChoice.Back -> TopBarLeading.Back(
+            description = options.backDescription,
+            onClick = onBack,
+        )
+
+        ShellTopBarLeadingChoice.Menu -> TopBarLeading.Menu(
+            description = options.menuDescription,
+            onClick = options.onMenu!!,
+        )
+
+        ShellTopBarLeadingChoice.None -> TopBarLeading.None
+    }
+    val titleContent = options.titleContent
+    if (titleContent != null) {
+        SageTopBar(
+            titleContent = { titleContent(reported) },
+            scroll = scroll,
+            leading = leading,
+            visible = visible,
+            centered = options.centered,
+            colors = options.colors,
+            actions = options.actions,
+            modifier = Modifier.testTag(SHELL_TOP_BAR_TAG),
+        )
+    } else {
+        SageTopBar(
+            title = shellTopBarTitle(reported, tabLabel),
+            scroll = scroll,
+            leading = leading,
+            visible = visible,
+            centered = options.centered,
+            colors = options.colors,
+            actions = options.actions,
+            modifier = Modifier.testTag(SHELL_TOP_BAR_TAG),
+        )
     }
 }
 

@@ -3,6 +3,8 @@ package net.sigmabeta.sage.ui.tabshell
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.SaverScope
 import cafe.adriel.voyager.core.screen.Screen
+import net.sigmabeta.sage.components.TitleBarModel
+import net.sigmabeta.sage.ui.navscaffold.ShellChrome
 import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -137,6 +139,67 @@ class TabShellPolicyTest {
         override val route: ShellRoute = ShellRoute("home", null)
 
         override val canPop: Boolean get() = canPopResult
+    }
+
+    @Test
+    fun `effective chrome is the active screen request else the default`() {
+        val hiddenTop = ShellChrome(showTopBar = false)
+        val hiddenNav = ShellChrome(showNavBar = false)
+        val requests = mapOf("a" to hiddenTop, "b" to hiddenNav)
+        val fallback = ShellChrome(showBottomOverlay = false)
+
+        assertEquals(hiddenTop, effectiveShellChrome(requests, "a", ShellChrome.Default))
+        assertEquals(hiddenNav, effectiveShellChrome(requests, "b", ShellChrome.Default))
+        assertEquals(fallback, effectiveShellChrome(requests, "c", fallback))
+        assertEquals(fallback, effectiveShellChrome(requests, null, fallback))
+    }
+
+    @Test
+    fun `effective title is the active screen report else null`() {
+        val reported = TitleBarModel(title = "Reported", subtitle = "Sub")
+        val reports = mapOf("a" to reported)
+
+        assertEquals(reported, effectiveShellTitle(reports, "a"))
+        assertNull(effectiveShellTitle(reports, "b"))
+        assertNull(effectiveShellTitle(reports, null))
+    }
+
+    @Test
+    fun `top bar title uses the reported title and falls back to the tab label`() {
+        assertEquals("Reported", shellTopBarTitle(TitleBarModel(title = "Reported"), "Home"))
+        assertEquals("Home", shellTopBarTitle(TitleBarModel(title = null), "Home"))
+        assertEquals("Home", shellTopBarTitle(null, "Home"))
+    }
+
+    @Test
+    fun `top bar leading prefers back then menu then none`() {
+        val showBack = TitleBarModel(title = "Screen")
+        val hideBack = TitleBarModel(title = "Screen", shouldShowBack = false)
+
+        assertEquals(
+            ShellTopBarLeadingChoice.Back,
+            topBarLeadingFor(reported = null, canPop = true, hasMenu = true),
+        )
+        assertEquals(
+            ShellTopBarLeadingChoice.Menu,
+            topBarLeadingFor(reported = null, canPop = false, hasMenu = true),
+        )
+        assertEquals(
+            ShellTopBarLeadingChoice.None,
+            topBarLeadingFor(reported = null, canPop = false, hasMenu = false),
+        )
+        assertEquals(
+            ShellTopBarLeadingChoice.Back,
+            topBarLeadingFor(reported = showBack, canPop = false, hasMenu = false),
+        )
+        assertEquals(
+            ShellTopBarLeadingChoice.Menu,
+            topBarLeadingFor(reported = hideBack, canPop = true, hasMenu = true),
+        )
+        assertEquals(
+            ShellTopBarLeadingChoice.None,
+            topBarLeadingFor(reported = hideBack, canPop = true, hasMenu = false),
+        )
     }
 
     @Test

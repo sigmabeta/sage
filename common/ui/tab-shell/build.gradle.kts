@@ -17,11 +17,21 @@ kotlin {
                 // ShellChrome, TopBarCollapse and TopBarScroll from these modules.
                 api(projects.common.ui.navScaffold)
                 api(projects.common.ui.composables)
+                // The title model reported by screens is part of the shell's public API.
+                api(projects.common.ui.components)
                 // The public tab, screen and route types are Voyager's.
                 api(libs.voyager.navigator)
                 api(libs.voyager.tab.navigator)
                 implementation(libs.voyager.transitions)
                 implementation(projects.common.ui.voyager)
+            }
+        }
+
+        named("jvmMain") {
+            dependencies {
+                // DesktopShellPlatformBack takes a Flow and wraps the shell with the mouse back button.
+                api(libs.kotlinx.coroutines.core)
+                implementation(projects.common.ui.desktopWindow)
             }
         }
 
@@ -31,4 +41,9 @@ kotlin {
             }
         }
     }
+}
+
+dependencies {
+    // The Android actual of ShellPlatformBack routes system Back through activity-compose's BackHandler.
+    add("androidMainImplementation", libs.androidx.activity.compose)
 }
