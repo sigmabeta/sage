@@ -109,10 +109,19 @@ ProvideSageRenderers(
 
 The `Dp` tokens (`SageRendererStyle`) reproduce the renderers' historical pixels by default and
 can be tuned per app: `gridCellCornerRadius` (grid cells), `wideItemCornerRadius` (wide-item
-thumbnail and shared-transition clip), `heroCornerRadius` (the destination's hero), and
-`itemVerticalSpacing` / `cardElevation` (row rhythm and shadow). `heroMaxHeight` (default `null`, no
-cap) limits how tall the hero and its loading placeholder get; a capped hero keeps its ratio and is
-centered.
+thumbnail and shared-transition clip), `heroCornerRadius` (the destination's hero),
+`itemVerticalSpacing` / `cardElevation` (row rhythm and shadow), `actionIconSize` /
+`actionIconVerticalPadding` / `actionIconLabelSpacing` (the CTA row's icon and gap),
+`rowTextVerticalPadding` (the CTA and label/value rows' text padding), and `labeledRowSpacing`
+(the gap between a labeled row's label and its trailing content). `heroMaxHeight` (default `null`,
+no cap) limits how tall the hero and its loading placeholder get; a capped hero keeps its ratio and
+is centered.
+
+Loading placeholders mirror the rows they stand in for so a section keeps its height while its
+load lands. `LoadingType.CTA` is an icon-sized circle plus one label pill (`ActionItem`), and
+`LoadingType.LABEL_VALUE` is a weighted label pill plus a trailing value pill
+(`LabelValueListItem`). Both share the row style tokens above and derive their line boxes from the
+row typography.
 
 ### `SageRenderers.contentFor`
 

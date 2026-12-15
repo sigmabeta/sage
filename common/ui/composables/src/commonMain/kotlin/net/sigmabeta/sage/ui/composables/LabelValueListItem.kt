@@ -96,6 +96,7 @@ fun TextValue(value: String, active: Boolean = false) {
     )
     // Snapped, not animated: animating FontWeight re-measures the text every frame.
     val fontWeight = if (active) FontWeight.Bold else null
+    val style = LocalSageRenderers.current.style
 
     TintedText(
         text = value,
@@ -106,7 +107,7 @@ fun TextValue(value: String, active: Boolean = false) {
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .padding(vertical = 16.dp)
+            .padding(vertical = style.rowTextVerticalPadding)
     )
 }
 
@@ -115,10 +116,11 @@ fun TextValue(value: String, active: Boolean = false) {
 private fun LoadingTextValue(model: LabelValueListModel) {
     val randomizer = Random(model.label.hashCode())
     val randomDelay = randomizer.nextInt(200)
+    val style = LocalSageRenderers.current.style
 
     ElevatedPill(
         modifier = Modifier
-            .padding(vertical = 16.dp)
+            .padding(vertical = style.rowTextVerticalPadding)
             .height(14.dp)
             .fillMaxWidth(
                 randomizer.nextPercentageFloat(

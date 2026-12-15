@@ -52,6 +52,21 @@ data class SageRendererStyle(
     /** The vertical rhythm between stacked rows (wide items, notif placeholders). */
     val itemVerticalSpacing: Dp = 4.dp,
 
+    /** [net.sigmabeta.sage.ui.composables.ActionItem]'s leading icon size, and its placeholder circle. */
+    val actionIconSize: Dp = 24.dp,
+
+    /** The vertical padding above and below [net.sigmabeta.sage.ui.composables.ActionItem]'s icon. */
+    val actionIconVerticalPadding: Dp = 12.dp,
+
+    /** The gap between [net.sigmabeta.sage.ui.composables.ActionItem]'s icon and its label. */
+    val actionIconLabelSpacing: Dp = 12.dp,
+
+    /** The vertical padding above and below a row's text (CTA label, label/value sides). */
+    val rowTextVerticalPadding: Dp = 16.dp,
+
+    /** The gap between a labeled row's label and its trailing content. */
+    val labeledRowSpacing: Dp = 8.dp,
+
     /** The shadow elevation under [net.sigmabeta.sage.ui.composables.WideItem] and its placeholder. */
     val cardElevation: Dp = 4.dp,
 

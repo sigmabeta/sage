@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Icon
@@ -16,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
 import net.sigmabeta.sage.ui.composables.utils.outerFocusPadding
@@ -32,6 +32,7 @@ fun ActionItem(
     modifier: Modifier,
     padding: PaddingValues,
 ) {
+    val style = LocalSageRenderers.current.style
     Row(
         modifier = modifier
             .outerFocusPadding(padding)
@@ -49,11 +50,12 @@ fun ActionItem(
             contentDescription = null,
             modifier = Modifier
                 .align(Alignment.CenterVertically)
-                .padding(vertical = 12.dp)
+                .padding(vertical = style.actionIconVerticalPadding)
+                .size(style.actionIconSize)
         )
 
         Spacer(
-            modifier = Modifier.width(12.dp)
+            modifier = Modifier.width(style.actionIconLabelSpacing)
         )
 
         Text(
@@ -63,10 +65,7 @@ fun ActionItem(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .padding(
-                    top = 16.dp,
-                    bottom = 16.dp
-                )
+                .padding(vertical = style.rowTextVerticalPadding)
         )
     }
 }
