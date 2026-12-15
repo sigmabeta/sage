@@ -142,5 +142,8 @@ abstract class StackTagHatchet protected constructor(
     companion object {
         const val TAG_WIDTH = LogFormat.TAG_WIDTH
         private val ANONYMOUS_CLASS = Pattern.compile("(\\$\\d+)+$")
+
+        /** Pads [text] to [width], or center-ellipsizes it when longer. */
+        fun formatFixedWidth(text: String, width: Int): String = LogFormat.formatFixedWidth(text, width)
     }
 }
