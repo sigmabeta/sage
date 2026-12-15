@@ -1,20 +1,21 @@
 # Convention plugins
 
-Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 17.
+Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.jvm`, `sage.kmp`) auto-apply detekt and ktlint and configure JVM 17.
 
 | Plugin ID | Use for | Auto-deps |
 |-----------|---------|-----------|
-| `sage.android` | Android library modules | `kotlin-stdlib`, `logging`, core library desugaring |
+| `sage.android` | Android library modules | `kotlin-stdlib`, `logging` |
 | `sage.jvm` | Pure Kotlin/JVM modules | `kotlin-stdlib`, the [Android API check](#what-sagejvm-configures) |
-| `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android targets |
-| `sage.compose.android` | Android library modules with Compose | same as `sage.android` + Compose compiler |
+| `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android library targets |
+| `sage.kmp.js` | `sage.kmp` modules the browser app consumes (opt-in JS/Node target) | none; when `-Psage.js=true`, adds a `js { nodejs() }` target and uses the system Node, otherwise a no-op |
+| `sage.compose.android` | Android library modules with Compose (alongside `sage.android`) | Compose compiler plugin, Compose BOM + `material3`/`foundation`/`runtime-tracing`/`ui-tooling-preview`, debug `ui-tooling`, `kotlinx-collections-immutable` |
 | `sage.android.app` | Android application modules | none |
-| `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin |
+| `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin + `buildFeatures.compose` |
 | `sage.android.benchmark` | Macrobenchmark (`com.android.test`) modules | none |
 | `sage.android.native` | Android library modules with C/C++ code built by CMake | same as `sage.android`; the [NDK, CMake and prefab](#what-sageandroidnative-configures) |
-| `sage.compose.kmp` | Multiplatform Compose modules | same as `sage.kmp` + Compose Multiplatform |
-| `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
-| `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory and action delay |
+| `sage.compose.kmp` | Multiplatform Compose modules (alongside `sage.kmp`) | Compose compiler plugin; Compose Multiplatform `runtime`, `foundation`, `material3` and `ui` in `commonMain` |
+| `sage.di` | Modules wiring Metro / DI graphs | Metro compiler plugin (`dev.zacsweers.metro`), `di` |
+| `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory, action delay and scene viewport |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
 | `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](../sage-build-logic/sage-settings/README.md)) | repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
 | `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension (each platform's version, and whether the build is a nightly); `printAppVersion`; the helpers on the build script's classpath |
@@ -41,7 +42,6 @@ name contains a `:`. Windows refuses that as a file name, so a JVM compile on Wi
 - `com.android.library` + `org.jetbrains.kotlin.android` + `dev.detekt` (detekt 2)
 - compileSdk 37, build tools 36.0.0, NDK 29.0.14206865, minSdk 26 (see [Android SDK packages](consuming-sage.md#android-sdk-packages))
 - JVM 17 source/target compatibility
-- Core library desugaring enabled
 - `detekt-config.yml` from repo root
 
 ## What `sage.android.native` configures
@@ -106,10 +106,10 @@ depend on, and the module's unit tests run on a desktop JVM, where the method ex
 
 The check runs animal-sniffer against the [gummy-bears](https://github.com/open-toast/gummy-bears)
 `gummy-bears-api-26` signature, classifier `coreLib2`: the platform API plus what D8 backports and the default
-`desugar_jdk_libs` 2.x flavour adds. That is what an app built with `sage.android.app` ships, since core
-library desugaring is on, so a module that passes the check needs the app to keep desugaring on. Test sources
-are not checked. A call into another library is allowed; only the platform API is checked. Violations are
-printed and written to `build/reports/androidApiCheck/main.txt`.
+`desugar_jdk_libs` 2.x flavour adds. SAGE's convention plugins, including `sage.android.app`, do not enable
+core library desugaring themselves; an app relying on those backported APIs must enable core library desugaring
+with that flavour in its app module. Test sources are not checked. A call into another library is allowed; only
+the platform API is checked. Violations are printed and written to `build/reports/androidApiCheck/main.txt`.
 
 A module that no Android code can depend on turns it off, with a comment saying why:
 
@@ -122,9 +122,16 @@ sageJvm {
 
 The task still appears in the build, as `SKIPPED`.
 
+`sage.kmp` registers the same `androidApiCheck`, over the Android target's main classes: `commonMain`,
+`jvmSharedMain` (`src/main/java`) and `androidMain`, which is what an app packages. Android lint does not read the
+shared JVM sources, so this is what catches a `java.*` call there. `jvmMain` is desktop-only and is not checked.
+There is no opt-out, since every `sage.kmp` module has an Android target. Calls into `android.*` (anything on
+android.jar outside `java.*` and `javax.*`) are allowed: only `androidMain` can make them, and there lint's
+NewApi check answers for them and reads the `SDK_INT` guards the check cannot.
+
 `check` runs it, but neither gate runs `check`, so the gates name it. SAGE's `scripts/verify.sh` static-analysis
 row runs `ktlintCheck detekt androidApiCheck`, and so does the reusable static-analysis workflow by default. An app
-that has `sage.jvm` modules must:
+that has `sage.jvm` or `sage.kmp` modules must:
 
 - add `androidApiCheck` to the `tasks:` it passes to the static-analysis workflow (`ktlintCheck detekt
   androidApiCheck`), and to the static-analysis row of its `scripts/ci/verify.sh`;
@@ -132,7 +139,7 @@ that has `sage.jvm` modules must:
   benchmark tool), as above.
 
 Named at the root, `androidApiCheck` runs in every project that has it and is ignored by the rest. A build with no
-`sage.jvm` module has no such task, and Gradle fails on the name: such an app leaves it out of both lists.
+`sage.jvm` or `sage.kmp` module has no such task, and Gradle fails on the name: such an app leaves it out of both lists.
 
 ## What the app and benchmark plugins configure
 
@@ -350,6 +357,21 @@ each module that has a JS target, so the access is in Kotlin's plugin, not in SA
 Run JS builds with isolated projects off for that invocation (`-Dorg.gradle.isolated-projects=false`); builds without
 `-Psage.js=true` are unaffected and keep it on.
 
+**Concurrent test links (`sage.kmp.js`).** Each module's `compileTestDevelopmentExecutableKotlinJs` (the link
+`jsNodeTest` runs) is whole-program IR work in the Kotlin daemon's heap, and a large build can start many at once:
+one at a time a link holds a few hundred MB live, but four at once can hold more than 3 GB, enough to exhaust a 4 GB
+daemon. `sage.kmp.js` therefore runs at most **2** of these links at a time, however many workers Gradle has. Each
+module's test links use one shared build service, `sageJsTestLinkLimit`, whose `maxParallelUsages` is the limit. It
+covers only the test compilation's executables, not a module's own `binaries.executable()` or `apps/js`.
+
+- Override it with `-Psage.js.testLinkParallelism=N`. Unset or blank means 2. Anything other than a positive whole
+  number fails configuration with a message naming the property. To link one at a time, pass 1. To lift the cap,
+  pass a number at least as large as the number of JS modules.
+- Gradle scopes build services to a build, so the limit applies to each build of a composite separately. In an app
+  that includes SAGE (`includeBuild("sage")`), SAGE's modules and the app's own modules each link up to N at once,
+  which can be 2N in total. Pass the property with `-P` on the command line so that it reaches every build in the
+  composite. A `gradle.properties` entry reaches only that build's projects.
+
 Web builds are verified by CI's web job; the plugin tests cover the build-info logic and the task wiring.
 
 ## What `sage.desktop.app` configures
@@ -448,13 +470,16 @@ half, `:testing:uitest-harness`:
 
 - `sage.uitest.artifactDir`, set to `build/uitest-failures` for `jvmTest`;
 - `sage.uitest.actionDelayMs`, only when given as `-Psage.uitest.actionDelayMs=1500`, for `jvmTest` as a system
-  property and for the device tests as an instrumentation argument.
+  property and for the device tests as an instrumentation argument;
+- `sage.uitest.viewport`, only when given as `-Psage.uitest.viewport=1080x2400@2.625` (`WIDTHxHEIGHT@DENSITY`,
+  in pixels and density), for `jvmTest` as a system property (sizing the desktop scene) and for the device tests
+  as an instrumentation argument (where the real window is used).
 
-An app that already has its own name for the delay keeps it working next to SAGE's, which wins:
+An app that already has its own name for the delay or viewport keeps it working next to SAGE's, which wins:
 
 ```kotlin
 sageComposeUiTest {
-    propertyPrefix("example.uitest") // also reads -Pexample.uitest.actionDelayMs
+    propertyPrefix("example.uitest") // also reads -Pexample.uitest.actionDelayMs and -Pexample.uitest.viewport
 }
 ```
 

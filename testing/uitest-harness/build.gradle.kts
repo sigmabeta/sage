@@ -21,6 +21,7 @@ kotlin {
                 api(libs.jetbrains.compose.ui.test)
                 api(libs.androidx.lifecycle.runtimeCompose)
                 api(libs.metrox.viewmodel)
+                api(projects.common.list)
                 api(projects.common.logging)
                 api(projects.common.ui.components)
 

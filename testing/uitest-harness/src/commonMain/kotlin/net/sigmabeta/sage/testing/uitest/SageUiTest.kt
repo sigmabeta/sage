@@ -38,6 +38,7 @@ import net.sigmabeta.sage.components.NameCaptionValueListModel
 import net.sigmabeta.sage.components.SectionHeaderListModel
 import net.sigmabeta.sage.components.SingleTextListModel
 import net.sigmabeta.sage.components.WideItemListModel
+import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.ui.perf.LocalLogger
 import kotlin.reflect.KClass
@@ -83,6 +84,17 @@ abstract class SageUiTest(protected val compose: ComposeUiTest) {
     val lifecycleOwner: LifecycleOwner get() = lifecycleRegistryOwner
 
     internal var actionDelay: Duration = Duration.ZERO
+
+    internal var layoutWidthDpProvider: () -> Float = { 0f }
+
+    /**
+     * The width the app is laid out at, in dp: from the configured desktop scene on the desktop, or
+     * from the real window on a device. Set by [runSageUiTest].
+     */
+    val layoutWidthDp: Float get() = layoutWidthDpProvider()
+
+    /** The [WidthClass] of [layoutWidthDp], for specs whose layout depends on the width class. */
+    val layoutWidthClass: WidthClass get() = WidthClass.fromDp(layoutWidthDp)
 
     internal fun host() {
         val factory = viewModelFactory

@@ -50,8 +50,9 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  *    minSdk and runs on any device the library supports (see [dexSafeDeviceTestNames]). On a
  *    device, a test reports with those characters as `_`.
  *  - What the run-time half (`:testing:uitest-harness`) reads: where failure artifacts go on the
- *    desktop (`build/uitest-failures`), and the optional action delay, on both targets. See
- *    [SageComposeUiTestExtension] for an app that already has its own name for the delay property.
+ *    desktop (`build/uitest-failures`), and the optional action delay and scene viewport, on both
+ *    targets. See [SageComposeUiTestExtension] for an app that already has its own names for those
+ *    properties.
  *
  * The app-specific harness deps (the DI graph's feature modules + fakes) stay in the module build.
  */
@@ -130,30 +131,34 @@ class SageComposeUiTestModulePlugin : Plugin<Project> {
  * What a UI-test module says about itself, as `sageComposeUiTest { }`.
  *
  * `-Psage.uitest.actionDelayMs=1500` inserts a real pause before each action and before a test
- * ends, so that a run can be watched. It reaches the desktop tests as a system property and the
- * device tests, which run in their own process, as an instrumentation argument.
+ * ends, so that a run can be watched. `-Psage.uitest.viewport=1080x2400@2.625` gives the desktop
+ * scene a phone's size and density, in pixels and density. Both reach the desktop tests as system
+ * properties and the device tests, which run in their own process, as instrumentation arguments.
  */
 abstract class SageComposeUiTestExtension(
     private val project: Project,
     private val arguments: SageUiTestArguments,
 ) {
     /**
-     * Also accepts the delay as `<prefix>.actionDelayMs`, for an app whose scripts or habits use a
-     * name of its own. `sage.uitest.actionDelayMs` wins when both are set.
+     * Also accepts the delay and viewport as `<prefix>.actionDelayMs` and `<prefix>.viewport`, for
+     * an app whose scripts or habits use names of its own. SAGE's names win when both are set.
      *
      * A function rather than a property because AGP reads instrumentation arguments as a plain map
-     * while the build script runs, so this passes the value on at once instead of in `afterEvaluate`.
+     * while the build script runs, so this passes the values on at once instead of in `afterEvaluate`.
      */
     fun propertyPrefix(prefix: String) = readProperties(prefix)
 
     internal fun readProperties(aliasPrefix: String?) {
         // Gradle properties only: findProperty also walks the parent projects, which isolated projects forbids.
-        val delay = uiTestActionDelay(aliasPrefix) { project.providers.gradleProperty(it).orNull } ?: return
-        arguments.actionDelayMs.set(delay)
+        val read = { name: String -> project.providers.gradleProperty(name).orNull }
+        val instrumentation = uiTestInstrumentationArguments(aliasPrefix, read)
+        instrumentation[ACTION_DELAY_KEY]?.let { arguments.actionDelayMs.set(it) }
+        instrumentation[VIEWPORT_KEY]?.let { arguments.viewport.set(it) }
+        if (instrumentation.isEmpty()) return
         project.extensions.configure<KotlinMultiplatformExtension> {
             targets.withType(KotlinMultiplatformAndroidLibraryTarget::class.java).configureEach {
                 compilations.withType(KotlinMultiplatformAndroidDeviceTestCompilation::class.java).configureEach {
-                    instrumentationRunnerArguments[ACTION_DELAY_KEY] = delay
+                    instrumentationRunnerArguments.putAll(instrumentation)
                 }
             }
         }
@@ -172,19 +177,39 @@ abstract class SageUiTestArguments : CommandLineArgumentProvider {
     @get:Optional
     abstract val actionDelayMs: Property<String>
 
+    @get:Input
+    @get:Optional
+    abstract val viewport: Property<String>
+
     override fun asArguments(): List<String> = listOfNotNull(
         "-D$ARTIFACT_DIR_KEY=${artifactDir.get().asFile.absolutePath}",
         actionDelayMs.orNull?.let { "-D$ACTION_DELAY_KEY=$it" },
+        viewport.orNull?.let { "-D$VIEWPORT_KEY=$it" },
     )
 }
 
 /** The action delay from Gradle properties: SAGE's name first, then the app's own; blank counts as unset. */
 internal fun uiTestActionDelay(aliasPrefix: String?, read: (String) -> String?): String? =
+    uiTestGradleValue(aliasPrefix, "actionDelayMs", read)
+
+/** The scene viewport from Gradle properties: SAGE's name first, then the app's own; blank counts as unset. */
+internal fun uiTestViewport(aliasPrefix: String?, read: (String) -> String?): String? =
+    uiTestGradleValue(aliasPrefix, "viewport", read)
+
+/** The values that reach the device tests as instrumentation arguments. */
+internal fun uiTestInstrumentationArguments(aliasPrefix: String?, read: (String) -> String?): Map<String, String> =
+    buildMap {
+        uiTestActionDelay(aliasPrefix, read)?.let { put(ACTION_DELAY_KEY, it) }
+        uiTestViewport(aliasPrefix, read)?.let { put(VIEWPORT_KEY, it) }
+    }
+
+private fun uiTestGradleValue(aliasPrefix: String?, name: String, read: (String) -> String?): String? =
     listOfNotNull(PROPERTY_PREFIX, aliasPrefix)
-        .firstNotNullOfOrNull { prefix -> read("$prefix.actionDelayMs")?.takeIf(String::isNotBlank) }
+        .firstNotNullOfOrNull { prefix -> read("$prefix.$name")?.takeIf(String::isNotBlank) }
 
 private const val PROPERTY_PREFIX = "sage.uitest"
 
 // Read by :testing:uitest-harness, which must agree on both names.
 private const val ARTIFACT_DIR_KEY = "$PROPERTY_PREFIX.artifactDir"
 private const val ACTION_DELAY_KEY = "$PROPERTY_PREFIX.actionDelayMs"
+private const val VIEWPORT_KEY = "$PROPERTY_PREFIX.viewport"

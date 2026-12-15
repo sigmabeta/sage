@@ -3,43 +3,57 @@ package net.sigmabeta.sage.audio.output.real
 import android.os.Process
 import android.util.Log
 import net.sigmabeta.sage.audio.output.AudioOutput
+import net.sigmabeta.sage.audio.output.AudioOutputError
+import net.sigmabeta.sage.audio.output.AudioOutputErrorListener
 import net.sigmabeta.sage.audio.output.AudioPerformanceMode
 import net.sigmabeta.sage.audio.output.AudioRenderer
 import net.sigmabeta.sage.audio.output.AudioSharingMode
 import net.sigmabeta.sage.audio.output.AudioStreamFacts
+import net.sigmabeta.sage.audio.output.AudioStreamOptions
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.LockSupport
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 /**
- * The Android [AudioOutput]: an Oboe stream (mono float, low latency, exclusive where the device
- * grants it) fed through a lock-free ring buffer by a dedicated render thread.
+ * The Android [AudioOutput]: an Oboe stream (interleaved float, low latency and exclusive by
+ * default, where the device grants them) fed through a lock-free ring buffer by a dedicated render
+ * thread.
  *
  * [start] starts that thread, which opens the stream, primes the ring with a few milliseconds of
  * audio, starts the stream and then keeps the ring that far ahead of it, rendering one burst at a
  * time from [renderer]. Oboe's audio callback only copies from the ring, so nothing renders on the
- * real-time audio thread. [stop] ends the thread, which stops and closes the stream. Every native
- * call for a stream happens on that stream's render thread.
+ * real-time audio thread. [stop] ends the thread, which stops and closes the stream. [pause],
+ * [resume] and [flush] are requests the thread applies. Every native call for a stream happens on
+ * that stream's render thread.
+ *
+ * [options] set the channel count, the requested performance and sharing modes (default
+ * `LowLatency` and `Exclusive`), the usage and content type, and whether Oboe may resample;
+ * [AudioStreamOptions.lineBufferFrames] is desktop-only and ignored here.
  *
  * [framesPlayed] is the stream's frames read (`getFramesRead`) plus the frames read by earlier
  * streams, as last published by the render thread; it counts whole render windows, including the
  * silence that pads a short render. [streamFacts] reports what the platform granted while a stream
- * is open: the performance and sharing modes, the burst size and the latency.
+ * is open: the performance and sharing modes, the burst size, the latency and the channel count.
  *
  * [start] throws [IllegalStateException] when the stream cannot open or start, and waits, bounded,
  * for a render thread left running by an abandoned [start] or a slow [stop] before starting another,
- * so the renderer is never called from two threads at once. An exception from the renderer after
- * [start] has returned is caught and logged on the render thread, which stops feeding and closes
- * the stream.
+ * so the renderer is never called from two threads at once. After [start] has returned, a renderer
+ * exception or a stream error (a disconnect, say) is logged on the render thread, which stops
+ * feeding, closes the stream and tells the [AudioOutputErrorListener].
  */
 class AndroidAudioOutput(
     override val sampleRate: Int,
+    private val options: AudioStreamOptions,
     private val renderer: AudioRenderer,
 ) : AudioOutput {
-    /** Serialises [start] and [stop], including the bounded waits inside them. */
+    /** A mono stream with the default options; the renderer stays last, so it can be a trailing lambda. */
+    constructor(sampleRate: Int, renderer: AudioRenderer) : this(sampleRate, AudioStreamOptions(), renderer)
+
+    /** Serialises [start], [stop], [pause], [resume] and [flush], including the bounded waits inside them. */
     private val lifecycleLock = ReentrantLock()
 
     /** Guards the clock and the active stream. Never held across a wait. */
@@ -56,6 +70,29 @@ class AndroidAudioOutput(
     /** Frames read by streams this output has already stopped. */
     private var baseFramesPlayed = 0L
 
+    @Volatile
+    private var errorListener: AudioOutputErrorListener? = null
+
+    /** The facts while no stream is open: the requested modes and layout, a typical burst, no latency. */
+    private val requestedFacts = AudioStreamFacts(
+        performanceMode = options.performanceMode ?: AudioPerformanceMode.LowLatency,
+        sharingMode = options.sharingMode?.takeUnless { it == AudioSharingMode.Unspecified }
+            ?: AudioSharingMode.Exclusive,
+        framesPerBurst = FRAMES_PER_BURST_BEFORE_OPEN,
+        latencyMillis = null,
+        channelCount = options.channelCount,
+    )
+
+    /** The options as `nativeOpen`'s config array; read only by render threads. */
+    private val nativeConfig = intArrayOf(
+        options.channelCount,
+        requestedFacts.performanceMode.toCode(),
+        requestedFacts.sharingMode.toCode(),
+        options.usage.toPlatform(),
+        options.contentType.toPlatform(),
+        if (options.sampleRateConversion) 1 else 0,
+    )
+
     /** Names of the threads that made native calls, for the confinement test. */
     private val nativeCallers: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
 
@@ -69,7 +106,7 @@ class AndroidAudioOutput(
     override val streamFacts: AudioStreamFacts
         get() {
             val open = synchronized(stateLock) { activeStream }
-            val granted = open?.granted ?: return REQUESTED_FACTS
+            val granted = open?.granted ?: return requestedFacts
             return granted.copy(latencyMillis = open.latencyMillis)
         }
 
@@ -144,6 +181,70 @@ class AndroidAudioOutput(
         }
     }
 
+    override fun pause() {
+        request(
+            change = { stream ->
+                val wasPlaying = !stream.pauseRequested
+                stream.pauseRequested = true
+                wasPlaying
+            },
+            applied = { it.pauseApplied },
+        )
+    }
+
+    override fun resume() {
+        request(
+            change = { stream ->
+                val wasPaused = stream.pauseRequested
+                stream.pauseRequested = false
+                wasPaused
+            },
+            applied = { !it.pauseApplied },
+        )
+    }
+
+    override fun flush() {
+        var wanted = 0
+        request(
+            change = { stream ->
+                wanted = stream.flushRequests.incrementAndGet()
+                true
+            },
+            applied = { it.flushesApplied >= wanted },
+        )
+    }
+
+    override fun setErrorListener(listener: AudioOutputErrorListener?) {
+        errorListener = listener
+    }
+
+    /**
+     * Test hook: makes the live stream's native error state record [error] (an Oboe result code) from
+     * a native thread, as Oboe's error callback does on a disconnect.
+     */
+    internal fun raiseStreamErrorForTest(error: Int = OBOE_ERROR_DISCONNECTED) {
+        val stream = synchronized(stateLock) { activeStream } ?: return
+        stream.errorToRaise = error
+        stream.thread?.let(LockSupport::unpark)
+    }
+
+    /**
+     * Hands the live stream's render thread a request: [change] records it and returns whether there
+     * is anything to do, then this waits, bounded, until [applied] holds or the thread stops feeding.
+     * A busy thread applies it later; the wait never throws.
+     */
+    private fun request(change: (Stream) -> Boolean, applied: (Stream) -> Boolean) {
+        lifecycleLock.withLock {
+            val stream = synchronized(stateLock) { activeStream } ?: return
+            if (!change(stream)) return
+            val worker = stream.thread
+            worker?.let(LockSupport::unpark)
+            if (worker !== Thread.currentThread()) {
+                stream.awaitAcknowledged(COMMAND_TIMEOUT_NANOS) { applied(stream) || !stream.feeding }
+            }
+        }
+    }
+
     /**
      * Gives up on a stream [start] will not make active: its worker then closes the stream instead
      * of starting it, or stops feeding it if it already started.
@@ -155,7 +256,8 @@ class AndroidAudioOutput(
 
     /**
      * The render thread: opens the stream, primes the ring, starts the stream, feeds it until
-     * [Stream.running] clears, then stops and closes it.
+     * [Stream.running] clears or the stream fails, then stops and closes it, and finally reports a
+     * failure to the listener.
      */
     // Anything thrown while opening is handed to start() through openFailure rather than left to
     // kill the process through this thread's uncaught-exception handler.
@@ -166,11 +268,11 @@ class AndroidAudioOutput(
         try {
             val feeder = try {
                 NativeAudio.loadNativeLib()
-                handle = stream.native { nativeOpen(sampleRate) }
+                handle = stream.native { nativeOpen(sampleRate, nativeConfig) }
                 val granted = publishFacts(stream, handle)
                 // start() gave up (timeout or interrupt) while this opened: close it unstarted.
                 if (!stream.running) return
-                Feeder(stream, handle, granted.framesPerBurst).also { feeder ->
+                Feeder(stream, handle, granted).also { feeder ->
                     feeder.prime()
                     // Abandoned while priming: leave the stream unstarted; the loop below ends at once.
                     if (stream.running) stream.native { nativeStart(handle) }
@@ -181,7 +283,7 @@ class AndroidAudioOutput(
             } finally {
                 stream.opened.countDown()
             }
-            feedUntilStopped(feeder)
+            feedUntilStopped(stream, feeder)
         } finally {
             if (handle != NO_HANDLE) {
                 stream.native { nativeStop(handle) }
@@ -189,37 +291,66 @@ class AndroidAudioOutput(
                 stream.native { nativeClose(handle) }
             }
         }
+        // The stream is closed and this thread renders no more, so the listener may restart the output.
+        stream.failure?.takeIf { stream.running }?.let(::report)
     }
 
     /**
-     * Runs [feeder] until the stream stops. Anything thrown while feeding (a renderer exception
-     * included) is logged and ends the feeding, so the stream winds down instead of the exception
-     * reaching this thread's uncaught-exception handler, which would kill the process.
+     * Runs [feeder] until the stream stops or fails. Anything thrown while feeding (a renderer
+     * exception included) is logged and ends the feeding, so the stream winds down instead of the
+     * exception reaching this thread's uncaught-exception handler, which would kill the process.
+     * Records why feeding ended in [Stream.failure], if it failed.
      */
     // The renderer is consumer code, so any Throwable from it must end this thread quietly.
     @Suppress("TooGenericExceptionCaught")
-    private fun feedUntilStopped(feeder: Feeder) {
+    private fun feedUntilStopped(stream: Stream, feeder: Feeder) {
         try {
-            feeder.run()
+            val error = feeder.run()
+            if (error != OBOE_NO_ERROR) stream.failure = oboeStreamError(error, cause = null)
         } catch (e: Throwable) {
             Log.e(LOG_TAG, "The render thread failed and stopped feeding the audio stream", e)
+            stream.failure = if (feeder.inRenderer) {
+                AudioOutputError(AudioOutputError.Kind.RendererFailed, "The renderer threw", e)
+            } else {
+                // Ask the stream whether a disconnect explains the failure; that call may fail too.
+                oboeStreamError(runCatching { feeder.pendingError() }.getOrDefault(OBOE_NO_ERROR), e)
+            }
+        } finally {
+            stream.feeding = false
+            stream.acknowledge()
+        }
+    }
+
+    // A listener is consumer code too: what it throws is logged, never left to kill this thread.
+    @Suppress("TooGenericExceptionCaught")
+    private fun report(error: AudioOutputError) {
+        Log.w(LOG_TAG, "The audio stream stopped: $error", error.cause)
+        try {
+            errorListener?.onError(error)
+        } catch (e: Throwable) {
+            Log.e(LOG_TAG, "The audio output error listener threw", e)
         }
     }
 
     /**
-     * Keeps one stream's ring [target] frames ahead of the stream, one burst at a time. Lives on
-     * that stream's render thread.
+     * Keeps one stream's ring [target] frames ahead of the stream, one burst at a time, and applies
+     * pause, resume and flush requests. Lives on that stream's render thread.
      */
-    private inner class Feeder(private val stream: Stream, private val handle: Long, grantedBurst: Int) {
-        private val capacity = stream.native { nativeRingCapacity() }
-        private val burst = grantedBurst.coerceIn(1, capacity / MIN_BURSTS_IN_RING)
+    private inner class Feeder(private val stream: Stream, private val handle: Long, granted: AudioStreamFacts) {
+        private val channels = granted.channelCount
+        private val capacity = stream.native { nativeRingCapacity(handle) }
+        private val burst = granted.framesPerBurst.coerceIn(1, capacity / MIN_BURSTS_IN_RING)
         private val target = targetQueuedFrames(burst, capacity)
         private val waitNanos = (burst * NANOS_PER_SECOND / sampleRate / 2).coerceIn(MIN_WAIT_NANOS, MAX_WAIT_NANOS)
-        private val buffer = FloatArray(burst)
+        private val buffer = FloatArray(burst * channels)
+
+        /** Whether the renderer is running, so a throw is told apart from a native failure. */
+        var inRenderer = false
+            private set
 
         /**
-         * Fills the ring to exactly [target] frames before the stream starts, so its first callbacks
-         * play rendered audio rather than underrun silence.
+         * Fills the ring to exactly [target] frames, so the stream's next callbacks play rendered
+         * audio rather than underrun silence: before it starts, on a resume and after a flush.
          */
         fun prime() {
             var queued = stream.native { nativeQueuedFrames(handle) }
@@ -231,12 +362,18 @@ class AndroidAudioOutput(
             }
         }
 
-        /** Tops the ring up a burst at a time and publishes the frames read until the stream stops. */
-        fun run() {
+        /**
+         * Tops the ring up a burst at a time and publishes the frames read until the stream stops or
+         * fails. Returns the stream's error code, or [OBOE_NO_ERROR] when it was stopped.
+         */
+        fun run(): Int {
             var nextFactsAt = System.nanoTime() + FACTS_REFRESH_NANOS
-            while (stream.running) {
-                val queued = stream.native { nativeQueuedFrames(handle) }
-                if (queued + burst <= target) {
+            var error = pendingError()
+            while (stream.running && error == OBOE_NO_ERROR) {
+                applyRequests()
+                if (stream.pauseApplied) {
+                    LockSupport.parkNanos(PAUSED_WAIT_NANOS)
+                } else if (stream.native { nativeQueuedFrames(handle) } + burst <= target) {
                     renderInto(burst)
                 } else {
                     LockSupport.parkNanos(waitNanos)
@@ -246,6 +383,41 @@ class AndroidAudioOutput(
                     publishFacts(stream, handle)
                     nextFactsAt = System.nanoTime() + FACTS_REFRESH_NANOS
                 }
+                error = pendingError()
+            }
+            return error
+        }
+
+        /** The stream's recorded error, after raising the one a test asked for. */
+        fun pendingError(): Int {
+            val raise = stream.errorToRaise
+            if (raise != OBOE_NO_ERROR) {
+                stream.errorToRaise = OBOE_NO_ERROR
+                stream.native { nativeRaiseError(handle, raise) }
+            }
+            return stream.native { nativeStreamError(handle) }
+        }
+
+        /** Applies a pending pause or resume, then a pending flush, and wakes whoever asked. */
+        private fun applyRequests() {
+            val pause = stream.pauseRequested
+            if (pause != stream.pauseApplied) {
+                if (pause) {
+                    stream.native { nativePause(handle) }
+                } else {
+                    prime()
+                    stream.native { nativeStart(handle) }
+                }
+                stream.pauseApplied = pause
+                stream.acknowledge()
+            }
+            val flushes = stream.flushRequests.get()
+            if (flushes != stream.flushesApplied) {
+                stream.native { nativeFlush(handle) }
+                // A paused stream primes when it resumes.
+                if (!stream.pauseApplied) prime()
+                stream.flushesApplied = flushes
+                stream.acknowledge()
             }
         }
 
@@ -254,8 +426,10 @@ class AndroidAudioOutput(
          * writes, and callers keep queued + frames <= target <= capacity, so they all fit.
          */
         private fun renderInto(frames: Int): Int {
+            inRenderer = true
             val written = renderer.render(buffer, frames).coerceIn(0, frames)
-            if (written < frames) buffer.fill(SILENCE, written, frames)
+            inRenderer = false
+            if (written < frames) buffer.fill(SILENCE, written * channels, frames * channels)
             return stream.native { nativeWrite(handle, buffer, frames) }
         }
     }
@@ -283,6 +457,7 @@ class AndroidAudioOutput(
             },
             framesPerBurst = codes[FACT_BURST],
             latencyMillis = null,
+            channelCount = codes[FACT_CHANNELS],
         )
         stream.latencyMillis = codes[FACT_LATENCY].takeIf { it >= 0 }
         stream.granted = granted
@@ -314,9 +489,9 @@ class AndroidAudioOutput(
     }
 
     /**
-     * One stream and its render thread. The stop flag and the facts live here rather than on the
-     * output, so a restart can open a new stream while an old thread is still closing its own, and
-     * an old thread only ever writes its own stream.
+     * One stream and its render thread. The stop flag, the requests and the facts live here rather
+     * than on the output, so a restart can open a new stream while an old thread is still closing its
+     * own, and an old thread only ever writes its own stream.
      */
     private class Stream {
         @Volatile
@@ -330,6 +505,14 @@ class AndroidAudioOutput(
         @Volatile
         var openFailure: Throwable? = null
 
+        /** Why feeding ended, when the stream failed rather than being stopped. */
+        @Volatile
+        var failure: AudioOutputError? = null
+
+        /** Whether the render thread is still feeding; a request does not wait for one that is not. */
+        @Volatile
+        var feeding = true
+
         /** The stream's frames read, published by the render thread; never decreases. */
         @Volatile
         var framesRead = 0L
@@ -341,11 +524,46 @@ class AndroidAudioOutput(
         @Volatile
         var latencyMillis: Int? = null
 
+        @Volatile
+        var pauseRequested = false
+
+        /** Render-thread written: whether the native stream is paused. */
+        @Volatile
+        var pauseApplied = false
+
+        val flushRequests = AtomicInteger()
+
+        /** Render-thread written: the last flush request applied. */
+        @Volatile
+        var flushesApplied = 0
+
+        /** Test hook: an Oboe result code for the render thread to raise natively, or [OBOE_NO_ERROR]. */
+        @Volatile
+        var errorToRaise = OBOE_NO_ERROR
+
         /** Render-thread scratch for the native facts call. */
         val factCodes = IntArray(FACT_COUNT)
 
         /** Render-thread only: the render thread, once recorded as a native caller. */
         var lastNativeCaller: Thread? = null
+
+        private val acknowledgeLock = ReentrantLock()
+        private val acknowledged = acknowledgeLock.newCondition()
+
+        /** Wakes callers waiting in [awaitAcknowledged]. */
+        fun acknowledge() = acknowledgeLock.withLock { acknowledged.signalAll() }
+
+        /** Waits until [done] holds or [timeoutNanos] pass; an interrupt ends the wait and stays set. */
+        fun awaitAcknowledged(timeoutNanos: Long, done: () -> Boolean) {
+            acknowledgeLock.withLock {
+                var remaining = timeoutNanos
+                try {
+                    while (!done() && remaining > 0) remaining = acknowledged.awaitNanos(remaining)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
+            }
+        }
     }
 
     private companion object {
@@ -357,17 +575,10 @@ class AndroidAudioOutput(
         /** Reported as the burst size while no stream is open. */
         const val FRAMES_PER_BURST_BEFORE_OPEN = 256
 
-        /** The facts while no stream is open: the requested modes, a typical burst, no latency. */
-        val REQUESTED_FACTS = AudioStreamFacts(
-            performanceMode = AudioPerformanceMode.LowLatency,
-            sharingMode = AudioSharingMode.Exclusive,
-            framesPerBurst = FRAMES_PER_BURST_BEFORE_OPEN,
-            latencyMillis = null,
-        )
-
         const val OPEN_TIMEOUT_MILLIS = 5_000L
         const val THREAD_JOIN_TIMEOUT_MILLIS = 2_000L
         const val PREVIOUS_WORKER_JOIN_TIMEOUT_MILLIS = 2_000L
+        const val COMMAND_TIMEOUT_NANOS = 1_000_000_000L
 
         /** The ring is kept this far ahead of the stream, or [HEADROOM_BURSTS] bursts if more. */
         const val HEADROOM_MILLIS = 10L
@@ -377,15 +588,25 @@ class AndroidAudioOutput(
         const val NANOS_PER_SECOND = 1_000_000_000L
         const val MIN_WAIT_NANOS = 250_000L
         const val MAX_WAIT_NANOS = 2_000_000L
+        const val PAUSED_WAIT_NANOS = 5_000_000L
         const val FACTS_REFRESH_NANOS = 250_000_000L
 
-        // The layout and codes of nativeStreamFacts, shared with audio_engine.h.
-        const val FACT_COUNT = 4
+        // The layout and codes of nativeOpen's config and nativeStreamFacts, shared with audio_engine.h.
+        const val FACT_COUNT = 5
         const val FACT_PERFORMANCE = 0
         const val FACT_SHARING = 1
         const val FACT_BURST = 2
         const val FACT_LATENCY = 3
+        const val FACT_CHANNELS = 4
         const val PERFORMANCE_LOW_LATENCY = 0
+        const val PERFORMANCE_NONE = 1
         const val SHARING_EXCLUSIVE = 0
+        const val SHARING_SHARED = 1
+
+        fun AudioPerformanceMode.toCode(): Int =
+            if (this == AudioPerformanceMode.LowLatency) PERFORMANCE_LOW_LATENCY else PERFORMANCE_NONE
+
+        fun AudioSharingMode.toCode(): Int =
+            if (this == AudioSharingMode.Exclusive) SHARING_EXCLUSIVE else SHARING_SHARED
     }
 }

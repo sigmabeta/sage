@@ -57,6 +57,44 @@ class JvmHatchetTest {
     }
 
     @Test
+    fun `tag skips a decorating hatchet`() {
+        val recording = Recording()
+        val hatchet: Hatchet = DelegatingHatchet(recording)
+        hatchet.e("boom")
+        assertEquals("JvmHatchetTest", recording.recentErrors.single().tag)
+        assertEquals("JvmHatchetTest".padEnd(16), lines.single().second)
+    }
+
+    @Test
+    fun `tag skips chained decorating hatchets`() {
+        val recording = Recording()
+        val hatchet: Hatchet = DelegatingHatchet(DelegatingHatchet(recording))
+        hatchet.e("boom")
+        assertEquals("JvmHatchetTest", recording.recentErrors.single().tag)
+        assertEquals("JvmHatchetTest".padEnd(16), lines.single().second)
+    }
+
+    @Test
+    fun `tag skips nested classes of a decorating hatchet`() {
+        val recording = Recording()
+        val hatchet = NestedLoggingHatchet(recording)
+        hatchet.logViaNested("boom")
+        assertEquals("JvmHatchetTest", recording.recentErrors.single().tag)
+        assertEquals("JvmHatchetTest".padEnd(16), lines.single().second)
+    }
+
+    private class DelegatingHatchet(delegate: Hatchet) : Hatchet by delegate
+
+    private class NestedLoggingHatchet(private val delegate: Hatchet) : Hatchet by delegate {
+        fun logViaNested(message: String) {
+            val nested = object : Runnable {
+                override fun run() = e(message)
+            }
+            nested.run()
+        }
+    }
+
+    @Test
     fun `class names are stripped of anonymous suffixes`() {
         val hatchet = Recording()
         Runnable { hatchet.e("boom") }.run()

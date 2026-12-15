@@ -35,7 +35,9 @@ is called done. In SAGE's own build detekt and ktlint analyse every Kotlin sourc
 the narrower default. Existing detekt findings are listed in each module's `detekt-baseline.xml`. Modules are picked up by Gradle task name, so a new module needs no edit to the script.
 JavaScript is not in the gate: CI's `js` job compiles and tests it, and the same command runs locally
 with system Node 22+ and Yarn 1.x: `./gradlew -Psage.js=true jsTest compileKotlinJs`. Run it (or its
-per-module tasks) when a change touches a module with a JS target.
+per-module tasks) when a change touches a module with a JS target. The test-executable links run at
+most two at a time; `-Psage.js.testLinkParallelism=N` changes that (see
+[convention-plugins.md](convention-plugins.md#what-sagejsapp-and-sageserverweb-configure)).
 
 **Verifying an app the way CI does:** an app's `verify.sh` sources `scripts/verify-lib.sh` (runner,
 output-folder guard, submodule warnings, artifact collection) and keeps only its task table. See

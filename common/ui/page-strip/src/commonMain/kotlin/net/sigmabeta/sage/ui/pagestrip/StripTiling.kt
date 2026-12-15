@@ -1,11 +1,13 @@
 package net.sigmabeta.sage.ui.pagestrip
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.round
 
 /**
  * The sample size to decode at: the largest power of two no greater than the number of
@@ -84,6 +86,42 @@ internal fun tilesCovering(
             )
         }
     }
+}
+
+/**
+ * Where a tile of [region] is drawn in the strip's content, in content pixels, so that on screen its
+ * edges fall on whole pixels.
+ *
+ * The content is transformed like a graphics layer (see [visibleRegion]): a content point `p` lands on
+ * screen at `p * scale + translation`. Each edge goes to the screen pixel boundary nearest its exact
+ * place, and back into content pixels. An edge between screen pixels would be drawn part-covered,
+ * antialiased, by both tiles that share it, letting what's under them show through as a faint seam.
+ * Neighbouring tiles share an edge's virtual pixel, so they get the same boundary: they meet with no
+ * gap or overlap, and each is within half a screen pixel of its exact place.
+ *
+ * @param region the tile, in virtual pixels.
+ * @param origin where the document's image starts in the strip, in content pixels.
+ * @param virtualPerContentPx virtual pixels per fitted content pixel.
+ * @param scale the content's scale on screen; 1 at the fitted size.
+ * @param translation the content's translation on screen.
+ */
+internal fun tileDestination(
+    region: IntRect,
+    origin: Offset,
+    virtualPerContentPx: Float,
+    scale: Float,
+    translation: Offset,
+): Rect {
+    fun edge(virtual: Int, start: Float, shift: Float): Float {
+        val onScreen = (start + virtual / virtualPerContentPx) * scale + shift
+        return (round(onScreen) - shift) / scale
+    }
+    return Rect(
+        edge(region.left, origin.x, translation.x),
+        edge(region.top, origin.y, translation.y),
+        edge(region.right, origin.x, translation.x),
+        edge(region.bottom, origin.y, translation.y),
+    )
 }
 
 /** The tallest a base-layer page is decoded, in pixels. */

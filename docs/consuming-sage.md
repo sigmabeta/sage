@@ -57,12 +57,13 @@ rootProject.name = "my-app"
 [`sage-build-logic/sage-settings/README.md`](../sage-build-logic/sage-settings/README.md) says what each part
 does and what an app can still add itself.
 
-In your root `build.gradle.kts`, declare (but don't apply) the plugins needed by `sage.android` so their JARs land on the build-script classpath:
+In your root `build.gradle.kts`, declare (but don't apply) the plugins needed by the base convention plugins so their JARs land on the build-script classpath:
 
 ```kotlin
 plugins {
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.detekt) apply false
+    alias(libs.plugins.ktlint) apply false
     alias(libs.plugins.kotlin.jvm) apply false
 }
 ```
@@ -101,7 +102,7 @@ An app with a browser app calls the web workflow there too: it builds the bundle
 once and, with a Dockerfile following [the two-target template](../.github/templates/Dockerfile.web), smokes the
 image from that same distribution instead of rebuilding inside Docker.
 
-An app with `sage.jvm` modules passes the workflow `tasks: ktlintCheck detekt androidApiCheck` (the workflow's
+An app with `sage.jvm` or `sage.kmp` modules passes the workflow `tasks: ktlintCheck detekt androidApiCheck` (the workflow's
 default) and names `androidApiCheck` in its `scripts/ci/verify.sh` static-analysis row too, and opts its JVM-only
 `sage.jvm` modules out of the check: see [what `sage.jvm` configures](convention-plugins.md#what-sagejvm-configures).
 
@@ -120,5 +121,5 @@ the installed version explicit; raise it with AGP.
 ## Gradle composite build notes
 
 - `sage-build-logic/` is intentionally **not** named `build-logic/` to avoid a Gradle composite build path collision when both the consumer and SAGE use `build-logic/` as their own build-logic directory.
-- Each top-level namespace uses a distinct Maven group so modules sharing the same `project.name` across namespaces (e.g. `:common:perf` and `:fake:perf`) don't cause module-identity collisions during dependency resolution.
+- Each top-level namespace uses a distinct Maven group so modules sharing the same `project.name` across namespaces (e.g. `:common:ui:strings` and `:android:ui:strings`) don't cause module-identity collisions during dependency resolution.
 - Module coordinates follow Gradle's auto-substitution formula: `group:project.name` (last path segment). The root `build.gradle.kts` assigns groups only to projects with a build file, preventing virtual parent directories (`:common`, `:android:ui`, etc.) from registering conflicting coordinates.

@@ -8,7 +8,7 @@ package net.sigmabeta.sage.audio.output.real
  * (`Java_net_sigmabeta_sage_audio_output_real_NativeAudio_*`), so moving or renaming it, or any of
  * its functions, needs the same change in `jni_bridge.cpp`. The handle is the native engine's
  * address: it never leaves [AndroidAudioOutput], and every call for one handle comes from that
- * stream's render thread.
+ * stream's render thread. Counts are in frames; a frame holds one float per channel.
  */
 internal object NativeAudio {
     private val library by lazy { System.loadLibrary(LIBRARY_NAME) }
@@ -17,34 +17,52 @@ internal object NativeAudio {
     fun loadNativeLib() = library
 
     /**
-     * Opens a mono float Oboe output stream at [sampleRate] and returns its handle. Throws
+     * Opens an interleaved float Oboe output stream at [sampleRate] and returns its handle. [config]
+     * holds the channel count, performance mode, sharing mode, usage, content type and sample-rate
+     * conversion (`0` or `1`), in that order; see [AndroidAudioOutput] for the codes. Throws
      * [IllegalStateException] with Oboe's reason when the stream cannot open.
      */
-    external fun nativeOpen(sampleRate: Int): Long
+    external fun nativeOpen(sampleRate: Int, config: IntArray): Long
 
-    /** Starts the stream. Throws [IllegalStateException] with Oboe's reason when it cannot. */
+    /** Starts the stream, or resumes it after [nativePause]. Throws [IllegalStateException] when it cannot. */
     external fun nativeStart(handle: Long)
 
+    /** Pauses the stream, keeping what it holds. Throws [IllegalStateException] when it cannot. */
+    external fun nativePause(handle: Long)
+
+    /** Drops every frame in the ring; the stream next plays what is written after this call. */
+    external fun nativeFlush(handle: Long)
+
     /**
-     * Copies up to [count] frames from [frames] into the ring and returns how many fitted. A [count]
-     * that is not positive or exceeds `frames.size` writes nothing and returns `0`, without throwing.
+     * Copies up to [count] interleaved frames from [frames] into the ring and returns how many
+     * fitted. A [count] that is not positive or needs more than `frames.size` samples writes nothing
+     * and returns `0`, without throwing.
      */
     external fun nativeWrite(handle: Long, frames: FloatArray, count: Int): Int
 
-    /** Frames in the ring that the stream has not read yet. */
+    /** Frames in the ring that the stream has not read or dropped yet. */
     external fun nativeQueuedFrames(handle: Long): Int
 
-    /** How many frames the ring holds. */
-    external fun nativeRingCapacity(): Int
+    /** How many frames the ring holds at this stream's channel count. */
+    external fun nativeRingCapacity(handle: Long): Int
 
     /** Frames the stream has read, at the requested sample rate. */
     external fun nativeFramesRead(handle: Long): Long
 
     /**
-     * Writes the stream's facts into [out] (four entries): performance mode, sharing mode, frames
-     * per burst and latency in milliseconds. See [AndroidAudioOutput] for the codes.
+     * Writes the stream's facts into [out] (five entries): performance mode, sharing mode, frames
+     * per burst, latency in milliseconds and channel count. See [AndroidAudioOutput] for the codes.
      */
     external fun nativeStreamFacts(handle: Long, out: IntArray)
+
+    /** The first error Oboe's error callback recorded for the stream (an Oboe result code), or `0`. */
+    external fun nativeStreamError(handle: Long): Int
+
+    /**
+     * Records [error] from a native thread of its own, as Oboe's error callback would; the next
+     * [nativeStreamError] returns it. For the device test, which cannot unplug the device.
+     */
+    external fun nativeRaiseError(handle: Long, error: Int)
 
     /** Stops the stream; harmless when it already stopped or closed. */
     external fun nativeStop(handle: Long)

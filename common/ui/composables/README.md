@@ -67,8 +67,10 @@ Scaffold(
 
 - **Descriptions are parameters.** Each `TopBarLeading` carries its own accessibility text and an
   optional icon (SAGE's menu and back glyphs by default); `TopBarLeading.None` draws nothing.
-- **Centred titles stay centred.** The title crossfade anchors both strings to the centre, so a
-  longer title fading in over a shorter one does not drift left mid-animation.
+- **The title crossfades in place.** Both titles hold the edge the bar keeps still, the start edge
+  or (with `centered`) the centre line, and the title slot does not animate its width: it is as
+  wide as the widest title still showing, so a longer or shorter title fading in neither slides nor
+  is cut off mid-animation.
 - **`ReExpandTopBarOnRouteChange`** brings a collapsed bar back on first composition and whenever
   the key changes (tab switch, push, pop). The first run is deliberate: the bar's state is saved, so
   after a configuration change it comes back collapsed and expands again. A recomposition with the
