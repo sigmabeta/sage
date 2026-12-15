@@ -150,14 +150,16 @@ is genuinely Android-only; a core that compiles for the host keeps the host buil
 ## Configuration changes recompose; they do not recreate the Activity
 
 Android apps built on SAGE handle configuration changes in place instead of recreating the Activity.
-The sample app's Android manifest is the canonical opt-in: every Activity declares
-`android:configChanges="allKnown"` (available on API 36+; never combine it with `resourcesUnused`).
+Apps opt in by declaring `android:configChanges="allKnown"` on every Activity in the Android
+manifest. This requires compileSdk 36+: aapt2 expands `allKnown` to the configuration types known at
+the app's targetSdk, so a configuration type added in a later platform can still recreate the
+Activity until targetSdk is raised. Never combine it with `resourcesUnused`.
 
 - Opting in is a promise: orientation, window and multi-window size, keyboard, locale, layout
   direction, font scale, density and uiMode/night mode changes leave the same Activity and
-  composition alive. Recreations still happen for process death and restore, task relaunch, and
-  `finish()`; apps handle those flows as before (`savedInstanceState`, a fresh Activity instance, and
-  deep-link guards).
+  composition alive. Process death and restore, task relaunch, and an explicit Activity
+  `recreate()` create a new Activity instance, while `finish()` tears it down; apps handle those
+  flows as before (`savedInstanceState`, a fresh Activity instance, and deep-link guards).
 - Compose code derives configuration-dependent values from snapshot-state-backed locals during
   composition (`LocalConfiguration`, `LocalResources`, `LocalDensity`, `LocalLayoutDirection`,
   `LocalWindowInfo`, `LocalContext`, `isSystemInDarkTheme()`, `stringResource`, etc.). Do not cache
