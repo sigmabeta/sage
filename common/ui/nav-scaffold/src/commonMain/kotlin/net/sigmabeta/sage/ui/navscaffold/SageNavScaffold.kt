@@ -1,5 +1,9 @@
 package net.sigmabeta.sage.ui.navscaffold
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,13 +30,21 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.composables.TopBarScroll
 import net.sigmabeta.sage.ui.composables.topBarNestedScroll
+import net.sigmabeta.sage.ui.list.LocalListBottomInset
 import net.sigmabeta.sage.ui.list.LocalListSideInsets
 
 internal const val NAV_RAIL_TAG = "sage-nav-rail"
@@ -57,12 +69,18 @@ internal const val NAV_BAR_TAG = "sage-nav-bar"
  *   already covers it; list screens read their bottom navigation-bar inset net of consumed insets
  *   through the shared list-screens helper, so that consumption removes the duplicate padding.
  *   Without a bottom bar the content stays edge to edge and list screens pad that inset themselves.
+ * - The bottom overlay runs inside the content area, aligned bottom-centre over the content and
+ *   padded `safeDrawing` horizontally plus the bottom edge. Because that padding is
+ *   consumption-aware it adds nothing under a visible bottom bar or an open keyboard, and clears
+ *   the system navigation bar when neither is there. It is shown while
+ *   [ShellChrome.showBottomOverlay] is true and slides in and out vertically. The scaffold measures
+ *   the overlay content itself and provides its animated height in [LocalListBottomInset] while it
+ *   is shown; an overlay that draws nothing reserves zero.
  * - The snackbar host pads `safeDrawing` horizontally, plus the bottom edge when no bottom bar
- *   covers it.
+ *   covers it, and sits above the reserved bottom-overlay height.
  * - [TopBarCollapse] decides whether the top-bar nested-scroll connection is attached.
  *
- * [ShellChrome.showBottomOverlay] is carried here for a later bottom-overlay slice and is not read
- * by this scaffold yet. When [snackbarHostState] is null no snackbar host is drawn.
+ * When [snackbarHostState] is null no snackbar host is drawn.
  */
 @Composable
 @Suppress("LongParameterList", "LongMethod")
@@ -77,6 +95,7 @@ fun SageNavScaffold(
     modifier: Modifier = Modifier,
     topBarCollapse: TopBarCollapse = TopBarCollapse.Always,
     snackbarHostState: SnackbarHostState? = null,
+    bottomOverlay: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val layout = navLayoutFor(widthClass, chrome.showNavBar)
@@ -94,6 +113,15 @@ fun SageNavScaffold(
     val columnConsumeModifier = columnConsumedInsetSides(railVisible)?.let { sides ->
         Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(sides))
     } ?: Modifier
+    var overlayHeight by remember { mutableStateOf<Dp?>(null) }
+    val reservedOverlayHeight by animateDpAsState(
+        targetValue = reservedBottomOverlayHeight(
+            measuredHeight = overlayHeight,
+            showOverlay = chrome.showBottomOverlay,
+            hasOverlay = bottomOverlay != null,
+        ),
+        label = "SageNavScaffold.listBottomInset",
+    )
 
     Row(modifier = modifier.fillMaxSize()) {
         if (railVisible) {
@@ -130,9 +158,11 @@ fun SageNavScaffold(
                 if (snackbarHostState != null) {
                     SnackbarHost(
                         hostState = snackbarHostState,
-                        modifier = Modifier.windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(snackbarInsetSides(bottomBarVisible)),
-                        ),
+                        modifier = Modifier
+                            .windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(snackbarInsetSides(bottomBarVisible)),
+                            )
+                            .padding(bottom = reservedOverlayHeight),
                     )
                 }
             },
@@ -154,6 +184,7 @@ fun SageNavScaffold(
         ) { innerPadding ->
             CompositionLocalProvider(
                 LocalListSideInsets provides WindowInsets.safeDrawing.only(listSideInsetSides(railVisible)),
+                LocalListBottomInset provides reservedOverlayHeight,
             ) {
                 val contentConsumeModifier = contentConsumedInsetSides(bottomBarVisible)?.let { sides ->
                     Modifier.consumeWindowInsets(WindowInsets.navigationBars.only(sides))
@@ -165,8 +196,44 @@ fun SageNavScaffold(
                         .then(contentConsumeModifier),
                 ) {
                     content()
+                    val overlay = bottomOverlay
+                    if (overlay != null) {
+                        BottomOverlaySlot(
+                            visible = chrome.showBottomOverlay,
+                            onHeightChanged = { overlayHeight = it },
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        ) {
+                            overlay()
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BottomOverlaySlot(
+    visible: Boolean,
+    onHeightChanged: (Dp) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(initialOffsetY = { it }),
+        exit = slideOutVertically(targetOffsetY = { it }),
+        modifier = modifier.windowInsetsPadding(
+            WindowInsets.safeDrawing.only(bottomOverlayInsetSides),
+        ),
+    ) {
+        Box(
+            modifier = Modifier.onSizeChanged { size ->
+                onHeightChanged(with(density) { size.height.toDp() })
+            },
+        ) {
+            content()
         }
     }
 }

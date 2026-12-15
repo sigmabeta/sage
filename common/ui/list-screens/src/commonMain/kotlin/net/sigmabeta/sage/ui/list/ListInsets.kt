@@ -25,12 +25,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Extra bottom inset that scrollable list/grid content should reserve, beyond the system
- * navigation bar inset — e.g. for a floating mini-player or other persistent bottom UI.
+ * Height of a floating bottom overlay (for example a mini-player) that scrollable list/grid
+ * content should reserve. This is the overlay's own height only, never the system navigation
+ * bar or the keyboard: the list screens add those separately through their consumed-insets
+ * navigation-bar helper.
  *
- * Apps provide a value (typically an animated [androidx.compose.ui.unit.Dp]) near their
- * scaffold; [ListScreen] and [GridScreen] add it to their `contentPadding.bottom` so the
- * user can scroll the last items above whatever is floating below. Defaults to `0.dp`.
+ * `SageNavScaffold` provides it: while its bottom overlay is shown it measures the overlay
+ * content and animates the value between that height and `0.dp`. [ListScreen], [GridScreen],
+ * [ReorderableScreen] and `SearchScreen` add it to their `contentPadding.bottom` so the user
+ * can scroll the last items above the overlay. Defaults to `0.dp`.
  */
 val LocalListBottomInset = compositionLocalOf { 0.dp }
 

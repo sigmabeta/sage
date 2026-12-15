@@ -2,6 +2,7 @@ package net.sigmabeta.sage.ui.navscaffold
 
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.list.WidthClass
 
 /** The navigation chrome the window's width class and chrome flags select. */
@@ -47,6 +48,20 @@ internal fun snackbarInsetSides(bottomBarVisible: Boolean): WindowInsetsSides =
 /** The bottom bar already covers the navigation bar; content consumes it only while the bar shows. */
 internal fun contentConsumedInsetSides(bottomBarVisible: Boolean): WindowInsetsSides? =
     if (bottomBarVisible) WindowInsetsSides.Bottom else null
+
+/** The edges the bottom overlay pads itself past: horizontal cutouts and the bottom edge. */
+internal val bottomOverlayInsetSides: WindowInsetsSides =
+    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+
+/**
+ * The height lists reserve for the bottom overlay: [measuredHeight] while the overlay exists and
+ * [showOverlay] is true, otherwise zero. Never includes the system navigation bar or the IME.
+ */
+internal fun reservedBottomOverlayHeight(
+    measuredHeight: Dp?,
+    showOverlay: Boolean,
+    hasOverlay: Boolean,
+): Dp = if (hasOverlay && showOverlay) measuredHeight ?: 0.dp else 0.dp
 
 /** Whether the top bar's collapse follows content scrolling on a window [windowHeight] tall. */
 internal fun shouldAttachTopBarNestedScroll(collapse: TopBarCollapse, windowHeight: Dp): Boolean =

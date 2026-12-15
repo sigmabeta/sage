@@ -47,10 +47,12 @@ gives you the state and model types).
   that emit `SageAction.LoadMoreRequested`/`LoadPreviousRequested` near the edges
   and re-pin the viewport when rows are prepended). Engaged only when
   `state.paginationType != PaginationType.None`.
-- **Insets** — `ListInsets.kt` (`LocalListBottomInset`, the extra bottom inset for
-  a floating mini-player or other persistent bottom UI; defaults to `0.dp`, and
-  `LocalListSideInsets`, the left/right insets for side cutouts and a landscape
-  navigation bar; defaults to none, so the app's scaffold must provide it).
+- **Insets** — `ListInsets.kt` (`LocalListBottomInset`, the own height of a floating
+  bottom overlay such as a mini-player that scrollable content reserves; the system
+  navigation bar is added separately, `SageNavScaffold` provides the overlay height,
+  and it defaults to `0.dp`, plus `LocalListSideInsets`, the left/right insets for
+  side cutouts and a landscape navigation bar; defaults to none, so the app's
+  scaffold must provide it).
   `rememberConsumedWindowInsets()` returns a `ConsumedWindowInsetsState` whose
   `modifier` reports ancestor-consumed insets and whose `insets` feed the public
   `navigationBarBottomInset(consumed)` helper. The list screens attach the modifier

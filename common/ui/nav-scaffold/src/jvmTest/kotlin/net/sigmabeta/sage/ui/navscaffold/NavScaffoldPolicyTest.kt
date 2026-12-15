@@ -106,6 +106,43 @@ class NavScaffoldPolicyTest {
     }
 
     @Test
+    fun `the bottom overlay pads horizontal and bottom edges`() {
+        assertEquals(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom, bottomOverlayInsetSides)
+    }
+
+    @Test
+    fun `a shown overlay reserves its measured height`() {
+        assertEquals(
+            64.dp,
+            reservedBottomOverlayHeight(measuredHeight = 64.dp, showOverlay = true, hasOverlay = true),
+        )
+    }
+
+    @Test
+    fun `an overlay hidden by chrome reserves nothing`() {
+        assertEquals(
+            0.dp,
+            reservedBottomOverlayHeight(measuredHeight = 64.dp, showOverlay = false, hasOverlay = true),
+        )
+    }
+
+    @Test
+    fun `no overlay reserves nothing even while chrome shows it`() {
+        assertEquals(
+            0.dp,
+            reservedBottomOverlayHeight(measuredHeight = 64.dp, showOverlay = true, hasOverlay = false),
+        )
+    }
+
+    @Test
+    fun `an overlay that has not measured yet reserves nothing`() {
+        assertEquals(
+            0.dp,
+            reservedBottomOverlayHeight(measuredHeight = null, showOverlay = true, hasOverlay = true),
+        )
+    }
+
+    @Test
     fun `always collapse attaches the nested-scroll connection at every height`() {
         assertTrue(shouldAttachTopBarNestedScroll(TopBarCollapse.Always, windowHeight = 0.dp))
         assertTrue(shouldAttachTopBarNestedScroll(TopBarCollapse.Always, windowHeight = 480.dp))

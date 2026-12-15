@@ -29,6 +29,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
@@ -42,6 +44,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.ListModel
+import net.sigmabeta.sage.ui.list.LocalListBottomInset
 import net.sigmabeta.sage.ui.list.LocalListSideInsets
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -316,6 +319,43 @@ class SearchScreenTest {
                 val dp = density.density
         val row = onNodeWithTag("row-0").fetchSemanticsNode().boundsInRoot
         assertEquals(16 * dp, row.left, 0.5f)
+    }
+
+    @Test
+    fun `the grid's bottom content padding grows by LocalListBottomInset`() = runComposeUiTest {
+        var inset by mutableStateOf(0.dp)
+        setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalListBottomInset provides inset) {
+                    Box(Modifier.width(400.dp).height(400.dp)) {
+                        SearchScreen(
+                            listItems = rows(30), query = "abc", hint = "Search",
+                            clearContentDescription = "Clear", backContentDescription = "Back",
+                            onQueryChange = {}, onClear = {}, onBack = {}, actionSink = sink, itemContent = cell,
+                        )
+                    }
+                }
+            }
+        }
+        fun scrollToEnd() {
+            repeat(10) { onNodeWithTag(SEARCH_GRID_TAG).performTouchInput { swipeUp() } }
+            waitForIdle()
+        }
+        fun bottomGap(): Float {
+            val grid = onNodeWithTag(SEARCH_GRID_TAG).fetchSemanticsNode().boundsInRoot
+            val lastRow = onNodeWithTag("row-29").fetchSemanticsNode().boundsInRoot
+            return grid.bottom - lastRow.bottom
+        }
+        scrollToEnd()
+        val before = bottomGap()
+        inset = 64.dp
+        waitForIdle()
+        scrollToEnd()
+        val after = bottomGap()
+        assertTrue(
+            kotlin.math.abs(64 * density.density - (after - before)) <= 0.5f,
+            "before=$before after=$after density=${density.density}",
+        )
     }
 
     @Test

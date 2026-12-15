@@ -12,12 +12,11 @@ navigation-library shell on top of it.
 
 - **`SageNavScaffold`**: draws the rail (when the width class is not `COMPACT` and the nav bar is
   shown) as a sibling beside the column, the inner `Scaffold` with the top bar, snackbar host,
-  bottom bar (on `COMPACT` when the nav bar is shown) and content, and provides
-  `LocalListSideInsets` to the content.
+  bottom bar (on `COMPACT` when the nav bar is shown), optional bottom overlay and content, and
+  provides `LocalListSideInsets` and `LocalListBottomInset` to the content.
 - **`ShellNavItem` / `ShellNavPlacement`**: one destination's key, label, icon, optional badge and
   placement. `Both` shows in the rail and bottom bar; `RailOnly` shows only in the rail.
-- **`ShellChrome`**: visibility of the top bar, navigation bar and (for a later bottom-overlay
-  slice) the bottom overlay.
+- **`ShellChrome`**: visibility of the top bar, navigation bar and bottom overlay.
 - **`TopBarCollapse`**: `Always` attaches `Modifier.topBarNestedScroll(topBarScroll)` on every
   window; `ShortWindowsOnly(maxHeight = 480.dp)` attaches it only when the window is shorter than
   `maxHeight`.
@@ -51,7 +50,21 @@ SageNavScaffold(
 ```
 
 `SageNavScaffold` applies the inner `Scaffold`'s padding to the content and wraps it with the side
-insets local. When `snackbarHostState` is null no snackbar host is drawn.
+and bottom-inset locals. When `snackbarHostState` is null no snackbar host is drawn.
+
+## Bottom overlay
+
+The optional `bottomOverlay` slot (for example a mini-player) draws inside the content area, aligned
+bottom-centre over the content. It slides in and out vertically while `ShellChrome.showBottomOverlay`
+is true. Its `safeDrawing` horizontal and bottom padding is consumption-aware: under a visible bottom
+bar or an open keyboard it adds nothing, and with no bottom bar it clears the system navigation bar
+without applying a rail's consumed start inset twice.
+
+The scaffold measures the overlay content itself — not its inset padding — and provides that
+animated height through `LocalListBottomInset` while the overlay exists and is shown; otherwise it
+provides `0.dp`. The reserved height never includes the system navigation bar or the keyboard. An
+overlay that composes to nothing measures zero, so no visibility callback is needed. The snackbar
+host is padded by the same reserved height so it floats above the overlay.
 
 ## Inset policy
 
@@ -63,7 +76,9 @@ insets local. When `snackbarHostState` is null no snackbar host is drawn.
 | Bottom bar | Material `NavigationBar` defaults | — |
 | Content | Inner scaffold padding | `navigationBars.only(Bottom)` only while the bottom bar is visible; list screens and `SearchScreen` read their bottom navigation-bar inset through `:common:ui:list-screens`' consumed-insets helper, so this consumption removes the duplicate navigation-bar padding. With no bottom bar nothing is consumed and lists draw edge to edge and pad the navigation bar themselves. The pure decision is pinned by `content consumes the bottom navigation bar only while the bottom bar shows` |
 | `LocalListSideInsets` | — | `safeDrawing.only(End)` beside a visible rail, else `safeDrawing.only(Horizontal)` |
-| Snackbar host | `safeDrawing.only(Horizontal)`, plus `Bottom` when there is no bottom bar | — |
+| Bottom overlay | `safeDrawing.only(Horizontal + Bottom)`, consumption-aware so it adds nothing under a bottom bar or the IME and clears the system navigation bar without a bottom bar | — |
+| `LocalListBottomInset` | — | The overlay's own measured height while shown (`0.dp` otherwise); never the navigation bar or keyboard |
+| Snackbar host | `safeDrawing.only(Horizontal)`, plus `Bottom` when there is no bottom bar, plus the reserved bottom-overlay height | — |
 
 The rail is a sibling of the column, so it spans the window height and never resizes for the IME.
 The keyboard behaviour (the column ending above the keyboard, the rail staying put, and navigation
@@ -73,9 +88,9 @@ device checks cover the IME behaviour.
 
 Items placed `RailOnly` are omitted from the bottom bar, and selecting one leaves every bottom bar
 item unselected. The pure decisions (`navLayoutFor`, `navItemsFor`, `isNavItemSelected`,
-`railInsetSides`, the inset-side helpers and `shouldAttachTopBarNestedScroll`) are unit-tested in
-`NavScaffoldPolicyTest`; `SageNavScaffoldTest` drives the real composable with `runComposeUiTest`
-on the JVM.
+`railInsetSides`, `bottomOverlayInsetSides`, `reservedBottomOverlayHeight`, the inset-side helpers
+and `shouldAttachTopBarNestedScroll`) are unit-tested in `NavScaffoldPolicyTest`;
+`SageNavScaffoldTest` drives the real composable with `runComposeUiTest` on the JVM.
 
 ## Module facts
 

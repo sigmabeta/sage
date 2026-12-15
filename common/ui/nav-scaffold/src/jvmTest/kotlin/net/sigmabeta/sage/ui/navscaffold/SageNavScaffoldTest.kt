@@ -1,25 +1,35 @@
 package net.sigmabeta.sage.ui.navscaffold
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.composables.rememberTopBarScroll
+import net.sigmabeta.sage.ui.list.LocalListBottomInset
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+private const val OVERLAY_TAG = "bottom-overlay"
 
 @OptIn(ExperimentalTestApi::class)
 class SageNavScaffoldTest {
@@ -45,6 +55,7 @@ class SageNavScaffoldTest {
         chrome: ShellChrome = ShellChrome.Default,
         selectedKey: String? = "home",
         onSelect: (String) -> Unit = {},
+        bottomOverlay: (@Composable () -> Unit)? = null,
         content: @Composable () -> Unit = { Text("Content", Modifier.testTag("content")) },
     ) {
         val topBarScroll = rememberTopBarScroll()
@@ -56,8 +67,25 @@ class SageNavScaffoldTest {
             chrome = chrome,
             topBarScroll = topBarScroll,
             topBar = { Text("Top bar", Modifier.testTag("top-bar")) },
+            bottomOverlay = bottomOverlay,
             content = content,
         )
+    }
+
+    @Composable
+    private fun InsetProbe(onInset: (Dp) -> Unit) {
+        val inset = LocalListBottomInset.current
+        SideEffect { onInset(inset) }
+    }
+
+    @Composable
+    private fun FixedOverlay() {
+        Box(Modifier.width(200.dp).height(64.dp).testTag(OVERLAY_TAG))
+    }
+
+    private fun ComposeUiTest.settle() {
+        mainClock.advanceTimeBy(3_000)
+        waitForIdle()
     }
 
     @Test
@@ -179,5 +207,98 @@ class SageNavScaffoldTest {
         onNodeWithText("Home").assertIsNotSelected()
         onNodeWithText("Search").assertIsNotSelected()
         onNodeWithText("Profile").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a bottom overlay is displayed and content reserves its height`() = runComposeUiTest {
+        var inset: Dp = 0.dp
+        setContent {
+            MaterialTheme {
+                TestScaffold(
+                    widthClass = WidthClass.COMPACT,
+                    bottomOverlay = { FixedOverlay() },
+                    content = {
+                        Text("Content", Modifier.testTag("content"))
+                        InsetProbe { inset = it }
+                    },
+                )
+            }
+        }
+        settle()
+        onNodeWithTag(OVERLAY_TAG).assertIsDisplayed()
+        assertEquals(64f, inset.value, 0.5f)
+    }
+
+    @Test
+    fun `chrome hiding the bottom overlay removes it and reserves nothing`() = runComposeUiTest {
+        var inset: Dp = 99.dp
+        setContent {
+            MaterialTheme {
+                TestScaffold(
+                    widthClass = WidthClass.COMPACT,
+                    chrome = ShellChrome(showBottomOverlay = false),
+                    bottomOverlay = { FixedOverlay() },
+                    content = { InsetProbe { inset = it } },
+                )
+            }
+        }
+        settle()
+        onNodeWithTag(OVERLAY_TAG).assertDoesNotExist()
+        assertEquals(0f, inset.value, 0.5f)
+    }
+
+    @Test
+    fun `an overlay that draws nothing reserves no height`() = runComposeUiTest {
+        var inset: Dp = 99.dp
+        setContent {
+            MaterialTheme {
+                TestScaffold(
+                    widthClass = WidthClass.COMPACT,
+                    bottomOverlay = {},
+                    content = { InsetProbe { inset = it } },
+                )
+            }
+        }
+        settle()
+        assertEquals(0f, inset.value, 0.5f)
+    }
+
+    @Test
+    fun `the bottom overlay sits above the bottom bar`() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                TestScaffold(
+                    widthClass = WidthClass.COMPACT,
+                    bottomOverlay = { FixedOverlay() },
+                )
+            }
+        }
+        settle()
+        val overlay = onNodeWithTag(OVERLAY_TAG).fetchSemanticsNode().boundsInRoot
+        val bar = onNodeWithTag(NAV_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            overlay.bottom <= bar.top + 0.5f,
+            "overlay bottom ${overlay.bottom} should be at or above bar top ${bar.top}",
+        )
+    }
+
+    @Test
+    fun `without a nav bar the bottom overlay reaches the window bottom`() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                TestScaffold(
+                    widthClass = WidthClass.COMPACT,
+                    chrome = ShellChrome(showNavBar = false),
+                    bottomOverlay = { FixedOverlay() },
+                )
+            }
+        }
+        settle()
+        val overlay = onNodeWithTag(OVERLAY_TAG).fetchSemanticsNode().boundsInRoot
+        val root = onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            kotlin.math.abs(overlay.bottom - root.bottom) <= 0.5f,
+            "overlay bottom ${overlay.bottom} should sit at window bottom ${root.bottom}",
+        )
     }
 }

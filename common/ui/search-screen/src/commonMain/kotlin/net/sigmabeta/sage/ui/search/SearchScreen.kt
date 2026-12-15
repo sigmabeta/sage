@@ -34,6 +34,7 @@ import kotlinx.collections.immutable.ImmutableList
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.ui.composables.Content
+import net.sigmabeta.sage.ui.list.LocalListBottomInset
 import net.sigmabeta.sage.ui.list.LocalListSideInsets
 import net.sigmabeta.sage.ui.list.navigationBarBottomInset
 import net.sigmabeta.sage.ui.list.rememberConsumedWindowInsets
@@ -86,7 +87,12 @@ fun SearchScreen(
             .add(topInsets)
             .add(WindowInsets(left = 16.dp, right = 16.dp))
             .add(sideInsets)
-            .add(WindowInsets(bottom = navigationBarBottomInset(consumedInsets.insets)))
+            .add(
+                WindowInsets(
+                    bottom = navigationBarBottomInset(consumedInsets.insets) +
+                        LocalListBottomInset.current,
+                ),
+            )
             .asPaddingValues()
 
         val gridState = rememberLazyGridState()
