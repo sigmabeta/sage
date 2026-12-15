@@ -75,7 +75,9 @@ internal fun Project.configureKmpAndroidApiCheck() {
  * desktop JVM where the method exists.
  *
  * The signature is gummy-bears' `coreLib2` flavour: the platform API plus what D8 backports and the default
- * `desugar_jdk_libs` 2.x adds, which SAGE's apps ship with. Test sources are not checked. [enabled] gates the
+ * `desugar_jdk_libs` 2.x adds. SAGE's convention plugins do not enable core library desugaring themselves, so an
+ * app relying on those backported APIs must enable core library desugaring with that flavour in its app module.
+ * Test sources are not checked. [enabled] gates the
  * task and its inputs, so a module that turns it off from its own build script after the plugin applied
  * compiles and resolves nothing for it; [optOut] names the switch in the skip reason. [mainClasses],
  * [mainClasspath] and [mainPlatformClasspath] (the Android platform jars an Android compilation compiles

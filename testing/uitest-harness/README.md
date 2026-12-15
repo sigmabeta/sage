@@ -138,6 +138,10 @@ unaffected:
   spec's own failure. The activity's prior orientation and keep-screen-on flag are also restored
   before the run ends.
 
+This preparation assumes a portrait-natural phone. On a landscape-natural device such as a tablet,
+forcing portrait rotation may recreate the test activity, so those devices may need orientation
+handling or skipping.
+
 Device runs are a manual gate: there is no connected-device run here. Compile the device test APK
 with `./gradlew :testing:uitest-harness:assembleAndroidTest`, and run the `androidDeviceTest` suite
 on an unlocked, awake device.
