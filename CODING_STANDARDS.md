@@ -147,6 +147,38 @@ is genuinely Android-only; a core that compiles for the host keeps the host buil
 - Route arguments are typed values passed to the screen and ViewModel. Do not parse route strings
   inside a feature or reach for `SavedStateHandle`.
 
+## Configuration changes recompose; they do not recreate the Activity
+
+Android apps built on SAGE handle configuration changes in place instead of recreating the Activity.
+Apps opt in by declaring `android:configChanges="allKnown"` on every Activity in the Android
+manifest. This requires compileSdk 36+: aapt2 expands `allKnown` to the configuration types known at
+the app's targetSdk, so a configuration type added in a later platform can still recreate the
+Activity until targetSdk is raised. Never combine it with `resourcesUnused`.
+
+- Opting in is a promise: orientation, window and multi-window size, keyboard, locale, layout
+  direction, font scale, density and uiMode/night mode changes leave the same Activity and
+  composition alive. Process death and restore, task relaunch, and an explicit Activity
+  `recreate()` create a new Activity instance, while `finish()` tears it down; apps handle those
+  flows as before (`savedInstanceState`, a fresh Activity instance, and deep-link guards).
+- Compose code derives configuration-dependent values from snapshot-state-backed locals during
+  composition (`LocalConfiguration`, `LocalResources`, `LocalDensity`, `LocalLayoutDirection`,
+  `LocalWindowInfo`, `LocalContext`, `isSystemInDarkTheme()`, `stringResource`, etc.). Do not cache
+  configuration, resource, density, locale or zone values in an unkeyed `remember { ... }` or in
+  app-scoped or long-lived fields; derive them inline, or key the remembered value on the
+  configuration or local it reads.
+- Time formatting follows the live system locale and time zone: use `JavaTimeProvider()`'s defaults
+  and pass explicit zone or locale values only when pinning them for tests or benchmarks.
+  Activity or window APIs that must re-apply a setting on a configuration change use
+  `ComponentActivity`'s `addOnConfigurationChangedListener` (or the equivalent callback); platform
+  resource lookups through `Resources` read the current configuration.
+- Android `AndroidView` factories and retained View objects are not recreated with a configuration
+  change: key or update them so they do not keep stale configuration-derived values, and do not hold
+  configuration-derived Views in long-lived fields.
+- Test recomposition in place. On Android, wrap content in `DeviceConfigurationOverride` inside
+  `runComposeUiTest` and assert the UI updates. On the desktop JVM host, Compose Multiplatform's
+  skiko implementation of `DeviceConfigurationOverride` is unsupported, so override the relevant
+  configuration locals with state-backed values or vary the harness scene, window size or viewport.
+
 ## App-lifetime services own their state and scope
 
 A screen owns its presentation state, not long-lived work. A service that outlives a screen —

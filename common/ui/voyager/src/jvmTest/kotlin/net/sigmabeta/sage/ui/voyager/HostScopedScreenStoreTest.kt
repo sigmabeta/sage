@@ -284,7 +284,7 @@ class HostScopedScreenStoreTest {
         val firstA = log.single("host", "a")
         val firstB = log.single("host", "b")
 
-        // A rotation: this instance goes, a new one with the same store composes the saved stack.
+        // A host recreation: this instance goes, a new one with the same store composes the saved stack.
         runOnIdle {
             // Copied, because the navigator's state holder hands out its live map, and desktop
             // Voyager empties it when the navigator leaves composition (Android skips that on a
@@ -307,7 +307,7 @@ class HostScopedScreenStoreTest {
 
         runOnIdle { navigator.pop() }
         waitForIdle()
-        assertEquals(1, firstB.clearedCount, "a pop after the rotation clears the popped screen")
+        assertEquals(1, firstB.clearedCount, "a pop after the recreation clears the popped screen")
         assertSame(firstA, log.latest("host", "a"), "the covered screen kept its view model too")
         assertEquals(0, firstA.clearedCount)
     }
@@ -416,7 +416,7 @@ class HostScopedScreenStoreTest {
     }
 
     @Test
-    fun `after a rotation a covered screen is judged against the new navigator`() = runComposeUiTest {
+    fun `after a host recreation a covered screen is judged against the new navigator`() = runComposeUiTest {
         val log = Log()
         val a = Destination("a", log)
         val b = Destination("b", log)
@@ -437,7 +437,7 @@ class HostScopedScreenStoreTest {
                         Host(current, a) { navigator = it }
                     }
                 }
-                // Another live host, so the rotating host's own stack has to decide.
+                // Another live host, so the recreating host's own stack has to decide.
                 Host(bystander, a) {}
             }
         }

@@ -122,6 +122,16 @@ desktop it comes from the configured scene (`sceneWidthPx`/`density`, default 10
 it comes from the real window's width divided by its display density. `UiTestConfig.layoutWidthDp`
 and `.layoutWidthClass` give the desktop config's value from the config alone.
 
+## Testing configuration changes
+
+On Android, `runComposeUiTest` can wrap content in `DeviceConfigurationOverride` to change
+configuration locals in place and assert that the UI recomposes. On the desktop JVM host, Compose
+Multiplatform 1.12.2's skiko implementation of `DeviceConfigurationOverride` throws
+`UnsupportedOperationException`, so JVM specs override the relevant locals (`LocalWindowInfo`,
+`LocalDensity`, etc.) with state-backed values, or vary the scene through the viewport. A spec that
+runs on both targets tests recomposition on Android and a state-driven equivalent on the desktop, not
+the same override on both.
+
 ## Device preparation
 
 Android device runs prepare the phone and the test activity for the whole spec; the desktop path is

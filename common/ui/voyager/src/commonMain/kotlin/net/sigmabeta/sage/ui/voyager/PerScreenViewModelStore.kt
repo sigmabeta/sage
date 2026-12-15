@@ -32,9 +32,9 @@ internal expect fun currentScreenStoreHost(): ScreenStoreHost?
  *   per-screen owner lives in a process-wide map keyed by `screen.key` alone, so when an Activity is
  *   relaunched in the same process, the finishing one would clear the new one's view models on its
  *   way out. Here each Activity keeps its own stores (in its own `ViewModelStore`, so they survive
- *   rotation); a store is cleared when its screen leaves that Activity's back stack or when that
- *   Activity finishes for good. [content] also gets this screen's `LocalLifecycleOwner` and
- *   `LocalSavedStateRegistryOwner`, with saved state restored after process death.
+ *   Activity recreation); a store is cleared when its screen leaves that Activity's back stack or
+ *   when that Activity finishes for good. [content] also gets this screen's `LocalLifecycleOwner`
+ *   and `LocalSavedStateRegistryOwner`, with saved state restored after process death.
  * - **Other targets** hang the store off a Voyager `ScreenModel` keyed by `screen.key`. Voyager keeps
  *   screen models while the screen is in the back stack, even when another screen covers it, and
  *   disposes them when the screen is popped; disposal clears the store, so each view model gets

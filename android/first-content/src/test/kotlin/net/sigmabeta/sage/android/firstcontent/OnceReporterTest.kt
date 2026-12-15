@@ -27,7 +27,7 @@ class OnceReporterTest {
     }
 
     @Test
-    fun `a new reporter for a recreated activity reports again`() {
+    fun `a new reporter for a new activity instance reports again`() {
         val reports = AtomicInteger()
 
         repeat(3) {
