@@ -162,7 +162,7 @@ abstract class AndroidApiCheckTask : DefaultTask() {
         val ownClasses = ClassListBuilder(scanLog).apply {
             (classpath.files + classDirs).filter { it.exists() }.forEach { process(it) }
         }.packages
-                val platformClasses = ClassListBuilder(scanLog).apply {
+        val platformClasses = ClassListBuilder(scanLog).apply {
             platformClasspath.files.filter { it.exists() }.forEach { process(it) }
         }.packages
         ownClasses.addAll(platformClasses.filterNot { name -> JDK_PACKAGES.any { name.startsWith(it) } })
