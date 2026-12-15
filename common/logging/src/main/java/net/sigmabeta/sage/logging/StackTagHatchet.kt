@@ -123,7 +123,7 @@ abstract class StackTagHatchet protected constructor(
         val current = Thread.currentThread().name
         val cached = cachedThreadName.get()
         if (cached != null && cached.first == current) return cached.second
-        val formatted = formatFixedWidth(current, THREAD_NAME_WIDTH)
+        val formatted = LogFormat.formatFixedWidth(current, LogFormat.THREAD_NAME_WIDTH)
         cachedThreadName.set(current to formatted)
         return formatted
     }
@@ -136,27 +136,11 @@ abstract class StackTagHatchet protected constructor(
 
     private fun resolveTag(element: StackTraceElement): TagPair = cachedTag.getOrPut(element.className) {
         val raw = ANONYMOUS_CLASS.matcher(element.className.substringAfterLast('.')).replaceAll("")
-        TagPair(raw = raw, formatted = formatFixedWidth(raw, TAG_WIDTH))
+        TagPair(raw = raw, formatted = LogFormat.formatFixedWidth(raw, TAG_WIDTH))
     }
 
     companion object {
-        const val TAG_WIDTH = 16
-        private const val THREAD_NAME_WIDTH = 16
-        private const val ELLIPSIS = "..."
+        const val TAG_WIDTH = LogFormat.TAG_WIDTH
         private val ANONYMOUS_CLASS = Pattern.compile("(\\$\\d+)+$")
-
-        /** Pads [text] to [width], or center-ellipsizes it when longer. */
-        fun formatFixedWidth(text: String, width: Int): String = when {
-            text.length == width -> text
-
-            text.length < width -> text.padEnd(width)
-
-            else -> {
-                val keep = width - ELLIPSIS.length
-                val head = (keep + 1) / 2
-                val tail = keep / 2
-                text.substring(0, head) + ELLIPSIS + text.substring(text.length - tail)
-            }
-        }
     }
 }

@@ -12,7 +12,7 @@ open class RoutedHatchet(
     private val route: (severity: Int, message: String) -> Unit,
 ) : Hatchet {
     private val errors = RecentErrors()
-    private val linePrefix = "${formatFixedWidth(thread, THREAD_NAME_WIDTH)} || "
+    private val linePrefix = "${LogFormat.formatFixedWidth(thread, LogFormat.THREAD_NAME_WIDTH)} || "
 
     override val recentErrors: List<HatchetError>
         get() = errors.snapshot()
@@ -30,24 +30,5 @@ open class RoutedHatchet(
     override fun log(severity: Int, message: String) {
         route(severity, linePrefix + message)
         if (Severity.isRecorded(severity)) errors.record(message, tag, thread)
-    }
-
-    private companion object {
-        const val THREAD_NAME_WIDTH = 16
-        const val ELLIPSIS = "..."
-
-        /** Pads [text] to [width], or center-ellipsizes it when longer. */
-        fun formatFixedWidth(text: String, width: Int): String = when {
-            text.length == width -> text
-
-            text.length < width -> text.padEnd(width)
-
-            else -> {
-                val keep = width - ELLIPSIS.length
-                val head = (keep + 1) / 2
-                val tail = keep / 2
-                text.substring(0, head) + ELLIPSIS + text.substring(text.length - tail)
-            }
-        }
     }
 }
