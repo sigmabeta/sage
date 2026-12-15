@@ -61,7 +61,7 @@ try {
 
 ## Module facts
 
-- **Plugin:** `sage.kmp`
-- **Targets:** Android, JVM
+- **Plugin:** `sage.kmp` + `sage.kmp.js`
+- **Targets:** Android, JVM, JS
 - **Source sets:** `commonMain`; no tests of its own
 - **SAGE dependencies:** none (leaf)

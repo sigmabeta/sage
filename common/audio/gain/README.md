@@ -60,8 +60,8 @@ val renderer = AudioRenderer { buffer, frames ->
 
 ## Module facts
 
-- **Plugin:** `sage.kmp`
-- **Targets:** Android, JVM
+- **Plugin:** `sage.kmp` + `sage.kmp.js`
+- **Targets:** Android, JVM, JS
 - **Source sets:** `commonMain`, `commonTest`
 - **SAGE dependencies:** none (leaf)
 - **Tests:** `GainProcessorTest` — 16 cases pinning the registry product and clamping, the starting

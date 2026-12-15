@@ -46,8 +46,8 @@ output.renderFrames(128)                    // frozen: still 128
 
 ## Module facts
 
-- **Plugin:** `sage.kmp`
-- **Targets:** Android, JVM
+- **Plugin:** `sage.kmp` + `sage.kmp.js`
+- **Targets:** Android, JVM, JS
 - **Source sets:** `commonMain` (the fake), `commonTest` (the contract test)
 - **SAGE dependencies:** `:common:audio:output-api` (`api`)
 - **Tests:** `FakeAudioOutputTest` pins the external behaviour of the contract — the zero clock
