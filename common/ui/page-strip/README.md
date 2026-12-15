@@ -26,7 +26,7 @@ inside telephoto's `zoomable`, the same on Android and desktop.
 | `StripFrame.kt` | Internal: the frame both strips share (keys, scroll semantics, the paging drag, telephoto) and the strip's content and tiles. |
 | `RememberDocumentRegionDecoder.kt` | `rememberDocumentRegionDecoder(source, config)`: opens and closes the document for a strip, as a `DecoderState`. |
 | `DecoderState.kt` | `DecoderState` (`Loading`, `Ready(decoder)`, `Failed(cause, retry)`) and `decoderOrNull`. |
-| `StripTiling.kt` | Internal tiling maths: `sampleSizeFor`, `visibleRegion`, `tilesCovering`, `baseTiles`. |
+| `StripTiling.kt` | Internal tiling maths: `sampleSizeFor`, `visibleRegion`, `tilesCovering`, `baseTiles`, `tileDestination`. |
 | `TileCache.kt` | Internal: decodes, caches, cancels and drops tiles. |
 
 ## Using it
@@ -297,6 +297,10 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
 - When the zoom needs a finer sample size than the base layer's, the visible region (from the
   transformation, plus a quarter-tile margin) is covered by a fixed grid of 512-px tiles
   (`512 * sampleSize` virtual px each), drawn over the base layer.
+- Each tile is drawn with its edges snapped to whole screen pixels through the current pan and zoom
+  (`tileDestination`): an edge between pixels would be antialiased by both tiles that share it,
+  showing a faint seam when zoomed. Neighbouring tiles share each snapped edge, so they meet with no
+  gap or overlap, each within half a screen pixel of its exact place.
 - Tiles are cached by (region, sample size). Tiles that leave the screen or go stale on a zoom change
   are dropped and their decodes cancelled. The decoder decodes off the main thread.
 
@@ -317,7 +321,8 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   Focused page held whole, a part-visible one left alone, clamping, a change in fitting Pages, zoomed),
   `pageAfterDrag` (return, half a Page, a fast release either way, one Page at most, the ends), and the
   tiling maths (sample size, visible region,
-  tile grid coverage and edges, base layer).
+  tile grid coverage and edges, base layer, tile destinations meeting on whole screen pixels at
+  non-integer zooms and pans).
 - `commonTest` also pins strips of several documents: addressing, the gap in Page starts, in "fully
   visible", under the centre and in Turn placement, documents with different aspects, one-Page
   documents, Turns and drags across a document boundary (narrow and wide) and at the strip's ends,
