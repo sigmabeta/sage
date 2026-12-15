@@ -1,9 +1,7 @@
 package net.sigmabeta.sage.audio.output.real
 
-import android.media.AudioAttributes
 import android.os.Process
 import android.util.Log
-import net.sigmabeta.sage.audio.output.AudioContentType
 import net.sigmabeta.sage.audio.output.AudioOutput
 import net.sigmabeta.sage.audio.output.AudioOutputError
 import net.sigmabeta.sage.audio.output.AudioOutputErrorListener
@@ -12,7 +10,6 @@ import net.sigmabeta.sage.audio.output.AudioRenderer
 import net.sigmabeta.sage.audio.output.AudioSharingMode
 import net.sigmabeta.sage.audio.output.AudioStreamFacts
 import net.sigmabeta.sage.audio.output.AudioStreamOptions
-import net.sigmabeta.sage.audio.output.AudioUsage
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -225,7 +222,7 @@ class AndroidAudioOutput(
      * Test hook: makes the live stream's native error state record [error] (an Oboe result code) from
      * a native thread, as Oboe's error callback does on a disconnect.
      */
-    internal fun raiseStreamErrorForTest(error: Int = ERROR_DISCONNECTED) {
+    internal fun raiseStreamErrorForTest(error: Int = OBOE_ERROR_DISCONNECTED) {
         val stream = synchronized(stateLock) { activeStream } ?: return
         stream.errorToRaise = error
         stream.thread?.let(LockSupport::unpark)
@@ -309,25 +306,19 @@ class AndroidAudioOutput(
     private fun feedUntilStopped(stream: Stream, feeder: Feeder) {
         try {
             val error = feeder.run()
-            if (error != NO_ERROR) stream.failure = streamError(error, cause = null)
+            if (error != OBOE_NO_ERROR) stream.failure = oboeStreamError(error, cause = null)
         } catch (e: Throwable) {
             Log.e(LOG_TAG, "The render thread failed and stopped feeding the audio stream", e)
             stream.failure = if (feeder.inRenderer) {
                 AudioOutputError(AudioOutputError.Kind.RendererFailed, "The renderer threw", e)
             } else {
                 // Ask the stream whether a disconnect explains the failure; that call may fail too.
-                streamError(runCatching { feeder.pendingError() }.getOrDefault(NO_ERROR), e)
+                oboeStreamError(runCatching { feeder.pendingError() }.getOrDefault(OBOE_NO_ERROR), e)
             }
         } finally {
             stream.feeding = false
             stream.acknowledge()
         }
-    }
-
-    private fun streamError(code: Int, cause: Throwable?): AudioOutputError = if (code == ERROR_DISCONNECTED) {
-        AudioOutputError(AudioOutputError.Kind.Disconnected, "The audio device disconnected", cause)
-    } else {
-        AudioOutputError(AudioOutputError.Kind.StreamFailed, "The audio stream failed (Oboe result $code)", cause)
     }
 
     // A listener is consumer code too: what it throws is logged, never left to kill this thread.
@@ -373,12 +364,12 @@ class AndroidAudioOutput(
 
         /**
          * Tops the ring up a burst at a time and publishes the frames read until the stream stops or
-         * fails. Returns the stream's error code, or [NO_ERROR] when it was stopped.
+         * fails. Returns the stream's error code, or [OBOE_NO_ERROR] when it was stopped.
          */
         fun run(): Int {
             var nextFactsAt = System.nanoTime() + FACTS_REFRESH_NANOS
             var error = pendingError()
-            while (stream.running && error == NO_ERROR) {
+            while (stream.running && error == OBOE_NO_ERROR) {
                 applyRequests()
                 if (stream.pauseApplied) {
                     LockSupport.parkNanos(PAUSED_WAIT_NANOS)
@@ -400,8 +391,8 @@ class AndroidAudioOutput(
         /** The stream's recorded error, after raising the one a test asked for. */
         fun pendingError(): Int {
             val raise = stream.errorToRaise
-            if (raise != NO_ERROR) {
-                stream.errorToRaise = NO_ERROR
+            if (raise != OBOE_NO_ERROR) {
+                stream.errorToRaise = OBOE_NO_ERROR
                 stream.native { nativeRaiseError(handle, raise) }
             }
             return stream.native { nativeStreamError(handle) }
@@ -546,9 +537,9 @@ class AndroidAudioOutput(
         @Volatile
         var flushesApplied = 0
 
-        /** Test hook: an Oboe result code for the render thread to raise natively, or [NO_ERROR]. */
+        /** Test hook: an Oboe result code for the render thread to raise natively, or [OBOE_NO_ERROR]. */
         @Volatile
-        var errorToRaise = NO_ERROR
+        var errorToRaise = OBOE_NO_ERROR
 
         /** Render-thread scratch for the native facts call. */
         val factCodes = IntArray(FACT_COUNT)
@@ -612,32 +603,10 @@ class AndroidAudioOutput(
         const val SHARING_EXCLUSIVE = 0
         const val SHARING_SHARED = 1
 
-        /** Oboe's `Result::OK` and `Result::ErrorDisconnected`. */
-        const val NO_ERROR = 0
-        const val ERROR_DISCONNECTED = -899
-
         fun AudioPerformanceMode.toCode(): Int =
             if (this == AudioPerformanceMode.LowLatency) PERFORMANCE_LOW_LATENCY else PERFORMANCE_NONE
 
         fun AudioSharingMode.toCode(): Int =
             if (this == AudioSharingMode.Exclusive) SHARING_EXCLUSIVE else SHARING_SHARED
-
-        fun AudioUsage.toPlatform(): Int = when (this) {
-            AudioUsage.Media -> AudioAttributes.USAGE_MEDIA
-            AudioUsage.Game -> AudioAttributes.USAGE_GAME
-            AudioUsage.VoiceCommunication -> AudioAttributes.USAGE_VOICE_COMMUNICATION
-            AudioUsage.Alarm -> AudioAttributes.USAGE_ALARM
-            AudioUsage.Notification -> AudioAttributes.USAGE_NOTIFICATION
-            AudioUsage.AssistanceSonification -> AudioAttributes.USAGE_ASSISTANCE_SONIFICATION
-            AudioUsage.AssistanceNavigationGuidance -> AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
-            AudioUsage.Assistant -> AudioAttributes.USAGE_ASSISTANT
-        }
-
-        fun AudioContentType.toPlatform(): Int = when (this) {
-            AudioContentType.Music -> AudioAttributes.CONTENT_TYPE_MUSIC
-            AudioContentType.Speech -> AudioAttributes.CONTENT_TYPE_SPEECH
-            AudioContentType.Movie -> AudioAttributes.CONTENT_TYPE_MOVIE
-            AudioContentType.Sonification -> AudioAttributes.CONTENT_TYPE_SONIFICATION
-        }
     }
 }
