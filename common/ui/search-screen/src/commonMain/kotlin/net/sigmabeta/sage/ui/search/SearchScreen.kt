@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -38,6 +35,8 @@ import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.ui.composables.Content
 import net.sigmabeta.sage.ui.list.LocalListSideInsets
+import net.sigmabeta.sage.ui.list.navigationBarBottomInset
+import net.sigmabeta.sage.ui.list.rememberConsumedWindowInsets
 
 internal const val SEARCH_GRID_TAG = "search-grid"
 internal const val SEARCH_SCRIM_TAG = "search-scrim"
@@ -81,12 +80,13 @@ fun SearchScreen(
         // Side cutouts and a landscape navigation bar, minus the edge a visible navigation rail already
         // clears. The same local the SAGE list screens read; this grid stands in for them.
         val sideInsets = LocalListSideInsets.current
+        val consumedInsets = rememberConsumedWindowInsets()
 
         val contentPadding = WindowInsets(top = belowSearchBar)
             .add(topInsets)
             .add(WindowInsets(left = 16.dp, right = 16.dp))
             .add(sideInsets)
-            .add(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+            .add(WindowInsets(bottom = navigationBarBottomInset(consumedInsets.insets)))
             .asPaddingValues()
 
         val gridState = rememberLazyGridState()
@@ -100,6 +100,7 @@ fun SearchScreen(
             verticalArrangement = Arrangement.spacedBy(GridSpacing),
             modifier = Modifier
                 .fillMaxSize()
+                .then(consumedInsets.modifier)
                 .testTag(SEARCH_GRID_TAG),
         ) {
             items(

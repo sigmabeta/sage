@@ -70,6 +70,8 @@ fun GridScreen(
         }
     }
 
+    val consumedInsets = rememberConsumedWindowInsets()
+
     if (staggered) {
         val (contentPadding, itemPadding, arrangement) = if (allowHorizScroller) {
             Triple(
@@ -85,7 +87,10 @@ fun GridScreen(
             )
         }
 
-        val contentPaddingWithInsets = listContentPadding(contentPadding)
+        val contentPaddingWithInsets = listContentPadding(
+            sideMargin = contentPadding,
+            consumedWindowInsets = consumedInsets.insets,
+        )
 
         LazyVerticalStaggeredGrid(
             contentPadding = contentPaddingWithInsets,
@@ -93,6 +98,7 @@ fun GridScreen(
             horizontalArrangement = arrangement,
             modifier = modifier
                 .fillMaxSize()
+                .then(consumedInsets.modifier)
         ) {
             items(
                 items = unrolledItems,
@@ -116,7 +122,10 @@ fun GridScreen(
             }
         }
     } else {
-        val contentPaddingWithInsets = listContentPadding(sideMargin)
+        val contentPaddingWithInsets = listContentPadding(
+            sideMargin = sideMargin,
+            consumedWindowInsets = consumedInsets.insets,
+        )
 
         val gridState = rememberLazyGridState()
 
@@ -133,6 +142,7 @@ fun GridScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = modifier
                 .fillMaxSize()
+                .then(consumedInsets.modifier)
         ) {
             items(
                 items = unrolledItems,

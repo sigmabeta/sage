@@ -59,9 +59,9 @@ insets local. When `snackbarHostState` is null no snackbar host is drawn.
 | --- | --- | --- |
 | Rail | `systemBars` ∪ `displayCutout`, `Start + Vertical` only; never the IME | — |
 | Column beside the rail | — | `safeDrawing.only(Start)`, so the top bar does not pad the start edge again |
-| Whole column (top bar, content, bottom bar) | `imePadding()` | The IME inset, so the bottom bar and lists read zero while the keyboard is open and the chrome ends directly above it |
+| Whole column (top bar, content, bottom bar) | `imePadding()` | The IME inset, so the bottom bar and lists read zero through the consumed-insets helper while the keyboard is open and the chrome ends directly above it |
 | Bottom bar | Material `NavigationBar` defaults | — |
-| Content | Inner scaffold padding | `navigationBars.only(Bottom)` only while the bottom bar is visible, so `listContentPadding` does not add the bar a second time; with no bottom bar nothing is consumed and lists draw edge to edge and pad the navigation bar themselves |
+| Content | Inner scaffold padding | `navigationBars.only(Bottom)` only while the bottom bar is visible; list screens and `SearchScreen` read their bottom navigation-bar inset through `:common:ui:list-screens`' consumed-insets helper, so this consumption removes the duplicate navigation-bar padding. With no bottom bar nothing is consumed and lists draw edge to edge and pad the navigation bar themselves. The pure decision is pinned by `content consumes the bottom navigation bar only while the bottom bar shows` |
 | `LocalListSideInsets` | — | `safeDrawing.only(End)` beside a visible rail, else `safeDrawing.only(Horizontal)` |
 | Snackbar host | `safeDrawing.only(Horizontal)`, plus `Bottom` when there is no bottom bar | — |
 

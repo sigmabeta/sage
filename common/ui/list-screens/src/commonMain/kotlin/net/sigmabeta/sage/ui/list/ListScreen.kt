@@ -41,13 +41,15 @@ fun ListScreen(
         PaginationEffects(paginationState, items, actionSink)
     }
 
-    val contentPadding = listContentPadding()
+    val consumedInsets = rememberConsumedWindowInsets()
+    val contentPadding = listContentPadding(consumedWindowInsets = consumedInsets.insets)
 
     LazyColumn(
         state = listState,
         contentPadding = contentPadding,
         modifier = modifier
             .fillMaxSize()
+            .then(consumedInsets.modifier)
     ) {
         items(
             items = items,

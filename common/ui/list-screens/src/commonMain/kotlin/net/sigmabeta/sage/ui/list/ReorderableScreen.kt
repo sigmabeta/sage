@@ -59,10 +59,14 @@ fun ReorderableScreen(
         onReorder = { from, to -> actionSink.sendAction(SageAction.Reorder(from, to)) },
     )
 
+    val consumedInsets = rememberConsumedWindowInsets()
+
     ReorderableColumn(
         state = reorderState,
-        contentPadding = listContentPadding(),
-        modifier = modifier.fillMaxSize(),
+        contentPadding = listContentPadding(consumedWindowInsets = consumedInsets.insets),
+        modifier = modifier
+            .fillMaxSize()
+            .then(consumedInsets.modifier),
     ) { item, isDragging, dragHandle ->
         itemContent(
             item,

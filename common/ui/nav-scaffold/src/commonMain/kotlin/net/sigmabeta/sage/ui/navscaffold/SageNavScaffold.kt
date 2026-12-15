@@ -54,8 +54,9 @@ internal const val NAV_BAR_TAG = "sage-nav-bar"
  *   selected there.
  * - Content receives the inner scaffold padding and the side insets in [LocalListSideInsets]. When
  *   the bottom bar is visible the content consumes the navigation-bar bottom inset, because the bar
- *   already covers it; without a bottom bar the content stays edge to edge and list screens pad
- *   that inset themselves.
+ *   already covers it; list screens read their bottom navigation-bar inset net of consumed insets
+ *   through the shared list-screens helper, so that consumption removes the duplicate padding.
+ *   Without a bottom bar the content stays edge to edge and list screens pad that inset themselves.
  * - The snackbar host pads `safeDrawing` horizontally, plus the bottom edge when no bottom bar
  *   covers it.
  * - [TopBarCollapse] decides whether the top-bar nested-scroll connection is attached.
