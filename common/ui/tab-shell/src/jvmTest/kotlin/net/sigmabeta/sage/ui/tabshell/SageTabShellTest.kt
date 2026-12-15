@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.screen.Screen
 import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.list.WidthClass
+import kotlinx.coroutines.flow.MutableSharedFlow
 import net.sigmabeta.sage.ui.navscaffold.ShellChrome
 import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
 import net.sigmabeta.sage.ui.navscaffold.ShellNavPlacement
@@ -154,12 +156,26 @@ private val testTabs = listOf(
     TestTab("profile", "Profile", ProfileRoot, ShellNavPlacement.RailOnly),
 )
 
+private class RecordingPlatformBack : ShellPlatformBack {
+    var lastEnabled: Boolean? = null
+    var lastOnBack: (() -> Unit)? = null
+
+    @Composable
+    override fun Handler(enabled: Boolean, onBack: () -> Unit) {
+        SideEffect {
+            lastEnabled = enabled
+            lastOnBack = onBack
+        }
+    }
+}
+
 private class ShellHarness {
     var navigator: ShellNavigator? = null
     val routes = mutableListOf<ShellRoute>()
     val tick = mutableStateOf(0)
     var menuClicks = 0
     var outerBacks = 0
+    val platformBack = RecordingPlatformBack()
 }
 
 private fun defaultTopBarOptions(harness: ShellHarness): ShellTopBarOptions = ShellTopBarOptions(
@@ -180,39 +196,50 @@ class SageTabShellTest {
         bottomOverlay: (@Composable () -> Unit)? = null,
         withMenu: Boolean = true,
         topBar: (ShellHarness) -> ShellTopBarOptions = { harness -> defaultTopBarOptions(harness) },
+        platformBack: ShellPlatformBack? = null,
     ): ShellHarness {
         val harness = ShellHarness()
         setContent {
             MaterialTheme {
-                SageTabShell(
-                    tabs = testTabs,
-                    widthClass = widthClass,
-                    topBar = run {
-                        // Reading tick makes ordinary recompositions reachable from the tests.
-                        check(harness.tick.value >= 0)
-                        val base = topBar(harness)
-                        ShellTopBarOptions(
-                            menuDescription = base.menuDescription,
-                            backDescription = base.backDescription,
-                            onMenu = if (withMenu) base.onMenu else null,
-                            centered = base.centered,
-                            colors = base.colors,
-                            actions = {
-                                val navigation = LocalShellNavigator.current
-                                SideEffect { harness.navigator = navigation }
-                                base.actions(this)
-                            },
-                            titleContent = base.titleContent,
-                        )
-                    },
-                    bottomOverlay = bottomOverlay,
-                    onRouteChanged = { harness.routes += it },
-                    onOuterBack = { harness.outerBacks++ },
-                )
+                CompositionLocalProvider(
+                    LocalShellPlatformBack provides (platformBack ?: harness.platformBack),
+                ) {
+                    SageTabShell(
+                        tabs = testTabs,
+                        widthClass = widthClass,
+                        topBar = run {
+                            // Reading tick makes ordinary recompositions reachable from the tests.
+                            check(harness.tick.value >= 0)
+                            val base = topBar(harness)
+                            ShellTopBarOptions(
+                                menuDescription = base.menuDescription,
+                                backDescription = base.backDescription,
+                                onMenu = if (withMenu) base.onMenu else null,
+                                centered = base.centered,
+                                colors = base.colors,
+                                actions = {
+                                    val navigation = LocalShellNavigator.current
+                                    SideEffect { harness.navigator = navigation }
+                                    base.actions(this)
+                                },
+                                titleContent = base.titleContent,
+                            )
+                        },
+                        bottomOverlay = bottomOverlay,
+                        onRouteChanged = { harness.routes += it },
+                        onOuterBack = { harness.outerBacks++ },
+                    )
+                }
             }
         }
         settle()
         return harness
+    }
+
+    private fun ComposeUiTest.platformBack(harness: ShellHarness) {
+        val onBack = requireNotNull(harness.platformBack.lastOnBack) { "No platform Back handler yet" }
+        runOnIdle { onBack() }
+        settle()
     }
 
     private fun ComposeUiTest.navItem(label: String) = onNode(hasText(label) and hasClickAction())
@@ -492,5 +519,98 @@ class SageTabShellTest {
         runOnIdle { harness.navigator!!.push(HideNavBarScreen) }
         settle()
         onNodeWithTag("sage-nav-rail").assertDoesNotExist()
+    }
+
+    @Test
+    fun `top-bar Back pops the active tab and platform Back is enabled only at a tab root`() =
+        runComposeUiTest {
+            val harness = setupHarness()
+            runOnIdle { assertTrue(harness.platformBack.lastEnabled == true) }
+
+            runOnIdle { harness.navigator!!.push(HomeDetail) }
+            settle()
+            runOnIdle { assertEquals(false, harness.platformBack.lastEnabled) }
+
+            onNodeWithContentDescription("Back").performClick()
+            settle()
+            onNodeWithText("Home root").assertIsDisplayed()
+            onNodeWithText("Home detail").assertDoesNotExist()
+            runOnIdle { assertTrue(harness.platformBack.lastEnabled == true) }
+        }
+
+    @Test
+    fun `Back at a non-home root selects home at its root`() = runComposeUiTest {
+        val harness = setupHarness()
+        runOnIdle { harness.navigator!!.push(HomeDetail) }
+        settle()
+        navItem("Browse").performClick()
+        settle()
+        onNodeWithText("Browse root").assertIsDisplayed()
+        runOnIdle { assertTrue(harness.platformBack.lastEnabled == true) }
+
+        platformBack(harness)
+        onNodeWithText("Home root").assertIsDisplayed()
+        onNodeWithText("Home detail").assertDoesNotExist()
+        navItem("Home").assertIsSelected()
+        runOnIdle { assertEquals(0, harness.outerBacks) }
+    }
+
+    @Test
+    fun `Back at the home root calls onOuterBack exactly once`() = runComposeUiTest {
+        val harness = setupHarness()
+        runOnIdle { assertTrue(harness.platformBack.lastEnabled == true) }
+
+        platformBack(harness)
+        runOnIdle { assertEquals(1, harness.outerBacks) }
+        settle()
+        runOnIdle { assertEquals(1, harness.outerBacks) }
+        onNodeWithText("Home root").assertIsDisplayed()
+    }
+
+    @Test
+    fun `ShellNavigator back follows the same policy`() = runComposeUiTest {
+        val harness = setupHarness()
+        runOnIdle { harness.navigator!!.push(HomeDetail) }
+        settle()
+        runOnIdle { harness.navigator!!.back() }
+        settle()
+        onNodeWithText("Home root").assertIsDisplayed()
+        runOnIdle { assertEquals(0, harness.outerBacks) }
+
+        navItem("Browse").performClick()
+        settle()
+        runOnIdle { harness.navigator!!.back() }
+        settle()
+        onNodeWithText("Home root").assertIsDisplayed()
+        navItem("Home").assertIsSelected()
+
+        runOnIdle { harness.navigator!!.back() }
+        settle()
+        runOnIdle { assertEquals(1, harness.outerBacks) }
+    }
+
+    @Test
+    fun `desktop backKeys emission runs the back policy`() = runComposeUiTest {
+        val backKeys = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val harness = setupHarness(platformBack = DesktopShellPlatformBack(backKeys))
+
+        runOnIdle { assertTrue(backKeys.tryEmit(Unit)) }
+        settle()
+        runOnIdle { assertEquals(1, harness.outerBacks) }
+
+        runOnIdle { harness.navigator!!.push(HomeDetail) }
+        settle()
+        runOnIdle { assertTrue(backKeys.tryEmit(Unit)) }
+        settle()
+        onNodeWithText("Home root").assertIsDisplayed()
+        onNodeWithText("Home detail").assertDoesNotExist()
+
+        navItem("Browse").performClick()
+        settle()
+        runOnIdle { assertTrue(backKeys.tryEmit(Unit)) }
+        settle()
+        onNodeWithText("Home root").assertIsDisplayed()
+        navItem("Home").assertIsSelected()
+        runOnIdle { assertEquals(1, harness.outerBacks) }
     }
 }

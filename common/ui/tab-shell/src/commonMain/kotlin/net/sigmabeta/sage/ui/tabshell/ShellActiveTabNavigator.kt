@@ -94,24 +94,6 @@ internal val LocalShellActiveTabNavigator = staticCompositionLocalOf<ShellActive
     error("No ShellActiveTabNavigator provided — render tabs inside SageTabShell.")
 }
 
-/** One Back request, shared by the shell's affordances and platform Back. */
-internal fun interface ShellBackHandler {
-    fun back()
-}
-
-/** Provided by [SageTabShell] around the tabs; there is no sensible default. */
-internal val LocalShellBackHandler = staticCompositionLocalOf<ShellBackHandler> {
-    error("No ShellBackHandler provided — render tabs inside SageTabShell.")
-}
-
-/**
- * Back from the active tab: pops it if it can, otherwise hands Back to the host via [onOuterBack].
- * The wider shell Back policy swaps this one function later.
- */
-internal fun handleShellBack(navigator: ShellNavigator, onOuterBack: () -> Unit) {
-    if (!navigator.pop()) onOuterBack()
-}
-
 /**
  * Hosts one tab's inner back stack. Registering [navigator] together with its tab lets the shell
  * pop the active tab from outside this tab's composition. The registration can lag the selected
@@ -125,7 +107,7 @@ internal fun handleShellBack(navigator: ShellNavigator, onOuterBack: () -> Unit)
 @Composable
 internal fun ShellTabContent(tab: ShellTab) {
     val activeTabNavigator = LocalShellActiveTabNavigator.current
-    val backHandler = LocalShellBackHandler.current
+    val navigation = LocalShellNavigator.current
     val tabSaver = remember(tab, activeTabNavigator) {
         shellTabNavigatorSaver(activeTabNavigator, tab.key)
     }
@@ -142,7 +124,7 @@ internal fun ShellTabContent(tab: ShellTab) {
         Navigator(
             screen = tab.root,
             onBackPressed = {
-                backHandler.back()
+                navigation.back()
                 false
             },
         ) { navigator ->

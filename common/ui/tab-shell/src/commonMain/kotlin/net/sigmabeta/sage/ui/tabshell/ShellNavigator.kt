@@ -27,6 +27,12 @@ interface ShellNavigator {
     fun pop(): Boolean
 
     /**
+     * Runs the shell's Back policy: pop the active tab, else at a non-home tab root select the
+     * home tab, else hand Back to the host through `onOuterBack`.
+     */
+    fun back()
+
+    /**
      * Selects the tab with [key]. Re-tapping the already selected tab pops it to its root; a
      * switch leaves the outgoing tab's stack intact and marks it to reopen at its root next time.
      */
@@ -48,6 +54,32 @@ interface ShellNavigator {
 /** Provided by [SageTabShell] around the shell's chrome and screens; there is no useful default. */
 val LocalShellNavigator = staticCompositionLocalOf<ShellNavigator> {
     error("No ShellNavigator provided — render screens inside SageTabShell.")
+}
+
+/** What a Back request means for the tab shell. */
+internal enum class ShellBackAction {
+    /** Pop the active tab's stack. */
+    Pop,
+
+    /** Leave a non-home tab root for the home tab. */
+    SelectHome,
+
+    /** Nothing left in the shell: hand Back to the host. */
+    Outer,
+}
+
+/**
+ * The shell's single Back policy: a pushed screen always pops inside the active tab; a non-home
+ * tab root selects the home tab; the home tab root falls through to the host.
+ */
+internal fun shellBackActionFor(
+    canPop: Boolean,
+    currentTabKey: String,
+    homeTabKey: String,
+): ShellBackAction = when {
+    canPop -> ShellBackAction.Pop
+    currentTabKey != homeTabKey -> ShellBackAction.SelectHome
+    else -> ShellBackAction.Outer
 }
 
 /** What re-tapping or selecting a nav item means for the current tab. */

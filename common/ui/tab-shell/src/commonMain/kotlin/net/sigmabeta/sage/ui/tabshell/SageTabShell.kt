@@ -79,12 +79,12 @@ fun SageTabShell(
 
     TabNavigator(tab = homeTab) { tabNavigator ->
         val outerBack = rememberUpdatedState(onOuterBack)
-        val navigation = remember(tabNavigator, tabs, activeTabNavigator) {
-            DefaultShellNavigator(tabNavigator, tabs, activeTabNavigator)
+        val navigation = remember(tabNavigator, tabs, activeTabNavigator, homeTabKey) {
+            DefaultShellNavigator(tabNavigator, tabs, activeTabNavigator, homeTabKey) {
+                outerBack.value()
+            }
         }
-        val backHandler = remember(navigation) {
-            ShellBackHandler { handleShellBack(navigation) { outerBack.value() } }
-        }
+        val back = remember(navigation) { navigation::back }
 
         val currentTab = tabNavigator.current as ShellTab
         val activeNavigator = activeTabNavigator.navigatorFor(currentTab.key)
@@ -100,6 +100,11 @@ fun SageTabShell(
         val chrome = chromeController.chromeFor(activeScreen.key, defaultChrome)
         val reportedTitle = chromeController.titleFor(activeScreen.key)
         val canPop = activeNavigator?.canPop == true
+        val platformBack = LocalShellPlatformBack.current
+
+        // Android stays out of the way while Voyager's inner Navigator pops a pushed screen
+        // itself; at a tab root the handler owns Back and runs the shell's policy.
+        platformBack.Handler(enabled = !canPop, onBack = back)
 
         val reportRoute by rememberUpdatedState(onRouteChanged)
         LaunchedEffect(routeKey) { reportRoute(route) }
@@ -117,7 +122,6 @@ fun SageTabShell(
         CompositionLocalProvider(
             LocalShellNavigator provides navigation,
             LocalShellChrome provides chromeController,
-            LocalShellBackHandler provides backHandler,
             LocalShellActiveTabNavigator provides activeTabNavigator,
         ) {
             SageNavScaffold(
@@ -135,10 +139,10 @@ fun SageTabShell(
                         canPop = canPop,
                         scroll = topBarScroll,
                         visible = chrome.showTopBar,
-                        onBack = backHandler::back,
+                        onBack = back,
                     )
                 },
-                modifier = modifier,
+                modifier = platformBack.wrap(modifier, back),
                 topBarCollapse = topBarCollapse,
                 snackbarHostState = snackbarHostState,
                 bottomOverlay = bottomOverlay,
@@ -232,6 +236,8 @@ private class DefaultShellNavigator(
     private val tabNavigator: TabNavigator,
     private val tabs: List<ShellTab>,
     private val activeTabNavigator: ShellActiveTabNavigator,
+    private val homeTabKey: String,
+    private val onOuterBack: () -> Unit,
 ) : ShellNavigator {
     /**
      * The external target waiting for its tab's inner navigator to register. Set by [navigateTo];
@@ -257,6 +263,27 @@ private class DefaultShellNavigator(
         val canPop = navigator.canPop
         if (canPop) navigator.pop()
         return canPop
+    }
+
+    /**
+     * Hook for browser history to own Back first, before the shell's policy runs. Returns true
+     * when a host handler consumed the request; nothing installs it yet.
+     */
+    private var backHook: (() -> Boolean)? = null
+
+    override fun back() {
+        if (backHook?.invoke() == true) return
+        when (
+            shellBackActionFor(
+                canPop = canPop,
+                currentTabKey = currentTab.key,
+                homeTabKey = homeTabKey,
+            )
+        ) {
+            ShellBackAction.Pop -> pop()
+            ShellBackAction.SelectHome -> selectTab(homeTabKey)
+            ShellBackAction.Outer -> onOuterBack()
+        }
     }
 
     override fun selectTab(key: String) {

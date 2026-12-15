@@ -106,6 +106,8 @@ changes.
 
 - `push(screen)` pushes onto the active tab unless the same screen key is already on top.
 - `pop()` pops the active tab only and returns false at its root.
+- `back()` runs the shell's Back policy below, so screens and view models can run `NavigateBack`
+  through the same entry point as the top-bar arrow and platform Back.
 - `selectTab(key)` selects a tab; `navigateTo(ShellTarget(tabKey, screen))` switches tab if needed,
   then once that tab's navigator registers pops it to its root and pushes `screen`.
 - `route` is the visible `ShellRoute(tabKey, top)`; `top` is null at a tab root.
@@ -129,26 +131,68 @@ A screen that implements `TablessScreen` and `Screen` (for example now playing o
 pushed onto the active tab and belongs to no tab. While it is on top, `SageTabShell` passes a null
 selected key to `SageNavScaffold`, so no nav item is selected.
 
-### Back and route reporting
+### Back policy
 
-Back handling is one internal `handleShellBack` function: for now it pops the active tab, otherwise
-calls `onOuterBack`. `onRouteChanged(ShellRoute)` fires once for the initial route and once for each
-visible route change, keyed by the tab and top screen keys (with a fallback to the current tab's
-root while a tab's navigator registration lags one frame behind a switch). The shell also owns the
+Every Back input — the top-bar Back arrow, platform Back, Voyager's `onBackPressed` for a pushed
+screen and `ShellNavigator.back()` — runs one policy (`shellBackActionFor`):
+
+| Active state | Action | Effect |
+|---|---|---|
+| active tab can pop | `Pop` | pop the active tab's stack |
+| at a non-home tab root | `SelectHome` | select the home tab |
+| at the home tab root | `Outer` | call `onOuterBack` |
+
+`SelectHome` goes through the normal tab switch, so the tab being left is marked to reopen at its
+root on the next entry. `onOuterBack` is the host's default Back behaviour above the shell (on
+Android the activity finishes; desktop has nothing above).
+
+### Platform Back wiring
+
+`LocalShellPlatformBack` is the platform's whole-window Back input (`ShellPlatformBack`). The
+shell calls `Handler(enabled = !canPop, onBack = back)` and wraps its root with `wrap(modifier,
+back)`. `enabled` is false while the active tab can pop because Voyager's inner `Navigator` pops a
+pushed screen itself; at a tab root the handler owns the request and runs the policy.
+
+- **Android:** default `BackHandler` from `activity-compose`, enabled only at a tab root.
+- **JVM and JS:** the default is a no-op.
+- **Desktop:** the app provides `DesktopShellPlatformBack(backKeys)` through
+  `LocalShellPlatformBack`:
+
+  ```kotlin
+  val backKeys: Flow<Unit> = ... // Escape/Backspace signals from the window key handler
+  CompositionLocalProvider(
+      LocalShellPlatformBack provides DesktopShellPlatformBack(backKeys),
+  ) {
+      SageTabShell(...)
+  }
+  ```
+
+  Its `Handler` collects `backKeys` and ignores `enabled` (nothing else on desktop pops a pushed
+  screen, so the policy decides at every level); its `wrap` adds
+  `Modifier.backMouseButton` from `:common:ui:desktop-window` so the mouse back button runs the same
+  policy.
+
+### Route reporting
+
+`onRouteChanged(ShellRoute)` fires once for the initial route and once for each visible route
+change, keyed by the tab and top screen keys (with a fallback to the current tab's root while a
+tab's navigator registration lags one frame behind a switch). The shell also owns the
 `TopBarScroll` and calls `ReExpandTopBarOnRouteChange` on the same key.
 
 ## Seams for later work
 
-- **Back policy**: `handleShellBack` is the single place the platform Back, top-bar arrow and screen
-  Back requests meet; a wider policy replaces its body.
-- **Browser history**: `ShellTarget`/`ShellRoute` are the route types a URL codec and history bridge
+- **Browser history:** `ShellTarget`/`ShellRoute` are the route types a URL codec and history bridge
   translate; `navigateTo` already applies an external route through the pending-target mechanism.
+  `ShellNavigator.back()` has a single hook before the policy for browser history to own Back
+  first.
 
 ## Tests
 
 `jvmTest` covers the pure decisions (`selectedNavKey`, `tabTapFor`, `activeScreenFor`,
-`shellRouteFor`/`shellRouteKey`, the active-tab navigator's saver and `handleShellBack`) in
-`TabShellPolicyTest`, and drives the real shell with `runComposeUiTest` in `SageTabShellTest`.
+`shellRouteFor`/`shellRouteKey`, effective chrome and title, top-bar title and leading,
+`shellBackActionFor`, the active-tab navigator's saver) in `TabShellPolicyTest`, and drives the real
+shell with `runComposeUiTest` in `SageTabShellTest` (including the Back policy through the top bar,
+platform Back, `ShellNavigator.back()` and a desktop `backKeys` flow).
 `StateRestorationTester` is not implemented on the JVM host, so the reset-on-entry saver is tested
 directly rather than through a recreated composition.
 
@@ -156,7 +200,9 @@ directly rather than through a recreated composition.
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
 - **Targets:** Android, JVM, JS
-- **SAGE/module dependencies:** `:common:ui:nav-scaffold`, `:common:ui:composables`
-  (`api`); `:common:ui:voyager` (`implementation`); Voyager `navigator` and `tab-navigator` (`api`),
-  `transitions` (`implementation`)
+- **SAGE/module dependencies:** `:common:ui:nav-scaffold`, `:common:ui:composables`,
+  `:common:ui:components` (`api`); `:common:ui:voyager` (`implementation`); Voyager `navigator` and
+  `tab-navigator` (`api`), `transitions` (`implementation`); `jvmMain`: `:common:ui:desktop-window`
+  (`implementation`) and coroutines (`api`); `androidMain`: `androidx-activity-compose`
+  (`implementation`)
 - **Tests:** `TabShellPolicyTest` (pure decisions), `SageTabShellTest` (Compose UI on the JVM)
