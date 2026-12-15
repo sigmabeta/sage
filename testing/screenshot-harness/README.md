@@ -16,8 +16,8 @@ plugin; each screenshot module applies it itself.
 | File | What it is |
 | --- | --- |
 | `ScreenshotDevices.kt` | `ScreenshotDevices.matrix`: six devices in light, then dark, as JUnit parameter rows `[DeviceConfig, category, width, height]`; `SUFFIX_TESTNAME` (`{1} {2}x{3}`); `variant(suffix, transform)` for a test class that adds a dimension such as orientation. `DeviceConfig.toWidthClass()` maps a device's width in dp onto `WidthClass.fromDp`. |
-| `ScreenshotTest.kt` | `abstract class ScreenshotTest`: `@RunWith(Parameterized)`, the four parameters injected into fields, a `Paparazzi` rule, `widthClass` and `snapshot { }`. |
-| `ScreenPreviews.kt` | `ListScreenPreview` and `ScreenPreview`, with the app's `PreviewTheme` and `PreviewChrome`; `TopBarChrome` and `NoChrome`. |
+| `ScreenshotTest.kt` | `abstract class ScreenshotTest`: `@RunWith(Parameterized)`, the four parameters injected into fields, a `Paparazzi` rule, `widthClass`, the overridable `wrapper` and `snapshot { }`. |
+| `ScreenPreviews.kt` | `ListScreenPreview` and `ScreenPreview`, with the app's `PreviewTheme`, `PreviewChrome` and optional `PreviewWrapper`; `TopBarChrome`, `NoChrome` and `NoPreviewWrapper`. |
 | `PreviewStrings.kt` | `rememberPreviewStringProvider(probePath, ids, lookup)`: an app's Compose strings under Paparazzi, or each id's name when the strings are not on the classpath. |
 | `ClasspathResourceReader.kt` | A Compose `ResourceReader` over the JVM classpath, for `LocalResourceReader`. |
 | `DevicePreviews.kt` | `@DevicePreviews`: light and dark `@Preview`s for phone, landscape phone, foldable and tablet. |
@@ -30,6 +30,17 @@ class HomeScreenshots : ScreenshotTest() {
     fun home() = snapshot { Home(syntheticWidthClass = widthClass) }
 }
 ```
+
+A test class that needs app state or composition locals around every snapshot overrides `wrapper`:
+
+```kotlin
+class HomeScreenshots : ScreenshotTest() {
+    override val wrapper: PreviewWrapper = { content -> AppPreviewProvider(content) }
+}
+```
+
+The wrapper wraps the `snapshot` content outermost, outside any preview theme, and defaults to
+`NoPreviewWrapper`, which adds nothing.
 
 Each `@Test` runs once per row of `ScreenshotDevices.matrix`, which is 12 goldens. A class that needs other
 devices declares its own `devices()` in a companion object, with the same annotations as `ScreenshotTest`'s:
@@ -69,6 +80,10 @@ fun ListScreenPreview(state: ListState, darkTheme: Boolean, syntheticWidthClass:
 ```
 
 - `theme` is the outermost wrapper; the preview provides `LocalInspectionMode` inside it.
+- `wrapper` is an optional app-supplied `PreviewWrapper` (default `NoPreviewWrapper`). It runs inside
+  `theme` and `LocalInspectionMode` and outside `chrome` and the screen, so it can read the theme and
+  provide app state or composition locals to the preview. The default adds nothing, so goldens do not
+  change.
 - `chrome` stands in for the app's navigation shell and decides the width class the list lays out for. The default,
   `TopBarChrome`, is a Material3 top bar showing the title.
 - `chromePadding` says whether the chrome's padding goes around the background box (default) or onto the list
@@ -80,8 +95,8 @@ fun ListScreenPreview(state: ListState, darkTheme: Boolean, syntheticWidthClass:
 ## Checks
 
 `./gradlew :testing:screenshot-harness:check`. The tests need no device and do not render: they cover the
-matrix, the width mapping, the golden names, the string provider and the resource reader. Rendering is
-covered by an app's own goldens.
+matrix, the width mapping, the golden names, the string provider, the resource reader and where the
+preview and screenshot wrapper is applied. Rendering is covered by an app's own goldens.
 
 ## Module facts
 
