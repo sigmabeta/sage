@@ -32,6 +32,17 @@ import net.sigmabeta.sage.ui.list.AdaptiveListScreen
 typealias PreviewTheme = @Composable (content: @Composable () -> Unit) -> Unit
 
 /**
+ * An app-supplied composable applied around preview and screenshot content. It sits inside the
+ * preview's [PreviewTheme] and `LocalInspectionMode`, and outside its [PreviewChrome] and screen, so
+ * it can read the theme and provide app state or composition locals the screen needs. The default,
+ * [NoPreviewWrapper], adds nothing, so goldens do not change.
+ */
+typealias PreviewWrapper = @Composable (content: @Composable () -> Unit) -> Unit
+
+/** The default [PreviewWrapper]: renders `content` unchanged. */
+val NoPreviewWrapper: PreviewWrapper = { content -> content() }
+
+/**
  * The stand-in for an app's navigation shell around a preview. It receives the screen's title, the
  * width class the preview was asked for, and the screen itself; it draws whatever bars it likes and
  * calls `content` with the padding they leave and the width class the screen should lay out for.
@@ -72,8 +83,9 @@ enum class ChromePadding {
  *
  * Text comes from [stringProvider], so a golden pins real copy. [theme] wraps everything; inside it
  * the preview provides `LocalInspectionMode`, so image surfaces draw their generated stand-in
- * instead of a loading placeholder. [chrome] draws the shell and decides the width class the list
- * lays out for. A state with no column, or one, is a list; more is a grid.
+ * instead of a loading placeholder, and then [wrapper] runs, inside the theme and inspection mode
+ * and outside [chrome]. [chrome] draws the shell and decides the width class the list lays out for.
+ * A state with no column, or one, is a list; more is a grid.
  */
 @Composable
 fun ListScreenPreview(
@@ -84,10 +96,11 @@ fun ListScreenPreview(
     chrome: PreviewChrome = TopBarChrome,
     sideMargin: Dp = DEFAULT_SIDE_MARGIN,
     chromePadding: ChromePadding = ChromePadding.AroundBackground,
+    wrapper: PreviewWrapper = NoPreviewWrapper,
 ) {
     val state = screenState.toActual(stringProvider)
 
-    InspectedTheme(theme) {
+    InspectedTheme(theme, wrapper) {
         chrome(state.title, syntheticWidthClass) { padding, widthClass ->
             val backgroundBox = Modifier.background(MaterialTheme.colorScheme.background).fillMaxSize()
             Box(
@@ -119,7 +132,8 @@ fun ListScreenPreview(
  *
  * [syntheticWidthClass] matters only to a [chrome] that adapts to it. Without a chrome the box fills the
  * preview. With one, the box takes the padding the chrome leaves and is [fillScreen]-sized: set it to
- * `false` to wrap the screen's own size instead.
+ * `false` to wrap the screen's own size instead. [wrapper] is applied in the same place as in
+ * [ListScreenPreview]: inside the theme and inspection mode, outside the chrome.
  */
 @Composable
 fun ScreenPreview(
@@ -128,9 +142,10 @@ fun ScreenPreview(
     syntheticWidthClass: WidthClass = WidthClass.COMPACT,
     chrome: PreviewChrome = NoChrome,
     fillScreen: Boolean = true,
+    wrapper: PreviewWrapper = NoPreviewWrapper,
     content: @Composable (StringProvider) -> Unit,
 ) {
-    InspectedTheme(theme) {
+    InspectedTheme(theme, wrapper) {
         chrome(TitleBarModel(), syntheticWidthClass) { padding, _ ->
             val size = if (fillScreen) Modifier.fillMaxSize() else Modifier
             Box(
@@ -146,14 +161,19 @@ fun ScreenPreview(
 }
 
 @Composable
-private fun InspectedTheme(theme: PreviewTheme, content: @Composable () -> Unit) {
+private fun InspectedTheme(
+    theme: PreviewTheme,
+    wrapper: PreviewWrapper,
+    content: @Composable () -> Unit,
+) {
     theme {
         CompositionLocalProvider(
             // Coil can't fetch under Paparazzi; inspection mode routes image surfaces to the shared
             // generated-bitmap stand-in instead of a loading or error placeholder.
             LocalInspectionMode provides true,
-            content = content,
-        )
+        ) {
+            wrapper(content)
+        }
     }
 }
 

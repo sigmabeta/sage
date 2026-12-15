@@ -50,10 +50,19 @@ abstract class ScreenshotTest {
     val widthClass: WidthClass
         get() = deviceConfig.toWidthClass()
 
+    /**
+     * An app-supplied wrapper around every snapshot this class takes. It wraps the `snapshot`
+     * content outermost, outside the preview's own theme; override it to apply app state to every
+     * golden. The default, [NoPreviewWrapper], adds nothing, so existing goldens do not change.
+     */
+    open val wrapper: PreviewWrapper
+        get() = NoPreviewWrapper
+
     /** Renders [content] on this run's device and compares it with, or records, the golden. */
     fun snapshot(content: @Composable () -> Unit) {
         paparazzi.unsafeUpdateConfig(deviceConfig = deviceConfig)
-        paparazzi.snapshot { content() }
+        val wrapped = snapshotContent(wrapper, content)
+        paparazzi.snapshot { wrapped() }
     }
 
     companion object {
@@ -62,6 +71,15 @@ abstract class ScreenshotTest {
         fun devices(): Iterable<Array<Any>> = ScreenshotDevices.matrix
     }
 }
+
+/**
+ * The composable [ScreenshotTest.snapshot] hands to Paparazzi: the test [wrapper] around [content].
+ * Separate from Paparazzi so the wrapper's placement can be tested without rendering.
+ */
+internal fun snapshotContent(
+    wrapper: PreviewWrapper,
+    content: @Composable () -> Unit,
+): @Composable () -> Unit = { wrapper(content) }
 
 // Column positions in a row of ScreenshotDevices.matrix.
 private const val PARAM_CONFIG = 0
