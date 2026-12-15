@@ -20,10 +20,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -48,7 +49,6 @@ import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.CoroutineScope
@@ -137,8 +137,9 @@ private val PAGING_FLING_VELOCITY = 400.dp
  * While [DocumentStripState.isPaging], drags the strip horizontally 1:1 with one finger and settles
  * it on a Page on release (see [pageAfterDrag]). Other gestures are left to telephoto, and once one
  * ends the strip settles on the nearest Page (see [DocumentStripState.settleAfterGesture]). It also
- * tells [state] whether a pointer is down, for every gesture. Whether a gesture pages is decided
- * when it starts.
+ * tells [state] when each press starts and ends, for every gesture, so a resize telephoto took
+ * during a press that didn't pan or zoom is applied once it ends. Whether a gesture pages is
+ * decided when it starts.
  *
  * A press that telephoto will take as the second tap of a double tap is never dragged, so double
  * tap and quick zoom work; the test mirrors telephoto's (see [isSecondTapAfter]). Past touch slop
@@ -148,7 +149,7 @@ private fun Modifier.pagingDrag(state: DocumentStripState, scope: CoroutineScope
     var lastTap: TapUp? = null
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        state.pointerDown = true
+        state.startPress()
         try {
             val canDrag = state.isPaging && lastTap?.let { isSecondTapAfter(it, down) } != true
             lastTap = null
@@ -163,14 +164,15 @@ private fun Modifier.pagingDrag(state: DocumentStripState, scope: CoroutineScope
                 event = awaitPointerEvent()
                 pointers = maxOf(pointers, event.changes.size)
             }
+            val resized = state.endPress()
             if (!dragged) {
                 lastTap = event.changes.singleOrNull()?.takeIf { pointers == 1 && isTap(down, it) }?.let {
                     TapUp(it.position, it.uptimeMillis)
                 }
-                scope.launch { state.settleAfterGesture() }
+                scope.launch { state.settleAfterGesture(resized) }
             }
         } finally {
-            state.pointerDown = false
+            state.endPress()
         }
     }
 }
@@ -319,8 +321,12 @@ internal fun StripContent(
             }
             .drawBehind {
                 val shape = state.shape ?: return@drawBehind
+                // Tiles are snapped to screen pixels through the transformation drawn now.
+                val transformation = state.zoomableState.contentTransformation
+                val scale = transformation.scale.scaleX.takeIf { transformation.isSpecified && it > 0f } ?: 1f
+                val translation = if (transformation.isSpecified) state.drawnOffset else Offset.Zero
                 slots.forEach { slot ->
-                    if (slot is StripSlot.Drawn) drawDocument(shape, slot.tiles)
+                    if (slot is StripSlot.Drawn) drawDocument(shape, slot.tiles, scale, translation)
                 }
             },
     ) { measurables, constraints ->
@@ -378,13 +384,17 @@ private fun placeholderPlacement(
     return placeable to IntOffset(origin.x.roundToInt(), origin.y.roundToInt())
 }
 
-private fun DrawScope.drawDocument(shape: StripShape, tiles: DocumentTiles) {
+/**
+ * Draws [tiles]' decoded tiles where [shape] puts their document, each snapped to whole screen pixels
+ * under [scale] and [translation] (see [tileDestination]).
+ */
+private fun DrawScope.drawDocument(shape: StripShape, tiles: DocumentTiles, scale: Float, translation: Offset) {
     val document = shape.keys.indexOf(tiles.key).takeIf { it >= 0 } ?: return
     val virtualPerContentPx = tiles.decoder.imageSize.height / shape.fittedPage(document).height
     val origin = shape.documentOrigin(document)
-    translate(origin.x, origin.y) {
-        tiles.wanted.forEach { tile ->
-            tiles.cache.bitmaps[tile]?.let { drawTile(tile, it, virtualPerContentPx) }
+    tiles.wanted.forEach { tile ->
+        tiles.cache.bitmaps[tile]?.let { bitmap ->
+            drawTile(bitmap, tileDestination(tile.region, origin, virtualPerContentPx, scale, translation))
         }
     }
 }
@@ -420,16 +430,15 @@ private fun sharpTiles(
 /** A quarter of a tile beyond each edge of the viewport is decoded ahead of a pan. */
 private const val MARGIN_DIVISOR = 4
 
-private fun DrawScope.drawTile(tile: Tile, bitmap: ImageBitmap, virtualPerContentPx: Float) {
-    val left = (tile.region.left / virtualPerContentPx).roundToInt()
-    val top = (tile.region.top / virtualPerContentPx).roundToInt()
-    val right = (tile.region.right / virtualPerContentPx).roundToInt()
-    val bottom = (tile.region.bottom / virtualPerContentPx).roundToInt()
-    drawImage(
-        image = bitmap,
-        dstOffset = IntOffset(left, top),
-        dstSize = IntSize(right - left, bottom - top),
-    )
+/** Draws [bitmap] stretched over [destination], in content pixels, which needn't be whole. */
+private fun DrawScope.drawTile(bitmap: ImageBitmap, destination: Rect) {
+    if (destination.width <= 0f || destination.height <= 0f) return
+    withTransform({
+        translate(destination.left, destination.top)
+        scale(destination.width / bitmap.width, destination.height / bitmap.height, pivot = Offset.Zero)
+    }) {
+        drawImage(bitmap)
+    }
 }
 
 private fun KeyEvent.turnDirection(): TurnDirection? = when (key) {

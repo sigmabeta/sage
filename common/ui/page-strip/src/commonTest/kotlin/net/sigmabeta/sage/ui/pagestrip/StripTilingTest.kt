@@ -1,9 +1,12 @@
 package net.sigmabeta.sage.ui.pagestrip
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import kotlin.math.abs
+import kotlin.math.round
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -152,5 +155,86 @@ class StripTilingTest {
         assertEquals(listOf(Tile(IntRect(0, 0, 400, 500), 1)), baseTiles(IntSize(400, 500), pageCount = 1))
     }
 
+    /**
+     * A document of five 2000 x 2600 Pages fitted 300 px tall, starting at content x 1016.5 in the
+     * strip (after another document and a gap), seen at zooms and pans that put tile edges between
+     * screen pixels.
+     */
+    private val seamImage = IntSize(10_000, 2600)
+    private val seamOrigin = Offset(1016.5f, 7.25f)
+    private val seamVirtualPerContentPx = 2600f / 300f
+    private val seamViews = listOf(
+        3.7f to Offset(-4123.37f, -211.6f),
+        2.25f to Offset(-2890.81f, -40.13f),
+        4f to Offset(-5001.5f, -333.33f),
+        1.3f to Offset(-517.77f, 0.4f),
+    )
+
+    /** [rect], drawn in the strip's content, on screen under [scale] and [translation]. */
+    private fun onScreen(rect: Rect, scale: Float, translation: Offset) =
+        Rect(
+            rect.left * scale + translation.x,
+            rect.top * scale + translation.y,
+            rect.right * scale + translation.x,
+            rect.bottom * scale + translation.y,
+        )
+
+    private fun Float.isWholePixel() = abs(this - round(this)) < PIXEL_TOLERANCE
+
+    /** Every layer of tiles at each of [seamViews], with where each tile lands on screen. */
+    private fun drawnLayers(): List<Pair<String, Map<Tile, Rect>>> = seamViews.flatMap { (scale, translation) ->
+        val sampleSize = sampleSizeFor(seamImage.height, 300f, scale)
+        val grid = tilesCovering(IntRect(0, 0, seamImage.width, seamImage.height), sampleSize, seamImage, 0)
+        listOf(grid, baseTiles(seamImage, pageCount = 5)).map { tiles ->
+            "zoom $scale, pan $translation" to tiles.associateWith {
+                val destination = tileDestination(it.region, seamOrigin, seamVirtualPerContentPx, scale, translation)
+                onScreen(destination, scale, translation)
+            }
+        }
+    }
+
+    @Test
+    fun `adjacent tiles meet on a whole screen pixel with no gap or overlap at any zoom and pan`() {
+        drawnLayers().forEach { (view, drawn) ->
+            drawn.forEach { (tile, rect) ->
+                val where = "tile ${tile.region} at $view: $rect"
+                // An edge between pixels is drawn part-covered by both tiles, which shows a seam.
+                val edges = listOf(rect.left, rect.top, rect.right, rect.bottom)
+                assertTrue(edges.all { it.isWholePixel() }, "edges off the pixel grid: $where")
+                val right = drawn.keys.firstOrNull { it.region.topLeft == tile.region.topRight }
+                val below = drawn.keys.firstOrNull { it.region.topLeft == tile.region.bottomLeft }
+                right?.let { assertEquals(rect.right, drawn.getValue(it).left, "gap or overlap to the right: $where") }
+                below?.let { assertEquals(rect.bottom, drawn.getValue(it).top, "gap or overlap below: $where") }
+            }
+        }
+    }
+
+    @Test
+    fun `a tile is drawn within half a screen pixel of its place`() {
+        seamViews.forEach { (scale, translation) ->
+            val sampleSize = sampleSizeFor(seamImage.height, 300f, scale)
+            val tiles = tilesCovering(IntRect(0, 0, seamImage.width, seamImage.height), sampleSize, seamImage, 0)
+            tiles.forEach { tile ->
+                val drawn = onScreen(
+                    tileDestination(tile.region, seamOrigin, seamVirtualPerContentPx, scale, translation),
+                    scale,
+                    translation,
+                )
+                val exactLeft = (seamOrigin.x + tile.region.left / seamVirtualPerContentPx) * scale + translation.x
+                val exactTop = (seamOrigin.y + tile.region.top / seamVirtualPerContentPx) * scale + translation.y
+                val view = "tile ${tile.region} at zoom $scale, pan $translation"
+                assertTrue(abs(drawn.left - exactLeft) <= HALF_PIXEL, "left ${drawn.left}, exactly $exactLeft: $view")
+                assertTrue(abs(drawn.top - exactTop) <= HALF_PIXEL, "top ${drawn.top}, exactly $exactTop: $view")
+            }
+        }
+    }
+
     private fun List<Tile>.rects() = map { it.region }.toSet()
+
+    private companion object {
+        /** How near a whole pixel an edge must be: float error over a strip tens of thousands of pixels wide. */
+        const val PIXEL_TOLERANCE = 0.01f
+
+        const val HALF_PIXEL = 0.5f + PIXEL_TOLERANCE
+    }
 }

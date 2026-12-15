@@ -127,6 +127,15 @@ class DocumentStripState internal constructor(
      */
     internal var pointerDown: Boolean by mutableStateOf(false)
 
+    /** The resize left to telephoto during the press now down, for [settleAfterGesture] to apply. */
+    private val pressedResize = PressedResize()
+
+    /** Starts a press: a pointer is down (see [pointerDown]) and it has moved nothing yet. */
+    internal fun startPress() {
+        pointerDown = true
+        pressedResize.start()
+    }
+
     /** The settle animating the strip onto a Page after a paging drag or gesture, while it runs. */
     private var pagingSettle: Job? = null
 
@@ -267,18 +276,24 @@ class DocumentStripState internal constructor(
         val layout = newShape.layout(zoom = old?.layout?.zoom ?: 1f)
         val focus = focusPosition(newShape) ?: return@withoutReadObservation
         val pending = held
+        val sameDocuments = oldShape != null && oldShape.sameDocumentsAs(newShape)
+        // A press's resize is only good for the documents it was made with.
+        if (!sameDocuments) pressedResize.clear()
         held = when {
             old == null || oldShape == null || oldFocus == null -> Scroll(layout, placePage(layout, focus).offset)
 
-            !oldShape.sameDocumentsAs(newShape) && !keepsPlaceOnChange ->
-                Scroll(layout, placePage(layout, focus).offset)
+            !sameDocuments && !keepsPlaceOnChange -> Scroll(layout, placePage(layout, focus).offset)
 
-            !oldShape.sameDocumentsAs(newShape) ->
-                Scroll(layout, keptInPlace(oldShape, old, oldFocus, newShape, layout))
+            !sameDocuments -> Scroll(layout, keptInPlace(oldShape, old, oldFocus, newShape, layout))
 
-            // Telephoto owns a gesture in progress and keeps its own offset through the resize. A
-            // finger resting during a Turn or a settle leaves that move to be re-anchored below.
-            pointerDown && !dragging && inFlight == null -> null
+            // Telephoto owns a gesture in progress and keeps its own offset through the resize:
+            // moving it would cancel the gesture. Where the strip was is kept for when the press
+            // ends. A finger resting during a Turn or a settle leaves that move to be re-anchored
+            // below.
+            pointerDown && !dragging && inFlight == null -> {
+                pressedResize.resized(old.layout, old.offset, oldFocus)
+                null
+            }
 
             // Nothing moves sideways (a height change in a narrow viewport): telephoto keeps the
             // offset as it is, and a Turn in flight carries on.
@@ -543,6 +558,7 @@ class DocumentStripState internal constructor(
         lastScroll = null
         panSpan = null
         dragging = false
+        pressedResize.clear()
         // A focus moved by the last measure means nothing now, and with no shape it would be
         // reported as its raw request.
         pendingNotice = null
@@ -560,22 +576,40 @@ class DocumentStripState internal constructor(
         dragging = false
         held = null
         pointerDown = false
+        pressedResize.clear()
     }
 
     /**
-     * After a gesture the strip didn't drag (a pinch or a double tap), and once telephoto has
-     * stopped: while paging, settles on the Page under the centre if the strip is between Pages.
+     * Ends the press now down: no pointer is down any more. Returns where the strip was before the
+     * first resize telephoto took during it (see [PressedResize]), or null when nothing resized
+     * or the press panned or zoomed the strip.
      */
-    internal suspend fun settleAfterGesture() {
+    internal fun endPress(): BeforeResize? {
+        pointerDown = false
+        return pressedResize.end()
+    }
+
+    /**
+     * After a gesture the strip didn't drag (a tap, a pinch or a double tap), and once telephoto has
+     * stopped. When the viewport resized under a press that neither panned nor zoomed, [resized]
+     * is where the strip was before it, and the strip moves where [resize] says from there (unless
+     * a new press is down by then): the resize telephoto took during the press is applied as the
+     * strip's own. Otherwise, while paging, settles on the Page under the centre if the strip is
+     * between Pages.
+     */
+    internal suspend fun settleAfterGesture(resized: BeforeResize? = null) {
         // Telephoto starts its fling or zoom settle a frame after the gesture ends.
         withFrameNanos { }
         snapshotFlow { zoomableState.isAnimationRunning }.first { !it }
-        val scroll = currentScroll()?.takeIf { isPaging && !dragging && held == null && inFlight == null } ?: return
-        val underCentre = scroll.layout.positionOf(scroll.layout.pageUnderViewportCentre(scroll.offset))
-        val target = placePage(scroll.layout, underCentre)
-        if (abs(target.offset - scroll.offset) <= DocumentStripLayout.EPSILON) return
-        pagingSettle = currentCoroutineContext()[Job]
-        moveTo(target, tween(TURN_DURATION_MS, easing = FastOutSlowInEasing))
+        val scroll = currentScroll()?.takeIf { !dragging && held == null && inFlight == null } ?: return
+        val target = resized?.takeIf { !pointerDown }?.placeIn(scroll.layout)
+            ?: scroll.takeIf { isPaging }?.let {
+                placePage(it.layout, it.layout.positionOf(it.layout.pageUnderViewportCentre(it.offset)))
+            }
+        if (target != null && abs(target.offset - scroll.offset) > DocumentStripLayout.EPSILON) {
+            pagingSettle = currentCoroutineContext()[Job]
+            moveTo(target, tween(TURN_DURATION_MS, easing = FastOutSlowInEasing))
+        }
     }
 
     private suspend fun settle(target: Scroll) {
@@ -658,7 +692,10 @@ class DocumentStripState internal constructor(
         val previous = lastScroll
         lastScroll = scroll
         val position = focusPosition()
-        val counts = inFlight == null && previous != null && previous.layout.documents == scroll.layout.documents
+        // Telephoto's own offset change as the viewport resizes under a press isn't a scroll either.
+        val counts = inFlight == null && previous != null && previous.layout.documents == scroll.layout.documents &&
+            previous.layout.viewport == scroll.layout.viewport
+        if (counts && pointerDown && previous.movedTo(scroll)) pressedResize.moved()
         if (!counts || position == null) return
         // Compare in the new zoom's coordinates: the same content x at the viewport's left edge.
         val previousOffset = previous.offset * scroll.layout.zoom / previous.layout.zoom
@@ -808,7 +845,11 @@ class DocumentStripState internal constructor(
         return Scroll(shape.layout(zoom = transformation.scale.scaleX), -transformation.offset.x)
     }
 
-    private class Scroll(val layout: DocumentStripLayout, val offset: Float)
+    private class Scroll(val layout: DocumentStripLayout, val offset: Float) {
+        /** True when [other] is panned or zoomed from this. */
+        fun movedTo(other: Scroll): Boolean =
+            layout.zoom != other.layout.zoom || abs(offset - other.offset) > DocumentStripLayout.EPSILON
+    }
 
     /** A wanted pan span, wrapped so that "the whole strip" (a null key) is still a value. */
     private data class PanSpanRequest(val key: Any?)
