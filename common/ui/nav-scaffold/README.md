@@ -1,0 +1,86 @@
+# `:common:ui:nav-scaffold`
+
+> The shared app chrome: a navigation rail or bottom bar, a top-bar slot, a snackbar host and the
+> content area, with every window-inset decision in one place.
+
+An unsuffixed shared UI module. It is navigation-library-free and holds no app state: the caller
+supplies the destinations, the selected key, the width class, the chrome flags, the top-bar slot and
+the content. Use it for an app shell, previews, screenshot fixtures and login surfaces, or build a
+navigation-library shell on top of it.
+
+## Contents
+
+- **`SageNavScaffold`**: draws the rail (when the width class is not `COMPACT` and the nav bar is
+  shown) as a sibling beside the column, the inner `Scaffold` with the top bar, snackbar host,
+  bottom bar (on `COMPACT` when the nav bar is shown) and content, and provides
+  `LocalListSideInsets` to the content.
+- **`ShellNavItem` / `ShellNavPlacement`**: one destination's key, label, icon, optional badge and
+  placement. `Both` shows in the rail and bottom bar; `RailOnly` shows only in the rail.
+- **`ShellChrome`**: visibility of the top bar, navigation bar and (for a later bottom-overlay
+  slice) the bottom overlay.
+- **`TopBarCollapse`**: `Always` attaches `Modifier.topBarNestedScroll(topBarScroll)` on every
+  window; `ShortWindowsOnly(maxHeight = 480.dp)` attaches it only when the window is shorter than
+  `maxHeight`.
+
+```kotlin
+val scroll = rememberTopBarScroll()
+
+SageNavScaffold(
+    navItems = listOf(
+        ShellNavItem("home", "Home", icon = { Icon(HomeIcon, contentDescription = null) }),
+        ShellNavItem("profile", "Profile", icon = { Icon(ProfileIcon, contentDescription = null) },
+            placement = ShellNavPlacement.RailOnly),
+    ),
+    selectedKey = activeTabKey,
+    onSelect = { key -> selectTab(key) },
+    widthClass = currentWindowWidthClass(),
+    chrome = chrome,
+    topBarScroll = scroll,
+    topBar = {
+        SageTopBar(
+            title = title,
+            scroll = scroll,
+            leading = TopBarLeading.Menu(description = menuText, onClick = onMenu),
+            visible = chrome.showTopBar,
+        )
+    },
+    snackbarHostState = snackbarHostState,
+) {
+    ActiveScreen()
+}
+```
+
+`SageNavScaffold` applies the inner `Scaffold`'s padding to the content and wraps it with the side
+insets local. When `snackbarHostState` is null no snackbar host is drawn.
+
+## Inset policy
+
+| Part | Insets it applies | Consumed insets it leaves below |
+| --- | --- | --- |
+| Rail | `systemBars` ∪ `displayCutout`, `Start + Vertical` only; never the IME | — |
+| Column beside the rail | — | `safeDrawing.only(Start)`, so the top bar does not pad the start edge again |
+| Whole column (top bar, content, bottom bar) | `imePadding()` | The IME inset, so the bottom bar and lists read zero while the keyboard is open and the chrome ends directly above it |
+| Bottom bar | Material `NavigationBar` defaults | — |
+| Content | Inner scaffold padding | `navigationBars.only(Bottom)` only while the bottom bar is visible, so `listContentPadding` does not add the bar a second time; with no bottom bar nothing is consumed and lists draw edge to edge and pad the navigation bar themselves |
+| `LocalListSideInsets` | — | `safeDrawing.only(End)` beside a visible rail, else `safeDrawing.only(Horizontal)` |
+| Snackbar host | `safeDrawing.only(Horizontal)`, plus `Bottom` when there is no bottom bar | — |
+
+The rail is a sibling of the column, so it spans the window height and never resizes for the IME.
+The keyboard behaviour (the column ending above the keyboard, the rail staying put, and navigation
+bar bottom reads going to zero) depends on real platform insets: the desktop JVM host reports zero
+insets for all of them, so the JVM tests pin the pure decisions and the rendered layout, while
+device checks cover the IME behaviour.
+
+Items placed `RailOnly` are omitted from the bottom bar, and selecting one leaves every bottom bar
+item unselected. The pure decisions (`navLayoutFor`, `navItemsFor`, `isNavItemSelected`,
+`railInsetSides`, the inset-side helpers and `shouldAttachTopBarNestedScroll`) are unit-tested in
+`NavScaffoldPolicyTest`; `SageNavScaffoldTest` drives the real composable with `runComposeUiTest`
+on the JVM.
+
+## Module facts
+
+- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
+- **Targets:** Android, JVM, JS
+- **SAGE/module dependencies:** `:common:list`, `:common:ui:composables`, `:common:ui:list-screens`
+  (`api`)
+- **Tests:** `NavScaffoldPolicyTest` (pure decisions), `SageNavScaffoldTest` (Compose UI on the JVM)

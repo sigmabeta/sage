@@ -107,6 +107,7 @@ include(
     ":common:ui:page-strip",
     ":common:ui:perf-compose",
     ":common:ui:list-screens",
+    ":common:ui:nav-scaffold",
     ":common:ui:search-screen",
     ":common:ui:strings",
     ":common:ui:typography",
