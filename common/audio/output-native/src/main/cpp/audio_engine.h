@@ -11,29 +11,56 @@
 namespace sage::audio {
 
 /**
- * One Oboe output stream (mono float, low latency, exclusive where the device grants it) and the
- * ring that feeds it.
+ * How to open the stream: the Kotlin side's options, as plain codes.
+ *
+ * Kotlin passes everything but the sample rate as one int array in this order; kConfigCount is its
+ * length. Usage and content type are the AAudio (and android.media.AudioAttributes) values.
+ */
+struct StreamConfig {
+    static constexpr int32_t kChannelCount = 0;
+    static constexpr int32_t kPerformanceMode = 1;
+    static constexpr int32_t kSharingMode = 2;
+    static constexpr int32_t kUsage = 3;
+    static constexpr int32_t kContentType = 4;
+    static constexpr int32_t kSampleRateConversion = 5;
+    static constexpr int32_t kConfigCount = 6;
+
+    int32_t sampleRate;
+    int32_t channelCount;
+    int32_t performanceMode;
+    int32_t sharingMode;
+    int32_t usage;
+    int32_t contentType;
+    bool sampleRateConversion;
+};
+
+/**
+ * One Oboe output stream (interleaved float, low latency and exclusive by default) and the ring that
+ * feeds it.
  *
  * The render thread is the only caller of every method except onAudioReady, which Oboe calls on its
- * own real-time thread. That callback only copies from the ring and pads with silence on an
- * underrun: no locks, no allocation, no logging, no JNI.
+ * own real-time thread, and the error callback, which Oboe calls on a thread of its own. The data
+ * callback only copies from the ring and pads with silence on an underrun: no locks, no allocation,
+ * no logging, no JNI. The error callback only records the error for the render thread to poll.
  */
 class AudioEngine : public oboe::AudioStreamDataCallback {
 public:
     /**
-     * 8192 frames: about 170 ms at 48 kHz. The render thread keeps only a few milliseconds queued,
-     * so the ring is never the limit; the spare room absorbs a render thread that briefly runs ahead.
+     * 16384 samples: 8192 stereo frames, about 170 ms at 48 kHz. The render thread keeps only a few
+     * milliseconds queued, so the ring is never the limit; the spare room absorbs a render thread
+     * that briefly runs ahead.
      */
-    using Ring = SpscFloatRing<8192>;
+    using Ring = SpscFloatRing<16384>;
 
-    /** Stream-fact codes shared with the Kotlin side. */
+    /** Stream-fact and config codes shared with the Kotlin side. */
     static constexpr int32_t kPerformanceLowLatency = 0;
     static constexpr int32_t kPerformanceNone = 1;
     static constexpr int32_t kSharingExclusive = 0;
     static constexpr int32_t kSharingShared = 1;
     static constexpr int32_t kNoLatency = -1;
+    static constexpr int32_t kFactCount = 5;
 
-    explicit AudioEngine(int32_t sampleRate);
+    explicit AudioEngine(const StreamConfig &config);
     ~AudioEngine() override;
 
     AudioEngine(const AudioEngine &) = delete;
@@ -42,7 +69,14 @@ public:
     /** Opens the stream. On failure the engine stays closed and the result says why. */
     oboe::Result open();
 
+    /** Starts the stream, or resumes it after pause(). */
     oboe::Result start();
+
+    /** Pauses the stream; the device keeps what it buffered, and the ring keeps its frames. */
+    oboe::Result pause();
+
+    /** Drops every frame in the ring; the stream's next callback plays what is written after it. */
+    void flush() { ring_.discard(); }
 
     /** Stops the stream; harmless when it was never started or Oboe already closed it. */
     void stop();
@@ -52,30 +86,50 @@ public:
 
     Ring &ring() { return ring_; }
 
+    /** Interleaved samples per frame. */
+    int32_t channelCount() const { return channelCount_; }
+
     /** Frames the stream has consumed from this engine, at the requested sample rate. */
     int64_t framesRead() const;
 
     /**
-     * Writes the stream's facts into `out`: performance mode, sharing mode, frames per burst and the
-     * latency in milliseconds (kNoLatency when the platform reports none).
+     * Writes the stream's facts into `out`: performance mode, sharing mode, frames per burst, the
+     * latency in milliseconds (kNoLatency when the platform reports none) and the channel count.
      */
-    void facts(int32_t out[4]) const;
+    void facts(int32_t out[kFactCount]) const;
+
+    /** The first error Oboe reported for this stream, or 0 (oboe::Result::OK) when none. */
+    int32_t streamError() const { return errorState_->error(); }
+
+    /**
+     * Records `error` from a thread of its own, as Oboe's error callback does: the device test's way
+     * to exercise the error path without unplugging anything.
+     */
+    void raiseError(int32_t error);
 
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream *stream, void *audioData, int32_t numFrames) override;
 
 private:
     /**
-     * Logs a stream error. Held by the stream through a shared_ptr, so Oboe's error thread can
-     * outlive the engine safely after a disconnect.
+     * Records the first stream error for the render thread to poll, and logs it. Held by the stream
+     * through a shared_ptr, so Oboe's error thread can outlive the engine safely after a disconnect.
      */
-    class ErrorLogger : public oboe::AudioStreamErrorCallback {
+    class ErrorState : public oboe::AudioStreamErrorCallback {
     public:
+        void onErrorBeforeClose(oboe::AudioStream *stream, oboe::Result error) override;
         void onErrorAfterClose(oboe::AudioStream *stream, oboe::Result error) override;
+
+        void record(oboe::Result error);
+        int32_t error() const { return error_.load(std::memory_order_acquire); }
+
+    private:
+        std::atomic<int32_t> error_{0};
     };
 
-    const int32_t sampleRate_;
+    const StreamConfig config_;
+    int32_t channelCount_;
     std::shared_ptr<oboe::AudioStream> stream_;
-    std::shared_ptr<ErrorLogger> errorLogger_;
+    std::shared_ptr<ErrorState> errorState_;
     Ring ring_;
 };
 

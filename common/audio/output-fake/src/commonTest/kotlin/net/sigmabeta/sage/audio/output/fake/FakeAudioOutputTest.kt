@@ -1,10 +1,16 @@
 package net.sigmabeta.sage.audio.output.fake
 
+import net.sigmabeta.sage.audio.output.AudioContentType
+import net.sigmabeta.sage.audio.output.AudioOutputError
 import net.sigmabeta.sage.audio.output.AudioPerformanceMode
 import net.sigmabeta.sage.audio.output.AudioRenderer
 import net.sigmabeta.sage.audio.output.AudioSharingMode
+import net.sigmabeta.sage.audio.output.AudioStreamOptions
+import net.sigmabeta.sage.audio.output.AudioUsage
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FakeAudioOutputTest {
@@ -132,6 +138,207 @@ class FakeAudioOutputTest {
         assertEquals(AudioSharingMode.Unspecified, output.streamFacts.sharingMode)
         assertEquals(128, output.streamFacts.framesPerBurst)
         assertEquals(null, output.streamFacts.latencyMillis)
+        assertEquals(1, output.streamFacts.channelCount)
+        assertEquals(AudioStreamOptions(), output.options)
+    }
+
+    @Test
+    fun `a mono output hands the renderer one sample per frame`() {
+        var bufferSize = -1
+        val output = FakeAudioOutput(renderer = { buffer, frames ->
+            bufferSize = buffer.size
+            frames
+        })
+
+        output.start()
+        output.renderFrames(64)
+
+        assertEquals(64, bufferSize)
+    }
+
+    @Test
+    fun `a stereo output hands the renderer interleaved frames and counts frames, not samples`() {
+        var received: List<Float> = emptyList()
+        val output = FakeAudioOutput(
+            renderer = { buffer, frames ->
+                for (frame in 0 until frames) {
+                    buffer[frame * 2] = frame + LEFT
+                    buffer[frame * 2 + 1] = frame + RIGHT
+                }
+                received = buffer.toList()
+                frames
+            },
+            options = AudioStreamOptions(channelCount = AudioStreamOptions.STEREO),
+        )
+
+        output.start()
+        output.renderFrames(3)
+
+        assertEquals(2, output.streamFacts.channelCount)
+        assertEquals(listOf(0.25f, 0.75f, 1.25f, 1.75f, 2.25f, 2.75f), received)
+        assertEquals(3L, output.framesPlayed)
+    }
+
+    @Test
+    fun `requested modes are reported as granted`() {
+        val output = FakeAudioOutput(
+            renderer = RecordingRenderer(),
+            options = AudioStreamOptions(
+                performanceMode = AudioPerformanceMode.LowLatency,
+                sharingMode = AudioSharingMode.Shared,
+                lineBufferFrames = 2048,
+                usage = AudioUsage.Game,
+                contentType = AudioContentType.Sonification,
+                sampleRateConversion = false,
+            ),
+        )
+
+        assertEquals(AudioPerformanceMode.LowLatency, output.streamFacts.performanceMode)
+        assertEquals(AudioSharingMode.Shared, output.streamFacts.sharingMode)
+        assertEquals(2048, output.options.lineBufferFrames)
+        assertEquals(AudioUsage.Game, output.options.usage)
+        assertEquals(AudioContentType.Sonification, output.options.contentType)
+        assertFalse(output.options.sampleRateConversion)
+    }
+
+    @Test
+    fun `an unspecified sharing request keeps the built-in fact`() {
+        val output = FakeAudioOutput(
+            renderer = RecordingRenderer(),
+            sharingMode = AudioSharingMode.Exclusive,
+            options = AudioStreamOptions(sharingMode = AudioSharingMode.Unspecified),
+        )
+
+        assertEquals(AudioSharingMode.Exclusive, output.streamFacts.sharingMode)
+    }
+
+    @Test
+    fun `pause freezes the clock and pulls nothing until resume`() {
+        val renderer = RecordingRenderer()
+        val output = FakeAudioOutput(renderer)
+
+        output.start()
+        output.renderFrames(32)
+        output.pause()
+        output.renderFrames(32)
+
+        assertTrue(output.isPaused)
+        assertTrue(output.isStarted, "a paused output is still started")
+        assertEquals(32L, output.framesPlayed)
+        assertEquals(listOf(32), renderer.calls)
+
+        output.resume()
+        output.renderFrames(32)
+
+        assertFalse(output.isPaused)
+        assertEquals(64L, output.framesPlayed)
+        assertEquals(listOf(32, 32), renderer.calls)
+    }
+
+    @Test
+    fun `pause and resume do nothing while stopped`() {
+        val output = FakeAudioOutput(RecordingRenderer())
+
+        output.pause()
+        assertFalse(output.isPaused)
+
+        output.start()
+        output.pause()
+        output.stop()
+        assertFalse(output.isPaused, "stop ends a pause")
+
+        output.start()
+        output.renderFrames(16)
+        assertEquals(16L, output.framesPlayed, "a start after a paused stop plays")
+    }
+
+    @Test
+    fun `start while paused stays paused`() {
+        val output = FakeAudioOutput(RecordingRenderer())
+
+        output.start()
+        output.pause()
+        output.start()
+
+        assertTrue(output.isPaused)
+    }
+
+    @Test
+    fun `flush counts only while started and keeps the playing or paused state`() {
+        val output = FakeAudioOutput(RecordingRenderer())
+
+        output.flush()
+        assertEquals(0, output.flushCount)
+
+        output.start()
+        output.renderFrames(16)
+        output.flush()
+        output.pause()
+        output.flush()
+
+        assertEquals(2, output.flushCount)
+        assertTrue(output.isPaused)
+        assertEquals(16L, output.framesPlayed, "flushing never advances the clock")
+    }
+
+    @Test
+    fun `a raised error reaches the listener once and stops pumping until restart`() {
+        val renderer = RecordingRenderer()
+        val output = FakeAudioOutput(renderer)
+        val heard = mutableListOf<AudioOutputError>()
+        output.setErrorListener { heard += it }
+        val disconnect = AudioOutputError(AudioOutputError.Kind.Disconnected, "unplugged")
+
+        output.start()
+        output.renderFrames(16)
+        output.raiseError(disconnect)
+        output.raiseError(AudioOutputError(AudioOutputError.Kind.StreamFailed, "again"))
+        output.renderFrames(16)
+
+        assertEquals(listOf(disconnect), heard)
+        assertEquals(disconnect, output.failure)
+        assertEquals(16L, output.framesPlayed)
+
+        output.stop()
+        output.start()
+        output.renderFrames(16)
+        assertNull(output.failure)
+        assertEquals(32L, output.framesPlayed)
+    }
+
+    @Test
+    fun `no error is raised while stopped or after the listener is cleared`() {
+        val heard = mutableListOf<AudioOutputError>()
+        val output = FakeAudioOutput(RecordingRenderer())
+        output.setErrorListener { heard += it }
+
+        output.raiseError(AudioOutputError(AudioOutputError.Kind.StreamFailed, "stopped"))
+        output.start()
+        output.setErrorListener(null)
+        output.raiseError(AudioOutputError(AudioOutputError.Kind.StreamFailed, "cleared"))
+
+        assertTrue(heard.isEmpty())
+    }
+
+    @Test
+    fun `the listener may restart the output from inside the callback`() {
+        val output = FakeAudioOutput(RecordingRenderer())
+        output.setErrorListener {
+            output.stop()
+            output.start()
+        }
+
+        output.start()
+        output.raiseError(AudioOutputError(AudioOutputError.Kind.Disconnected, "unplugged"))
+        output.renderFrames(8)
+
+        assertTrue(output.isStarted)
+        assertEquals(8L, output.framesPlayed)
+    }
+
+    private companion object {
+        const val LEFT = 0.25f
+        const val RIGHT = 0.75f
     }
 }
 
