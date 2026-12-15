@@ -11,6 +11,7 @@ import net.sigmabeta.sage.audio.output.AudioStreamOptions
 import java.util.concurrent.locks.ReentrantLock
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
+import javax.sound.sampled.Line
 import javax.sound.sampled.LineUnavailableException
 import javax.sound.sampled.SourceDataLine
 import kotlin.concurrent.withLock
@@ -228,7 +229,8 @@ class DesktopAudioOutput(
         val error = try {
             feed(stream)
         } catch (e: Throwable) {
-            lineFailure(stream, e)
+            // A stop closes the line under the writer; only a running stream has failed.
+            if (stream.running) classifyLineFailure(stream.line, e) else null
         }
         if (error != null && stream.running) report(error)
     }
@@ -253,17 +255,10 @@ class DesktopAudioOutput(
             rendererFailure != null ->
                 AudioOutputError(AudioOutputError.Kind.RendererFailed, "The renderer threw", rendererFailure)
 
-            outcome == WriteOutcome.Failed -> lineFailure(stream, cause = null)
+            outcome == WriteOutcome.Failed -> classifyLineFailure(stream.line, cause = null)
 
             else -> null
         }
-    }
-
-    /** A line that closed under the stream is a disconnect; anything else is a stream failure. */
-    private fun lineFailure(stream: Stream, cause: Throwable?): AudioOutputError = if (stream.line.isOpen) {
-        AudioOutputError(AudioOutputError.Kind.StreamFailed, "The line stopped taking audio", cause)
-    } else {
-        AudioOutputError(AudioOutputError.Kind.Disconnected, "The line closed", cause)
     }
 
     // A listener is consumer code too: what it throws is logged, never left to kill this thread.
@@ -391,3 +386,38 @@ class DesktopAudioOutput(
         const val LITTLE_ENDIAN = false
     }
 }
+
+/**
+ * Says why a running stream's [line] stopped taking audio: a line that closed under it is a
+ * disconnect; one that stayed open failed for another reason.
+ *
+ * A close from another thread (a lost device, or the test hook) cuts the writer short before the line
+ * reports itself closed, so a line that still reads open is watched for up to [graceNanos] before it
+ * counts as a stream failure. Only the failure path waits, and never longer than that.
+ */
+internal fun classifyLineFailure(
+    line: Line,
+    cause: Throwable?,
+    graceNanos: Long = LINE_CLOSE_GRACE_NANOS,
+): AudioOutputError {
+    val deadline = System.nanoTime() + graceNanos
+    var waiting = true
+    while (waiting && line.isOpen && System.nanoTime() - deadline < 0) {
+        try {
+            Thread.sleep(LINE_CLOSE_POLL_MILLIS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            waiting = false
+        }
+    }
+    return if (line.isOpen) {
+        AudioOutputError(AudioOutputError.Kind.StreamFailed, "The line stopped taking audio", cause)
+    } else {
+        AudioOutputError(AudioOutputError.Kind.Disconnected, "The line closed", cause)
+    }
+}
+
+/** How long a failed line that still reads open gets to finish closing; see [classifyLineFailure]. */
+internal const val LINE_CLOSE_GRACE_NANOS = 250_000_000L
+
+private const val LINE_CLOSE_POLL_MILLIS = 2L

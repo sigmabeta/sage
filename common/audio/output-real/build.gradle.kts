@@ -40,6 +40,11 @@ kotlin {
                 implementation(kotlin("test"))
             }
         }
+        named("androidHostTest") {
+            dependencies {
+                implementation(kotlin("test"))
+            }
+        }
         named("androidDeviceTest") {
             dependencies {
                 implementation(kotlin("test"))
