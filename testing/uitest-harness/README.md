@@ -57,7 +57,8 @@ class ItemListTest {
 | Verbs that act | `click`, `clickTag`, `clickItem<T>`, `clickCta`/`GridImage`/`IconNameCaptionItem`/`NameCaptionValueItem`/`WideItem`, `scrollToTag`, `scrollToItem<T>` |
 | Verbs that wait | `waitForContent`, `waitForContentGone` (10 s) |
 | Verbs that assert | `assertTitle`, `assertDisplayed`, `assertSectionHeader`, `assertContentDescription`, `assertTextInRow`, `assertTextNotInRow`, `assertItemDisplayed<T>` and its named forms for SAGE's row types |
-| `UiTestConfig` | Artifact directory and action delay; `fromPlatform(propertyPrefix)` reads what the Gradle plugin passed. |
+| `UiTestConfig` | Artifact directory, action delay, and desktop scene size/density (`sceneWidthPx`, `sceneHeightPx`, `density`; all default to unset). `layoutWidthDp`/`layoutWidthClass` report the configured desktop width. `fromPlatform(propertyPrefix)` reads what the Gradle plugin passed. |
+| Layout width | `SageUiTest.layoutWidthDp` and `layoutWidthClass` (`WidthClass` from `:common:list`) report the width the spec is laid out at. |
 
 `T` is a `ListModel` type: SAGE's renderer tags each row with its model's class name.
 
@@ -96,6 +97,51 @@ never hides the real failure. Content that crashed never becomes idle, so the du
 ends, so a person can watch. `propertyPrefix` in the plugin's `sageComposeUiTest { }` and in
 `UiTestConfig.fromPlatform` keeps an app's own property names working; SAGE's win.
 
+## Scene size and density
+
+`-Psage.uitest.viewport=1080x2400@2.625` runs the desktop specs in a scene of that pixel size at
+that density (a Pixel 7; subtract system bars from the height to match the activity a device test
+gets). The value is `WIDTHxHEIGHT@DENSITY`, with both sizes and the density positive. Blank counts
+as unset, and a malformed or non-positive value is ignored. Unset, the desktop keeps Compose's
+1024x768 px scene at density 1. A device runs in its real window and ignores the viewport, though the
+plugin still passes it through.
+
+On the desktop the scene is created with Compose's first-generation `runSkikoComposeUiTest` with an
+explicit `Size` and `Density` (the same unconfined dispatcher and 60 s timeout as
+`runComposeUiTest`); with no viewport it still calls `runComposeUiTest` unchanged.
+
+`propertyPrefix` and `UiTestConfig.fromPlatform` also accept `<prefix>.viewport`; SAGE's name wins.
+The same property is passed to device tests as an instrumentation argument.
+
+### Layout width class
+
+`SageUiTest.layoutWidthDp` reports the width in dp the spec is laid out at, and
+`SageUiTest.layoutWidthClass` maps it with `WidthClass.fromDp`: below 600 dp is `COMPACT`, below
+840 dp is `MEDIUM`, and 840 dp or wider is `EXPANDED` (see `:common:list`'s `WidthClass`). On the
+desktop it comes from the configured scene (`sceneWidthPx`/`density`, default 1024/1); on a device
+it comes from the real window's width divided by its display density. `UiTestConfig.layoutWidthDp`
+and `.layoutWidthClass` give the desktop config's value from the config alone.
+
+## Device preparation
+
+Android device runs prepare the phone and the test activity for the whole spec; the desktop path is
+unaffected:
+
+- If the device is locked or its screen is off when a spec starts, the run fails at once with a
+  clear "device is locked/screen is off" error before the scene is hosted, instead of Compose's
+  later "No compose hierarchies found".
+- The test activity's window gets `FLAG_KEEP_SCREEN_ON` and is locked to portrait
+  (`ActivityInfo.SCREEN_ORIENTATION_PORTRAIT`).
+- Through instrumentation shell settings, `system accelerometer_rotation` is set to `0` and
+  `system user_rotation` to `0` for the run. Both prior values (or their absence) are restored in a
+  `finally` path after the spec, including when the spec fails; a restore failure never hides the
+  spec's own failure. The activity's prior orientation and keep-screen-on flag are also restored
+  before the run ends.
+
+Device runs are a manual gate: there is no connected-device run here. Compile the device test APK
+with `./gradlew :testing:uitest-harness:assembleAndroidTest`, and run the `androidDeviceTest` suite
+on an unlocked, awake device.
+
 ## Module facts
 
 - **Plugin:** `sage.kmp` + `sage.compose.kmp` + `sage.compose.uitest`
@@ -103,9 +149,9 @@ ends, so a person can watch. `propertyPrefix` in the plugin's `sageComposeUiTest
 - **Source sets:** `commonMain` (host and verbs), `jvmSharedMain` in `src/main/java` (entry point, artifacts,
   PNG encoder), `jvmMain` and `androidMain` (platform seam), `jvmTest` (mirrored to `androidDeviceTest`),
   `src/jvmTest/desktop` (added to `jvmTest` only, not mirrored: ImageIO and system properties)
-- **Dependencies:** `api` Compose `ui-test`, lifecycle, `metrox-viewmodel`, `:common:logging`,
-  `:common:ui:components`, because an app's subclass names their types; `implementation` `:common:ui:perf-compose`
-  (`LocalLogger`), `metrox-viewmodel-compose`, and AndroidX test runner on Android
+- **Dependencies:** `api` Compose `ui-test`, lifecycle, `metrox-viewmodel`, `:common:list` (for `WidthClass`),
+  `:common:logging`, `:common:ui:components`, because an app's subclass names their types; `implementation`
+  `:common:ui:perf-compose` (`LocalLogger`), `metrox-viewmodel-compose`, and AndroidX test runner on Android
 - **Tests:** what the content is given and when it is torn down, the artifacts for each kind of failure, the
-  delay, every verb passing and failing, and the desktop configuration. The Android seam is compiled, and runs
-  only on a device.
+  delay, every verb passing and failing, the desktop configuration/scene/layout width, and device preparation
+  specs in `src/androidDeviceTest`. The Android seam is compiled, and the device tests run only on a device.

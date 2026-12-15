@@ -14,7 +14,7 @@ Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 
 | `sage.android.native` | Android library modules with C/C++ code built by CMake | same as `sage.android`; the [NDK, CMake and prefab](#what-sageandroidnative-configures) |
 | `sage.compose.kmp` | Multiplatform Compose modules | same as `sage.kmp` + Compose Multiplatform |
 | `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
-| `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory and action delay |
+| `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory, action delay and scene viewport |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
 | `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](../sage-build-logic/sage-settings/README.md)) | repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
 | `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension (each platform's version, and whether the build is a nightly); `printAppVersion`; the helpers on the build script's classpath |
@@ -448,13 +448,16 @@ half, `:testing:uitest-harness`:
 
 - `sage.uitest.artifactDir`, set to `build/uitest-failures` for `jvmTest`;
 - `sage.uitest.actionDelayMs`, only when given as `-Psage.uitest.actionDelayMs=1500`, for `jvmTest` as a system
-  property and for the device tests as an instrumentation argument.
+  property and for the device tests as an instrumentation argument;
+- `sage.uitest.viewport`, only when given as `-Psage.uitest.viewport=1080x2400@2.625` (`WIDTHxHEIGHT@DENSITY`,
+  in pixels and density), for `jvmTest` as a system property (sizing the desktop scene) and for the device tests
+  as an instrumentation argument (where the real window is used).
 
-An app that already has its own name for the delay keeps it working next to SAGE's, which wins:
+An app that already has its own name for the delay or viewport keeps it working next to SAGE's, which wins:
 
 ```kotlin
 sageComposeUiTest {
-    propertyPrefix("example.uitest") // also reads -Pexample.uitest.actionDelayMs
+    propertyPrefix("example.uitest") // also reads -Pexample.uitest.actionDelayMs and -Pexample.uitest.viewport
 }
 ```
 
