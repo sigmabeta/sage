@@ -225,35 +225,57 @@ function arg_text(li, col,    depth, out, s, ch, k, in_str, esc) {
   return out
 }
 
+# Finds the `(` of a call whose event name ends just before column col on line li, allowing the
+# `(` to sit on a later line (`ShowSnackbar\n    ("Saved")`), stepping over blank lines and
+# full-line comments. Sets LP_LINE and LP_COL to its line and column; returns 1 when found.
+function find_lparen(li, col,    j, s, p) {
+  j = li
+  while (j <= n) {
+    s = lines[j]
+    p = (j == li) ? col : 1
+    while (p <= length(s) && (substr(s, p, 1) == " " || substr(s, p, 1) == "\t")) p++
+    if (p > length(s)) { j++; continue }
+    if (substr(s, p, 2) == "//") { j++; continue }
+    if (substr(s, p, 1) == "(") { LP_LINE = j; LP_COL = p; return 1 }
+    return 0
+  }
+  return 0
+}
+
 # Every call to `event` on line li. `desc` is what the first argument is; empty means the event has
 # no positional user text. `names` is the space-separated user-text arguments, checked as `name = "`.
-function scan(li, line, event, desc, names,    re, from, m, call, flat, parts, k, name, first, j, start, len) {
-  re = "(^|[^A-Za-z0-9_])" event "[ \t]*\\("
+function scan(li, line, event, desc, names,    re, from, m, call, flat, parts, k, name, first, j, start, len, after) {
+  re = "(^|[^A-Za-z0-9_])" event
   from = 1
   while (from <= length(line)) {
     m = substr(line, from)
     if (!match(m, re)) return
     # gsub/match inside report() and below reset RSTART/RLENGTH, so keep the offsets first.
     start = RSTART; len = RLENGTH
-    call = arg_text(li, from + start + len - 1)
-    flat = call
-    gsub(/[\r\n\t]+/, " ", flat)
-    first = flat
-    sub(/^[ ]+/, "", first)
+    after = from + start + len - 1
+    if (after > length(line) || substr(line, after, 1) !~ /[A-Za-z0-9_]/) {
+      if (find_lparen(li, after)) {
+        call = arg_text(LP_LINE, LP_COL + 1)
+        flat = call
+        gsub(/[\r\n\t]+/, " ", flat)
+        first = flat
+        sub(/^[ ]+/, "", first)
 
-    if (desc != "" && substr(first, 1, 1) == "\"") {
-      report(li, event, desc, flat)
-    }
-    if (names != "") {
-      k = split(names, parts, " ")
-      for (j = 1; j <= k; j++) {
-        name = parts[j]
-        if (match(flat, "(^[ ]*|,[ ]*)" name "[ ]*=[ ]*\"")) {
-          report(li, event, "the " name " argument", flat)
+        if (desc != "" && substr(first, 1, 1) == "\"") {
+          report(li, event, desc, flat)
+        }
+        if (names != "") {
+          k = split(names, parts, " ")
+          for (j = 1; j <= k; j++) {
+            name = parts[j]
+            if (match(flat, "(^[ ]*|,[ ]*)" name "[ ]*=[ ]*\"")) {
+              report(li, event, "the " name " argument", flat)
+            }
+          }
         }
       }
     }
-    from = from + start + len
+    from = after
   }
 }
 

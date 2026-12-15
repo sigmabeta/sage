@@ -109,6 +109,17 @@ fun parens() {
 }
 EOF
 
+write lib/src/commonMain/kotlin/demo/ParenOnNextLine.kt <<'EOF'
+package demo
+
+fun parenOnNextLine() {
+    emit(
+        ShowSnackbar
+            ("Library cleared.")
+    )
+}
+EOF
+
 write lib/src/commonMain/kotlin/demo/NamedOnNewline.kt <<'EOF'
 package demo
 
@@ -234,13 +245,14 @@ count_for() { printf '%s\n' "$OUT" | grep -c "^$1:" || true; }
 # ---- the whole app ---------------------------------------------------------
 run
 assert_eq "findings exit non-zero" "1" "$RC"
-assert_contains "the summary counts the findings" "$ERR" "11 hardcoded user-facing string(s)"
+assert_contains "the summary counts the findings" "$ERR" "12 hardcoded user-facing string(s)"
 assert_eq "literal" "1" "$(count_for lib/src/commonMain/kotlin/demo/Literal.kt)"
 assert_eq "resource expression" "0" "$(count_for lib/src/commonMain/kotlin/demo/Resource.kt)"
 assert_eq "multiline call" "1" "$(count_for lib/src/commonMain/kotlin/demo/Multiline.kt)"
 assert_eq "string template" "1" "$(count_for lib/src/commonMain/kotlin/demo/Template.kt)"
 assert_eq "raw string" "1" "$(count_for lib/src/commonMain/kotlin/demo/Raw.kt)"
 assert_eq "a ) inside the message does not end the call" "1" "$(count_for lib/src/commonMain/kotlin/demo/Parens.kt)"
+assert_eq "open paren on the next line" "1" "$(count_for lib/src/commonMain/kotlin/demo/ParenOnNextLine.kt)"
 assert_eq "UpdateTitle's named title and positional title" "2" "$(count_for lib/src/commonMain/kotlin/demo/Title.kt)"
 assert_eq "ShowSnackbar and UpdateTitle named args on their own lines" "2" "$(count_for lib/src/commonMain/kotlin/demo/NamedOnNewline.kt)"
 assert_contains "the named-on-newline ShowSnackbar message is caught" "$OUT" "the message argument is a hardcoded literal"
@@ -256,6 +268,8 @@ assert_eq "untracked file is caught" "1" "$(count_for lib/src/commonMain/kotlin/
 
 assert_eq "the multiline call reports the call's line" "1" \
   "$(printf '%s\n' "$OUT" | grep -c '^lib/src/commonMain/kotlin/demo/Multiline.kt:5:' || true)"
+assert_eq "the paren-on-next-line call reports the call's line" "1" \
+  "$(printf '%s\n' "$OUT" | grep -c '^lib/src/commonMain/kotlin/demo/ParenOnNextLine.kt:5:' || true)"
 assert_contains "the report names the call" "$OUT" 'ShowSnackbar("Two lines", withDismissAction = true, source = "Home",)'
 assert_contains "the report says why" "$OUT" "the snackbar message is a hardcoded literal"
 assert_eq "every line is file:line: ..." "0" \
