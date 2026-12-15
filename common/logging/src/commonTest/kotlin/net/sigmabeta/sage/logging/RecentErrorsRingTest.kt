@@ -65,8 +65,16 @@ class RecentErrorsRingTest {
         hatchet.e("e")
         hatchet.log(Severity.ASSERT, "a")
 
+        val prefix = "main".padEnd(16) + " || "
         assertEquals(
-            listOf(2 to "v", 3 to "d", 4 to "i", 5 to "w", 6 to "e", 7 to "a"),
+            listOf(
+                Severity.VERBOSE to "${prefix}v",
+                Severity.DEBUG to "${prefix}d",
+                Severity.INFO to "${prefix}i",
+                Severity.WARN to "${prefix}w",
+                Severity.ERROR to "${prefix}e",
+                Severity.ASSERT to "${prefix}a",
+            ),
             routed,
         )
         assertEquals(listOf("e", "a"), hatchet.recentErrors.map { it.message })

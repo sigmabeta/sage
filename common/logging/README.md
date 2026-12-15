@@ -17,7 +17,7 @@ the Kotlin stdlib.
 | `HatchetError.kt` | One captured error: `timestamp`, `tag`, `thread`, `message`. |
 | `Severity.kt` | The severity ints (`VERBOSE`=2 … `ASSERT`=7, matching `android.util.Log`) `isRecorded` (ERROR and above) and `letter` (the level's letter in a log line). |
 | `RecentErrors.kt` | The thread-safe ring (default 16, oldest first, lock-free) every Hatchet records errors into. |
-| `RoutedHatchet.kt` | Sends each message to a callback and records errors with a fixed tag and thread. |
+| `RoutedHatchet.kt` | Sends each line to a callback as `<thread16> \|\| <message>` and records errors with the fixed tag and raw thread. |
 | `StackTagHatchet.kt` (`src/main/java`) | Abstract JVM-family base: tag from the calling frame, fixed-width thread-name prefix, errors recorded even when disabled. Subclasses implement `write`. Frames of the base, any subclass and their nested/anonymous classes are skipped. |
 | `JvmHatchet.kt` (`src/main/java`) | `JvmHatchet(fallbackTag, enabled = true)`: a desktop subclass printing `L/Tag: thread \|\| message` (WARN+ to stderr). Open for app subclasses. |
 | `ConsoleHatchet.kt` (`src/jsMain`) | `ConsoleHatchet(tag)`: browser console output over `RoutedHatchet`. |
@@ -25,7 +25,7 @@ the Kotlin stdlib.
 All impls keep a `RecentErrors` ring of the last 16 messages logged at severity ≥ `ERROR`
 (exposed via `recentErrors`) so a crash reporter or debug screen can surface them
 even when stdout logging is off. `tag`/`thread` are empty for `BasicHatchet`/`BluntHatchet` (no stack or thread in
-`commonMain`); the JVM-family ones fill them in.
+`commonMain`); the JVM-family ones fill them in and `RoutedHatchet` uses its fixed tag and thread.
 
 ## Why depend on this module
 
