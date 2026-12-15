@@ -122,9 +122,16 @@ sageJvm {
 
 The task still appears in the build, as `SKIPPED`.
 
+`sage.kmp` registers the same `androidApiCheck`, over the Android target's main classes: `commonMain`,
+`jvmSharedMain` (`src/main/java`) and `androidMain`, which is what an app packages. Android lint does not read the
+shared JVM sources, so this is what catches a `java.*` call there. `jvmMain` is desktop-only and is not checked.
+There is no opt-out, since every `sage.kmp` module has an Android target. Calls into `android.*` (anything on
+android.jar outside `java.*` and `javax.*`) are allowed: only `androidMain` can make them, and there lint's
+NewApi check answers for them and reads the `SDK_INT` guards the check cannot.
+
 `check` runs it, but neither gate runs `check`, so the gates name it. SAGE's `scripts/verify.sh` static-analysis
 row runs `ktlintCheck detekt androidApiCheck`, and so does the reusable static-analysis workflow by default. An app
-that has `sage.jvm` modules must:
+that has `sage.jvm` or `sage.kmp` modules must:
 
 - add `androidApiCheck` to the `tasks:` it passes to the static-analysis workflow (`ktlintCheck detekt
   androidApiCheck`), and to the static-analysis row of its `scripts/ci/verify.sh`;
@@ -132,7 +139,7 @@ that has `sage.jvm` modules must:
   benchmark tool), as above.
 
 Named at the root, `androidApiCheck` runs in every project that has it and is ignored by the rest. A build with no
-`sage.jvm` module has no such task, and Gradle fails on the name: such an app leaves it out of both lists.
+`sage.jvm` or `sage.kmp` module has no such task, and Gradle fails on the name: such an app leaves it out of both lists.
 
 ## What the app and benchmark plugins configure
 

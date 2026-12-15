@@ -1,4 +1,4 @@
-import net.sigmabeta.sage.plugins.components.configureAndroidApiCheck
+import net.sigmabeta.sage.plugins.components.configureJvmAndroidApiCheck
 import net.sigmabeta.sage.plugins.components.configureKotlinJvm
 import net.sigmabeta.sage.plugins.components.configureUniqueArchiveBaseName
 import net.sigmabeta.sage.plugins.components.libs
@@ -32,7 +32,7 @@ class SageJvmModulePlugin : Plugin<Project> {
 
             configureKotlinJvm()
             configureUniqueArchiveBaseName()
-            configureAndroidApiCheck(sageJvm.androidApiCheck)
+            configureJvmAndroidApiCheck(sageJvm.androidApiCheck)
 
             dependencies {
                 add("implementation", libs.findLibrary("kotlin.stdlib").get())

@@ -102,7 +102,7 @@ An app with a browser app calls the web workflow there too: it builds the bundle
 once and, with a Dockerfile following [the two-target template](../.github/templates/Dockerfile.web), smokes the
 image from that same distribution instead of rebuilding inside Docker.
 
-An app with `sage.jvm` modules passes the workflow `tasks: ktlintCheck detekt androidApiCheck` (the workflow's
+An app with `sage.jvm` or `sage.kmp` modules passes the workflow `tasks: ktlintCheck detekt androidApiCheck` (the workflow's
 default) and names `androidApiCheck` in its `scripts/ci/verify.sh` static-analysis row too, and opts its JVM-only
 `sage.jvm` modules out of the check: see [what `sage.jvm` configures](convention-plugins.md#what-sagejvm-configures).
 

@@ -1,6 +1,7 @@
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryExtension
 import net.sigmabeta.sage.plugins.components.SageAndroidSdk
 import net.sigmabeta.sage.plugins.components.configureDetekt
+import net.sigmabeta.sage.plugins.components.configureKmpAndroidApiCheck
 import net.sigmabeta.sage.plugins.components.configureKotlinWarningsAsErrors
 import net.sigmabeta.sage.plugins.components.configureKtlint
 import net.sigmabeta.sage.plugins.components.configureLint
@@ -70,6 +71,7 @@ class SageKmpModulePlugin : Plugin<Project> {
             configureDetekt()
             configureKtlint()
             configureUniqueArchiveBaseName()
+            configureKmpAndroidApiCheck()
 
             tasks.withType<KotlinJvmCompile>().configureEach {
                 compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
