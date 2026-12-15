@@ -78,14 +78,17 @@ internal data class ViewportSpec(val widthPx: Int, val heightPx: Int, val densit
 private val VIEWPORT_FORMAT = Regex("""(\d+)x(\d+)@([\d.]+)""")
 
 /** Parses a viewport such as `1080x2400@2.625`; null for anything malformed or not positive. */
-internal fun parseViewport(spec: String): ViewportSpec? {
-    val match = VIEWPORT_FORMAT.matchEntire(spec.trim()) ?: return null
-    val (width, height, density) = match.destructured
-    val widthPx = width.toIntOrNull()?.takeIf { it > 0 } ?: return null
-    val heightPx = height.toIntOrNull()?.takeIf { it > 0 } ?: return null
-    val densityValue = density.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: return null
-    return ViewportSpec(widthPx, heightPx, densityValue)
-}
+internal fun parseViewport(spec: String): ViewportSpec? =
+    VIEWPORT_FORMAT.matchEntire(spec.trim())?.destructured?.let { (width, height, density) ->
+        val widthPx = width.toIntOrNull()?.takeIf { it > 0 }
+        val heightPx = height.toIntOrNull()?.takeIf { it > 0 }
+        val densityValue = density.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }
+        if (widthPx != null && heightPx != null && densityValue != null) {
+            ViewportSpec(widthPx, heightPx, densityValue)
+        } else {
+            null
+        }
+    }
 
 /** Where this platform insists artifacts go, or null to use the configured directory. */
 internal expect fun platformArtifactDir(): File?

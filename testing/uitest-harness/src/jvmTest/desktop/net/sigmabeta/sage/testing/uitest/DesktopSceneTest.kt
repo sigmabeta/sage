@@ -35,12 +35,12 @@ class DesktopSceneTest {
                 }
             },
         ) {
-            assertEquals(2.625f, density, 0.001f)
+            assertEquals(2.625f, density, DENSITY_TOLERANCE)
             assertEquals(1080, windowWidthPx)
             assertEquals(2400, windowHeightPx)
-            assertEquals(1080f / 2.625f, maxWidthDp, 0.01f)
-            assertEquals(2400f / 2.625f, maxHeightDp, 0.01f)
-            assertEquals(1080f / 2.625f, layoutWidthDp, 0.01f)
+            assertEquals(1080f / 2.625f, maxWidthDp, DP_TOLERANCE)
+            assertEquals(2400f / 2.625f, maxHeightDp, DP_TOLERANCE)
+            assertEquals(1080f / 2.625f, layoutWidthDp, DP_TOLERANCE)
             assertEquals(WidthClass.COMPACT, layoutWidthClass)
         }
     }
@@ -49,7 +49,7 @@ class DesktopSceneTest {
     fun theLayoutWidthComesFromTheSceneEvenWithoutContentFillingIt() {
         val run = Run()
         run.host(sceneWidthPx = 1000, sceneHeightPx = 700, density = 1.5f) {
-            assertEquals(1000f / 1.5f, layoutWidthDp, 0.01f)
+            assertEquals(1000f / 1.5f, layoutWidthDp, DP_TOLERANCE)
             assertEquals(WidthClass.MEDIUM, layoutWidthClass)
         }
     }
@@ -64,7 +64,7 @@ class DesktopSceneTest {
             val size = LocalWindowInfo.current.containerSize
             window = size.width to size.height
         }) {
-            assertEquals(1f, density, 0.001f)
+            assertEquals(1f, density, DENSITY_TOLERANCE)
             assertEquals(1024 to 768, window)
             assertEquals(1024f, layoutWidthDp)
             assertEquals(WidthClass.EXPANDED, layoutWidthClass)
@@ -78,5 +78,10 @@ class DesktopSceneTest {
             assertTrue(layoutWidthDp < WidthClass.MEDIUM_MIN_DP, "$layoutWidthDp")
             assertEquals(WidthClass.COMPACT, layoutWidthClass)
         }
+    }
+
+    private companion object {
+        const val DP_TOLERANCE = 0.01f
+        const val DENSITY_TOLERANCE = 0.001f
     }
 }
