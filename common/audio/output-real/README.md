@@ -3,10 +3,10 @@
 > The production audio outputs: Oboe through a lock-free ring on Android, a `SourceDataLine` on
 > desktop, each fed by a dedicated render thread.
 
-The production implementations of `:common:audio:output-api`. Both pull mono floats from the
-renderer on their own thread. On Android the thread writes them into a lock-free ring that an Oboe
-stream's audio callback drains; on desktop it converts them to signed 16-bit PCM and writes them to a
-line. `commonMain` is empty: each target's implementation lives in its own source set.
+The production implementations of `:common:audio:output-api`. Both pull interleaved floats (mono by
+default) from the renderer on their own thread. On Android the thread writes them into a lock-free
+ring that an Oboe stream's audio callback drains; on desktop it converts them to signed 16-bit PCM
+and writes them to a line. `commonMain` is empty: each target's implementation lives in its own source set.
 
 The Android native code (the Oboe stream, the ring and the JNI functions) is in
 `:common:audio:output-native`, which this module pulls in at run time for Android only.
@@ -15,9 +15,9 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
 
 | Type | Source set | What it is |
 | --- | --- | --- |
-| `AndroidAudioOutput` | `androidMain` | `class AndroidAudioOutput(sampleRate: Int, renderer: AudioRenderer)`: the `AudioOutput` over an Oboe stream (mono float, low latency, exclusive where granted). |
+| `AndroidAudioOutput` | `androidMain` | `class AndroidAudioOutput(sampleRate: Int, options: AudioStreamOptions, renderer: AudioRenderer)`, plus `(sampleRate, renderer)` for the defaults: the `AudioOutput` over an Oboe stream (interleaved float, low latency and exclusive by default, where granted). The renderer comes last so it can be a trailing lambda. |
 | `NativeAudio` | `androidMain` | `internal object`: the thin JNI surface, `external` functions plus `loadNativeLib()`. |
-| `DesktopAudioOutput` | `jvmMain` | `class DesktopAudioOutput(sampleRate: Int, renderer: AudioRenderer, framesPerBurst: Int = 512)`: the `AudioOutput` over `javax.sound.sampled.SourceDataLine`. |
+| `DesktopAudioOutput` | `jvmMain` | `class DesktopAudioOutput(sampleRate: Int, renderer: AudioRenderer, framesPerBurst: Int = 512, options: AudioStreamOptions = AudioStreamOptions())`: the `AudioOutput` over `javax.sound.sampled.SourceDataLine`. |
 
 ## Behaviour to know
 
@@ -68,6 +68,29 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   after `start()` has returned is logged with `Log.e` under the tag `SageAudioOutput`; the thread
   stops feeding, stops and closes the stream, and the clock freezes. It never reaches the thread's
   uncaught-exception handler, which would kill the process. `stop()` and `start()` recover.
+- **Options.** Honours the channel count, the requested performance mode (default `LowLatency`) and
+  sharing mode (default `Exclusive`), usage and content type (passed to Oboe as the AAudio /
+  `AudioAttributes` values; defaults `Media` and `Music`, Oboe's own defaults) and
+  `sampleRateConversion` (on: Oboe resamples at `Medium` quality, as before; off: no Oboe resampler,
+  so any conversion is left to the platform, which may cost the low-latency path). Usage and content
+  type take effect on AAudio from API 28. `lineBufferFrames` is desktop-only and ignored. Before a
+  stream opens, `streamFacts` reports the requested modes and channel count.
+- **Channels.** Oboe opens the stream with the requested channel count and may convert it for the
+  device; a stream that comes back with another count fails to open. The ring holds 16 384 samples
+  (8192 stereo frames) and always moves whole frames.
+- **Pause, resume and flush.** Each is a request the render thread applies, so every native call
+  stays on it; the caller waits for it, at most 1 s. `pause()` pauses the Oboe stream; the ring and
+  the device keep their audio, the renderer is not called and the clock freezes. `resume()` refills
+  the ring to its target, then restarts the stream. `flush()` discards the ring (the audio callback
+  skips to the newest frame) and, while playing, refills it at once; the few milliseconds already in
+  the device's own buffer still play and are counted, because the device does play them. Oboe's own
+  flush is not used, since AAudio counts flushed frames as read and the clock would jump.
+- **Errors.** Oboe's error callback runs on Oboe's own thread and only records the error; the render
+  thread polls it every step, stops feeding, closes the stream and then calls the error listener on
+  itself (`Disconnected` for Oboe's `ErrorDisconnected`, `StreamFailed` otherwise, with the Oboe result
+  code in the message). A renderer exception reports `RendererFailed`. The listener runs after the
+  stream is closed and the thread will render no more, so it may call `stop()` and `start()`. A test
+  hook raises an error through the same native path from a native thread of its own.
 - **Minified apps.** The module publishes a keep rule for `NativeAudio`, whose name and `external`
   functions the JNI symbols embed.
 
@@ -90,13 +113,30 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   duration, in milliseconds, and is `null` until `start()` has opened the line. It describes how far
   ahead writes run on this target, not a correction to subtract from the clock.
 - **Facts.** Performance mode `None`, sharing mode `Shared`, burst size the constructor's
-  `framesPerBurst`.
+  `framesPerBurst`, channel count from the options.
+- **Options.** Honours the channel count (the line's format is interleaved 16-bit PCM with that many
+  channels) and `lineBufferFrames` (default four bursts, 2048 frames at the default burst).
+  `javax.sound` has no performance or sharing mode, usage, content type or resampler switch, so those
+  options are ignored; a rate the mixer cannot run fails `start()`.
+- **Float conversion cost.** The renderer fills floats and the render thread converts each sample to
+  16-bit (a clamp, a multiply and a round) into a reused byte buffer: `sampleRate × channels`
+  conversions a second, about 88 000 for 44.1 kHz stereo, with no allocation. That is small next to
+  any synthesis, so there is no separate 16-bit render path.
+- **Pause, resume and flush.** `pause()` stops the line, which keeps its buffer and its position; the
+  render thread waits (a write the stop cut short finishes after `resume()`), so the renderer is not
+  called and the clock freezes. `resume()` starts the line again; it first plays the kept audio, then
+  the thread renders on. `flush()` flushes the line and drops the rest of the burst being written, so
+  at most the burst in flight is lost on top of the buffer. The clock never moves backwards across a
+  flush.
 - **No device.** `start()` throws `IllegalStateException` when the line cannot open or start; the
   cause is the platform's `LineUnavailableException`, `IllegalArgumentException` (format not
   supported) or `SecurityException`. `stop()` is safe to call afterwards.
-- **Renderer exceptions.** One thrown on the render thread is printed to `System.err`; the thread
-  stops feeding, the line plays what it holds and then starves, and the clock stops. `stop()` and
-  `start()` recover.
+- **Renderer exceptions and line failures.** A renderer exception, or a line that stops taking audio
+  while playing, is printed to `System.err`; the thread stops feeding, the line plays what it holds
+  and then starves, and the clock stops. The thread then calls the error listener on itself:
+  `RendererFailed`, `Disconnected` when the line closed under it (`javax.sound` has no disconnect
+  event; a lost device shows up as a closed or failing line), or `StreamFailed`. A `stop()` never
+  reports. `stop()` and `start()` recover, from inside the listener too.
 
 ## Using it
 
@@ -110,6 +150,18 @@ val renderer = AudioRenderer { buffer, frames ->
 val output: AudioOutput = AndroidAudioOutput(sampleRate = 48_000, renderer = renderer)
 // jvmMain
 val output: AudioOutput = DesktopAudioOutput(sampleRate = 44_100, renderer = renderer)
+
+// Stereo, for a game, with a bigger desktop line: the renderer then fills frames * 2 samples.
+val options = AudioStreamOptions(
+    channelCount = AudioStreamOptions.STEREO,
+    usage = AudioUsage.Game,
+    lineBufferFrames = 4_096,
+)
+val stereo: AudioOutput = AndroidAudioOutput(48_000, options) { buffer, frames ->
+    buffer.fill(0f, 0, frames * 2)          // left, right, left, right, ...
+    frames
+}
+val desktopStereo: AudioOutput = DesktopAudioOutput(44_100, renderer, options = options)
 
 output.start()
 // ... read output.framesPlayed as the audio clock, size buffers from output.streamFacts
@@ -137,7 +189,14 @@ output.stop()
   for `framesPlayed` to advance; checks a throwing renderer is called once, never reaches the
   uncaught-exception handler, and recovers on `stop()`/`start()`; and checks a `start()` after a
   timed-out `stop()` throws while the old renderer is blocked, then succeeds with the renderer never
-  on two threads. With no audio line available (`start()` throws) each prints why and passes.
+  on two threads. It also pins the mono defaults; checks pause, resume and flush do nothing while
+  stopped; plays a stereo line (interleaved buffers of two samples a frame); checks a bigger
+  `lineBufferFrames` gives a longer line; checks pause freezes the clock and the renderer and resume
+  carries on; checks flush while playing and paused keeps the clock moving forward; checks `stop()`
+  ends a pause; and checks the error listener hears a throwing renderer (`RendererFailed`, on the
+  render thread, once) and a line closed under the thread (`Disconnected`, with a restart from inside
+  the listener), and that `stop()` never reaches it. With no audio line available (`start()` throws)
+  each that needs a line prints why and passes.
   `AndroidAudioOutputDeviceTest` (instrumented, run with
   `./gradlew :common:audio:output-real:connectedAndroidDeviceTest` on a connected device; the gate
   does not run it) opens a 48 kHz stream, plays a quiet 440 Hz sine for about 300 ms, checks the clock
@@ -147,4 +206,11 @@ output.stop()
   time out, a second `start()` refuse while that thread runs, and a third succeed once it ends. The
   first logs the granted facts under the tag `SageAudioOutput` and sends them as instrumentation
   status keys (`sage_audio_performance_mode`, `sage_audio_sharing_mode`,
-  `sage_audio_frames_per_burst`, `sage_audio_latency_ms`), which `am instrument -r` prints.
+  `sage_audio_frames_per_burst`, `sage_audio_latency_ms`), which `am instrument -r` prints. The rest
+  pin the defaults before open; play a stereo sine; open and play once per option (performance
+  `None`, sharing `Shared`, two usage/content pairs, resampling off, and the ignored line buffer);
+  check pause freezes the clock and the renderer and resume carries on; check flush while playing and
+  paused; check a stream error raised from a native thread reaches the listener on the render thread
+  as `Disconnected`, stops the clock and recovers on a restart; check a throwing renderer reaches the
+  listener, which restarts the output from inside the callback; and check `stop()` never reaches it.
+  A real unplug (headphones, Bluetooth) is a manual check.

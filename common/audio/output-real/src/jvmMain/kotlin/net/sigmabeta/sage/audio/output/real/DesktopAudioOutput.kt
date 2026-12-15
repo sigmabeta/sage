@@ -1,10 +1,13 @@
 package net.sigmabeta.sage.audio.output.real
 
 import net.sigmabeta.sage.audio.output.AudioOutput
+import net.sigmabeta.sage.audio.output.AudioOutputError
+import net.sigmabeta.sage.audio.output.AudioOutputErrorListener
 import net.sigmabeta.sage.audio.output.AudioPerformanceMode
 import net.sigmabeta.sage.audio.output.AudioRenderer
 import net.sigmabeta.sage.audio.output.AudioSharingMode
 import net.sigmabeta.sage.audio.output.AudioStreamFacts
+import net.sigmabeta.sage.audio.output.AudioStreamOptions
 import java.util.concurrent.locks.ReentrantLock
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
@@ -14,27 +17,39 @@ import kotlin.concurrent.withLock
 import kotlin.math.roundToInt
 
 /**
- * The desktop [AudioOutput]: a [SourceDataLine] at [sampleRate], mono signed 16-bit little-endian
- * PCM, fed by a dedicated render thread.
+ * The desktop [AudioOutput]: a [SourceDataLine] at [sampleRate], interleaved signed 16-bit
+ * little-endian PCM with [AudioStreamOptions.channelCount] channels (mono by default), fed by a
+ * dedicated render thread.
  *
  * [start] opens and starts the line and hands rendering to that thread; [stop] stops and flushes
  * the line, joins the thread and closes the line. Neither call does the rendering on the caller's
- * thread.
+ * thread. [pause] stops the line and parks the thread with the line's buffer kept; [resume] starts
+ * it again; [flush] discards the line's buffer and the rest of the burst being written.
  *
  * [framesPlayed] is the line's own frame position (plus the frames played by earlier lines), so it
  * counts frames the device has played, not frames written into its buffer. A short render is padded
  * with silence and the whole window is written, so the clock counts that silence too.
  *
+ * Of [options] it honours the channel count and [AudioStreamOptions.lineBufferFrames] (default four
+ * bursts); `javax.sound` has no performance or sharing mode, usage, content type or resampler switch,
+ * so those are ignored.
+ *
  * [start] throws [IllegalStateException] when the line cannot open or start, and waits, bounded, for
  * the render thread of the previous line before starting another, so the renderer is never called
- * from two threads at once. An exception from the renderer is caught and logged to `System.err` on
- * the render thread, which then stops feeding the line.
+ * from two threads at once. An exception from the renderer, or a line that fails or closes under the
+ * render thread, is logged to `System.err`; the thread stops feeding the line and tells the
+ * [AudioOutputErrorListener].
  */
 class DesktopAudioOutput(
     override val sampleRate: Int,
     private val renderer: AudioRenderer,
     private val framesPerBurst: Int = DEFAULT_FRAMES_PER_BURST,
+    private val options: AudioStreamOptions = AudioStreamOptions(),
 ) : AudioOutput {
+    private val channelCount = options.channelCount
+    private val bytesPerFrame = BYTES_PER_SAMPLE * channelCount
+    private val lineBufferFrames = options.lineBufferFrames ?: (framesPerBurst * LINE_BUFFER_BURSTS)
+
     private val lock = ReentrantLock()
     private var activeStream: Stream? = null
 
@@ -44,14 +59,17 @@ class DesktopAudioOutput(
     /** The frozen clock while no line is open. */
     private var stoppedFramesPlayed = 0L
 
+    /** The highest clock reported, so a line whose position steps back cannot move it backwards. */
+    private var reportedFramesPlayed = 0L
+
     /** The render thread of the last stopped line, which [start] waits for before starting another. */
     private var previousWorker: Thread? = null
 
+    @Volatile
+    private var errorListener: AudioOutputErrorListener? = null
+
     override val framesPlayed: Long
-        get() = lock.withLock {
-            val stream = activeStream
-            if (stream == null) stoppedFramesPlayed else baseFramesPlayed + stream.line.longFramePosition
-        }
+        get() = lock.withLock { currentFramesPlayed() }
 
     override val streamFacts: AudioStreamFacts
         get() = lock.withLock {
@@ -61,10 +79,19 @@ class DesktopAudioOutput(
                 sharingMode = AudioSharingMode.Shared,
                 framesPerBurst = framesPerBurst,
                 latencyMillis = line?.let {
-                    it.bufferSize * MILLIS_PER_SECOND / (BYTES_PER_FRAME * sampleRate)
+                    it.bufferSize * MILLIS_PER_SECOND / (bytesPerFrame * sampleRate)
                 },
+                channelCount = channelCount,
             )
         }
+
+    /** Must hold [lock]. */
+    private fun currentFramesPlayed(): Long {
+        val stream = activeStream
+        val position = if (stream == null) stoppedFramesPlayed else baseFramesPlayed + stream.line.longFramePosition
+        reportedFramesPlayed = maxOf(reportedFramesPlayed, position)
+        return reportedFramesPlayed
+    }
 
     override fun start() {
         lock.withLock {
@@ -103,11 +130,11 @@ class DesktopAudioOutput(
      * platform's exception as the cause. A line that opened but could not start is closed again.
      */
     private fun openLine(): SourceDataLine {
-        val format = AudioFormat(sampleRate.toFloat(), BITS_PER_SAMPLE, CHANNELS, SIGNED, LITTLE_ENDIAN)
+        val format = AudioFormat(sampleRate.toFloat(), BITS_PER_SAMPLE, channelCount, SIGNED, LITTLE_ENDIAN)
         var line: SourceDataLine? = null
         val failure: Exception? = try {
             line = AudioSystem.getSourceDataLine(format)
-            line.open(format, framesPerBurst * BYTES_PER_FRAME * LINE_BUFFER_BURSTS)
+            line.open(format, lineBufferFrames * bytesPerFrame)
             line.start()
             null
         } catch (e: LineUnavailableException) {
@@ -135,91 +162,222 @@ class DesktopAudioOutput(
     }
 
     /**
-     * Takes the live stream out of [activeStream] under the lock, freezes the clock and stops the
-     * line so a blocked write returns. The caller owns joining and closing.
+     * Takes the live stream out of [activeStream] under the lock, freezes the clock, wakes a paused
+     * render thread and stops the line so a blocked write returns. The caller owns joining and
+     * closing.
      */
     private fun detachStream(): Stream? = lock.withLock {
         val stream = activeStream ?: return@withLock null
+        stoppedFramesPlayed = currentFramesPlayed()
         activeStream = null
-        stream.running = false
+        stream.end()
         previousWorker = stream.thread
-        stoppedFramesPlayed = baseFramesPlayed + stream.line.longFramePosition
         baseFramesPlayed = stoppedFramesPlayed
         stream.line.stop()
+        // Unblocks a write into a paused line, which stop() alone may leave waiting for space.
+        stream.line.flush()
         stream
     }
 
-    /**
-     * Renders and writes one burst at a time until the stream stops. Anything thrown here (a
-     * renderer exception included) is logged and ends the loop: the line keeps playing what it
-     * holds and then starves, and nothing reaches the thread's uncaught-exception handler.
-     */
-    // The renderer is consumer code, so any Throwable from it must end this thread quietly.
-    @Suppress("TooGenericExceptionCaught")
-    private fun renderLoop(stream: Stream) {
-        val samples = FloatArray(framesPerBurst)
-        val bytes = ByteArray(framesPerBurst * BYTES_PER_FRAME)
-        try {
-            var writing = true
-            while (writing && stream.running) {
-                val written = renderer.render(samples, framesPerBurst).coerceIn(0, framesPerBurst)
-                if (written < framesPerBurst) samples.fill(SILENCE, written, framesPerBurst)
-                encode(samples, bytes)
-                writing = writeFully(stream, bytes)
-            }
-        } catch (e: Throwable) {
-            System.err.println(
-                "$THREAD_NAME: the render thread failed and stopped feeding the line\n${e.stackTraceToString()}",
-            )
+    override fun pause() {
+        lock.withLock {
+            val stream = activeStream ?: return
+            if (stream.paused) return
+            // Paused first, so a write that the stop cuts short sees why and waits.
+            stream.paused = true
+            stream.line.stop()
         }
     }
 
-    /** Converts one mono float per entry into signed 16-bit little-endian PCM. */
+    override fun resume() {
+        lock.withLock {
+            val stream = activeStream ?: return
+            if (!stream.paused) return
+            stream.line.start()
+            stream.resume()
+        }
+    }
+
+    override fun flush() {
+        lock.withLock {
+            val stream = activeStream ?: return
+            // Counted first, so a write that the flush cuts short drops the rest of its burst.
+            stream.flushes++
+            stream.line.flush()
+        }
+    }
+
+    override fun setErrorListener(listener: AudioOutputErrorListener?) {
+        errorListener = listener
+    }
+
+    /** Test hook: closes the line under the render thread, as a device that goes away does. */
+    internal fun closeLineForTest() {
+        lock.withLock { activeStream?.line?.close() }
+    }
+
+    /**
+     * Renders and writes one burst at a time until the stream stops, waiting while it is paused.
+     * Anything thrown here (a renderer exception included), or a line that fails while the stream
+     * is running, is logged and ends the loop: the line keeps playing what it holds and then
+     * starves, the listener hears why, and nothing reaches the thread's uncaught-exception handler.
+     */
+    // A line can fail with any unchecked exception, and none may reach the uncaught-exception handler.
+    @Suppress("TooGenericExceptionCaught")
+    private fun renderLoop(stream: Stream) {
+        val error = try {
+            feed(stream)
+        } catch (e: Throwable) {
+            lineFailure(stream, e)
+        }
+        if (error != null && stream.running) report(error)
+    }
+
+    /** Feeds the line until the stream stops or fails, and returns why it failed, if it did. */
+    private fun feed(stream: Stream): AudioOutputError? {
+        val samples = FloatArray(framesPerBurst * channelCount)
+        val bytes = ByteArray(framesPerBurst * bytesPerFrame)
+        var outcome = WriteOutcome.Written
+        var rendererFailure: Throwable? = null
+        while (outcome == WriteOutcome.Written && stream.awaitPlaying()) {
+            // The renderer is consumer code, so any Throwable from it must end this thread quietly.
+            val rendered = runCatching { renderer.render(samples, framesPerBurst) }
+            rendererFailure = rendered.exceptionOrNull()
+            if (rendererFailure != null) break
+            val written = rendered.getOrDefault(0).coerceIn(0, framesPerBurst)
+            if (written < framesPerBurst) samples.fill(SILENCE, written * channelCount, samples.size)
+            encode(samples, bytes)
+            outcome = writeFully(stream, bytes)
+        }
+        return when {
+            rendererFailure != null ->
+                AudioOutputError(AudioOutputError.Kind.RendererFailed, "The renderer threw", rendererFailure)
+
+            outcome == WriteOutcome.Failed -> lineFailure(stream, cause = null)
+
+            else -> null
+        }
+    }
+
+    /** A line that closed under the stream is a disconnect; anything else is a stream failure. */
+    private fun lineFailure(stream: Stream, cause: Throwable?): AudioOutputError = if (stream.line.isOpen) {
+        AudioOutputError(AudioOutputError.Kind.StreamFailed, "The line stopped taking audio", cause)
+    } else {
+        AudioOutputError(AudioOutputError.Kind.Disconnected, "The line closed", cause)
+    }
+
+    // A listener is consumer code too: what it throws is logged, never left to kill this thread.
+    @Suppress("TooGenericExceptionCaught")
+    private fun report(error: AudioOutputError) {
+        System.err.println(
+            "$THREAD_NAME: the render thread stopped feeding the line: $error\n" +
+                (error.cause?.stackTraceToString() ?: ""),
+        )
+        try {
+            errorListener?.onError(error)
+        } catch (e: Throwable) {
+            System.err.println("$THREAD_NAME: the error listener threw\n${e.stackTraceToString()}")
+        }
+    }
+
+    /** Converts interleaved floats into interleaved signed 16-bit little-endian PCM. */
     private fun encode(samples: FloatArray, target: ByteArray) {
-        for (index in 0 until framesPerBurst) {
+        for (index in samples.indices) {
             val value = (samples[index].coerceIn(MIN_SAMPLE, MAX_SAMPLE) * Short.MAX_VALUE)
                 .roundToInt()
                 .toShort()
                 .toInt()
-            target[index * BYTES_PER_FRAME] = (value and BYTE_MASK).toByte()
-            target[index * BYTES_PER_FRAME + LOW_BYTE_OFFSET] = ((value shr BITS_PER_BYTE) and BYTE_MASK).toByte()
+            target[index * BYTES_PER_SAMPLE] = (value and BYTE_MASK).toByte()
+            target[index * BYTES_PER_SAMPLE + HIGH_BYTE_OFFSET] = ((value shr BITS_PER_BYTE) and BYTE_MASK).toByte()
         }
-    }
-
-    /** Writes every byte or reports that the loop should end. */
-    private fun writeFully(stream: Stream, bytes: ByteArray): Boolean {
-        var offset = 0
-        while (offset < bytes.size) {
-            val written = try {
-                stream.line.write(bytes, offset, bytes.size - offset)
-            } catch (e: IllegalStateException) {
-                // stop() closes the line from another thread; that ends the loop, not the process.
-                if (stream.running) throw e
-                0
-            }
-            if (written <= 0) return false
-            offset += written
-        }
-        return true
     }
 
     /**
-     * One opened line and its render thread. The stop flag lives here rather than on the output so a
-     * restart can open a new stream while the old thread is still winding down.
+     * Writes every byte of one burst, waiting out a pause. A [flush] drops the rest of the burst; a
+     * stop, or a line that stops taking audio while playing, ends the loop.
+     */
+    private fun writeFully(stream: Stream, bytes: ByteArray): WriteOutcome {
+        val flushes = stream.flushes
+        var offset = 0
+        var outcome = WriteOutcome.Written
+        while (offset < bytes.size && outcome == WriteOutcome.Written) {
+            outcome = when {
+                !stream.awaitPlaying() -> WriteOutcome.Stopped
+
+                stream.flushes != flushes -> WriteOutcome.Flushed
+
+                else -> {
+                    val written = writeSome(stream, bytes, offset)
+                    offset += written
+                    when {
+                        // A pause or a flush cuts a write short; the next pass waits or drops the rest.
+                        written > 0 || stream.paused || stream.flushes != flushes -> WriteOutcome.Written
+
+                        stream.running -> WriteOutcome.Failed
+
+                        else -> WriteOutcome.Stopped
+                    }
+                }
+            }
+        }
+        return if (outcome == WriteOutcome.Flushed) WriteOutcome.Written else outcome
+    }
+
+    /** One blocking write; `0` when [stop] closed the line under it. */
+    private fun writeSome(stream: Stream, bytes: ByteArray, offset: Int): Int = try {
+        stream.line.write(bytes, offset, bytes.size - offset).coerceAtLeast(0)
+    } catch (e: IllegalStateException) {
+        // stop() closes the line from another thread; that ends the loop, not the process.
+        if (stream.running) throw e
+        0
+    }
+
+    private enum class WriteOutcome { Written, Flushed, Stopped, Failed }
+
+    /**
+     * One opened line and its render thread. The stop and pause flags live here rather than on the
+     * output so a restart can open a new stream while the old thread is still winding down.
      */
     private class Stream(val line: SourceDataLine) {
+        private val pauseLock = ReentrantLock()
+        private val playing = pauseLock.newCondition()
+
         @Volatile
         var running = true
+            private set
+
+        @Volatile
+        var paused = false
+
+        /** How many times [flush] has run on this stream; the writer drops its burst when it moves. */
+        @Volatile
+        var flushes = 0
+
         var thread: Thread? = null
+
+        /** Waits while paused; returns whether the stream is still running. */
+        fun awaitPlaying(): Boolean = pauseLock.withLock {
+            while (paused && running) playing.await()
+            running
+        }
+
+        fun resume() = pauseLock.withLock {
+            paused = false
+            playing.signalAll()
+        }
+
+        fun end() = pauseLock.withLock {
+            running = false
+            playing.signalAll()
+        }
     }
 
     private companion object {
         const val DEFAULT_FRAMES_PER_BURST = 512
         const val BITS_PER_SAMPLE = 16
-        const val CHANNELS = 1
-        const val BYTES_PER_FRAME = 2
+        const val BYTES_PER_SAMPLE = 2
         const val BITS_PER_BYTE = 8
-        const val LOW_BYTE_OFFSET = 1
+        const val HIGH_BYTE_OFFSET = 1
         const val BYTE_MASK = 0xFF
         const val LINE_BUFFER_BURSTS = 4
         const val MILLIS_PER_SECOND = 1_000

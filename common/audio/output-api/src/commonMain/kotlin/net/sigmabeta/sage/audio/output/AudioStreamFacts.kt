@@ -18,4 +18,9 @@ data class AudioStreamFacts(
      * stream is not open yet.
      */
     val latencyMillis: Int?,
+    /**
+     * Interleaved samples per frame the renderer fills: `1` for mono, `2` for stereo. Comes from
+     * [AudioStreamOptions.channelCount].
+     */
+    val channelCount: Int = AudioStreamOptions.MONO,
 )
