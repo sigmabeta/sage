@@ -134,7 +134,7 @@ unaffected:
   (`ActivityInfo.SCREEN_ORIENTATION_PORTRAIT`).
 - Through instrumentation shell settings, `system accelerometer_rotation` is set to `0` and
   `system user_rotation` to `0` for the run. Both prior values (or their absence) are restored in a
-  `finally` path after the spec, including when the spec fails; a restore failure never hides the
+  teardown path after the spec, including when the spec fails; a restore failure never hides the
   spec's own failure. The activity's prior orientation and keep-screen-on flag are also restored
   before the run ends.
 
@@ -147,8 +147,9 @@ on an unlocked, awake device.
 - **Plugin:** `sage.kmp` + `sage.compose.kmp` + `sage.compose.uitest`
 - **Targets:** Android + JVM; no JS
 - **Source sets:** `commonMain` (host and verbs), `jvmSharedMain` in `src/main/java` (entry point, artifacts,
-  PNG encoder), `jvmMain` and `androidMain` (platform seam), `jvmTest` (mirrored to `androidDeviceTest`),
-  `src/jvmTest/desktop` (added to `jvmTest` only, not mirrored: ImageIO and system properties)
+  PNG encoder, platform seams), `jvmMain` and `androidMain` (platform seam), `jvmTest` (mirrored to
+  `androidDeviceTest`), `src/jvmTest/desktop` (added to `jvmTest` only, not mirrored: ImageIO and system
+  properties), `androidDeviceTest` (device-only preparation and width tests)
 - **Dependencies:** `api` Compose `ui-test`, lifecycle, `metrox-viewmodel`, `:common:list` (for `WidthClass`),
   `:common:logging`, `:common:ui:components`, because an app's subclass names their types; `implementation`
   `:common:ui:perf-compose` (`LocalLogger`), `metrox-viewmodel-compose`, and AndroidX test runner on Android
