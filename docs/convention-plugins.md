@@ -357,6 +357,21 @@ each module that has a JS target, so the access is in Kotlin's plugin, not in SA
 Run JS builds with isolated projects off for that invocation (`-Dorg.gradle.isolated-projects=false`); builds without
 `-Psage.js=true` are unaffected and keep it on.
 
+**Concurrent test links (`sage.kmp.js`).** Each module's `compileTestDevelopmentExecutableKotlinJs` (the link
+`jsNodeTest` runs) is whole-program IR work in the Kotlin daemon's heap, and a large build can start many at once:
+one at a time a link holds a few hundred MB live, but four at once can hold more than 3 GB, enough to exhaust a 4 GB
+daemon. `sage.kmp.js` therefore runs at most **2** of these links at a time, however many workers Gradle has. Each
+module's test links use one shared build service, `sageJsTestLinkLimit`, whose `maxParallelUsages` is the limit. It
+covers only the test compilation's executables, not a module's own `binaries.executable()` or `apps/js`.
+
+- Override it with `-Psage.js.testLinkParallelism=N`. Unset or blank means 2. Anything other than a positive whole
+  number fails configuration with a message naming the property. To link one at a time, pass 1. To lift the cap,
+  pass a number at least as large as the number of JS modules.
+- Gradle scopes build services to a build, so the limit applies to each build of a composite separately. In an app
+  that includes SAGE (`includeBuild("sage")`), SAGE's modules and the app's own modules each link up to N at once,
+  which can be 2N in total. Pass the property with `-P` on the command line so that it reaches every build in the
+  composite. A `gradle.properties` entry reaches only that build's projects.
+
 Web builds are verified by CI's web job; the plugin tests cover the build-info logic and the task wiring.
 
 ## What `sage.desktop.app` configures

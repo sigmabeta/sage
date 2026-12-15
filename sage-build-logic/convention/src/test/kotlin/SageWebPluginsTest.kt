@@ -1,3 +1,7 @@
+import net.sigmabeta.sage.plugins.components.DEFAULT_JS_TEST_LINK_PARALLELISM
+import net.sigmabeta.sage.plugins.components.JS_TEST_LINK_LIMIT_SERVICE
+import net.sigmabeta.sage.plugins.components.JS_TEST_LINK_PARALLELISM_PROPERTY
+import net.sigmabeta.sage.plugins.components.jsTestLinkParallelism
 import net.sigmabeta.sage.plugins.web.CheckWebIndexHtml
 import net.sigmabeta.sage.plugins.web.GenerateWebBuildInfo
 import net.sigmabeta.sage.plugins.web.SageWebBundle
@@ -5,10 +9,14 @@ import net.sigmabeta.sage.plugins.web.StageWebpackConfig
 import net.sigmabeta.sage.plugins.web.WEBPACK_MINIFIER_FILE
 import org.gradle.api.Project
 import org.gradle.api.Task
+import org.gradle.api.internal.TaskInternal
+import org.gradle.api.internal.project.ProjectInternal
+import org.gradle.api.services.internal.BuildServiceProvider
 import org.gradle.api.tasks.Copy
 import org.gradle.api.tasks.Sync
 import org.gradle.testfixtures.ProjectBuilder
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrLink
 import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsEnvSpec
 import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack
 import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpackConfig
@@ -16,6 +24,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -311,6 +320,78 @@ class SageWebPluginsTest {
         val library = kmpJsLibrary(emptyMap())
 
         assertNull(library.extensions.findByType(NodeJsEnvSpec::class.java))
+    }
+
+    private fun Project.linkLimitRegistration() = gradle.sharedServices.registrations.findByName(JS_TEST_LINK_LIMIT_SERVICE)
+
+    private fun Task.usesLinkLimit(): Boolean =
+        (this as TaskInternal).requiredServices.elements.any { (it as BuildServiceProvider<*, *>).name == JS_TEST_LINK_LIMIT_SERVICE }
+
+    private fun Project.evaluated(): Project = also { (it as ProjectInternal).evaluate() }
+
+    @Test
+    fun `with sage js set, the test executable links share one build-wide limit of two`() {
+        val library = kmpJsLibrary(mapOf("sage.js" to "true")).evaluated()
+        val links = library.tasks.withType(KotlinJsIrLink::class.java).filter { it.name.startsWith("compileTest") }
+
+        assertEquals(2, library.linkLimitRegistration()?.maxParallelUsages?.get())
+        assertTrue("compileTestDevelopmentExecutableKotlinJs" in links.map { it.name }, links.toString())
+        links.forEach { assertTrue(it.usesLinkLimit(), it.name) }
+    }
+
+    @Test
+    fun `the link limit is registered once for every JS library in the build`() {
+        val library = kmpJsLibrary(mapOf("sage.js" to "true"))
+        val other = ProjectBuilder.builder().withParent(library.rootProject).withName("other")
+            .withProjectDir(File(library.rootProject.projectDir, "other")).build()
+        other.pluginManager.apply("org.jetbrains.kotlin.multiplatform")
+        other.pluginManager.apply("sage.kmp.js")
+
+        assertEquals(1, library.gradle.sharedServices.registrations.count { it.name == JS_TEST_LINK_LIMIT_SERVICE })
+        assertTrue(other.evaluated().tasks.getByName("compileTestDevelopmentExecutableKotlinJs").usesLinkLimit())
+    }
+
+    @Test
+    fun `a library's own executable is not held to the test link limit`() {
+        val library = kmpJsLibrary(mapOf("sage.js" to "true"))
+        library.extensions.getByType(KotlinMultiplatformExtension::class.java).js { binaries.executable() }
+        library.evaluated()
+
+        assertTrue(library.tasks.getByName("compileTestDevelopmentExecutableKotlinJs").usesLinkLimit())
+        assertFalse(library.tasks.getByName("compileDevelopmentExecutableKotlinJs").usesLinkLimit())
+        assertFalse(library.tasks.getByName("compileProductionExecutableKotlinJs").usesLinkLimit())
+    }
+
+    @Test
+    fun `the link limit property overrides the default`() {
+        val library = kmpJsLibrary(mapOf("sage.js" to "true", JS_TEST_LINK_PARALLELISM_PROPERTY to "1"))
+
+        assertEquals(1, library.linkLimitRegistration()?.maxParallelUsages?.get())
+    }
+
+    @Test
+    fun `an invalid link limit fails the build, naming the property`() {
+        val failure = assertFails { kmpJsLibrary(mapOf("sage.js" to "true", JS_TEST_LINK_PARALLELISM_PROPERTY to "0")) }
+
+        val message = generateSequence(failure) { it.cause }.mapNotNull { it.message }.joinToString("\n")
+        assertTrue("$JS_TEST_LINK_PARALLELISM_PROPERTY must be a positive whole number" in message, message)
+    }
+
+    @Test
+    fun `without sage js, no link limit is registered`() {
+        assertNull(kmpJsLibrary(emptyMap()).linkLimitRegistration())
+    }
+
+    @Test
+    fun `the link limit is the default when unset or blank, the number when positive, and an error otherwise`() {
+        assertEquals(DEFAULT_JS_TEST_LINK_PARALLELISM, jsTestLinkParallelism(null))
+        assertEquals(DEFAULT_JS_TEST_LINK_PARALLELISM, jsTestLinkParallelism(" "))
+        assertEquals(1, jsTestLinkParallelism("1"))
+        assertEquals(6, jsTestLinkParallelism(" 6 "))
+        listOf("0", "-1", "two", "1.5").forEach { value ->
+            val failure = assertFailsWith<IllegalArgumentException>(value) { jsTestLinkParallelism(value) }
+            assertTrue("'$value'" in failure.message!!, failure.message)
+        }
     }
 
     // sage.server.web
