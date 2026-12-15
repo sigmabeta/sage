@@ -3,6 +3,7 @@ package net.sigmabeta.sage.time
 import kotlinx.datetime.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -70,6 +71,35 @@ class JavaTimeProviderTest {
             "30.03.2025, 03:00:00",
             provider(zone = berlin).longDateTimeText(Instant.parse("2025-03-30T01:00:00Z")),
         )
+    }
+
+    @Test
+    fun defaultsFollowTheSystemZoneAndLocaleAfterConstruction() {
+        val previousLocale = Locale.getDefault()
+        val previousTimeZone = TimeZone.getDefault()
+        try {
+            val provider = JavaTimeProvider(FixedClock(yearEnd))
+
+            Locale.setDefault(Locale.US)
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            assertEquals("December 31, 2025", provider.longDateTextFromMillis(yearEnd.toEpochMilliseconds()))
+            assertEquals(
+                JavaTimeProvider(FixedClock(yearEnd), ZoneId.of("UTC"), Locale.US).longDateTimeText(yearEnd),
+                provider.longDateTimeText(yearEnd),
+            )
+
+            Locale.setDefault(Locale.GERMANY)
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
+            assertEquals("1. Januar 2026", provider.longDateTextFromMillis(yearEnd.toEpochMilliseconds()))
+            assertEquals(
+                JavaTimeProvider(FixedClock(yearEnd), ZoneId.of("Asia/Tokyo"), Locale.GERMANY)
+                    .longDateTimeText(yearEnd),
+                provider.longDateTimeText(yearEnd),
+            )
+        } finally {
+            Locale.setDefault(previousLocale)
+            TimeZone.setDefault(previousTimeZone)
+        }
     }
 
     @Test

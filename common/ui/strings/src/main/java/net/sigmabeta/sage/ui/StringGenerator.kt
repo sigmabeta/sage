@@ -44,7 +44,7 @@ class StringGenerator(private val random: Random) {
             .split(Regex("\\s+"))
             .map { word ->
                 word.replaceFirstChar { c ->
-                    if (c.isLowerCase()) c.titlecase(Locale.getDefault()) else c.toString()
+                    if (c.isLowerCase()) c.titlecase(Locale.ROOT) else c.toString()
                 }
             }
             .toList()
