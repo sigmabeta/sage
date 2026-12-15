@@ -13,8 +13,9 @@ import java.util.regex.Pattern
  * line will be written or recorded.
  *
  * The caller's frame is the first one that is not this class, any of its subclasses (including
- * an app's own, and their nested and anonymous classes), or [Hatchet]. When no such frame exists the
- * recorded tag is [fallbackTag] and [write] receives a null tag.
+ * an app's own, and their nested and anonymous classes), [Hatchet], or any class implementing
+ * [Hatchet] (including a decorating Hatchet and its nested and anonymous classes). When no such
+ * frame exists the recorded tag is [fallbackTag] and [write] receives a null tag.
  */
 abstract class StackTagHatchet protected constructor(
     private val enabled: Boolean,
@@ -73,7 +74,46 @@ abstract class StackTagHatchet protected constructor(
         }
     }
 
-    private fun isOwnFrame(className: String) = ownClassNames.any { it == className || className.startsWith("$it$") }
+    // Per-className cache of whether a frame belongs to the logger, a Hatchet implementer or
+    // their nested/anonymous classes. Classes are loaded without initializing so no app static
+    // initializer runs just to inspect a stack frame.
+    private val ownFrameCache = ConcurrentHashMap<String, Boolean>()
+
+    private fun isOwnFrame(className: String): Boolean = ownFrameCache.getOrPut(className) {
+        ownClassNames.any { it == className || className.startsWith("$it$") } || implementsHatchet(className)
+    }
+
+    private fun implementsHatchet(className: String): Boolean {
+        val type = loadClass(className)
+        if (type == null) {
+            val outerName = className.substringBeforeLast('$', missingDelimiterValue = "")
+            return outerName.isNotEmpty() && implementsHatchet(outerName)
+        }
+        var enclosing: Class<*>? = type
+        while (enclosing != null && !Hatchet::class.java.isAssignableFrom(enclosing)) {
+            enclosing = enclosing.enclosingClass
+        }
+        return enclosing != null
+    }
+
+    private fun loadClass(className: String): Class<*>? {
+        val loaders = listOf(
+            javaClass.classLoader,
+            StackTagHatchet::class.java.classLoader,
+            Thread.currentThread().contextClassLoader,
+        ).distinct()
+        return loaders.firstNotNullOfOrNull { loader ->
+            try {
+                Class.forName(className, false, loader)
+            } catch (ignored: ClassNotFoundException) {
+                null
+            } catch (ignored: LinkageError) {
+                null
+            } catch (ignored: SecurityException) {
+                null
+            }
+        }
+    }
 
     // Per-thread cache of the padded/ellipsized name so we only rebuild when the thread is
     // renamed (e.g. coroutine dispatchers reusing pool threads with different names).
