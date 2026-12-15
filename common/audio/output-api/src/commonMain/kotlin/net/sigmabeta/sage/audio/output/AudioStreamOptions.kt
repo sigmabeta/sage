@@ -34,8 +34,9 @@ data class AudioStreamOptions(
     val contentType: AudioContentType = AudioContentType.Music,
     /**
      * Whether the output may resample when the device runs at another rate than
-     * [AudioOutput.sampleRate]. Turning it off can win a lower-latency path, but a device that
-     * cannot run at the requested rate then fails to open or runs at its own rate.
+     * [AudioOutput.sampleRate]. Turning it off leaves any conversion to the platform, which may
+     * resample on a slower path or refuse the rate; it suits a caller that already renders at the
+     * device's own rate.
      */
     val sampleRateConversion: Boolean = true,
 ) {
