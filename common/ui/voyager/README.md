@@ -28,7 +28,7 @@ builds a fresh view model.
   process-wide map keyed by `screen.key` alone, so when an Activity is relaunched in the same
   process (`FLAG_ACTIVITY_CLEAR_TASK`), the finishing Activity's teardown would clear the new
   Activity's view models mid-load. Each host keeps its own stores in a view model in its own
-  `ViewModelStore`, so they survive rotation and are cleared when that host finishes for good.
+  `ViewModelStore`, so they survive Activity recreation and are cleared when that host finishes for good.
   The host is whatever the `ComposeView`'s view tree names as `ViewModelStoreOwner` and
   `LifecycleOwner`; when the view tree has neither, the wrapper falls back to Voyager's own owner.
 - The wrapper also provides the screen's `LocalLifecycleOwner` (resumed while shown, created while
@@ -70,8 +70,8 @@ previews.
 
 `jvmTest` drives the real Voyager `Navigator` and the effect through Compose UI tests
 (`runComposeUiTest`) on the desktop host. `HostScopedScreenStoreTest` runs the Android store with
-stand-in hosts: two hosts alive at once where one finishes, rotation, a Fragment-style view coming
-back, one key in two navigators, saving covered screens, and pops. The specs also compile into
+stand-in hosts: two hosts alive at once where one finishes, host recreation, a Fragment-style view
+coming back, one key in two navigators, saving covered screens, and pops. The specs also compile into
 `androidDeviceTest`, which adds `ActivityRelaunchTest`: two real Activities, a `CLEAR_TASK`
 relaunch in one process, through the public wrapper. Device tests run instrumented only; the JS
 actual is the same code as JVM and has no test here.

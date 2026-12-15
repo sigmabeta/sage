@@ -36,6 +36,14 @@ setContent {
 }
 ```
 
+## Configuration changes
+
+`ThemedSystemBars` keeps working when an Activity handles configuration changes in place.
+`enableEdgeToEdge` re-applies edge-to-edge on configuration changes through the Activity's
+configuration-changed callback, and its `SystemBarStyle.auto` lambdas run again and read the current
+choice: the app theme pinned by `setDarkTheme`, or the live system night mode. Call `enable()` once
+from `onCreate`, and `setDarkTheme(...)` whenever the app's theme choice changes.
+
 ## Module facts
 
 - **Plugin:** `sage.android` + `compose.compiler`

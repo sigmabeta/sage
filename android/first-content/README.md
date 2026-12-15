@@ -21,9 +21,10 @@ class MainActivity : ComponentActivity() {
 }
 ```
 
-Keep it as a per-instance property. A fresh activity instance (rotation, warm relaunch) builds a
-new reporter and reports again. The activity helper itself is a one-line wrapper and is not covered
-by a host test.
+Keep it as a per-instance property. A fresh Activity instance (warm launch/relaunch, process restore)
+builds a new reporter and reports again. A configuration change handled in place with
+`android:configChanges="allKnown"` keeps the same Activity, so the reporter is not reset for it. The
+activity helper itself is a one-line wrapper and is not covered by a host test.
 
 ## Module facts
 

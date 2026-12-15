@@ -55,7 +55,10 @@ internal interface ScreenStoreHost {
     /** This instance's lifecycle; a recreated host brings a new one. */
     val lifecycle: Lifecycle
 
-    /** True while this instance is being torn down only to be recreated (a rotation). */
+    /**
+     * True while this instance is being torn down only to be recreated: a configuration change the
+     * Activity does not handle in place, or another recreation.
+     */
     val isChangingConfigurations: Boolean
 
     /** Extras every screen view model is created with (the `Application` on Android). */
@@ -75,18 +78,18 @@ internal interface ScreenStoreHost {
  * Voyager keeps its per-screen owners in one process-wide map keyed by `screen.key`, so two
  * Activities alive at once that show screens with the same keys share them, and the first to be
  * destroyed clears the other's view models. Here every host has its own stores (held by a view
- * model in the host's store, so they survive rotation), and a screen's store is released when it
- * leaves *its* navigator's stack or when its host finishes. Two navigators of one host that show
- * the same key each get their own store. See [ScreenStoreRouter] for how a Voyager disposal is
- * attributed.
+ * model in the host's store, so they survive Activity recreation), and a screen's store is
+ * released when it leaves *its* navigator's stack or when its host finishes. Two navigators of one
+ * host that show the same key each get their own store. See [ScreenStoreRouter] for how a Voyager
+ * disposal is attributed.
  */
 @Composable
 internal fun HostScopedScreenStore(host: ScreenStoreHost, screen: Screen, content: @Composable () -> Unit) {
     val stores = viewModel(viewModelStoreOwner = host.viewModelStoreOwner, key = HOST_STORES_KEY) {
         HostScreenStores()
     }
-    // Saved with the screen's slot in its navigator, which is per host: restored across rotation
-    // and process death, and dropped by the navigator when the screen leaves its stack.
+    // Saved with the screen's slot in its navigator, which is per host: restored across Activity
+    // recreation and process death, and dropped by the navigator when the screen leaves its stack.
     val slot = rememberSaveable { newScreenSlot() }
     val navigator = LocalNavigator.current
     val entry = remember(stores, host, screen.key, slot, navigator) {
