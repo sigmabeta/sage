@@ -18,7 +18,7 @@ the Kotlin stdlib.
 | `Severity.kt` | The severity ints (`VERBOSE`=2 … `ASSERT`=7, matching `android.util.Log`) `isRecorded` (ERROR and above) and `letter` (the level's letter in a log line). |
 | `RecentErrors.kt` | The thread-safe ring (default 16, oldest first, lock-free) every Hatchet records errors into. |
 | `RoutedHatchet.kt` | Sends each message to a callback and records errors with a fixed tag and thread. |
-| `StackTagHatchet.kt` (`src/main/java`) | Abstract JVM-family base: tag from the calling frame, fixed-width thread-name prefix, errors recorded even when disabled. Subclasses implement `write`. Frames of the base, any subclass and their nested/anonymous classes are skipped. |
+| `StackTagHatchet.kt` (`src/main/java`) | Abstract JVM-family base: tag from the calling frame, fixed-width thread-name prefix, errors recorded even when disabled. Subclasses implement `write`. Frames of the base, any subclass and their nested/anonymous classes, and any Hatchet implementer (such as a decorating wrapper) and its nested/anonymous classes are skipped. |
 | `JvmHatchet.kt` (`src/main/java`) | `JvmHatchet(fallbackTag, enabled = true)`: a desktop subclass printing `L/Tag: thread \|\| message` (WARN+ to stderr). Open for app subclasses. |
 | `ConsoleHatchet.kt` (`src/jsMain`) | `ConsoleHatchet(tag)`: browser console output over `RoutedHatchet`. |
 
