@@ -38,12 +38,15 @@ internal class Run {
     fun host(
         artifactDir: File = artifacts,
         actionDelay: Duration = Duration.ZERO,
+        sceneWidthPx: Int? = null,
+        sceneHeightPx: Int? = null,
+        density: Float? = null,
         viewModelFactory: MetroViewModelFactory? = null,
         onHosted: () -> Unit = {},
         content: @Composable () -> Unit = { Text("hosted") },
         block: TestScreen.() -> Unit = {},
     ) = runSageUiTest(
-        config = UiTestConfig(artifactDir, actionDelay),
+        config = UiTestConfig(artifactDir, actionDelay, sceneWidthPx, sceneHeightPx, density),
         create = { TestScreen(it, hatchet, viewModelFactory, onHosted, content) },
         block = block,
     )

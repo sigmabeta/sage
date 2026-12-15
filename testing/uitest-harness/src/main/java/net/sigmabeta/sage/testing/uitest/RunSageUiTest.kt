@@ -2,7 +2,6 @@ package net.sigmabeta.sage.testing.uitest
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.runComposeUiTest
 
 /**
  * Runs [block] against the app UI that [create] builds, on the desktop JVM or an Android device.
@@ -11,6 +10,10 @@ import androidx.compose.ui.test.runComposeUiTest
  * and its logger (see [SageUiTest]), then runs [block]. On any failure, from the content or from
  * [block], it writes the scene's semantics tree and a screenshot to [UiTestConfig.artifactDir] and
  * rethrows. After the content has left composition the ViewModels are cleared.
+ *
+ * On the desktop, [UiTestConfig.sceneWidthPx], [UiTestConfig.sceneHeightPx] and
+ * [UiTestConfig.density] size the test scene; unset keeps Compose's 1024x768 px at density 1. A
+ * device runs in its real window and ignores them.
  *
  * An app wraps this once:
  *
@@ -33,10 +36,11 @@ fun <T : SageUiTest> runSageUiTest(
     val stack = Thread.currentThread().stackTrace.asList()
     var hosted: SageUiTest? = null
     val outcome = runCatching {
-        runComposeUiTest {
+        runUiTestScene(config) {
             val test = create(this)
             hosted = test
             test.actionDelay = config.actionDelay
+            test.layoutWidthDpProvider = { platformLayoutWidthDp(config) }
             try {
                 test.host()
                 test.block()
