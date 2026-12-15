@@ -312,6 +312,7 @@ sage-common-ui-desktopWindow = { group = "net.sigmabeta.sage", name = "desktop-w
 sage-common-ui-keyboardFocus = { group = "net.sigmabeta.sage", name = "keyboard-focus" }
 sage-common-ui-listScreens = { group = "net.sigmabeta.sage", name = "list-screens" }
 sage-common-ui-navScaffold = { group = "net.sigmabeta.sage", name = "nav-scaffold" }
+sage-common-ui-tabShell = { group = "net.sigmabeta.sage", name = "tab-shell" }
 sage-common-ui-pageStrip = { group = "net.sigmabeta.sage", name = "page-strip" }
 sage-common-ui-searchScreen = { group = "net.sigmabeta.sage", name = "search-screen" }
 sage-common-ui-strings = { group = "net.sigmabeta.sage", name = "strings" }

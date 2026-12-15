@@ -109,6 +109,7 @@ include(
     ":common:ui:list-screens",
     ":common:ui:nav-scaffold",
     ":common:ui:search-screen",
+    ":common:ui:tab-shell",
     ":common:ui:strings",
     ":common:ui:typography",
     ":common:ui:voyager",
