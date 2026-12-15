@@ -18,17 +18,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -305,4 +309,86 @@ class SageTopBarTest {
         val incoming = onNodeWithText("A considerably longer title").fetchSemanticsNode().boundsInRoot
         assertEquals(outgoing.center.x, incoming.center.x, 1f, "both titles share a centre line")
     }
+
+    /**
+     * The title's ink: every pixel in the bar, short of the actions, that differs from the bar's
+     * background. Read from pixels rather than semantics bounds, which can keep a title's old offset
+     * after the box around it shrinks.
+     */
+    private fun ComposeUiTest.titleInk(): Set<IntOffset> {
+        val actionsStart = onNodeWithTag("action").fetchSemanticsNode().boundsInRoot.left.toInt()
+        val pixels = onRoot().captureToImage().toPixelMap()
+        val background = pixels[actionsStart - 8, 2]
+        val ink = HashSet<IntOffset>()
+        for (y in 8 until 56) {
+            for (x in 0 until actionsStart - 4) {
+                if (pixels[x, y] != background) ink += IntOffset(x, y)
+            }
+        }
+        return ink
+    }
+
+    private fun Set<IntOffset>.columns(): IntRange = minOf { it.x }..maxOf { it.x }
+
+    /**
+     * Changes the title from [from] to [to] and checks, through the middle of the crossfade, that the
+     * ink is the two settled titles laid over each other: neither title slides off where it settles,
+     * and neither is cut off by a resizing box. The settled titles share the edge the bar holds
+     * still: the start edge, or the centre line when [centered].
+     */
+    private fun assertTitleHoldsStillThroughCrossfade(centered: Boolean, from: String, to: String) =
+        runComposeUiTest {
+            val host = Host().apply {
+                this.centered = centered
+                title = from
+            }
+            setUp(host)
+            waitForIdle()
+            val settledFrom = titleInk()
+            mainClock.autoAdvance = false
+
+            host.title = to
+            mainClock.advanceTimeByFrame()
+            // From the fourth frame both titles are opaque enough for their faintest pixels to show.
+            val midway = (1..10).map {
+                mainClock.advanceTimeBy(16)
+                titleInk()
+            }.drop(3)
+            mainClock.autoAdvance = true
+            waitForIdle()
+            val settledTo = titleInk()
+
+            val from = settledFrom.columns()
+            val to = settledTo.columns()
+            if (centered) {
+                val centre: (IntRange) -> Float = { (it.first + it.last) / 2f }
+                assertEquals(centre(from), centre(to), 1f, "settled titles share a centre")
+            } else {
+                assertEquals(from.first.toFloat(), to.first.toFloat(), 2f, "settled titles share a start edge")
+            }
+            val both = settledFrom + settledTo
+            midway.forEachIndexed { frame, ink ->
+                val stray = (ink - both).size
+                val missing = (both - ink).size
+                // Some slack for the faintest anti-aliased edge pixels, which a partial fade can lose.
+                assertTrue(stray <= both.size / 50, "frame ${frame + 3}: $stray pixels inked away from both titles")
+                assertTrue(missing <= both.size / 20, "frame ${frame + 3}: $missing of ${both.size} pixels cut off")
+            }
+        }
+
+    @Test
+    fun `a start-aligned title holds its start edge while it crossfades to a longer one`() =
+        assertTitleHoldsStillThroughCrossfade(centered = false, from = "Short", to = "A considerably longer title")
+
+    @Test
+    fun `a start-aligned title holds its start edge while it crossfades to a shorter one`() =
+        assertTitleHoldsStillThroughCrossfade(centered = false, from = "A considerably longer title", to = "Short")
+
+    @Test
+    fun `a centred title holds its centre while it crossfades to a longer one`() =
+        assertTitleHoldsStillThroughCrossfade(centered = true, from = "Short", to = "A considerably longer title")
+
+    @Test
+    fun `a centred title holds its centre while it crossfades to a shorter one`() =
+        assertTitleHoldsStillThroughCrossfade(centered = true, from = "A considerably longer title", to = "Short")
 }

@@ -1,16 +1,19 @@
 package net.sigmabeta.sage.ui.composables
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -56,7 +59,8 @@ data class TopBarColors(
  * collapsing as [scroll] is driven and shown or hidden by [visible].
  *
  * The title marquees when wider than the bar. With [centered] the title sits in the middle of the
- * bar; its crossfade stays centred while the two strings differ in width.
+ * bar. A title change crossfades in place: both titles keep the start edge, or the centre line when
+ * [centered], while the two strings differ in width.
  */
 @Composable
 fun SageTopBar(
@@ -70,15 +74,7 @@ fun SageTopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     SageTopBar(
-        titleContent = {
-            CrossfadeText(
-                text = title,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                textModifier = Modifier.basicMarquee(),
-                contentAlignment = Alignment.Center,
-            )
-        },
+        titleContent = { TopBarTitle(title, centered) },
         scroll = scroll,
         leading = leading,
         modifier = modifier,
@@ -131,6 +127,29 @@ fun SageTopBar(
                 scrollBehavior = scroll.behavior,
             )
         }
+    }
+}
+
+/**
+ * The [title], crossfading in place. The bar places its title slot from the slot's measured width,
+ * holding still its start edge, or its centre line when [centered]; the titles are aligned to that
+ * same edge. The slot does not animate its width: it is as wide as the widest title still showing,
+ * so neither title is cut off, and neither slides as an animated width would carry it.
+ */
+@Composable
+private fun TopBarTitle(title: String, centered: Boolean) {
+    AnimatedContent(
+        targetState = title,
+        transitionSpec = { fadeIn() togetherWith fadeOut() using null },
+        contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
+        label = "SageTopBarTitle",
+    ) { current ->
+        Text(
+            text = current,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.basicMarquee(),
+        )
     }
 }
 
