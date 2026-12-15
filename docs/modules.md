@@ -6,7 +6,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 
 | Module | Coordinates | Description |
 |--------|-------------|-------------|
-| `analytics` | `net.sigmabeta.sage:analytics` | Analytics event abstraction |
+| `analytics` | `net.sigmabeta.sage:analytics` | Analytics event abstraction, with a logging `NoopAnalytics` (KMP) |
 | `analytics-http` | `net.sigmabeta.sage:analytics-http` | `Analytics` reporter that sends OTLP/HTTP JSON logs to an OpenTelemetry collector, with a bounded on-disk queue, batching, backoff, consent and redaction (KMP) |
 | `app-dirs` | `net.sigmabeta.sage:app-dirs` | Per-OS data and config directories for plain JVM code |
 | `appcomm` | `net.sigmabeta.sage:appcomm` | App-wide communication bus (Moshi + KSP) |
@@ -32,7 +32,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `nav` | `net.sigmabeta.sage:nav` | Navigation destination types |
 | `notif` | `net.sigmabeta.sage:notif` | In-app notification manager persisted in `Storage`; title and category types are the app's |
 | `pdf` | `net.sigmabeta.sage:pdf` | PDF config model types |
-| `perf` | `net.sigmabeta.sage:perf` | Performance monitoring abstraction |
+| `perf` | `net.sigmabeta.sage:perf` | Performance monitoring abstraction, with `PerfMeasurerImpl` and `NoopBackend` |
 | `search` | `net.sigmabeta.sage:search` | Search query pipeline: debounce, minimum length, superseded-search cancellation, settled-results history gate |
 | `server-metrics` | `net.sigmabeta.sage:server-metrics` | Prometheus metrics for web apps: Ktor's Micrometer install (HTTP and JVM meters, an `app` tag, a percentile histogram), a typed counter/timer/gauge facade, and an exposition listener on its own engine (plain JVM) |
 | `server-support` | `net.sigmabeta.sage:server-support` | Ktor server helpers for web apps: environment reader, loopback check, single-page static serving with caller-supplied asset rules, JSON 404 for unknown API paths (plain JVM) |
@@ -50,6 +50,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `ui/icons-real` | `net.sigmabeta.sage:icons-real` | Compose implementation of `icons-api` |
 | `ui/keyboard-focus` | `net.sigmabeta.sage:keyboard-focus` | Arrow keys move focus directionally on every Compose target that lacks it (desktop, web) |
 | `ui/list-screens` | `net.sigmabeta.sage:list-screens` | Shared Compose list/screen scaffolds |
+| `ui/page-strip` | `net.sigmabeta.sage:page-strip` | Horizontal page-strip viewer and pure layout/policy rules for where a Turn lands and which Page is focused |
 | `ui/perf-compose` | `net.sigmabeta.sage:perf-compose` | Compose performance instrumentation |
 | `ui/search-screen` | `net.sigmabeta.sage:search-screen` | Shared Compose search screen and field: adaptive grid, pill field, theme-aware status-bar scrim |
 | `ui/strings` | `net.sigmabeta.sage:strings` | String resource abstractions |
@@ -81,9 +82,6 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `test-support` | `net.sigmabeta.sage:test-support` | Fakes of SAGE interfaces for unit tests: string provider, analytics, in-memory `Storage` with failure switches, recording `Hatchet`, single-dispatcher `SageDispatchers`, main-dispatcher setup, `LCE` await helpers (KMP). Add it to test source sets only. Checks: `./gradlew :testing:test-support:check` |
 | `uitest-harness` | `net.sigmabeta.sage:uitest-harness` | Run-time half of `sage.compose.uitest`: hosts an app's content on the desktop JVM or a device, writes a screenshot and semantics dump on failure, and has the app-independent verbs (KMP: Android + JVM). Add it to test source sets only. Checks: `./gradlew :testing:uitest-harness:check` |
 
-## `fake/` — test doubles
+## Test doubles
 
-| Module | Coordinates | Description |
-|--------|-------------|-------------|
-| `analytics` | `net.sigmabeta.sage.fake:analytics` | No-op analytics (Metro contribution) |
-| `perf` | `net.sigmabeta.sage.fake:perf` | No-op performance monitoring |
+There are no separate fake modules. No-op defaults live with their contracts (`NoopAnalytics` in `common/analytics`, `NoopBackend` in `common/perf`), and test doubles for unit tests live in `testing/test-support`.

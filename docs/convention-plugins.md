@@ -1,19 +1,20 @@
 # Convention plugins
 
-Defined in `sage-build-logic/`. All plugins auto-apply detekt and configure JVM 17.
+Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.jvm`, `sage.kmp`) auto-apply detekt and ktlint and configure JVM 17.
 
 | Plugin ID | Use for | Auto-deps |
 |-----------|---------|-----------|
-| `sage.android` | Android library modules | `kotlin-stdlib`, `logging`, core library desugaring |
+| `sage.android` | Android library modules | `kotlin-stdlib`, `logging` |
 | `sage.jvm` | Pure Kotlin/JVM modules | `kotlin-stdlib`, the [Android API check](#what-sagejvm-configures) |
-| `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android targets |
-| `sage.compose.android` | Android library modules with Compose | same as `sage.android` + Compose compiler |
+| `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android library targets |
+| `sage.kmp.js` | `sage.kmp` modules the browser app consumes (opt-in JS/Node target) | none; when `-Psage.js=true`, adds a `js { nodejs() }` target and uses the system Node, otherwise a no-op |
+| `sage.compose.android` | Android library modules with Compose (alongside `sage.android`) | Compose compiler plugin, Compose BOM + `material3`/`foundation`/`runtime-tracing`/`ui-tooling-preview`, debug `ui-tooling`, `kotlinx-collections-immutable` |
 | `sage.android.app` | Android application modules | none |
-| `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin |
+| `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin + `buildFeatures.compose` |
 | `sage.android.benchmark` | Macrobenchmark (`com.android.test`) modules | none |
 | `sage.android.native` | Android library modules with C/C++ code built by CMake | same as `sage.android`; the [NDK, CMake and prefab](#what-sageandroidnative-configures) |
-| `sage.compose.kmp` | Multiplatform Compose modules | same as `sage.kmp` + Compose Multiplatform |
-| `sage.di` | Modules wiring Metro / DI graphs | Metro + KSP setup |
+| `sage.compose.kmp` | Multiplatform Compose modules (alongside `sage.kmp`) | Compose compiler plugin; Compose Multiplatform `runtime`, `foundation`, `material3` and `ui` in `commonMain` |
+| `sage.di` | Modules wiring Metro / DI graphs | Metro compiler plugin (`dev.zacsweers.metro`), `di` |
 | `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory and action delay |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
 | `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](../sage-build-logic/sage-settings/README.md)) | repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
@@ -41,7 +42,6 @@ name contains a `:`. Windows refuses that as a file name, so a JVM compile on Wi
 - `com.android.library` + `org.jetbrains.kotlin.android` + `dev.detekt` (detekt 2)
 - compileSdk 37, build tools 36.0.0, NDK 29.0.14206865, minSdk 26 (see [Android SDK packages](consuming-sage.md#android-sdk-packages))
 - JVM 17 source/target compatibility
-- Core library desugaring enabled
 - `detekt-config.yml` from repo root
 
 ## What `sage.android.native` configures
@@ -106,10 +106,10 @@ depend on, and the module's unit tests run on a desktop JVM, where the method ex
 
 The check runs animal-sniffer against the [gummy-bears](https://github.com/open-toast/gummy-bears)
 `gummy-bears-api-26` signature, classifier `coreLib2`: the platform API plus what D8 backports and the default
-`desugar_jdk_libs` 2.x flavour adds. That is what an app built with `sage.android.app` ships, since core
-library desugaring is on, so a module that passes the check needs the app to keep desugaring on. Test sources
-are not checked. A call into another library is allowed; only the platform API is checked. Violations are
-printed and written to `build/reports/androidApiCheck/main.txt`.
+`desugar_jdk_libs` 2.x flavour adds. SAGE's convention plugins, including `sage.android.app`, do not enable
+core library desugaring themselves; an app relying on those backported APIs must enable core library desugaring
+with that flavour in its app module. Test sources are not checked. A call into another library is allowed; only
+the platform API is checked. Violations are printed and written to `build/reports/androidApiCheck/main.txt`.
 
 A module that no Android code can depend on turns it off, with a comment saying why:
 
