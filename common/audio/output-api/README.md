@@ -96,8 +96,8 @@ try {
 
 ## Module facts
 
-- **Plugin:** `sage.kmp`
-- **Targets:** Android, JVM
+- **Plugin:** `sage.kmp` + `sage.kmp.js`
+- **Targets:** Android, JVM, JS
 - **Source sets:** `commonMain`, `commonTest` (`AudioStreamOptionsTest`: the option defaults, the
   mono default of `AudioStreamFacts.channelCount`, and the channel-count and line-buffer checks)
 - **SAGE dependencies:** none (leaf)

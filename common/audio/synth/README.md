@@ -68,8 +68,8 @@ Synth.render(
 
 ## Module facts
 
-- **Plugin:** `sage.kmp`
-- **Targets:** Android, JVM
+- **Plugin:** `sage.kmp` + `sage.kmp.js`
+- **Targets:** Android, JVM, JS
 - **Source sets:** `commonMain`, `commonTest`
 - **SAGE dependencies:** none (leaf; standard library and `kotlin.math` only)
 - **Tests:** `EnvelopeTest` (stage frames from seconds, attack/decay/sustain shape, release ending at
