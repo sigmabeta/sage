@@ -1,13 +1,9 @@
 package net.sigmabeta.sage.testing.uitest
 
-import android.app.Activity
-import android.os.Looper
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
-import androidx.test.runner.lifecycle.Stage
 import java.io.File
 
 /** AGP pulls `additionalTestOutputDir` back to the host; external files survive the run for an `adb pull`. */
@@ -26,7 +22,29 @@ internal actual fun platformTestArgument(key: String): String? =
 @Suppress("DEPRECATION") // first-generation runComposeUiTest, for its unconfined dispatcher
 @OptIn(ExperimentalTestApi::class)
 internal actual fun runUiTestScene(config: UiTestConfig, block: suspend ComposeUiTest.() -> Unit) {
-    runComposeUiTest(block = block)
+    val preparation = DevicePreparation()
+    preparation.requireReady()
+    val outcome = runCatching {
+        preparation.lockRotation()
+        runComposeUiTest {
+            preparation.prepareActivity()
+            val body = runCatching<Unit> { block(this) }
+            val activityCleanup = runCatching<Unit> { preparation.restoreActivity() }
+            val bodyFailure = body.exceptionOrNull()
+            if (bodyFailure != null) {
+                activityCleanup.exceptionOrNull()?.takeIf { it !== bodyFailure }?.let(bodyFailure::addSuppressed)
+                throw bodyFailure
+            }
+            activityCleanup.getOrThrow()
+        }
+    }
+    val rotationCleanup = runCatching<Unit> { preparation.restoreRotation() }
+    val failure = outcome.exceptionOrNull()
+    if (failure != null) {
+        rotationCleanup.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
+        throw failure
+    }
+    rotationCleanup.getOrThrow()
 }
 
 internal actual fun platformLayoutWidthDp(config: UiTestConfig): Float {
@@ -37,19 +55,4 @@ internal actual fun platformLayoutWidthDp(config: UiTestConfig): Float {
             ?: activity.resources.displayMetrics.widthPixels
         widthPx / density
     }
-}
-
-/** Runs [block] on the main thread, at once if already there. */
-internal fun <T> onMainThread(block: () -> T): T {
-    if (Looper.myLooper() == Looper.getMainLooper()) return block()
-    var result: Result<T>? = null
-    InstrumentationRegistry.getInstrumentation().runOnMainSync { result = runCatching(block) }
-    return requireNotNull(result).getOrThrow()
-}
-
-/** The instrumented test's current activity, or null none is alive yet. */
-internal fun currentActivity(): Activity? = onMainThread {
-    val monitor = ActivityLifecycleMonitorRegistry.getInstance()
-    monitor.getActivitiesInStage(Stage.RESUMED).firstOrNull()
-        ?: monitor.getActivitiesInStage(Stage.STARTED).firstOrNull()
 }
