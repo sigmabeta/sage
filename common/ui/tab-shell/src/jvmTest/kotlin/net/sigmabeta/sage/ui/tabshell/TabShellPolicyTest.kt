@@ -204,6 +204,14 @@ class TabShellPolicyTest {
     }
 
     @Test
+    fun `platform Back is enabled only at a non-home tab root`() {
+        assertFalse(shellPlatformBackEnabled(canPop = true, currentTabKey = "home", homeTabKey = "home"))
+        assertFalse(shellPlatformBackEnabled(canPop = true, currentTabKey = "browse", homeTabKey = "home"))
+        assertTrue(shellPlatformBackEnabled(canPop = false, currentTabKey = "browse", homeTabKey = "home"))
+        assertFalse(shellPlatformBackEnabled(canPop = false, currentTabKey = "home", homeTabKey = "home"))
+    }
+
+    @Test
     fun `the back policy table covers every pop and tab-root case`() {
         assertEquals(
             ShellBackAction.Pop,

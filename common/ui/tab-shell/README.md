@@ -140,20 +140,24 @@ screen and `ShellNavigator.back()` — runs one policy (`shellBackActionFor`):
 |---|---|---|
 | active tab can pop | `Pop` | pop the active tab's stack |
 | at a non-home tab root | `SelectHome` | select the home tab |
-| at the home tab root | `Outer` | call `onOuterBack` |
+| at the home tab root | `Outer` | call `onOuterBack` (Android system Back: left to the system) |
 
 `SelectHome` goes through the normal tab switch, so the tab being left is marked to reopen at its
-root on the next entry. `onOuterBack` is the host's default Back behaviour above the shell (on
-Android the activity finishes; desktop has nothing above).
+root on the next entry. `onOuterBack` is the host's Back behaviour above the shell for Back that
+reaches the shell at the home root: desktop Back input, the web, and an explicit
+`ShellNavigator.back()`. On Android, system Back at the home root never reaches the shell: it goes
+to the system, which plays predictive back-to-home and finishes the activity.
 
 ### Platform Back wiring
 
 `LocalShellPlatformBack` is the platform's whole-window Back input (`ShellPlatformBack`). The
-shell calls `Handler(enabled = !canPop, onBack = back)` and wraps its root with `wrap(modifier,
-back)`. `enabled` is false while the active tab can pop because Voyager's inner `Navigator` pops a
-pushed screen itself; at a tab root the handler owns the request and runs the policy.
+shell calls `Handler(enabled = shellPlatformBackEnabled(…), onBack = back)` and wraps its root with
+`wrap(modifier, back)`. `enabled` is true only at a non-home tab root (`SelectHome`): while the
+active tab can pop, Voyager's inner `Navigator` pops the pushed screen itself, and at the home root
+Back is left to the system.
 
-- **Android:** default `BackHandler` from `activity-compose`, enabled only at a tab root.
+- **Android:** default `BackHandler` from `activity-compose`, enabled only at a non-home tab root.
+  At the home root the system handles Back, so predictive back-to-home works.
 - **JVM and JS:** the default is a no-op.
 - **Desktop:** the app provides `DesktopShellPlatformBack(backKeys)` through
   `LocalShellPlatformBack`:

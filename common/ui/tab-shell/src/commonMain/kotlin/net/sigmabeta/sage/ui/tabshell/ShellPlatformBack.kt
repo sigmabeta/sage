@@ -7,11 +7,11 @@ import androidx.compose.ui.Modifier
 /**
  * The platform's whole-window Back input.
  *
- * The shell calls [Handler] only while it owns Back at the current navigation level ([enabled]),
- * so Android's system Back and Voyager's inner `Navigator` are not double-popped: Voyager pops a
- * pushed screen itself, and at a tab root the handler receives the request and runs the shell's
- * policy. Desktop implementations may ignore `enabled`: nothing else pops a screen there, and the
- * shared policy decides Pop / SelectHome / Outer at every level.
+ * The shell enables [Handler] only at a non-home tab root, where it owns Back: Voyager's inner
+ * `Navigator` pops a pushed screen itself, so the two are not double-popped, and at the home root
+ * the request goes to the system (on Android, predictive back-to-home) rather than to the shell's
+ * `onOuterBack`. Desktop implementations may ignore `enabled`: nothing else pops a screen there,
+ * and the shared policy decides Pop / SelectHome / Outer at every level.
  *
  * [wrap] contributes window-level input that is not a lifecycle callback — the desktop mouse back
  * button is a pointer gesture, so it needs a modifier around the shell rather than a handler.

@@ -59,7 +59,9 @@ internal const val SHELL_TOP_BAR_TAG = "sage-tab-shell-top-bar"
  *   current one. Without a bridge nothing about navigation changes.
  *
  * [homeTabKey] must be one of [tabs]. [onOuterBack] is called when the shell's Back policy cannot
- * pop or select the home tab (see [shellBackActionFor]).
+ * pop or select the home tab (see [shellBackActionFor]) for Back that reaches the shell: desktop
+ * Back input, web and an explicit [ShellNavigator.back]. On Android, system Back at the home root
+ * is left to the system (predictive back-to-home) and never reaches [onOuterBack].
  */
 @Composable
 @Suppress("LongParameterList", "LongMethod")
@@ -108,8 +110,12 @@ fun SageTabShell(
         val platformBack = LocalShellPlatformBack.current
 
         // Android stays out of the way while Voyager's inner Navigator pops a pushed screen
-        // itself; at a tab root the handler owns Back and runs the shell's policy.
-        platformBack.Handler(enabled = !canPop, onBack = back)
+        // itself, and at the home root so the system handles Back (predictive back-to-home);
+        // at a non-home tab root the handler owns Back and runs the shell's policy.
+        platformBack.Handler(
+            enabled = shellPlatformBackEnabled(canPop, currentTab.key, homeTabKey),
+            onBack = back,
+        )
 
         // Browser history bridge (null on Android/desktop): the bridge applies the loaded URL once
         // the shell's navigators exist, and the shell reports each route after navigations.

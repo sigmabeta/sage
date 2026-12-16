@@ -83,6 +83,20 @@ internal fun shellBackActionFor(
 }
 
 /**
+ * Whether the platform Back handler should take Back: only at a non-home tab root
+ * ([ShellBackAction.SelectHome]).
+ *
+ * A pushed screen is popped by Voyager's inner `Navigator` itself, and at the home root Back goes
+ * to the system (on Android: predictive back-to-home, finishing the activity) instead of being
+ * swallowed by the shell.
+ */
+internal fun shellPlatformBackEnabled(
+    canPop: Boolean,
+    currentTabKey: String,
+    homeTabKey: String,
+): Boolean = shellBackActionFor(canPop, currentTabKey, homeTabKey) == ShellBackAction.SelectHome
+
+/**
  * Tracks whether the next route report should rewrite the current browser entry instead of
  * pushing a new one. An in-app Back ([ShellBackAction.Pop] or [ShellBackAction.SelectHome]) marks
  * it; the shell's route report consumes it.

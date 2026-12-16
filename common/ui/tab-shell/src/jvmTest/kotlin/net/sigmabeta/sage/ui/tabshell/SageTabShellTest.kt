@@ -522,10 +522,11 @@ class SageTabShellTest {
     }
 
     @Test
-    fun `top-bar Back pops the active tab and platform Back is enabled only at a tab root`() =
+    fun `top-bar Back pops the active tab and platform Back is enabled only at a non-home tab root`() =
         runComposeUiTest {
             val harness = setupHarness()
-            runOnIdle { assertTrue(harness.platformBack.lastEnabled == true) }
+            // The home root leaves Back to the system (predictive back-to-home on Android).
+            runOnIdle { assertEquals(false, harness.platformBack.lastEnabled) }
 
             runOnIdle { harness.navigator!!.push(HomeDetail) }
             settle()
@@ -535,7 +536,11 @@ class SageTabShellTest {
             settle()
             onNodeWithText("Home root").assertIsDisplayed()
             onNodeWithText("Home detail").assertDoesNotExist()
-            runOnIdle { assertTrue(harness.platformBack.lastEnabled == true) }
+            runOnIdle { assertEquals(false, harness.platformBack.lastEnabled) }
+
+            navItem("Browse").performClick()
+            settle()
+            runOnIdle { assertEquals(true, harness.platformBack.lastEnabled) }
         }
 
     @Test
@@ -590,7 +595,8 @@ class SageTabShellTest {
     @Test
     fun `Back at the home root calls onOuterBack exactly once`() = runComposeUiTest {
         val harness = setupHarness()
-        runOnIdle { assertTrue(harness.platformBack.lastEnabled == true) }
+        // The platform handler is disabled here; desktop and explicit back() still reach it.
+        runOnIdle { assertEquals(false, harness.platformBack.lastEnabled) }
 
         platformBack(harness)
         runOnIdle { assertEquals(1, harness.outerBacks) }
