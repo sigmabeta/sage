@@ -218,7 +218,9 @@ playback, sync, downloads, a connection — is `@SingleIn(AppScope::class)`, own
 
 - Define each destination once as a shared type in a KMP module, with its route key in the
   feature's `:api`. Encode and decode it in one pure codec used by navigation, browser history and
-  deep links; do not repeat route strings or a URL grammar per app.
+  deep links; do not repeat route strings or a URL grammar per app. Build it on
+  `:common:route-url`'s `RouteUrlCodec` and `DeepLinkParser`, keeping only the app's URL table,
+  capability filter, tab canonicalisation and shell-target adapter app-side.
 - A parameterized destination must have a screen/ViewModel identity that includes its arguments, or
   its own ViewModel store. Otherwise two different arguments share one ViewModel; test that pushing
   two values produces two states.
