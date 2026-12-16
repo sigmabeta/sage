@@ -8,7 +8,8 @@
 #   scripts/verify.sh --rerun               # force every Gradle task to execute (no up-to-date, no cache)
 #   scripts/verify.sh --list                # print the task names
 #
-# Tasks, in order: config (the configuration check), static-analysis (ktlint + detekt, every module,
+# Tasks, in order: daemon-args (every app's daemon JVM args match SAGE's gradle.properties),
+# config (the configuration check), static-analysis (ktlint + detekt, every module,
 # plus the Android API check of every sage.jvm module),
 # unit-test (every module's JVM, Android host and plain JVM tests; fails if a module with test sources
 # ran none, or nothing ran at all), android-compile (every module's assemble, release included),
@@ -32,6 +33,7 @@ VERIFY_ROOT="$ROOT"
 VERIFY_SUBMODULE=""
 VERIFY_GRADLE_FLAGS=(--build-cache --console=plain)
 VERIFY_TASKS=(
+  "daemon-args|shell|scripts/check-daemon-args.sh"
   "config|gradle|help"
   "static-analysis|gradle|ktlintCheck detekt androidApiCheck --continue"
   "unit-test|fn|verify_unit_tests"

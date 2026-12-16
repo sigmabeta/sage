@@ -30,7 +30,7 @@ jobs:
         include:
           - name: config and static analysis
             artifact: config-static-analysis
-            tasks: config static-analysis
+            tasks: daemon-args config static-analysis
           - name: unit tests
             artifact: unit-test
             tasks: unit-test

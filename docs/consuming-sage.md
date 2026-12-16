@@ -88,6 +88,24 @@ dependencies {
 > **Note:** SAGE imports the shared version catalog, so you get all library version aliases
 > (`libs.kotlinx.coroutines.core`, `libs.androidx.compose.bom`, etc.) without maintaining a separate TOML file.
 
+## Daemon JVM args
+
+Gradle and the Kotlin compiler reuse a running daemon only when its JVM arguments match. Put these two
+lines in your root `gradle.properties`, copied verbatim from SAGE's root `gradle.properties`:
+
+```properties
+org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC
+kotlin.daemon.jvmargs=-Xmx4g -XX:+UseParallelGC
+```
+
+Matching values let builds of different SAGE repos on one machine share daemons; differing values start
+separate ones. `sage/scripts/check-daemon-args.sh` fails when the app drifts from SAGE's values or a
+tracked build/CI file passes `-Dorg.gradle.jvmargs` or `-Pkotlin.daemon.jvmargs` on the command line. Add
+it to your `scripts/ci/verify.sh` task table as `"daemon-args|shell|sage/scripts/check-daemon-args.sh"`,
+or call it directly from a gate that does not use `verify-lib`. If one job needs a larger heap, lower its
+concurrency instead of passing a command-line override. Change the values only in SAGE's root
+`gradle.properties`: apps pick them up on the next SAGE bump, where the check flags apps not yet updated.
+
 ## 3. CI setup
 
 After `checkout`, initialize the submodule before running Gradle:
