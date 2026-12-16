@@ -75,15 +75,16 @@ private object BrowserDetail : Screen {
     }
 }
 
-private class BrowserTab(key: String, label: String, root: Screen) : ShellTab(
-    key = key,
-    navItem = ShellNavItem(
+private class BrowserTab(key: String, label: String, root: Screen) :
+    ShellTab(
         key = key,
-        label = label,
-        icon = { Box(Modifier.size(24.dp)) },
-    ),
-    root = root,
-)
+        navItem = ShellNavItem(
+            key = key,
+            label = label,
+            icon = { Box(Modifier.size(24.dp)) },
+        ),
+        root = root,
+    )
 
 private val browserTabs = listOf(
     BrowserTab("a", "Tab A", BrowserARoot),
@@ -105,11 +106,11 @@ private fun encodeTarget(target: ShellTarget): String? {
 private fun decodeUrl(location: String): ShellTarget? {
     val path = location.substringBefore('?').trimEnd('/')
     val parts = path.split('/').filter { it.isNotEmpty() }
-    val tabKey = parts.firstOrNull() ?: return null
-    if (browserTabs.none { it.key == tabKey }) return null
-    return when (parts.size) {
-        1 -> ShellTarget(tabKey)
-        2 -> browserScreens[parts[1]]?.let { ShellTarget(tabKey, it) }
+    val tabKey = parts.firstOrNull()?.takeIf { key -> browserTabs.any { it.key == key } }
+    return when {
+        tabKey == null -> null
+        parts.size == 1 -> ShellTarget(tabKey)
+        parts.size == 2 -> browserScreens[parts[1]]?.let { ShellTarget(tabKey, it) }
         else -> null
     }
 }

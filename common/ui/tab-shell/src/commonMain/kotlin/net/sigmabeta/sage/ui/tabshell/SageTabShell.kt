@@ -264,7 +264,8 @@ private class DefaultShellNavigator(
     private val activeTabNavigator: ShellActiveTabNavigator,
     private val homeTabKey: String,
     private val onOuterBack: () -> Unit,
-) : ShellNavigator, ShellNavigation<ShellTarget> {
+) : ShellNavigator,
+    ShellNavigation<ShellTarget> {
     /**
      * The external target waiting for its tab's inner navigator to register. Set by [navigateTo];
      * cleared by [applyPendingTarget].
