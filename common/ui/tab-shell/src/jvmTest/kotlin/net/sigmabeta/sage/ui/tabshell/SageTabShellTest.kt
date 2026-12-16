@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -131,6 +132,40 @@ private class TitleScreen(
     override fun Content() {
         ReportShellTitle(model)
         Text("Title screen", Modifier.testTag("screen-$key"))
+    }
+}
+
+/** Declares its chrome and title as properties instead of requesting them from its content. */
+private class DeclaredChromeScreen(
+    override val key: String,
+    title: String,
+    hideTopBar: Boolean = false,
+) : Screen,
+    ShellChromeScreen {
+    override val shellChrome: ShellChrome? =
+        if (hideTopBar) ShellChrome(showTopBar = false) else null
+    override val shellTitle: TitleBarModel = TitleBarModel(title = title)
+
+    @Composable
+    override fun Content() {
+        Text("Declared $key", Modifier.testTag("screen-$key"))
+    }
+}
+
+/** Hides the nav bar through a request, under a key another tab can use too. */
+private class SharedKeyHideNavScreen : Screen {
+    override val key: String = "shared"
+
+    @Composable
+    override fun Content() {
+        RequestShellChrome(ShellChrome(showNavBar = false))
+        val requestKey = LocalShellScreenKey.current
+        SideEffect { lastRequestKey = requestKey }
+        Text("Shared", Modifier.testTag("screen-shared"))
+    }
+
+    companion object {
+        var lastRequestKey: String? = null
     }
 }
 
@@ -574,6 +609,83 @@ class SageTabShellTest {
             onNodeWithText("Browse detail").assertIsDisplayed()
             runOnIdle { assertTrue(harness.navigator!!.canPop) }
         }
+
+    @Test
+    fun `a ShellChromeScreen's chrome applies from its first frame`() = runComposeUiTest {
+        var barEntries = 0
+        val harness = setupHarness(
+            topBar = { harness ->
+                ShellTopBarOptions(
+                    menuDescription = "Menu",
+                    backDescription = "Back",
+                    onMenu = { harness.menuClicks++ },
+                    titleContent = { model ->
+                        DisposableEffect(Unit) {
+                            barEntries++
+                            onDispose {}
+                        }
+                        Text(model?.title ?: "none")
+                    },
+                )
+            },
+        )
+        runOnIdle { harness.navigator!!.push(DeclaredChromeScreen("hidden-a", "A", hideTopBar = true)) }
+        settle()
+        onNodeWithTag(SHELL_TOP_BAR_TAG).assertDoesNotExist()
+        val entriesBefore = barEntries
+
+        // Hidden to hidden: a frame of default chrome would bring the bar back in between.
+        runOnIdle { harness.navigator!!.push(DeclaredChromeScreen("hidden-b", "B", hideTopBar = true)) }
+        settle()
+        onNodeWithTag(SHELL_TOP_BAR_TAG).assertDoesNotExist()
+        assertEquals(entriesBefore, barEntries)
+    }
+
+    @Test
+    fun `a ShellChromeScreen's title applies from its first frame`() = runComposeUiTest {
+        val titles = mutableListOf<String?>()
+        val harness = setupHarness(
+            topBar = { harness ->
+                ShellTopBarOptions(
+                    menuDescription = "Menu",
+                    backDescription = "Back",
+                    onMenu = { harness.menuClicks++ },
+                    titleContent = { model ->
+                        val title = model?.title
+                        SideEffect { if (titles.lastOrNull() != title) titles += title }
+                        Text(title ?: "none")
+                    },
+                )
+            },
+        )
+        runOnIdle { harness.navigator!!.push(DeclaredChromeScreen("titled-a", "A")) }
+        settle()
+        onNodeWithText("A").assertIsDisplayed()
+        titles.clear()
+
+        runOnIdle { harness.navigator!!.push(DeclaredChromeScreen("titled-b", "B")) }
+        settle()
+        onNodeWithText("B").assertIsDisplayed()
+        assertEquals(listOf<String?>("B"), titles)
+    }
+
+    @Test
+    fun `chrome requests are filed under the tab and screen key`() = runComposeUiTest {
+        val harness = setupHarness()
+        runOnIdle { harness.navigator!!.push(SharedKeyHideNavScreen()) }
+        settle()
+        onNodeWithTag("sage-nav-bar").assertDoesNotExist()
+        runOnIdle { assertEquals("home/shared", SharedKeyHideNavScreen.lastRequestKey) }
+
+        // The same screen key in another tab files its own request, so neither tab's screen can
+        // clear the other's. (The nav bar is hidden, so switch through the navigator.)
+        runOnIdle { harness.navigator!!.selectTab("browse") }
+        settle()
+        runOnIdle { harness.navigator!!.push(SharedKeyHideNavScreen()) }
+        settle()
+        onNodeWithTag("sage-nav-bar").assertDoesNotExist()
+        runOnIdle { assertEquals("browse/shared", SharedKeyHideNavScreen.lastRequestKey) }
+    }
 
     @Test
     fun `Back at a non-home root selects home at its root`() = runComposeUiTest {

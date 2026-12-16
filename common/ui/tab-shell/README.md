@@ -69,18 +69,35 @@ fun PlayerScreen() {
 }
 ```
 
+Chrome and title known up front belong on the screen itself, through `ShellChromeScreen`:
+
+```kotlin
+object SettingsScreen : Screen, ShellChromeScreen {
+    override val shellChrome = ShellChrome(showBottomOverlay = false)
+    override val shellTitle = TitleBarModel(title = "Settings")
+    // ...
+}
+```
+
+- The shell reads `ShellChromeScreen.shellChrome` and `shellTitle` from the active top screen while
+  it composes, so they apply from the screen's first frame. `null` keeps `defaultChrome` or the tab
+  label.
 - `RequestShellChrome(chrome)` registers a `ShellChrome` request for the screen that calls it while
-  that screen is composed; `ReportShellTitle(model)` does the same for a `TitleBarModel`.
-- Requests are keyed by the screen making them. `SageTabShell` provides an internal per-screen key
-  to each screen inside its tab's `SlideTransition`, and `RequestShellChrome`/`ReportShellTitle`
-  register in a `DisposableEffect` and remove the entry on dispose.
-- The effective chrome and title are those of the shell's active top screen (`activeScreen`), else
-  `defaultChrome` for chrome and no report (so the title falls back to the tab label) for the
-  title. That gives reset-to-defaults on every route change without the ordering race between a
-  shell reset effect and the new screen's request, and stops the outgoing screen's request from
-  applying the moment the route changes.
-- `LocalShellChrome` exposes the `ShellChromeController` itself for code that needs the controller
-  in an effect; screens should use the two request composables.
+  that screen is composed; `ReportShellTitle(model)` does the same for a `TitleBarModel`. They
+  register in a `DisposableEffect`, so they apply from the frame after the screen first composes:
+  use them for chrome or titles that change while the screen is shown. A request wins over the
+  screen's `ShellChromeScreen` declaration.
+- Requests are keyed by the tab and screen making them (`"<tab key>/<screen key>"`): `SageTabShell`
+  provides an internal per-screen key to each screen inside its tab's `SlideTransition`, and the
+  request removes its entry on dispose. The same screen key in two tabs therefore files two
+  separate requests.
+- The effective chrome and title are those of the shell's active top screen, else
+  `defaultChrome` for chrome and no title (so the title falls back to the tab label). That gives
+  reset-to-defaults on every route change without the ordering race between a shell reset effect
+  and the new screen's request, and stops the outgoing screen's request from applying the moment
+  the route changes.
+- The chrome controller behind the requests is internal; screens use `ShellChromeScreen` and the two
+  request composables.
 
 ## The top bar
 
@@ -97,8 +114,8 @@ The title text is the reported `title` or, without one, the current tab's `navIt
 leading affordance is Back when the reported `TitleBarModel.shouldShowBack` is true, or when there
 is no report and the active tab can pop (a tabless screen is always pushed, so it gets Back);
 otherwise it is Menu when `onMenu` is set, else nothing. The bar's visibility is the effective
-chrome's `showTopBar`; the shell scrolls it with its own `TopBarScroll` and re-expands it on route
-changes.
+chrome's `showTopBar`, applied once by `SageNavScaffold`, which expands/shrinks and fades the bar;
+the shell scrolls it with its own `TopBarScroll` and re-expands it on route changes.
 
 ## Navigation
 

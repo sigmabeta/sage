@@ -52,8 +52,10 @@ internal const val SHELL_TOP_BAR_TAG = "sage-tab-shell-top-bar"
  *   `ReExpandTopBarOnRouteChange` runs on the same key.
  * - The shell owns the top bar ([ShellTopBarOptions]), scrolling it with its [TopBarScroll]. Chrome
  *   and title come from the active top screen's [RequestShellChrome] and [ReportShellTitle]
- *   requests, falling back to [defaultChrome] and the current tab's label.
- * - [LocalShellNavigator] and [LocalShellChrome] are provided to every screen.
+ *   requests, else what it declares as a [ShellChromeScreen] (read during composition, so it
+ *   applies from the screen's first frame), falling back to [defaultChrome] and the current tab's
+ *   label. [SageNavScaffold] is the only gate on the top bar's visibility, so it animates.
+ * - [LocalShellNavigator] is provided to every screen.
  * - When [LocalShellBrowserNavigation] provides a bridge, the shell reports each route as a
  *   [ShellTarget] and lets the bridge own Back while an app history entry exists behind the
  *   current one. Without a bridge nothing about navigation changes.
@@ -104,8 +106,9 @@ fun SageTabShell(
         val route = shellRouteFor(currentTab, activeScreen)
         val routeKey = shellRouteKey(currentTab.key, activeScreen.key)
         val topBarScroll = rememberTopBarScroll()
-        val chrome = chromeController.chromeFor(activeScreen.key, defaultChrome)
-        val reportedTitle = chromeController.titleFor(activeScreen.key)
+        // Requests are filed under the same tab-and-screen key as the route.
+        val chrome = chromeController.chromeFor(routeKey, activeScreen, defaultChrome)
+        val reportedTitle = chromeController.titleFor(routeKey, activeScreen)
         val canPop = activeNavigator?.canPop == true
         val platformBack = LocalShellPlatformBack.current
 
@@ -176,7 +179,6 @@ fun SageTabShell(
                         tabLabel = currentTab.navItem.label,
                         canPop = canPop,
                         scroll = topBarScroll,
-                        visible = chrome.showTopBar,
                         onBack = back,
                     )
                 },
@@ -199,7 +201,6 @@ private fun ShellTopBarContent(
     tabLabel: String,
     canPop: Boolean,
     scroll: TopBarScroll,
-    visible: Boolean,
     onBack: () -> Unit,
 ) {
     val leading: TopBarLeading = when (
@@ -223,7 +224,6 @@ private fun ShellTopBarContent(
             titleContent = { titleContent(reported) },
             scroll = scroll,
             leading = leading,
-            visible = visible,
             centered = options.centered,
             colors = options.colors,
             actions = options.actions,
@@ -234,7 +234,6 @@ private fun ShellTopBarContent(
             title = shellTopBarTitle(reported, tabLabel),
             scroll = scroll,
             leading = leading,
-            visible = visible,
             centered = options.centered,
             colors = options.colors,
             actions = options.actions,

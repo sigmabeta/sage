@@ -2,6 +2,10 @@ package net.sigmabeta.sage.ui.navscaffold
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
@@ -78,6 +82,10 @@ internal const val NAV_BAR_TAG = "sage-nav-bar"
  *   is shown; an overlay that draws nothing reserves zero.
  * - The snackbar host pads `safeDrawing` horizontally, plus the bottom edge when no bottom bar
  *   covers it, and sits above the reserved bottom-overlay height.
+ * - [ShellChrome.showTopBar] is the only gate on the [topBar] slot: the scaffold shows and hides it
+ *   with an expand/shrink and fade, whatever the slot draws. Callers leave the slot's own
+ *   visibility alone (for `SageTopBar`, keep the default `visible = true`), so the bar is not
+ *   gated twice and the animation plays.
  * - [TopBarCollapse] decides whether the top-bar nested-scroll connection is attached.
  *
  * When [snackbarHostState] is null no snackbar host is drawn.
@@ -150,7 +158,12 @@ fun SageNavScaffold(
                 .imePadding()
                 .then(scrollModifier),
             topBar = {
-                if (chrome.showTopBar) {
+                // The single visibility gate for the top bar; the slot itself stays visible.
+                AnimatedVisibility(
+                    visible = chrome.showTopBar,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
                     topBar()
                 }
             },

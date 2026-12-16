@@ -128,26 +128,30 @@ class TabShellPolicyTest {
     }
 
     @Test
-    fun `effective chrome is the active screen request else the default`() {
+    fun `effective chrome is the active screen request, else its declared chrome, else the default`() {
         val hiddenTop = ShellChrome(showTopBar = false)
         val hiddenNav = ShellChrome(showNavBar = false)
-        val requests = mapOf("a" to hiddenTop, "b" to hiddenNav)
+        val requests = mapOf("home/a" to hiddenTop, "home/b" to hiddenNav)
         val fallback = ShellChrome(showBottomOverlay = false)
 
-        assertEquals(hiddenTop, effectiveShellChrome(requests, "a", ShellChrome.Default))
-        assertEquals(hiddenNav, effectiveShellChrome(requests, "b", ShellChrome.Default))
-        assertEquals(fallback, effectiveShellChrome(requests, "c", fallback))
-        assertEquals(fallback, effectiveShellChrome(requests, null, fallback))
+        assertEquals(hiddenTop, effectiveShellChrome(requests, "home/a", null, ShellChrome.Default))
+        assertEquals(hiddenNav, effectiveShellChrome(requests, "home/b", hiddenTop, ShellChrome.Default))
+        assertEquals(hiddenTop, effectiveShellChrome(requests, "home/c", hiddenTop, fallback))
+        assertEquals(fallback, effectiveShellChrome(requests, "home/c", null, fallback))
+        // Another tab's request under the same screen key does not apply.
+        assertEquals(fallback, effectiveShellChrome(requests, "browse/a", null, fallback))
     }
 
     @Test
-    fun `effective title is the active screen report else null`() {
+    fun `effective title is the active screen report, else its declared title, else null`() {
         val reported = TitleBarModel(title = "Reported", subtitle = "Sub")
-        val reports = mapOf("a" to reported)
+        val declared = TitleBarModel(title = "Declared")
+        val reports = mapOf("home/a" to reported)
 
-        assertEquals(reported, effectiveShellTitle(reports, "a"))
-        assertNull(effectiveShellTitle(reports, "b"))
-        assertNull(effectiveShellTitle(reports, null))
+        assertEquals(reported, effectiveShellTitle(reports, "home/a", declared))
+        assertEquals(declared, effectiveShellTitle(reports, "home/b", declared))
+        assertNull(effectiveShellTitle(reports, "home/b", null))
+        assertNull(effectiveShellTitle(reports, "browse/a", null))
     }
 
     @Test

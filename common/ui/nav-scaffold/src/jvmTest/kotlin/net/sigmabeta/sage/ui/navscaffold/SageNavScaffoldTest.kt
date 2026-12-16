@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
@@ -158,6 +159,26 @@ class SageNavScaffoldTest {
         }
         onNodeWithTag("top-bar").assertDoesNotExist()
         onNodeWithTag("content").assertIsDisplayed()
+    }
+
+    @Test
+    fun `hiding the top bar animates it out instead of dropping it`() = runComposeUiTest {
+        val chrome = mutableStateOf(ShellChrome.Default)
+        setContent {
+            MaterialTheme { TestScaffold(widthClass = WidthClass.COMPACT, chrome = chrome.value) }
+        }
+        onNodeWithTag("top-bar").assertIsDisplayed()
+
+        mainClock.autoAdvance = false
+        runOnIdle { chrome.value = ShellChrome(showTopBar = false) }
+        mainClock.advanceTimeByFrame()
+        mainClock.advanceTimeByFrame()
+        // Mid-animation the bar is still there, shrinking.
+        onNodeWithTag("top-bar").assertExists()
+
+        mainClock.autoAdvance = true
+        settle()
+        onNodeWithTag("top-bar").assertDoesNotExist()
     }
 
     @Test

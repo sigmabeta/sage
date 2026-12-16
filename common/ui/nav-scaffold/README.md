@@ -40,7 +40,6 @@ SageNavScaffold(
             title = title,
             scroll = scroll,
             leading = TopBarLeading.Menu(description = menuText, onClick = onMenu),
-            visible = chrome.showTopBar,
         )
     },
     snackbarHostState = snackbarHostState,
@@ -50,7 +49,9 @@ SageNavScaffold(
 ```
 
 `SageNavScaffold` applies the inner `Scaffold`'s padding to the content and wraps it with the side
-and bottom-inset locals. When `snackbarHostState` is null no snackbar host is drawn.
+and bottom-inset locals. `ShellChrome.showTopBar` is the only gate on the `topBar` slot: the
+scaffold expands/shrinks and fades whatever the slot draws, so the slot should not hide itself too
+(leave `SageTopBar`'s `visible` at its default). When `snackbarHostState` is null no snackbar host is drawn.
 
 ## Bottom overlay
 
