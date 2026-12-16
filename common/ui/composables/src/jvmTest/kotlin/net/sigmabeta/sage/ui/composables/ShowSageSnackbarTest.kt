@@ -95,6 +95,42 @@ class ShowSageSnackbarTest {
     }
 
     @Test
+    fun `the default duration is short without an action`() = runTest(UnconfinedTestDispatcher()) {
+        val job = launch { host.showSageSnackbar(event(withAction = false)) }
+
+        val data = assertNotNull(host.currentSnackbarData)
+        assertEquals(SnackbarDuration.Short, data.visuals.duration)
+        data.dismiss()
+        job.join()
+    }
+
+    @Test
+    fun `the default duration is indefinite with an action`() = runTest(UnconfinedTestDispatcher()) {
+        val job = launch { host.showSageSnackbar(event(withAction = true)) }
+
+        val data = assertNotNull(host.currentSnackbarData)
+        assertEquals(SnackbarDuration.Indefinite, data.visuals.duration)
+        data.dismiss()
+        job.join()
+    }
+
+    @Test
+    fun `an explicit duration overrides the policy`() = runTest(UnconfinedTestDispatcher()) {
+        val cases = listOf(
+            true to SnackbarDuration.Short,
+            false to SnackbarDuration.Indefinite,
+        )
+        for ((withAction, duration) in cases) {
+            val job = launch { host.showSageSnackbar(event(withAction = withAction), duration) }
+
+            val data = assertNotNull(host.currentSnackbarData)
+            assertEquals(duration, data.visuals.duration)
+            data.dismiss()
+            job.join()
+        }
+    }
+
+    @Test
     fun `cancelling while showing sends nothing`() = runTest(UnconfinedTestDispatcher()) {
         val job = launch { host.showSageSnackbar(event(), DURATION) }
         assertNotNull(host.currentSnackbarData)
