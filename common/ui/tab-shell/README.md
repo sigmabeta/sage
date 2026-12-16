@@ -265,6 +265,11 @@ With a bridge provided, `SageTabShell`:
   the resulting `popstate` drives the shell; otherwise the shell's pop policy runs and marks the
   next report as a replace.
 
+Because Back is browser-first on the web, the [Back policy](#back-policy) only runs when no app
+entry is behind the current one. In particular the "non-home tab root → home tab" rule is skipped
+whenever there is history to walk: Back at a tab root returns to whatever entry came before it
+(another tab, or a pushed screen in another tab), as browser Back would, rather than to the home tab.
+
 ### Native deep links
 
 Native deep links need nothing new: an Android intent or desktop launch argument is just a

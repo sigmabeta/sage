@@ -57,6 +57,9 @@ val LocalListSideInsets = compositionLocalOf { WindowInsets(0, 0, 0, 0) }
  * navigation-bar padding then reads [navigationBarBottomInset], so a scaffold that already covers
  * that edge (a bottom bar, or the IME padding above the keyboard) does not get the system navigation
  * bar counted twice. When nothing is consumed, the helper returns the full navigation-bar inset.
+ *
+ * Consumed insets are reported after layout, so the first layout uses the full navigation-bar
+ * inset and the padding shrinks once the consumed insets arrive, as with Material's `Scaffold`.
  */
 @Stable
 class ConsumedWindowInsetsState internal constructor(initial: WindowInsets) {
