@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasNoClickAction
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
@@ -36,20 +39,24 @@ class SettingControlRowsUiTest {
 
     private data object Decrease : SageAction()
     private data object Increase : SageAction()
+    private data class Moved(val v: Float) : SageAction()
+    private data object Finished : SageAction()
 
     private fun slider(
         settingId: String = "volume",
         valueText: String? = "40",
         decreaseEnabled: Boolean = true,
         increaseEnabled: Boolean = false,
+        onValueChangeFinished: SageAction = SageAction.Noop,
     ) = SliderListModel(
         settingId = settingId,
         name = "Volume",
         value = 40f,
         valueRange = 0f..100f,
-        onValueChange = { Decrease },
-        sliderContentDescription = "Volume slider",
+        onValueChange = { Moved(it) },
+        sliderContentDescription = "Adjust volume",
         valueText = valueText,
+        onValueChangeFinished = onValueChangeFinished,
         decrease = StepControl(
             action = Decrease,
             enabled = decreaseEnabled,
@@ -109,9 +116,31 @@ class SettingControlRowsUiTest {
     }
 
     @Test
-    fun `slider row exposes slider content description`() = runComposeUiTest {
+    fun `slider row exposes slider content description and state description`() = runComposeUiTest {
         render(slider())
-        onNodeWithContentDescription("Volume slider").assertExists()
+        onNodeWithContentDescription("Adjust volume").assertExists()
+        val node = onNodeWithContentDescription("Adjust volume").fetchSemanticsNode()
+        assertEquals("40", node.config[SemanticsProperties.StateDescription])
+    }
+
+    @Test
+    fun `slider set progress sends value action`() = runComposeUiTest {
+        render(slider())
+        onNodeWithContentDescription("Adjust volume")
+            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+                check(setProgress(60f))
+            }
+        assertEquals(listOf<SageAction>(Moved(60f)), sent.filterNot { it == SageAction.Noop })
+    }
+
+    @Test
+    fun `slider on value change finished reaches the sink`() = runComposeUiTest {
+        render(slider(onValueChangeFinished = Finished))
+        onNodeWithContentDescription("Adjust volume")
+            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+                check(setProgress(60f))
+            }
+        assertTrue(Finished in sent, "Sent actions: $sent")
     }
 
     @Test

@@ -3,7 +3,9 @@ package net.sigmabeta.sage.components
 import net.sigmabeta.sage.appcomm.SageAction
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SettingControlModelsTest {
     private data class ValueChanged(val value: Float) : SageAction()
@@ -29,6 +31,18 @@ class SettingControlModelsTest {
         assertNull(model.increase)
         assertEquals(SageAction.Noop, model.onValueChangeFinished)
         assertEquals(ValueChanged(12f), model.onValueChange(12f))
+    }
+
+    @Test
+    fun `slider rejects negative steps`() {
+        val error = assertFailsWith<IllegalArgumentException> { slider().copy(steps = -1) }
+        assertTrue(error.message.orEmpty().contains("steps"), error.message)
+    }
+
+    @Test
+    fun `slider rejects reversed value range`() {
+        val error = assertFailsWith<IllegalArgumentException> { slider().copy(valueRange = 10f..0f) }
+        assertTrue(error.message.orEmpty().contains("valueRange"), error.message)
     }
 
     @Test

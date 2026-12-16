@@ -7,6 +7,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.StepControl
@@ -33,10 +36,15 @@ internal fun StepButton(
 }
 
 @Composable
-internal fun StepperValue(value: String) {
+internal fun StepperValue(
+    value: String,
+    alignment: Alignment = Alignment.Center,
+) {
     Box(
-        modifier = Modifier.widthIn(min = STEPPER_VALUE_MIN_WIDTH),
-        contentAlignment = Alignment.CenterEnd,
+        modifier = Modifier
+            .widthIn(min = STEPPER_VALUE_MIN_WIDTH)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        contentAlignment = alignment,
     ) {
         TextValue(value = value)
     }

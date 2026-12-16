@@ -65,23 +65,25 @@ fun LabeledThingy(
  * action. Use it for rows whose own controls (a slider, step buttons) take input.
  */
 @Composable
-fun LabeledThingyRow(
+internal fun LabeledThingyRow(
     label: String,
     thingy: @Composable RowScope.() -> Unit,
     modifier: Modifier,
     padding: PaddingValues,
-    labelFontWeight: FontWeight? = null,
 ) {
     LabeledThingyLine(
         label = label,
         thingy = thingy,
-        modifier = modifier
-            .outerFocusPadding(padding)
-            .fillMaxWidth()
-            .padding(padding.innerFocusPadding()),
-        labelFontWeight = labelFontWeight,
+        modifier = modifier.labeledRowPadding(padding),
     )
 }
+
+/** The shared outer/inner horizontal padding chain for a non-clickable labelled row. */
+@Composable
+internal fun Modifier.labeledRowPadding(padding: PaddingValues): Modifier = this
+    .outerFocusPadding(padding)
+    .fillMaxWidth()
+    .padding(padding.innerFocusPadding())
 
 /** A label line without padding chrome: callers apply their own row padding around it. */
 @Composable
