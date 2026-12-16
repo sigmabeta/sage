@@ -95,6 +95,7 @@ include(
     ":common:settings:general",
     ":common:storage:common",
     ":common:time",
+    ":common:tui",
     ":common:viewmodel-factory",
     ":common:web-shell",
     ":common:ui:component-library",
