@@ -112,23 +112,16 @@ internal fun selectedNavKey(currentTabKey: String, activeScreen: Screen): String
     if (activeScreen is TablessScreen) null else currentTabKey
 
 /**
- * The screen the shell treats as active: the registered top of [currentTabKey]'s stack when the
- * registration belongs to that tab, otherwise the tab's own [currentTabRoot].
+ * The screen the shell treats as active: the top of the current tab's registered stack
+ * ([registeredScreen]), or the tab's own [currentTabRoot] while that tab has no navigator yet.
  *
- * The tab registration is installed by a `DisposableEffect`, so for the frame after a tab switch it
- * can still name the outgoing tab's navigator. Ignoring an old registration keeps the route and
- * chrome from briefly reading the outgoing tab's screen.
+ * Registration is installed by a `DisposableEffect`, so a tab composed for the first time has no
+ * navigator for the frame after it is selected; the route and chrome read its root meanwhile.
  */
 internal fun activeScreenFor(
-    currentTabKey: String,
     currentTabRoot: Screen,
-    registeredTabKey: String?,
     registeredScreen: Screen?,
-): Screen = if (registeredTabKey == currentTabKey) {
-    registeredScreen ?: currentTabRoot
-} else {
-    currentTabRoot
-}
+): Screen = registeredScreen ?: currentTabRoot
 
 /** The visible route for [tab] with [activeScreen] on top; `top` is null at the tab's root. */
 internal fun shellRouteFor(tab: ShellTab, activeScreen: Screen): ShellRoute =

@@ -5,12 +5,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import cafe.adriel.voyager.core.annotation.ExperimentalVoyagerApi
 import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
@@ -21,37 +19,33 @@ import cafe.adriel.voyager.transitions.SlideTransition
 import net.sigmabeta.sage.ui.voyager.WithPerScreenViewModelStore
 
 /**
- * Holds the active tab's inner [Navigator] so the shell can pop a tab's pushed screens from outside
- * that tab's composition.
+ * Holds each composed tab's inner [Navigator], keyed by tab, so the shell can drive a tab's stack
+ * from outside that tab's composition.
  *
- * [tabKey] names the tab that registered [navigator]. The registration is a composition side
- * effect, so it can still point at the outgoing tab for one frame after a switch; anything that
- * acts on the current tab goes through [navigatorFor] rather than reading [navigator] directly.
+ * A tab registers when its content enters composition and unregisters when it leaves, so during a
+ * switch both the outgoing and the incoming tab are registered. A tab revived during its own exit
+ * animation (A → B → A inside the switch) never left composition, so it is still registered. The
+ * registration is a composition side effect: a tab composed for the first time has no navigator
+ * until the frame after the switch, and [navigatorFor] returns null meanwhile.
  */
 @Stable
 internal class ShellActiveTabNavigator(
     rootResets: Set<String> = emptySet(),
 ) {
-    var tabKey: String? by mutableStateOf(null)
-        private set
-
-    var navigator: Navigator? by mutableStateOf(null)
-        private set
+    private val navigators = mutableStateMapOf<String, Navigator>()
 
     /** Tabs left through a switch; each reopens at its root when it is next composed. */
     private val rootResetsOnEntry = rootResets.toMutableSet()
 
-    /** Registers [navigator] as [tabKey]'s stack, replacing any previous registration. */
+    /** Registers [navigator] as [tabKey]'s stack. */
     fun register(tabKey: String, navigator: Navigator) {
-        this.tabKey = tabKey
-        this.navigator = navigator
+        navigators[tabKey] = navigator
     }
 
-    /** Clears the registration only if [navigator] is still the registered one. */
-    fun unregister(navigator: Navigator) {
-        if (this.navigator === navigator) {
-            this.navigator = null
-            this.tabKey = null
+    /** Removes [tabKey]'s registration only if [navigator] is still the one registered for it. */
+    fun unregister(tabKey: String, navigator: Navigator) {
+        if (navigators[tabKey] === navigator) {
+            navigators.remove(tabKey)
         }
     }
 
@@ -73,8 +67,8 @@ internal class ShellActiveTabNavigator(
         rootResetsOnEntry -= tabKey
     }
 
-    /** The navigator registered for [tabKey], or null while another (outgoing) tab owns it. */
-    fun navigatorFor(tabKey: String): Navigator? = navigator.takeIf { this.tabKey == tabKey }
+    /** The navigator registered for [tabKey], or null before that tab's first composition lands. */
+    fun navigatorFor(tabKey: String): Navigator? = navigators[tabKey]
 
     companion object {
         /**
@@ -95,9 +89,9 @@ internal val LocalShellActiveTabNavigator = staticCompositionLocalOf<ShellActive
 }
 
 /**
- * Hosts one tab's inner back stack. Registering [navigator] together with its tab lets the shell
- * pop the active tab from outside this tab's composition. The registration can lag the selected
- * tab by one frame while tabs swap, so the shell goes through [activeScreenFor].
+ * Hosts one tab's inner back stack. Registering its navigator under the tab's key lets the shell
+ * drive the tab from outside this tab's composition. A tab composed for the first time registers
+ * one frame after it is selected, so the shell goes through [activeScreenFor].
  *
  * A tab left through a switch reopens at its root (see [shellTabNavigatorSaver]) without the stack
  * being popped while the switch animates: the exit animation keeps showing the screen the user was
@@ -130,7 +124,7 @@ internal fun ShellTabContent(tab: ShellTab) {
         ) { navigator ->
             DisposableEffect(tab.key, navigator) {
                 activeTabNavigator.register(tab.key, navigator)
-                onDispose { activeTabNavigator.unregister(navigator) }
+                onDispose { activeTabNavigator.unregister(tab.key, navigator) }
             }
             SlideTransition(navigator) { screen ->
                 WithPerScreenViewModelStore(screen) {

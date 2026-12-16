@@ -96,9 +96,7 @@ fun SageTabShell(
         val currentTab = tabNavigator.current as ShellTab
         val activeNavigator = activeTabNavigator.navigatorFor(currentTab.key)
         val activeScreen = activeScreenFor(
-            currentTabKey = currentTab.key,
             currentTabRoot = currentTab.root,
-            registeredTabKey = activeTabNavigator.tabKey,
             registeredScreen = activeNavigator?.lastItem,
         )
         val route = shellRouteFor(currentTab, activeScreen)
@@ -126,22 +124,30 @@ fun SageTabShell(
         }
 
         val reportRoute by rememberUpdatedState(onRouteChanged)
-        LaunchedEffect(routeKey, browserNavigation) {
+        LaunchedEffect(routeKey) {
             reportRoute(route)
-            val target = ShellTarget(route.tabKey, route.top)
-            val push = !navigation.consumeReplaceReport()
-            if (browserNavigation != null) {
-                browserNavigation.onRouteChanged(route = target, push = push)
+        }
+        // The browser report also re-runs when a pending navigation settles: applying a target
+        // with no screen leaves the route key unchanged, and its report was suppressed while
+        // pending.
+        val navigationSettled = navigation.pending == null
+        LaunchedEffect(routeKey, browserNavigation, navigationSettled) {
+            if (navigationSettled) {
+                val push = !navigation.consumeReplaceReport()
+                browserNavigation?.onRouteChanged(
+                    route = ShellTarget(route.tabKey, route.top),
+                    push = push,
+                )
             }
         }
         ReExpandTopBarOnRouteChange(topBarScroll, routeKey)
 
-        // An external route that switches tabs registers its inner navigator one frame later;
-        // apply the pending screen once that registration lands.
-        val pendingTarget = navigation.pendingTarget
-        LaunchedEffect(pendingTarget, activeNavigator, currentTab.key) {
-            if (pendingTarget != null && pendingTarget.tabKey == currentTab.key) {
-                navigation.applyPendingTarget()
+        // A tab composed for the first time registers its inner navigator one frame after it is
+        // selected; apply the pending navigation once that registration lands.
+        val pendingTabKey = navigation.pending?.tabKey
+        LaunchedEffect(pendingTabKey, activeNavigator, currentTab.key) {
+            if (pendingTabKey == currentTab.key) {
+                navigation.applyPending()
             }
         }
 
@@ -253,6 +259,18 @@ private fun ShellCurrentTab(tabNavigator: TabNavigator) {
 }
 
 /**
+ * A navigation waiting for [tabKey]'s inner navigator to register.
+ *
+ * With [rebuild] (from [ShellNavigator.navigateTo]) the tab's stack is first brought to the first
+ * of [screens]; the remaining [screens] are pushes made while the tab had no navigator yet.
+ */
+private data class PendingNavigation(
+    val tabKey: String,
+    val rebuild: Boolean,
+    val screens: List<Screen>,
+)
+
+/**
  * The shell's navigation operations, shared by tab taps, screens and external routes.
  *
  * All of them mutate the same two navigators, so the nav chrome, a pushed screen's calls and a deep
@@ -267,23 +285,23 @@ private class DefaultShellNavigator(
 ) : ShellNavigator,
     ShellNavigation<ShellTarget> {
     /**
-     * The external target waiting for its tab's inner navigator to register. Set by [navigateTo];
-     * cleared by [applyPendingTarget].
+     * The navigation waiting for its tab's inner navigator to register. Set by [navigateTo] and by
+     * a [push] into a tab that is not composed yet; cleared by [applyPending] or a tab tap.
      */
-    var pendingTarget: ShellTarget? by mutableStateOf(null)
+    var pending: PendingNavigation? by mutableStateOf(null)
         private set
 
     private val replaceNextReport = ReplaceNextReport()
 
     override val isExternalNavigationPending: Boolean
-        get() = pendingTarget != null
+        get() = pending != null
 
     /** Consumes the replace flag; the route report effect calls this once per report. */
     fun consumeReplaceReport(): Boolean = replaceNextReport.consume()
 
     /** Installs the host's browser bridge so Back lets it own the request first. */
     fun attachBrowser(browserNavigation: BrowserNavigation<ShellTarget>) {
-        backHook = { pendingTarget == null && browserNavigation.onBackRequested() }
+        backHook = { pending == null && browserNavigation.onBackRequested() }
     }
 
     private val currentTab: ShellTab
@@ -292,10 +310,16 @@ private class DefaultShellNavigator(
     private fun tabFor(key: String): ShellTab? = tabs.firstOrNull { it.key == key }
 
     override fun push(screen: Screen) {
-        val navigator = activeTabNavigator.navigatorFor(currentTab.key) ?: return
-        if (navigator.lastItem.key != screen.key) {
-            navigator.push(screen)
+        val tabKey = currentTab.key
+        val navigator = activeTabNavigator.navigatorFor(tabKey)
+        if (navigator == null) {
+            // The tab was just selected for the first time and registers next frame: queue it.
+            val queued = pending?.takeIf { it.tabKey == tabKey }
+            pending = queued?.copy(screens = queued.screens + screen)
+                ?: PendingNavigation(tabKey = tabKey, rebuild = false, screens = listOf(screen))
+            return
         }
+        pushUnlessOnTop(navigator, screen)
     }
 
     override fun pop(): Boolean {
@@ -336,6 +360,8 @@ private class DefaultShellNavigator(
 
     override fun selectTab(key: String) {
         val target = tabFor(key) ?: return
+        // A tab tap supersedes a navigation still waiting for its tab.
+        pending = null
         val current = currentTab
         when (tabTapFor(current.key, target.key)) {
             TabTap.PopToRoot -> activeTabNavigator.navigatorFor(current.key)?.popAll()
@@ -349,7 +375,11 @@ private class DefaultShellNavigator(
 
     override fun navigateTo(route: ShellTarget) {
         val tab = tabFor(route.tabKey) ?: return
-        pendingTarget = route
+        pending = PendingNavigation(
+            tabKey = tab.key,
+            rebuild = true,
+            screens = listOfNotNull(route.screen),
+        )
         val current = currentTab
         if (current.key != tab.key) {
             activeTabNavigator.resetToRootOnNextEntry(current.key)
@@ -357,31 +387,50 @@ private class DefaultShellNavigator(
             return
         }
         // Same tab: the navigator is already registered, so apply now instead of waiting for the
-        // pending-target effect.
-        applyPendingTarget()
+        // pending-navigation effect.
+        applyPending()
     }
 
-    /** Applies the pending target once its tab's navigator is available. */
-    fun applyPendingTarget() {
-        val target = pendingTarget ?: return
-        val navigator = tabFor(target.tabKey)?.let { activeTabNavigator.navigatorFor(it.key) } ?: return
-        navigator.popAll()
-        val screen = target.screen
-        if (screen != null && navigator.lastItem.key != screen.key) {
+    /** Applies the pending navigation once its tab's navigator is available. */
+    fun applyPending() {
+        val next = pending ?: return
+        val navigator = activeTabNavigator.navigatorFor(next.tabKey) ?: return
+        pending = null
+        val pushes = if (next.rebuild) {
+            showOnStack(navigator, next.screens.firstOrNull())
+            next.screens.drop(1)
+        } else {
+            next.screens
+        }
+        pushes.forEach { pushUnlessOnTop(navigator, it) }
+    }
+
+    /**
+     * Brings [navigator]'s stack to [screen]: back to the entry with its key when the stack holds
+     * one (keeping that instance and its state), otherwise to the root with [screen] pushed on it.
+     * A null [screen] means the tab's root.
+     */
+    private fun showOnStack(navigator: Navigator, screen: Screen?) {
+        if (screen != null && navigator.items.any { it.key == screen.key }) {
+            navigator.popUntil { it.key == screen.key }
+        } else {
+            navigator.popAll()
+            if (screen != null) pushUnlessOnTop(navigator, screen)
+        }
+    }
+
+    private fun pushUnlessOnTop(navigator: Navigator, screen: Screen) {
+        if (navigator.lastItem.key != screen.key) {
             navigator.push(screen)
         }
-        pendingTarget = null
     }
 
     override val route: ShellRoute
         get() {
             val tab = currentTab
-            val navigator = activeTabNavigator.navigatorFor(tab.key)
             val activeScreen = activeScreenFor(
-                currentTabKey = tab.key,
                 currentTabRoot = tab.root,
-                registeredTabKey = activeTabNavigator.tabKey,
-                registeredScreen = navigator?.lastItem,
+                registeredScreen = activeTabNavigator.navigatorFor(tab.key)?.lastItem,
             )
             return shellRouteFor(tab, activeScreen)
         }

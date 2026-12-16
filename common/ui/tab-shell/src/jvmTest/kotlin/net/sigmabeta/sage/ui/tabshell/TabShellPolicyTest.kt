@@ -1,8 +1,12 @@
 package net.sigmabeta.sage.ui.tabshell
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.SaverScope
+import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.navigator.Navigator
+import cafe.adriel.voyager.navigator.NavigatorDisposeBehavior
 import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.ui.navscaffold.ShellChrome
 import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
@@ -11,6 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class TabShellPolicyTest {
@@ -27,6 +32,17 @@ class TabShellPolicyTest {
         navItem = ShellNavItem(key = key, label = key, icon = {}),
         root = root,
     )
+
+    private object NoStateHolder : SaveableStateHolder {
+        @Composable
+        override fun SaveableStateProvider(key: Any, content: @Composable () -> Unit) = content()
+
+        override fun removeState(key: Any) = Unit
+    }
+
+    @OptIn(InternalVoyagerApi::class)
+    private fun stubNavigator(root: Screen): Navigator =
+        Navigator(listOf(root), root.key, NoStateHolder, NavigatorDisposeBehavior(true, true))
 
     private val homeRoot = ScreenStub("home-root")
     private val browseRoot = ScreenStub("browse-root")
@@ -55,42 +71,31 @@ class TabShellPolicyTest {
 
     @Test
     fun `the active screen falls back to the current tab root during registration lag`() {
-        assertEquals(
-            browseRoot,
-            activeScreenFor(
-                currentTabKey = "browse",
-                currentTabRoot = browseRoot,
-                registeredTabKey = "home",
-                registeredScreen = detail,
-            ),
-        )
-        assertEquals(
-            browseRoot,
-            activeScreenFor(
-                currentTabKey = "browse",
-                currentTabRoot = browseRoot,
-                registeredTabKey = null,
-                registeredScreen = detail,
-            ),
-        )
-        assertEquals(
-            detail,
-            activeScreenFor(
-                currentTabKey = "browse",
-                currentTabRoot = browseRoot,
-                registeredTabKey = "browse",
-                registeredScreen = detail,
-            ),
-        )
-        assertEquals(
-            browseRoot,
-            activeScreenFor(
-                currentTabKey = "browse",
-                currentTabRoot = browseRoot,
-                registeredTabKey = "browse",
-                registeredScreen = null,
-            ),
-        )
+        assertEquals(detail, activeScreenFor(currentTabRoot = browseRoot, registeredScreen = detail))
+        assertEquals(browseRoot, activeScreenFor(currentTabRoot = browseRoot, registeredScreen = null))
+    }
+
+    @Test
+    fun `the navigator registry keeps one entry per tab and ignores a stale unregister`() {
+        val registry = ShellActiveTabNavigator()
+        val home = stubNavigator(homeRoot)
+        val browse = stubNavigator(browseRoot)
+        val homeAgain = stubNavigator(homeRoot)
+
+        registry.register("home", home)
+        registry.register("browse", browse)
+        assertSame(home, registry.navigatorFor("home"))
+        assertSame(browse, registry.navigatorFor("browse"))
+
+        // Browse leaving composition does not touch home's registration.
+        registry.unregister("browse", browse)
+        assertSame(home, registry.navigatorFor("home"))
+        assertNull(registry.navigatorFor("browse"))
+
+        // A stale dispose of an older home navigator leaves the newer one registered.
+        registry.register("home", homeAgain)
+        registry.unregister("home", home)
+        assertSame(homeAgain, registry.navigatorFor("home"))
     }
 
     @Test

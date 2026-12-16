@@ -539,6 +539,38 @@ class SageTabShellTest {
         }
 
     @Test
+    fun `re-entering a tab during its exit animation keeps its navigator registered`() =
+        runComposeUiTest {
+            val harness = setupHarness()
+            mainClock.autoAdvance = false
+            runOnIdle { harness.navigator!!.selectTab("browse") }
+            mainClock.advanceTimeBy(50)
+            // Back at the browse root selects home while home's exit is still animating.
+            runOnIdle { harness.navigator!!.back() }
+            mainClock.autoAdvance = true
+            settle()
+            onNodeWithText("Home root").assertIsDisplayed()
+
+            runOnIdle { harness.navigator!!.push(HomeDetail) }
+            settle()
+            onNodeWithText("Home detail").assertIsDisplayed()
+            runOnIdle { assertTrue(harness.navigator!!.canPop) }
+        }
+
+    @Test
+    fun `a push right after selecting a tab for the first time lands on that tab`() =
+        runComposeUiTest {
+            val harness = setupHarness()
+            runOnIdle {
+                harness.navigator!!.selectTab("browse")
+                harness.navigator!!.push(BrowseDetail)
+            }
+            settle()
+            onNodeWithText("Browse detail").assertIsDisplayed()
+            runOnIdle { assertTrue(harness.navigator!!.canPop) }
+        }
+
+    @Test
     fun `Back at a non-home root selects home at its root`() = runComposeUiTest {
         val harness = setupHarness()
         runOnIdle { harness.navigator!!.push(HomeDetail) }
