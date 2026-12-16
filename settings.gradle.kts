@@ -80,6 +80,7 @@ include(
     ":common:di",
     ":common:events",
     ":common:freeform",
+    ":common:igdb",
     ":common:images",
     ":common:images-coil",
     ":common:list",
