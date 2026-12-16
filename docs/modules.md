@@ -25,6 +25,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `di` | `net.sigmabeta.sage:di` | DI marker / scope types |
 | `events` | `net.sigmabeta.sage:events` | Event dispatcher |
 | `freeform` | `net.sigmabeta.sage:freeform` | Freeform / loosely-typed utilities |
+| `igdb` | `net.sigmabeta.sage:igdb` | IGDB game lookup over an injected Ktor `HttpClient` (Twitch token cache, rate limit, retries, fallback spellings, name matching and ranking, by name, id or slug) and the `[igdb]` credentials file: parser, masked credentials, blank template, okio load/write (KMP) |
 | `images` | `net.sigmabeta.sage:images` | Image loading abstractions |
 | `images-coil` | `net.sigmabeta.sage:images-coil` | The Coil-aware image module: seeded placeholder-bitmap generator, `generated://` fetcher, Hatchet-backed Coil logger |
 | `list` | `net.sigmabeta.sage:list` | List model types and the `ListViewModel` base |
