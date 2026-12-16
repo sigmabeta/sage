@@ -29,10 +29,12 @@ MaterialTheme(
 - To keep one slot as your app has it, copy that slot of the result:
   `it.copy(titleLarge = it.titleLarge.copy(lineHeight = 20.sp))`.
 
-## Relation to `:android:ui:themes`
+## Relation to `:common:ui:theme` and `:android:ui:themes`
 
-None in code. That module wraps `MaterialTheme` with light/dark colours on Android and takes a
-`Typography` from its caller; this one builds that `Typography` on any platform.
+`:common:ui:theme` wraps `MaterialTheme` on every platform with the light/dark colour schemes and
+the `Typography` built here (`sageTypography`), and re-exports this module. `:android:ui:themes` is
+the Android-only compatibility module for `SageMaterial`/`SageMaterialMenu` and `ThemedSystemBars`;
+both delegate or take the `Typography` from their caller.
 
 ## Module facts
 
