@@ -18,6 +18,8 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `audio/output-native` | `net.sigmabeta.sage:output-native` | The Android output's native half: an Oboe stream fed from a lock-free ring buffer, built with CMake (Android only; packaging for `audio/output-real`, never an API) |
 | `audio/output-real` | `net.sigmabeta.sage:output-real` | Audio output with a dedicated render thread: Oboe through a lock-free ring on Android, `javax.sound.sampled.SourceDataLine` on desktop (KMP; Android needs the NDK and CMake) |
 | `audio/synth` | `net.sigmabeta.sage:synth` | Deterministic mono synth rendering: sine, square and seeded noise through a time-based envelope, mixed into a float buffer (KMP) |
+| `cli` | `net.sigmabeta.sage:cli` | Schema-driven command-line parser: value, switch and repeatable flags with aliases, `--flag=value`, `--` passthrough, optional single-dash flags, removed-flag hints and typed usage problems (plain JVM) |
+| `config` | `net.sigmabeta.sage:config` | TOML config loader mechanics for CLIs and services: typed dotted-key reads that refuse unknown keys, environment reads, `~` expansion, Go-style durations, `HH:MM` clock times, socket path limit and default paths (plain JVM, host-only) |
 | `connectivity` | `net.sigmabeta.sage:connectivity` | Network connectivity state |
 | `coroutines` | `net.sigmabeta.sage:coroutines` | Dispatcher sets, app-scope factory with a `SupervisorJob` |
 | `coroutines-bindings` | `net.sigmabeta.sage:coroutines-bindings` | Opt-in Metro binding containers for dispatchers and the app scope |
@@ -25,10 +27,14 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `di` | `net.sigmabeta.sage:di` | DI marker / scope types |
 | `events` | `net.sigmabeta.sage:events` | Event dispatcher |
 | `freeform` | `net.sigmabeta.sage:freeform` | Freeform / loosely-typed utilities |
+| `host` | `net.sigmabeta.sage:host` | Host plumbing for long-running services: single-instance lock beside a Unix socket, owner-only files and directories, two-stage SIGINT/SIGTERM handling (plain JVM, host-only) |
 | `igdb` | `net.sigmabeta.sage:igdb` | IGDB game lookup over an injected Ktor `HttpClient` (Twitch token cache, rate limit, retries, fallback spellings, name matching and ranking, by name, id or slug) and the `[igdb]` credentials file: parser, masked credentials, blank template, okio load/write (KMP) |
 | `images` | `net.sigmabeta.sage:images` | Image loading abstractions |
 | `images-coil` | `net.sigmabeta.sage:images-coil` | The Coil-aware image module: seeded placeholder-bitmap generator, `generated://` fetcher, Hatchet-backed Coil logger |
+| `influx` | `net.sigmabeta.sage:influx` | InfluxDB 2 writing: point model, line-protocol encoder with Python-compatible float spelling, and a token-file JDK HTTP write transport whose failures never name the token or address (plain JVM, host-only) |
 | `list` | `net.sigmabeta.sage:list` | List model types and the `ListViewModel` base |
+| `local-service` | `net.sigmabeta.sage:local-service` | Client half of a local service contract: Unix-socket or remote endpoint, API version header check, dial-failure and error-document helpers, Ktor request targeting, and a raw HTTP server-sent event stream with its frame parser (plain JVM, Android-safe) |
+| `local-service-server` | `net.sigmabeta.sage:local-service-server` | Service half of `local-service`: a Ktor plugin that stamps the API version on every response, and server-sent event stream writers (plain JVM, server-only) |
 | `logging` | `net.sigmabeta.sage:logging` | `Hatchet` logging abstraction |
 | `nav` | `net.sigmabeta.sage:nav` | Navigation destination types |
 | `notif` | `net.sigmabeta.sage:notif` | In-app notification manager persisted in `Storage`; title and category types are the app's |

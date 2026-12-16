@@ -307,6 +307,12 @@ sage-common-app-dirs = { group = "net.sigmabeta.sage", name = "app-dirs" }
 sage-common-appcomm = { group = "net.sigmabeta.sage", name = "appcomm" }
 sage-common-appinfo = { group = "net.sigmabeta.sage", name = "appinfo" }
 sage-common-atomic-files = { group = "net.sigmabeta.sage", name = "atomic-files" }
+sage-common-cli = { group = "net.sigmabeta.sage", name = "cli" }
+sage-common-config = { group = "net.sigmabeta.sage", name = "config" }
+sage-common-host = { group = "net.sigmabeta.sage", name = "host" }
+sage-common-influx = { group = "net.sigmabeta.sage", name = "influx" }
+sage-common-local-service = { group = "net.sigmabeta.sage", name = "local-service" }
+sage-common-local-service-server = { group = "net.sigmabeta.sage", name = "local-service-server" }
 sage-common-audio-gain = { group = "net.sigmabeta.sage", name = "gain" }
 sage-common-audio-output-api = { group = "net.sigmabeta.sage", name = "output-api" }
 sage-common-audio-output-fake = { group = "net.sigmabeta.sage", name = "output-fake" }
