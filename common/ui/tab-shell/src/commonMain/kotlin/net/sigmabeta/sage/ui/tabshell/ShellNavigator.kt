@@ -39,10 +39,10 @@ interface ShellNavigator {
     fun selectTab(key: String)
 
     /**
-     * Switches to [target]'s tab when needed, then once that tab's navigator is registered pops it
+     * Switches to [route]'s tab when needed, then once that tab's navigator is registered pops it
      * to its root and pushes [ShellTarget.screen] when present.
      */
-    fun navigateTo(target: ShellTarget)
+    fun navigateTo(route: ShellTarget)
 
     /** The visible route. */
     val route: ShellRoute
@@ -80,6 +80,25 @@ internal fun shellBackActionFor(
     canPop -> ShellBackAction.Pop
     currentTabKey != homeTabKey -> ShellBackAction.SelectHome
     else -> ShellBackAction.Outer
+}
+
+/**
+ * Tracks whether the next route report should rewrite the current browser entry instead of
+ * pushing a new one. An in-app Back ([ShellBackAction.Pop] or [ShellBackAction.SelectHome]) marks
+ * it; the shell's route report consumes it.
+ */
+internal class ReplaceNextReport {
+    private var pending: Boolean = false
+
+    fun mark() {
+        pending = true
+    }
+
+    fun consume(): Boolean {
+        val replace = pending
+        pending = false
+        return replace
+    }
 }
 
 /** What re-tapping or selecting a nav item means for the current tab. */

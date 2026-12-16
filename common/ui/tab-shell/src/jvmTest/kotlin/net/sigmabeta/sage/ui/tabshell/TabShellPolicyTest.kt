@@ -184,6 +184,21 @@ class TabShellPolicyTest {
     }
 
     @Test
+    fun `the replace flag is marked by an in-app Back and consumed once by the route report`() {
+        val replace = ReplaceNextReport()
+        assertFalse(replace.consume())
+
+        replace.mark()
+        assertTrue(replace.consume())
+        assertFalse(replace.consume())
+
+        replace.mark()
+        replace.mark()
+        assertTrue(replace.consume())
+        assertFalse(replace.consume())
+    }
+
+    @Test
     fun `the back policy table covers every pop and tab-root case`() {
         assertEquals(
             ShellBackAction.Pop,

@@ -179,20 +179,96 @@ change, keyed by the tab and top screen keys (with a fallback to the current tab
 tab's navigator registration lags one frame behind a switch). The shell also owns the
 `TopBarScroll` and calls `ReExpandTopBarOnRouteChange` on the same key.
 
-## Seams for later work
+## Browser history and deep links
 
-- **Browser history:** `ShellTarget`/`ShellRoute` are the route types a URL codec and history bridge
-  translate; `navigateTo` already applies an external route through the pending-target mechanism.
-  `ShellNavigator.back()` has a single hook before the policy for browser history to own Back
-  first.
+On the web the URL follows the shell's active route, browser Back/Forward move through tabs and
+pushed screens, and loading a URL opens the matching tab and screen. The shell talks to
+`:common:web-shell`'s Compose-free `BrowserNavigation<R>` contract; the app supplies the URL codec.
+
+### Route type and codec
+
+The shell's route type for the bridge is `ShellTarget(tabKey, screen)`: the active tab's key plus
+its top pushed screen, or `null` at the tab's root (`ShellTarget(route.tabKey, route.top)`). The app
+maps it to and from a URL; `null` (or a throw) from `encode` writes no URL, and an undecodable URL
+falls back to the bridge's fallback target.
+
+### Providing the bridge
+
+A host with a URL bar builds a `BrowserHistoryBridge` over `WindowHistory` and provides it with
+`LocalShellBrowserNavigation` around `SageTabShell`; Android and desktop provide nothing (`null`),
+and without it the shell behaves exactly as before.
+
+```kotlin
+@Composable
+fun WebApp() {
+    val bridge = remember {
+        BrowserHistoryBridge(
+            history = WindowHistory(),
+            stateTag = "my-app",
+            encode = ::encodeTarget,   // ShellTarget -> "/tab" or "/tab/screen"
+            decode = ::decodeTarget,   // URL -> ShellTarget?
+            fallback = ShellTarget("home"),
+        )
+    }
+    CompositionLocalProvider(LocalShellBrowserNavigation provides bridge) {
+        SageTabShell(tabs = tabs, widthClass = widthClass, topBar = topBar)
+    }
+}
+```
+
+With a bridge provided, `SageTabShell`:
+
+- calls `onShellReady(navigation)` once the shell exists and `onShellDisposed()` on dispose, so the
+  bridge applies the loaded URL and rewrites it canonically;
+- reports each route change as `ShellTarget(route.tabKey, route.top)` with
+  `push = !replaceNextReport`, so a tab tap or screen push adds one entry, while an in-app Back
+  rewrites the current entry. Reports are suppressed while an external navigation is pending (a
+  `popstate` or startup URL switching tabs waits one frame for the target tab's navigator), so no
+  duplicate entry is pushed;
+- lets the browser own Back first: `ShellNavigator.back()` (the top bar's Back arrow, platform Back
+  and screen/view-model `back()` all run it) asks `onBackRequested()` while no external target is
+  pending. When the browser has an app entry behind the current one it calls `history.back()` and
+  the resulting `popstate` drives the shell; otherwise the shell's pop policy runs and marks the
+  next report as a replace.
+
+### Native deep links
+
+Native deep links need nothing new: an Android intent or desktop launch argument is just a
+`ShellTarget` handed to `LocalShellNavigator.current.navigateTo(target)`. A screen can collect a
+one-shot source and consume it after applying:
+
+```kotlin
+@Composable
+fun HomeRoot() {
+    val navigator = LocalShellNavigator.current
+    val deepLinks = LocalDeepLinkSource.current
+    LaunchedEffect(deepLinks, navigator) {
+        deepLinks?.pending?.collect { target ->
+            if (target != null) {
+                navigator.navigateTo(target)
+                deepLinks.consume()
+            }
+        }
+    }
+    // ...
+}
+```
+
+If a deep link must be applied as early as the shell allows, the app's root screen works because it
+composes as soon as the shell does; `ShellTopBarOptions.actions` is also composed inside the shell
+with `LocalShellNavigator` available. Both express the one-shot offer/consume source pattern
+(`pending: StateFlow<ShellTarget?>` plus `consume()`), so no extra shell API is needed.
 
 ## Tests
 
 `jvmTest` covers the pure decisions (`selectedNavKey`, `tabTapFor`, `activeScreenFor`,
 `shellRouteFor`/`shellRouteKey`, effective chrome and title, top-bar title and leading,
-`shellBackActionFor`, the active-tab navigator's saver) in `TabShellPolicyTest`, and drives the real
-shell with `runComposeUiTest` in `SageTabShellTest` (including the Back policy through the top bar,
-platform Back, `ShellNavigator.back()` and a desktop `backKeys` flow).
+`shellBackActionFor`, the replace-report flag, the active-tab navigator's saver) in
+`TabShellPolicyTest`, and drives the real shell with `runComposeUiTest` in `SageTabShellTest`
+(including the Back policy through the top bar, platform Back, `ShellNavigator.back()` and a
+desktop `backKeys` flow) and in `SageTabShellBrowserTest` (the real `BrowserHistoryBridge` over a
+fake `BrowserHistory`: startup URL, history entries, external navigation, in-app Back, popstate and
+Forward).
 `StateRestorationTester` is not implemented on the JVM host, so the reset-on-entry saver is tested
 directly rather than through a recreated composition.
 
@@ -201,8 +277,9 @@ directly rather than through a recreated composition.
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
 - **Targets:** Android, JVM, JS
 - **SAGE/module dependencies:** `:common:ui:nav-scaffold`, `:common:ui:composables`,
-  `:common:ui:components` (`api`); `:common:ui:voyager` (`implementation`); Voyager `navigator` and
-  `tab-navigator` (`api`), `transitions` (`implementation`); `jvmMain`: `:common:ui:desktop-window`
-  (`implementation`) and coroutines (`api`); `androidMain`: `androidx-activity-compose`
-  (`implementation`)
-- **Tests:** `TabShellPolicyTest` (pure decisions), `SageTabShellTest` (Compose UI on the JVM)
+  `:common:ui:components`, `:common:web-shell` (`api`); `:common:ui:voyager` (`implementation`);
+  Voyager `navigator` and `tab-navigator` (`api`), `transitions` (`implementation`); `jvmMain`:
+  `:common:ui:desktop-window` (`implementation`) and coroutines (`api`); `androidMain`:
+  `androidx-activity-compose` (`implementation`)
+- **Tests:** `TabShellPolicyTest` (pure decisions), `SageTabShellTest` and
+  `SageTabShellBrowserTest` (Compose UI on the JVM)

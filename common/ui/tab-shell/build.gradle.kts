@@ -24,6 +24,8 @@ kotlin {
                 api(libs.voyager.tab.navigator)
                 implementation(libs.voyager.transitions)
                 implementation(projects.common.ui.voyager)
+                // LocalShellBrowserNavigation exposes the Compose-free browser bridge contract.
+                api(projects.common.webShell)
             }
         }
 

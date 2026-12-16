@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,8 @@ import net.sigmabeta.sage.ui.composables.tabSwitchTransition
 import net.sigmabeta.sage.ui.navscaffold.SageNavScaffold
 import net.sigmabeta.sage.ui.navscaffold.ShellChrome
 import net.sigmabeta.sage.ui.navscaffold.TopBarCollapse
+import net.sigmabeta.sage.webshell.BrowserNavigation
+import net.sigmabeta.sage.webshell.ShellNavigation
 
 internal const val SHELL_TOP_BAR_TAG = "sage-tab-shell-top-bar"
 
@@ -51,6 +54,9 @@ internal const val SHELL_TOP_BAR_TAG = "sage-tab-shell-top-bar"
  *   and title come from the active top screen's [RequestShellChrome] and [ReportShellTitle]
  *   requests, falling back to [defaultChrome] and the current tab's label.
  * - [LocalShellNavigator] and [LocalShellChrome] are provided to every screen.
+ * - When [LocalShellBrowserNavigation] provides a bridge, the shell reports each route as a
+ *   [ShellTarget] and lets the bridge own Back while an app history entry exists behind the
+ *   current one. Without a bridge nothing about navigation changes.
  *
  * [homeTabKey] must be one of [tabs]. [onOuterBack] is called when the shell's Back policy cannot
  * pop or select the home tab (see [shellBackActionFor]).
@@ -76,6 +82,7 @@ fun SageTabShell(
         ShellActiveTabNavigator()
     }
     val chromeController = remember { ShellChromeController() }
+    val browserNavigation = LocalShellBrowserNavigation.current
 
     TabNavigator(tab = homeTab) { tabNavigator ->
         val outerBack = rememberUpdatedState(onOuterBack)
@@ -106,8 +113,27 @@ fun SageTabShell(
         // itself; at a tab root the handler owns Back and runs the shell's policy.
         platformBack.Handler(enabled = !canPop, onBack = back)
 
+        // Browser history bridge (null on Android/desktop): the bridge applies the loaded URL once
+        // the shell's navigators exist, and the shell reports each route after navigations.
+        LaunchedEffect(browserNavigation, navigation) {
+            if (browserNavigation != null) {
+                navigation.attachBrowser(browserNavigation)
+                browserNavigation.onShellReady(navigation)
+            }
+        }
+        DisposableEffect(browserNavigation) {
+            onDispose { browserNavigation?.onShellDisposed() }
+        }
+
         val reportRoute by rememberUpdatedState(onRouteChanged)
-        LaunchedEffect(routeKey) { reportRoute(route) }
+        LaunchedEffect(routeKey, browserNavigation) {
+            reportRoute(route)
+            val target = ShellTarget(route.tabKey, route.top)
+            val push = !navigation.consumeReplaceReport()
+            if (browserNavigation != null) {
+                browserNavigation.onRouteChanged(route = target, push = push)
+            }
+        }
         ReExpandTopBarOnRouteChange(topBarScroll, routeKey)
 
         // An external route that switches tabs registers its inner navigator one frame later;
@@ -238,13 +264,26 @@ private class DefaultShellNavigator(
     private val activeTabNavigator: ShellActiveTabNavigator,
     private val homeTabKey: String,
     private val onOuterBack: () -> Unit,
-) : ShellNavigator {
+) : ShellNavigator, ShellNavigation<ShellTarget> {
     /**
      * The external target waiting for its tab's inner navigator to register. Set by [navigateTo];
      * cleared by [applyPendingTarget].
      */
     var pendingTarget: ShellTarget? by mutableStateOf(null)
         private set
+
+    private val replaceNextReport = ReplaceNextReport()
+
+    override val isExternalNavigationPending: Boolean
+        get() = pendingTarget != null
+
+    /** Consumes the replace flag; the route report effect calls this once per report. */
+    fun consumeReplaceReport(): Boolean = replaceNextReport.consume()
+
+    /** Installs the host's browser bridge so Back lets it own the request first. */
+    fun attachBrowser(browserNavigation: BrowserNavigation<ShellTarget>) {
+        backHook = { pendingTarget == null && browserNavigation.onBackRequested() }
+    }
 
     private val currentTab: ShellTab
         get() = tabNavigator.current as ShellTab
@@ -267,7 +306,7 @@ private class DefaultShellNavigator(
 
     /**
      * Hook for browser history to own Back first, before the shell's policy runs. Returns true
-     * when a host handler consumed the request; nothing installs it yet.
+     * when the bridge took the request (it will apply the resulting popstate).
      */
     private var backHook: (() -> Boolean)? = null
 
@@ -280,8 +319,16 @@ private class DefaultShellNavigator(
                 homeTabKey = homeTabKey,
             )
         ) {
-            ShellBackAction.Pop -> pop()
-            ShellBackAction.SelectHome -> selectTab(homeTabKey)
+            ShellBackAction.Pop -> {
+                replaceNextReport.mark()
+                pop()
+            }
+
+            ShellBackAction.SelectHome -> {
+                replaceNextReport.mark()
+                selectTab(homeTabKey)
+            }
+
             ShellBackAction.Outer -> onOuterBack()
         }
     }
@@ -299,9 +346,9 @@ private class DefaultShellNavigator(
         }
     }
 
-    override fun navigateTo(target: ShellTarget) {
-        val tab = tabFor(target.tabKey) ?: return
-        pendingTarget = target
+    override fun navigateTo(route: ShellTarget) {
+        val tab = tabFor(route.tabKey) ?: return
+        pendingTarget = route
         val current = currentTab
         if (current.key != tab.key) {
             activeTabNavigator.resetToRootOnNextEntry(current.key)
