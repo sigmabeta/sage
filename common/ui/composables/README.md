@@ -215,6 +215,10 @@ The renderers read accessibility labels from `LocalSageStringProvider` (a
 / `.textInt(arg)` / `.text(first, second)` helpers are on `SageStringId`, so an app's own ids work
 with them too.
 
+To build a provider's table from Compose Multiplatform resources, use `:common:ui:string-resources`
+(`loadStringTable` at startup or `rememberStringProvider` in composition), which keys resources by
+the lowercased enum name; install the result with `ProvideSageRenderers`.
+
 An app's `StringProvider` must map these eight `SageComponentStringId`s:
 
 | Id | English |
@@ -333,3 +337,4 @@ if (info is ImageCollage) {
   `jsMain`
 - **SAGE dependencies:** `:common:images`, `:common:ui:components`, `:common:ui:strings`,
   `:common:appcomm`, `:common:ui:icons-real`, `:common:ui:perf-compose`
+- **Related:** `:common:ui:string-resources` loads a provider table from Compose resources

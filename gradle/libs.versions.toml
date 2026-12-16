@@ -339,6 +339,7 @@ sage-common-ui-tabShell = { group = "net.sigmabeta.sage", name = "tab-shell" }
 sage-common-ui-pageStrip = { group = "net.sigmabeta.sage", name = "page-strip" }
 sage-common-ui-searchScreen = { group = "net.sigmabeta.sage", name = "search-screen" }
 sage-common-ui-strings = { group = "net.sigmabeta.sage", name = "strings" }
+sage-common-ui-stringResources = { group = "net.sigmabeta.sage", name = "string-resources" }
 sage-testing-perfbenchCore = { group = "net.sigmabeta.sage", name = "perfbench-core" }
 sage-testing-perfbenchDevice = { group = "net.sigmabeta.sage", name = "perfbench-device" }
 sage-testing-screenshotHarness = { group = "net.sigmabeta.sage", name = "screenshot-harness" }

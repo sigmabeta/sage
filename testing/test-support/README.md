@@ -23,12 +23,25 @@ Package: `net.sigmabeta.sage.testing`.
 | `FakeStringProvider.ids()` | Returns the id's `toString()`, whatever the arguments. |
 | `FakeStringProvider.prefixed(prefix, separator, joiner)` | `prefix + id`, then `separator` and the arguments joined with `joiner` (defaults give `str-ID:a:b`). |
 | `FakeStringProvider.throwing()` | Every call fails with the id named, for scenarios that must not ask for a string. |
+| `assertStringTableCovers(provider, ids, allowEmpty)` | Asserts that `provider` resolves every id in `ids` to non-blank text. Collects every uncovered id (blank text or a provider exception) into one failure naming the ids; `allowEmpty = true` permits empty or whitespace-only text as intentional copy. |
 | `FakeAnalytics()` | No-argument analytics that does nothing but record: `actions`, `screenViews`, `events`, `errors`, `autoRefreshCount`. Open, so a test can extend it. |
 | `FakeStorage(initial, keySharing, saveVisibility, interleaveReads)` | In-memory `Storage` that models the storage contract (see below). Switches: `failWrites`, `failReads`, `failIntReads`, `readFailure`, `intReadFailure`. `writeExternally(key, value)` simulates another writer; `raw(key)` reads the stored text; `pendingSaves` and `flushSaves()` / `flushSave(i)` / `flushSaves(order)` drive deferred saves. |
 | `RecordingHatchet(recentErrors)` | Keeps `entries` (severity + message), `errors`, `formatted` (`"e: text"`), `messagesAt(severity)`; errors also feed `recentErrors` through `RecentErrors`. |
 | `SageDispatchers.single(dispatcher)` | All four dispatchers are one dispatcher (default `UnconfinedTestDispatcher`). |
 | `setUpMainDispatcher()` / `tearDownMainDispatcher()` / `withMainDispatcher { }` | Plain functions that point `Dispatchers.Main` at a test dispatcher and restore it. Call them from any framework's set-up and tear-down. |
 | `Flow<LCE<T>>.awaitContent()` / `awaitError()` / `awaitLoading()` | Wait for one state. `awaitContent` fails at once, naming the operation and cause, when an error arrives first. |
+
+## String-table coverage
+
+An app's string table test should pin that every id its screens and the shared renderers can emit
+has text. Use the shared assertion instead of looping over ids yourself:
+
+```kotlin
+assertStringTableCovers(MyStringProvider, MyStringId.entries + SageComponentStringId.entries)
+```
+
+It fails in one assertion naming every uncovered id; `allowEmpty = true` allows intentionally empty
+strings. Formatting of arguments is separate and belongs in the app's own tests.
 
 ## `FakeStorage` and the storage contract
 

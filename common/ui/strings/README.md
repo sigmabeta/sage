@@ -18,6 +18,7 @@ fakes, previews, and screenshot data.
 | `StringProvider.kt` | `interface StringProvider`: `getString` plus `getStringOneArg` / `getStringOneInt` / `getStringTwoArgs` formatting variants. |
 | `PlaceholderFormatter.kt` | `formatPlaceholders(template, args)`: `%s` / `%d` and positional `%1$s` / `%2$d`, multiplatform. |
 | `MapStringProvider.kt` | `StringProvider` over a `Map<SageStringId, String>`; an id with no entry goes to an `onMissing` function (default: fail naming the id). |
+| `StringTable.kt` | `loadStringTable(ids, lookup)`: suspend loader that maps each id through a lookup to a table for `MapStringProvider`. `SageStringId.stringResourceKey()`: the Compose-resources key convention (lowercased enum name). Compose-free. |
 | `SageComponentStrings.kt` | `SageComponentStrings.english`: default English text for every `SageComponentStringId`, exhaustive by a `when`. |
 | `PreviewStringProvider.kt` | `previewStringProvider(probePath, ids, classLoader, lookup)` and `hasClasspathResource`: previews read the app's strings through `lookup` if the probe resource is on the classpath, else show each id's name. `jvmSharedMain` only. |
 | `StringGenerator.kt` | Seeded-`Random` generator of fake names, titles, and lorem text (`generateName`/`generateTitle`/`generateLorem`). Uses `java.util.*`, so it lives in `jvmSharedMain` (`src/main/java`). |
@@ -54,9 +55,24 @@ class Greeter(private val strings: StringProvider) {
 val fakeTitle = StringGenerator(Random(42)).generateTitle()
 ```
 
+Load a table once at startup, then hand it to `MapStringProvider` so non-composable code can
+resolve strings synchronously:
+
+```kotlin
+val table = loadStringTable(MyStringId.entries + SageComponentStringId.entries) { id ->
+    readTextSomehow(id)
+}
+val strings = MapStringProvider(table)
+```
+
+This module stays Compose-free (it is a dependency of non-UI modules). When the text lives in
+Compose Multiplatform resources, depend on `:common:ui:string-resources` for
+`loadStringTable(ids, Res.allStringResources)` and `rememberStringProvider(...)`, which use
+`stringResourceKey()` to find each lowercased enum name in the resource map.
+
 ## Module facts
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
-- **Source set:** `commonMain` (interfaces, `MapStringProvider`, formatter, defaults) + `src/main/java` (`jvmSharedMain`, `StringGenerator`, preview provider)
-- **SAGE/module dependencies:** `:common:connectivity`
+- **Source set:** `commonMain` (interfaces, `MapStringProvider`, pure table loader, formatter, defaults) + `src/main/java` (`jvmSharedMain`, `StringGenerator`, preview provider)
+- **SAGE/module dependencies:** `:common:connectivity`. Compose-free; the Compose-resources loader lives in `:common:ui:string-resources`.
