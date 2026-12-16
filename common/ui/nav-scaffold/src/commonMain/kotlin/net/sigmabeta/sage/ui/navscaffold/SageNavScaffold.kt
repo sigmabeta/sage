@@ -85,7 +85,8 @@ internal const val NAV_BAR_TAG = "sage-nav-bar"
  * - [ShellChrome.showTopBar] is the only gate on the [topBar] slot: the scaffold shows and hides it
  *   with an expand/shrink and fade, whatever the slot draws. Callers leave the slot's own
  *   visibility alone (for `SageTopBar`, keep the default `visible = true`), so the bar is not
- *   gated twice and the animation plays.
+ *   gated twice and the animation plays. The slot stays composed while it animates out, so its
+ *   content keeps running (effects, measurement) until the exit finishes.
  * - [TopBarCollapse] decides whether the top-bar nested-scroll connection is attached.
  *
  * When [snackbarHostState] is null no snackbar host is drawn.

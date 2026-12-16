@@ -80,6 +80,9 @@ fun SageTabShell(
     onRouteChanged: (ShellTarget) -> Unit = {},
     onOuterBack: () -> Unit = {},
 ) {
+    require(tabs.distinctBy { it.key }.size == tabs.size) {
+        "Tab keys must be distinct: ${tabs.map { it.key }}"
+    }
     val homeTab = tabs.firstOrNull { it.key == homeTabKey }
         ?: error("Home tab '$homeTabKey' is not one of the shell's tabs")
     val activeTabNavigator = rememberSaveable(saver = ShellActiveTabNavigator.Saver) {
@@ -106,9 +109,10 @@ fun SageTabShell(
         val route = shellRouteFor(currentTab, activeScreen)
         val routeKey = shellRouteKey(currentTab.key, activeScreen.key)
         val topBarScroll = rememberTopBarScroll()
-        // Requests are filed under the same tab-and-screen key as the route.
-        val chrome = chromeController.chromeFor(routeKey, activeScreen, defaultChrome)
-        val reportedTitle = chromeController.titleFor(routeKey, activeScreen)
+        // Requests are filed under the active tab and screen.
+        val requestKey = ShellRequestKey(currentTab.key, activeScreen.key)
+        val chrome = chromeController.chromeFor(requestKey, activeScreen, defaultChrome)
+        val reportedTitle = chromeController.titleFor(requestKey, activeScreen)
         val canPop = activeNavigator?.canPop == true
         val platformBack = LocalShellPlatformBack.current
 
@@ -263,13 +267,15 @@ private fun ShellCurrentTab(tabNavigator: TabNavigator) {
 /**
  * A navigation waiting for [tabKey]'s inner navigator to register.
  *
- * With [rebuild] (from [ShellNavigator.navigateTo]) the tab's stack is first brought to the first
- * of [screens]; the remaining [screens] are pushes made while the tab had no navigator yet.
+ * With [rebuild] (from [ShellNavigator.navigateTo]) the tab's stack is first brought to [target]
+ * (null: the tab's root). [pushes] are [ShellNavigator.push] calls made while the tab had no
+ * navigator yet; they are pushed afterwards, never treated as the target.
  */
 private data class PendingNavigation(
     val tabKey: String,
     val rebuild: Boolean,
-    val screens: List<Screen>,
+    val target: Screen?,
+    val pushes: List<Screen>,
 )
 
 /**
@@ -321,8 +327,13 @@ private class DefaultShellNavigator(
         if (navigator == null) {
             // The tab was just selected for the first time and registers next frame: queue it.
             val queued = pending?.takeIf { it.tabKey == tabKey }
-            pending = queued?.copy(screens = queued.screens + screen)
-                ?: PendingNavigation(tabKey = tabKey, rebuild = false, screens = listOf(screen))
+            pending = queued?.copy(pushes = queued.pushes + screen)
+                ?: PendingNavigation(
+                    tabKey = tabKey,
+                    rebuild = false,
+                    target = null,
+                    pushes = listOf(screen),
+                )
             return
         }
         pushUnlessOnTop(navigator, screen)
@@ -380,7 +391,8 @@ private class DefaultShellNavigator(
         pending = PendingNavigation(
             tabKey = tab.key,
             rebuild = true,
-            screens = listOfNotNull(target.screen),
+            target = target.screen,
+            pushes = emptyList(),
         )
         val current = currentTab
         if (current.key != tab.key) {
@@ -412,13 +424,8 @@ private class DefaultShellNavigator(
         val next = pending ?: return
         val navigator = activeTabNavigator.navigatorFor(next.tabKey) ?: return
         pending = null
-        val pushes = if (next.rebuild) {
-            showOnStack(navigator, next.screens.firstOrNull())
-            next.screens.drop(1)
-        } else {
-            next.screens
-        }
-        pushes.forEach { pushUnlessOnTop(navigator, it) }
+        if (next.rebuild) showOnStack(navigator, next.target)
+        next.pushes.forEach { pushUnlessOnTop(navigator, it) }
     }
 
     /**

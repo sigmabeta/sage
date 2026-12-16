@@ -51,7 +51,8 @@ SageNavScaffold(
 `SageNavScaffold` applies the inner `Scaffold`'s padding to the content and wraps it with the side
 and bottom-inset locals. `ShellChrome.showTopBar` is the only gate on the `topBar` slot: the
 scaffold expands/shrinks and fades whatever the slot draws, so the slot should not hide itself too
-(leave `SageTopBar`'s `visible` at its default). When `snackbarHostState` is null no snackbar host is drawn.
+(leave `SageTopBar`'s `visible` at its default). The slot stays composed during its exit animation
+and leaves composition once the bar has shrunk away. When `snackbarHostState` is null no snackbar host is drawn.
 
 ## Bottom overlay
 

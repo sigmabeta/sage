@@ -35,14 +35,20 @@ data object ProfileTab : ShellTab(
 )
 
 @Composable
-fun AppShell(widthClass: WidthClass, onOpenMenu: () -> Unit) {
+fun AppShell(
+    widthClass: WidthClass,
+    menuDescription: String, // localized, from the app's string table
+    backDescription: String,
+    snackbarHostState: SnackbarHostState,
+    onOpenMenu: () -> Unit,
+) {
     // ShellTopBarOptions and ShellNavItem hold lambdas: build them once with remember (or as
     // singletons, like the tabs above), not inline on every recomposition.
     val tabs = remember { listOf(HomeTab, SearchTab, ProfileTab) }
-    val topBar = remember(strings, onOpenMenu) {
+    val topBar = remember(menuDescription, backDescription, onOpenMenu) {
         ShellTopBarOptions(
-            menuDescription = strings.openMenu,
-            backDescription = strings.back,
+            menuDescription = menuDescription,
+            backDescription = backDescription,
             onMenu = onOpenMenu,
         )
     }
@@ -86,13 +92,14 @@ object SettingsScreen : Screen, ShellChromeScreen {
 
 - The shell reads `ShellChromeScreen.shellChrome` and `shellTitle` from the active top screen while
   it composes, so they apply from the screen's first frame. `null` keeps `defaultChrome` or the tab
-  label.
+  label. A non-null `shellChrome` replaces `defaultChrome` whole; it is not merged with it, so
+  start from the app's default (`defaultChrome.copy(showNavBar = false)`) to change one flag.
 - `RequestShellChrome(chrome)` registers a `ShellChrome` request for the screen that calls it while
   that screen is composed; `ReportShellTitle(model)` does the same for a `TitleBarModel`. They
   register in a `DisposableEffect`, so they apply from the frame after the screen first composes:
   use them for chrome or titles that change while the screen is shown. A request wins over the
   screen's `ShellChromeScreen` declaration.
-- Requests are keyed by the tab and screen making them (`"<tab key>/<screen key>"`): `SageTabShell`
+- Requests are keyed by the tab and screen making them (an internal tab-and-screen key): `SageTabShell`
   provides an internal per-screen key to each screen inside its tab's `SlideTransition`, and the
   request removes its entry on dispose. The same screen key in two tabs therefore files two
   separate requests.
@@ -128,6 +135,9 @@ the shell scrolls it with its own `TopBarScroll` and re-expands it on route chan
 
 - `push(screen)` pushes onto the active tab unless the same screen key is already on top. A push
   into a tab selected for the first time in the same frame is queued until its navigator registers.
+  While it is queued, route reports to the browser are held, so on the web `selectTab(new);
+  push(s)` writes one history entry, `/new/s`, and `back()` briefly runs only the shell's own
+  policy (the browser is not asked first).
 - `pop()` pops the active tab only and returns false at its root.
 - `back()` runs the shell's Back policy below, so screens and view models can run `NavigateBack`
   through the same entry point as the top-bar arrow and platform Back.

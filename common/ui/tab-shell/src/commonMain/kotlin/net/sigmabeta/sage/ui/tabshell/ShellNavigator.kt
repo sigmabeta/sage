@@ -33,6 +33,11 @@ interface ShellNavigator {
      * Pushes [screen] onto the active tab's stack, unless its screen key is already on top (a
      * double-tap guard). A parameterised screen whose key leaves out its arguments therefore can't
      * be pushed directly over another instance of itself; put the arguments in the key for that.
+     *
+     * Right after [selectTab] picks a tab for the first time its navigator is not registered yet,
+     * so the push is queued and applied a frame later. Meanwhile the browser bridge gets no route
+     * reports, so on the web `selectTab(new); push(s)` writes one history entry (`/new/s`), and
+     * [back] runs the shell's own policy without asking the browser first.
      */
     fun push(screen: Screen)
 

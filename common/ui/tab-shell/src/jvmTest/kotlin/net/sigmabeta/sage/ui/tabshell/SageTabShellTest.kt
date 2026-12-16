@@ -153,19 +153,17 @@ private class DeclaredChromeScreen(
 }
 
 /** Hides the nav bar through a request, under a key another tab can use too. */
-private class SharedKeyHideNavScreen : Screen {
+private class SharedKeyHideNavScreen(
+    private val onRequestKey: (ShellRequestKey) -> Unit,
+) : Screen {
     override val key: String = "shared"
 
     @Composable
     override fun Content() {
         RequestShellChrome(ShellChrome(showNavBar = false))
-        val requestKey = LocalShellScreenKey.current
-        SideEffect { lastRequestKey = requestKey }
+        val requestKey = LocalShellRequestKey.current
+        SideEffect { onRequestKey(requestKey) }
         Text("Shared", Modifier.testTag("screen-shared"))
-    }
-
-    companion object {
-        var lastRequestKey: String? = null
     }
 }
 
@@ -216,6 +214,7 @@ private data class ParamScreen(val id: Int) : Screen {
 private class ShellHarness {
     var navigator: ShellNavigator? = null
     var activeTabNavigator: ShellActiveTabNavigator? = null
+    var lastRequestKey: ShellRequestKey? = null
     val routes = mutableListOf<ShellTarget>()
     val tick = mutableStateOf(0)
     var menuClicks = 0
@@ -726,19 +725,19 @@ class SageTabShellTest {
     @Test
     fun `chrome requests are filed under the tab and screen key`() = runComposeUiTest {
         val harness = setupHarness()
-        runOnIdle { harness.navigator!!.push(SharedKeyHideNavScreen()) }
+        runOnIdle { harness.navigator!!.push(SharedKeyHideNavScreen { harness.lastRequestKey = it }) }
         settle()
         onNodeWithTag("sage-nav-bar").assertDoesNotExist()
-        runOnIdle { assertEquals("home/shared", SharedKeyHideNavScreen.lastRequestKey) }
+        runOnIdle { assertEquals(ShellRequestKey("home", "shared"), harness.lastRequestKey) }
 
         // The same screen key in another tab files its own request, so neither tab's screen can
         // clear the other's. (The nav bar is hidden, so switch through the navigator.)
         runOnIdle { harness.navigator!!.selectTab("browse") }
         settle()
-        runOnIdle { harness.navigator!!.push(SharedKeyHideNavScreen()) }
+        runOnIdle { harness.navigator!!.push(SharedKeyHideNavScreen { harness.lastRequestKey = it }) }
         settle()
         onNodeWithTag("sage-nav-bar").assertDoesNotExist()
-        runOnIdle { assertEquals("browse/shared", SharedKeyHideNavScreen.lastRequestKey) }
+        runOnIdle { assertEquals(ShellRequestKey("browse", "shared"), harness.lastRequestKey) }
     }
 
     @Test

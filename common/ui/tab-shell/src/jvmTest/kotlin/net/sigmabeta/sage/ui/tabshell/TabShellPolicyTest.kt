@@ -128,29 +128,34 @@ class TabShellPolicyTest {
 
     @Test
     fun `effective chrome is the active screen request, else its declared chrome, else the default`() {
+        val homeA = ShellRequestKey("home", "a")
+        val homeB = ShellRequestKey("home", "b")
+        val homeC = ShellRequestKey("home", "c")
         val hiddenTop = ShellChrome(showTopBar = false)
         val hiddenNav = ShellChrome(showNavBar = false)
-        val requests = mapOf("home/a" to hiddenTop, "home/b" to hiddenNav)
+        val requests = mapOf(homeA to hiddenTop, homeB to hiddenNav)
         val fallback = ShellChrome(showBottomOverlay = false)
 
-        assertEquals(hiddenTop, effectiveShellChrome(requests, "home/a", null, ShellChrome.Default))
-        assertEquals(hiddenNav, effectiveShellChrome(requests, "home/b", hiddenTop, ShellChrome.Default))
-        assertEquals(hiddenTop, effectiveShellChrome(requests, "home/c", hiddenTop, fallback))
-        assertEquals(fallback, effectiveShellChrome(requests, "home/c", null, fallback))
+        assertEquals(hiddenTop, effectiveShellChrome(requests, homeA, null, ShellChrome.Default))
+        assertEquals(hiddenNav, effectiveShellChrome(requests, homeB, hiddenTop, ShellChrome.Default))
+        assertEquals(hiddenTop, effectiveShellChrome(requests, homeC, hiddenTop, fallback))
+        assertEquals(fallback, effectiveShellChrome(requests, homeC, null, fallback))
         // Another tab's request under the same screen key does not apply.
-        assertEquals(fallback, effectiveShellChrome(requests, "browse/a", null, fallback))
+        assertEquals(fallback, effectiveShellChrome(requests, ShellRequestKey("browse", "a"), null, fallback))
     }
 
     @Test
     fun `effective title is the active screen report, else its declared title, else null`() {
+        val homeA = ShellRequestKey("home", "a")
+        val homeB = ShellRequestKey("home", "b")
         val reported = TitleBarModel(title = "Reported", subtitle = "Sub")
         val declared = TitleBarModel(title = "Declared")
-        val reports = mapOf("home/a" to reported)
+        val reports = mapOf(homeA to reported)
 
-        assertEquals(reported, effectiveShellTitle(reports, "home/a", declared))
-        assertEquals(declared, effectiveShellTitle(reports, "home/b", declared))
-        assertNull(effectiveShellTitle(reports, "home/b", null))
-        assertNull(effectiveShellTitle(reports, "browse/a", null))
+        assertEquals(reported, effectiveShellTitle(reports, homeA, declared))
+        assertEquals(declared, effectiveShellTitle(reports, homeB, declared))
+        assertNull(effectiveShellTitle(reports, homeB, null))
+        assertNull(effectiveShellTitle(reports, ShellRequestKey("browse", "a"), null))
     }
 
     @Test

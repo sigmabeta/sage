@@ -9,10 +9,12 @@ import cafe.adriel.voyager.core.screen.Screen
 import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.ui.navscaffold.ShellChrome
 
+/** Who filed a chrome or title request: the tab and the screen key within it. */
+internal data class ShellRequestKey(val tabKey: String, val screenKey: String)
+
 /**
- * Chrome and title requests keyed by the tab and screen that made them (the route key
- * `"<tab key>/<screen key>"`, see [shellRouteKey]), so the same screen key in two tabs files two
- * separate requests.
+ * Chrome and title requests keyed by the tab and screen that made them ([ShellRequestKey]), so the
+ * same screen key in two tabs files two separate requests.
  *
  * A screen's request only applies while that screen is the shell's active top screen (see
  * [effectiveShellChrome] and [effectiveShellTitle]). Moving to another route therefore resets the
@@ -22,27 +24,27 @@ import net.sigmabeta.sage.ui.navscaffold.ShellChrome
  */
 @Stable
 internal class ShellChromeController {
-    private val chromeRequests = mutableStateMapOf<String, ShellChrome>()
-    private val titleReports = mutableStateMapOf<String, TitleBarModel>()
+    private val chromeRequests = mutableStateMapOf<ShellRequestKey, ShellChrome>()
+    private val titleReports = mutableStateMapOf<ShellRequestKey, TitleBarModel>()
 
-    fun requestChrome(requestKey: String, chrome: ShellChrome) {
+    fun requestChrome(requestKey: ShellRequestKey, chrome: ShellChrome) {
         chromeRequests[requestKey] = chrome
     }
 
-    fun removeChrome(requestKey: String) {
+    fun removeChrome(requestKey: ShellRequestKey) {
         chromeRequests.remove(requestKey)
     }
 
-    fun reportTitle(requestKey: String, model: TitleBarModel) {
+    fun reportTitle(requestKey: ShellRequestKey, model: TitleBarModel) {
         titleReports[requestKey] = model
     }
 
-    fun removeTitle(requestKey: String) {
+    fun removeTitle(requestKey: ShellRequestKey) {
         titleReports.remove(requestKey)
     }
 
     /** The chrome for the active screen filed under [requestKey]; see [effectiveShellChrome]. */
-    fun chromeFor(requestKey: String, activeScreen: Screen, defaultChrome: ShellChrome): ShellChrome =
+    fun chromeFor(requestKey: ShellRequestKey, activeScreen: Screen, defaultChrome: ShellChrome): ShellChrome =
         effectiveShellChrome(
             requests = chromeRequests,
             requestKey = requestKey,
@@ -51,7 +53,7 @@ internal class ShellChromeController {
         )
 
     /** The title model for the active screen filed under [requestKey]; see [effectiveShellTitle]. */
-    fun titleFor(requestKey: String, activeScreen: Screen): TitleBarModel? =
+    fun titleFor(requestKey: ShellRequestKey, activeScreen: Screen): TitleBarModel? =
         effectiveShellTitle(
             reports = titleReports,
             requestKey = requestKey,
@@ -66,7 +68,11 @@ internal class ShellChromeController {
  * changes while the screen is shown, still takes precedence.
  */
 interface ShellChromeScreen {
-    /** The chrome while this screen is on top; null keeps the shell's `defaultChrome`. */
+    /**
+     * The chrome while this screen is on top; null keeps the shell's `defaultChrome`. A non-null
+     * value replaces `defaultChrome` whole rather than merging with it, so copy `defaultChrome` to
+     * change one flag.
+     */
     val shellChrome: ShellChrome? get() = null
 
     /** The title state while this screen is on top; null falls back to the tab label. */
@@ -80,11 +86,10 @@ internal val LocalShellChrome = staticCompositionLocalOf<ShellChromeController> 
 
 /**
  * The request key of the screen currently being composed inside a tab's stack: its tab key and
- * screen key (see [shellRouteKey]). [SageTabShell] provides it per screen inside the tab's
- * `SlideTransition`, so every chrome and title request is attributed to the tab and screen that
- * made it.
+ * screen key. [SageTabShell] provides it per screen inside the tab's `SlideTransition`, so every
+ * chrome and title request is attributed to the tab and screen that made it.
  */
-internal val LocalShellScreenKey = staticCompositionLocalOf<String> {
+internal val LocalShellRequestKey = staticCompositionLocalOf<ShellRequestKey> {
     error("No screen key provided — call RequestShellChrome and ReportShellTitle from a screen.")
 }
 
@@ -97,7 +102,7 @@ internal val LocalShellScreenKey = staticCompositionLocalOf<String> {
 @Composable
 fun RequestShellChrome(chrome: ShellChrome) {
     val controller = LocalShellChrome.current
-    val requestKey = LocalShellScreenKey.current
+    val requestKey = LocalShellRequestKey.current
     DisposableEffect(controller, requestKey, chrome) {
         controller.requestChrome(requestKey, chrome)
         onDispose { controller.removeChrome(requestKey) }
@@ -112,7 +117,7 @@ fun RequestShellChrome(chrome: ShellChrome) {
 @Composable
 fun ReportShellTitle(model: TitleBarModel) {
     val controller = LocalShellChrome.current
-    val requestKey = LocalShellScreenKey.current
+    val requestKey = LocalShellRequestKey.current
     DisposableEffect(controller, requestKey, model) {
         controller.reportTitle(requestKey, model)
         onDispose { controller.removeTitle(requestKey) }
@@ -124,8 +129,8 @@ fun ReportShellTitle(model: TitleBarModel) {
  * the chrome it [declared] as a [ShellChromeScreen], else [defaultChrome].
  */
 internal fun effectiveShellChrome(
-    requests: Map<String, ShellChrome>,
-    requestKey: String,
+    requests: Map<ShellRequestKey, ShellChrome>,
+    requestKey: ShellRequestKey,
     declared: ShellChrome?,
     defaultChrome: ShellChrome,
 ): ShellChrome = requests[requestKey] ?: declared ?: defaultChrome
@@ -135,7 +140,7 @@ internal fun effectiveShellChrome(
  * else the title it [declared] as a [ShellChromeScreen], else null.
  */
 internal fun effectiveShellTitle(
-    reports: Map<String, TitleBarModel>,
-    requestKey: String,
+    reports: Map<ShellRequestKey, TitleBarModel>,
+    requestKey: ShellRequestKey,
     declared: TitleBarModel?,
 ): TitleBarModel? = reports[requestKey] ?: declared

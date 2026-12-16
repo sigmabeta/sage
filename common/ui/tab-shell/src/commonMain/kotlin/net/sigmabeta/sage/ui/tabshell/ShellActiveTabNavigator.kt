@@ -129,7 +129,7 @@ internal fun ShellTabContent(tab: ShellTab) {
             SlideTransition(navigator) { screen ->
                 WithPerScreenViewModelStore(screen) {
                     CompositionLocalProvider(
-                        LocalShellScreenKey provides shellRouteKey(tab.key, screen.key),
+                        LocalShellRequestKey provides ShellRequestKey(tab.key, screen.key),
                     ) {
                         screen.Content()
                     }
