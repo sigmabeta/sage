@@ -110,6 +110,7 @@ include(
     ":common:ui:nav-scaffold",
     ":common:ui:search-screen",
     ":common:ui:tab-shell",
+    ":common:ui:string-resources",
     ":common:ui:strings",
     ":common:ui:typography",
     ":common:ui:voyager",
