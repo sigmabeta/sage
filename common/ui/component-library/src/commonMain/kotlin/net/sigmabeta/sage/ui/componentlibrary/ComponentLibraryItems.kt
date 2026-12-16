@@ -2,6 +2,7 @@
 
 package net.sigmabeta.sage.ui.componentlibrary
 
+import kotlin.math.roundToInt
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -34,7 +35,10 @@ import net.sigmabeta.sage.components.SearchResultListModel
 import net.sigmabeta.sage.components.SectionHeaderListModel
 import net.sigmabeta.sage.components.SectionListModel
 import net.sigmabeta.sage.components.SingleTextListModel
+import net.sigmabeta.sage.components.SliderListModel
 import net.sigmabeta.sage.components.SmallTextListModel
+import net.sigmabeta.sage.components.StepControl
+import net.sigmabeta.sage.components.StepperListModel
 import net.sigmabeta.sage.components.SubsectionHeaderListModel
 import net.sigmabeta.sage.components.SubsectionListModel
 import net.sigmabeta.sage.components.WideItemListModel
@@ -266,6 +270,45 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
     add(CtaListModel(icon = Icon.Search, name = content.title(10), clickAction = SageAction.Noop, dataId = id(13)))
     add(EditTextListModel(id = id(14), header = content.title(11), hint = content.title(12), allowEmpty = false))
     add(ConfirmationListModel(id = id(15), header = content.title(0), bodyText = content.caption(0), confirmLabel = content.title(1)))
+    add(
+        SliderListModel(
+            settingId = SLIDER_SETTING_ID,
+            name = content.title(13),
+            value = config.sliderValue,
+            valueRange = SLIDER_VALUE_MIN..SLIDER_VALUE_MAX,
+            onValueChange = { ComponentLibraryAction.SetSlider(it) },
+            sliderContentDescription = "Adjust ${content.title(13)}",
+            valueText = "${config.sliderValue.roundToInt()}",
+            steps = SLIDER_STEPS,
+            decrease = StepControl(
+                action = ComponentLibraryAction.AdjustSlider(-SLIDER_VALUE_STEP),
+                enabled = config.sliderValue > SLIDER_VALUE_MIN,
+                contentDescription = "Decrease ${content.title(13)}",
+            ),
+            increase = StepControl(
+                action = ComponentLibraryAction.AdjustSlider(SLIDER_VALUE_STEP),
+                enabled = config.sliderValue < SLIDER_VALUE_MAX,
+                contentDescription = "Increase ${content.title(13)}",
+            ),
+        ),
+    )
+    add(
+        StepperListModel(
+            settingId = STEPPER_SETTING_ID,
+            name = content.title(14),
+            valueText = "${config.stepperValue}",
+            decrease = StepControl(
+                action = ComponentLibraryAction.AdjustStepper(-1),
+                enabled = config.stepperValue > STEPPER_VALUE_MIN,
+                contentDescription = "Decrease ${content.title(14)}",
+            ),
+            increase = StepControl(
+                action = ComponentLibraryAction.AdjustStepper(1),
+                enabled = config.stepperValue < STEPPER_VALUE_MAX,
+                contentDescription = "Increase ${content.title(14)}",
+            ),
+        ),
+    )
 
     add(SectionHeaderListModel("WideItem / Notif"))
     add(
@@ -380,6 +423,8 @@ private const val LAYOUT_DROPDOWN_ID = "cl-layout"
 private const val STYLE_DROPDOWN_PREFIX = "cl-style-"
 private const val DROPDOWN_OPTION_COUNT = 6
 private const val DROPDOWN_SETTING_ID = "cl-dropdown"
+private const val SLIDER_SETTING_ID = "cl-slider"
+private const val STEPPER_SETTING_ID = "cl-stepper"
 private const val SCROLLER_CELL_COUNT = 8
 private const val GRID_CELL_COUNT = 6
 private const val SUBSECTION_CELL_COUNT = 4

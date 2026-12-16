@@ -228,6 +228,18 @@ An app's `StringProvider` must map these eight `SageComponentStringId`s:
 | `ACCY_ST_DESC_LOADING` | Loading |
 | `ACCY_ST_DESC_UNCHECKED` | Unchecked |
 
+## Setting controls
+
+`SliderListItem` and `StepperListItem` render `SliderListModel` and `StepperListModel`. Both put
+the setting name in the standard labelled-row style at the same left edge as a dropdown or
+label/value row, and take their accessibility strings (the slider's content description and each
+step button's content description) as plain `String`s from the model, so no new
+`SageComponentStringId` is needed. The slider row draws an optional value text and optional
+`StepControl` buttons around it in the label line, then a full-width Material 3 slider; the
+stepper row puts the value text between its two required `StepControl` buttons and gives the value
+a minimum width so it does not jitter as the digits change. Neither row is clickable: only the
+slider and enabled step buttons send actions to the `ActionSink`.
+
 ## Shared elements and the artwork handoff
 
 The image renderers animate one screen's artwork into the next. Four locals drive it, and they stay
@@ -287,6 +299,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `SwipeToRemoveBox.kt` | `SwipeToRemoveBox(onRemove, modifier, backgroundColor, content)` (see above). |
 | `DismissibleListModel.kt`, `DraggableListModel.kt`, `DraggableListItem.kt` | Row models an app can swipe away or drag, and the drag-handle row. |
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
+| `SliderListItem.kt`, `StepperListItem.kt` | Numeric setting rows: a label line above a full-width slider, and a single-row stepper. Only the slider and the enabled step buttons take input; the row itself is not clickable, and the label line uses the same padding handling as the other labelled rows. |
 | `CrossfadeText.kt`, `StackFrameSummary.kt` | Text that crossfades when it changes; the one-line summary of a stack frame. |
 | `SharedElements.kt`, `ImageLabelChoreography.kt`, `AnimationScale.kt` | Shared-element / label-choreography plumbing; the animation-scale local and the duration and spring scaling. |
 | `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect`, `MenuActionIcon`, `FakeImage`, `TraceSection`, `LocalFirstContentReporter`, `LocalForceFakeImages`, and the platform `expect`/`actual` gates. |

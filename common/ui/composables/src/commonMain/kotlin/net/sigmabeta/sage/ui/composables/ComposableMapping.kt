@@ -37,7 +37,9 @@ import net.sigmabeta.sage.components.SearchResultListModel
 import net.sigmabeta.sage.components.SectionHeaderListModel
 import net.sigmabeta.sage.components.SectionListModel
 import net.sigmabeta.sage.components.SingleTextListModel
+import net.sigmabeta.sage.components.SliderListModel
 import net.sigmabeta.sage.components.SmallTextListModel
+import net.sigmabeta.sage.components.StepperListModel
 import net.sigmabeta.sage.components.GridImageListModel
 import net.sigmabeta.sage.components.SubsectionHeaderListModel
 import net.sigmabeta.sage.components.SubsectionListModel
@@ -75,7 +77,7 @@ fun ListModel.Content(
 }
 
 /** The renderers SAGE ships, one per built-in [ListModel] type; a blank [Spacer] for anything else. */
-@Suppress("MaxLineLength")
+@Suppress("MaxLineLength", "LongMethod")
 @Composable
 private fun ListModel.BuiltInContent(sink: ActionSink, debug: Boolean, mod: Modifier, pad: PaddingValues) {
     when (this) {
@@ -129,7 +131,11 @@ private fun ListModel.BuiltInContent(sink: ActionSink, debug: Boolean, mod: Modi
 
         is SingleTextListModel -> LabelNoThingyItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 
+        is SliderListModel -> SliderListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
+
         is SmallTextListModel -> SmallText(model = this, actionSink = sink, modifier = mod, padding = pad)
+
+        is StepperListModel -> StepperListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 
         is GridImageListModel -> GridImage(model = this, actionSink = sink, modifier = mod, padding = pad)
 

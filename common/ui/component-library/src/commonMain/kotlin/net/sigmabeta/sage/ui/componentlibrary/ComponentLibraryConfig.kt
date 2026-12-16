@@ -82,7 +82,18 @@ data class ComponentLibraryConfig(
     val expandedDropdownId: String? = null,
     /** State of the demo checkbox row. */
     val checked: Boolean = true,
+    /** Live value of the demo slider row. */
+    val sliderValue: Float = 20f,
+    /** Live value of the demo stepper row. */
+    val stepperValue: Int = 3,
 )
+
+internal const val SLIDER_VALUE_MIN = 0f
+internal const val SLIDER_VALUE_MAX = 100f
+internal const val SLIDER_VALUE_STEP = 10f
+internal const val SLIDER_STEPS = 9
+internal const val STEPPER_VALUE_MIN = 0
+internal const val STEPPER_VALUE_MAX = 10
 
 /**
  * An invisible carrier row holding the live [style]; always the last item of [componentLibraryItems].
@@ -133,6 +144,15 @@ sealed class ComponentLibraryAction : SageAction() {
 
     /** Flip the demo checkbox. */
     data object ToggleChecked : ComponentLibraryAction()
+
+    /** Set the demo slider to [value], clamped to its range. */
+    data class SetSlider(val value: Float) : ComponentLibraryAction()
+
+    /** Nudge the demo slider by [delta], clamped to its range. */
+    data class AdjustSlider(val delta: Float) : ComponentLibraryAction()
+
+    /** Nudge the demo stepper by [delta], clamped to its range. */
+    data class AdjustStepper(val delta: Int) : ComponentLibraryAction()
 }
 
 /** Pure. Selecting an option (`SetLayout` / `SetStyle`) also collapses the open dropdown. */
@@ -148,6 +168,18 @@ fun ComponentLibraryConfig.reduce(action: ComponentLibraryAction): ComponentLibr
     )
 
     ComponentLibraryAction.ToggleChecked -> copy(checked = !checked)
+
+    is ComponentLibraryAction.SetSlider -> copy(
+        sliderValue = action.value.coerceIn(SLIDER_VALUE_MIN, SLIDER_VALUE_MAX),
+    )
+
+    is ComponentLibraryAction.AdjustSlider -> copy(
+        sliderValue = (sliderValue + action.delta).coerceIn(SLIDER_VALUE_MIN, SLIDER_VALUE_MAX),
+    )
+
+    is ComponentLibraryAction.AdjustStepper -> copy(
+        stepperValue = (stepperValue + action.delta).coerceIn(STEPPER_VALUE_MIN, STEPPER_VALUE_MAX),
+    )
 }
 
 internal fun ComponentLibraryStyle.valueOf(token: StyleToken): Int = when (token) {

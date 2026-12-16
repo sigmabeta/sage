@@ -8,7 +8,9 @@ import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.LoadingItemListModel
 import net.sigmabeta.sage.components.LoadingType
 import net.sigmabeta.sage.components.SingleTextListModel
+import net.sigmabeta.sage.components.SliderListModel
 import net.sigmabeta.sage.components.SectionListModel
+import net.sigmabeta.sage.components.StepperListModel
 import net.sigmabeta.sage.components.SubsectionListModel
 import net.sigmabeta.sage.ui.composables.DismissibleListModel
 import net.sigmabeta.sage.ui.composables.DraggableListModel
@@ -89,6 +91,22 @@ class ComponentLibraryItemsTest {
         val check = componentLibraryItems(config).filterIsInstance<CheckableListModel>().single()
         assertEquals(false, check.checked)
         assertEquals(ComponentLibraryAction.ToggleChecked, check.clickAction)
+    }
+
+    @Test
+    fun `slider and stepper follow config`() {
+        val config = ComponentLibraryConfig(sliderValue = SLIDER_VALUE_MIN, stepperValue = STEPPER_VALUE_MAX)
+        val items = componentLibraryItems(config)
+        val slider = items.filterIsInstance<SliderListModel>().single()
+        assertEquals(SLIDER_VALUE_MIN, slider.value)
+        assertEquals("0", slider.valueText)
+        assertEquals(false, slider.decrease?.enabled)
+        assertEquals(true, slider.increase?.enabled)
+
+        val stepper = items.filterIsInstance<StepperListModel>().single()
+        assertEquals("$STEPPER_VALUE_MAX", stepper.valueText)
+        assertEquals(true, stepper.decrease.enabled)
+        assertEquals(false, stepper.increase.enabled)
     }
 
     @Test
@@ -181,7 +199,9 @@ class ComponentLibraryItemsTest {
             SectionListModel::class,
             net.sigmabeta.sage.components.SectionHeaderListModel::class,
             SingleTextListModel::class,
+            SliderListModel::class,
             net.sigmabeta.sage.components.SmallTextListModel::class,
+            StepperListModel::class,
             net.sigmabeta.sage.components.GridImageListModel::class,
             net.sigmabeta.sage.components.SubsectionHeaderListModel::class,
             SubsectionListModel::class,

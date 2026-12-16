@@ -67,6 +67,29 @@ class ComponentLibraryReducerTest {
     }
 
     @Test
+    fun `slider set and adjust clamp to range`() {
+        val above = start.reduce(ComponentLibraryAction.SetSlider(SLIDER_VALUE_MAX + 1f))
+        assertEquals(SLIDER_VALUE_MAX, above.sliderValue)
+        val below = start.reduce(ComponentLibraryAction.SetSlider(SLIDER_VALUE_MIN - 1f))
+        assertEquals(SLIDER_VALUE_MIN, below.sliderValue)
+        val high = start.reduce(ComponentLibraryAction.SetSlider(SLIDER_VALUE_MAX))
+        assertEquals(SLIDER_VALUE_MAX, high.reduce(ComponentLibraryAction.AdjustSlider(1f)).sliderValue)
+        val low = start.reduce(ComponentLibraryAction.SetSlider(SLIDER_VALUE_MIN))
+        assertEquals(SLIDER_VALUE_MIN, low.reduce(ComponentLibraryAction.AdjustSlider(-1f)).sliderValue)
+        val adjusted = start.reduce(ComponentLibraryAction.AdjustSlider(SLIDER_VALUE_STEP))
+        assertEquals(20f + SLIDER_VALUE_STEP, adjusted.sliderValue)
+    }
+
+    @Test
+    fun `stepper adjust clamps to range`() {
+        val high = start.copy(stepperValue = STEPPER_VALUE_MAX)
+        assertEquals(STEPPER_VALUE_MAX, high.reduce(ComponentLibraryAction.AdjustStepper(1)).stepperValue)
+        val low = start.copy(stepperValue = STEPPER_VALUE_MIN)
+        assertEquals(STEPPER_VALUE_MIN, low.reduce(ComponentLibraryAction.AdjustStepper(-1)).stepperValue)
+        assertEquals(4, start.reduce(ComponentLibraryAction.AdjustStepper(1)).stepperValue)
+    }
+
+    @Test
     fun `default style maps to default renderer style`() {
         assertEquals(SageRendererStyle(), ComponentLibraryStyle().toRendererStyle())
     }
