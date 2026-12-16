@@ -9,6 +9,7 @@ import net.sigmabeta.sage.ui.perf.DURATION_THRESHOLD_ERROR_COMPONENT_DEVICE
 import net.sigmabeta.sage.ui.perf.DURATION_THRESHOLD_WARNING_COMPONENT_DEVICE
 import net.sigmabeta.sage.ui.perf.WithMeasurementComponent
 import net.sigmabeta.sage.appcomm.ActionSink
+import net.sigmabeta.sage.components.ButtonListModel
 import net.sigmabeta.sage.components.CheckableListModel
 import net.sigmabeta.sage.components.CollapsibleDetailsListModel
 import net.sigmabeta.sage.components.ConfirmationListModel
@@ -17,6 +18,7 @@ import net.sigmabeta.sage.components.DropdownSettingListModel
 import net.sigmabeta.sage.components.EditTextListModel
 import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.components.ErrorStateListModel
+import net.sigmabeta.sage.components.FormMessageListModel
 import net.sigmabeta.sage.components.HeroImageListModel
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.IconNameCaptionListModel
@@ -43,6 +45,7 @@ import net.sigmabeta.sage.components.StepperListModel
 import net.sigmabeta.sage.components.GridImageListModel
 import net.sigmabeta.sage.components.SubsectionHeaderListModel
 import net.sigmabeta.sage.components.SubsectionListModel
+import net.sigmabeta.sage.components.TextFieldListModel
 import net.sigmabeta.sage.components.WideItemListModel
 
 @Suppress("MaxLineLength")
@@ -81,6 +84,8 @@ fun ListModel.Content(
 @Composable
 private fun ListModel.BuiltInContent(sink: ActionSink, debug: Boolean, mod: Modifier, pad: PaddingValues) {
     when (this) {
+        is ButtonListModel -> ButtonListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
+
         is CheckableListModel -> LabelCheckboxItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 
         is CollapsibleDetailsListModel -> CollapsibleDetailsListItem(model = this, modifier = mod, padding = pad)
@@ -96,6 +101,8 @@ private fun ListModel.BuiltInContent(sink: ActionSink, debug: Boolean, mod: Modi
         is EmptyStateListModel -> EmptyListIndicator(model = this, modifier = mod)
 
         is ErrorStateListModel -> EmptyListIndicator(model = this, showDebug = debug, modifier = mod)
+
+        is FormMessageListModel -> FormMessageListItem(model = this, modifier = mod, padding = pad)
 
         is HeroImageListModel -> HeroImage(model = this, actionSink = sink, modifier = mod, padding = pad)
 
@@ -142,6 +149,8 @@ private fun ListModel.BuiltInContent(sink: ActionSink, debug: Boolean, mod: Modi
         is SubsectionHeaderListModel -> SubsectionHeader(model = this, modifier = mod)
 
         is SubsectionListModel -> Subsection(model = this, actionSink = sink, modifier = mod, padding = pad)
+
+        is TextFieldListModel -> TextFieldListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 
         is WideItemListModel -> WideItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 
