@@ -5,6 +5,24 @@ lint already enforce formatting and the mechanical rules; this file covers the s
 calls they cannot. The canonical worked example is the SAGE Sample app (`sage-sample`): read its
 README and module READMEs before starting a new app or screen.
 
+## SAGE apps are one app with different features
+
+Apps built on SAGE should work, look and feel largely as if they were the same app with a different
+subset of features. What differs between two apps is what each one does, not how it is built or
+how its common parts behave.
+
+- Avoid divergence from the other apps wherever possible: no bespoke UI patterns or components
+  where a shared one exists, no library versions outside the shared catalog, no build tools,
+  plugins or scripts that the other apps could not also use.
+- Before solving a problem locally, check how SAGE and the sample already solve it and do the same.
+  If the shared answer is not good enough, improve it in SAGE so every app gets the change; do not
+  fork it in one app.
+- A divergence that is genuinely required by what the app does is stated where it lives (the
+  module README or an ADR), with the reason. "It was quicker" is not a reason.
+- A divergence found after the fact is a defect, not a style note. Record it when it is found and
+  reconcile it as soon as possible, either by moving the app onto the shared way or by moving the
+  better way into SAGE and every app onto that.
+
 ## Apps are KMP-first
 
 SAGE is a Kotlin Multiplatform stack. Treat multiplatform as the default and the platform as the
