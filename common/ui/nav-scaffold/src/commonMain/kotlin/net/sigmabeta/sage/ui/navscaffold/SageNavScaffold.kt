@@ -51,6 +51,7 @@ import net.sigmabeta.sage.ui.composables.topBarNestedScroll
 import net.sigmabeta.sage.ui.list.LocalListBottomInset
 import net.sigmabeta.sage.ui.list.LocalListSideInsets
 
+// The tab-shell UI tests match these tag strings literally; update them with these constants.
 internal const val NAV_RAIL_TAG = "sage-nav-rail"
 internal const val NAV_BAR_TAG = "sage-nav-bar"
 

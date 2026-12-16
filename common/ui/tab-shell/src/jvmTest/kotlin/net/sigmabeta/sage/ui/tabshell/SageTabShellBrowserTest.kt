@@ -71,10 +71,11 @@ private object BrowserDeep : Screen {
 
 /**
  * Not an object: decoding a URL builds a fresh instance, like an app's codec would. A data class,
- * so the decoded copy equals the one on the stack.
+ * so the decoded copy equals the one on the stack. Its key includes its arguments per the
+ * standards.
  */
 private data class BrowserDetail(val id: String = "only") : Screen {
-    override val key: String get() = "detail"
+    override val key: String get() = "detail/$id"
 
     @Composable
     override fun Content() {
@@ -103,10 +104,17 @@ private val browserScreens: Map<String, () -> Screen> = mapOf(
     "detail" to { BrowserDetail() },
 )
 
-/** `/tab` and `/tab/screen`; ignores a query and trailing slash so canonical rewrites are visible. */
+/**
+ * `/tab` and `/tab/screen`; ignores a query and trailing slash so canonical rewrites are visible.
+ * `BrowserDetail` keeps the compact `/detail` route and puts a non-default id after it.
+ */
 private fun encodeTarget(target: ShellTarget): String? {
-    val screenKey = target.screen?.key
-    return if (screenKey == null) "/${target.tabKey}" else "/${target.tabKey}/$screenKey"
+    val screenRoute = when (val screen = target.screen) {
+        null -> null
+        is BrowserDetail -> if (screen.id == "only") "detail" else "detail/${screen.id}"
+        else -> screen.key
+    }
+    return if (screenRoute == null) "/${target.tabKey}" else "/${target.tabKey}/$screenRoute"
 }
 
 private fun decodeUrl(location: String): ShellTarget? {
@@ -117,6 +125,7 @@ private fun decodeUrl(location: String): ShellTarget? {
         tabKey == null -> null
         parts.size == 1 -> ShellTarget(tabKey)
         parts.size == 2 -> browserScreens[parts[1]]?.let { ShellTarget(tabKey, it()) }
+        parts.size == 3 && parts[1] == "detail" -> ShellTarget(tabKey, BrowserDetail(parts[2]))
         else -> null
     }
 }

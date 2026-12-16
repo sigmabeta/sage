@@ -33,6 +33,10 @@ internal enum class ShellTopBarLeadingChoice { Back, Menu, None }
 /**
  * The top bar's leading affordance: Back when the active screen reports it or the active tab can
  * pop, otherwise Menu when the app supplied one, otherwise nothing.
+ *
+ * A reported [TitleBarModel.shouldShowBack] wins at every screen, including a tab root: it defaults
+ * to `true`, so a screen reporting a title at a root must pass `shouldShowBack = false` to get Menu
+ * instead of Back.
  */
 internal fun topBarLeadingFor(
     reported: TitleBarModel?,

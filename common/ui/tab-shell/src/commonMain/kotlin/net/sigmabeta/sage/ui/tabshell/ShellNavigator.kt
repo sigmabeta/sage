@@ -14,10 +14,12 @@ import cafe.adriel.voyager.core.screen.Screen
  * the stack.
  *
  * Screen-key contract: a screen's key is its Voyager identity (saveable state, the per-screen
- * ViewModel store and the push de-duplication in [ShellNavigator.push]); it may leave a
- * parameterised screen's arguments out, because [ShellNavigator.navigateTo] matches stack entries by
- * equality. Keys must be unique across tabs: all tabs share one Voyager state holder, so two tabs
- * composing screens with the same key at once (during a tab switch) fails.
+ * ViewModel store and the push de-duplication in [ShellNavigator.push]); a parameterised screen's
+ * key must include its arguments (see `CODING_STANDARDS.md`, "Routes and URLs come from one pure
+ * codec"), or two arguments share one store. Equality matching in [ShellNavigator.navigateTo] and
+ * browser `popstate` still needs value equality for decoded targets. Keys must be unique across
+ * tabs: all tabs share one Voyager state holder, so two tabs composing screens with the same key at
+ * once (during a tab switch) fails.
  */
 data class ShellTarget(
     val tabKey: String,
@@ -31,8 +33,8 @@ data class ShellTarget(
 interface ShellNavigator {
     /**
      * Pushes [screen] onto the active tab's stack, unless its screen key is already on top (a
-     * double-tap guard). A parameterised screen whose key leaves out its arguments therefore can't
-     * be pushed directly over another instance of itself; put the arguments in the key for that.
+     * double-tap guard). A parameterised screen's key includes its arguments, so distinct arguments
+     * push onto the stack over one another.
      *
      * Right after [selectTab] picks a tab for the first time its navigator is not registered yet,
      * so the push is queued and applied a frame later. Meanwhile the browser bridge gets no route

@@ -38,6 +38,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 private object HomeRoot : Screen {
@@ -201,9 +202,9 @@ private class RecordingPlatformBack : ShellPlatformBack {
     }
 }
 
-/** A parameterised screen whose key omits its argument; equality includes it. */
+/** A parameterised screen; its key includes its argument per the standards. */
 private data class ParamScreen(val id: Int) : Screen {
-    override val key: String get() = "param"
+    override val key: String get() = "param/$id"
 
     @Composable
     override fun Content() {
@@ -241,6 +242,7 @@ class SageTabShellTest {
         withMenu: Boolean = true,
         topBar: (ShellHarness) -> ShellTopBarOptions = { harness -> defaultTopBarOptions(harness) },
         platformBack: ShellPlatformBack? = null,
+        freshTabsEachRecomposition: Boolean = false,
     ): ShellHarness {
         val harness = ShellHarness()
         setContent {
@@ -249,7 +251,7 @@ class SageTabShellTest {
                     LocalShellPlatformBack provides (platformBack ?: harness.platformBack),
                 ) {
                     SageTabShell(
-                        tabs = testTabs,
+                        tabs = if (freshTabsEachRecomposition) testTabs.toList() else testTabs,
                         widthClass = widthClass,
                         topBar = run {
                             // Reading tick makes ordinary recompositions reachable from the tests.
@@ -306,6 +308,18 @@ class SageTabShellTest {
         settle()
         onNodeWithText("Browse root").assertIsDisplayed()
         onNodeWithText("Home root").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a fresh equal tabs list does not rebuild the navigator`() = runComposeUiTest {
+        val harness = setupHarness(freshTabsEachRecomposition = true)
+        runOnIdle { harness.navigator!!.push(HomeDetail) }
+        settle()
+        val before = harness.navigator
+        runOnIdle { harness.tick.value++ }
+        settle()
+        assertSame(before, harness.navigator)
+        onNodeWithText("Home detail").assertIsDisplayed()
     }
 
     @Test
@@ -699,7 +713,7 @@ class SageTabShellTest {
     }
 
     @Test
-    fun `navigateTo a parameterised screen matches the stack entry by equality, not key`() =
+    fun `navigateTo an equal screen instance on the stack returns to it`() =
         runComposeUiTest {
             val harness = setupHarness()
             runOnIdle { harness.navigator!!.push(ParamScreen(1)) }

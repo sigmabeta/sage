@@ -94,6 +94,10 @@ object SettingsScreen : Screen, ShellChromeScreen {
   it composes, so they apply from the screen's first frame. `null` keeps `defaultChrome` or the tab
   label. A non-null `shellChrome` replaces `defaultChrome` whole; it is not merged with it, so
   start from the app's default (`defaultChrome.copy(showNavBar = false)`) to change one flag.
+- A reported `TitleBarModel.shouldShowBack` defaults to `true`, and the shell shows Back whenever
+  the report says so, even at a tab root. A screen that reports a title at a tab root (through
+  `ReportShellTitle`, or `ShellChromeScreen.shellTitle`) must pass `shouldShowBack = false`, or the
+  bar shows Back instead of Menu.
 - `RequestShellChrome(chrome)` registers a `ShellChrome` request for the screen that calls it while
   that screen is composed; `ReportShellTitle(model)` does the same for a `TitleBarModel`. They
   register in a `DisposableEffect`, so they apply from the frame after the screen first composes:
@@ -154,15 +158,17 @@ the shell scrolls it with its own `TopBarScroll` and re-expands it on route chan
 
 ### Screen keys and equality
 
-- A screen's key is its Voyager identity: its saveable state, its per-screen ViewModel store and
-  the `push` double-tap guard all go by key. A parameterised screen may leave its arguments out of
-  its key (see `CODING_STANDARDS.md`, "Routes and URLs come from one pure codec"), but then it can't
-  be pushed directly over another instance of itself; put the arguments in the key if it must be.
-- `navigateTo` and browser `popstate` match stack entries by `equals`, never by key alone, so for
-  a stack `[root, Detail(1), X, Detail(2)]` with a shared key, `navigateTo(ShellTarget(tab,
-  Detail(1)))` returns to `Detail(1)`. Give parameterised screens value equality (a data class) so
-  a decoded target equals the instance on the stack; a target equal to no entry rebuilds the stack
-  as root plus that screen.
+- A screen's key is its Voyager identity: its saveable state, its per-screen ViewModel store
+  (`WithPerScreenViewModelStore`), the left-the-stack signal and the `push` double-tap guard all go
+  by key, as do route reporting and chrome requests. A parameterised screen's key **must include
+  its arguments** (see `CODING_STANDARDS.md`, "Routes and URLs come from one pure codec"): two
+  arguments of one destination with a shared key would share one store and one saveable state. For
+  example, `Detail(1)` and `Detail(2)` have different keys (`detail/1`, `detail/2`), so they can sit
+  on one stack with separate state.
+- `navigateTo` and browser `popstate` match stack entries by `equals` (screen equality), so a
+  decoded target equal to an entry returns to that entry and keeps its instance and state. Give
+  parameterised screens value equality (a data class) so a decoded target equals the instance on
+  the stack; a target equal to no entry rebuilds the stack as root plus that screen.
 - `ShellTarget` compares by `Screen` equality, and `route` reports a tab's root as `screen = null`.
 - Screen keys must be unique across tabs. Voyager shares one state holder between all tabs, so two
   tabs composing screens with the same key at once (during a tab switch) fails with

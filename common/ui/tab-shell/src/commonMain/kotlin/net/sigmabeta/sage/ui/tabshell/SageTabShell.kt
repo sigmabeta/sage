@@ -93,8 +93,17 @@ fun SageTabShell(
 
     TabNavigator(tab = homeTab) { tabNavigator ->
         val outerBack = rememberUpdatedState(onOuterBack)
-        val navigation = remember(tabNavigator, tabs, activeTabNavigator, homeTabKey) {
-            DefaultShellNavigator(tabNavigator, tabs, activeTabNavigator, homeTabKey) {
+        // Key on the tab keys, not the list identity, so a fresh equal list doesn't rebuild the
+        // navigator and lose its pending navigation and replace flag.
+        val tabKeys = tabs.map { it.key }
+        val currentTabs = rememberUpdatedState(tabs)
+        val navigation = remember(tabNavigator, tabKeys, activeTabNavigator, homeTabKey) {
+            DefaultShellNavigator(
+                tabNavigator = tabNavigator,
+                tabs = { currentTabs.value },
+                activeTabNavigator = activeTabNavigator,
+                homeTabKey = homeTabKey,
+            ) {
                 outerBack.value()
             }
         }
@@ -286,7 +295,7 @@ private data class PendingNavigation(
  */
 private class DefaultShellNavigator(
     private val tabNavigator: TabNavigator,
-    private val tabs: List<ShellTab>,
+    private val tabs: () -> List<ShellTab>,
     private val activeTabNavigator: ShellActiveTabNavigator,
     private val homeTabKey: String,
     private val onOuterBack: () -> Unit,
@@ -319,7 +328,7 @@ private class DefaultShellNavigator(
     private val currentTab: ShellTab
         get() = tabNavigator.current as ShellTab
 
-    private fun tabFor(key: String): ShellTab? = tabs.firstOrNull { it.key == key }
+    private fun tabFor(key: String): ShellTab? = tabs().firstOrNull { it.key == key }
 
     override fun push(screen: Screen) {
         val tabKey = currentTab.key
@@ -433,8 +442,9 @@ private class DefaultShellNavigator(
      * holds one (keeping that instance and its state), otherwise to the root with [screen] pushed on
      * it. A null [screen] means the tab's root.
      *
-     * Entries match by equality, not by key: a parameterised screen may leave its arguments out of
-     * its key, and two such entries must not be confused.
+     * Entries match by equality, so a decoded target equal to a stack entry returns to it and keeps
+     * its instance and state. Screen keys include a parameterised screen's arguments, so distinct
+     * arguments also have distinct identity.
      */
     private fun showOnStack(navigator: Navigator, screen: Screen?) {
         if (screen != null && navigator.items.any { it == screen }) {
