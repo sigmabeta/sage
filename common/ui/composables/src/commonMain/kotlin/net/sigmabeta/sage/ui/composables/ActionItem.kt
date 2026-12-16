@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
 import net.sigmabeta.sage.ui.composables.utils.outerFocusPadding
@@ -49,11 +48,11 @@ fun ActionItem(
             contentDescription = null,
             modifier = Modifier
                 .align(Alignment.CenterVertically)
-                .padding(vertical = 12.dp)
+                .padding(vertical = ACTION_ICON_VERTICAL_PADDING)
         )
 
         Spacer(
-            modifier = Modifier.width(12.dp)
+            modifier = Modifier.width(ACTION_ICON_LABEL_SPACING)
         )
 
         Text(
@@ -64,8 +63,8 @@ fun ActionItem(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .padding(
-                    top = 16.dp,
-                    bottom = 16.dp
+                    top = ROW_TEXT_VERTICAL_PADDING,
+                    bottom = ROW_TEXT_VERTICAL_PADDING
                 )
         )
     }

@@ -20,7 +20,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import net.sigmabeta.sage.ui.composables.LABELED_ROW_SPACING
+import net.sigmabeta.sage.ui.composables.ROW_TEXT_VERTICAL_PADDING
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
 import net.sigmabeta.sage.ui.composables.utils.outerFocusPadding
@@ -62,7 +63,7 @@ fun LabeledThingy(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .padding(vertical = 16.dp)
+                    .padding(vertical = ROW_TEXT_VERTICAL_PADDING)
                     .weight(1.0f)
             )
         } else {
@@ -74,12 +75,12 @@ fun LabeledThingy(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .padding(vertical = 16.dp)
+                    .padding(vertical = ROW_TEXT_VERTICAL_PADDING)
                     .weight(1.0f)
             )
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(LABELED_ROW_SPACING))
 
         thingy()
     }

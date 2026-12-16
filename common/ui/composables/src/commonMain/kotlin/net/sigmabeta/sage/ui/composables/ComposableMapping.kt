@@ -166,6 +166,10 @@ private fun ListModel.BuiltInContent(sink: ActionSink, debug: Boolean, mod: Modi
 
                 LoadingType.SECTION_HEADER -> LoadingSectionHeader(seed = dataId, modifier = mod, padding = pad)
 
+                LoadingType.CTA -> LoadingCtaItem(seed = dataId, modifier = mod, padding = pad)
+
+                LoadingType.LABEL_VALUE -> LoadingLabelValueItem(seed = dataId, modifier = mod, padding = pad)
+
                 else -> LoadingTextItem(seed = dataId, loadingType = loadingType, modifier = mod, padding = pad)
             }
         }

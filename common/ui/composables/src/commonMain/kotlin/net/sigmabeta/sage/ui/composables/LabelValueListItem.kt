@@ -106,7 +106,7 @@ fun TextValue(value: String, active: Boolean = false) {
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .padding(vertical = 16.dp)
+            .padding(vertical = ROW_TEXT_VERTICAL_PADDING)
     )
 }
 
@@ -118,7 +118,7 @@ private fun LoadingTextValue(model: LabelValueListModel) {
 
     ElevatedPill(
         modifier = Modifier
-            .padding(vertical = 16.dp)
+            .padding(vertical = ROW_TEXT_VERTICAL_PADDING)
             .height(14.dp)
             .fillMaxWidth(
                 randomizer.nextPercentageFloat(
