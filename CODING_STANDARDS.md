@@ -228,6 +228,18 @@ playback, sync, downloads, a connection — is `@SingleIn(AppScope::class)`, own
 - Where a mechanical check exists, it flags a literal user-facing argument at the standard
   snackbar/event sink and names `file:line`; tests, previews and logs are excluded.
 
+## Reuse existing SAGE UI components first
+
+Use a SAGE UI component whenever one meets the need. Create a new one only when no existing
+component does.
+
+- Search SAGE's shared UI modules before writing a screen-local composable. An app-local wrapper is
+  fine when it configures a SAGE component for that app's data; a replacement is not.
+- If a new component is needed, it belongs in SAGE, not the requesting app. Keep it app-agnostic,
+  with its README and tests, per "Use the sample as the reference".
+- Keep a component in the requesting app only when there is a strong case that no other app would
+  ever need it. "Only this app uses it today" is not that case.
+
 ## Screenshot tests are fixtures, not running screens
 
 - A `:features:<x>:screenshot` module is an Android-only test leaf. Its previews render a hand-built
