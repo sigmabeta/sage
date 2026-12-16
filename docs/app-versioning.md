@@ -1,6 +1,7 @@
 # App versioning
 
-Every SAGE app is versioned the same way on every platform (Android, desktop, web), with no per-app setup. Each build
+Every SAGE app is versioned the same way on every platform (Android, desktop, web, and [JVM services and
+tools](#jvm-services-and-tools)), with no per-app setup. Each build
 is exactly one of three modes, chosen by a switch:
 
 | Mode | Turned on by | Name | Code | Desktop `packageVersion` |
@@ -205,9 +206,30 @@ A module that needs the version elsewhere reads `sageAppVersion.desktop` or `.we
 `code`, `packageVersion`), and `sageAppVersion.nightly` (`Provider<Boolean>`), which `sage.app.versioning` adds; map the
 version into a task input rather than calling `get()` while the build configures, since in a release that reads git.
 
+## JVM services and tools
+
+A JVM service or command-line tool (a program shipped as jars, not as a packaged desktop app) is versioned by
+`sage.jvm.app`: every jar of a module that applies it states the desktop version's name as its manifest's
+`Implementation-Version`, read at runtime through `Package.getImplementationVersion()` (see
+[What `sage.jvm.app` configures](convention-plugins.md#what-sagejvmapp-configures)).
+
+- **Release.** The tag, `3.1.0`, read when a jar is written, never while the build configures; it fails as
+  [above](#release).
+- **Nightly.** The date, `261210`.
+- **Dev.** `0.0.0-dev`, with no git. A program run from classes outside a jar has no manifest; fall back to the same
+  `0.0.0-dev`.
+
+It uses the desktop platform: a service ships as JVM artifacts as the desktop app does, and the standard layout is
+frozen, so a new digit would be a format change for no gain (a service's code is published nowhere). Its code, which
+`printAppVersion` prints, therefore has platform digit 2.
+
+Nothing is passed in: a build switches mode only with the [switches above](#app-versioning), never with a
+per-app `-P<app>.version` property. Neither `project.version` nor archive file names carry the version, since either
+would make a release read git while the build configures.
+
 ## Printing a version for CI
 
-`sage.app.versioning` (and so `sage.desktop.app`) registers `printAppVersion`, which prints one platform's version in
+`sage.app.versioning` (and so `sage.desktop.app` and `sage.jvm.app`) registers `printAppVersion`, which prints one platform's version in
 the build's mode as `key=value` lines:
 
 ```sh
@@ -217,7 +239,7 @@ code=310990037
 packageVersion=3.1.0
 ```
 
-`--platform` is `android`, `desktop` or `web`. Name the task by its path, or every module that has it prints. Any
+`--platform` is `android`, `desktop` or `web`; in a `sage.jvm.app` module it defaults to `desktop`. Name the task by its path, or every module that has it prints. Any
 module that applies either plugin works; the desktop app module is the usual one. Running it configures the build
 as any task does, but compiles and runs nothing else, and needs no `-Psage.js=true`, so the web version comes without
 Kotlin/JS. In a release it reads git when it runs, never while configuring, works with the configuration cache, and
