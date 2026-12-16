@@ -26,7 +26,10 @@ lives in the consuming UI layer.
 - **Settings & interactive controls** — `CheckableListModel`,
   `NameCaptionCheckboxListModel`, `DropdownSettingListModel` (with `ofLabels`, `ofEntries` and
   `ofEnum` builders; `toggleExpandedDropdown` in `ExpandedDropdown.kt` keeps at most one open),
-  `EditTextListModel`, `ConfirmationListModel`, `CtaListModel`.
+  `SliderListModel` (a label line with optional value text and step controls above a slider),
+  `StepperListModel` (a label line with a value text between two step controls), `StepControl`
+  (one step button's action, enabled state and accessibility description), `EditTextListModel`,
+  `ConfirmationListModel`, `CtaListModel`.
 - **Containers & sections** — `SectionListModel`, `SubsectionListModel`,
   `HorizontalScrollerListModel`, `CollapsibleDetailsListModel`.
 - **State / status rows** — `EmptyStateListModel`, `ErrorStateListModel`,

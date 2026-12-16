@@ -39,8 +39,9 @@ fun LabeledThingy(
     labelColor: State<Color>? = null,
     labelFontWeight: FontWeight? = null,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    LabeledThingyLine(
+        label = label,
+        thingy = thingy,
         modifier = modifier
             .outerFocusPadding(padding)
             .fillMaxWidth()
@@ -53,6 +54,47 @@ fun LabeledThingy(
             .semantics {
                 accyStateDescription?.let { stateDescription = it }
             },
+        labelColor = labelColor,
+        labelFontWeight = labelFontWeight,
+    )
+}
+
+/**
+ * The non-clickable sibling of [LabeledThingy]: the same label style, spacing and horizontal
+ * padding handling ([outerFocusPadding] / [innerFocusPadding]), but without the row-wide click
+ * action. Use it for rows whose own controls (a slider, step buttons) take input.
+ */
+@Composable
+fun LabeledThingyRow(
+    label: String,
+    thingy: @Composable RowScope.() -> Unit,
+    modifier: Modifier,
+    padding: PaddingValues,
+    labelFontWeight: FontWeight? = null,
+) {
+    LabeledThingyLine(
+        label = label,
+        thingy = thingy,
+        modifier = modifier
+            .outerFocusPadding(padding)
+            .fillMaxWidth()
+            .padding(padding.innerFocusPadding()),
+        labelFontWeight = labelFontWeight,
+    )
+}
+
+/** A label line without padding chrome: callers apply their own row padding around it. */
+@Composable
+internal fun LabeledThingyLine(
+    label: String,
+    thingy: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    labelColor: State<Color>? = null,
+    labelFontWeight: FontWeight? = null,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier,
     ) {
         if (labelColor != null) {
             TintedText(
