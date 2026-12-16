@@ -244,6 +244,29 @@ stepper row puts the value text between its two required `StepControl` buttons a
 a minimum width so it does not jitter as the digits change. Neither row is clickable: only the
 slider and enabled step buttons send actions to the `ActionSink`.
 
+## Form rows
+
+`TextFieldListItem`, `ButtonListItem` and `FormMessageListItem` render `TextFieldListModel`,
+`ButtonListModel` and `FormMessageListModel` from the built-in dispatch in `ListModel.Content`.
+All three use the shared `FORM_ROW_VERTICAL_PADDING` (8 dp) above and below, read colours and type
+only from `MaterialTheme`, and are not clickable as rows.
+
+- **Text field.** A full-width Material 3 `OutlinedTextField` with a floating label. The renderer
+  holds the typed text locally and sends `SageAction.TextFieldChanged(id, text)` only when the
+  text itself changed; `text` seeds it and a new `resetKey` replaces it with the cursor at the end.
+  The IME action is Next (moves focus down) or Done (`SageAction.TextFieldDone(id)`) when
+  `submitOnDone` is true; a masked field draws bullets and asks for a password keyboard. A blank
+  `placeholder` or `supportingText` passes no slot to the field at all, so a field at its defaults
+  keeps the exact height it had before those parameters existed. `isError` colours the field and
+  its supporting text through Material's defaults and marks the field invalid; error supporting
+  text is a polite live region, while normal supporting text is not.
+- **Button.** A full-width Material 3 `Button` (`PRIMARY`) or `OutlinedButton` (`SECONDARY`). An
+  enabled click sends `clickAction`; a disabled button sends nothing. `dataId` is the caller's
+  stable id, not derived from the label.
+- **Message.** One run of text wrapping without a line limit: `INFO` is `bodyMedium` in
+  `onSurfaceVariant`, `HEADING` is `titleMedium` in `onSurface` with heading semantics, and
+  `ERROR` is `bodyMedium` in `error` and a polite live region. No icon, background or border.
+
 ## Shared elements and the artwork handoff
 
 The image renderers animate one screen's artwork into the next. Four locals drive it, and they stay
@@ -308,6 +331,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `DismissibleListModel.kt`, `DraggableListModel.kt`, `DraggableListItem.kt` | Row models an app can swipe away or drag, and the drag-handle row. |
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
 | `SliderListItem.kt`, `StepperListItem.kt` | Numeric setting rows: a label line above a full-width slider, and a single-row stepper. Only the slider and the enabled step buttons take input; the row itself is not clickable, and the label line uses the same padding handling as the other labelled rows. |
+| `TextFieldListItem.kt`, `ButtonListItem.kt`, `FormMessageListItem.kt` | Shared form rows: a labelled text field with optional placeholder, supporting text and error state; a full-width filled or outlined button; and an info, heading or error message (see above). |
 | `CrossfadeText.kt`, `StackFrameSummary.kt` | Text that crossfades when it changes; the one-line summary of a stack frame. |
 | `SharedElements.kt`, `ImageLabelChoreography.kt`, `AnimationScale.kt` | Shared-element / label-choreography plumbing; the animation-scale local and the duration and spring scaling. |
 | `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect`, `MenuActionIcon`, `FakeImage`, `TraceSection`, `LocalFirstContentReporter`, `LocalForceFakeImages`, and the platform `expect`/`actual` gates. |

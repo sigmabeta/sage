@@ -30,6 +30,8 @@ lives in the consuming UI layer.
   `StepperListModel` (a label line with a value text between two step controls), `StepControl`
   (one step button's action, enabled state and accessibility description), `EditTextListModel`,
   `ConfirmationListModel`, `CtaListModel`.
+- **Form rows** — `TextFieldListModel`, `ButtonListModel` (with `ButtonEmphasis`),
+  `FormMessageListModel` (with `FormMessageTone`): the shared rows a form screen emits.
 - **Containers & sections** — `SectionListModel`, `SubsectionListModel`,
   `HorizontalScrollerListModel`, `CollapsibleDetailsListModel`.
 - **State / status rows** — `EmptyStateListModel`, `ErrorStateListModel`,
@@ -83,3 +85,38 @@ builds one option per entry, in the order given, with the option's index as its 
 nothing (`selectedPosition == -1`); resolve stored-value defaults first. Track the open dropdown as
 a `String?` in screen state: `toggleExpandedDropdown(current, tapped)` on a header click, `null`
 on a pick.
+
+## Form rows
+
+`TextFieldListModel`, `ButtonListModel` and `FormMessageListModel` are the rows a form screen emits,
+each with a built-in renderer in `:common:ui:composables`. `TextFieldListModel` is a labelled,
+single-line text field with optional `placeholder`, `supportingText` and `isError` states;
+`ButtonListModel` is a full-width filled (`ButtonEmphasis.PRIMARY`, default) or outlined
+(`SECONDARY`) button; `FormMessageListModel` is a line of `INFO` (default), `HEADING` or `ERROR`
+text. Use these instead of `EditTextListModel` or `CtaListModel`:
+
+- `EditTextListModel` is a self-contained inline edit with its own cancel/submit buttons that
+  reports once on submit. A form field has no buttons of its own, reports every keystroke and can
+  be masked or reset by the reducer.
+- `CtaListModel` is an icon-and-text clickable row with no disabled or emphasis state.
+
+**Stable ids.** A field's `id` identifies it in
+`SageAction.TextFieldChanged(id, text)` / `SageAction.TextFieldDone(id)` and is its `dataId`. A
+button's and a message's `dataId` are the caller's own stable ids, never derived from the label or
+text, so a changing label keeps the row in its list slot. Ids must be unique within the screen's
+list across row types; derive them from stable names rather than text that changes or is
+translated.
+
+**Seeding and `resetKey`.** The renderer holds what the user types locally so a keystroke echoes on
+the same frame. `text` seeds that local value on first render and again whenever `resetKey`
+changes, placing the cursor at the end. A new `text` with the same `resetKey` is ignored on purpose
+so the reducer's stored copy does not fight typing; to replace what is typed, set `text` and bump
+`resetKey`. The field-level states (`placeholder`, `supportingText`, `isError`) are plain model
+state not tied to `resetKey`, so the reducer can set or clear an error while the user types without
+disturbing the text, cursor or focus.
+
+**Field error or `ERROR` message row?** Use `isError = true` with `supportingText` when the problem
+is with that field's value and the user fixes it there (too short, wrong format, already taken).
+Use a `FormMessageListModel` with tone `ERROR` when the problem is with the submission as a whole
+or cannot be pinned on one field (wrong credentials, server unreachable). A screen may use both at
+once; the error wording is always the feature's own string.
