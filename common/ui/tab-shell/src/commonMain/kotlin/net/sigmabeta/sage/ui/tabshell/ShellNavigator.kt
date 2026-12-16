@@ -8,7 +8,16 @@ import cafe.adriel.voyager.core.screen.Screen
  * root).
  *
  * It is both where [ShellNavigator.navigateTo] goes and what [ShellNavigator.route] reports: the
- * active tab and its top screen, with `screen == null` while the tab is at its root.
+ * active tab and its top screen, with `screen == null` while the tab is at its root (the route
+ * never names the root screen itself). Targets compare by [Screen] equality, so give a
+ * parameterised screen value equality (a data class) for a decoded target to equal the screen on
+ * the stack.
+ *
+ * Screen-key contract: a screen's key is its Voyager identity (saveable state, the per-screen
+ * ViewModel store and the push de-duplication in [ShellNavigator.push]); it may leave a
+ * parameterised screen's arguments out, because [ShellNavigator.navigateTo] matches stack entries by
+ * equality. Keys must be unique across tabs: all tabs share one Voyager state holder, so two tabs
+ * composing screens with the same key at once (during a tab switch) fails.
  */
 data class ShellTarget(
     val tabKey: String,
@@ -20,7 +29,11 @@ data class ShellTarget(
  * [SageTabShell] is composed.
  */
 interface ShellNavigator {
-    /** Pushes [screen] onto the active tab's stack, unless its screen key is already on top. */
+    /**
+     * Pushes [screen] onto the active tab's stack, unless its screen key is already on top (a
+     * double-tap guard). A parameterised screen whose key leaves out its arguments therefore can't
+     * be pushed directly over another instance of itself; put the arguments in the key for that.
+     */
     fun push(screen: Screen)
 
     /** Pops the active tab's stack; returns false at its root. */
@@ -40,8 +53,8 @@ interface ShellNavigator {
 
     /**
      * Switches to [target]'s tab when needed, then once that tab's navigator is registered brings
-     * its stack to [ShellTarget.screen]: back to the entry with that screen's key when the stack
-     * holds one, otherwise to the root with the screen pushed. A null screen pops to the root.
+     * its stack to [ShellTarget.screen]: back to the topmost entry equal to that screen when the
+     * stack holds one, otherwise to the root with the screen pushed. A null screen pops to the root.
      */
     fun navigateTo(target: ShellTarget)
 

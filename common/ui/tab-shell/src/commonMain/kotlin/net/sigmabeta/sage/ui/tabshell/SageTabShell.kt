@@ -412,13 +412,16 @@ private class DefaultShellNavigator(
     }
 
     /**
-     * Brings [navigator]'s stack to [screen]: back to the entry with its key when the stack holds
-     * one (keeping that instance and its state), otherwise to the root with [screen] pushed on it.
-     * A null [screen] means the tab's root.
+     * Brings [navigator]'s stack to [screen]: back to the topmost entry equal to it when the stack
+     * holds one (keeping that instance and its state), otherwise to the root with [screen] pushed on
+     * it. A null [screen] means the tab's root.
+     *
+     * Entries match by equality, not by key: a parameterised screen may leave its arguments out of
+     * its key, and two such entries must not be confused.
      */
     private fun showOnStack(navigator: Navigator, screen: Screen?) {
-        if (screen != null && navigator.items.any { it.key == screen.key }) {
-            navigator.popUntil { it.key == screen.key }
+        if (screen != null && navigator.items.any { it == screen }) {
+            navigator.popUntil { it == screen }
         } else {
             navigator.popAll()
             if (screen != null) pushUnlessOnTop(navigator, screen)

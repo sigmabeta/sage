@@ -69,9 +69,12 @@ private object BrowserDeep : Screen {
     }
 }
 
-/** A class, not an object: decoding a URL builds a fresh instance, like an app's codec would. */
-private class BrowserDetail : Screen {
-    override val key: String = "detail"
+/**
+ * Not an object: decoding a URL builds a fresh instance, like an app's codec would. A data class,
+ * so the decoded copy equals the one on the stack.
+ */
+private data class BrowserDetail(val id: String = "only") : Screen {
+    override val key: String get() = "detail"
 
     @Composable
     override fun Content() {

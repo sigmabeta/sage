@@ -203,8 +203,19 @@ private class RecordingPlatformBack : ShellPlatformBack {
     }
 }
 
+/** A parameterised screen whose key omits its argument; equality includes it. */
+private data class ParamScreen(val id: Int) : Screen {
+    override val key: String get() = "param"
+
+    @Composable
+    override fun Content() {
+        Text("Param $id", Modifier.testTag("screen-param-$id"))
+    }
+}
+
 private class ShellHarness {
     var navigator: ShellNavigator? = null
+    var activeTabNavigator: ShellActiveTabNavigator? = null
     val routes = mutableListOf<ShellTarget>()
     val tick = mutableStateOf(0)
     var menuClicks = 0
@@ -253,7 +264,11 @@ class SageTabShellTest {
                                 colors = base.colors,
                                 actions = {
                                     val navigation = LocalShellNavigator.current
-                                    SideEffect { harness.navigator = navigation }
+                                    val active = LocalShellActiveTabNavigator.current
+                                    SideEffect {
+                                        harness.navigator = navigation
+                                        harness.activeTabNavigator = active
+                                    }
                                     base.actions(this)
                                 },
                                 titleContent = base.titleContent,
@@ -673,13 +688,37 @@ class SageTabShellTest {
         runOnIdle { harness.navigator!!.push(DeclaredChromeScreen("titled-a", "A")) }
         settle()
         onNodeWithText("A").assertIsDisplayed()
-        titles.clear()
 
         runOnIdle { harness.navigator!!.push(DeclaredChromeScreen("titled-b", "B")) }
         settle()
         onNodeWithText("B").assertIsDisplayed()
-        assertEquals(listOf<String?>("B"), titles)
+        // The whole sequence from the first title on: A then B, with no fallback frame between.
+        assertEquals(listOf<String?>("A", "B"), titles)
     }
+
+    @Test
+    fun `navigateTo a parameterised screen matches the stack entry by equality, not key`() =
+        runComposeUiTest {
+            val harness = setupHarness()
+            runOnIdle { harness.navigator!!.push(ParamScreen(1)) }
+            settle()
+            runOnIdle { harness.navigator!!.push(HomeDetail) }
+            settle()
+            runOnIdle { harness.navigator!!.push(ParamScreen(2)) }
+            settle()
+            onNodeWithText("Param 2").assertIsDisplayed()
+
+            runOnIdle { harness.navigator!!.navigateTo(ShellTarget("home", ParamScreen(1))) }
+            settle()
+            onNodeWithText("Param 1").assertIsDisplayed()
+            onNodeWithText("Param 2").assertDoesNotExist()
+            runOnIdle { assertEquals(ShellTarget("home", ParamScreen(1)), harness.navigator!!.route) }
+
+            // The stack is [root, Param(1)].
+            runOnIdle { assertTrue(harness.navigator!!.pop()) }
+            settle()
+            onNodeWithText("Home root").assertIsDisplayed()
+        }
 
     @Test
     fun `chrome requests are filed under the tab and screen key`() = runComposeUiTest {

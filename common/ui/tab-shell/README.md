@@ -134,13 +134,29 @@ the shell scrolls it with its own `TopBarScroll` and re-expands it on route chan
 - `selectTab(key)` selects a tab; it also drops a `navigateTo` still waiting for its tab, because a
   tab tap supersedes it.
 - `navigateTo(ShellTarget(tabKey, screen))` switches tab if needed, then once that tab's navigator
-  registers brings its stack to `screen`: back to the entry with that screen key when the stack
-  already holds one (keeping that instance and its state), otherwise to the root with `screen`
-  pushed. A null `screen` pops to the root.
+  registers brings its stack to `screen`: back to the topmost entry equal to `screen` when the
+  stack already holds one (keeping that instance and its state), otherwise to the root with
+  `screen` pushed. A null `screen` pops to the root.
 - `route` is the visible route as a `ShellTarget(tabKey, screen)`; `screen` is null at a tab root.
   `ShellTarget` is the shell's one route type: where `navigateTo` goes, what `route` and
   `onRouteChanged` report and what the browser bridge maps to a URL.
 - `canPop` reports whether the active tab's stack can pop.
+
+### Screen keys and equality
+
+- A screen's key is its Voyager identity: its saveable state, its per-screen ViewModel store and
+  the `push` double-tap guard all go by key. A parameterised screen may leave its arguments out of
+  its key (see `CODING_STANDARDS.md`, "Routes and URLs come from one pure codec"), but then it can't
+  be pushed directly over another instance of itself; put the arguments in the key if it must be.
+- `navigateTo` and browser `popstate` match stack entries by `equals`, never by key alone, so for
+  a stack `[root, Detail(1), X, Detail(2)]` with a shared key, `navigateTo(ShellTarget(tab,
+  Detail(1)))` returns to `Detail(1)`. Give parameterised screens value equality (a data class) so
+  a decoded target equals the instance on the stack; a target equal to no entry rebuilds the stack
+  as root plus that screen.
+- `ShellTarget` compares by `Screen` equality, and `route` reports a tab's root as `screen = null`.
+- Screen keys must be unique across tabs. Voyager shares one state holder between all tabs, so two
+  tabs composing screens with the same key at once (during a tab switch) fails with
+  `Key <key>:transition was used multiple times`.
 
 Screen push/pop plays Voyager's `SlideTransition`; tab changes play SAGE's `tabSwitchTransition`
 with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is wrapped in
