@@ -12,15 +12,19 @@ import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
 /**
  * A top-level destination in [SageTabShell], as a Voyager [Tab].
  *
- * [key] is stable and also the Voyager screen key for the tab; [navItem] supplies the rail or
- * bottom-bar entry (including its placement); [root] is the long-lived screen at the bottom of the
- * tab's own stack, so its screen key is stable too. [Content] hosts the tab's inner [Navigator].
+ * [navItem] supplies the rail or bottom-bar entry (including its placement), and its
+ * [ShellNavItem.key] is the tab's [key]: the key the nav chrome selects, [ShellTarget.tabKey] and
+ * the Voyager screen key for the tab, so it must be stable. [root] is the long-lived screen at the
+ * bottom of the tab's own stack, so its screen key is stable too. [Content] hosts the tab's inner
+ * `Navigator`.
  */
 abstract class ShellTab(
-    override val key: String,
     val navItem: ShellNavItem,
     val root: Screen,
 ) : Tab {
+    override val key: String
+        get() = navItem.key
+
     override val options: TabOptions
         @Composable get() = TabOptions(
             // The shell's nav chrome comes from navItem; Tab.options only satisfies Voyager's Tab.

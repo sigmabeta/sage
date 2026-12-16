@@ -81,7 +81,6 @@ private class BrowserDetail : Screen {
 
 private class BrowserTab(key: String, label: String, root: Screen) :
     ShellTab(
-        key = key,
         navItem = ShellNavItem(
             key = key,
             label = label,
@@ -212,7 +211,7 @@ private class BrowserHarness(val history: FakeBrowserHistory) {
         fallback = ShellTarget("a"),
     )
     val tick = mutableStateOf(0)
-    val routes = mutableListOf<ShellRoute>()
+    val routes = mutableListOf<ShellTarget>()
     var navigator: ShellNavigator? = null
     var outerBacks = 0
     val platformBack = BrowserRecordingPlatformBack()
@@ -440,7 +439,7 @@ class SageTabShellBrowserTest {
             runOnIdle { harness.history.traverseTo(2) }
             settle()
             onNodeWithText("B detail").assertIsDisplayed()
-            runOnIdle { assertSame(detail, harness.navigator!!.route.top) }
+            runOnIdle { assertSame(detail, harness.navigator!!.route.screen) }
 
             // The stack is [root, detail]: one pop reaches the root.
             runOnIdle { assertTrue(harness.navigator!!.pop()) }

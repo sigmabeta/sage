@@ -28,7 +28,6 @@ class TabShellPolicyTest {
         key: String,
         root: Screen,
     ) : ShellTab(
-        key = key,
         navItem = ShellNavItem(key = key, label = key, icon = {}),
         root = root,
     )
@@ -101,9 +100,9 @@ class TabShellPolicyTest {
     @Test
     fun `a route at a tab root has no top screen and routes compare by tab and screen`() {
         val rootRoute = shellRouteFor(homeTab, homeRoot)
-        assertEquals(ShellRoute("home", null), rootRoute)
+        assertEquals(ShellTarget("home"), rootRoute)
         assertEquals(rootRoute, shellRouteFor(homeTab, homeRoot))
-        assertEquals(ShellRoute("home", detail), shellRouteFor(homeTab, detail))
+        assertEquals(ShellTarget("home", detail), shellRouteFor(homeTab, detail))
         assertNotEquals(rootRoute, shellRouteFor(homeTab, detail))
         assertNotEquals(shellRouteFor(homeTab, detail), shellRouteFor(browseTab, detail))
         assertEquals("home/detail", shellRouteKey("home", detail.key))

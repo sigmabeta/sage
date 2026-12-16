@@ -10,23 +10,21 @@ supply their tabs, roots and screens; the shell owns the navigation state.
 
 ## Declaring tabs
 
-Extend `ShellTab` with a stable `key`, a `ShellNavItem` and a long-lived `root` screen:
+Extend `ShellTab` with a `ShellNavItem` and a long-lived `root` screen. The nav item's `key` is the
+tab's key:
 
 ```kotlin
 data object HomeTab : ShellTab(
-    key = "home",
     navItem = ShellNavItem("home", "Home", icon = { Icon(HomeIcon, contentDescription = null) }),
     root = HomeRoot,
 )
 
 data object SearchTab : ShellTab(
-    key = "search",
     navItem = ShellNavItem("search", "Search", icon = { Icon(SearchIcon, contentDescription = null) }),
     root = SearchRoot,
 )
 
 data object ProfileTab : ShellTab(
-    key = "profile",
     navItem = ShellNavItem(
         "profile",
         "Profile",
@@ -37,15 +35,21 @@ data object ProfileTab : ShellTab(
 )
 
 @Composable
-fun AppShell(widthClass: WidthClass) {
-    SageTabShell(
-        tabs = listOf(HomeTab, SearchTab, ProfileTab),
-        widthClass = widthClass,
-        topBar = ShellTopBarOptions(
+fun AppShell(widthClass: WidthClass, onOpenMenu: () -> Unit) {
+    // ShellTopBarOptions and ShellNavItem hold lambdas: build them once with remember (or as
+    // singletons, like the tabs above), not inline on every recomposition.
+    val tabs = remember { listOf(HomeTab, SearchTab, ProfileTab) }
+    val topBar = remember(strings, onOpenMenu) {
+        ShellTopBarOptions(
             menuDescription = strings.openMenu,
             backDescription = strings.back,
-            onMenu = { shellNavigator.navigateTo(ShellTarget("settings")) },
-        ),
+            onMenu = onOpenMenu,
+        )
+    }
+    SageTabShell(
+        tabs = tabs,
+        widthClass = widthClass,
+        topBar = topBar,
         snackbarHostState = snackbarHostState,
     )
 }
@@ -53,7 +57,8 @@ fun AppShell(widthClass: WidthClass) {
 
 `root` should be a long-lived object (a `data object` or app singleton): its screen key is stable,
 so Voyager keeps that screen's view model and saveable state while its tab is off screen. The tab's
-`key` is both Voyager's `ScreenKey` for the tab and the key the nav chrome selects.
+key (its `navItem.key`) is Voyager's `ScreenKey` for the tab, the key the nav chrome selects and
+`ShellTarget.tabKey`, so it must be stable and unique among the tabs.
 
 ## Chrome and title
 
@@ -121,13 +126,20 @@ the shell scrolls it with its own `TopBarScroll` and re-expands it on route chan
 
 `LocalShellNavigator` is provided to the top bar and every screen:
 
-- `push(screen)` pushes onto the active tab unless the same screen key is already on top.
+- `push(screen)` pushes onto the active tab unless the same screen key is already on top. A push
+  into a tab selected for the first time in the same frame is queued until its navigator registers.
 - `pop()` pops the active tab only and returns false at its root.
 - `back()` runs the shell's Back policy below, so screens and view models can run `NavigateBack`
   through the same entry point as the top-bar arrow and platform Back.
-- `selectTab(key)` selects a tab; `navigateTo(ShellTarget(tabKey, screen))` switches tab if needed,
-  then once that tab's navigator registers pops it to its root and pushes `screen`.
-- `route` is the visible `ShellRoute(tabKey, top)`; `top` is null at a tab root.
+- `selectTab(key)` selects a tab; it also drops a `navigateTo` still waiting for its tab, because a
+  tab tap supersedes it.
+- `navigateTo(ShellTarget(tabKey, screen))` switches tab if needed, then once that tab's navigator
+  registers brings its stack to `screen`: back to the entry with that screen key when the stack
+  already holds one (keeping that instance and its state), otherwise to the root with `screen`
+  pushed. A null `screen` pops to the root.
+- `route` is the visible route as a `ShellTarget(tabKey, screen)`; `screen` is null at a tab root.
+  `ShellTarget` is the shell's one route type: where `navigateTo` goes, what `route` and
+  `onRouteChanged` report and what the browser bridge maps to a URL.
 - `canPop` reports whether the active tab's stack can pop.
 
 Screen push/pop plays Voyager's `SlideTransition`; tab changes play SAGE's `tabSwitchTransition`
@@ -195,9 +207,9 @@ Back is left to the system.
 
 ### Route reporting
 
-`onRouteChanged(ShellRoute)` fires once for the initial route and once for each visible route
+`onRouteChanged(ShellTarget)` fires once for the initial route and once for each visible route
 change, keyed by the tab and top screen keys (with a fallback to the current tab's root while a
-tab's navigator registration lags one frame behind a switch). The shell also owns the
+tab composed for the first time has not registered its navigator yet). The shell also owns the
 `TopBarScroll` and calls `ReExpandTopBarOnRouteChange` on the same key.
 
 ## Browser history and deep links
@@ -209,7 +221,7 @@ pushed screens, and loading a URL opens the matching tab and screen. The shell t
 ### Route type and codec
 
 The shell's route type for the bridge is `ShellTarget(tabKey, screen)`: the active tab's key plus
-its top pushed screen, or `null` at the tab's root (`ShellTarget(route.tabKey, route.top)`). The app
+its top pushed screen, or `null` at the tab's root (exactly `ShellNavigator.route`). The app
 maps it to and from a URL; `null` (or a throw) from `encode` writes no URL, and an undecodable URL
 falls back to the bridge's fallback target.
 
@@ -239,13 +251,14 @@ fun WebApp() {
 
 With a bridge provided, `SageTabShell`:
 
-- calls `onShellReady(navigation)` once the shell exists and `onShellDisposed()` on dispose, so the
+- calls `onShellReady(…)` with a private adapter (the bridge's `ShellNavigation<ShellTarget>`, kept
+  off the public `ShellNavigator`) once the shell exists and `onShellDisposed()` on dispose, so the
   bridge applies the loaded URL and rewrites it canonically;
-- reports each route change as `ShellTarget(route.tabKey, route.top)` with
-  `push = !replaceNextReport`, so a tab tap or screen push adds one entry, while an in-app Back
-  rewrites the current entry. Reports are suppressed while an external navigation is pending (a
-  `popstate` or startup URL switching tabs waits one frame for the target tab's navigator), so no
-  duplicate entry is pushed;
+- reports each route change (`ShellNavigator.route`) with `push = !replaceNextReport`, so a tab tap
+  or screen push adds one entry, while an in-app Back rewrites the current entry. Reports are
+  suppressed while a navigation is pending (a `navigateTo`, `popstate` or startup URL switching
+  tabs waits one frame for the target tab's navigator), so no duplicate entry is pushed; the report
+  runs again once the navigation settles, so a `navigateTo` another tab's root still adds its entry;
 - lets the browser own Back first: `ShellNavigator.back()` (the top bar's Back arrow, platform Back
   and screen/view-model `back()` all run it) asks `onBackRequested()` while no external target is
   pending. When the browser has an app entry behind the current one it calls `history.back()` and

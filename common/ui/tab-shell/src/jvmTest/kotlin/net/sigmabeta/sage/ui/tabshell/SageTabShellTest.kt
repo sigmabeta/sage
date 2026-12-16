@@ -175,7 +175,6 @@ private class TestTab(
     root: Screen,
     placement: ShellNavPlacement = ShellNavPlacement.Both,
 ) : ShellTab(
-    key = key,
     navItem = ShellNavItem(
         key = key,
         label = label,
@@ -206,7 +205,7 @@ private class RecordingPlatformBack : ShellPlatformBack {
 
 private class ShellHarness {
     var navigator: ShellNavigator? = null
-    val routes = mutableListOf<ShellRoute>()
+    val routes = mutableListOf<ShellTarget>()
     val tick = mutableStateOf(0)
     var menuClicks = 0
     var outerBacks = 0
@@ -296,6 +295,19 @@ class SageTabShellTest {
     }
 
     @Test
+    fun `a tab's key is its nav item's key and selecting by it works`() = runComposeUiTest {
+        val harness = setupHarness()
+        val browse = testTabs[1]
+        assertEquals(browse.navItem.key, browse.key)
+
+        runOnIdle { harness.navigator!!.selectTab(browse.navItem.key) }
+        settle()
+        onNodeWithText("Browse root").assertIsDisplayed()
+        navItem("Browse").assertIsSelected()
+        runOnIdle { assertEquals(ShellTarget(browse.navItem.key), harness.navigator!!.route) }
+    }
+
+    @Test
     fun `a tab left by a switch reopens at its root`() = runComposeUiTest {
         val harness = setupHarness()
         runOnIdle { harness.navigator!!.push(HomeDetail) }
@@ -357,12 +369,12 @@ class SageTabShellTest {
     @Test
     fun `onRouteChanged fires once per route change and not on recomposition`() = runComposeUiTest {
         val harness = setupHarness()
-        assertEquals(listOf(ShellRoute("home", null)), harness.routes)
+        assertEquals(listOf(ShellTarget("home")), harness.routes)
 
         runOnIdle { harness.navigator!!.push(HomeDetail) }
         settle()
         assertEquals(
-            listOf(ShellRoute("home", null), ShellRoute("home", HomeDetail)),
+            listOf(ShellTarget("home"), ShellTarget("home", HomeDetail)),
             harness.routes,
         )
 
@@ -370,9 +382,9 @@ class SageTabShellTest {
         settle()
         assertEquals(
             listOf(
-                ShellRoute("home", null),
-                ShellRoute("home", HomeDetail),
-                ShellRoute("home", null),
+                ShellTarget("home"),
+                ShellTarget("home", HomeDetail),
+                ShellTarget("home"),
             ),
             harness.routes,
         )
@@ -381,10 +393,10 @@ class SageTabShellTest {
         settle()
         assertEquals(
             listOf(
-                ShellRoute("home", null),
-                ShellRoute("home", HomeDetail),
-                ShellRoute("home", null),
-                ShellRoute("browse", null),
+                ShellTarget("home"),
+                ShellTarget("home", HomeDetail),
+                ShellTarget("home"),
+                ShellTarget("browse"),
             ),
             harness.routes,
         )
@@ -392,7 +404,7 @@ class SageTabShellTest {
         runOnIdle { harness.tick.value++ }
         settle()
         assertEquals(4, harness.routes.size)
-        runOnIdle { assertEquals(ShellRoute("browse", null), harness.navigator!!.route) }
+        runOnIdle { assertEquals(ShellTarget("browse"), harness.navigator!!.route) }
     }
 
     @Test

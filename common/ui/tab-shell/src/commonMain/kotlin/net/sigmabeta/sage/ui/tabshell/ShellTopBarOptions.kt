@@ -10,9 +10,11 @@ import net.sigmabeta.sage.ui.composables.TopBarColors
  * App configuration for the top bar [SageTabShell] draws.
  *
  * The shell supplies the title, leading Back/Menu choice, visibility and scroll behaviour. Apps
- * supply the localized accessibility descriptions (including the menu button, which is why
- * [onMenu] is required even when a navigation has no menu at all), the menu action and optional
- * presentational overrides.
+ * supply the localized accessibility descriptions (including the menu button's, which is why
+ * [menuDescription] is required even when a navigation has no menu at all), the menu action
+ * ([onMenu], null for no menu) and optional presentational overrides.
+ *
+ * It holds lambdas, so build it inside `remember` rather than inline on every recomposition.
  */
 @Immutable
 class ShellTopBarOptions(

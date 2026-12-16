@@ -3,16 +3,16 @@ package net.sigmabeta.sage.ui.tabshell
 import androidx.compose.runtime.staticCompositionLocalOf
 import cafe.adriel.voyager.core.screen.Screen
 
-/** A tab plus an optional deep screen to show on that tab's stack. */
+/**
+ * A route in the shell: a tab plus an optional screen on that tab's stack (`null` for the tab's
+ * root).
+ *
+ * It is both where [ShellNavigator.navigateTo] goes and what [ShellNavigator.route] reports: the
+ * active tab and its top screen, with `screen == null` while the tab is at its root.
+ */
 data class ShellTarget(
     val tabKey: String,
     val screen: Screen? = null,
-)
-
-/** The visible route: the active tab, and its top screen (`null` when the tab is at its root). */
-data class ShellRoute(
-    val tabKey: String,
-    val top: Screen?,
 )
 
 /**
@@ -39,13 +39,14 @@ interface ShellNavigator {
     fun selectTab(key: String)
 
     /**
-     * Switches to [route]'s tab when needed, then once that tab's navigator is registered pops it
-     * to its root and pushes [ShellTarget.screen] when present.
+     * Switches to [target]'s tab when needed, then once that tab's navigator is registered brings
+     * its stack to [ShellTarget.screen]: back to the entry with that screen's key when the stack
+     * holds one, otherwise to the root with the screen pushed. A null screen pops to the root.
      */
-    fun navigateTo(route: ShellTarget)
+    fun navigateTo(target: ShellTarget)
 
-    /** The visible route. */
-    val route: ShellRoute
+    /** The visible route: the active tab and its top screen, `screen == null` at the tab's root. */
+    val route: ShellTarget
 
     /** Whether the active tab's stack can pop. */
     val canPop: Boolean
@@ -137,11 +138,11 @@ internal fun activeScreenFor(
     registeredScreen: Screen?,
 ): Screen = registeredScreen ?: currentTabRoot
 
-/** The visible route for [tab] with [activeScreen] on top; `top` is null at the tab's root. */
-internal fun shellRouteFor(tab: ShellTab, activeScreen: Screen): ShellRoute =
-    ShellRoute(
+/** The visible route for [tab] with [activeScreen] on top; `screen` is null at the tab's root. */
+internal fun shellRouteFor(tab: ShellTab, activeScreen: Screen): ShellTarget =
+    ShellTarget(
         tabKey = tab.key,
-        top = activeScreen.takeUnless { it.key == tab.root.key },
+        screen = activeScreen.takeUnless { it.key == tab.root.key },
     )
 
 /** Identity of a route's tab and top screen; route reporting and top-bar re-expand key on this. */

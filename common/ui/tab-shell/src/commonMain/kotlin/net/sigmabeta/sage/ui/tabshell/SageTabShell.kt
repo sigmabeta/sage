@@ -77,7 +77,7 @@ fun SageTabShell(
     topBarCollapse: TopBarCollapse = TopBarCollapse.Always,
     snackbarHostState: SnackbarHostState? = null,
     bottomOverlay: (@Composable () -> Unit)? = null,
-    onRouteChanged: (ShellRoute) -> Unit = {},
+    onRouteChanged: (ShellTarget) -> Unit = {},
     onOuterBack: () -> Unit = {},
 ) {
     val homeTab = tabs.firstOrNull { it.key == homeTabKey }
@@ -125,7 +125,7 @@ fun SageTabShell(
         LaunchedEffect(browserNavigation, navigation) {
             if (browserNavigation != null) {
                 navigation.attachBrowser(browserNavigation)
-                browserNavigation.onShellReady(navigation)
+                browserNavigation.onShellReady(navigation.browserShell)
             }
         }
         DisposableEffect(browserNavigation) {
@@ -143,10 +143,7 @@ fun SageTabShell(
         LaunchedEffect(routeKey, browserNavigation, navigationSettled) {
             if (navigationSettled) {
                 val push = !navigation.consumeReplaceReport()
-                browserNavigation?.onRouteChanged(
-                    route = ShellTarget(route.tabKey, route.top),
-                    push = push,
-                )
+                browserNavigation?.onRouteChanged(route = route, push = push)
             }
         }
         ReExpandTopBarOnRouteChange(topBarScroll, routeKey)
@@ -287,8 +284,7 @@ private class DefaultShellNavigator(
     private val activeTabNavigator: ShellActiveTabNavigator,
     private val homeTabKey: String,
     private val onOuterBack: () -> Unit,
-) : ShellNavigator,
-    ShellNavigation<ShellTarget> {
+) : ShellNavigator {
     /**
      * The navigation waiting for its tab's inner navigator to register. Set by [navigateTo] and by
      * a [push] into a tab that is not composed yet; cleared by [applyPending] or a tab tap.
@@ -298,8 +294,13 @@ private class DefaultShellNavigator(
 
     private val replaceNextReport = ReplaceNextReport()
 
-    override val isExternalNavigationPending: Boolean
-        get() = pending != null
+    /** This navigator as the browser bridge sees it; kept off the public [ShellNavigator]. */
+    val browserShell: ShellNavigation<ShellTarget> = object : ShellNavigation<ShellTarget> {
+        override fun navigateTo(route: ShellTarget) = this@DefaultShellNavigator.navigateTo(route)
+
+        override val isExternalNavigationPending: Boolean
+            get() = pending != null
+    }
 
     /** Consumes the replace flag; the route report effect calls this once per report. */
     fun consumeReplaceReport(): Boolean = replaceNextReport.consume()
@@ -378,12 +379,12 @@ private class DefaultShellNavigator(
         }
     }
 
-    override fun navigateTo(route: ShellTarget) {
-        val tab = tabFor(route.tabKey) ?: return
+    override fun navigateTo(target: ShellTarget) {
+        val tab = tabFor(target.tabKey) ?: return
         pending = PendingNavigation(
             tabKey = tab.key,
             rebuild = true,
-            screens = listOfNotNull(route.screen),
+            screens = listOfNotNull(target.screen),
         )
         val current = currentTab
         if (current.key != tab.key) {
@@ -430,7 +431,7 @@ private class DefaultShellNavigator(
         }
     }
 
-    override val route: ShellRoute
+    override val route: ShellTarget
         get() {
             val tab = currentTab
             val activeScreen = activeScreenFor(
