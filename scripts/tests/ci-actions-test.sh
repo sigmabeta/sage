@@ -485,7 +485,7 @@ end
 # verify splits into a matrix: one job per group of tasks, covering every task verify.sh defines
 # exactly once, never stopping at the first failure, each uploading its own output whatever happens.
 ci_verify = (ci['jobs'] || {})['verify'] || {}
-defined = File.read(verify_path).scan(/^\s*"([a-z0-9-]+)\|(?:gradle|fn)\|/).flatten
+defined = File.read(verify_path).scan(/^\s*"([a-z0-9-]+)\|(?:gradle|fn|shell)\|/).flatten
 check(defined.size == defined.uniq.size, 'verify.sh defines each task once')
 entries = ci_verify.dig('strategy', 'matrix', 'include') || []
 check(entries.is_a?(Array) && !entries.empty?, 'ci verify runs as a matrix')

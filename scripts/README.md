@@ -8,6 +8,7 @@ wrapper around them.
 
 | Script | What it does |
 |---|---|
+| `check-daemon-args.sh [--sage <dir>] [<root>]` | Fails when the app's daemon JVM args drift from SAGE's `gradle.properties`, or when a tracked build/CI file passes one on the command line. See [Daemon JVM args](../docs/consuming-sage.md#daemon-jvm-args). |
 | `check-user-facing-strings.sh` | Fails when a user-facing SAGE event is given a string literal. |
 | `paparazzi-diff.sh [--repo <dir>] [--keep] [--no-record] [--top N] [task]` | Re-renders the Paparazzi goldens, ranks the screenshots that changed by how many pixels differ, writes `golden \| diff \| new` montages to `build/paparazzi-review/`, and restores the goldens. See [Presenting screenshots for review](../CODING_STANDARDS.md#presenting-screenshots-for-review). |
 | `worktree-add.sh <name> [base-ref]` | A build-ready linked worktree: copies `local.properties`, and populates each submodule as a reference clone of the main checkout's. |
