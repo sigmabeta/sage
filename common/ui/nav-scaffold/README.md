@@ -19,7 +19,10 @@ navigation-library shell on top of it.
 - **`ShellChrome`**: visibility of the top bar, navigation bar and bottom overlay.
 - **`TopBarCollapse`**: `Always` attaches `Modifier.topBarNestedScroll(topBarScroll)` on every
   window; `ShortWindowsOnly(maxHeight = 480.dp)` attaches it only when the window is shorter than
-  `maxHeight`.
+  `maxHeight`. When the window grows past `maxHeight` and the connection detaches, a collapsed bar
+  animates back open.
+- **`NAV_RAIL_TAG` / `NAV_BAR_TAG`**: public test tags on the rail and the bottom bar, for app and
+  shell UI tests.
 
 ```kotlin
 val scroll = rememberTopBarScroll()

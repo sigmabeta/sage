@@ -13,8 +13,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -201,19 +199,6 @@ private class FakeBrowserHistory(initialUrl: String) : BrowserHistory {
     private fun firePopState() = listeners.toList().forEach { it() }
 }
 
-private class BrowserRecordingPlatformBack : ShellPlatformBack {
-    var lastEnabled: Boolean? = null
-    var lastOnBack: (() -> Unit)? = null
-
-    @Composable
-    override fun Handler(enabled: Boolean, onBack: () -> Unit) {
-        SideEffect {
-            lastEnabled = enabled
-            lastOnBack = onBack
-        }
-    }
-}
-
 private class BrowserHarness(val history: FakeBrowserHistory) {
     val bridge: BrowserNavigation<ShellTarget> = BrowserHistoryBridge(
         history = history,
@@ -226,16 +211,11 @@ private class BrowserHarness(val history: FakeBrowserHistory) {
     val routes = mutableListOf<ShellTarget>()
     var navigator: ShellNavigator? = null
     var outerBacks = 0
-    val platformBack = BrowserRecordingPlatformBack()
+    val platformBack = RecordingPlatformBack()
 }
 
 @OptIn(ExperimentalTestApi::class)
 class SageTabShellBrowserTest {
-    private fun ComposeUiTest.settle() {
-        mainClock.advanceTimeBy(3_000)
-        waitForIdle()
-    }
-
     private fun ComposeUiTest.setupBrowser(initialUrl: String): BrowserHarness {
         val harness = BrowserHarness(FakeBrowserHistory(initialUrl))
         setContent {
@@ -268,8 +248,6 @@ class SageTabShellBrowserTest {
         settle()
         return harness
     }
-
-    private fun ComposeUiTest.navItem(label: String) = onNode(hasText(label) and hasClickAction())
 
     @Test
     fun `startup URL opens tab b showing its deep screen and is rewritten canonically`() =

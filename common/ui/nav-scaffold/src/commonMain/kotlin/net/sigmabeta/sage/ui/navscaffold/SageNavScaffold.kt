@@ -34,6 +34,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,14 +47,17 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import net.sigmabeta.sage.list.WidthClass
+import net.sigmabeta.sage.ui.composables.LocalAnimationScale
 import net.sigmabeta.sage.ui.composables.TopBarScroll
 import net.sigmabeta.sage.ui.composables.topBarNestedScroll
 import net.sigmabeta.sage.ui.list.LocalListBottomInset
 import net.sigmabeta.sage.ui.list.LocalListSideInsets
 
-// The tab-shell UI tests match these tag strings literally; update them with these constants.
-internal const val NAV_RAIL_TAG = "sage-nav-rail"
-internal const val NAV_BAR_TAG = "sage-nav-bar"
+/** Test tag on the navigation rail this scaffold draws on non-compact windows. */
+const val NAV_RAIL_TAG = "sage-nav-rail"
+
+/** Test tag on the bottom navigation bar this scaffold draws on compact windows. */
+const val NAV_BAR_TAG = "sage-nav-bar"
 
 /**
  * Shared app chrome: a rail or bottom bar, a top-bar slot, a snackbar host and the content area.
@@ -88,7 +92,8 @@ internal const val NAV_BAR_TAG = "sage-nav-bar"
  *   visibility alone (for `SageTopBar`, keep the default `visible = true`), so the bar is not
  *   gated twice and the animation plays. The slot stays composed while it animates out, so its
  *   content keeps running (effects, measurement) until the exit finishes.
- * - [TopBarCollapse] decides whether the top-bar nested-scroll connection is attached.
+ * - [TopBarCollapse] decides whether the top-bar nested-scroll connection is attached; when it
+ *   detaches as the window grows, a collapsed bar animates back open.
  *
  * When [snackbarHostState] is null no snackbar host is drawn.
  */
@@ -115,10 +120,19 @@ fun SageNavScaffold(
     val windowHeightDp = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.height.toDp()
     }
-    val scrollModifier = if (shouldAttachTopBarNestedScroll(topBarCollapse, windowHeightDp)) {
+    val attachTopBarNestedScroll = shouldAttachTopBarNestedScroll(topBarCollapse, windowHeightDp)
+    val scrollModifier = if (attachTopBarNestedScroll) {
         Modifier.topBarNestedScroll(topBarScroll)
     } else {
         Modifier
+    }
+    val animationScale = LocalAnimationScale.current
+    // When the window grows out of TopBarCollapse.ShortWindowsOnly the nested-scroll connection is
+    // detached, so nothing else would bring a collapsed bar back after an in-place config change.
+    LaunchedEffect(attachTopBarNestedScroll) {
+        if (!attachTopBarNestedScroll) {
+            topBarScroll.animateToExpanded(animationScale)
+        }
     }
     val columnConsumeModifier = columnConsumedInsetSides(railVisible)?.let { sides ->
         Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(sides))

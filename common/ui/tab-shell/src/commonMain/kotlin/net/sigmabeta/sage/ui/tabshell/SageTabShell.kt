@@ -150,7 +150,7 @@ fun SageTabShell(
                     browserNavigation.onShellReady(navigation.browserShell)
                 }
             }
-            DisposableEffect(browserNavigation) {
+            DisposableEffect(browserNavigation, navigation) {
                 onDispose { browserNavigation?.onShellDisposed() }
             }
 
@@ -180,6 +180,10 @@ fun SageTabShell(
             }
 
             CompositionLocalProvider(
+                // Restore Voyager's default saver for everything the tab navigator's content
+                // composes, so a nested Navigator in a top bar, overlay or screen keeps its own
+                // stack instead of using the tab-key saver.
+                LocalNavigatorSaver provides DefaultNavigatorSaver,
                 LocalShellNavigator provides navigation,
                 LocalShellChrome provides chromeController,
                 LocalShellActiveTabNavigator provides activeTabNavigator,

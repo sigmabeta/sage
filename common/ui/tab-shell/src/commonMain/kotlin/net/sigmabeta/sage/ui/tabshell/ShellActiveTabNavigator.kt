@@ -17,6 +17,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigatorSaver
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.NavigatorSaver
+import cafe.adriel.voyager.navigator.defaultNavigatorSaver
 import cafe.adriel.voyager.transitions.SlideTransition
 import net.sigmabeta.sage.ui.voyager.WithPerScreenViewModelStore
 
@@ -91,6 +92,17 @@ internal val LocalShellActiveTabNavigator = staticCompositionLocalOf<ShellActive
 }
 
 /**
+ * Voyager's default navigator saver, shared so its identity is stable across recompositions.
+ *
+ * The shell overrides [LocalNavigatorSaver] with its own savers for the outer tab navigator and
+ * each tab's inner [Navigator]; inside their content it restores this default, so a nested
+ * Navigator in a screen, the top bar or the bottom overlay saves and restores its own stack
+ * instead of using a tab-key lookup or the tab re-entry reset.
+ */
+@OptIn(ExperimentalVoyagerApi::class)
+internal val DefaultNavigatorSaver: NavigatorSaver<Any> = defaultNavigatorSaver()
+
+/**
  * Hosts one tab's inner back stack. Registering its navigator under the tab's key lets the shell
  * drive the tab from outside this tab's composition. A tab composed for the first time registers
  * one frame after it is selected, so the shell goes through [activeScreenFor].
@@ -128,12 +140,16 @@ internal fun ShellTabContent(tab: ShellTab) {
                 activeTabNavigator.register(tab.key, navigator)
                 onDispose { activeTabNavigator.unregister(tab.key, navigator) }
             }
-            SlideTransition(navigator) { screen ->
-                WithPerScreenViewModelStore(screen) {
-                    CompositionLocalProvider(
-                        LocalShellRequestKey provides ShellRequestKey(tab.key, screen.key),
-                    ) {
-                        screen.Content()
+            // The tab's own Navigator above is created under tabSaver; screens' nested Navigators
+            // get Voyager's default saver instead.
+            CompositionLocalProvider(LocalNavigatorSaver provides DefaultNavigatorSaver) {
+                SlideTransition(navigator) { screen ->
+                    WithPerScreenViewModelStore(screen) {
+                        CompositionLocalProvider(
+                            LocalShellRequestKey provides ShellRequestKey(tab.key, screen.key),
+                        ) {
+                            screen.Content()
+                        }
                     }
                 }
             }

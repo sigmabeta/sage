@@ -1,15 +1,26 @@
 package net.sigmabeta.sage.ui.navscaffold
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -20,10 +31,17 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.list.WidthClass
+import net.sigmabeta.sage.ui.composables.SageTopBar
+import net.sigmabeta.sage.ui.composables.TopBarLeading
+import net.sigmabeta.sage.ui.composables.TopBarScroll
 import net.sigmabeta.sage.ui.composables.rememberTopBarScroll
 import net.sigmabeta.sage.ui.list.LocalListBottomInset
 import kotlin.test.Test
@@ -321,5 +339,66 @@ class SageNavScaffoldTest {
             kotlin.math.abs(overlay.bottom - root.bottom) <= 0.5f,
             "overlay bottom ${overlay.bottom} should sit at window bottom ${root.bottom}",
         )
+    }
+
+    @Test
+    fun `a collapsed top bar expands again when a short window grows`() = runComposeUiTest {
+        var heightPx by mutableStateOf(300)
+        var scroll: TopBarScroll? = null
+        setContent {
+            val windowInfo = remember {
+                object : WindowInfo {
+                    override val isWindowFocused: Boolean = true
+                    override val containerSize: IntSize get() = IntSize(400, heightPx)
+                }
+            }
+            val topBarScroll = rememberTopBarScroll()
+            scroll = topBarScroll
+            CompositionLocalProvider(LocalWindowInfo provides windowInfo, LocalDensity provides Density(1f)) {
+                MaterialTheme {
+                    SageNavScaffold(
+                        navItems = items,
+                        selectedKey = "home",
+                        onSelect = {},
+                        widthClass = WidthClass.COMPACT,
+                        chrome = ShellChrome.Default,
+                        topBarScroll = topBarScroll,
+                        topBarCollapse = TopBarCollapse.ShortWindowsOnly(maxHeight = 480.dp),
+                        topBar = {
+                            SageTopBar(
+                                title = "Top bar",
+                                scroll = topBarScroll,
+                                leading = TopBarLeading.None,
+                                modifier = Modifier.testTag("top-bar"),
+                            )
+                        },
+                        content = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("scrollable")
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                Box(Modifier.fillMaxWidth().height(2_000.dp))
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        settle()
+        val topBarScroll = requireNotNull(scroll)
+        assertEquals(0f, topBarScroll.collapsedFraction, 0.01f)
+
+        onNodeWithTag("scrollable").performTouchInput { swipeUp() }
+        settle()
+        assertTrue(
+            topBarScroll.collapsedFraction > 0.5f,
+            "bar should collapse: ${topBarScroll.collapsedFraction}",
+        )
+
+        runOnIdle { heightPx = 800 }
+        settle()
+        assertEquals(0f, topBarScroll.collapsedFraction, 0.01f)
     }
 }

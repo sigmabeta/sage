@@ -17,7 +17,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -26,10 +25,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import cafe.adriel.voyager.core.annotation.ExperimentalVoyagerApi
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.navigator.LocalNavigatorSaver
+import cafe.adriel.voyager.navigator.NavigatorSaver
 import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.list.WidthClass
 import kotlinx.coroutines.flow.MutableSharedFlow
+import net.sigmabeta.sage.ui.navscaffold.NAV_BAR_TAG
+import net.sigmabeta.sage.ui.navscaffold.NAV_RAIL_TAG
 import net.sigmabeta.sage.ui.navscaffold.ShellChrome
 import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
 import net.sigmabeta.sage.ui.navscaffold.ShellNavPlacement
@@ -189,16 +193,18 @@ private val testTabs = listOf(
     TestTab("profile", "Profile", ProfileRoot, ShellNavPlacement.RailOnly),
 )
 
-private class RecordingPlatformBack : ShellPlatformBack {
-    var lastEnabled: Boolean? = null
-    var lastOnBack: (() -> Unit)? = null
+/** Records the navigator saver provided where its content composes. */
+@OptIn(ExperimentalVoyagerApi::class)
+private class SaverProbeScreen(
+    private val onSaver: (NavigatorSaver<*>) -> Unit,
+) : Screen {
+    override val key: String = "saver-probe"
 
     @Composable
-    override fun Handler(enabled: Boolean, onBack: () -> Unit) {
-        SideEffect {
-            lastEnabled = enabled
-            lastOnBack = onBack
-        }
+    override fun Content() {
+        val saver = LocalNavigatorSaver.current
+        SideEffect { onSaver(saver) }
+        Text("Saver probe", Modifier.testTag("screen-saver-probe"))
     }
 }
 
@@ -229,13 +235,8 @@ private fun defaultTopBarOptions(harness: ShellHarness): ShellTopBarOptions = Sh
     onMenu = { harness.menuClicks++ },
 )
 
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalVoyagerApi::class)
 class SageTabShellTest {
-    private fun ComposeUiTest.settle() {
-        mainClock.advanceTimeBy(3_000)
-        waitForIdle()
-    }
-
     private fun ComposeUiTest.setupHarness(
         widthClass: WidthClass = WidthClass.COMPACT,
         bottomOverlay: (@Composable () -> Unit)? = null,
@@ -291,8 +292,6 @@ class SageTabShellTest {
         runOnIdle { onBack() }
         settle()
     }
-
-    private fun ComposeUiTest.navItem(label: String) = onNode(hasText(label) and hasClickAction())
 
     private fun ComposeUiTest.assertTopBarTitle(title: String) {
         onNode(hasText(title) and hasAnyAncestor(hasTestTag(SHELL_TOP_BAR_TAG)))
@@ -571,12 +570,12 @@ class SageTabShellTest {
         val harness = setupHarness(
             bottomOverlay = { Box(Modifier.size(40.dp).testTag("bottom-overlay")) },
         )
-        onNodeWithTag("sage-nav-bar").assertIsDisplayed()
+        onNodeWithTag(NAV_BAR_TAG).assertIsDisplayed()
         onNodeWithTag("bottom-overlay").assertIsDisplayed()
 
         runOnIdle { harness.navigator!!.push(HideNavBarScreen) }
         settle()
-        onNodeWithTag("sage-nav-bar").assertDoesNotExist()
+        onNodeWithTag(NAV_BAR_TAG).assertDoesNotExist()
         onNodeWithTag("bottom-overlay").assertIsDisplayed()
 
         runOnIdle { assertTrue(harness.navigator!!.pop()) }
@@ -589,11 +588,11 @@ class SageTabShellTest {
     @Test
     fun `a screen request hides the rail on a medium window`() = runComposeUiTest {
         val harness = setupHarness(widthClass = WidthClass.MEDIUM)
-        onNodeWithTag("sage-nav-rail").assertIsDisplayed()
+        onNodeWithTag(NAV_RAIL_TAG).assertIsDisplayed()
 
         runOnIdle { harness.navigator!!.push(HideNavBarScreen) }
         settle()
-        onNodeWithTag("sage-nav-rail").assertDoesNotExist()
+        onNodeWithTag(NAV_RAIL_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -741,7 +740,7 @@ class SageTabShellTest {
         val harness = setupHarness()
         runOnIdle { harness.navigator!!.push(SharedKeyHideNavScreen { harness.lastRequestKey = it }) }
         settle()
-        onNodeWithTag("sage-nav-bar").assertDoesNotExist()
+        onNodeWithTag(NAV_BAR_TAG).assertDoesNotExist()
         runOnIdle { assertEquals(ShellRequestKey("home", "shared"), harness.lastRequestKey) }
 
         // The same screen key in another tab files its own request, so neither tab's screen can
@@ -750,7 +749,7 @@ class SageTabShellTest {
         settle()
         runOnIdle { harness.navigator!!.push(SharedKeyHideNavScreen { harness.lastRequestKey = it }) }
         settle()
-        onNodeWithTag("sage-nav-bar").assertDoesNotExist()
+        onNodeWithTag(NAV_BAR_TAG).assertDoesNotExist()
         runOnIdle { assertEquals(ShellRequestKey("browse", "shared"), harness.lastRequestKey) }
     }
 
@@ -830,4 +829,37 @@ class SageTabShellTest {
         navItem("Home").assertIsSelected()
         runOnIdle { assertEquals(1, harness.outerBacks) }
     }
+
+    @Test
+    fun `screens, the top bar and the bottom overlay see Voyager's default navigator saver`() =
+        runComposeUiTest {
+            var screenSaver: NavigatorSaver<*>? = null
+            var topBarSaver: NavigatorSaver<*>? = null
+            var overlaySaver: NavigatorSaver<*>? = null
+            val harness = setupHarness(
+                topBar = { harness ->
+                    ShellTopBarOptions(
+                        menuDescription = "Menu",
+                        backDescription = "Back",
+                        onMenu = { harness.menuClicks++ },
+                        actions = {
+                            val saver = LocalNavigatorSaver.current
+                            SideEffect { topBarSaver = saver }
+                        },
+                    )
+                },
+                bottomOverlay = {
+                    val saver = LocalNavigatorSaver.current
+                    SideEffect { overlaySaver = saver }
+                    Box(Modifier.size(16.dp))
+                },
+            )
+            val probe = SaverProbeScreen { screenSaver = it }
+            runOnIdle { harness.navigator!!.push(probe) }
+            settle()
+
+            assertSame(DefaultNavigatorSaver, screenSaver)
+            assertSame(DefaultNavigatorSaver, topBarSaver)
+            assertSame(DefaultNavigatorSaver, overlaySaver)
+        }
 }

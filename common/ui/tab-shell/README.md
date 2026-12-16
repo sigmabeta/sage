@@ -178,6 +178,11 @@ Screen push/pop plays Voyager's `SlideTransition`; tab changes play SAGE's `tabS
 with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is wrapped in
 `WithPerScreenViewModelStore`.
 
+The shell provides its own Voyager `NavigatorSaver` for the outer `TabNavigator` and each tab's
+inner `Navigator`, but restores Voyager's `defaultNavigatorSaver()` inside their content. A nested
+Voyager `Navigator` in a screen, the top bar or the bottom overlay therefore saves and restores its
+own stack normally instead of picking up the shell's tab-key or reset-on-entry saver.
+
 ### The re-entry rule
 
 A tab switch never pops the outgoing tab: it stays intact while the exit animation plays and is
