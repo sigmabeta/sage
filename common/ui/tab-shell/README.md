@@ -336,14 +336,15 @@ with `LocalShellNavigator` available. Both express the one-shot offer/consume so
 
 `jvmTest` covers the pure decisions (`selectedNavKey`, `tabTapFor`, `activeScreenFor`,
 `shellRouteFor`/`shellRouteKey`, effective chrome and title, top-bar title and leading,
-`shellBackActionFor`, the replace-report flag, the active-tab navigator's saver) in
+`shellBackActionFor`, the replace-report flag, the active-tab navigator's saver and the tab
+navigator's key-only saver) in
 `TabShellPolicyTest`, and drives the real shell with `runComposeUiTest` in `SageTabShellTest`
 (including the Back policy through the top bar, platform Back, `ShellNavigator.back()` and a
 desktop `backKeys` flow) and in `SageTabShellBrowserTest` (the real `BrowserHistoryBridge` over a
 fake `BrowserHistory`: startup URL, history entries, external navigation, in-app Back, popstate and
 Forward).
-`StateRestorationTester` is not implemented on the JVM host, so the reset-on-entry saver is tested
-directly rather than through a recreated composition.
+`StateRestorationTester` is not implemented on the JVM host, so the reset-on-entry saver and the
+tab navigator's saved-state saver are tested directly rather than through a recreated composition.
 
 ## Module facts
 

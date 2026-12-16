@@ -15,7 +15,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import cafe.adriel.voyager.core.annotation.ExperimentalVoyagerApi
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.navigator.LocalNavigatorSaver
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.tab.TabNavigator
 import net.sigmabeta.sage.components.TitleBarModel
@@ -46,6 +48,8 @@ internal const val SHELL_TOP_BAR_TAG = "sage-tab-shell-top-bar"
  *   `WithPerScreenViewModelStore`.
  * - Switching away from a tab leaves its stack intact during the exit animation and marks it to
  *   reopen at its root on the next entry; re-tapping the selected tab pops it to its root.
+ * - The tab navigator's saved state holds only tab keys, restored from the current `tabs` by key,
+ *   so recreating the host never has to parcel a [ShellTab] and its composable lambdas.
  * - A [TablessScreen] on top of the active tab selects no nav item.
  * - [onRouteChanged] runs once for the initial route and once per visible route change (keyed by
  *   the tab and top screen keys, with the active-screen fallback during the registration lag);
@@ -65,6 +69,7 @@ internal const val SHELL_TOP_BAR_TAG = "sage-tab-shell-top-bar"
  * Back input, web and an explicit [ShellNavigator.back]. On Android, system Back at the home root
  * is left to the system (predictive back-to-home) and never reaches [onOuterBack].
  */
+@OptIn(ExperimentalVoyagerApi::class)
 @Composable
 @Suppress("LongParameterList", "LongMethod")
 fun SageTabShell(
@@ -91,113 +96,118 @@ fun SageTabShell(
     val chromeController = remember { ShellChromeController() }
     val browserNavigation = LocalShellBrowserNavigation.current
 
-    TabNavigator(tab = homeTab) { tabNavigator ->
-        val outerBack = rememberUpdatedState(onOuterBack)
-        // Key on the tab keys, not the list identity, so a fresh equal list doesn't rebuild the
-        // navigator and lose its pending navigation and replace flag.
-        val tabKeys = tabs.map { it.key }
-        val currentTabs = rememberUpdatedState(tabs)
-        val navigation = remember(tabNavigator, tabKeys, activeTabNavigator, homeTabKey) {
-            DefaultShellNavigator(
-                tabNavigator = tabNavigator,
-                tabs = { currentTabs.value },
-                activeTabNavigator = activeTabNavigator,
-                homeTabKey = homeTabKey,
+    val currentTabs = rememberUpdatedState(tabs)
+    val tabNavigatorSaver = remember(currentTabs) {
+        shellTabKeysNavigatorSaver(currentTabs)
+    }
+    CompositionLocalProvider(LocalNavigatorSaver provides tabNavigatorSaver) {
+        TabNavigator(tab = homeTab) { tabNavigator ->
+            val outerBack = rememberUpdatedState(onOuterBack)
+            // Key on the tab keys, not the list identity, so a fresh equal list doesn't rebuild the
+            // navigator and lose its pending navigation and replace flag.
+            val tabKeys = tabs.map { it.key }
+            val navigation = remember(tabNavigator, tabKeys, activeTabNavigator, homeTabKey) {
+                DefaultShellNavigator(
+                    tabNavigator = tabNavigator,
+                    tabs = { currentTabs.value },
+                    activeTabNavigator = activeTabNavigator,
+                    homeTabKey = homeTabKey,
+                ) {
+                    outerBack.value()
+                }
+            }
+            val back = remember(navigation) { navigation::back }
+
+            val currentTab = tabNavigator.current as ShellTab
+            val activeNavigator = activeTabNavigator.navigatorFor(currentTab.key)
+            val activeScreen = activeScreenFor(
+                currentTabRoot = currentTab.root,
+                registeredScreen = activeNavigator?.lastItem,
+            )
+            val route = shellRouteFor(currentTab, activeScreen)
+            val routeKey = shellRouteKey(currentTab.key, activeScreen.key)
+            val topBarScroll = rememberTopBarScroll()
+            // Requests are filed under the active tab and screen.
+            val requestKey = ShellRequestKey(currentTab.key, activeScreen.key)
+            val chrome = chromeController.chromeFor(requestKey, activeScreen, defaultChrome)
+            val reportedTitle = chromeController.titleFor(requestKey, activeScreen)
+            val canPop = activeNavigator?.canPop == true
+            val platformBack = LocalShellPlatformBack.current
+
+            // Android stays out of the way while Voyager's inner Navigator pops a pushed screen
+            // itself, and at the home root so the system handles Back (predictive back-to-home);
+            // at a non-home tab root the handler owns Back and runs the shell's policy.
+            platformBack.Handler(
+                enabled = shellPlatformBackEnabled(canPop, currentTab.key, homeTabKey),
+                onBack = back,
+            )
+
+            // Browser history bridge (null on Android/desktop): the bridge applies the loaded URL once
+            // the shell's navigators exist, and the shell reports each route after navigations.
+            LaunchedEffect(browserNavigation, navigation) {
+                if (browserNavigation != null) {
+                    navigation.attachBrowser(browserNavigation)
+                    browserNavigation.onShellReady(navigation.browserShell)
+                }
+            }
+            DisposableEffect(browserNavigation) {
+                onDispose { browserNavigation?.onShellDisposed() }
+            }
+
+            val reportRoute by rememberUpdatedState(onRouteChanged)
+            LaunchedEffect(routeKey) {
+                reportRoute(route)
+            }
+            // The browser report also re-runs when a pending navigation settles: applying a target
+            // with no screen leaves the route key unchanged, and its report was suppressed while
+            // pending.
+            val navigationSettled = navigation.pending == null
+            LaunchedEffect(routeKey, browserNavigation, navigationSettled) {
+                if (navigationSettled) {
+                    val push = !navigation.consumeReplaceReport()
+                    browserNavigation?.onRouteChanged(route = route, push = push)
+                }
+            }
+            ReExpandTopBarOnRouteChange(topBarScroll, routeKey)
+
+            // A tab composed for the first time registers its inner navigator one frame after it is
+            // selected; apply the pending navigation once that registration lands.
+            val pendingTabKey = navigation.pending?.tabKey
+            LaunchedEffect(pendingTabKey, activeNavigator, currentTab.key) {
+                if (pendingTabKey == currentTab.key) {
+                    navigation.applyPending()
+                }
+            }
+
+            CompositionLocalProvider(
+                LocalShellNavigator provides navigation,
+                LocalShellChrome provides chromeController,
+                LocalShellActiveTabNavigator provides activeTabNavigator,
             ) {
-                outerBack.value()
-            }
-        }
-        val back = remember(navigation) { navigation::back }
-
-        val currentTab = tabNavigator.current as ShellTab
-        val activeNavigator = activeTabNavigator.navigatorFor(currentTab.key)
-        val activeScreen = activeScreenFor(
-            currentTabRoot = currentTab.root,
-            registeredScreen = activeNavigator?.lastItem,
-        )
-        val route = shellRouteFor(currentTab, activeScreen)
-        val routeKey = shellRouteKey(currentTab.key, activeScreen.key)
-        val topBarScroll = rememberTopBarScroll()
-        // Requests are filed under the active tab and screen.
-        val requestKey = ShellRequestKey(currentTab.key, activeScreen.key)
-        val chrome = chromeController.chromeFor(requestKey, activeScreen, defaultChrome)
-        val reportedTitle = chromeController.titleFor(requestKey, activeScreen)
-        val canPop = activeNavigator?.canPop == true
-        val platformBack = LocalShellPlatformBack.current
-
-        // Android stays out of the way while Voyager's inner Navigator pops a pushed screen
-        // itself, and at the home root so the system handles Back (predictive back-to-home);
-        // at a non-home tab root the handler owns Back and runs the shell's policy.
-        platformBack.Handler(
-            enabled = shellPlatformBackEnabled(canPop, currentTab.key, homeTabKey),
-            onBack = back,
-        )
-
-        // Browser history bridge (null on Android/desktop): the bridge applies the loaded URL once
-        // the shell's navigators exist, and the shell reports each route after navigations.
-        LaunchedEffect(browserNavigation, navigation) {
-            if (browserNavigation != null) {
-                navigation.attachBrowser(browserNavigation)
-                browserNavigation.onShellReady(navigation.browserShell)
-            }
-        }
-        DisposableEffect(browserNavigation) {
-            onDispose { browserNavigation?.onShellDisposed() }
-        }
-
-        val reportRoute by rememberUpdatedState(onRouteChanged)
-        LaunchedEffect(routeKey) {
-            reportRoute(route)
-        }
-        // The browser report also re-runs when a pending navigation settles: applying a target
-        // with no screen leaves the route key unchanged, and its report was suppressed while
-        // pending.
-        val navigationSettled = navigation.pending == null
-        LaunchedEffect(routeKey, browserNavigation, navigationSettled) {
-            if (navigationSettled) {
-                val push = !navigation.consumeReplaceReport()
-                browserNavigation?.onRouteChanged(route = route, push = push)
-            }
-        }
-        ReExpandTopBarOnRouteChange(topBarScroll, routeKey)
-
-        // A tab composed for the first time registers its inner navigator one frame after it is
-        // selected; apply the pending navigation once that registration lands.
-        val pendingTabKey = navigation.pending?.tabKey
-        LaunchedEffect(pendingTabKey, activeNavigator, currentTab.key) {
-            if (pendingTabKey == currentTab.key) {
-                navigation.applyPending()
-            }
-        }
-
-        CompositionLocalProvider(
-            LocalShellNavigator provides navigation,
-            LocalShellChrome provides chromeController,
-            LocalShellActiveTabNavigator provides activeTabNavigator,
-        ) {
-            SageNavScaffold(
-                navItems = tabs.map { it.navItem },
-                selectedKey = selectedNavKey(currentTab.key, activeScreen),
-                onSelect = { key -> navigation.selectTab(key) },
-                widthClass = widthClass,
-                chrome = chrome,
-                topBarScroll = topBarScroll,
-                topBar = {
-                    ShellTopBarContent(
-                        options = topBar,
-                        reported = reportedTitle,
-                        tabLabel = currentTab.navItem.label,
-                        canPop = canPop,
-                        scroll = topBarScroll,
-                        onBack = back,
-                    )
-                },
-                modifier = platformBack.wrap(modifier, back),
-                topBarCollapse = topBarCollapse,
-                snackbarHostState = snackbarHostState,
-                bottomOverlay = bottomOverlay,
-            ) {
-                ShellCurrentTab(tabNavigator)
+                SageNavScaffold(
+                    navItems = tabs.map { it.navItem },
+                    selectedKey = selectedNavKey(currentTab.key, activeScreen),
+                    onSelect = { key -> navigation.selectTab(key) },
+                    widthClass = widthClass,
+                    chrome = chrome,
+                    topBarScroll = topBarScroll,
+                    topBar = {
+                        ShellTopBarContent(
+                            options = topBar,
+                            reported = reportedTitle,
+                            tabLabel = currentTab.navItem.label,
+                            canPop = canPop,
+                            scroll = topBarScroll,
+                            onBack = back,
+                        )
+                    },
+                    modifier = platformBack.wrap(modifier, back),
+                    topBarCollapse = topBarCollapse,
+                    snackbarHostState = snackbarHostState,
+                    bottomOverlay = bottomOverlay,
+                ) {
+                    ShellCurrentTab(tabNavigator)
+                }
             }
         }
     }

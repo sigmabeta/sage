@@ -1,8 +1,12 @@
 package net.sigmabeta.sage.ui.tabshell
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
+import cafe.adriel.voyager.core.annotation.ExperimentalVoyagerApi
 import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.Navigator
@@ -42,6 +46,27 @@ class TabShellPolicyTest {
     @OptIn(InternalVoyagerApi::class)
     private fun stubNavigator(root: Screen): Navigator =
         Navigator(listOf(root), root.key, NoStateHolder, NavigatorDisposeBehavior(true, true))
+
+    @OptIn(InternalVoyagerApi::class)
+    private fun stubTabNavigator(vararg tabs: ShellTab): Navigator =
+        Navigator(tabs.toList(), "tabs", NoStateHolder, NavigatorDisposeBehavior(true, true))
+
+    @OptIn(ExperimentalVoyagerApi::class, InternalVoyagerApi::class)
+    private fun tabKeysSaver(
+        tabs: State<List<ShellTab>>,
+        initialScreens: List<Screen>,
+    ): Saver<Navigator, Any> =
+        shellTabKeysNavigatorSaver(tabs).saver(
+            initialScreens = initialScreens,
+            key = "tabs",
+            stateHolder = NoStateHolder,
+            disposeBehavior = NavigatorDisposeBehavior(true, true),
+            parent = null,
+        )
+
+    private val saveAnything = object : SaverScope {
+        override fun canBeSaved(value: Any): Boolean = true
+    }
 
     private val homeRoot = ScreenStub("home-root")
     private val browseRoot = ScreenStub("browse-root")
@@ -217,6 +242,46 @@ class TabShellPolicyTest {
         assertFalse(shellPlatformBackEnabled(canPop = true, currentTabKey = "browse", homeTabKey = "home"))
         assertTrue(shellPlatformBackEnabled(canPop = false, currentTabKey = "browse", homeTabKey = "home"))
         assertFalse(shellPlatformBackEnabled(canPop = false, currentTabKey = "home", homeTabKey = "home"))
+    }
+
+    @Test
+    fun `the tab navigator saves only tab keys and restores the current tab instances`() {
+        val tabs = mutableStateOf(listOf(homeTab, browseTab))
+        val saver = tabKeysSaver(tabs, initialScreens = listOf(homeTab))
+        val saved = requireNotNull(
+            with(saver) { saveAnything.save(stubTabNavigator(homeTab, browseTab)) },
+        )
+
+        assertEquals(listOf("home", "browse"), saved)
+        assertTrue((saved as List<*>).all { it is String })
+
+        val restored = requireNotNull(saver.restore(saved))
+        assertEquals(listOf("home", "browse"), restored.items.map { it.key })
+        assertSame(homeTab, restored.items[0])
+        assertSame(browseTab, restored.items[1])
+    }
+
+    @Test
+    fun `restoring resolves keys against the latest tabs and falls back to the initial screens`() {
+        val tabs = mutableStateOf(listOf(homeTab, browseTab))
+        val saver = tabKeysSaver(tabs, initialScreens = listOf(homeTab))
+        val goneTab = FakeTab("gone", ScreenStub("gone-root"))
+        val saved = requireNotNull(
+            with(saver) { saveAnything.save(stubTabNavigator(goneTab, browseTab)) },
+        )
+        assertEquals(listOf("gone", "browse"), saved)
+
+        // A removed tab key is dropped; the remaining key resolves to the live tab instance.
+        val liveBrowse = FakeTab("browse", browseRoot)
+        tabs.value = listOf(homeTab, liveBrowse)
+        val restored = requireNotNull(saver.restore(saved))
+        assertEquals(listOf(liveBrowse), restored.items)
+        assertSame(liveBrowse, restored.lastItem)
+
+        // No saved key matching the current tabs falls back to the initial screens.
+        tabs.value = listOf(FakeTab("profile", ScreenStub("profile-root")))
+        val fallback = requireNotNull(saver.restore(saved))
+        assertSame(homeTab, fallback.lastItem)
     }
 
     @Test

@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
@@ -12,6 +13,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.staticCompositionLocalOf
 import cafe.adriel.voyager.core.annotation.ExperimentalVoyagerApi
 import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
+import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigatorSaver
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.NavigatorSaver
@@ -164,6 +166,31 @@ internal fun shellTabNavigatorSaver(
                 } else {
                     Navigator(items, key, stateHolder, disposeBehavior, parent)
                 }
+            },
+        )
+    }
+
+/**
+ * Saves the outer tab navigator as its tab keys rather than its [ShellTab] screens: a [ShellTab]
+ * carries its nav item's composable lambdas, which cannot be saved into Android's state Bundle.
+ *
+ * Restoring resolves each key against the current tabs and keeps the saved order; keys with no
+ * matching current tab are dropped, and if none match it falls back to [initialScreens].
+ */
+@OptIn(ExperimentalVoyagerApi::class, InternalVoyagerApi::class)
+internal fun shellTabKeysNavigatorSaver(
+    currentTabs: State<List<ShellTab>>,
+): NavigatorSaver<Any> =
+    NavigatorSaver { initialScreens, key, stateHolder, disposeBehavior, parent ->
+        listSaver(
+            save = { navigator -> navigator.items.map { it.key } },
+            restore = { keys ->
+                val restored = keys.mapNotNull { tabKey ->
+                    currentTabs.value.firstOrNull { it.key == tabKey }
+                }
+                val items: List<Screen> =
+                    if (restored.isEmpty()) initialScreens else restored
+                Navigator(items, key, stateHolder, disposeBehavior, parent)
             },
         )
     }
