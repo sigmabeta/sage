@@ -247,6 +247,12 @@ gradlePlugin {
             version = "1.0"
         }
 
+        register("sageJvmApp") {
+            id = "sage.jvm.app"
+            implementationClass = "SageJvmAppPlugin"
+            version = "1.0"
+        }
+
         register("sageAppVersioning") {
             id = "sage.app.versioning"
             implementationClass = "SageAppVersioningPlugin"
