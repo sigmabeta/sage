@@ -617,6 +617,9 @@ class SageTabShellTest {
             mainClock.autoAdvance = true
             settle()
             onNodeWithText("Home root").assertIsDisplayed()
+            // Home was revived, not recomposed, so its reset-on-entry mark must not linger for a
+            // later restore to apply.
+            runOnIdle { assertFalse(harness.activeTabNavigator!!.rootResetPending("home")) }
 
             runOnIdle { harness.navigator!!.push(HomeDetail) }
             settle()

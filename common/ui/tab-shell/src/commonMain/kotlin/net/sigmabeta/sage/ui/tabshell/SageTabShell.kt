@@ -371,11 +371,7 @@ private class DefaultShellNavigator(
         val current = currentTab
         when (tabTapFor(current.key, target.key)) {
             TabTap.PopToRoot -> activeTabNavigator.navigatorFor(current.key)?.popAll()
-
-            TabTap.SwitchTab -> {
-                activeTabNavigator.resetToRootOnNextEntry(current.key)
-                tabNavigator.current = target
-            }
+            TabTap.SwitchTab -> switchTab(from = current, to = target)
         }
     }
 
@@ -388,13 +384,27 @@ private class DefaultShellNavigator(
         )
         val current = currentTab
         if (current.key != tab.key) {
-            activeTabNavigator.resetToRootOnNextEntry(current.key)
-            tabNavigator.current = tab
+            switchTab(from = current, to = tab)
             return
         }
         // Same tab: the navigator is already registered, so apply now instead of waiting for the
         // pending-navigation effect.
         applyPending()
+    }
+
+    /**
+     * Leaves [from] (marked to reopen at its root) for [to].
+     *
+     * A [to] that still has a navigator is still composed, its exit animation running: it is
+     * revived rather than recomposed, so the reset its own earlier departure marked would never be
+     * applied by composition and would linger for a later state restore. That mark is dropped.
+     */
+    private fun switchTab(from: ShellTab, to: ShellTab) {
+        activeTabNavigator.resetToRootOnNextEntry(from.key)
+        if (activeTabNavigator.navigatorFor(to.key) != null) {
+            activeTabNavigator.clearRootReset(to.key)
+        }
+        tabNavigator.current = to
     }
 
     /** Applies the pending navigation once its tab's navigator is available. */

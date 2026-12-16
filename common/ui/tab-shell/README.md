@@ -167,7 +167,9 @@ with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is wrapped in
 A tab switch never pops the outgoing tab: it stays intact while the exit animation plays and is
 marked to reopen at its root the next time it is composed, so the pop is never visible and popped
 screens release their view models the normal way. Re-tapping the selected tab pops it to its root in
-place, because that tap's whole point is the reset. The pending reset set is saved with
+place, because that tap's whole point is the reset. A tab selected again while its own exit
+animation is still running is revived as it was, stack included, and its reset mark is dropped so
+a later state restore can't apply it. The pending reset set is saved with
 `rememberSaveable`, so a process restore or recreation keeps the same policy.
 
 ### Tabless screens
