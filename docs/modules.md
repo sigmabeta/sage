@@ -34,6 +34,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `notif` | `net.sigmabeta.sage:notif` | In-app notification manager persisted in `Storage`; title and category types are the app's |
 | `pdf` | `net.sigmabeta.sage:pdf` | PDF config model types |
 | `perf` | `net.sigmabeta.sage:perf` | Performance monitoring abstraction, with `PerfMeasurerImpl` and `NoopBackend` |
+| `route-url` | `net.sigmabeta.sage:route-url` | Compose-free route ↔ URL codec and deep-link parser generic over the app's route: typed path/query arguments, URL syntax policies, capability filter and tab canonicalisation hooks |
 | `search` | `net.sigmabeta.sage:search` | Search query pipeline: debounce, minimum length, superseded-search cancellation, settled-results history gate |
 | `server-metrics` | `net.sigmabeta.sage:server-metrics` | Prometheus metrics for web apps: Ktor's Micrometer install (HTTP and JVM meters, an `app` tag, a percentile histogram), a typed counter/timer/gauge facade, and an exposition listener on its own engine (plain JVM) |
 | `server-support` | `net.sigmabeta.sage:server-support` | Ktor server helpers for web apps: environment reader, loopback check, single-page static serving with caller-supplied asset rules, JSON 404 for unknown API paths (plain JVM) |

@@ -89,6 +89,7 @@ include(
     ":common:notif",
     ":common:pdf",
     ":common:perf",
+    ":common:route-url",
     ":common:search",
     ":common:server-metrics",
     ":common:server-support",

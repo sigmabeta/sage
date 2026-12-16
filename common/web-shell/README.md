@@ -35,8 +35,10 @@ val bridge = BrowserHistoryBridge(
 // pass `bridge` to the shell as its BrowserNavigation<MyRoute>
 ```
 
-Route codecs stay in the app. The shell implements `ShellNavigation<R>` and reports its route after
-every navigation (`push = true` for a forward navigation, `false` for an in-app pop).
+Route codecs stay in the app: build the app's rules on `:common:route-url`'s `RouteUrlCodec` and
+`DeepLinkParser`, then pass their `encode`/`decode` to the bridge. The shell implements
+`ShellNavigation<R>` and reports its route after every navigation (`push = true` for a forward
+navigation, `false` for an in-app pop).
 
 ## Behaviour to know
 
