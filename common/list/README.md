@@ -41,7 +41,9 @@ classes, no `:real`/`:di` split of its own) — consumers subclass `ListState` a
   [Paging](#paging).
 - **Scheduling seams** — `SageScheduler.kt` (bundles `SageDispatchers`,
   a `CoroutineScope`, and a `DelayManager`), `DelayManager.kt`
-  (`shouldDelay()`, used by background loading to inject debug load delays).
+  (`shouldDelay()` and `delayMillis()`, used by background loading to inject debug
+  load delays; `DelayManager.NONE` never delays). `ListViewModel` builds the default
+  scheduler and derivation dispatcher from an injected `dispatchers` value.
 - **Free functions** — `ListUtils.kt` (`checkForDupes`, the `ifTrue` / `ifNotNull`
   `NoopListModel` guards used while building item lists, and
   `ListStateActual.getErrors()`).
@@ -100,25 +102,13 @@ data class SongListState(val songs: LCE<List<Song>>) : ListState() {
 class SongListViewModel(
     override val stringProvider: StringProvider,
     override val analytics: Analytics,          // optional
-    private val dispatchers: SageDispatchers,
-    private val delayManager: DelayManager,
+    override val dispatchers: SageDispatchers,
+    override val delayManager: DelayManager,    // optional; defaults to DelayManager.NONE
     private val repo: SongRepository,
 ) : ListViewModel<SongListState>() {
 
     // Optional, and needed for analytics: your app's AnalyticsScreenId.
     override val screenIdentifier = AppScreenIds.SONGS
-
-    // Optional. Posts actions and updates to main, and lets loads be delayed for debugging.
-    override val scheduler: SageScheduler by lazy {
-        object : SageScheduler {
-            override val dispatchers = this@SongListViewModel.dispatchers
-            override val coroutineScope = viewModelScope
-            override val delayManager = this@SongListViewModel.delayManager
-        }
-    }
-
-    // Optional. Tests then cover the derivation with the dispatchers they inject.
-    override val derivationDispatcher get() = dispatchers.computation
 
     override fun initialState() = SongListState(LCE.Loading("songs"))
 
@@ -151,6 +141,21 @@ An app with many screens usually puts the optional overrides in one subclass of 
 
 Notes:
 
+- Overriding `dispatchers` (and optionally `delayManager`) is enough for the base to
+  build the scheduler lazily over `viewModelScope` and to derive `uiStateActual` on
+  `dispatchers.computation`. Override `scheduler` only to replace that wiring, for
+  example with a scope other than `viewModelScope`. Leave `dispatchers` `null` to
+  keep the scheduler-less behavior: actions and updates run on the caller's thread
+  and derivation uses `Dispatchers.Default`. Overriding `loadDelayMillis` still
+  overrides the delay duration.
+- `delayManager` defaults to `DelayManager.NONE`, so a screen with default wiring
+  posts to main and loads on disk without delaying. A custom delay manager gates the
+  delay with `shouldDelay()` and supplies its duration with `delayMillis()` (default
+  `DEFAULT_LOAD_DELAY_MILLIS`, 5s); `shouldDelay()` false means no delay even when
+  `delayMillis()` is positive.
+- The overridable properties are read on first use, so a subclass may take them as
+  constructor parameters and send an init action. Do not read them while a class
+  between the screen and `ListViewModel` is being constructed.
 - `@ContributesIntoMap` + `@ViewModelKey` contribute a **factory** to the
   app-scope graph's ViewModel map; they do not make the ViewModel a singleton.
   The instance lives in the screen's `ViewModelStore`, and `viewModelScope` is
@@ -162,12 +167,12 @@ Notes:
 
 | Concern | Behaviour |
 |---|---|
-| Rendering | `uiStateActual` is derived on `derivationDispatcher` (`Dispatchers.Default`), one state at a time and in order, so the latest state always wins. Only the opening state is derived by the first reader, so the first frame has something to draw. |
+| Rendering | `uiStateActual` is derived on `derivationDispatcher` (`dispatchers.computation`, or `Dispatchers.Default` when no dispatchers are injected), one state at a time and in order, so the latest state always wins. Only the opening state is derived by the first reader, so the first frame has something to draw. |
 | State | `updateState` never loses an update. With a `scheduler` it is posted to main in call order; without one it applies at once. `updateStateNow` always applies at once. Updaters must not have side effects. |
 | Actions | With a `scheduler`, `handleAction` is posted to main, so `init` may send an action. Without one it runs on the caller's thread; then an action sent from `init` runs before later properties are initialized. |
 | `Resume`/`Pause` | Only changes of foreground state pass. The screens send `Resume` for every new title; those, and a `Pause` before any `Resume`, reach neither analytics nor `handleAction`. |
 | Events | `uiEvents` has no replay. With no collector an event is dropped. A busy collector has one event waiting, and a newer one replaces it. |
-| Loads | `runInBackground` collects on the scheduler's disk dispatcher (or `derivationDispatcher`), after `loadDelayMillis` when the delay manager says so. |
+| Loads | `runInBackground` collects on the scheduler's disk dispatcher (or `derivationDispatcher`), after `loadDelayMillis` when the delay manager says so. Without a scheduler there is no delay. |
 | Clearing | Everything stops with `viewModelScope`, whatever scope the `scheduler` carries. Later actions are logged but not handled; no `Pause` is made up. |
 
 - `DeviceBack` is an ordinary action: a screen handles it, or the host does.
