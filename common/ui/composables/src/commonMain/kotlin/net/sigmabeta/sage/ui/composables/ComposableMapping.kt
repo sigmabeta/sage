@@ -77,7 +77,7 @@ fun ListModel.Content(
 }
 
 /** The renderers SAGE ships, one per built-in [ListModel] type; a blank [Spacer] for anything else. */
-@Suppress("MaxLineLength")
+@Suppress("MaxLineLength", "LongMethod")
 @Composable
 private fun ListModel.BuiltInContent(sink: ActionSink, debug: Boolean, mod: Modifier, pad: PaddingValues) {
     when (this) {

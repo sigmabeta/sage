@@ -68,13 +68,16 @@ class ComponentLibraryReducerTest {
 
     @Test
     fun `slider set and adjust clamp to range`() {
-        assertEquals(SLIDER_VALUE_MAX, start.reduce(ComponentLibraryAction.SetSlider(SLIDER_VALUE_MAX + 1f)).sliderValue)
-        assertEquals(SLIDER_VALUE_MIN, start.reduce(ComponentLibraryAction.SetSlider(SLIDER_VALUE_MIN - 1f)).sliderValue)
+        val above = start.reduce(ComponentLibraryAction.SetSlider(SLIDER_VALUE_MAX + 1f))
+        assertEquals(SLIDER_VALUE_MAX, above.sliderValue)
+        val below = start.reduce(ComponentLibraryAction.SetSlider(SLIDER_VALUE_MIN - 1f))
+        assertEquals(SLIDER_VALUE_MIN, below.sliderValue)
         val high = start.reduce(ComponentLibraryAction.SetSlider(SLIDER_VALUE_MAX))
         assertEquals(SLIDER_VALUE_MAX, high.reduce(ComponentLibraryAction.AdjustSlider(1f)).sliderValue)
         val low = start.reduce(ComponentLibraryAction.SetSlider(SLIDER_VALUE_MIN))
         assertEquals(SLIDER_VALUE_MIN, low.reduce(ComponentLibraryAction.AdjustSlider(-1f)).sliderValue)
-        assertEquals(20f + SLIDER_VALUE_STEP, start.reduce(ComponentLibraryAction.AdjustSlider(SLIDER_VALUE_STEP)).sliderValue)
+        val adjusted = start.reduce(ComponentLibraryAction.AdjustSlider(SLIDER_VALUE_STEP))
+        assertEquals(20f + SLIDER_VALUE_STEP, adjusted.sliderValue)
     }
 
     @Test
