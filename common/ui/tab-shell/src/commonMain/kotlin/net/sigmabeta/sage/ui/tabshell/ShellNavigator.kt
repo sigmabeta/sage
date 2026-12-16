@@ -1,0 +1,169 @@
+package net.sigmabeta.sage.ui.tabshell
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import cafe.adriel.voyager.core.screen.Screen
+
+/**
+ * A route in the shell: a tab plus an optional screen on that tab's stack (`null` for the tab's
+ * root).
+ *
+ * It is both where [ShellNavigator.navigateTo] goes and what [ShellNavigator.route] reports: the
+ * active tab and its top screen, with `screen == null` while the tab is at its root (the route
+ * never names the root screen itself). Targets compare by [Screen] equality, so give a
+ * parameterised screen value equality (a data class) for a decoded target to equal the screen on
+ * the stack.
+ *
+ * Screen-key contract: a screen's key is its Voyager identity (saveable state, the per-screen
+ * ViewModel store and the push de-duplication in [ShellNavigator.push]); a parameterised screen's
+ * key must include its arguments (see `CODING_STANDARDS.md`, "Routes and URLs come from one pure
+ * codec"), or two arguments share one store. Equality matching in [ShellNavigator.navigateTo] and
+ * browser `popstate` still needs value equality for decoded targets. Keys must be unique across
+ * tabs: all tabs share one Voyager state holder, so two tabs composing screens with the same key at
+ * once (during a tab switch) fails.
+ */
+data class ShellTarget(
+    val tabKey: String,
+    val screen: Screen? = null,
+)
+
+/**
+ * Navigation operations for screens and the shell, provided as [LocalShellNavigator] while
+ * [SageTabShell] is composed.
+ */
+interface ShellNavigator {
+    /**
+     * Pushes [screen] onto the active tab's stack, unless its screen key is already on top (a
+     * double-tap guard). A parameterised screen's key includes its arguments, so distinct arguments
+     * push onto the stack over one another.
+     *
+     * Right after [selectTab] picks a tab for the first time its navigator is not registered yet,
+     * so the push is queued and applied a frame later. Meanwhile the browser bridge gets no route
+     * reports, so on the web `selectTab(new); push(s)` writes one history entry (`/new/s`), and
+     * [back] runs the shell's own policy without asking the browser first.
+     */
+    fun push(screen: Screen)
+
+    /** Pops the active tab's stack; returns false at its root. */
+    fun pop(): Boolean
+
+    /**
+     * Runs the shell's Back policy: pop the active tab, else at a non-home tab root select the
+     * home tab, else hand Back to the host through `onOuterBack`.
+     */
+    fun back()
+
+    /**
+     * Selects the tab with [key]. Re-tapping the already selected tab pops it to its root; a
+     * switch leaves the outgoing tab's stack intact and marks it to reopen at its root next time.
+     */
+    fun selectTab(key: String)
+
+    /**
+     * Switches to [target]'s tab when needed, then once that tab's navigator is registered brings
+     * its stack to [ShellTarget.screen]: back to the topmost entry equal to that screen when the
+     * stack holds one, otherwise to the root with the screen pushed. A null screen pops to the root.
+     */
+    fun navigateTo(target: ShellTarget)
+
+    /** The visible route: the active tab and its top screen, `screen == null` at the tab's root. */
+    val route: ShellTarget
+
+    /** Whether the active tab's stack can pop. */
+    val canPop: Boolean
+}
+
+/** Provided by [SageTabShell] around the shell's chrome and screens; there is no useful default. */
+val LocalShellNavigator = staticCompositionLocalOf<ShellNavigator> {
+    error("No ShellNavigator provided — render screens inside SageTabShell.")
+}
+
+/** What a Back request means for the tab shell. */
+internal enum class ShellBackAction {
+    /** Pop the active tab's stack. */
+    Pop,
+
+    /** Leave a non-home tab root for the home tab. */
+    SelectHome,
+
+    /** Nothing left in the shell: hand Back to the host. */
+    Outer,
+}
+
+/**
+ * The shell's single Back policy: a pushed screen always pops inside the active tab; a non-home
+ * tab root selects the home tab; the home tab root falls through to the host.
+ */
+internal fun shellBackActionFor(
+    canPop: Boolean,
+    currentTabKey: String,
+    homeTabKey: String,
+): ShellBackAction = when {
+    canPop -> ShellBackAction.Pop
+    currentTabKey != homeTabKey -> ShellBackAction.SelectHome
+    else -> ShellBackAction.Outer
+}
+
+/**
+ * Whether the platform Back handler should take Back: only at a non-home tab root
+ * ([ShellBackAction.SelectHome]).
+ *
+ * A pushed screen is popped by Voyager's inner `Navigator` itself, and at the home root Back goes
+ * to the system (on Android: predictive back-to-home, finishing the activity) instead of being
+ * swallowed by the shell.
+ */
+internal fun shellPlatformBackEnabled(
+    canPop: Boolean,
+    currentTabKey: String,
+    homeTabKey: String,
+): Boolean = shellBackActionFor(canPop, currentTabKey, homeTabKey) == ShellBackAction.SelectHome
+
+/**
+ * Tracks whether the next route report should rewrite the current browser entry instead of
+ * pushing a new one. An in-app Back ([ShellBackAction.Pop] or [ShellBackAction.SelectHome]) marks
+ * it; the shell's route report consumes it.
+ */
+internal class ReplaceNextReport {
+    private var pending: Boolean = false
+
+    fun mark() {
+        pending = true
+    }
+
+    fun consume(): Boolean {
+        val replace = pending
+        pending = false
+        return replace
+    }
+}
+
+/** What re-tapping or selecting a nav item means for the current tab. */
+internal enum class TabTap { PopToRoot, SwitchTab }
+
+internal fun tabTapFor(currentTabKey: String, tappedTabKey: String): TabTap =
+    if (currentTabKey == tappedTabKey) TabTap.PopToRoot else TabTap.SwitchTab
+
+/** The nav item selected while [activeScreen] is on top; a [TablessScreen] selects none. */
+internal fun selectedNavKey(currentTabKey: String, activeScreen: Screen): String? =
+    if (activeScreen is TablessScreen) null else currentTabKey
+
+/**
+ * The screen the shell treats as active: the top of the current tab's registered stack
+ * ([registeredScreen]), or the tab's own [currentTabRoot] while that tab has no navigator yet.
+ *
+ * Registration is installed by a `DisposableEffect`, so a tab composed for the first time has no
+ * navigator for the frame after it is selected; the route and chrome read its root meanwhile.
+ */
+internal fun activeScreenFor(
+    currentTabRoot: Screen,
+    registeredScreen: Screen?,
+): Screen = registeredScreen ?: currentTabRoot
+
+/** The visible route for [tab] with [activeScreen] on top; `screen` is null at the tab's root. */
+internal fun shellRouteFor(tab: ShellTab, activeScreen: Screen): ShellTarget =
+    ShellTarget(
+        tabKey = tab.key,
+        screen = activeScreen.takeUnless { it.key == tab.root.key },
+    )
+
+/** Identity of a route's tab and top screen; route reporting and top-bar re-expand key on this. */
+internal fun shellRouteKey(tabKey: String, screenKey: String): String = "$tabKey/$screenKey"

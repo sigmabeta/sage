@@ -1,0 +1,364 @@
+# `:common:ui:tab-shell`
+
+> The Voyager tab shell: a `TabNavigator` of `ShellTab`s rendered inside `SageNavScaffold`, with one
+> Voyager back stack per tab, SAGE's tab-switch animation, Voyager's `SlideTransition` for push/pop,
+> the tab re-entry rule, tabless screens and route reporting.
+
+This is the second of SAGE's two navigation modules: `:common:ui:nav-scaffold` owns layout, insets
+and chrome; `:common:ui:tab-shell` adds the Voyager-aware tab model and stacks on top of it. Apps
+supply their tabs, roots and screens; the shell owns the navigation state.
+
+## Declaring tabs
+
+Extend `ShellTab` with a `ShellNavItem` and a long-lived `root` screen. The nav item's `key` is the
+tab's key:
+
+```kotlin
+data object HomeTab : ShellTab(
+    navItem = ShellNavItem("home", "Home", icon = { Icon(HomeIcon, contentDescription = null) }),
+    root = HomeRoot,
+)
+
+data object SearchTab : ShellTab(
+    navItem = ShellNavItem("search", "Search", icon = { Icon(SearchIcon, contentDescription = null) }),
+    root = SearchRoot,
+)
+
+data object ProfileTab : ShellTab(
+    navItem = ShellNavItem(
+        "profile",
+        "Profile",
+        icon = { Icon(ProfileIcon, contentDescription = null) },
+        placement = ShellNavPlacement.RailOnly,
+    ),
+    root = ProfileRoot,
+)
+
+@Composable
+fun AppShell(
+    widthClass: WidthClass,
+    menuDescription: String, // localized, from the app's string table
+    backDescription: String,
+    snackbarHostState: SnackbarHostState,
+    onOpenMenu: () -> Unit,
+) {
+    // ShellTopBarOptions and ShellNavItem hold lambdas: build them once with remember (or as
+    // singletons, like the tabs above), not inline on every recomposition.
+    val tabs = remember { listOf(HomeTab, SearchTab, ProfileTab) }
+    val topBar = remember(menuDescription, backDescription, onOpenMenu) {
+        ShellTopBarOptions(
+            menuDescription = menuDescription,
+            backDescription = backDescription,
+            onMenu = onOpenMenu,
+        )
+    }
+    SageTabShell(
+        tabs = tabs,
+        widthClass = widthClass,
+        topBar = topBar,
+        snackbarHostState = snackbarHostState,
+    )
+}
+```
+
+`root` should be a long-lived object (a `data object` or app singleton): its screen key is stable,
+so Voyager keeps that screen's view model and saveable state while its tab is off screen. The tab's
+key (its `navItem.key`) is Voyager's `ScreenKey` for the tab, the key the nav chrome selects and
+`ShellTarget.tabKey`, so it must be stable and unique among the tabs.
+
+## Chrome and title
+
+The shell owns chrome and the title, and draws the top bar itself. A screen hides part of the
+chrome or reports its title with the request composables:
+
+```kotlin
+@Composable
+fun PlayerScreen() {
+    RequestShellChrome(ShellChrome(showTopBar = false, showBottomOverlay = false))
+    ReportShellTitle(TitleBarModel(title = nowPlayingTitle, subtitle = artist, shouldShowBack = true))
+    // ...
+}
+```
+
+Chrome and title known up front belong on the screen itself, through `ShellChromeScreen`:
+
+```kotlin
+object SettingsScreen : Screen, ShellChromeScreen {
+    override val shellChrome = ShellChrome(showBottomOverlay = false)
+    override val shellTitle = TitleBarModel(title = "Settings")
+    // ...
+}
+```
+
+- The shell reads `ShellChromeScreen.shellChrome` and `shellTitle` from the active top screen while
+  it composes, so they apply from the screen's first frame. `null` keeps `defaultChrome` or the tab
+  label. A non-null `shellChrome` replaces `defaultChrome` whole; it is not merged with it, so
+  start from the app's default (`defaultChrome.copy(showNavBar = false)`) to change one flag.
+- A reported `TitleBarModel.shouldShowBack` defaults to `true`, and the shell shows Back whenever
+  the report says so, even at a tab root. A screen that reports a title at a tab root (through
+  `ReportShellTitle`, or `ShellChromeScreen.shellTitle`) must pass `shouldShowBack = false`, or the
+  bar shows Back instead of Menu.
+- `RequestShellChrome(chrome)` registers a `ShellChrome` request for the screen that calls it while
+  that screen is composed; `ReportShellTitle(model)` does the same for a `TitleBarModel`. They
+  register in a `DisposableEffect`, so they apply from the frame after the screen first composes:
+  use them for chrome or titles that change while the screen is shown. A request wins over the
+  screen's `ShellChromeScreen` declaration.
+- Requests are keyed by the tab and screen making them (an internal tab-and-screen key): `SageTabShell`
+  provides an internal per-screen key to each screen inside its tab's `SlideTransition`, and the
+  request removes its entry on dispose. The same screen key in two tabs therefore files two
+  separate requests.
+- The effective chrome and title are those of the shell's active top screen, else
+  `defaultChrome` for chrome and no title (so the title falls back to the tab label). That gives
+  reset-to-defaults on every route change without the ordering race between a shell reset effect
+  and the new screen's request, and stops the outgoing screen's request from applying the moment
+  the route changes.
+- The chrome controller behind the requests is internal; screens use `ShellChromeScreen` and the two
+  request composables.
+
+## The top bar
+
+`ShellTopBarOptions` configures the `SageTopBar` the shell draws; the shell supplies the rest:
+
+- `menuDescription` and `backDescription` are the app's localized accessibility descriptions.
+- `onMenu` is the menu action. With `onMenu == null` a root shows no leading affordance
+  (`TopBarLeading.None`).
+- `centered`, `colors` and `actions` pass through to `SageTopBar`.
+- `titleContent`, when set, replaces the text title and receives the top screen's reported
+  `TitleBarModel?` (for example to draw a subtitle).
+
+The title text is the reported `title` or, without one, the current tab's `navItem.label`. The
+leading affordance is Back when the reported `TitleBarModel.shouldShowBack` is true, or when there
+is no report and the active tab can pop (a tabless screen is always pushed, so it gets Back);
+otherwise it is Menu when `onMenu` is set, else nothing. The bar's visibility is the effective
+chrome's `showTopBar`, applied once by `SageNavScaffold`, which expands/shrinks and fades the bar;
+the shell scrolls it with its own `TopBarScroll` and re-expands it on route changes.
+
+## Navigation
+
+`LocalShellNavigator` is provided to the top bar and every screen:
+
+- `push(screen)` pushes onto the active tab unless the same screen key is already on top. A push
+  into a tab selected for the first time in the same frame is queued until its navigator registers.
+  While it is queued, route reports to the browser are held, so on the web `selectTab(new);
+  push(s)` writes one history entry, `/new/s`, and `back()` briefly runs only the shell's own
+  policy (the browser is not asked first).
+- `pop()` pops the active tab only and returns false at its root.
+- `back()` runs the shell's Back policy below, so screens and view models can run `NavigateBack`
+  through the same entry point as the top-bar arrow and platform Back.
+- `selectTab(key)` selects a tab; it also drops a `navigateTo` still waiting for its tab, because a
+  tab tap supersedes it.
+- `navigateTo(ShellTarget(tabKey, screen))` switches tab if needed, then once that tab's navigator
+  registers brings its stack to `screen`: back to the topmost entry equal to `screen` when the
+  stack already holds one (keeping that instance and its state), otherwise to the root with
+  `screen` pushed. A null `screen` pops to the root.
+- `route` is the visible route as a `ShellTarget(tabKey, screen)`; `screen` is null at a tab root.
+  `ShellTarget` is the shell's one route type: where `navigateTo` goes, what `route` and
+  `onRouteChanged` report and what the browser bridge maps to a URL.
+- `canPop` reports whether the active tab's stack can pop.
+
+### Screen keys and equality
+
+- A screen's key is its Voyager identity: its saveable state, its per-screen ViewModel store
+  (`WithPerScreenViewModelStore`), the left-the-stack signal and the `push` double-tap guard all go
+  by key, as do route reporting and chrome requests. A parameterised screen's key **must include
+  its arguments** (see `CODING_STANDARDS.md`, "Routes and URLs come from one pure codec"): two
+  arguments of one destination with a shared key would share one store and one saveable state. For
+  example, `Detail(1)` and `Detail(2)` have different keys (`detail/1`, `detail/2`), so they can sit
+  on one stack with separate state.
+- `navigateTo` and browser `popstate` match stack entries by `equals` (screen equality), so a
+  decoded target equal to an entry returns to that entry and keeps its instance and state. Give
+  parameterised screens value equality (a data class) so a decoded target equals the instance on
+  the stack; a target equal to no entry rebuilds the stack as root plus that screen.
+- `ShellTarget` compares by `Screen` equality, and `route` reports a tab's root as `screen = null`.
+- Screen keys must be unique across tabs. Voyager shares one state holder between all tabs, so two
+  tabs composing screens with the same key at once (during a tab switch) fails with
+  `Key <key>:transition was used multiple times`.
+
+Screen push/pop plays Voyager's `SlideTransition`; tab changes play SAGE's `tabSwitchTransition`
+with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is wrapped in
+`WithPerScreenViewModelStore`.
+
+The shell provides its own Voyager `NavigatorSaver` for the outer `TabNavigator` and each tab's
+inner `Navigator`, but restores Voyager's `defaultNavigatorSaver()` inside their content. A nested
+Voyager `Navigator` in a screen, the top bar or the bottom overlay therefore saves and restores its
+own stack normally instead of picking up the shell's tab-key or reset-on-entry saver.
+
+### The re-entry rule
+
+A tab switch never pops the outgoing tab: it stays intact while the exit animation plays and is
+marked to reopen at its root the next time it is composed, so the pop is never visible and popped
+screens release their view models the normal way. Re-tapping the selected tab pops it to its root in
+place, because that tap's whole point is the reset. A tab selected again while its own exit
+animation is still running is revived as it was, stack included, and its reset mark is dropped so
+a later state restore can't apply it. The pending reset set is saved with
+`rememberSaveable`, so a process restore or recreation keeps the same policy.
+
+### Tabless screens
+
+A screen that implements `TablessScreen` and `Screen` (for example now playing or settings) can be
+pushed onto the active tab and belongs to no tab. While it is on top, `SageTabShell` passes a null
+selected key to `SageNavScaffold`, so no nav item is selected.
+
+### Back policy
+
+Every Back input — the top-bar Back arrow, platform Back, Voyager's `onBackPressed` for a pushed
+screen and `ShellNavigator.back()` — runs one policy (`shellBackActionFor`):
+
+| Active state | Action | Effect |
+|---|---|---|
+| active tab can pop | `Pop` | pop the active tab's stack |
+| at a non-home tab root | `SelectHome` | select the home tab |
+| at the home tab root | `Outer` | call `onOuterBack` (Android system Back: left to the system) |
+
+`SelectHome` goes through the normal tab switch, so the tab being left is marked to reopen at its
+root on the next entry. `onOuterBack` is the host's Back behaviour above the shell for Back that
+reaches the shell at the home root: desktop Back input, the web, and an explicit
+`ShellNavigator.back()`. On Android, system Back at the home root never reaches the shell: it goes
+to the system, which plays predictive back-to-home and finishes the activity.
+
+### Platform Back wiring
+
+`LocalShellPlatformBack` is the platform's whole-window Back input (`ShellPlatformBack`). The
+shell calls `Handler(enabled = shellPlatformBackEnabled(…), onBack = back)` and wraps its root with
+`wrap(modifier, back)`. `enabled` is true only at a non-home tab root (`SelectHome`): while the
+active tab can pop, Voyager's inner `Navigator` pops the pushed screen itself, and at the home root
+Back is left to the system.
+
+- **Android:** default `BackHandler` from `activity-compose`, enabled only at a non-home tab root.
+  At the home root the system handles Back, so predictive back-to-home works.
+- **JVM and JS:** the default is a no-op.
+- **Desktop:** the app provides `DesktopShellPlatformBack(backKeys)` through
+  `LocalShellPlatformBack`:
+
+  ```kotlin
+  val backKeys: Flow<Unit> = ... // Escape/Backspace signals from the window key handler
+  CompositionLocalProvider(
+      LocalShellPlatformBack provides DesktopShellPlatformBack(backKeys),
+  ) {
+      SageTabShell(...)
+  }
+  ```
+
+  Its `Handler` collects `backKeys` and ignores `enabled` (nothing else on desktop pops a pushed
+  screen, so the policy decides at every level); its `wrap` adds
+  `Modifier.backMouseButton` from `:common:ui:desktop-window` so the mouse back button runs the same
+  policy.
+
+### Route reporting
+
+`onRouteChanged(ShellTarget)` fires once for the initial route and once for each visible route
+change, keyed by the tab and top screen keys (with a fallback to the current tab's root while a
+tab composed for the first time has not registered its navigator yet). The shell also owns the
+`TopBarScroll` and calls `ReExpandTopBarOnRouteChange` on the same key.
+
+## Browser history and deep links
+
+On the web the URL follows the shell's active route, browser Back/Forward move through tabs and
+pushed screens, and loading a URL opens the matching tab and screen. The shell talks to
+`:common:web-shell`'s Compose-free `BrowserNavigation<R>` contract; the app supplies the URL codec.
+
+### Route type and codec
+
+The shell's route type for the bridge is `ShellTarget(tabKey, screen)`: the active tab's key plus
+its top pushed screen, or `null` at the tab's root (exactly `ShellNavigator.route`). The app
+maps it to and from a URL; `null` (or a throw) from `encode` writes no URL, and an undecodable URL
+falls back to the bridge's fallback target.
+
+### Providing the bridge
+
+A host with a URL bar builds a `BrowserHistoryBridge` over `WindowHistory` and provides it with
+`LocalShellBrowserNavigation` around `SageTabShell`; Android and desktop provide nothing (`null`),
+and without it the shell behaves exactly as before.
+
+```kotlin
+@Composable
+fun WebApp() {
+    val bridge = remember {
+        BrowserHistoryBridge(
+            history = WindowHistory(),
+            stateTag = "my-app",
+            encode = ::encodeTarget,   // ShellTarget -> "/tab" or "/tab/screen"
+            decode = ::decodeTarget,   // URL -> ShellTarget?
+            fallback = ShellTarget("home"),
+        )
+    }
+    CompositionLocalProvider(LocalShellBrowserNavigation provides bridge) {
+        SageTabShell(tabs = tabs, widthClass = widthClass, topBar = topBar)
+    }
+}
+```
+
+With a bridge provided, `SageTabShell`:
+
+- calls `onShellReady(…)` with a private adapter (the bridge's `ShellNavigation<ShellTarget>`, kept
+  off the public `ShellNavigator`) once the shell exists and `onShellDisposed()` on dispose, so the
+  bridge applies the loaded URL and rewrites it canonically;
+- reports each route change (`ShellNavigator.route`) with `push = !replaceNextReport`, so a tab tap
+  or screen push adds one entry, while an in-app Back rewrites the current entry. Reports are
+  suppressed while a navigation is pending (a `navigateTo`, `popstate` or startup URL switching
+  tabs waits one frame for the target tab's navigator), so no duplicate entry is pushed; the report
+  runs again once the navigation settles, so a `navigateTo` another tab's root still adds its entry;
+- lets the browser own Back first: `ShellNavigator.back()` (the top bar's Back arrow, platform Back
+  and screen/view-model `back()` all run it) asks `onBackRequested()` while no external target is
+  pending. When the browser has an app entry behind the current one it calls `history.back()` and
+  the resulting `popstate` drives the shell; otherwise the shell's pop policy runs and marks the
+  next report as a replace.
+
+Because Back is browser-first on the web, the [Back policy](#back-policy) only runs when no app
+entry is behind the current one. In particular the "non-home tab root → home tab" rule is skipped
+whenever there is history to walk: Back at a tab root returns to whatever entry came before it
+(another tab, or a pushed screen in another tab), as browser Back would, rather than to the home tab.
+
+### Native deep links
+
+Native deep links need nothing new: an Android intent or desktop launch argument is just a
+`ShellTarget` handed to `LocalShellNavigator.current.navigateTo(target)`. A screen can collect a
+one-shot source and consume it after applying:
+
+```kotlin
+@Composable
+fun HomeRoot() {
+    val navigator = LocalShellNavigator.current
+    val deepLinks = LocalDeepLinkSource.current
+    LaunchedEffect(deepLinks, navigator) {
+        deepLinks?.pending?.collect { target ->
+            if (target != null) {
+                navigator.navigateTo(target)
+                deepLinks.consume()
+            }
+        }
+    }
+    // ...
+}
+```
+
+If a deep link must be applied as early as the shell allows, the app's root screen works because it
+composes as soon as the shell does; `ShellTopBarOptions.actions` is also composed inside the shell
+with `LocalShellNavigator` available. Both express the one-shot offer/consume source pattern
+(`pending: StateFlow<ShellTarget?>` plus `consume()`), so no extra shell API is needed.
+
+## Tests
+
+`jvmTest` covers the pure decisions (`selectedNavKey`, `tabTapFor`, `activeScreenFor`,
+`shellRouteFor`/`shellRouteKey`, effective chrome and title, top-bar title and leading,
+`shellBackActionFor`, the replace-report flag, the active-tab navigator's saver and the tab
+navigator's key-only saver) in
+`TabShellPolicyTest`, and drives the real shell with `runComposeUiTest` in `SageTabShellTest`
+(including the Back policy through the top bar, platform Back, `ShellNavigator.back()` and a
+desktop `backKeys` flow) and in `SageTabShellBrowserTest` (the real `BrowserHistoryBridge` over a
+fake `BrowserHistory`: startup URL, history entries, external navigation, in-app Back, popstate and
+Forward).
+`StateRestorationTester` is not implemented on the JVM host, so the reset-on-entry saver and the
+tab navigator's saved-state saver are tested directly rather than through a recreated composition.
+
+## Module facts
+
+- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
+- **Targets:** Android, JVM, JS
+- **SAGE/module dependencies:** `:common:ui:nav-scaffold`, `:common:ui:composables`,
+  `:common:ui:components`, `:common:web-shell` (`api`); `:common:ui:voyager` (`implementation`);
+  Voyager `navigator` and `tab-navigator` (`api`), `transitions` (`implementation`); `jvmMain`:
+  `:common:ui:desktop-window` (`implementation`) and coroutines (`api`); `androidMain`:
+  `androidx-activity-compose` (`implementation`)
+- **Tests:** `TabShellPolicyTest` (pure decisions), `SageTabShellTest` and
+  `SageTabShellBrowserTest` (Compose UI on the JVM)

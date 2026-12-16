@@ -30,6 +30,13 @@ An unsuffixed shared UI module. It draws; it owns no state. Pair it with the que
   `:common:ui:list-screens`), so rows and the field clear a side cutout or a landscape navigation bar.
   Only the bottom of the navigation bar is added here, so the sides are not counted twice. The default
   is no insets: the app's scaffold provides the local.
+- **Bottom inset.** The grid's bottom navigation-bar padding uses `:common:ui:list-screens`'
+  `rememberConsumedWindowInsets()` and `navigationBarBottomInset(consumed)`, so insets an ancestor
+  already consumed (a bottom bar, or the scaffold's IME padding above the keyboard) are subtracted
+  from the bottom padding. With nothing consumed the raw navigation-bar bottom inset is used. Its
+  bottom padding also adds `LocalListBottomInset` (from `:common:ui:list-screens`), the height of a
+  floating bottom overlay such as `SageNavScaffold`'s mini-player slot, which the scaffold provides
+  while the overlay is shown; the navigation bar is handled separately.
 - **Scrim.** Light or dark is judged from the luminance of `MaterialTheme.colorScheme.background`, the
   scheme on screen, never from the system setting.
 

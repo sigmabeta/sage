@@ -20,7 +20,11 @@ gives you the state and model types).
   `sh.calvin.reorderable`). Each takes a `ListStateActual`, an `ActionSink`, and
   an `itemContent` slot, fires `SageAction.Resume` on title change, and applies a
   content-padding built from the navigation-bar inset plus `LocalListBottomInset`
-  (bottom) and `LocalListSideInsets` (start/end).
+  (bottom) and `LocalListSideInsets` (start/end). The navigation-bar bottom inset is
+  read net of the window insets ancestors already consumed
+  (`Modifier.onConsumedWindowInsetsChanged`), so a scaffold that covers the bottom
+  edge with its bottom bar or IME padding does not have the system navigation bar
+  counted twice.
 - **Reorderable parts** — `ReorderableScreen` is built from two pieces an app can use
   without the screen scaffold: `rememberReorderableListState(source, onReorder, listState,
   leadingItemCount)` (a live mirror of `source`, rebuilt whenever `source` changes, plus the
@@ -43,10 +47,18 @@ gives you the state and model types).
   that emit `SageAction.LoadMoreRequested`/`LoadPreviousRequested` near the edges
   and re-pin the viewport when rows are prepended). Engaged only when
   `state.paginationType != PaginationType.None`.
-- **Insets** — `ListInsets.kt` (`LocalListBottomInset`, the extra bottom inset for
-  a floating mini-player or other persistent bottom UI; defaults to `0.dp`, and
-  `LocalListSideInsets`, the left/right insets for side cutouts and a landscape
-  navigation bar; defaults to none, so the app's scaffold must provide it).
+- **Insets** — `ListInsets.kt` (`LocalListBottomInset`, the own height of a floating
+  bottom overlay such as a mini-player that scrollable content reserves; the system
+  navigation bar is added separately, `SageNavScaffold` provides the overlay height,
+  and it defaults to `0.dp`, plus `LocalListSideInsets`, the left/right insets for
+  side cutouts and a landscape navigation bar; defaults to none, so the app's
+  scaffold must provide it).
+  `rememberConsumedWindowInsets()` returns a `ConsumedWindowInsetsState` whose
+  `modifier` reports ancestor-consumed insets and whose `insets` feed the public
+  `navigationBarBottomInset(consumed)` helper. The list screens attach the modifier
+  themselves; another scrolling grid that builds its own content padding can attach
+  the same modifier and read the same helper. When nothing is consumed the helper
+  returns the raw navigation-bar bottom inset, preserving existing behaviour.
 
 ## Why depend on this module
 
@@ -118,3 +130,5 @@ which the screen ViewModel's reducer applies.
 - **Source set:** `commonMain`
 - **SAGE/module dependencies:** `:common:appcomm`, `:common:list`, `:common:nav`,
   `:common:ui:components` (all `api`); plus `sh.calvin.reorderable` (`implementation`).
+- **Tests:** `ListInsetsTest` pins the consumed-inset helper against injected
+  non-zero insets and the `onConsumedWindowInsetsChanged` wiring in a composition.

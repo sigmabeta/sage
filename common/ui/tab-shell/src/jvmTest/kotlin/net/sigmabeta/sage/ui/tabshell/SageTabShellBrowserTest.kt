@@ -1,0 +1,452 @@
+package net.sigmabeta.sage.ui.tabshell
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import cafe.adriel.voyager.core.screen.Screen
+import net.sigmabeta.sage.list.WidthClass
+import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
+import net.sigmabeta.sage.webshell.BrowserHistory
+import net.sigmabeta.sage.webshell.BrowserHistoryBridge
+import net.sigmabeta.sage.webshell.BrowserNavigation
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+private object BrowserARoot : Screen {
+    override val key: String = "a-root"
+
+    @Composable
+    override fun Content() {
+        Text("A root", Modifier.testTag("screen-a-root"))
+    }
+}
+
+private object BrowserBRoot : Screen {
+    override val key: String = "b-root"
+
+    @Composable
+    override fun Content() {
+        Text("B root", Modifier.testTag("screen-b-root"))
+    }
+}
+
+private object BrowserCRoot : Screen {
+    override val key: String = "c-root"
+
+    @Composable
+    override fun Content() {
+        Text("C root", Modifier.testTag("screen-c-root"))
+    }
+}
+
+private object BrowserDeep : Screen {
+    override val key: String = "deep"
+
+    @Composable
+    override fun Content() {
+        Text("B deep", Modifier.testTag("screen-b-deep"))
+    }
+}
+
+/**
+ * Not an object: decoding a URL builds a fresh instance, like an app's codec would. A data class,
+ * so the decoded copy equals the one on the stack. Its key includes its arguments per the
+ * standards.
+ */
+private data class BrowserDetail(val id: String = "only") : Screen {
+    override val key: String get() = "detail/$id"
+
+    @Composable
+    override fun Content() {
+        Text("B detail", Modifier.testTag("screen-b-detail"))
+    }
+}
+
+private class BrowserTab(key: String, label: String, root: Screen) :
+    ShellTab(
+        navItem = ShellNavItem(
+            key = key,
+            label = label,
+            icon = { Box(Modifier.size(24.dp)) },
+        ),
+        root = root,
+    )
+
+private val browserTabs = listOf(
+    BrowserTab("a", "Tab A", BrowserARoot),
+    BrowserTab("b", "Tab B", BrowserBRoot),
+    BrowserTab("c", "Tab C", BrowserCRoot),
+)
+
+private val browserScreens: Map<String, () -> Screen> = mapOf(
+    BrowserDeep.key to { BrowserDeep },
+    "detail" to { BrowserDetail() },
+)
+
+/**
+ * `/tab` and `/tab/screen`; ignores a query and trailing slash so canonical rewrites are visible.
+ * `BrowserDetail` keeps the compact `/detail` route and puts a non-default id after it.
+ */
+private fun encodeTarget(target: ShellTarget): String? {
+    val screenRoute = when (val screen = target.screen) {
+        null -> null
+        is BrowserDetail -> if (screen.id == "only") "detail" else "detail/${screen.id}"
+        else -> screen.key
+    }
+    return if (screenRoute == null) "/${target.tabKey}" else "/${target.tabKey}/$screenRoute"
+}
+
+private fun decodeUrl(location: String): ShellTarget? {
+    val path = location.substringBefore('?').trimEnd('/')
+    val parts = path.split('/').filter { it.isNotEmpty() }
+    val tabKey = parts.firstOrNull()?.takeIf { key -> browserTabs.any { it.key == key } }
+    return when {
+        tabKey == null -> null
+        parts.size == 1 -> ShellTarget(tabKey)
+        parts.size == 2 -> browserScreens[parts[1]]?.let { ShellTarget(tabKey, it()) }
+        parts.size == 3 && parts[1] == "detail" -> ShellTarget(tabKey, BrowserDetail(parts[2]))
+        else -> null
+    }
+}
+
+/** Minimal session history: `back()` is asynchronous until [settle] fires the popstate. */
+private class FakeBrowserHistory(initialUrl: String) : BrowserHistory {
+    data class Entry(val url: String, val state: Map<String, Any?>?)
+
+    val entries = mutableListOf(Entry(initialUrl, null))
+    var index = 0
+        private set
+    var pushes = 0
+        private set
+    var replaces = 0
+        private set
+    var backCalls = 0
+        private set
+    private var pendingBacks = 0
+    private val listeners = mutableListOf<() -> Unit>()
+
+    override val initialSearch: String = ""
+    override val location: String get() = entries[index].url
+    val current: Entry get() = entries[index]
+
+    override fun readState(): Map<String, Any?>? = current.state
+
+    override fun push(state: Map<String, Any?>, url: String) {
+        while (entries.size > index + 1) entries.removeAt(entries.size - 1)
+        entries.add(Entry(url, state))
+        index++
+        pushes++
+    }
+
+    override fun replace(state: Map<String, Any?>, url: String) {
+        entries[index] = Entry(url, state)
+        replaces++
+    }
+
+    override fun back() {
+        backCalls++
+        pendingBacks++
+    }
+
+    override fun onPopState(listener: () -> Unit) {
+        listeners += listener
+    }
+
+    /** Completes pending `back()` calls, each firing a popstate, like the browser's traversal. */
+    fun settle() {
+        while (pendingBacks > 0) {
+            pendingBacks--
+            if (index > 0) {
+                index--
+                firePopState()
+            }
+        }
+    }
+
+    /** The user pressing the browser's Forward button. */
+    fun forward() {
+        if (index < entries.size - 1) {
+            index++
+            firePopState()
+        }
+    }
+
+    /** A traversal onto the entry at [target], like `history.go`. */
+    fun traverseTo(target: Int) {
+        index = target
+        firePopState()
+    }
+
+    private fun firePopState() = listeners.toList().forEach { it() }
+}
+
+private class BrowserHarness(val history: FakeBrowserHistory) {
+    val bridge: BrowserNavigation<ShellTarget> = BrowserHistoryBridge(
+        history = history,
+        stateTag = "test-app",
+        encode = ::encodeTarget,
+        decode = ::decodeUrl,
+        fallback = ShellTarget("a"),
+    )
+    val tick = mutableStateOf(0)
+    val routes = mutableListOf<ShellTarget>()
+    var navigator: ShellNavigator? = null
+    var outerBacks = 0
+    val platformBack = RecordingPlatformBack()
+}
+
+@OptIn(ExperimentalTestApi::class)
+class SageTabShellBrowserTest {
+    private fun ComposeUiTest.setupBrowser(initialUrl: String): BrowserHarness {
+        val harness = BrowserHarness(FakeBrowserHistory(initialUrl))
+        setContent {
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalShellBrowserNavigation provides harness.bridge,
+                    LocalShellPlatformBack provides harness.platformBack,
+                ) {
+                    SageTabShell(
+                        tabs = browserTabs,
+                        widthClass = WidthClass.COMPACT,
+                        topBar = run {
+                            check(harness.tick.value >= 0)
+                            ShellTopBarOptions(
+                                menuDescription = "Menu",
+                                backDescription = "Back",
+                                onMenu = null,
+                                actions = {
+                                    val navigation = LocalShellNavigator.current
+                                    SideEffect { harness.navigator = navigation }
+                                },
+                            )
+                        },
+                        onRouteChanged = { harness.routes += it },
+                        onOuterBack = { harness.outerBacks++ },
+                    )
+                }
+            }
+        }
+        settle()
+        return harness
+    }
+
+    @Test
+    fun `startup URL opens tab b showing its deep screen and is rewritten canonically`() =
+        runComposeUiTest {
+            val harness = setupBrowser("/b/deep?from=share")
+            onNodeWithText("B deep").assertIsDisplayed()
+            navItem("Tab B").assertIsDisplayed()
+
+            assertEquals(listOf("/b/deep"), harness.history.entries.map { it.url })
+            assertEquals(0, harness.history.pushes)
+            assertEquals(1, harness.history.replaces)
+            assertEquals(true, harness.history.current.state?.get("test-app"))
+        }
+
+    @Test
+    fun `selecting a tab and pushing a screen each push one entry, with no duplicate on recomposition`() =
+        runComposeUiTest {
+            val harness = setupBrowser("/a")
+            assertEquals(listOf("/a"), harness.history.entries.map { it.url })
+
+            navItem("Tab B").performClick()
+            settle()
+            assertEquals(listOf("/a", "/b"), harness.history.entries.map { it.url })
+
+            runOnIdle { harness.navigator!!.push(BrowserDetail()) }
+            settle()
+            assertEquals(listOf("/a", "/b", "/b/detail"), harness.history.entries.map { it.url })
+            assertEquals(2, harness.history.pushes)
+            assertEquals(1, harness.history.replaces)
+
+            runOnIdle { harness.tick.value++ }
+            settle()
+            assertEquals(listOf("/a", "/b", "/b/detail"), harness.history.entries.map { it.url })
+            assertEquals(2, harness.history.pushes)
+        }
+
+    @Test
+    fun `an external navigation to a deep screen pushes no duplicate while its tab is pending`() =
+        runComposeUiTest {
+            val harness = setupBrowser("/b/deep")
+            assertNotNull(harness.navigator)
+            onNodeWithText("B deep").assertIsDisplayed()
+
+            navItem("Tab A").performClick()
+            settle()
+            assertEquals(listOf("/b/deep", "/a"), harness.history.entries.map { it.url })
+            assertEquals(1, harness.history.pushes)
+
+            // Navigating back to the initial deep entry switches tabs; the route report for the
+            // intermediate tab root must be ignored while the target's navigator registers.
+            runOnIdle { harness.history.traverseTo(0) }
+            settle()
+            onNodeWithText("B deep").assertIsDisplayed()
+            assertEquals(listOf("/b/deep", "/a"), harness.history.entries.map { it.url })
+            assertEquals(1, harness.history.pushes)
+        }
+
+    @Test
+    fun `in-app Back with no app entry behind pops and replaces the current entry`() =
+        runComposeUiTest {
+            val harness = setupBrowser("/b/deep")
+            val replacesBefore = harness.history.replaces
+
+            onNodeWithContentDescription("Back").performClick()
+            settle()
+            onNodeWithText("B root").assertIsDisplayed()
+            onNodeWithText("B deep").assertDoesNotExist()
+
+            assertEquals(0, harness.history.backCalls)
+            assertEquals(0, harness.history.pushes)
+            assertEquals(replacesBefore + 1, harness.history.replaces)
+            assertEquals(listOf("/b"), harness.history.entries.map { it.url })
+        }
+
+    @Test
+    fun `in-app Back with an entry behind asks the browser to go back and its popstate moves the shell`() =
+        runComposeUiTest {
+            val harness = setupBrowser("/a")
+            navItem("Tab B").performClick()
+            settle()
+            runOnIdle { harness.navigator!!.push(BrowserDetail()) }
+            settle()
+            assertEquals(listOf("/a", "/b", "/b/detail"), harness.history.entries.map { it.url })
+            onNodeWithText("B detail").assertIsDisplayed()
+
+            runOnIdle { harness.navigator!!.back() }
+            assertEquals(1, harness.history.backCalls)
+            assertEquals(2, harness.history.pushes)
+            // The shell waits for the browser's popstate rather than popping itself.
+            settle()
+            onNodeWithText("B detail").assertIsDisplayed()
+
+            runOnIdle { harness.history.settle() }
+            settle()
+            onNodeWithText("B root").assertIsDisplayed()
+            assertEquals(1, harness.history.backCalls)
+            assertEquals(2, harness.history.pushes)
+            assertEquals(listOf("/a", "/b", "/b/detail"), harness.history.entries.map { it.url })
+            assertEquals(1, harness.history.index)
+            assertEquals("/b", harness.history.current.url)
+        }
+
+    @Test
+    fun `popstate to another tab's URL moves the shell and Forward returns`() = runComposeUiTest {
+        val harness = setupBrowser("/a")
+        navItem("Tab B").performClick()
+        settle()
+        navItem("Tab C").performClick()
+        settle()
+        assertEquals(listOf("/a", "/b", "/c"), harness.history.entries.map { it.url })
+        onNodeWithText("C root").assertIsDisplayed()
+
+        runOnIdle { harness.history.traverseTo(0) }
+        settle()
+        onNodeWithText("A root").assertIsDisplayed()
+
+        // Popstate directly onto /c switches to tab c.
+        runOnIdle { harness.history.traverseTo(2) }
+        settle()
+        onNodeWithText("C root").assertIsDisplayed()
+
+        // Going back to /a and pressing Forward walks the history forward again.
+        runOnIdle { harness.history.traverseTo(0) }
+        settle()
+        onNodeWithText("A root").assertIsDisplayed()
+        runOnIdle { harness.history.forward() }
+        settle()
+        onNodeWithText("B root").assertIsDisplayed()
+        runOnIdle { harness.history.forward() }
+        settle()
+        onNodeWithText("C root").assertIsDisplayed()
+        assertEquals(listOf("/a", "/b", "/c"), harness.history.entries.map { it.url })
+    }
+
+    @Test
+    fun `an in-app navigateTo another tab's root pushes its entry`() = runComposeUiTest {
+        val harness = setupBrowser("/a")
+        runOnIdle { harness.navigator!!.navigateTo(ShellTarget("b")) }
+        settle()
+        onNodeWithText("B root").assertIsDisplayed()
+        assertEquals(listOf("/a", "/b"), harness.history.entries.map { it.url })
+        assertEquals(1, harness.history.pushes)
+    }
+
+    @Test
+    fun `a tab tap supersedes a pending navigateTo and reports resume`() = runComposeUiTest {
+        val harness = setupBrowser("/a")
+        runOnIdle {
+            harness.navigator!!.navigateTo(ShellTarget("b", BrowserDetail()))
+            harness.navigator!!.selectTab("c")
+        }
+        settle()
+        onNodeWithText("C root").assertIsDisplayed()
+        assertEquals(listOf("/a", "/c"), harness.history.entries.map { it.url })
+
+        navItem("Tab B").performClick()
+        settle()
+        onNodeWithText("B root").assertIsDisplayed()
+        onNodeWithText("B detail").assertDoesNotExist()
+        assertEquals(listOf("/a", "/c", "/b"), harness.history.entries.map { it.url })
+    }
+
+    @Test
+    fun `popstate to a screen already in the stack pops back to that same instance`() =
+        runComposeUiTest {
+            val harness = setupBrowser("/a")
+            navItem("Tab B").performClick()
+            settle()
+            val detail = BrowserDetail()
+            runOnIdle { harness.navigator!!.push(detail) }
+            settle()
+            runOnIdle { harness.navigator!!.push(BrowserDeep) }
+            settle()
+            assertEquals(
+                listOf("/a", "/b", "/b/detail", "/b/deep"),
+                harness.history.entries.map { it.url },
+            )
+
+            runOnIdle { harness.history.traverseTo(2) }
+            settle()
+            onNodeWithText("B detail").assertIsDisplayed()
+            runOnIdle { assertSame(detail, harness.navigator!!.route.screen) }
+
+            // The stack is [root, detail]: one pop reaches the root.
+            runOnIdle { assertTrue(harness.navigator!!.pop()) }
+            settle()
+            onNodeWithText("B root").assertIsDisplayed()
+            runOnIdle { assertFalse(harness.navigator!!.canPop) }
+        }
+
+    @Test
+    fun `Back at the home root calls onOuterBack without asking the browser when depth is zero`() =
+        runComposeUiTest {
+            val harness = setupBrowser("/a")
+            onNodeWithText("A root").assertIsDisplayed()
+
+            runOnIdle { harness.navigator!!.back() }
+            settle()
+            assertEquals(0, harness.history.backCalls)
+            assertEquals(1, harness.outerBacks)
+        }
+}

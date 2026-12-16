@@ -3,8 +3,9 @@
 > The two pieces of screen plumbing that need [Voyager](https://voyager.adriel.cafe): a per-screen
 > `ViewModelStore` and the effect that feeds a screen's foreground lifecycle to its view model.
 
-This is the only SAGE module that depends on Voyager, so an app that does not navigate with it does
-not inherit it. Targets: Android, JVM and JS.
+An app that does not navigate with Voyager should avoid both `:common:ui:voyager` and
+`:common:ui:tab-shell` (which also depends on Voyager), so it does not inherit it. Targets: Android,
+JVM and JS.
 
 ## `WithPerScreenViewModelStore(screen) { ... }`
 
