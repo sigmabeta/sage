@@ -266,14 +266,18 @@ per-host/per-screen — an app provides them, they are not part of `SageRenderer
 ## Showing a snackbar
 
 ```kotlin
-scope.launch { snackbarHostState.showSageSnackbar(event, SnackbarDuration.Short) }
+scope.launch { snackbarHostState.showSageSnackbar(event) }
 ```
 
 A click sends the event's `clickAction` to its `actionSink`. A dismissal sends
 `SageAction.SnackbarDismissed(clickAction)`, which a screen may ignore. An event with no
 `actionDetails` has no sink, so nothing is sent. Cancelling the launching scope removes the
-snackbar and sends nothing. `duration` is required: whether an action button should keep the snackbar
-up (Material's own default) is the app's choice.
+snackbar and sends nothing.
+
+The duration policy is `snackbarDurationFor(event)`: a plain message is `SnackbarDuration.Short`,
+and a message with an action button is `SnackbarDuration.Indefinite`, so the user has time to act
+on it. Pass an explicit `duration` to override the policy for one call:
+`showSageSnackbar(event, SnackbarDuration.Long)`.
 
 ## Swipe to remove
 
@@ -293,7 +297,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `ComposableMapping.kt` | `ListModel.Content` — the built-in renderer dispatch. |
 | `SageRenderers.kt` | `SageRenderers` / `SageRendererStyle` / `ListModelContent` and the `ProvideSageRenderers` local. |
 | `LocalSageStringProvider.kt` | `LocalSageStringProvider` and the `SageStringId.text*()` helpers. |
-| `ShowSageSnackbar.kt` | `SnackbarHostState.showSageSnackbar(event, duration)` — shows a `SageEvent.ShowSnackbar` and reports to its sink (see above). |
+| `ShowSageSnackbar.kt` | `SnackbarHostState.showSageSnackbar(event[, duration])`, `snackbarDurationFor(event)` — shows a `SageEvent.ShowSnackbar` with the duration policy, or an explicit override, and reports to its sink (see above). |
 | `Transitions.kt` | Push/pop and tab-switch transition specs and builders, scaled by the animation scale. |
 | `SageTopBar.kt`, `TopBarScroll.kt` | The top bar and its collapse state: `rememberTopBarScroll`, `topBarNestedScroll`, `ReExpandTopBarOnRouteChange`. |
 | `SwipeToRemoveBox.kt` | `SwipeToRemoveBox(onRemove, modifier, backgroundColor, content)` (see above). |
