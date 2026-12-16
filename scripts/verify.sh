@@ -8,9 +8,9 @@
 #   scripts/verify.sh --rerun               # force every Gradle task to execute (no up-to-date, no cache)
 #   scripts/verify.sh --list                # print the task names
 #
-# Tasks, in order: daemon-args (every app's daemon JVM args match SAGE's gradle.properties),
-# config (the configuration check), static-analysis (ktlint + detekt, every module,
-# plus the Android API check of every sage.jvm module),
+# Tasks, in order: daemon-args (no tracked file overrides the daemon JVM args on the command line; in
+# an app, also that its gradle.properties matches SAGE's), config (the configuration check),
+# static-analysis (ktlint + detekt, every module, plus the Android API check of every sage.jvm module),
 # unit-test (every module's JVM, Android host and plain JVM tests; fails if a module with test sources
 # ran none, or nothing ran at all), android-compile (every module's assemble, release included),
 # build-logic (sage-build-logic's own checks), shell-test (every scripts/tests and perfbench script

@@ -12,17 +12,19 @@
 #   1. Both keys are set in SAGE's `gradle.properties`, and `<root>/gradle.properties` sets the same
 #      values. Java-properties style: `#` and `!` comment lines are ignored, spaces around `=` or `:`
 #      are allowed, the last occurrence wins, and trailing whitespace is trimmed.
-#   2. No tracked build or CI file passes `-P`/`-D` for either key on a command line:
-#      `-[DP]org.gradle.jvmargs` or `-[DP]kotlin.daemon.jvmargs`. Scanned are tracked `*.sh`, `*.bash`,
-#      `*.yml`, `*.yaml`, `*.kts`, `*.gradle`, `Makefile` and `*.py`, excluding the SAGE submodule
-#      path and this check's own files. A `org.gradle.jvmargs=` line written into a TestKit fixture's
-#      `gradle.properties` is not a command-line flag and is not matched. Skipped, with a note, when
-#      `<root>` is not a git repository.
+#   2. No tracked build or CI file overrides those args: no `-D`/`-P` (with or without a space after
+#      the flag) or `--system-prop`/`--project-prop` for `org.gradle.jvmargs`, `kotlin.daemon.jvmargs`
+#      or `kotlin.daemon.jvm.options`, and no Gradle DSL `kotlinDaemonJvmArgs`/`kotlinDaemonJvmArguments`.
+#      Scanned are tracked `*.sh`, `*.bash`, `*.yml`, `*.yaml`, `*.kts`, `*.kt`, `*.gradle`, `Makefile`
+#      and `*.py`, excluding the SAGE submodule path and this check's own files. A `org.gradle.jvmargs=`
+#      line written into a TestKit fixture's `gradle.properties` (or a `.kt` string) is not a command-line
+#      flag and is not matched. Skipped, with a note, when `<root>` is not a git repository.
 #
 # Usage:
 #   scripts/check-daemon-args.sh [--sage <dir>] [<root>]
 #
-#   <root>        the checkout to check; defaults to the current directory.
+#   <root>        the checkout to check; defaults to the git checkout's top level (falling back to the
+#                 current directory outside a git repository).
 #   --sage <dir>  the SAGE checkout whose `gradle.properties` is the source of truth. Defaults to
 #                 `<root>/sage` when that holds a `gradle.properties`, else to the SAGE checkout this
 #                 script lives in — so it works both from an app (`sage/scripts/check-daemon-args.sh`)
@@ -46,13 +48,13 @@ usage() {
 usage: scripts/check-daemon-args.sh [--sage <dir>] [<root>]
 
 Fails when <root>/gradle.properties does not match SAGE's org.gradle.jvmargs and
-kotlin.daemon.jvmargs, or when a tracked build/CI file passes either on the command line.
+kotlin.daemon.jvmargs, or when a tracked build/CI file overrides them on the command line.
 
   --sage <dir>  the SAGE checkout whose gradle.properties is authoritative; defaults to
                 <root>/sage when it holds a gradle.properties, else this script's SAGE checkout.
   -h, --help    print this message.
 
-<root> defaults to the current directory.
+<root> defaults to the repository top level, or the current directory outside git.
 EOF
 }
 
@@ -95,7 +97,12 @@ if [ -n "$ROOT_ARG" ]; then
   fi
   ROOT="$(cd "$ROOT_ARG" && pwd -P)"
 else
-  ROOT="$(pwd -P)"
+  cwd="$(pwd -P)"
+  if top="$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$top" ]; then
+    ROOT="$(cd "$top" && pwd -P)"
+  else
+    ROOT="$cwd"
+  fi
 fi
 
 if [ -n "$SAGE" ]; then
@@ -167,10 +174,10 @@ if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     *) SAGE_REL="" ;;
   esac
 
-  OVERRIDE_RE='-[DP](org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs)'
+  OVERRIDE_RE='(-[DP][[:space:]]*|--(project|system)-prop[[:space:]]+)(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|kotlin\.daemon\.jvm\.options)|kotlinDaemonJvmArg'
   while IFS= read -r -d '' path; do
     case "$path" in
-      *.sh|*.bash|*.yml|*.yaml|*.kts|*.gradle|Makefile|*/Makefile|*.py) ;;
+      *.sh|*.bash|*.yml|*.yaml|*.kts|*.kt|*.gradle|Makefile|*/Makefile|*.py) ;;
       *) continue ;;
     esac
     case "$path" in

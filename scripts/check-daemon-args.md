@@ -10,23 +10,28 @@ kotlin.daemon.jvmargs=-Xmx4g -XX:+UseParallelGC
 ```
 
 When an app sets different args, builds of different repos on one machine never share a daemon and each
-starts its own. This script fails when an app drifts from SAGE's values or passes an override on the
-command line.
+starts its own. Matching args are necessary but not sufficient for reuse: daemon reuse also needs the
+same Gradle version and the same daemon JDK. This script fails when an app drifts from SAGE's values or
+passes an override on the command line.
 
 ## What it checks
 
 1. **Matching property values.** It reads `org.gradle.jvmargs` and `kotlin.daemon.jvmargs` from SAGE's
    `gradle.properties` and from `<root>/gradle.properties`. Java-properties style: `#` and `!` comment
    lines are ignored, spaces around `=` or `:` are allowed, the last occurrence wins, and trailing
-   whitespace is trimmed. It fails when either key is missing in SAGE's file, or missing or different in
-   the root's file. Each failure names the file, the key, the found value and the expected value, and
-   says to copy the line from SAGE's `gradle.properties`.
+   whitespace is trimmed. Only `key=value` / `key:value` lines are parsed: `key value` whitespace
+   separators and `\` line continuations are not supported, so write each line as `key=value`. It fails
+   when either key is missing in SAGE's file, or missing or different in the root's file. Each failure
+   names the file, the key, the found value and the expected value, and says to copy the line from SAGE's
+   `gradle.properties`.
 2. **No command-line overrides.** In the tracked files of `<root>` (`git ls-files`), it greps build and
-   CI files — `*.sh`, `*.bash`, `*.yml`, `*.yaml`, `*.kts`, `*.gradle`, `Makefile`, `*.py` — for
-   `-[DP]org.gradle.jvmargs` or `-[DP]kotlin.daemon.jvmargs`, printing `path:line: text` per hit. It
-   skips the SAGE submodule path and its own files. A `org.gradle.jvmargs=` line written into a TestKit
-   fixture's `gradle.properties` is not a command-line flag and does not match. A root that is not a git
-   repository skips this scan with a note.
+   CI files — `*.sh`, `*.bash`, `*.yml`, `*.yaml`, `*.kts`, `*.kt`, `*.gradle`, `Makefile`, `*.py` — for
+   `-D`/`-P` (with or without a space after the flag) or `--system-prop`/`--project-prop` for
+   `org.gradle.jvmargs`, `kotlin.daemon.jvmargs` or `kotlin.daemon.jvm.options`, and for the Gradle DSL
+   `kotlinDaemonJvmArgs` / `kotlinDaemonJvmArguments`, printing `path:line: text` per hit. It skips the
+   SAGE submodule path and its own files. A `org.gradle.jvmargs=` line written into a TestKit fixture's
+   `gradle.properties` (or a `.kt` string) is not a command-line flag and does not match. A root that is
+   not a git repository skips this scan with a note.
 
 Exit 0 means clean (one `daemon args: OK (…)` line), 1 means drift or a command-line override was found,
 and 2 is a usage error.
@@ -37,10 +42,10 @@ and 2 is a usage error.
 sage/scripts/check-daemon-args.sh
 ```
 
-It checks the current directory by default; pass `<root>` for another checkout and `--sage <dir>` to
-name the authoritative SAGE checkout explicitly. `--sage` defaults to `<root>/sage` when that holds a
-`gradle.properties`, otherwise to the SAGE checkout the script lives in, so the check works both from an
-app and inside SAGE itself.
+It checks the git checkout's top level by default (falling back to the current directory outside a git
+repository); pass `<root>` for another checkout and `--sage <dir>` to name the authoritative SAGE
+checkout explicitly. `--sage` defaults to `<root>/sage` when that holds a `gradle.properties`, otherwise
+to the SAGE checkout the script lives in, so the check works both from an app and inside SAGE itself.
 
 An app using `verify-lib` adds a row to its `scripts/ci/verify.sh` task table:
 
@@ -63,10 +68,10 @@ changes the daemon's args and defeats reuse.
 ## Tests
 
 `scripts/tests/check-daemon-args-test.sh` builds throwaway directories and git repositories in a temp
-dir, covering a matching app, missing and different values, property parsing, a tracked command-line
-override, the ignored SAGE submodule path, TestKit-style fixture lines, a non-git root, running inside
-SAGE itself, usage errors and `--help`. It needs no build, device or network and runs under bash 3.2
-(macOS) and bash 5.
+dir, covering a matching app, missing and different values, property parsing, each tracked
+command-line/DSL override form, the ignored SAGE submodule path, TestKit-style fixture lines, a non-git
+root, running from a subdirectory and inside SAGE itself, usage errors and `--help`. It needs no build,
+device or network and runs under bash 3.2 (macOS) and bash 5.
 
 ```sh
 /bin/bash scripts/tests/check-daemon-args-test.sh

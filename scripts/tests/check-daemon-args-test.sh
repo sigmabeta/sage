@@ -6,8 +6,11 @@
 # Covers: a matching app (both with the script's SAGE checkout and with `sage/` inside the app), a
 # missing key, a different value, spaces around `=`/`:` with comments and last-occurrence-wins, a
 # `-Pkotlin.daemon.jvmargs` and `-Dorg.gradle.jvmargs` override in a tracked `scripts/ci/x.sh`, the
-# same text inside the `sage/` submodule path (ignored), a TestKit-style `org.gradle.jvmargs=` line in
-# tracked `.kts`/`.kt` sources (ignored), a non-git root (note, exit 0), a missing key in SAGE's own file,
+# override forms in `.yml`, `Makefile`, `-D org.gradle.jvmargs`, `--project-prop`, `--system-prop`,
+# `kotlin.daemon.jvm.options`, `kotlinDaemonJvmArgs`/`kotlinDaemonJvmArguments` in a `.kts` and a `.kt`
+# `withArguments(...)`, running with no `<root>` from a subdirectory (uses the git top level), the same
+# text inside the `sage/` submodule path (ignored), a TestKit-style `org.gradle.jvmargs=` line in tracked
+# `.kts`/`.kt` sources (ignored), a non-git root (note, exit 0), a missing key in SAGE's own file,
 # running inside a SAGE-like root with no `sage/` (compares the file with itself, and excludes the
 # check's own file), usage errors (2), and `--help`.
 #
@@ -96,9 +99,18 @@ assert_eq "matching app exits 0" "0" "$RC"
 assert_contains "matching app prints the OK line" "$OUT" "daemon args: OK"
 
 # Explicit --sage pointing at a separate SAGE checkout, root given as an argument.
-run_sage "$TMP" --sage "$SAGE" "$APP"
+EXPLICIT="$TMP/explicit"
+new_repo "$EXPLICIT" "$SAGE/gradle.properties"
+git -C "$EXPLICIT" add -A
+run_sage "$TMP" --sage "$SAGE" "$EXPLICIT"
 assert_eq "explicit --sage and root: exit 0" "0" "$RC"
 assert_contains "explicit --sage and root: OK line" "$OUT" "daemon args: OK"
+
+# With no <root>, a subdirectory defaults to the repository's top level.
+mkdir -p "$APP/lib"
+run_script "$APP/sage/scripts/check-daemon-args.sh" "$APP/lib"
+assert_eq "matching app from a subdirectory exits 0" "0" "$RC"
+assert_contains "matching app from a subdirectory prints OK" "$OUT" "daemon args: OK"
 
 # ---- missing key -----------------------------------------------------------
 MISSING="$TMP/missing"
@@ -174,6 +186,42 @@ run_sage "$OVERRIDE" --sage "$SAGE"
 assert_eq "tracked command-line override exits 1" "1" "$RC"
 assert_contains "override prints path:line: text for -P" "$OUT" "scripts/ci/x.sh:2: ./gradlew -Pkotlin.daemon.jvmargs=-Xmx6g test"
 assert_contains "override prints path:line: text for -D" "$OUT" "scripts/ci/x.sh:3: ./gradlew -Dorg.gradle.jvmargs=-Xmx2g help"
+
+# ---- every other override form, run from a subdirectory ---------------------
+FORMS="$TMP/forms"
+new_repo "$FORMS" "$SAGE/gradle.properties"
+mkdir -p "$FORMS/.github/workflows" "$FORMS/scripts" "$FORMS/src/test/kotlin"
+printf '%s\n' 'run: ./gradlew -Dorg.gradle.jvmargs=-Xmx6g test' > "$FORMS/.github/workflows/ci.yml"
+printf '%s\n' './gradlew --system-prop kotlin.daemon.jvmargs=-Xmx6g test' > "$FORMS/Makefile"
+printf '%s\n' './gradlew -D org.gradle.jvmargs=-Xmx6g test' > "$FORMS/scripts/space.sh"
+printf '%s\n' './gradlew --project-prop kotlin.daemon.jvmargs=-Xmx6g test' > "$FORMS/scripts/project.sh"
+printf '%s\n' './gradlew -Dkotlin.daemon.jvm.options=-Xmx6g test' > "$FORMS/scripts/options.sh"
+{
+  printf '%s\n' 'kotlin {'
+  printf '%s\n' '    kotlinDaemonJvmArgs = listOf("-Xmx6g")'
+  printf '%s\n' '    kotlinDaemonJvmArguments = listOf("-Xmx6g")'
+  printf '%s\n' '}'
+} > "$FORMS/build.gradle.kts"
+{
+  printf '%s\n' 'fun test() {'
+  printf '%s\n' '    withArguments("-Dorg.gradle.jvmargs=-Xmx1g")'
+  printf '%s\n' '}'
+} > "$FORMS/src/test/kotlin/Foo.kt"
+git -C "$FORMS" add -A
+# Run from a subdirectory: no <root>, so the git top level must be used.
+run_sage "$FORMS/scripts" --sage "$SAGE"
+FORMS_SUBDIR_OUT="$OUT"
+assert_eq "override forms exit 1" "1" "$RC"
+assert_contains ".yml override" "$OUT" ".github/workflows/ci.yml:1: run: ./gradlew -Dorg.gradle.jvmargs=-Xmx6g test"
+assert_contains "Makefile override" "$OUT" "Makefile:1: ./gradlew --system-prop kotlin.daemon.jvmargs=-Xmx6g test"
+assert_contains "-D with a space" "$OUT" "scripts/space.sh:1: ./gradlew -D org.gradle.jvmargs=-Xmx6g test"
+assert_contains "--project-prop override" "$OUT" "scripts/project.sh:1: ./gradlew --project-prop kotlin.daemon.jvmargs=-Xmx6g test"
+assert_contains "kotlin.daemon.jvm.options override" "$OUT" "scripts/options.sh:1: ./gradlew -Dkotlin.daemon.jvm.options=-Xmx6g test"
+assert_contains "kotlinDaemonJvmArgs in a .kts" "$OUT" "build.gradle.kts:2:     kotlinDaemonJvmArgs = listOf(\"-Xmx6g\")"
+assert_contains "kotlinDaemonJvmArguments in a .kts" "$OUT" "build.gradle.kts:3:     kotlinDaemonJvmArguments = listOf(\"-Xmx6g\")"
+assert_contains ".kt withArguments" "$OUT" "src/test/kotlin/Foo.kt:2:     withArguments(\"-Dorg.gradle.jvmargs=-Xmx1g\")"
+run_sage "$FORMS" --sage "$SAGE"
+assert_eq "subdirectory scan matches the root scan" "$OUT" "$FORMS_SUBDIR_OUT"
 
 # ---- the same text under the sage/ submodule path is ignored ---------------
 SUBMOD="$TMP/submod"
