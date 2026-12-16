@@ -20,6 +20,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](../sage-build-logic/sage-settings/README.md)) | repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
 | `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension (each platform's version, and whether the build is a nightly); `printAppVersion`; the helpers on the build script's classpath |
 | `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion` |
+| `sage.jvm.app` | The modules of a JVM service or command-line tool (alongside `sage.jvm`) | `sage.app.versioning`, `Implementation-Version` in every jar's manifest, `printAppVersion` defaulting to desktop |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 | `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo` (`WebBuildInfo` + `build-info.js`), `checkWebIndexHtml`, bundle variants |
 | `sage.js.emscripten` | A browser app that ships native C/C++ modules as WebAssembly | `checkEmsdk`, `configure<Dir>Wasm`/`build<Dir>Wasm` per module (Emscripten, cacheable build), `copyEmulatorWasm` into the app's resources, wired to webpack |
@@ -459,6 +460,49 @@ A version the app sets itself wins, format by format, in Compose's own order: th
 
 Nothing here runs git while the build configures, and it all works with the configuration cache;
 `SageDesktopAppBuildTest` checks both with real builds.
+
+## What `sage.jvm.app` configures
+
+`sage.jvm.app` versions a JVM service or command-line tool, a program that ships as jars (an `application`
+distribution, say) rather than as a packaged desktop app. It applies `sage.app.versioning` and stamps
+`Implementation-Version` into the manifest of every jar task of the module, with nothing to declare. It applies no
+Kotlin, Compose or `application` plugin, so it goes beside `sage.jvm` (or a Multiplatform module's own plugins):
+
+```kotlin
+plugins {
+    alias(libs.plugins.sage.jvm)
+    alias(libs.plugins.sage.jvm.app)
+    application
+}
+```
+
+Apply it to every module whose jar a running program reads its version from:
+
+```kotlin
+val version: String = MyService::class.java.`package`?.implementationVersion ?: "0.0.0-dev"
+```
+
+From classes outside a jar (a test, an IDE run) there is no manifest, so keep a fallback; `0.0.0-dev`, the dev
+version, keeps the two cases alike.
+
+- **The version.** `sageAppVersion.desktop`'s name: a release's tag, a nightly's date, or `0.0.0-dev` in a dev build
+  (see [App versioning](app-versioning.md#jvm-services-and-tools)). The platform digit is the desktop's, 2.
+- **Lazily.** The manifest holds the version as a provider, which Gradle reads when it writes the jar, and the jar task
+  declares it as an input, so a new version rebuilds the jar. Only a release reads git, only then.
+- **`project.version` and file names.** The plugin sets neither. Assigning `project.version` needs the value while
+  the build configures, and the configuration cache stores an archive's file name with the task graph, so in a
+  release either would read git while configuring, and every new tag would discard the cached configuration. With
+  `project.version` unset, jars and distributions are named without a version (`service.jar`). A module that sets
+  `project.version` itself still names its archives with it; its manifests still state the app version.
+- **`printAppVersion`** prints the desktop version when `--platform` is left out.
+- **Group.** It doesn't set `group`. Set it per project from `settings.gradle.kts` with
+  `gradle.lifecycle.beforeProject { group = "…" }`, as SAGE's own settings do, rather than from a root
+  `subprojects {}` or `allprojects {}` block, which configures every project from the root and so stands in the way
+  of configuration on demand and isolated projects. The plugin configures only the module that applies it.
+
+`SageJvmAppBuildTest` builds and installs a plain `java` + `application` module with the configuration cache on: a
+release reads the tag only when the jar is written, and a new tag reuses the cached configuration and reaches the
+installed jar.
 
 ## What `sage.compose.uitest` configures
 

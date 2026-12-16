@@ -438,6 +438,7 @@ sage-android-app = { id = "sage.android.app" }
 sage-android-benchmark = { id = "sage.android.benchmark" }
 sage-android-native = { id = "sage.android.native" }
 sage-jvm = { id = "sage.jvm" }
+sage-jvm-app = { id = "sage.jvm.app" }
 sage-kmp = { id = "sage.kmp" }
 sage-kmp-js = { id = "sage.kmp.js" }
 sage-js-app = { id = "sage.js.app" }
