@@ -111,6 +111,7 @@ include(
     ":common:ui:search-screen",
     ":common:ui:tab-shell",
     ":common:ui:strings",
+    ":common:ui:theme",
     ":common:ui:typography",
     ":common:ui:voyager",
     ":testing:perfbench",

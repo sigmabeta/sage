@@ -56,6 +56,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `ui/search-screen` | `net.sigmabeta.sage:search-screen` | Shared Compose search screen and field: adaptive grid, pill field, theme-aware status-bar scrim |
 | `ui/strings` | `net.sigmabeta.sage:strings` | String resource abstractions |
 | `ui/tab-shell` | `net.sigmabeta.sage:tab-shell` | Voyager tab shell on the navigation scaffold: per-tab stacks, tab-switch animation, tab re-entry, tabless screens, route reporting and browser-history/deep-link integration |
+| `ui/theme` | `net.sigmabeta.sage:theme` | Multiplatform Material 3 theme wrapper: `SageTheme` / `SageThemeMenu` applying caller-supplied light/dark colour schemes and `Typography`, with system-following or fixed scheme selection |
 | `ui/typography` | `net.sigmabeta.sage:typography` | Shared Material 3 type scale and builder: caller-supplied brand and plain fonts, a font scale, and an optional base `Typography` |
 | `ui/voyager` | `net.sigmabeta.sage:voyager` | Voyager screen plumbing: a per-screen `ViewModelStore` (scoped to the hosting Activity (or Fragment) on Android) and the screen lifecycle effect |
 
@@ -71,7 +72,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `logging` | `net.sigmabeta.sage.android:logging` | `AndroidHatchet` implementation |
 | `resources` | `net.sigmabeta.sage.android:resources` | Android resource utilities |
 | `ui/strings` | `net.sigmabeta.sage.android:strings` | Android string-resource implementation |
-| `ui/themes` | `net.sigmabeta.sage.android:themes` | `SageMaterial` / `SageMaterialMenu` composables — accepts `lightColors`, `darkColors`, and `typography` from the caller |
+| `ui/themes` | `net.sigmabeta.sage.android:themes` | Android-only `SageMaterial` / `SageMaterialMenu` wrappers (delegating to `:common:ui:theme`) and `ThemedSystemBars` for edge-to-edge system-bar icon contrast |
 
 ## `testing/` — measurement tooling (JVM + Android, device script)
 

@@ -18,4 +18,5 @@ dependencies {
     api(libs.androidx.compose.material3)
     implementation(libs.androidx.core.splash)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(projects.common.ui.theme)
 }
