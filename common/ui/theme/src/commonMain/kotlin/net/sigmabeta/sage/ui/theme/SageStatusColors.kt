@@ -20,16 +20,16 @@ import androidx.compose.ui.graphics.luminance
  */
 @Immutable
 data class SageStatusColors(
-    /** Succeeded, Free and other positive states. */
+    /** A positive outcome, such as success or ready. */
     val positive: Color,
 
-    /** Blocked, Over Budget, Claimed and other states needing attention. */
+    /** Something needing attention, such as a warning or a pending state. */
     val caution: Color,
 
-    /** Failed, Stopped, In Use and other negative states. */
+    /** A failure or negative outcome. */
     val negative: Color,
 
-    /** Asleep, Unreachable and other quiet inactive states. */
+    /** A quiet inactive state, such as disabled or unavailable. */
     val muted: Color,
 )
 

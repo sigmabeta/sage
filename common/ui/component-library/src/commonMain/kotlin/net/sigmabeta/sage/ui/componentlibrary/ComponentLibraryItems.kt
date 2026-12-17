@@ -238,6 +238,25 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
             valueIcon = ValueIcon(icon = Icon.Warning, tone = StatusTone.CAUTION, contentDescription = "Attention"),
         ),
     )
+    add(
+        IconNameValueListModel(
+            dataId = id(26),
+            name = content.title(3),
+            leading = RowGlyph.Initial(content.title(3)),
+            value = content.caption(2),
+            valueIcon = ValueIcon(icon = Icon.Person, tone = StatusTone.POSITIVE, contentDescription = "Available"),
+            active = true,
+        ),
+    )
+    add(
+        IconNameValueListModel(
+            dataId = id(27),
+            name = content.title(4),
+            leading = RowGlyph.App(content.title(4)),
+            value = content.caption(1),
+            valueIcon = ValueIcon(icon = Icon.Tag, tone = StatusTone.MUTED, contentDescription = "Inactive"),
+        ),
+    )
     add(NameCaptionListModel(id(4), content.title(3), content.caption(2), SageAction.Noop))
     add(NameCaptionValueListModel(id(5), content.title(4), content.caption(3), "42", SageAction.Noop))
     add(

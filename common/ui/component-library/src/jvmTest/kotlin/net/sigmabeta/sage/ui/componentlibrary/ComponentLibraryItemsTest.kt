@@ -4,7 +4,9 @@ import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.CheckableListModel
 import net.sigmabeta.sage.components.DropdownSettingListModel
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
+import net.sigmabeta.sage.components.IconNameValueListModel
 import net.sigmabeta.sage.components.ListModel
+import net.sigmabeta.sage.components.RowGlyph
 import net.sigmabeta.sage.components.LoadingItemListModel
 import net.sigmabeta.sage.components.LoadingType
 import net.sigmabeta.sage.components.SingleTextListModel
@@ -125,6 +127,16 @@ class ComponentLibraryItemsTest {
             .map { it.loadingType }
             .toSet()
         assertEquals(LoadingType.entries.toSet(), loadingSeen)
+    }
+
+    @Test
+    fun `icon name value rows cover registry, initial, app, active and several tones`() {
+        val rows = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<IconNameValueListModel>()
+        assertTrue(rows.any { it.leading is RowGlyph.Registry }, "registry glyph variant")
+        assertTrue(rows.any { it.leading is RowGlyph.Initial }, "initial glyph variant")
+        assertTrue(rows.any { it.leading is RowGlyph.App }, "app glyph variant")
+        assertTrue(rows.any { it.active }, "active variant")
+        assertTrue(rows.mapNotNull { it.valueIcon?.tone }.toSet().size >= 2, "several tone variants")
     }
 
     @Test

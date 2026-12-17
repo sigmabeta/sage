@@ -59,15 +59,15 @@ enum class StatusTone {
     /** The neutral surface-variant ink. */
     NEUTRAL,
 
-    /** A positive outcome, such as Succeeded or Free. */
+    /** A positive outcome, such as success or ready. */
     POSITIVE,
 
-    /** Something needing attention, such as Blocked or Claimed. */
+    /** Something needing attention, such as a warning or a pending state. */
     CAUTION,
 
-    /** A failure or obstruction, such as Failed or In Use. */
+    /** A failure or negative outcome. */
     NEGATIVE,
 
-    /** A quiet inactive state, such as Asleep or Unreachable. */
+    /** A quiet inactive state, such as disabled or unavailable. */
     MUTED,
 }

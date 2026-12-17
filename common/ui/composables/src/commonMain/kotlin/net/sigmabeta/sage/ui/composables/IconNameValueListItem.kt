@@ -24,8 +24,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag as testTagModifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag as testTagProperty
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +49,11 @@ import net.sigmabeta.sage.ui.vector
 
 /** At most this share of the row's width goes to the trailing value text. */
 private const val VALUE_MAX_WIDTH_FRACTION = 0.45f
+
+/** Test tags distinguishing which leading-glyph branch rendered; they carry no accessibility data. */
+internal const val ICON_NAME_VALUE_REGISTRY_GLYPH_TAG = "IconNameValueListItem.registryGlyph"
+internal const val ICON_NAME_VALUE_APP_GLYPH_TAG = "IconNameValueListItem.appGlyph"
+internal const val ICON_NAME_VALUE_INITIAL_GLYPH_TAG = "IconNameValueListItem.initialGlyph"
 
 /**
  * Renderer for an [IconNameValueListModel]: a 24 dp leading glyph, a one-line name and an optional
@@ -174,7 +181,7 @@ private fun LeadingGlyph(
             imageVector = glyph.icon.vector(),
             contentDescription = null,
             tint = color,
-            modifier = modifier,
+            modifier = modifier.testTagModifier(ICON_NAME_VALUE_REGISTRY_GLYPH_TAG),
         )
 
         is RowGlyph.App -> {
@@ -184,7 +191,7 @@ private fun LeadingGlyph(
                     imageVector = appGlyph,
                     contentDescription = null,
                     tint = color,
-                    modifier = modifier,
+                    modifier = modifier.testTagModifier(ICON_NAME_VALUE_APP_GLYPH_TAG),
                 )
             } else {
                 InitialGlyph(text = glyph.key, active = active, modifier = modifier)
@@ -229,7 +236,9 @@ private fun InitialGlyph(
                     cornerRadius = CornerRadius(6.dp.toPx()),
                 )
             }
-            .clearAndSetSemantics { },
+            .clearAndSetSemantics {
+                testTagProperty = ICON_NAME_VALUE_INITIAL_GLYPH_TAG
+            },
     ) {
         TintedText(
             text = text.firstOrNull()?.uppercaseChar()?.toString().orEmpty(),

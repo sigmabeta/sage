@@ -142,7 +142,7 @@ class IconNameValueListItemUiTest {
         show(
             IconNameValueListModel(
                 dataId = 1L,
-                name = "nas-intosh",
+                name = "Build server",
                 leading = RowGlyph.Registry(Icon.Computer),
                 clickAction = SageAction.Noop,
             ),
@@ -156,14 +156,14 @@ class IconNameValueListItemUiTest {
     @Test
     fun `long name ends before the capped value and the value is end aligned`() = runComposeUiTest {
         val longName = "A very long task name that must end in an ellipsis before the value and its icon"
-        val longValue = "Succeeded (exit 0) · OVERALL: PASS · stopped after the time limit was reached"
+        val longValue = "Complete (exit 0) · OVERALL: PASS · stopped after the time limit was reached"
         show(
             IconNameValueListModel(
                 dataId = 1L,
                 name = longName,
                 leading = RowGlyph.Registry(Icon.Tag),
                 value = longValue,
-                valueIcon = ValueIcon(Icon.Warning, StatusTone.CAUTION, "Blocked"),
+                valueIcon = ValueIcon(Icon.Warning, StatusTone.CAUTION, "Needs attention"),
             ),
         )
         val pxPerDp = density.density
@@ -171,7 +171,7 @@ class IconNameValueListItemUiTest {
         val maxValueWidth = rowWidth * 0.45f
         val valueBounds = boundsOfText(longValue)
         val nameBounds = boundsOfText(longName)
-        val icon = onNodeWithContentDescription("Blocked", useUnmergedTree = true)
+        val icon = onNodeWithContentDescription("Needs attention", useUnmergedTree = true)
             .fetchSemanticsNode()
             .boundsInRoot
         val row = rowNode()
@@ -200,15 +200,15 @@ class IconNameValueListItemUiTest {
         show(
             IconNameValueListModel(
                 dataId = 1L,
-                name = "pixel7",
+                name = "Build server",
                 leading = RowGlyph.Registry(Icon.Computer),
                 value = value,
-                valueIcon = ValueIcon(Icon.Tag, StatusTone.POSITIVE, "Free"),
+                valueIcon = ValueIcon(Icon.Tag, StatusTone.POSITIVE, "Available"),
             ),
         )
         val pxPerDp = density.density
         val valueBounds = boundsOfText(value)
-        val icon = onNodeWithContentDescription("Free", useUnmergedTree = true)
+        val icon = onNodeWithContentDescription("Available", useUnmergedTree = true)
             .fetchSemanticsNode()
             .boundsInRoot
         assertEquals(24f * pxPerDp, icon.width, 1.5f, "value icon width")
@@ -227,33 +227,47 @@ class IconNameValueListItemUiTest {
         show(
             IconNameValueListModel(
                 dataId = 1L,
-                name = "YTX-4: Fetch the channel transcripts",
-                leading = RowGlyph.Initial("y"),
+                name = "Fetch the channel transcripts",
+                leading = RowGlyph.Initial("f"),
                 active = true,
             ),
         )
         val texts = rowNode().texts()
-        assertEquals(listOf("YTX-4: Fetch the channel transcripts"), texts)
-        assertTrue(texts.none { it == "Y" }, "initial letter is decorative")
+        assertEquals(listOf("Fetch the channel transcripts"), texts)
+        assertTrue(texts.none { it == "F" }, "initial letter is decorative")
+        onNodeWithTag(ICON_NAME_VALUE_INITIAL_GLYPH_TAG, useUnmergedTree = true).assertExists()
         onNodeWithTag("IconNameValueListModel").assertIsSelected()
     }
 
     @Test
     fun `unknown app glyph key falls back to initial from its first letter`() = runComposeUiTest {
+        val requestedKeys = mutableListOf<String>()
+        val renderers = SageRenderers(appGlyphFor = { key ->
+            requestedKeys += key
+            null
+        })
         show(
             IconNameValueListModel(
                 dataId = 1L,
-                name = "VGLS-57: Assemble the debug build",
+                name = "Assemble the debug build",
                 leading = RowGlyph.App("vgLs"),
             ),
+            renderers = renderers,
         )
+        waitForIdle()
+        assertEquals(setOf("vgLs"), requestedKeys.toSet())
+        assertTrue(requestedKeys.isNotEmpty(), "appGlyphFor was not consulted")
         val texts = rowNode().texts()
-        assertEquals(listOf("VGLS-57: Assemble the debug build"), texts)
+        assertEquals(listOf("Assemble the debug build"), texts)
+        onNodeWithTag(ICON_NAME_VALUE_INITIAL_GLYPH_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithTag(ICON_NAME_VALUE_APP_GLYPH_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
     fun `app glyph hook resolves keys to a vector`() = runComposeUiTest {
+        val requestedKeys = mutableListOf<String>()
         val renderers = SageRenderers(appGlyphFor = { key ->
+            requestedKeys += key
             if (key == "tag") Icon.Tag.vector() else null
         })
         show(
@@ -264,9 +278,19 @@ class IconNameValueListItemUiTest {
             ),
             renderers = renderers,
         )
+        waitForIdle()
+        assertEquals(setOf("tag"), requestedKeys.toSet())
+        assertTrue(requestedKeys.isNotEmpty(), "appGlyphFor was not consulted")
         val node = rowNode()
         assertEquals(listOf("Resolved"), node.texts())
         assertTrue(node.descriptions().isEmpty())
+        val glyph = onNodeWithTag(ICON_NAME_VALUE_APP_GLYPH_TAG, useUnmergedTree = true)
+        glyph.assertExists()
+        val bounds = glyph.fetchSemanticsNode().boundsInRoot
+        val pxPerDp = density.density
+        assertEquals(24f * pxPerDp, bounds.width, 1.5f, "resolved app glyph width")
+        assertEquals(24f * pxPerDp, bounds.height, 1.5f, "resolved app glyph height")
+        onNodeWithTag(ICON_NAME_VALUE_INITIAL_GLYPH_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -274,15 +298,15 @@ class IconNameValueListItemUiTest {
         show(
             IconNameValueListModel(
                 dataId = 1L,
-                name = "BASD-140: Gate",
+                name = "Release gate",
                 leading = RowGlyph.Registry(Icon.Tag),
                 value = "Passed",
-                valueIcon = ValueIcon(Icon.Warning, StatusTone.POSITIVE, "Succeeded"),
+                valueIcon = ValueIcon(Icon.Warning, StatusTone.POSITIVE, "Success"),
             ),
         )
         val node = rowNode()
-        assertEquals(listOf("BASD-140: Gate", "Passed"), node.texts())
-        assertEquals(listOf("Succeeded"), node.descriptions())
+        assertEquals(listOf("Release gate", "Passed"), node.texts())
+        assertEquals(listOf("Success"), node.descriptions())
     }
 
     @Test
@@ -350,15 +374,15 @@ class IconNameValueListItemUiTest {
         show(
             IconNameValueListModel(
                 dataId = 1L,
-                name = "FARM-31: Command",
+                name = "Run command",
                 leading = RowGlyph.Registry(Icon.Tag),
-                valueIcon = ValueIcon(Icon.Person, StatusTone.NEGATIVE, "In Use"),
+                valueIcon = ValueIcon(Icon.Person, StatusTone.NEGATIVE, "Active"),
             ),
             fontScale = 1.3f,
         )
         val pxPerDp = density.density
         val row = rowBounds(1L)
-        val icon = onNodeWithContentDescription("In Use", useUnmergedTree = true)
+        val icon = onNodeWithContentDescription("Active", useUnmergedTree = true)
             .fetchSemanticsNode()
             .boundsInRoot
         assertTrue(row.height > 52f * pxPerDp, "row grows with font scale: ${row.height}px")

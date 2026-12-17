@@ -65,7 +65,7 @@ private fun Sample() {
         IconNameValueListItem(
             IconNameValueListModel(
                 dataId = 1L,
-                name = "nas-intosh",
+                name = "Build server",
                 leading = RowGlyph.Registry(Icon.Computer),
                 clickAction = SageAction.Noop,
                 active = active,
@@ -77,12 +77,12 @@ private fun Sample() {
         IconNameValueListItem(
             IconNameValueListModel(
                 dataId = 2L,
-                name = "BASD-142: Verify Console screenshots",
+                name = "Verify Console screenshots",
                 leading = RowGlyph.Registry(Icon.Tag),
                 valueIcon = ValueIcon(
                     icon = Icon.Warning,
                     tone = StatusTone.CAUTION,
-                    contentDescription = "Blocked",
+                    contentDescription = "Needs attention",
                 ),
             ),
             sink,
@@ -92,12 +92,12 @@ private fun Sample() {
         IconNameValueListItem(
             IconNameValueListModel(
                 dataId = 3L,
-                name = "VGLS-57: Assemble the debug build",
-                leading = RowGlyph.Initial("v"),
+                name = "Assemble the debug build",
+                leading = RowGlyph.Initial("a"),
                 valueIcon = ValueIcon(
                     icon = Icon.Person,
                     tone = StatusTone.NEGATIVE,
-                    contentDescription = "In Use",
+                    contentDescription = "Active",
                 ),
             ),
             sink,
@@ -107,13 +107,13 @@ private fun Sample() {
         IconNameValueListItem(
             IconNameValueListModel(
                 dataId = 4L,
-                name = "pixel6a",
-                leading = RowGlyph.App("pixel6a"),
+                name = "Phone",
+                leading = RowGlyph.App("phone"),
                 value = "Android 16",
                 valueIcon = ValueIcon(
                     icon = Icon.Tag,
                     tone = StatusTone.POSITIVE,
-                    contentDescription = "Free",
+                    contentDescription = "Available",
                 ),
             ),
             sink,
