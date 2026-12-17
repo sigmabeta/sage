@@ -440,7 +440,7 @@ assert_contains "gate failure: JSON content type" "$C" "HEADER:Content-Type: app
 assert_not_contains "gate failure: no upload" "$C" "URL:$HOST/api/apps/$APPNAME/nightlies"
 assert_not_contains "gate failure: token not in argv" "$C" "$TOKEN"
 assert_contains "gate failure: token in -K config" "$(cat "$CURL_AUTH_LOG")" "header = \"Authorization: Bearer $TOKEN\""
-assert_contains "gate failure: Failed Attempt curl starts with -q" "$C" "=== call ===$'\n'ARG:-q"
+assert_eq "gate failure: Failed Attempt curl starts with -q" "ARG:-q" "$(grep -A1 '^=== call ===$' "$CURL_LOG" | sed -n '2p')"
 assert_contains "gate failure: Failed Attempt has timeouts" "$C" "ARG:--connect-timeout"
 assert_contains "gate failure: Failed Attempt max-time 60" "$C" "ARG:--max-time"
 assert_eq "gate failure: Failed Attempt posted once" "1" "$(grep -c 'URL:.*failed-attempts' "$CURL_LOG")"
