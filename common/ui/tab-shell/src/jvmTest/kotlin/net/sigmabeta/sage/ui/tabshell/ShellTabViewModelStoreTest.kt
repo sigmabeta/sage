@@ -64,10 +64,15 @@ class ShellTabViewModelStoreTest {
         }
     }
 
-    private class TestTab(key: String, root: Screen) : ShellTab(
-        navItem = ShellNavItem(key = key, label = key.replaceFirstChar { it.uppercase() }, icon = {
-            Box(Modifier.size(24.dp))
-        }),
+    private class TestTab(
+        key: String,
+        root: Screen,
+    ) : ShellTab(
+        navItem = ShellNavItem(
+            key = key,
+            label = key.replaceFirstChar { it.uppercase() },
+            icon = { Box(Modifier.size(24.dp)) },
+        ),
         root = root,
     )
 
