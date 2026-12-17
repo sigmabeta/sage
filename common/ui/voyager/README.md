@@ -51,6 +51,29 @@ Voyager's owner). On JVM and JS, two windows showing the same keys would share a
 store reads Voyager's `@InternalVoyagerApi` `Navigator.key`, the one identity a navigator keeps
 across its host's recreation, so a Voyager upgrade should re-run this module's tests.
 
+## `rememberScreenScopeViewModelStoreOwner(screen)`
+
+A second store for `screen`, separate from its per-screen one, that other screens of the same
+navigator can use: typically a stack's root, whose view model a screen pushed above it shares.
+Call it inside the navigator, above the per-screen content (not inside `screen`'s own content,
+which leaves composition while another screen covers it), and resolve the shared instance with
+`viewModel(viewModelStoreOwner = owner)` or by providing `owner` as `LocalViewModelStoreOwner`:
+
+```kotlin
+Navigator(ListRoot) { navigator ->
+    val shared = rememberScreenScopeViewModelStoreOwner(ListRoot)
+    CompositionLocalProvider(LocalSharedOwner provides shared) {
+        CurrentScreen() // each screen still wraps itself in WithPerScreenViewModelStore
+    }
+}
+```
+
+It follows the per-screen store's rules: on Android it is per host and navigator slot (its slot is
+saved where it is called) and survives Activity recreation; on JVM and JS it is a `ScreenModel`
+keyed by `screen.key`. It is cleared once, with `screen`'s own store, when Voyager disposes
+`screen`. `:common:ui:tab-shell` uses it for each tab's root and exposes it as
+`shellTabViewModelStoreOwner()`.
+
 ## `ScreenLifecycleEffect(actionSink)`
 
 Sends `SageAction.Resume` when the screen becomes resumed (entering composition while resumed,
@@ -72,7 +95,8 @@ previews.
 `jvmTest` drives the real Voyager `Navigator` and the effect through Compose UI tests
 (`runComposeUiTest`) on the desktop host. `HostScopedScreenStoreTest` runs the Android store with
 stand-in hosts: two hosts alive at once where one finishes, host recreation, a Fragment-style view
-coming back, one key in two navigators, saving covered screens, and pops. The specs also compile into
+coming back, one key in two navigators, saving covered screens, pops, and a root's screen-scope
+store set up beside its own one. The specs also compile into
 `androidDeviceTest`, which adds `ActivityRelaunchTest`: two real Activities, a `CLEAR_TASK`
 relaunch in one process, through the public wrapper. Device tests run instrumented only; the JS
 actual is the same code as JVM and has no test here.
@@ -83,5 +107,6 @@ actual is the same code as JVM and has no test here.
 - **Targets:** Android, JVM; JS when built with `-Psage.js`
 - **Source sets:** `commonMain`, `androidMain`, `jvmMain`, `jsMain`; `jvmTest`, `androidDeviceTest`
   (which also compiles `jvmTest`'s specs)
-- **Dependencies:** `:common:appcomm` and Voyager's screen model (both `api`: in public signatures); Voyager's
+- **Dependencies:** `:common:appcomm`, Voyager's screen model and `androidx-lifecycle-viewmodel` (all
+  `api`: in public signatures); Voyager's
   navigator and AndroidX lifecycle for Compose (`implementation`)

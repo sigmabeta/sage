@@ -8,7 +8,12 @@
 git submodule add git@github.com:sigmabeta/sage.git sage
 ```
 
-This pins the consumer repo to a specific SAGE commit. To update SAGE later:
+This pins the consumer repo to a specific SAGE commit. Commit `.gitmodules` with the SSH URL
+(`url = git@github.com:sigmabeta/sage.git`) and no `branch` line: the app pins a commit, and
+`git submodule update --remote` follows the remote's default branch. After changing the URL in an
+existing clone, run `git submodule sync`.
+
+To update SAGE later:
 
 ```bash
 git -C sage pull
@@ -106,6 +111,15 @@ as `"daemon-args|shell|sage/scripts/check-daemon-args.sh"`, or call it directly 
 use `verify-lib`. If one job needs a larger heap, lower its concurrency instead of passing a
 command-line override. Change the values only in SAGE's root `gradle.properties`; apps copy them on their
 next SAGE bump, and the check fails until they do.
+
+### Lint configuration
+
+Copy `sage-sample`'s root `.editorconfig` into the app rather than writing your own. It begins with
+`root = true` so ktlint stops searching above the repo, and its ruleset, `ktlint_standard_*` disables and
+`Composable` function-naming exemption must mirror [`sage/.editorconfig`](../.editorconfig) exactly. Do
+not add extra `ktlint_standard_*` rules such as `ktlint_standard_no-unused-imports`: the app lints with
+the same ruleset as SAGE so code moved between them formats identically. Keep `detekt-config.yml` beside
+it (see [`detekt.md`](detekt.md)).
 
 ## 3. CI setup
 

@@ -1,10 +1,11 @@
 # `:common:ui:list-screens`
 
-> The Compose Multiplatform renderers for `:common:list` — `ListScreen`, `GridScreen`, `ReorderableScreen`.
+> The Compose Multiplatform renderers for `:common:list` — `ListScreen`, `GridScreen`, `ReorderableScreen` — plus the shared `ListDetailLayout`.
 
-The three pure Compose Multiplatform composables that turn a `ListStateActual`
-(from `:common:list`) into a scrollable screen, plus the scroll-driven
-pagination machinery and bottom-inset hook they share. It is an unsuffixed
+The pure Compose Multiplatform composables that turn a `ListStateActual`
+(from `:common:list`) into a scrollable screen, the list-beside-detail layout and
+detail placeholder for adaptive screens, plus the scroll-driven pagination
+machinery and bottom-inset hook they share. It is an unsuffixed
 shared UI module (composables, no `:api`/`:real` split); it depends on
 `:common:list` for the state types it renders and on `:common:ui:components`
 for the `ListModel`s it lays out (both `api`, so depending on this module alone
@@ -41,6 +42,21 @@ gives you the state and model types).
   `WidthClass.fromDp(Dp)` and the optional `currentWindowWidthClass()`, which reads
   the window width (rounded to whole dp). An app that measures its content area
   calls `WidthClass.fromDp` itself instead.
+- **List/detail layout** — `ListDetailLayout.kt` holds `ListDetailLayout`,
+  `listDetailLayoutFor` and `DetailPlaceholder`. `ListDetailLayout(widthClass, list,
+  detail, modifier, listFraction = 0.45f, listMinWidth = 360.dp, listMaxWidth = 520.dp)`
+  composes both panes side by side only at `WidthClass.EXPANDED`: the list pane takes
+  the configured share of the available width clamped to the min/max bounds, a 1dp
+  `outlineVariant` vertical divider, and the detail pane filling the rest. Below
+  `EXPANDED` only `list` is composed; `detail` is not composed at all. Both panes fill
+  the height and sit on the surface with no elevation or pane backgrounds. Traversal
+  is list first then detail, and each pane scrolls on its own. The list pane pads the
+  start horizontal window inset (both horizontal insets below `EXPANDED`); the detail
+  pane pads the end inset. The layout owns those side insets, so it clears
+  `LocalListSideInsets` for its slot content. `listDetailLayoutFor(widthClass, …)`
+  is the pure decision returning a `ListDetailLayoutSpec` with `twoPane` and
+  `listWidthFor(availableWidth)` for tests; `DetailPlaceholder(text)` is the centred
+  `bodyLarge` `outline` empty-detail text with 24dp padding.
 - **Pagination** — `PaginationLazyState.kt` (an internal interface abstracting the
   slice of `LazyListState`/`LazyGridState` paging needs, with `asPaginationState()`
   adapters for each) and `PaginationEffects.kt` (the `snapshotFlow`-driven effects
@@ -122,6 +138,22 @@ receives an `isDragging: Boolean` and a `dragHandle: Modifier` to attach to the
 row's drag affordance; a completed drag emits one net `SageAction.Reorder(from, to)`
 which the screen ViewModel's reducer applies.
 
+For a list with a detail beside it on wide windows, wrap them in `ListDetailLayout`
+and give the detail pane `DetailPlaceholder` when nothing is selected:
+
+```kotlin
+ListDetailLayout(
+    widthClass = currentWindowWidthClass(),
+    list = { ListScreen(state, viewModel, false, 16.dp, Modifier, ::itemContent) },
+    detail = {
+        selectedItem?.let { ItemDetail(it) } ?: DetailPlaceholder("Nothing selected")
+    },
+)
+```
+
+Below `EXPANDED` the `detail` slot is never composed, so the screen hosts the detail
+another way (for example a pushed screen) while the layout keeps showing only the list.
+
 ## Module facts
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp`
@@ -132,3 +164,6 @@ which the screen ViewModel's reducer applies.
   `:common:ui:components` (all `api`); plus `sh.calvin.reorderable` (`implementation`).
 - **Tests:** `ListInsetsTest` pins the consumed-inset helper against injected
   non-zero insets and the `onConsumedWindowInsetsChanged` wiring in a composition.
+  `ListDetailLayoutTest` pins the pure `listDetailLayoutFor` width-class and
+  fraction/clamping decisions and exercises the composed panes, `.EXPANDED`-only
+  detail slot and `DetailPlaceholder` centring in `runComposeUiTest`.

@@ -3,6 +3,7 @@ package net.sigmabeta.sage.list
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -31,6 +32,7 @@ import net.sigmabeta.sage.analytics.isInitAction
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.ui.StringProvider
 
 /**
@@ -38,13 +40,19 @@ import net.sigmabeta.sage.ui.StringProvider
  * thread and funnels actions and events.
  *
  * A screen supplies [stringProvider], [initialState] and [handleAction]. Everything else is optional,
- * and the base works with none of it: [analytics] with [screenIdentifier], [scheduler] with its
- * dispatchers and delay manager, [loadDelayMillis] and [derivationDispatcher].
+ * and the base works with none of it: [analytics] with [screenIdentifier], [dispatchers] with
+ * [delayManager], an explicit [scheduler], [loadDelayMillis] and [derivationDispatcher].
  *
- * ## Threads
+ * ## Scheduling
  *
- * With a [scheduler], [handleAction] and [updateState] are posted to its main dispatcher. Without one
- * they run on the caller's thread. Rows are derived on [derivationDispatcher] either way.
+ * Supplying [dispatchers] gives the screen the default [scheduler] automatically: actions and
+ * updates are posted to `dispatchers.main`, background loads collect on `dispatchers.disk`, and
+ * [uiStateActual] is derived on `dispatchers.computation`. The scheduler's scope is
+ * [viewModelScope], and its delay manager is [delayManager] (no delay unless overridden).
+ *
+ * A screen can instead override [scheduler] directly, or leave [dispatchers] `null` and get none.
+ * Without a scheduler, [handleAction] and [updateState] run on the caller's thread and rows are
+ * derived on [Dispatchers.Default] unless [derivationDispatcher] is overridden.
  *
  * ## Lifetime
  *
@@ -63,10 +71,24 @@ abstract class ListViewModel<StateType : ListState> :
     protected abstract val stringProvider: StringProvider
 
     /**
-     * Where [uiStateActual] is derived. A test passes its own dispatcher, so that virtual time
-     * covers the derivation.
+     * The dispatchers the screen injects. Overriding this is enough to get the default [scheduler]
+     * and [derivationDispatcher]. `null` keeps the scheduler-less defaults.
      */
-    protected open val derivationDispatcher: CoroutineDispatcher get() = Dispatchers.Default
+    protected open val dispatchers: SageDispatchers? get() = null
+
+    /**
+     * Decides whether and how long [runInBackground] delays a load. Only used by the default
+     * [scheduler]; an explicit scheduler carries its own. Defaults to no delay.
+     */
+    protected open val delayManager: DelayManager get() = DelayManager.NONE
+
+    /**
+     * Where [uiStateActual] is derived. Defaults to the injected computation dispatcher, or
+     * [Dispatchers.Default] when [dispatchers] is `null`. A test passes its own dispatcher, so that
+     * virtual time covers the derivation.
+     */
+    protected open val derivationDispatcher: CoroutineDispatcher
+        get() = dispatchers?.computation ?: Dispatchers.Default
 
     /** Logs the screen's actions, if the app has analytics and [screenIdentifier] is set. */
     protected open val analytics: Analytics? get() = null
@@ -74,11 +96,27 @@ abstract class ListViewModel<StateType : ListState> :
     /** The screen to log actions for; `null` logs nothing. */
     protected open val screenIdentifier: AnalyticsScreenId? get() = null
 
-    /** Supplies the main dispatcher that actions and updates are posted to. See [updateState]. */
-    protected open val scheduler: SageScheduler? get() = null
+    /**
+     * Supplies the main dispatcher that actions and updates are posted to. By default built lazily
+     * from [dispatchers], [delayManager] and [viewModelScope] when [dispatchers] is non-null, and
+     * `null` otherwise. An explicit override replaces the default.
+     */
+    protected open val scheduler: SageScheduler? by lazy {
+        dispatchers?.let { injected ->
+            object : SageScheduler {
+                override val dispatchers: SageDispatchers = injected
+                override val coroutineScope: CoroutineScope = viewModelScope
+                override val delayManager: DelayManager = this@ListViewModel.delayManager
+            }
+        }
+    }
 
-    /** How long [runInBackground] waits when a load is to be delayed. */
-    protected open val loadDelayMillis: Long get() = DEFAULT_LOAD_DELAY_MILLIS
+    /**
+     * How long [runInBackground] waits when a load is to be delayed. Defaults to the delay of
+     * [scheduler]'s delay manager, or [DEFAULT_LOAD_DELAY_MILLIS] without one.
+     */
+    protected open val loadDelayMillis: Long
+        get() = scheduler?.delayManager?.delayMillis() ?: DEFAULT_LOAD_DELAY_MILLIS
 
     /** The state the screen opens with. Called once, on the first use of [state]. */
     protected abstract fun initialState(): StateType
@@ -223,9 +261,5 @@ abstract class ListViewModel<StateType : ListState> :
             main != null -> viewModelScope.launch(main) { block() }
             viewModelScope.isActive -> block()
         }
-    }
-
-    private companion object {
-        const val DEFAULT_LOAD_DELAY_MILLIS = 5_000L
     }
 }

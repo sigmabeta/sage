@@ -17,5 +17,11 @@ kotlin {
                 api(libs.jetbrains.compose.material.icons.extended)
             }
         }
+
+        named("jvmTest") {
+            dependencies {
+                implementation(kotlin("test"))
+            }
+        }
     }
 }

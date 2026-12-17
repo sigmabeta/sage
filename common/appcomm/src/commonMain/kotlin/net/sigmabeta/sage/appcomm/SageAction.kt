@@ -68,6 +68,20 @@ open class SageAction {
     data class EditTextCancelled(val id: Long) : SageAction()
 
     /**
+     * The text in the text field row
+     * ([net.sigmabeta.sage.components.TextFieldListModel]) identified by [id] is now [text]. Sent
+     * on every change to the text itself, not for cursor or selection moves.
+     */
+    data class TextFieldChanged(val id: Long, val text: String) : SageAction()
+
+    /**
+     * The keyboard's Done action in the text field row
+     * ([net.sigmabeta.sage.components.TextFieldListModel]) identified by [id]. Sent only when the
+     * model sets `submitOnDone`.
+     */
+    data class TextFieldDone(val id: Long) : SageAction()
+
+    /**
      * The confirm of an inline confirmation row
      * ([net.sigmabeta.sage.components.ConfirmationListModel]). [id] is the model's identifier so the
      * reducer knows which prompt was confirmed (e.g. which playlist to delete).

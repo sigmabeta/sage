@@ -18,6 +18,8 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `audio/output-native` | `net.sigmabeta.sage:output-native` | The Android output's native half: an Oboe stream fed from a lock-free ring buffer, built with CMake (Android only; packaging for `audio/output-real`, never an API) |
 | `audio/output-real` | `net.sigmabeta.sage:output-real` | Audio output with a dedicated render thread: Oboe through a lock-free ring on Android, `javax.sound.sampled.SourceDataLine` on desktop (KMP; Android needs the NDK and CMake) |
 | `audio/synth` | `net.sigmabeta.sage:synth` | Deterministic mono synth rendering: sine, square and seeded noise through a time-based envelope, mixed into a float buffer (KMP) |
+| `cli` | `net.sigmabeta.sage:cli` | Schema-driven command-line parser: value, switch and repeatable flags with aliases, `--flag=value`, `--` passthrough, optional single-dash flags, removed-flag hints and typed usage problems (plain JVM) |
+| `config` | `net.sigmabeta.sage:config` | TOML config loader mechanics for CLIs and services: typed dotted-key reads that refuse unknown keys, environment reads, `~` expansion, Go-style durations, `HH:MM` clock times, socket path limit and default paths (plain JVM, host-only) |
 | `connectivity` | `net.sigmabeta.sage:connectivity` | Network connectivity state |
 | `coroutines` | `net.sigmabeta.sage:coroutines` | Dispatcher sets, app-scope factory with a `SupervisorJob` |
 | `coroutines-bindings` | `net.sigmabeta.sage:coroutines-bindings` | Opt-in Metro binding containers for dispatchers and the app scope |
@@ -25,14 +27,20 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `di` | `net.sigmabeta.sage:di` | DI marker / scope types |
 | `events` | `net.sigmabeta.sage:events` | Event dispatcher |
 | `freeform` | `net.sigmabeta.sage:freeform` | Freeform / loosely-typed utilities |
+| `host` | `net.sigmabeta.sage:host` | Host plumbing for long-running services: single-instance lock beside a Unix socket, owner-only files and directories, two-stage SIGINT/SIGTERM handling (plain JVM, host-only) |
+| `igdb` | `net.sigmabeta.sage:igdb` | IGDB game lookup over an injected Ktor `HttpClient` (Twitch token cache, rate limit, retries, fallback spellings, name matching and ranking, by name, id or slug) and the `[igdb]` credentials file: parser, masked credentials, blank template, okio load/write (KMP) |
 | `images` | `net.sigmabeta.sage:images` | Image loading abstractions |
 | `images-coil` | `net.sigmabeta.sage:images-coil` | The Coil-aware image module: seeded placeholder-bitmap generator, `generated://` fetcher, Hatchet-backed Coil logger |
+| `influx` | `net.sigmabeta.sage:influx` | InfluxDB 2 writing: point model, line-protocol encoder with Python-compatible float spelling, and a token-file JDK HTTP write transport whose failures never name the token or address (plain JVM, host-only) |
 | `list` | `net.sigmabeta.sage:list` | List model types and the `ListViewModel` base |
+| `local-service` | `net.sigmabeta.sage:local-service` | Client half of a local service contract: Unix-socket or remote endpoint, API version header check, dial-failure and error-document helpers, Ktor request targeting, and a raw HTTP server-sent event stream with its frame parser (plain JVM, Android-safe) |
+| `local-service-server` | `net.sigmabeta.sage:local-service-server` | Service half of `local-service`: a Ktor plugin that stamps the API version on every response, and server-sent event stream writers (plain JVM, server-only) |
 | `logging` | `net.sigmabeta.sage:logging` | `Hatchet` logging abstraction |
 | `nav` | `net.sigmabeta.sage:nav` | Navigation destination types |
 | `notif` | `net.sigmabeta.sage:notif` | In-app notification manager persisted in `Storage`; title and category types are the app's |
 | `pdf` | `net.sigmabeta.sage:pdf` | PDF config model types |
 | `perf` | `net.sigmabeta.sage:perf` | Performance monitoring abstraction, with `PerfMeasurerImpl` and `NoopBackend` |
+| `route-url` | `net.sigmabeta.sage:route-url` | Compose-free route ↔ URL codec and deep-link parser generic over the app's route: typed path/query arguments, URL syntax policies, capability filter and tab canonicalisation hooks |
 | `search` | `net.sigmabeta.sage:search` | Search query pipeline: debounce, minimum length, superseded-search cancellation, settled-results history gate |
 | `server-metrics` | `net.sigmabeta.sage:server-metrics` | Prometheus metrics for web apps: Ktor's Micrometer install (HTTP and JVM meters, an `app` tag, a percentile histogram), a typed counter/timer/gauge facade, and an exposition listener on its own engine (plain JVM) |
 | `server-support` | `net.sigmabeta.sage:server-support` | Ktor server helpers for web apps: environment reader, loopback check, single-page static serving with caller-supplied asset rules, JSON 404 for unknown API paths (plain JVM) |
@@ -40,11 +48,12 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `settings/environment` | `net.sigmabeta.sage:environment` | Environment/server settings |
 | `storage/common` | `net.sigmabeta.sage:common` | Storage interface; desktop file, browser and DataStore backends |
 | `time` | `net.sigmabeta.sage:time` | Injectable clock, duration and timestamp formatting (kotlinx-datetime) |
+| `tui` | `net.sigmabeta.sage:tui` | Shared terminal UI: pure list/page/filter state and key mapping, menu/table/status screen builders, a raw-frame ANSI painter over Mordant, terminal string vocabulary and a picker helper (plain JVM) |
 | `viewmodel-factory` | `net.sigmabeta.sage:viewmodel-factory` | Opt-in Metro binding container for the `MetroViewModelFactory` with plain, assisted and manually-assisted provider maps |
 | `web-shell` | `net.sigmabeta.sage:web-shell` | Browser shell helpers, Compose-free: history bridge generic over the app's route (tagged state, ready and external-navigation guards, write-back suppression), Escape-key policy and listener, splash removal; `window.history` adapter in `jsMain` |
 | `ui/components` | `net.sigmabeta.sage:components` | Shared UI component model types |
 | `ui/component-library` | `net.sigmabeta.sage:component-library` | Drop-in debug component gallery: a pure `ListModel` catalog, a reducer for its live controls, and a style host |
-| `ui/composables` | `net.sigmabeta.sage:composables` | Shared Compose UI building blocks: `CollageLayout` and the `ListModel` renderer suite |
+| `ui/composables` | `net.sigmabeta.sage:composables` | Shared Compose UI building blocks: `CollageLayout`, `LogView`, and the `ListModel` renderer suite |
 | `ui/desktop-window` | `net.sigmabeta.sage:desktop-window` | Compose Desktop window helpers: persisted window size, Back key and mouse-button routing, window focus as a StateFlow and a lifecycle owner, open-URL |
 | `ui/icons-api` | `net.sigmabeta.sage:icons-api` | Icon-set API (Compose-free) |
 | `ui/icons-real` | `net.sigmabeta.sage:icons-real` | Compose implementation of `icons-api` |
@@ -54,10 +63,12 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `ui/page-strip` | `net.sigmabeta.sage:page-strip` | Horizontal page-strip viewer and pure layout/policy rules for where a Turn lands and which Page is focused |
 | `ui/perf-compose` | `net.sigmabeta.sage:perf-compose` | Compose performance instrumentation |
 | `ui/search-screen` | `net.sigmabeta.sage:search-screen` | Shared Compose search screen and field: adaptive grid, pill field, theme-aware status-bar scrim |
-| `ui/strings` | `net.sigmabeta.sage:strings` | String resource abstractions |
+| `ui/string-resources` | `net.sigmabeta.sage:string-resources` | Compose Multiplatform resources loader for string tables: `loadStringTable` and `rememberStringProvider` |
+| `ui/strings` | `net.sigmabeta.sage:strings` | String resource abstractions: `StringProvider`/`SageStringId`, map-backed provider, pure string-table loader and resource-key convention (Compose-free) |
 | `ui/tab-shell` | `net.sigmabeta.sage:tab-shell` | Voyager tab shell on the navigation scaffold: per-tab stacks, tab-switch animation, tab re-entry, tabless screens, route reporting and browser-history/deep-link integration |
+| `ui/theme` | `net.sigmabeta.sage:theme` | Multiplatform Material 3 theme wrapper: `SageTheme` / `SageThemeMenu` applying caller-supplied light/dark colour schemes and `Typography`, with system-following or fixed scheme selection |
 | `ui/typography` | `net.sigmabeta.sage:typography` | Shared Material 3 type scale and builder: caller-supplied brand and plain fonts, a font scale, and an optional base `Typography` |
-| `ui/voyager` | `net.sigmabeta.sage:voyager` | Voyager screen plumbing: a per-screen `ViewModelStore` (scoped to the hosting Activity (or Fragment) on Android) and the screen lifecycle effect |
+| `ui/voyager` | `net.sigmabeta.sage:voyager` | Voyager screen plumbing: a per-screen `ViewModelStore` (scoped to the hosting Activity (or Fragment) on Android), a shared store scoped to one screen (such as a stack's root) and the screen lifecycle effect |
 
 ## `android/` — Android library modules
 
@@ -71,7 +82,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `logging` | `net.sigmabeta.sage.android:logging` | `AndroidHatchet` implementation |
 | `resources` | `net.sigmabeta.sage.android:resources` | Android resource utilities |
 | `ui/strings` | `net.sigmabeta.sage.android:strings` | Android string-resource implementation |
-| `ui/themes` | `net.sigmabeta.sage.android:themes` | `SageMaterial` / `SageMaterialMenu` composables — accepts `lightColors`, `darkColors`, and `typography` from the caller |
+| `ui/themes` | `net.sigmabeta.sage.android:themes` | Android-only `SageMaterial` / `SageMaterialMenu` wrappers (delegating to `:common:ui:theme`) and `ThemedSystemBars` for edge-to-edge system-bar icon contrast |
 
 ## `testing/` — measurement tooling (JVM + Android, device script)
 
@@ -81,7 +92,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `perfbench` | — (no artifact) | `scripts/device-common.sh`, the shared engine behind an app's per-axis `device-<axis>.sh` wrappers: runs one axis on every attached device and keeps each device's result document. Checks: `./gradlew :testing:perfbench:check` |
 | `perfbench-device` | `net.sigmabeta.sage:perfbench-device` | On-device library for an app's `com.android.test` benchmark module: wake/lock, settled launches, no-fling gestures with position checks, macrobenchmark measurement, result writing (KMP; pure logic host-tested). Checks: `./gradlew :testing:perfbench-device:check` |
 | `screenshot-harness` | `net.sigmabeta.sage:screenshot-harness` | Android test support for Paparazzi screenshot modules: device matrix and width mapping, parameterized `ScreenshotTest` base class, `ListScreenPreview`/`ScreenPreview`, `@DevicePreviews`, classpath Compose resource reader. Leaf screenshot modules only; never a runtime dependency. Checks: `./gradlew :testing:screenshot-harness:check` |
-| `test-support` | `net.sigmabeta.sage:test-support` | Fakes of SAGE interfaces for unit tests: string provider, analytics, in-memory `Storage` with failure switches, recording `Hatchet`, single-dispatcher `SageDispatchers`, main-dispatcher setup, `LCE` await helpers (KMP). Add it to test source sets only. Checks: `./gradlew :testing:test-support:check` |
+| `test-support` | `net.sigmabeta.sage:test-support` | Fakes of SAGE interfaces for unit tests: string provider, string-table coverage assertion, analytics, in-memory `Storage` with failure switches, recording `Hatchet`, single-dispatcher `SageDispatchers`, main-dispatcher setup, `LCE` await helpers (KMP). Add it to test source sets only. Checks: `./gradlew :testing:test-support:check` |
 | `uitest-harness` | `net.sigmabeta.sage:uitest-harness` | Run-time half of `sage.compose.uitest`: hosts an app's content on the desktop JVM or a device, writes a screenshot and semantics dump on failure, and has the app-independent verbs (KMP: Android + JVM). Add it to test source sets only. Checks: `./gradlew :testing:uitest-harness:check` |
 
 ## Test doubles

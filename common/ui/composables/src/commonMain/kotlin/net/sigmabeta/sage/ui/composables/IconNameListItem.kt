@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.composables.subs.TintedIcon
 import net.sigmabeta.sage.ui.composables.subs.TintedText
+import net.sigmabeta.sage.ui.composables.subs.rowSelected
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
 import net.sigmabeta.sage.ui.composables.utils.outerFocusPadding
@@ -75,6 +76,7 @@ fun IconNameListItem(
             .wrapContentHeight()
             .clip(FocusAreaShape)
             .clickable { actionSink.sendAction(clickAction) }
+            .rowSelected(active)
             .padding(padding.innerFocusPadding())
     ) {
         TintedIcon(

@@ -1,0 +1,71 @@
+package net.sigmabeta.sage.ui
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class IconVectorTest {
+    @Test
+    fun settingsUsesMaterialGear() {
+        assertEquals(Icons.Default.Settings, Icon.Settings.vector())
+    }
+
+    @Test
+    fun everyIconResolvesToANamedVector() {
+        val icons: List<Icon> = listOf(
+            Icon.Album,
+            Icon.Back,
+            Icon.Browse,
+            Icon.Calendar,
+            Icon.Caret,
+            Icon.Chip,
+            Icon.Clear,
+            Icon.Computer,
+            Icon.Delete,
+            Icon.CrossOut,
+            Icon.CrossOutError,
+            Icon.CrossOutMenu,
+            Icon.Description,
+            Icon.Difficulty,
+            Icon.Edit,
+            Icon.FavoriteEmpty,
+            Icon.FavoriteFilled,
+            Icon.Forward,
+            Icon.Home,
+            Icon.Library,
+            Icon.Menu,
+            Icon.Minus,
+            Icon.MusicNote,
+            Icon.OfflineFilled,
+            Icon.OfflineOutline,
+            Icon.Overflow,
+            Icon.Pause,
+            Icon.Person,
+            Icon.Play,
+            Icon.Plus,
+            Icon.QueueMusic,
+            Icon.Refresh,
+            Icon.Repeat,
+            Icon.RepeatOne,
+            Icon.Save,
+            Icon.Search,
+            Icon.SearchYoutube,
+            Icon.Settings,
+            Icon.Shuffle,
+            Icon.SkipNext,
+            Icon.SkipPrevious,
+            Icon.Tag,
+            Icon.Visibility,
+            Icon.VisibilityOff,
+            Icon.Warning,
+        )
+        assertEquals(icons.size, icons.distinct().size)
+        icons.forEach { icon ->
+            val vector = icon.vector()
+            assertTrue(vector.name.isNotBlank(), "$icon has no vector name")
+            assertTrue(vector.root.size > 0, "$icon has no vector paths")
+        }
+    }
+}

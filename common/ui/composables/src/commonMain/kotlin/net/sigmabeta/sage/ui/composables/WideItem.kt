@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.composables.subs.CrossfadeImage
 import net.sigmabeta.sage.ui.composables.subs.TintedText
+import net.sigmabeta.sage.ui.composables.subs.rowSelected
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.WideItemListModel
 import net.sigmabeta.sage.images.ArtworkCorner
@@ -60,6 +61,7 @@ fun WideItem(
                 shape = RoundedCornerShape(style.wideItemCornerRadius),
             )
             .clickable { actionSink.sendAction(model.clickAction) }
+            .rowSelected(model.active)
             .background(MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Box(

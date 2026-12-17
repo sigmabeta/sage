@@ -1,12 +1,13 @@
 # `:common:ui:composables`
 
-> Shared Compose UI building blocks: `CollageLayout` and the `ListModel` renderer suite.
+> Shared Compose UI building blocks: `CollageLayout`, `LogView` and the `ListModel` renderer suite.
 
 The home for `@Composable` code that more than one consuming app needs and that isn't a screen
-scaffold (those live in `:common:ui:list-screens`). It holds two things:
+scaffold (those live in `:common:ui:list-screens`). It holds three things:
 
 1. `CollageLayout` — a layout tile for multi-image collages.
-2. The **`ListModel` renderer suite** — the built-in `@Composable` renderers for every
+2. `LogView` — a growing monospace log that keeps its end in view.
+3. The **`ListModel` renderer suite** — the built-in `@Composable` renderers for every
    `net.sigmabeta.sage.components.ListModel` type SAGE ships, dispatched from one entry point
    (`ListModel.Content`) and customisable through one CompositionLocal config
    (`ProvideSageRenderers` / `SageRenderers`).
@@ -35,6 +36,19 @@ ListScreen(
 `LocalSageRenderers.current.contentFor(this)` and falls through to the built-in `when` otherwise.
 It tags each row with its model type (for UI-test selection) and wraps it in a perf-measurement
 section.
+
+## Active rows and the name/caption/value row
+
+Every built-in clickable row model that carries `active` (`SingleTextListModel`,
+`LabelValueListModel`, the `NameCaption*`, `IconName*` and `ImageName*` rows, `WideItemListModel`
+and `GridImageListModel`) applies `selected` semantics to its clickable root: `true` for the active
+row and `false` otherwise, so accessibility services announce the active row. `SearchResultListModel`
+has no selection state and sets none.
+
+`NameCaptionValueListItem` keeps the name and caption on one line each and gives them the rest of
+the row, while capping the trailing value at 45% of the row's width. The value is end-aligned and
+wraps to at most two lines, ending in an ellipsis after the second; a short value keeps its natural
+width on one vertically centred line.
 
 ## Top bar
 
@@ -215,6 +229,10 @@ The renderers read accessibility labels from `LocalSageStringProvider` (a
 / `.textInt(arg)` / `.text(first, second)` helpers are on `SageStringId`, so an app's own ids work
 with them too.
 
+To build a provider's table from Compose Multiplatform resources, use `:common:ui:string-resources`
+(`loadStringTable` at startup or `rememberStringProvider` in composition), which keys resources by
+the lowercased enum name; install the result with `ProvideSageRenderers`.
+
 An app's `StringProvider` must map these eight `SageComponentStringId`s:
 
 | Id | English |
@@ -239,6 +257,64 @@ step button's content description) as plain `String`s from the model, so no new
 stepper row puts the value text between its two required `StepControl` buttons and gives the value
 a minimum width so it does not jitter as the digits change. Neither row is clickable: only the
 slider and enabled step buttons send actions to the `ActionSink`.
+
+## Form rows
+
+`TextFieldListItem`, `ButtonListItem`, `FormMessageListItem` and `CodeBlockListItem` render
+`TextFieldListModel`, `ButtonListModel`, `FormMessageListModel` and `CodeBlockListModel` from the
+built-in dispatch in `ListModel.Content`. All four use the shared `FORM_ROW_VERTICAL_PADDING`
+(8 dp) above and below, read colours and type only from `MaterialTheme`, and are not clickable as
+rows.
+
+- **Text field.** A full-width Material 3 `OutlinedTextField` with a floating label. The renderer
+  holds the typed text locally and sends `SageAction.TextFieldChanged(id, text)` only when the
+  text itself changed; `text` seeds it and a new `resetKey` replaces it with the cursor at the end.
+  The IME action is Next (moves focus down) or Done (`SageAction.TextFieldDone(id)`) when
+  `submitOnDone` is true; a masked field draws bullets and asks for a password keyboard. A blank
+  `placeholder` or `supportingText` passes no slot to the field at all, so a field at its defaults
+  keeps the exact height it had before those parameters existed. `isError` colours the field and
+  its supporting text through Material's defaults and marks the field invalid; error supporting
+  text is a polite live region, while normal supporting text is not.
+- **Button.** A full-width Material 3 `Button` (`PRIMARY`) or `OutlinedButton` (`SECONDARY`). An
+  enabled click sends `clickAction`; a disabled button sends nothing. `dataId` is the caller's
+  stable id, not derived from the label.
+- **Message.** One run of text wrapping without a line limit: `INFO` is `bodyMedium` in
+  `onSurfaceVariant`, `HEADING` is `titleMedium` in `onSurface` with heading semantics, and
+  `ERROR` is `bodyMedium` in `error` and a polite live region. No icon, background or border.
+- **Code block.** `bodyMedium` size and line height in `FontFamily.Monospace`, `onSurface`, on a
+  `surfaceContainer` block with 12 dp corners and 16 dp horizontal / 12 dp vertical padding. An
+  optional label sits 4 dp above it in `labelMedium`/`onSurfaceVariant`. The text is one
+  `SelectionContainer` run: it keeps its line breaks, wraps anywhere and never truncates or
+  scrolls sideways.
+
+## Log view
+
+`LogView(text, modifier, contentDescription)` shows a growing monospace log in a
+`surfaceContainerLow` block with 12 dp corners and 12 dp padding, filling the height it is given.
+The text is `bodySmall` size and line height in `FontFamily.Monospace` (`onSurface`), selectable
+through a `SelectionContainer` and wrapping anywhere. It scrolls vertically and keeps its end in
+view as `text` grows. An empty log still draws the block, so a pane does not jump when output
+starts.
+
+The view is not a live region: a build log would never stop announcing. The caller's
+`contentDescription` names it for accessibility; a `null` or blank description adds no label.
+The composable is app-agnostic and holds no log state of its own.
+
+## Trailing-button rows
+
+`NameCaptionValueActionListItem` renders `NameCaptionValueActionListModel` from the built-in
+dispatch in `ListModel.Content`. It draws a one-line `titleMedium` name (ellipsis), an up-to-two-line
+`bodySmall` caption (ellipsis), a `labelLarge`/`onTertiaryContainer` status value, a trailing
+Material 3 `OutlinedButton` with 12 dp horizontal content padding and Material's 48 dp minimum
+touch target, and, when the model's `error` is not blank, an error line under the row in
+`bodySmall`/`error`, wrapped to at most two lines and carrying polite live-region semantics.
+
+The row measures its own width. Below 600 dp the value sits above the button, end-aligned, 4 dp
+apart, and the trailing column has 10 dp padding above and below; at 600 dp and wider the value sits
+16 dp before the button on one line, both vertically centred, with 8 dp vertical padding. The value
+is capped at 45% of the row width so a long value ellipsizes instead of crowding the name. The row
+itself is not clickable: only the button sends the model's `buttonAction`, and only when
+`buttonEnabled`. Button text, enabled state and action are caller-provided; the API is app-agnostic.
 
 ## Shared elements and the artwork handoff
 
@@ -266,14 +342,18 @@ per-host/per-screen — an app provides them, they are not part of `SageRenderer
 ## Showing a snackbar
 
 ```kotlin
-scope.launch { snackbarHostState.showSageSnackbar(event, SnackbarDuration.Short) }
+scope.launch { snackbarHostState.showSageSnackbar(event) }
 ```
 
 A click sends the event's `clickAction` to its `actionSink`. A dismissal sends
 `SageAction.SnackbarDismissed(clickAction)`, which a screen may ignore. An event with no
 `actionDetails` has no sink, so nothing is sent. Cancelling the launching scope removes the
-snackbar and sends nothing. `duration` is required: whether an action button should keep the snackbar
-up (Material's own default) is the app's choice.
+snackbar and sends nothing.
+
+The duration policy is `snackbarDurationFor(event)`: a plain message is `SnackbarDuration.Short`,
+and a message with an action button is `SnackbarDuration.Indefinite`, so the user has time to act
+on it. Pass an explicit `duration` to override the policy for one call:
+`showSageSnackbar(event, SnackbarDuration.Long)`.
 
 ## Swipe to remove
 
@@ -290,16 +370,19 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | File | What it is |
 | --- | --- |
 | `CollageLayout.kt` | `CollageLayout(tileCount, modifier, spacing, tile)` — tiles 1–4 slots into one image. Pairs with `ImageCollage` in `:common:images`. |
+| `LogView.kt` | `LogView(text, modifier, contentDescription)` — a growing selectable monospace log that follows its end (see above). |
 | `ComposableMapping.kt` | `ListModel.Content` — the built-in renderer dispatch. |
 | `SageRenderers.kt` | `SageRenderers` / `SageRendererStyle` / `ListModelContent` and the `ProvideSageRenderers` local. |
 | `LocalSageStringProvider.kt` | `LocalSageStringProvider` and the `SageStringId.text*()` helpers. |
-| `ShowSageSnackbar.kt` | `SnackbarHostState.showSageSnackbar(event, duration)` — shows a `SageEvent.ShowSnackbar` and reports to its sink (see above). |
+| `ShowSageSnackbar.kt` | `SnackbarHostState.showSageSnackbar(event[, duration])`, `snackbarDurationFor(event)` — shows a `SageEvent.ShowSnackbar` with the duration policy, or an explicit override, and reports to its sink (see above). |
 | `Transitions.kt` | Push/pop and tab-switch transition specs and builders, scaled by the animation scale. |
 | `SageTopBar.kt`, `TopBarScroll.kt` | The top bar and its collapse state: `rememberTopBarScroll`, `topBarNestedScroll`, `ReExpandTopBarOnRouteChange`. |
 | `SwipeToRemoveBox.kt` | `SwipeToRemoveBox(onRemove, modifier, backgroundColor, content)` (see above). |
 | `DismissibleListModel.kt`, `DraggableListModel.kt`, `DraggableListItem.kt` | Row models an app can swipe away or drag, and the drag-handle row. |
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
 | `SliderListItem.kt`, `StepperListItem.kt` | Numeric setting rows: a label line above a full-width slider, and a single-row stepper. Only the slider and the enabled step buttons take input; the row itself is not clickable, and the label line uses the same padding handling as the other labelled rows. |
+| `TextFieldListItem.kt`, `ButtonListItem.kt`, `FormMessageListItem.kt`, `CodeBlockListItem.kt` | Shared form rows: a labelled text field with optional placeholder, supporting text and error state; a full-width filled or outlined button; an info, heading or error message; and a selectable monospace code block with an optional label (see above). |
+| `NameCaptionValueActionListItem.kt` | A name/caption/value row with a trailing outlined action button and optional error line; stacked or side-by-side by the row's own width (see above). |
 | `CrossfadeText.kt`, `StackFrameSummary.kt` | Text that crossfades when it changes; the one-line summary of a stack frame. |
 | `SharedElements.kt`, `ImageLabelChoreography.kt`, `AnimationScale.kt` | Shared-element / label-choreography plumbing; the animation-scale local and the duration and spring scaling. |
 | `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect`, `MenuActionIcon`, `FakeImage`, `TraceSection`, `LocalFirstContentReporter`, `LocalForceFakeImages`, and the platform `expect`/`actual` gates. |
@@ -329,3 +412,4 @@ if (info is ImageCollage) {
   `jsMain`
 - **SAGE dependencies:** `:common:images`, `:common:ui:components`, `:common:ui:strings`,
   `:common:appcomm`, `:common:ui:icons-real`, `:common:ui:perf-compose`
+- **Related:** `:common:ui:string-resources` loads a provider table from Compose resources

@@ -24,6 +24,8 @@ kotlin {
                 api(libs.voyager.tab.navigator)
                 implementation(libs.voyager.transitions)
                 implementation(projects.common.ui.voyager)
+                // shellTabViewModelStoreOwner() returns a ViewModelStoreOwner.
+                api(libs.androidx.lifecycle.viewmodel)
                 // LocalShellBrowserNavigation exposes the Compose-free browser bridge contract.
                 api(projects.common.webShell)
             }
@@ -40,6 +42,7 @@ kotlin {
         named("jvmTest") {
             dependencies {
                 implementation(kotlin("test"))
+                implementation(libs.androidx.lifecycle.viewModelCompose)
             }
         }
     }

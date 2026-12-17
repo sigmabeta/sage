@@ -144,6 +144,10 @@ is genuinely Android-only; a core that compiles for the host keeps the host buil
 - The app-scope contribution is a factory, not the instance. The screen's `ViewModelStore` owns the
   instance: it survives while the screen stays in the back stack and is cleared when the screen is
   popped. Never mark a screen ViewModel `@SingleIn`; popping and re-pushing must build a fresh one.
+- State a tab root owns and a screen pushed above it shares (a selection and its pushed detail)
+  lives in one ViewModel resolved from the tab's shared store, `shellTabViewModelStoreOwner()`
+  (see `common/ui/tab-shell/README.md`), not in an app-scoped singleton or a hand-off between two
+  ViewModels.
 - `viewModelScope` owns the screen's work. App-lifetime services are `@SingleIn(AppScope::class)`
   and are injected into the ViewModel.
 
@@ -218,7 +222,9 @@ playback, sync, downloads, a connection — is `@SingleIn(AppScope::class)`, own
 
 - Define each destination once as a shared type in a KMP module, with its route key in the
   feature's `:api`. Encode and decode it in one pure codec used by navigation, browser history and
-  deep links; do not repeat route strings or a URL grammar per app.
+  deep links; do not repeat route strings or a URL grammar per app. Build it on
+  `:common:route-url`'s `RouteUrlCodec` and `DeepLinkParser`, keeping only the app's URL table,
+  capability filter, tab canonicalisation and shell-target adapter app-side.
 - A parameterized destination must have a screen/ViewModel identity that includes its arguments, or
   its own ViewModel store. Otherwise two different arguments share one ViewModel; test that pushing
   two values produces two states.

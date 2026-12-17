@@ -1,10 +1,10 @@
 package net.sigmabeta.sage.ui.themes
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import net.sigmabeta.sage.ui.theme.SageTheme
+import net.sigmabeta.sage.ui.theme.SageThemeMenu
 
 @Composable
 fun SageMaterial(
@@ -14,15 +14,11 @@ fun SageMaterial(
     forceDark: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colors = if (!isSystemInDarkTheme() && !forceDark) {
-        lightColors
-    } else {
-        darkColors
-    }
-
-    MaterialTheme(
+    SageTheme(
+        lightColors = lightColors,
+        darkColors = darkColors,
         typography = typography,
-        colorScheme = colors,
+        darkTheme = if (forceDark) true else null,
         content = content,
     )
 }
@@ -33,9 +29,9 @@ fun SageMaterialMenu(
     typography: Typography,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
+    SageThemeMenu(
+        menuColors = menuColors,
         typography = typography,
-        colorScheme = menuColors,
         content = content,
     )
 }

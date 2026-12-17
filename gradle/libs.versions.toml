@@ -24,6 +24,9 @@ androidxUiautomator = "2.4.1"
 androidxWindowManager = "1.5.1"
 androidxWorkManager = "2.12.0"
 coil = "3.6.3"
+# checker-qual — compileOnly annotations paired with tomlj 1.1.1; keep on the version tomlj's
+# signatures expect rather than bumping independently.
+checkerQual = "3.21.2"
 # Compose Multiplatform lib jars (runtime / foundation / ui / animation / components-resources).
 # Pinned to stable 1.12.2 so these wrap androidx compose 1.12.x — the same version
 # `androidXComposeAnimationAlpha` forces onto the androidx classpath. The lockstep matters for
@@ -45,6 +48,8 @@ composeHotReload = "1.3.0"
 # 2.0 alpha on purpose: the 1.x plugin calls ReportingExtension.file(String), which Gradle deprecates
 # and removes in Gradle 10. 2.x moved to the dev.detekt group and plugin id.
 detekt = "2.0.0-alpha.7"
+# dbus-java — desktop JVM D-Bus bindings (core plus the native unixsocket transport).
+dbusJava = "5.0.0"
 # Keep equal to the version in settings.gradle.kts, which cannot read this catalog.
 develocity = "4.4.2"
 ktlintGradle = "14.2.0"
@@ -75,6 +80,9 @@ ktor = "3.6.1"
 # Logback — SLF4J backend Ktor uses for its own logging. Classic, not slim, since this is a
 # server deployment where one extra MB doesn't matter for one extra dep.
 logback = "1.6.7"
+# SLF4J binding for standalone JVM tools without a logging backend. Should match the slf4j-api
+# version Ktor resolves (via ktor-server-core's `api` dependency, currently 2.0.17).
+slf4j = "2.0.17"
 # Micrometer — the metrics backend Ktor's Micrometer plugin and this repo's exposition use. Pinned
 # to the 1.17 line, the one ktor-server-metrics-micrometer 3.6.1 is built against; the patch is the
 # newest on that line. Micrometer's own release train moves faster than Ktor's.
@@ -106,9 +114,14 @@ room = "2.8.5"
 # Bundled SQLite driver for Room KMP (Android + JVM/desktop + native). Paired
 # with Room 2.8.x.
 sqliteBundled = "2.7.1"
+# Raw JDBC SQLite driver, separate from sqliteBundled. Bundles native libraries; a bump changes
+# them, so keep the exact version.
+sqliteJdbc = "3.54.1.0"
 splash = "1.2.0"
 supportSqlite = "3.49.0"
 threeten = "1.4.9"
+# tomlj — TOML parser for JVM config loaders.
+tomlj = "1.1.1"
 # Voyager — Compose Multiplatform navigation library. Picked over
 # `androidx.navigation:navigation-compose` because the AndroidX CMP fork publishes JVM variants
 # but `jvmStubsRuntimeElements-published` has zero files — compile-time stubs only, no runnable
@@ -161,10 +174,14 @@ coil-kt-meta = { group = "io.coil-kt.coil3", name = "coil", version.ref = "coil"
 coil-kt-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
 coil-kt-ktor3 = { group = "io.coil-kt.coil3", name = "coil-network-ktor3", version.ref = "coil" }
 coil-kt-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
+checker-qual = { group = "org.checkerframework", name = "checker-qual", version.ref = "checkerQual" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
 firebase-performance = { group = "com.google.firebase", name = "firebase-perf" }
+# D-Bus bindings for desktop JVM apps — core plus the native unixsocket transport.
+dbus-java-core = { group = "com.github.hypfvieh", name = "dbus-java-core", version.ref = "dbusJava" }
+dbus-java-transport-native-unixsocket = { group = "com.github.hypfvieh", name = "dbus-java-transport-native-unixsocket", version.ref = "dbusJava" }
 
 # JetBrains Compose Multiplatform — platform-agnostic UI libs that build for both Android
 # (alongside androidx-compose-*) and JVM/desktop. The per-OS Skia native artifact is pulled
@@ -233,8 +250,10 @@ room-compiler = { group = "androidx.room", name = "room-compiler", version.ref =
 room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 sqlite-bundled = { group = "androidx.sqlite", name = "sqlite-bundled", version.ref = "sqliteBundled" }
+sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqliteJdbc" }
 support-sqlite = { group = "com.github.requery", name = "sqlite-android", version.ref = "supportSqlite" }
 threeten = { group = "com.jakewharton.threetenabp", name = "threetenabp", version.ref = "threeten" }
+tomlj = { group = "org.tomlj", name = "tomlj", version.ref = "tomlj" }
 voyager-navigator = { module = "cafe.adriel.voyager:voyager-navigator", version.ref = "voyager" }
 voyager-screenmodel = { module = "cafe.adriel.voyager:voyager-screenmodel", version.ref = "voyager" }
 voyager-tab-navigator = { module = "cafe.adriel.voyager:voyager-tab-navigator", version.ref = "voyager" }
@@ -247,6 +266,7 @@ telephoto-zoomable = { group = "me.saket.telephoto", name = "zoomable", version.
 # requests on /api/files/{trackId}, call-logging for request traces in stdout.
 ktor-server-core               = { group = "io.ktor", name = "ktor-server-core",                version.ref = "ktor" }
 ktor-server-netty              = { group = "io.ktor", name = "ktor-server-netty",               version.ref = "ktor" }
+ktor-server-cio                = { group = "io.ktor", name = "ktor-server-cio",                 version.ref = "ktor" }
 ktor-server-content-negotiation = { group = "io.ktor", name = "ktor-server-content-negotiation", version.ref = "ktor" }
 ktor-server-status-pages       = { group = "io.ktor", name = "ktor-server-status-pages",        version.ref = "ktor" }
 ktor-server-cors               = { group = "io.ktor", name = "ktor-server-cors",                version.ref = "ktor" }
@@ -259,6 +279,7 @@ ktor-serialization-kotlinx-json = { group = "io.ktor", name = "ktor-serializatio
 
 # Ktor JS client (apps/js → server) — kotlinx-serialization JSON wire format, JS engine binding.
 ktor-client-core               = { group = "io.ktor", name = "ktor-client-core",                version.ref = "ktor" }
+ktor-client-cio                = { group = "io.ktor", name = "ktor-client-cio",                 version.ref = "ktor" }
 ktor-client-js                 = { group = "io.ktor", name = "ktor-client-js",                  version.ref = "ktor" }
 ktor-client-content-negotiation = { group = "io.ktor", name = "ktor-client-content-negotiation", version.ref = "ktor" }
 ktor-client-okhttp             = { group = "io.ktor", name = "ktor-client-okhttp",              version.ref = "ktor" }
@@ -276,6 +297,8 @@ micrometer-registry-prometheus = { group = "io.micrometer", name = "micrometer-r
 # SLF4J — used directly for the "metrics are exposed" warning. Versionless on purpose: the version
 # comes from ktor-server-core's `api` dependency, so it cannot drift from Ktor's.
 slf4j-api = { group = "org.slf4j", name = "slf4j-api" }
+# NOP binding for tools that declare their own logger and want no backend; pinned via `slf4j`.
+slf4j-nop = { group = "org.slf4j", name = "slf4j-nop", version.ref = "slf4j" }
 
 # SAGE module coordinates — group:name matches auto-substitution (group set in root build.gradle.kts,
 # name = last path segment of the module path so Gradle can substitute without explicit rules)
@@ -284,6 +307,12 @@ sage-common-app-dirs = { group = "net.sigmabeta.sage", name = "app-dirs" }
 sage-common-appcomm = { group = "net.sigmabeta.sage", name = "appcomm" }
 sage-common-appinfo = { group = "net.sigmabeta.sage", name = "appinfo" }
 sage-common-atomic-files = { group = "net.sigmabeta.sage", name = "atomic-files" }
+sage-common-cli = { group = "net.sigmabeta.sage", name = "cli" }
+sage-common-config = { group = "net.sigmabeta.sage", name = "config" }
+sage-common-host = { group = "net.sigmabeta.sage", name = "host" }
+sage-common-influx = { group = "net.sigmabeta.sage", name = "influx" }
+sage-common-local-service = { group = "net.sigmabeta.sage", name = "local-service" }
+sage-common-local-service-server = { group = "net.sigmabeta.sage", name = "local-service-server" }
 sage-common-audio-gain = { group = "net.sigmabeta.sage", name = "gain" }
 sage-common-audio-output-api = { group = "net.sigmabeta.sage", name = "output-api" }
 sage-common-audio-output-fake = { group = "net.sigmabeta.sage", name = "output-fake" }
@@ -300,7 +329,9 @@ sage-common-coroutines-bindings = { group = "net.sigmabeta.sage", name = "corout
 sage-common-logging = { group = "net.sigmabeta.sage", name = "logging" }
 sage-common-nav = { group = "net.sigmabeta.sage", name = "nav" }
 sage-common-notif = { group = "net.sigmabeta.sage", name = "notif" }
+sage-common-route-url = { group = "net.sigmabeta.sage", name = "route-url" }
 sage-common-time = { group = "net.sigmabeta.sage", name = "time" }
+sage-common-tui = { group = "net.sigmabeta.sage", name = "tui" }
 sage-common-viewmodel-factory = { group = "net.sigmabeta.sage", name = "viewmodel-factory" }
 sage-common-web-shell = { group = "net.sigmabeta.sage", name = "web-shell" }
 sage-common-ui-iconsApi = { group = "net.sigmabeta.sage", name = "icons-api" }
@@ -316,6 +347,7 @@ sage-common-ui-tabShell = { group = "net.sigmabeta.sage", name = "tab-shell" }
 sage-common-ui-pageStrip = { group = "net.sigmabeta.sage", name = "page-strip" }
 sage-common-ui-searchScreen = { group = "net.sigmabeta.sage", name = "search-screen" }
 sage-common-ui-strings = { group = "net.sigmabeta.sage", name = "strings" }
+sage-common-ui-stringResources = { group = "net.sigmabeta.sage", name = "string-resources" }
 sage-testing-perfbenchCore = { group = "net.sigmabeta.sage", name = "perfbench-core" }
 sage-testing-perfbenchDevice = { group = "net.sigmabeta.sage", name = "perfbench-device" }
 sage-testing-screenshotHarness = { group = "net.sigmabeta.sage", name = "screenshot-harness" }
@@ -325,6 +357,7 @@ sage-common-wakelocks = { group = "net.sigmabeta.sage", name = "wakelocks" }
 sage-common-debug = { group = "net.sigmabeta.sage", name = "debug" }
 sage-common-di = { group = "net.sigmabeta.sage", name = "di" }
 sage-common-events = { group = "net.sigmabeta.sage", name = "events" }
+sage-common-igdb = { group = "net.sigmabeta.sage", name = "igdb" }
 sage-common-images = { group = "net.sigmabeta.sage", name = "images" }
 sage-common-images-coil = { group = "net.sigmabeta.sage", name = "images-coil" }
 sage-common-freeform = { group = "net.sigmabeta.sage", name = "freeform" }
@@ -336,6 +369,7 @@ sage-common-settings-general = { group = "net.sigmabeta.sage", name = "general" 
 sage-common-settings-environment = { group = "net.sigmabeta.sage", name = "environment" }
 sage-common-ui-components = { group = "net.sigmabeta.sage", name = "components" }
 sage-common-ui-voyager = { group = "net.sigmabeta.sage", name = "voyager" }
+sage-common-ui-theme = { group = "net.sigmabeta.sage", name = "theme" }
 sage-common-ui-typography = { group = "net.sigmabeta.sage", name = "typography" }
 sage-android-analytics = { group = "net.sigmabeta.sage.android", name = "analytics" }
 sage-android-connectivity = { group = "net.sigmabeta.sage.android", name = "connectivity" }
@@ -404,6 +438,7 @@ sage-android-app = { id = "sage.android.app" }
 sage-android-benchmark = { id = "sage.android.benchmark" }
 sage-android-native = { id = "sage.android.native" }
 sage-jvm = { id = "sage.jvm" }
+sage-jvm-app = { id = "sage.jvm.app" }
 sage-kmp = { id = "sage.kmp" }
 sage-kmp-js = { id = "sage.kmp.js" }
 sage-js-app = { id = "sage.js.app" }

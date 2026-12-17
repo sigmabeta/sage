@@ -102,6 +102,41 @@ class PerScreenViewModelStoreTest {
         }
 
     @Test
+    fun `a root's screen-scope store is one instance under any top screen and is released with the root`() =
+        runComposeUiTest {
+            val log = Log()
+            val root = Destination("a", log)
+            var shown by mutableStateOf(true)
+            lateinit var navigator: Navigator
+            val scoped = mutableListOf<TrackedViewModel>()
+            setContent {
+                if (shown) {
+                    Navigator(root) {
+                        navigator = it
+                        val owner = rememberScreenScopeViewModelStoreOwner(root)
+                        // Read again whichever screen is on top.
+                        check(it.lastItem.key.isNotEmpty())
+                        scoped += viewModel(viewModelStoreOwner = owner) { TrackedViewModel() }
+                        it.lastItem.Content()
+                    }
+                }
+            }
+            waitForIdle()
+            navigator.push(Destination("b", log))
+            waitForIdle()
+            navigator.pop()
+            waitForIdle()
+
+            val shared = scoped.distinct().single()
+            assertEquals(0, shared.clearedCount)
+            assertNotSame(shared, log.distinct("a").single(), "kept apart from the root's own store")
+
+            shown = false
+            waitForIdle()
+            assertEquals(1, shared.clearedCount)
+        }
+
+    @Test
     fun `two arguments of one destination get two stores`() = runComposeUiTest {
         val log = Log()
         lateinit var navigator: Navigator

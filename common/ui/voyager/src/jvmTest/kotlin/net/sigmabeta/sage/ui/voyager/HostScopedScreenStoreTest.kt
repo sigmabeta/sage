@@ -608,6 +608,49 @@ class HostScopedScreenStoreTest {
     }
 
     @Test
+    fun `a root's screen-scope store is shared by pushed screens and released with the root`() =
+        runComposeUiTest {
+            val log = Log()
+            val a = Destination("a", log)
+            val b = Destination("b", log)
+            val host = FakeHost("host")
+            var shown by mutableStateOf(true)
+            lateinit var navigator: Navigator
+            val scoped = mutableListOf<TrackedViewModel>()
+            setContent {
+                if (shown) {
+                    CompositionLocalProvider(localHost provides host, localLabel provides host.name) {
+                        Navigator(a, key = "shell") {
+                            navigator = it
+                            // Set up in the same composition as the root's own store, above it, and
+                            // read again whichever screen is on top.
+                            val owner = rememberHostScopedScreenStoreEntry(host, a, SCREEN_SCOPE)
+                            check(it.lastItem.key.isNotEmpty())
+                            scoped += viewModel(viewModelStoreOwner = owner) { TrackedViewModel() }
+                            CurrentScreen()
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+            val shared = scoped.last()
+            runOnIdle { navigator.push(b) }
+            waitForIdle()
+            runOnIdle { navigator.pop() }
+            waitForIdle()
+
+            assertSame(shared, scoped.distinct().single(), "one shared instance across push and pop")
+            assertEquals(0, shared.clearedCount)
+            assertNotSame(shared, log.single("host", "a"), "kept apart from the root's own store")
+
+            // Leaving for good disposes the root, which releases both of its stores.
+            runOnIdle { shown = false }
+            waitForIdle()
+            assertEquals(1, shared.clearedCount)
+            assertEquals(1, log.single("host", "a").clearedCount)
+        }
+
+    @Test
     fun `a covered screen's state is saved when the host stops`() =
         `a covered screen's state is saved when the host saves`(viaStop = true)
 

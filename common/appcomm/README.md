@@ -14,7 +14,7 @@ can depend on it without pulling in UI or platform code.
 
 | File | What it is |
 | --- | --- |
-| `SageAction.kt` | `open class SageAction` hierarchy: the inbound user/system intents a reducer handles (`Init*`, `Resume`/`Pause`, back, search, pagination `LoadMore/PreviousRequested`, `Reorder`, inline edit/confirm rows, snackbar/notif callbacks). |
+| `SageAction.kt` | `open class SageAction` hierarchy: the inbound user/system intents a reducer handles (`Init*`, `Resume`/`Pause`, back, search, pagination `LoadMore/PreviousRequested`, `Reorder`, form field changes/done, inline edit/confirm rows, snackbar/notif callbacks). |
 | `SageEvent.kt` | `open class SageEvent` hierarchy: the outbound effects a reducer emits — `NavigateTo`/`NavigateBack`, `ShowSnackbar` (+ `SnackbarActionDetails`), `UpdateTitle`, UI-chrome/system-bars toggles, `ClearNotif`, screen-on timer. Carries a `source` string. |
 | `SageState.kt` | Marker `interface SageState` implemented by per-screen state types. |
 | `LCE.kt` | `sealed class LCE<out T>`: `Uninitialized` / `Loading(operationName)` / `Content(data)` / `Error(operationName, error)`. |

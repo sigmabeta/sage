@@ -29,6 +29,7 @@ import net.sigmabeta.sage.components.LoadingItemListModel
 import net.sigmabeta.sage.components.LoadingType
 import net.sigmabeta.sage.components.NameCaptionCheckboxListModel
 import net.sigmabeta.sage.components.NameCaptionListModel
+import net.sigmabeta.sage.components.NameCaptionValueActionListModel
 import net.sigmabeta.sage.components.NameCaptionValueListModel
 import net.sigmabeta.sage.components.NotifListModel
 import net.sigmabeta.sage.components.SearchResultListModel
@@ -226,6 +227,16 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
     add(IconNameListModel(id(3), content.title(2), Icon.Tag, SageAction.Noop))
     add(NameCaptionListModel(id(4), content.title(3), content.caption(2), SageAction.Noop))
     add(NameCaptionValueListModel(id(5), content.title(4), content.caption(3), "42", SageAction.Noop))
+    add(
+        NameCaptionValueActionListModel(
+            dataId = id(19),
+            name = content.title(4),
+            caption = content.caption(3),
+            value = "Ready",
+            buttonLabel = "Run",
+            buttonAction = SageAction.Noop,
+        ),
+    )
     add(LabelValueListModel(label = content.title(5), value = content.name(2), clickAction = SageAction.Noop, dataId = id(10)))
     add(SingleTextListModel(name = content.title(6), clickAction = SageAction.Noop, dataId = id(11)))
     add(SmallTextListModel(name = content.title(7), clickAction = SageAction.Noop, dataId = id(18)))

@@ -85,6 +85,28 @@ internal interface ScreenStoreHost {
  */
 @Composable
 internal fun HostScopedScreenStore(host: ScreenStoreHost, screen: Screen, content: @Composable () -> Unit) {
+    val entry = rememberHostScopedScreenStoreEntry(host, screen)
+    CompositionLocalProvider(
+        LocalLifecycleOwner provides entry,
+        LocalViewModelStoreOwner provides entry,
+        LocalSavedStateRegistryOwner provides entry,
+    ) {
+        content()
+    }
+}
+
+/**
+ * The store entry [HostScopedScreenStore] provides, for [screen] in the current navigator, held at
+ * this composition position: its slot is saved here, and it counts as shown while this is composed.
+ * With a [scope] it is a second store for the same screen, kept apart from the screen's own one and
+ * released with it when the screen leaves the stack (see [ScreenStoreRouter]).
+ */
+@Composable
+internal fun rememberHostScopedScreenStoreEntry(
+    host: ScreenStoreHost,
+    screen: Screen,
+    scope: String? = null,
+): ScreenStoreEntry {
     val stores = viewModel(viewModelStoreOwner = host.viewModelStoreOwner, key = HOST_STORES_KEY) {
         HostScreenStores()
     }
@@ -96,7 +118,7 @@ internal fun HostScopedScreenStore(host: ScreenStoreHost, screen: Screen, conten
         // Bind first: a Fragment whose last view was destroyed comes back with a live one.
         stores.bind(host)
         ScreenStoreRouter.forgetFinishedHosts()
-        stores.entryFor(screen, slot, navigator)
+        stores.entryFor(screen, slot, navigator, scope)
     }
 
     DisposableEffect(entry, host) {
@@ -110,14 +132,7 @@ internal fun HostScopedScreenStore(host: ScreenStoreHost, screen: Screen, conten
             entry.hide(hostLifecycle)
         }
     }
-
-    CompositionLocalProvider(
-        LocalLifecycleOwner provides entry,
-        LocalViewModelStoreOwner provides entry,
-        LocalSavedStateRegistryOwner provides entry,
-    ) {
-        content()
-    }
+    return entry
 }
 
 /**
@@ -257,7 +272,12 @@ internal class HostScreenStores : ViewModel() {
      * The store for [screen] in this [slot]. A store left from an earlier stay of the screen in the
      * same navigator, which the navigator has since dropped (the slot is new), is released.
      */
-    fun entryFor(screen: Screen, slot: SavedState, navigator: Navigator?): ScreenStoreEntry {
+    fun entryFor(
+        screen: Screen,
+        slot: SavedState,
+        navigator: Navigator?,
+        scope: String? = null,
+    ): ScreenStoreEntry {
         val token = slot.token
         if (navigator != null) navigators[navigator.key] = navigator
         val existing = entries[token]
@@ -266,13 +286,16 @@ internal class HostScreenStores : ViewModel() {
             if (navigator != null) existing.navigatorKey = navigator.key
             return existing
         }
+        // Only the same kind of store is stale: a screen's own store and its screen-scope store are
+        // set up in the same composition, before either is marked shown.
         release(
             entries.values.filter {
-                it.screenKey == screen.key && !it.isShown && it.navigatorKey == navigator?.key
+                it.screenKey == screen.key && it.scope == scope && !it.isShown &&
+                    it.navigatorKey == navigator?.key
             },
         )
         val extras = checkNotNull(host) { "bind a host before asking for a store" }.creationExtras
-        return ScreenStoreEntry(screen.key, token, slot, extras).also {
+        return ScreenStoreEntry(screen.key, token, slot, extras, scope).also {
             it.navigatorKey = navigator?.key
             entries[token] = it
             ScreenStoreRouter.listenFor(screen)
@@ -320,6 +343,8 @@ internal class ScreenStoreEntry(
     /** The slot's saved state, written whenever the screen hides or the host stops or saves. */
     var slot: SavedState,
     private val baseExtras: CreationExtras,
+    /** Null for the screen's own store; [SCREEN_SCOPE] for its screen-scope store. */
+    val scope: String? = null,
 ) : LifecycleOwner,
     ViewModelStoreOwner,
     SavedStateRegistryOwner,

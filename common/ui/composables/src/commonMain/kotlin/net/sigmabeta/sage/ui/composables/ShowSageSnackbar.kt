@@ -7,16 +7,36 @@ import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
 
 /**
- * Shows [event] and reports the outcome to the event's own action sink.
+ * How long [event] stays up: Material's own `showSnackbar` default. A plain message is
+ * [SnackbarDuration.Short]; one with an action button is [SnackbarDuration.Indefinite], so the user
+ * has time to act on it.
+ */
+fun snackbarDurationFor(event: SageEvent.ShowSnackbar): SnackbarDuration =
+    if (event.actionDetails == null) SnackbarDuration.Short else SnackbarDuration.Indefinite
+
+/**
+ * Shows [event] and reports the outcome to the event's own action sink, for the duration
+ * [snackbarDurationFor] picks: short for a plain message, indefinite when it has an action button.
  *
  * Suspends until the snackbar is gone. A click sends `clickAction` itself; a dismissal (swipe,
  * dismiss button, timeout or a later snackbar replacing it) sends
  * [SageAction.SnackbarDismissed] wrapping `clickAction`, which a screen may ignore. An event
  * without `actionDetails` has no sink, so nothing is sent either way. Cancelling the caller while
  * the snackbar shows removes it and sends nothing. Events queue in the host's order.
+ */
+suspend fun SnackbarHostState.showSageSnackbar(event: SageEvent.ShowSnackbar) {
+    showSageSnackbar(event, snackbarDurationFor(event))
+}
+
+/**
+ * Shows [event] for [duration] instead of the policy default, reporting the outcome to the event's
+ * own action sink.
  *
- * [duration] is the app's choice. Material's own default is short for a plain message and indefinite
- * when there is an action button.
+ * Suspends until the snackbar is gone. A click sends `clickAction` itself; a dismissal (swipe,
+ * dismiss button, timeout or a later snackbar replacing it) sends
+ * [SageAction.SnackbarDismissed] wrapping `clickAction`, which a screen may ignore. An event
+ * without `actionDetails` has no sink, so nothing is sent either way. Cancelling the caller while
+ * the snackbar shows removes it and sends nothing. Events queue in the host's order.
  */
 suspend fun SnackbarHostState.showSageSnackbar(
     event: SageEvent.ShowSnackbar,
