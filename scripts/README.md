@@ -157,10 +157,10 @@ NIGHTLY_GATE=scripts/ci/verify.sh
 | `NIGHTLY_APP` | yes | Hosted App name in the host's URLs, matching `[a-z0-9-]+` | none |
 | `NIGHTLY_HOST` | yes | Host base URL starting `http://` or `https://`; trailing `/`s are stripped | none |
 | `NIGHTLY_TOKEN` | yes | Bearer token for the host's write routes; never printed or put in a process argument | none |
-| `NIGHTLY_INSTALLABLES` | yes | Comma-separated `APK` and `RPM`, built and uploaded in that order | none |
+| `NIGHTLY_INSTALLABLES` | yes | Comma-separated list of `APK` and `RPM`; built and uploaded in that order | none |
 | `NIGHTLY_APK_TASK` | when `APK` is listed | Gradle task that builds the release APK set. It must produce exactly one APK directly under `<module>/build/outputs/release-apks/`: the plain release variant, with no flavour subdirectory such as `<variant>/` and no ABI splits producing several APKs. | none |
 | `NIGHTLY_RPM_TASK` | when `RPM` is listed | Gradle task that builds the RPM | none |
-| `NIGHTLY_GATE` | no | Gate script, relative to the app root | `scripts/ci/verify.sh` |
+| `NIGHTLY_GATE` | no | Gate script relative to the app root | `scripts/ci/verify.sh` |
 
 The file is read, not sourced, with the same syntax as `.sage/scripts.conf`: `KEY=value` lines, a
 value optionally in `'...'` or `"..."`, blank lines and `#` comments (a `#` preceded by whitespace
@@ -188,3 +188,7 @@ and runs every entry point through the template and through a symlink, from a su
 inside `sage/`, from outside any checkout and from SAGE's own checkout; it checks the config defaults
 and that options win over them, and the message for a submodule that is not initialised.
 `/bin/bash scripts/tests/worktree-scripts-test.sh` covers the worktree scripts themselves.
+`/bin/bash scripts/tests/nightly-test.sh` covers the nightly script and its entry point against a
+throwaway app with fake gate, Gradle, `date` and `curl`: configuration syntax and strict errors,
+skipping, gate/build failures, artifact discovery, upload responses, Failed Attempt handling and
+the entry point's missing-submodule message.

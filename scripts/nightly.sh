@@ -87,72 +87,9 @@ task_module() {
   printf '%s' "$mod" | tr ':' '/'
 }
 
-# trim <string>: value with leading and trailing whitespace removed, printed.
-trim() {
-  local s="$1"
-  s="${s#"${s%%[![:space:]]*}"}"
-  s="${s%"${s##*[![:space:]]}"}"
-  printf '%s' "$s"
-}
-
 load_config() {
-  local file="$1" app_root="$2" line n=0 key val inner closed rest tail k item more inst_norm host badt
-  unset NIGHTLY_APP NIGHTLY_HOST NIGHTLY_TOKEN NIGHTLY_INSTALLABLES NIGHTLY_APK_TASK NIGHTLY_RPM_TASK NIGHTLY_GATE 2>/dev/null || true
-  [ -f "$file" ] || { echo "error: $file: not found (a nightly needs a configuration file)" >&2; return 1; }
-  while IFS= read -r line || [ -n "$line" ]; do
-    n=$((n + 1))
-    line="${line%$'\r'}"
-    line="$(trim "$line")"
-    case "$line" in ""|"#"*) continue ;; esac
-    case "$line" in
-      [A-Za-z_]*=*) ;;
-      *) echo "error: $file:$n: malformed line (expected KEY=value)" >&2; return 1 ;;
-    esac
-    key="${line%%=*}"
-    val="${line#*=}"
-    case "$key" in
-      *[!A-Za-z0-9_]*) echo "error: $file:$n: malformed line (expected KEY=value)" >&2; return 1 ;;
-    esac
-    # Strip a trailing comment: a # preceded by whitespace and outside quotes.
-    case "$val" in
-      \"*)
-        inner="${val#\"}"
-        closed="${inner%%\"*}"
-        rest="${inner#"$closed"}"
-        rest="${rest#\"}"
-        if [ "$rest" != "$inner" ]; then
-          tail="$(trim "$rest")"
-          case "$tail" in \#*) val="\"$closed\"" ;; esac
-        fi
-        ;;
-      \'*)
-        inner="${val#\'}"
-        closed="${inner%%\'*}"
-        rest="${inner#"$closed"}"
-        rest="${rest#\'}"
-        if [ "$rest" != "$inner" ]; then
-          tail="$(trim "$rest")"
-          case "$tail" in \#*) val="'$closed'" ;; esac
-        fi
-        ;;
-      *)
-        case "$val" in
-          "#"*) val="" ;;
-          *" #"*) val="${val%% #*}" ;;
-          *$'\t#'*) val="${val%%$'\t'#*}" ;;
-        esac
-        val="$(trim "$val")"
-        ;;
-    esac
-    case "$val" in
-      \"*\") val="${val#\"}"; val="${val%\"}" ;;
-      \'*\') val="${val#\'}"; val="${val%\'}" ;;
-    esac
-    case " $CONF_KEYS " in
-      *" $key "*) printf -v "$key" '%s' "$val" ;;
-      *) echo "error: $file:$n: unknown key $key (known: $CONF_KEYS)" >&2; return 1 ;;
-    esac
-  done <"$file"
+  local file="$1" app_root="$2" key val rest k item more inst_norm host badt
+  sage_conf_parse "$file" "$CONF_KEYS" "" 1 || return 1
 
   for k in NIGHTLY_APP NIGHTLY_HOST NIGHTLY_TOKEN NIGHTLY_INSTALLABLES; do
     eval "val=\${$k-}"
@@ -200,7 +137,8 @@ load_config() {
       *,*) item="${rest%%,*}"; rest="${rest#*,}"; more=1 ;;
       *) item="$rest"; more=0 ;;
     esac
-    item="$(trim "$item")"
+    item="${item#"${item%%[![:space:]]*}"}"
+    item="${item%"${item##*[![:space:]]}"}"
     case "$item" in
       APK|RPM) ;;
       *) echo "error: $file: NIGHTLY_INSTALLABLES: bad entry '$item' (expected APK or RPM)" >&2; return 1 ;;
@@ -339,16 +277,16 @@ if [ "$last_ok" -ne 1 ]; then
   exit 1
 fi
 if [ -n "$prev" ] && [ "$prev" = "$head" ]; then
-  echo "nightly: $NIGHTLY_APP $today is already published at commit $head; nothing to do"
+  echo "nightly: $NIGHTLY_APP's last Nightly is already at commit $head; nothing to do"
   exit 0
 fi
 
 # ---- 5. Gate -----------------------------------------------------------------------------------
 echo "nightly: running gate $NIGHTLY_GATE"
 if [ -x "$app/$NIGHTLY_GATE" ]; then
-  ( cd "$app" && unset SAGE_NIGHTLY_DATE; "./$NIGHTLY_GATE" )
+  ( cd "$app" && unset SAGE_NIGHTLY_DATE && exec "./$NIGHTLY_GATE" )
 else
-  ( cd "$app" && unset SAGE_NIGHTLY_DATE; bash "./$NIGHTLY_GATE" )
+  ( cd "$app" && unset SAGE_NIGHTLY_DATE && exec bash "./$NIGHTLY_GATE" )
 fi
 rc=$?
 if [ "$rc" -ne 0 ]; then

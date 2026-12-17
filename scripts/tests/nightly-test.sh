@@ -268,7 +268,7 @@ reset_env() {
   export CURL_UPLOAD_BODY='{"ok":true}'
   export CURL_FAILED_STATUS=201
   export CURL_FAILED_BODY='{"ok":true}'
-  unset CURL_LAST_FAIL CURL_UPLOAD_FAIL CURL_FAILED_FAIL FAKE_GATE_FAIL FAKE_GRADLE_FAIL FAKE_APK_COUNT FAKE_RPM_COUNT FAKE_APK_NAME
+  unset CURL_LAST_FAIL CURL_UPLOAD_FAIL CURL_FAILED_FAIL FAKE_GATE_FAIL FAKE_GRADLE_FAIL FAKE_APK_COUNT FAKE_RPM_COUNT FAKE_APK_NAME SAGE_NIGHTLY_DATE
   : >"$CURL_LOG"; : >"$CURL_AUTH_LOG"; : >"$GRADLE_LOG"; : >"$GATE_LOG"
 }
 
@@ -305,11 +305,14 @@ bad_config() { # bad_config <name> <conf> <want> <where>
 bad_config "missing-key" "$(conf_apk | grep -v '^NIGHTLY_TOKEN=')" "NIGHTLY_TOKEN" "nightly.conf"
 bad_config "unknown-key" "$(conf_apk)
 NIGHTLY_BOGUS=1" "NIGHTLY_BOGUS" "nightly.conf"
+assert_not_contains "config unknown-key: value not echoed" "$ERR" "NIGHTLY_BOGUS=1"
 bad_config "bad-installable" "$(conf_apk | sed 's/^NIGHTLY_INSTALLABLES=.*/NIGHTLY_INSTALLABLES=APK,DEB/')" "DEB" "nightly.conf"
 bad_config "empty-installable" "$(conf_apk | sed 's/^NIGHTLY_INSTALLABLES=.*/NIGHTLY_INSTALLABLES=APK, ,RPM/')" "bad entry" "nightly.conf"
 bad_config "malformed-line" "$(conf_apk)
 this is not a setting" "nightly.conf:6:" ""
+assert_not_contains "config malformed-line: raw line not echoed" "$ERR" "this is not a setting"
 bad_config "bad-app-shape" "$(conf_apk | sed 's/^NIGHTLY_APP=.*/NIGHTLY_APP=Example_App/')" "NIGHTLY_APP" "nightly.conf"
+bad_config "unquoted-leading-space" "$(conf_apk | sed 's/^NIGHTLY_APP=.*/NIGHTLY_APP= example-app/')" "NIGHTLY_APP" "nightly.conf"
 bad_config "bad-host-shape" "$(conf_apk | sed 's#^NIGHTLY_HOST=.*#NIGHTLY_HOST=ftp://apps.example.org#')" "NIGHTLY_HOST" "nightly.conf"
 bad_config "missing-rpm-task" "$(conf_apk | sed 's/^NIGHTLY_INSTALLABLES=.*/NIGHTLY_INSTALLABLES=RPM/')" "NIGHTLY_RPM_TASK" "nightly.conf"
 bad_config "missing-gate" "$(conf_apk)
@@ -345,7 +348,7 @@ reset_env
 export CURL_LAST_BODY="{\"commit\":\"$HEAD\"}"
 run_nightly "$APP" scripts/nightly.sh
 assert_rc "skip when commit matches" 0
-assert_contains "skip says already published" "$OUT" "already published"
+assert_contains "skip says the last Nightly is already at commit" "$OUT" "last Nightly is already at commit $HEAD"
 assert_empty_log "skip: gate never runs" "$GATE_LOG"
 assert_empty_log "skip: gradle never runs" "$GRADLE_LOG"
 assert_contains "skip: checked last-nightly-commit" "$(cat "$CURL_LOG")" "$HOST/api/apps/$APPNAME/last-nightly-commit"
@@ -360,6 +363,7 @@ APP="$TMP/full"
 make_app "$APP" "$(conf_apk_rpm)"
 HEAD="$(g -C "$APP" rev-parse HEAD)"
 reset_env
+export SAGE_NIGHTLY_DATE=991231
 run_nightly "$APP" scripts/nightly.sh
 assert_rc "full run" 0
 assert_contains "full run: output names the app" "$OUT" "$APPNAME"
@@ -370,7 +374,8 @@ assert_contains "full run: output names the RPM" "$OUT" "example-app-nightly-${Y
 assert_no_token_output "full run"
 
 G="$(cat "$GRADLE_LOG")"
-assert_contains "full run: gradle gets YYMMDD" "$G" "DATE=$YYMMDD"
+assert_contains "full run: gradle gets YYMMDD from the clock, not the env var" "$G" "DATE=$YYMMDD"
+assert_not_contains "full run: gradle ignores exported SAGE_NIGHTLY_DATE" "$G" "DATE=991231"
 assert_contains "full run: APK task" "$G" "ARG=:apps:android:collectReleaseApks"
 assert_contains "full run: RPM task" "$G" "ARG=:apps:jvm:packageRpm"
 assert_order "full run: APK built before RPM" "$GRADLE_LOG" "ARG=:apps:android:collectReleaseApks" "ARG=:apps:jvm:packageRpm"

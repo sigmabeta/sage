@@ -437,34 +437,20 @@ The app commits a copy of `sage/scripts/templates/nightly-entry-point.sh` at `sc
 script works in the app root's existing git checkout: it runs the Gate, builds the Installables and
 uploads the Nightly to the host.
 
-`.sage/nightly.conf` is **read, not sourced** (same format as `.sage/scripts.conf`: `KEY=value`
-lines, values optionally in `'...'` or `"..."`, `#` comments, no expansion or command execution).
-An example for an app named `example-app`:
+`.sage/nightly.conf` is **read, not sourced** with the same syntax as `.sage/scripts.conf`
+(`KEY=value` lines, values optionally in `'...'` or `"..."`, `#` comments, no expansion or command
+execution). Its keys, their requiredness, the example configuration and the syntax details are in
+[scripts/README.md](../scripts/README.md) (`.sage/nightly.conf`: the app's nightly settings).
 
-```sh
-NIGHTLY_APP=example-app
-NIGHTLY_HOST=https://apps.example.org
-NIGHTLY_TOKEN=...
-NIGHTLY_INSTALLABLES=APK,RPM
-NIGHTLY_APK_TASK=:apps:android:collectReleaseApks
-NIGHTLY_RPM_TASK=:apps:jvm:packageRpm
-NIGHTLY_GATE=scripts/ci/verify.sh
-```
-
-| Key | Required | Means |
-|---|---|---|
-| `NIGHTLY_APP` | yes | Hosted App name in URLs, `[a-z0-9-]+`. |
-| `NIGHTLY_HOST` | yes | Host base URL, starting `http://` or `https://`; trailing `/`s are stripped. |
-| `NIGHTLY_TOKEN` | yes | Bearer token for the write routes. It is never printed, never in a process argument, and is passed to `curl` only through a private `-K` config file. |
-| `NIGHTLY_INSTALLABLES` | yes | Comma-separated `APK` or `RPM` list; built and uploaded in that order. |
-| `NIGHTLY_APK_TASK` | when `APK` is listed | Gradle task that builds the release APK set, e.g. `:apps:android:collectReleaseApks`. It must produce exactly one APK directly under `<module>/build/outputs/release-apks/` (the plain release variant, no flavour subdirectory such as `<variant>/`, and no ABI splits producing several APKs). |
-| `NIGHTLY_RPM_TASK` | when `RPM` is listed | Gradle task that builds the RPM, e.g. `:apps:jvm:packageRpm`. |
-| `NIGHTLY_GATE` | no | Gate command relative to the app root (default `scripts/ci/verify.sh`). |
-
-A missing required key, an unknown key, a bad Installable entry, a Gradle task with no module
-(`collectReleaseApks`, which should be `:module:collectReleaseApks`) or a bad `NIGHTLY_APP` or
-`NIGHTLY_HOST` shape is a configuration error: a message on stderr and exit 2, before anything runs
-or is posted.
+A missing required key, an unknown key, a malformed line (reported with its file and line number,
+without echoing the raw line, which could contain the token), a bad `NIGHTLY_INSTALLABLES` entry, a
+Gradle task with no module (`collectReleaseApks`, which should be `:module:collectReleaseApks`), a
+missing gate file, a bad `NIGHTLY_APP` or `NIGHTLY_HOST` shape or a `NIGHTLY_TOKEN` containing a
+backslash, double quote or whitespace is a configuration error: a message on stderr and exit 2,
+before anything runs or is posted. The token is never printed, never in a process argument, and is
+passed to `curl` only through a private `-K` config file. The `NIGHTLY_APK_TASK` Gradle task must
+produce exactly one APK directly under `<module>/build/outputs/release-apks/` (the plain release
+variant, no flavour subdirectory such as `<variant>/`, and no ABI splits producing several APKs).
 
 The flow, in order:
 
@@ -475,12 +461,14 @@ The flow, in order:
 3. Read the UTC build date once, as `YYYY-MM-DD` and `YYMMDD` from the same instant.
    `SAGE_NIGHTLY_DATE` is not an input: the date is always today's UTC date.
 4. `GET <host>/api/apps/<app>/last-nightly-commit` (no token). A `200` body is
-   `{"commit":"<full sha>"}` or `{"commit":null}`. If `commit` equals `HEAD`, tonight's commit is
-   already published: print that and exit 0 without running the Gate or building. A network error,
-   non-200 or unparsable body exits 1 without building and without posting a Failed Attempt.
-5. Run the Gate from the app root **without** `SAGE_NIGHTLY_DATE` exported, so it sees its ordinary
-   dev-mode build. A non-zero exit reports a Failed Attempt and exits 1.
-6. For each Installable, in the configured order, run
+   `{"commit":"<full sha>"}` or `{"commit":null}`, where the commit is a 40- or 64-character hex
+   SHA. If `commit` equals `HEAD`, the last Nightly is already at that commit: print that and exit 0
+   without running the Gate or building. A network error, non-200 or unparsable body exits 1
+   without building and without posting a Failed Attempt.
+5. Run the Gate script named by `NIGHTLY_GATE` (relative to the app root, default
+   `scripts/ci/verify.sh`) from the app root **without** `SAGE_NIGHTLY_DATE` exported, so it sees
+   its ordinary dev-mode build. A non-zero exit reports a Failed Attempt and exits 1.
+6. For each Installable listed in `NIGHTLY_INSTALLABLES`, in that order, run
    `SAGE_NIGHTLY_DATE="<YYMMDD>" ./gradlew <task>` from the app root (the variable is exported for
    that build only). The module directory is derived from the task: `:apps:android:collectReleaseApks`
    is module `apps/android`. An APK is discovered as `<module>/build/outputs/release-apks/*.apk` and
