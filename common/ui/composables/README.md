@@ -36,6 +36,19 @@ ListScreen(
 It tags each row with its model type (for UI-test selection) and wraps it in a perf-measurement
 section.
 
+## Active rows and the name/caption/value row
+
+Every built-in clickable row model that carries `active` (`SingleTextListModel`,
+`LabelValueListModel`, the `NameCaption*`, `IconName*` and `ImageName*` rows, `WideItemListModel`
+and `GridImageListModel`) applies `selected` semantics to its clickable root: `true` for the active
+row and `false` otherwise, so accessibility services announce the active row. `SearchResultListModel`
+has no selection state and sets none.
+
+`NameCaptionValueListItem` keeps the name and caption on one line each and gives them the rest of
+the row, while capping the trailing value at 45% of the row's width. The value is end-aligned and
+wraps to at most two lines, ending in an ellipsis after the second; a short value keeps its natural
+width on one vertically centred line.
+
 ## Top bar
 
 `SageTopBar` is a collapsing top bar with a crossfading single-line title, a leading affordance and

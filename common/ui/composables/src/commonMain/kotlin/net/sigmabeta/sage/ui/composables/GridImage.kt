@@ -26,6 +26,7 @@ import net.sigmabeta.sage.ui.composables.previews.SquareConstants
 import net.sigmabeta.sage.ui.composables.subs.CrossfadeImage
 import net.sigmabeta.sage.ui.composables.subs.ElevatedRoundRect
 import net.sigmabeta.sage.ui.composables.subs.TintedText
+import net.sigmabeta.sage.ui.composables.subs.rowSelected
 import net.sigmabeta.sage.ui.composables.subs.TraceSection
 import net.sigmabeta.sage.ui.composables.subs.gridCellOffscreenLayerEnabled
 import net.sigmabeta.sage.appcomm.ActionSink
@@ -115,6 +116,7 @@ private fun GridImageContent(
         // a matching win.
         .then(if (gridCellOffscreenLayerEnabled) OffscreenCellLayer else Modifier)
         .clickable { label.click { actionSink.sendAction(model.clickAction) } }
+        .rowSelected(model.active)
 
     val maxWidthDp = model.maxWidthDp
     if (maxWidthDp != null) {

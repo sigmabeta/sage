@@ -87,6 +87,13 @@ nothing (`selectedPosition == -1`); resolve stored-value defaults first. Track t
 a `String?` in screen state: `toggleExpandedDropdown(current, tapped)` on a header click, `null`
 on a pick.
 
+## Active rows and long values
+
+Row models with an `active` field mark the selected row; the built-in renderers in
+`:common:ui:composables` expose it as `selected` semantics so accessibility services report the
+active row. `NameCaptionValueListModel` caps its value at 45% of the row width, end-aligned and
+wrapping to two lines; short values stay on one vertically centred line.
+
 ## Form rows
 
 `TextFieldListModel`, `ButtonListModel`, `FormMessageListModel` and `CodeBlockListModel` are the

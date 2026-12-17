@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.composables.subs.TintedText
+import net.sigmabeta.sage.ui.composables.subs.rowSelected
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
 import net.sigmabeta.sage.ui.composables.utils.outerFocusPadding
@@ -50,6 +51,7 @@ fun NameCaptionListItem(
             .wrapContentHeight()
             .clip(FocusAreaShape)
             .clickable { actionSink.sendAction(model.clickAction) }
+            .rowSelected(model.active)
             .padding(padding.innerFocusPadding())
     ) {
         Column(
