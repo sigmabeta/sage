@@ -1,12 +1,18 @@
 package net.sigmabeta.sage.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Settings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class IconVectorTest {
+    @Test
+    fun androidUsesMaterialGlyph() {
+        assertEquals(Icons.Default.Android, Icon.Android.vector())
+    }
+
     @Test
     fun settingsUsesMaterialGear() {
         assertEquals(Icons.Default.Settings, Icon.Settings.vector())
@@ -16,6 +22,7 @@ class IconVectorTest {
     fun everyIconResolvesToANamedVector() {
         val icons: List<Icon> = listOf(
             Icon.Album,
+            Icon.Android,
             Icon.Back,
             Icon.Browse,
             Icon.Calendar,

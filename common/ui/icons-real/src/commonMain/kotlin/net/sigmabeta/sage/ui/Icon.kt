@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.FeaturedPlayList
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.DateRange
@@ -51,6 +52,7 @@ import net.sigmabeta.sage.ui.icons.IcTagBlack24dp
 
 fun Icon.vector(): ImageVector = when (this) {
     is Icon.Album -> SageMaterialVectors.IcAlbum24dp
+    is Icon.Android -> Icons.Default.Android
     is Icon.Back -> Icons.AutoMirrored.Default.ArrowBack
     is Icon.Browse -> Icons.AutoMirrored.Default.List
     is Icon.Calendar -> Icons.Default.DateRange

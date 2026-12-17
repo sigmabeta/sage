@@ -7,7 +7,8 @@ The `:real` half of the icons abstraction: `:common:ui:icons-api` declares the
 and this module supplies the actual `ImageVector` for each via the `Icon.vector()`
 extension. Most icons resolve to `Icons.Default.*`/`Icons.AutoMirrored.Default.*` from
 `material-icons-extended` (for example `Settings` maps to `Icons.Default.Settings`, the
-standard Material gear); a handful that have no Material equivalent are hand-built
+standard Material gear, and `Android` maps to `Icons.Default.Android`, the Material
+robot glyph); a handful that have no Material equivalent are hand-built
 vector assets under `SageMaterialVectors`.
 
 ## Contents

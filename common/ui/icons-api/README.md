@@ -2,7 +2,7 @@
 
 > The `Icon` vocabulary — every icon the UI can name, with no graphics attached.
 
-A single sealed interface enumerating the app's semantic icons (`Play`, `Pause`,
+A single sealed interface enumerating the app's semantic icons (`Android`, `Play`, `Pause`,
 `Search`, `Settings`, `Shuffle`, …). It carries **no** vector assets — those live in
 `:common:ui:icons-real`. This api/real split keeps the lightweight icon
 *identifiers* free of the heavy Compose `material-icons-extended` dependency.
