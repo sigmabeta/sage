@@ -86,10 +86,16 @@ authlog="${CURL_AUTH_LOG:?}"
   for a in "$@"; do printf 'ARG:%s\n' "$a"; done
 } >>"$log"
 
+if [ "${1:-}" != "-q" ]; then
+  echo "fake curl: first argument must be -q, got: ${1:-none}" >&2
+  exit 97
+fi
+
 out=""; writeout=""; url=""; cfg=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    -s|--silent|-S|--show-error|-sS) shift ;;
+    -q|-s|--silent|-S|--show-error|-sS) shift ;;
+    --connect-timeout|--max-time) shift 2 ;;
     -K|--config)
       cfg="$2"
       if [ -n "$cfg" ]; then
@@ -223,7 +229,8 @@ else
   outdir="$modpath/build/outputs/release-apks"
   count="${FAKE_APK_COUNT:-1}"
   mkdir -p "$outdir"
-  if [ "$count" -ge 1 ]; then : >"$outdir/app-${SAGE_NIGHTLY_DATE}.apk"; fi
+  apk1="${FAKE_APK_NAME:-app-${SAGE_NIGHTLY_DATE}.apk}"
+  if [ "$count" -ge 1 ]; then : >"$outdir/$apk1"; fi
   if [ "$count" -ge 2 ]; then : >"$outdir/app-2-${SAGE_NIGHTLY_DATE}.apk"; fi
 fi
 exit 0
@@ -261,7 +268,7 @@ reset_env() {
   export CURL_UPLOAD_BODY='{"ok":true}'
   export CURL_FAILED_STATUS=201
   export CURL_FAILED_BODY='{"ok":true}'
-  unset CURL_LAST_FAIL CURL_UPLOAD_FAIL CURL_FAILED_FAIL FAKE_GATE_FAIL FAKE_GRADLE_FAIL FAKE_APK_COUNT FAKE_RPM_COUNT
+  unset CURL_LAST_FAIL CURL_UPLOAD_FAIL CURL_FAILED_FAIL FAKE_GATE_FAIL FAKE_GRADLE_FAIL FAKE_APK_COUNT FAKE_RPM_COUNT FAKE_APK_NAME
   : >"$CURL_LOG"; : >"$CURL_AUTH_LOG"; : >"$GRADLE_LOG"; : >"$GATE_LOG"
 }
 
@@ -305,6 +312,14 @@ this is not a setting" "nightly.conf:6:" ""
 bad_config "bad-app-shape" "$(conf_apk | sed 's/^NIGHTLY_APP=.*/NIGHTLY_APP=Example_App/')" "NIGHTLY_APP" "nightly.conf"
 bad_config "bad-host-shape" "$(conf_apk | sed 's#^NIGHTLY_HOST=.*#NIGHTLY_HOST=ftp://apps.example.org#')" "NIGHTLY_HOST" "nightly.conf"
 bad_config "missing-rpm-task" "$(conf_apk | sed 's/^NIGHTLY_INSTALLABLES=.*/NIGHTLY_INSTALLABLES=RPM/')" "NIGHTLY_RPM_TASK" "nightly.conf"
+bad_config "missing-gate" "$(conf_apk)
+NIGHTLY_GATE=scripts/ci/missing.sh" "NIGHTLY_GATE" "nightly.conf"
+bad_config "token-backslash" "$(conf_apk | sed 's|^NIGHTLY_TOKEN=.*|NIGHTLY_TOKEN=test\\token|')" "NIGHTLY_TOKEN" "nightly.conf"
+assert_not_contains "config token-backslash: token not printed" "$ERR" 'test\token'
+bad_config "token-quote" "$(conf_apk | sed 's|^NIGHTLY_TOKEN=.*|NIGHTLY_TOKEN=test"token|')" "NIGHTLY_TOKEN" "nightly.conf"
+assert_not_contains "config token-quote: token not printed" "$ERR" 'test"token'
+bad_config "token-space" "$(conf_apk | sed 's|^NIGHTLY_TOKEN=.*|NIGHTLY_TOKEN=test token|')" "NIGHTLY_TOKEN" "nightly.conf"
+assert_not_contains "config token-space: token not printed" "$ERR" "test token"
 
 # ============================================================================
 # 2. Dirty tree
@@ -376,6 +391,10 @@ assert_not_contains "full run: token never in curl argv" "$C" "$TOKEN"
 assert_not_contains "full run: no Failed Attempt" "$C" "failed-attempts"
 assert_contains "full run: token in -K config" "$(cat "$CURL_AUTH_LOG")" "header = \"Authorization: Bearer $TOKEN\""
 assert_eq "full run: one auth config (upload only)" "1" "$(grep -c '=== config ===' "$CURL_AUTH_LOG")"
+assert_eq "full run: every curl call starts with -q" "$(grep -c '^ARG:-q$' "$CURL_LOG")" "$(grep -c '^=== call ===$' "$CURL_LOG")"
+assert_contains "full run: curl connect timeout" "$C" "ARG:--connect-timeout"
+assert_contains "full run: GET max-time 60" "$C" "ARG:--max-time"
+assert_contains "full run: upload max-time 3600" "$C" "ARG:3600"
 
 # ============================================================================
 # 5. Previous commit present: changelog order and JSON escaping
@@ -421,6 +440,9 @@ assert_contains "gate failure: JSON content type" "$C" "HEADER:Content-Type: app
 assert_not_contains "gate failure: no upload" "$C" "URL:$HOST/api/apps/$APPNAME/nightlies"
 assert_not_contains "gate failure: token not in argv" "$C" "$TOKEN"
 assert_contains "gate failure: token in -K config" "$(cat "$CURL_AUTH_LOG")" "header = \"Authorization: Bearer $TOKEN\""
+assert_contains "gate failure: Failed Attempt curl starts with -q" "$C" "=== call ===$'\n'ARG:-q"
+assert_contains "gate failure: Failed Attempt has timeouts" "$C" "ARG:--connect-timeout"
+assert_contains "gate failure: Failed Attempt max-time 60" "$C" "ARG:--max-time"
 assert_eq "gate failure: Failed Attempt posted once" "1" "$(grep -c 'URL:.*failed-attempts' "$CURL_LOG")"
 assert_no_token_output "gate failure"
 
@@ -461,6 +483,10 @@ run_artifact_failure() { # run_artifact_failure <name> <conf> <gradle-env assign
 
 run_artifact_failure "apk-zero" "$(conf_apk)" "zero APKs" FAKE_APK_COUNT=0
 run_artifact_failure "apk-two" "$(conf_apk)" "two APKs" FAKE_APK_COUNT=2
+run_artifact_failure "apk-semicolon" "$(conf_apk)" "APK path with semicolon" 'FAKE_APK_NAME=app;bad.apk'
+assert_contains "APK path with semicolon: clear message" "$ERR" "artifact path contains an unsafe character"
+run_artifact_failure "apk-quote" "$(conf_apk)" "APK path with double quote" 'FAKE_APK_NAME=app"bad.apk'
+assert_contains "APK path with double quote: clear message" "$ERR" "artifact path contains an unsafe character"
 run_artifact_failure "rpm-zero" "$(conf_rpm)" "zero RPMs" FAKE_RPM_COUNT=0
 run_artifact_failure "rpm-two" "$(conf_rpm)" "two RPMs in module path wildcard" FAKE_RPM_COUNT=2
 assert_eq "two RPMs: discovered in derived apps/jvm module dir" "2" "$(find "$TMP/rpm-two/apps/jvm/build/compose/binaries/main/rpm" -name '*.rpm' | wc -l | tr -d ' ')"
@@ -506,6 +532,22 @@ assert_rc "last-nightly-commit unparsable" 1
 assert_empty_log "host unparsable: gate" "$GATE_LOG"
 assert_empty_log "host unparsable: gradle" "$GRADLE_LOG"
 assert_not_contains "host unparsable: no Failed Attempt" "$(cat "$CURL_LOG")" "failed-attempts"
+
+reset_env
+export CURL_LAST_BODY='{"commit":"--output=/tmp/evil"}'
+run_nightly "$APP" scripts/nightly.sh
+assert_rc "last-nightly-commit --output value rejected" 1
+assert_empty_log "host --output value: gate" "$GATE_LOG"
+assert_empty_log "host --output value: gradle" "$GRADLE_LOG"
+assert_not_contains "host --output value: no Failed Attempt" "$(cat "$CURL_LOG")" "failed-attempts"
+
+reset_env
+export CURL_LAST_BODY='{"commit":"deadbeef"}'
+run_nightly "$APP" scripts/nightly.sh
+assert_rc "last-nightly-commit short hex rejected" 1
+assert_empty_log "host short hex: gate" "$GATE_LOG"
+assert_empty_log "host short hex: gradle" "$GRADLE_LOG"
+assert_not_contains "host short hex: no Failed Attempt" "$(cat "$CURL_LOG")" "failed-attempts"
 
 # ============================================================================
 # 9. Upload responses

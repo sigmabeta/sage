@@ -457,7 +457,7 @@ NIGHTLY_GATE=scripts/ci/verify.sh
 | `NIGHTLY_HOST` | yes | Host base URL, starting `http://` or `https://`; trailing `/`s are stripped. |
 | `NIGHTLY_TOKEN` | yes | Bearer token for the write routes. It is never printed, never in a process argument, and is passed to `curl` only through a private `-K` config file. |
 | `NIGHTLY_INSTALLABLES` | yes | Comma-separated `APK` or `RPM` list; built and uploaded in that order. |
-| `NIGHTLY_APK_TASK` | when `APK` is listed | Gradle task that builds the release APK set, e.g. `:apps:android:collectReleaseApks`. |
+| `NIGHTLY_APK_TASK` | when `APK` is listed | Gradle task that builds the release APK set, e.g. `:apps:android:collectReleaseApks`. It must produce exactly one APK directly under `<module>/build/outputs/release-apks/` (the plain release variant, no flavour subdirectory such as `<variant>/`, and no ABI splits producing several APKs). |
 | `NIGHTLY_RPM_TASK` | when `RPM` is listed | Gradle task that builds the RPM, e.g. `:apps:jvm:packageRpm`. |
 | `NIGHTLY_GATE` | no | Gate command relative to the app root (default `scripts/ci/verify.sh`). |
 
@@ -485,7 +485,9 @@ The flow, in order:
    that build only). The module directory is derived from the task: `:apps:android:collectReleaseApks`
    is module `apps/android`. An APK is discovered as `<module>/build/outputs/release-apks/*.apk` and
    an RPM as `<module>/build/compose/binaries/main/rpm/*.rpm`; each must match exactly one file.
-   A build or discovery failure reports a Failed Attempt and exits 1.
+   The APK task therefore has to produce one plain release APK directly in
+   `<module>/build/outputs/release-apks/`, not in a flavour subdirectory such as `<variant>/` and not
+   split per ABI into several APKs. A build or discovery failure reports a Failed Attempt and exits 1.
 7. Build the changelog: when there was a previous Nightly, `git log --format=%s <previous>..<HEAD>`,
    one subject per line, newest first; otherwise it is empty. If the previous commit is unknown in
    this clone, the changelog is empty and a warning is printed. Empty lines are dropped and subjects
@@ -506,8 +508,8 @@ The HTTP contract, for an app `<app>` on a host `<host>`:
   - `201` means the Nightly is published.
   - `409` whose body's `error` is `A Nightly already exists for that date` means today's Nightly is
     already published: print that and exit 0 **without** posting a Failed Attempt. An earlier run
-    that uploaded and then failed to report nothing is still a published Nightly. Any other `409`
-    (such as a date outside the retention window) is an upload failure.
+    that uploaded successfully is still a published Nightly even if a later step failed. Any other
+    `409` (such as a date outside the retention window) is an upload failure.
   - Any other status prints the status and response body (never the token), reports a Failed Attempt
     and exits 1.
 - **`POST <host>/api/apps/<app>/failed-attempts`**, `Authorization: Bearer <token>`,

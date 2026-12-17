@@ -35,7 +35,7 @@ Each prints its options with `--help` (except verify-lib.sh, which is sourced, n
 | `scripts/nightly.sh` | entry point for `sage/scripts/nightly.sh` (for an app hosted outside GitHub) |
 | `scripts/benchmark/device-<axis>.sh` | the device benchmark wrappers. The device farm runs this exact path, so it must not move. |
 | `.sage/scripts.conf` | optional: the app's defaults for the scripts above (below) |
-| `.sage/nightly.conf` | optional: the app's nightly settings (below) |
+| `.sage/nightly.conf` | the app's nightly settings (required to run nightlies; below) |
 
 An app adds only the entry points it uses. Its own scripts live next to these in `scripts/dev/` and
 `scripts/ci/`.
@@ -139,7 +139,7 @@ so a branch can change it.
 ## `.sage/nightly.conf`: the app's nightly settings
 
 An app hosted outside GitHub keeps its nightly settings in `.sage/nightly.conf` at its root,
-committed, so every worktree has it:
+committed, so every worktree has it (it is required to run nightlies):
 
 ```sh
 # Nightly settings for this app (sage/scripts/README.md).
@@ -158,7 +158,7 @@ NIGHTLY_GATE=scripts/ci/verify.sh
 | `NIGHTLY_HOST` | yes | Host base URL starting `http://` or `https://`; trailing `/`s are stripped | none |
 | `NIGHTLY_TOKEN` | yes | Bearer token for the host's write routes; never printed or put in a process argument | none |
 | `NIGHTLY_INSTALLABLES` | yes | Comma-separated `APK` and `RPM`, built and uploaded in that order | none |
-| `NIGHTLY_APK_TASK` | when `APK` is listed | Gradle task that builds the release APK set | none |
+| `NIGHTLY_APK_TASK` | when `APK` is listed | Gradle task that builds the release APK set. It must produce exactly one APK directly under `<module>/build/outputs/release-apks/`: the plain release variant, with no flavour subdirectory such as `<variant>/` and no ABI splits producing several APKs. | none |
 | `NIGHTLY_RPM_TASK` | when `RPM` is listed | Gradle task that builds the RPM | none |
 | `NIGHTLY_GATE` | no | Gate script, relative to the app root | `scripts/ci/verify.sh` |
 

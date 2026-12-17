@@ -12,7 +12,9 @@
 #   NIGHTLY_HOST=https://apps.example.org           # required, http:// or https://
 #   NIGHTLY_TOKEN=...                               # required, never printed
 #   NIGHTLY_INSTALLABLES=APK,RPM                    # required, APK/RPM list
-#   NIGHTLY_APK_TASK=:apps:android:collectReleaseApks  # when APK is listed
+#   NIGHTLY_APK_TASK=:apps:android:collectReleaseApks  # when APK is listed; must produce
+#                                                      # exactly one APK directly under
+#                                                      # <module>/build/outputs/release-apks/
 #   NIGHTLY_RPM_TASK=:apps:jvm:packageRpm           # when RPM is listed
 #   NIGHTLY_GATE=scripts/ci/verify.sh               # optional, default scripts/ci/verify.sh
 #
@@ -38,7 +40,10 @@ Keys in .sage/nightly.conf (read, never sourced):
   NIGHTLY_HOST           Host base URL, http:// or https:// (required)
   NIGHTLY_TOKEN          Bearer token for the write routes (required, never printed)
   NIGHTLY_INSTALLABLES   Comma-separated list of APK and RPM (required)
-  NIGHTLY_APK_TASK       Gradle task that builds the release APK set (when APK is listed)
+  NIGHTLY_APK_TASK       Gradle task that builds the release APK set (when APK is listed). It
+                         must produce exactly one APK directly under
+                         <module>/build/outputs/release-apks/ (plain release variant, no flavour
+                         subdirectory such as <variant>/, and no ABI splits producing several APKs)
   NIGHTLY_RPM_TASK       Gradle task that builds the RPM (when RPM is listed)
   NIGHTLY_GATE           Gate script relative to the app root (default scripts/ci/verify.sh)
 EOF
@@ -91,7 +96,7 @@ trim() {
 }
 
 load_config() {
-  local file="$1" line n=0 key val inner closed rest tail k item more inst_norm host digits
+  local file="$1" app_root="$2" line n=0 key val inner closed rest tail k item more inst_norm host badt
   unset NIGHTLY_APP NIGHTLY_HOST NIGHTLY_TOKEN NIGHTLY_INSTALLABLES NIGHTLY_APK_TASK NIGHTLY_RPM_TASK NIGHTLY_GATE 2>/dev/null || true
   [ -f "$file" ] || { echo "error: $file: not found (a nightly needs a configuration file)" >&2; return 1; }
   while IFS= read -r line || [ -n "$line" ]; do
@@ -163,6 +168,15 @@ load_config() {
       return 1 ;;
   esac
 
+  badt=0
+  case "$NIGHTLY_TOKEN" in *'\'*) badt=1 ;; esac
+  case "$NIGHTLY_TOKEN" in *'"'*) badt=1 ;; esac
+  case "$NIGHTLY_TOKEN" in *[[:space:]]*) badt=1 ;; esac
+  if [ "$badt" -eq 1 ]; then
+    echo "error: $file: NIGHTLY_TOKEN must not contain a backslash, a double quote or whitespace" >&2
+    return 1
+  fi
+
   host="$NIGHTLY_HOST"
   while :; do
     case "$host" in
@@ -220,11 +234,15 @@ load_config() {
   else
     case "$NIGHTLY_GATE" in ./*) NIGHTLY_GATE="${NIGHTLY_GATE#./}" ;; esac
   fi
+  if [ ! -f "$app_root/$NIGHTLY_GATE" ]; then
+    echo "error: $file: NIGHTLY_GATE not found: $NIGHTLY_GATE" >&2
+    return 1
+  fi
   return 0
 }
 
 CONF="$app/.sage/nightly.conf"
-load_config "$CONF" || exit 2
+load_config "$CONF" "$app" || exit 2
 
 # ---- precondition: commit, clean tree, UTC date ------------------------------------------------
 head="$(git -C "$app" rev-parse HEAD 2>/dev/null)" || { echo "error: $app is not a git checkout" >&2; exit 2; }
@@ -258,10 +276,7 @@ auth_cfg=""
 ensure_auth() {
   [ -n "$auth_cfg" ] && return 0
   auth_cfg="$RUN_TMP/auth.conf"
-  local esc
-  esc="${NIGHTLY_TOKEN//\\/\\\\}"
-  esc="${esc//\"/\\\"}"
-  ( umask 077; printf 'header = "Authorization: Bearer %s"\n' "$esc" >"$auth_cfg" )
+  ( umask 077; printf 'header = "Authorization: Bearer %s"\n' "$NIGHTLY_TOKEN" >"$auth_cfg" )
   chmod 600 "$auth_cfg" 2>/dev/null || true
 }
 
@@ -273,7 +288,7 @@ report_failed_attempt() {
   local bodyfile="$RUN_TMP/failed.json" out="$RUN_TMP/failed.body" err="$RUN_TMP/failed.err" st rc
   ( umask 077; printf '{"date":"%s","commit":"%s"}' "$today" "$head" >"$bodyfile" )
   chmod 600 "$bodyfile" 2>/dev/null || true
-  st="$(curl -sS -K "$auth_cfg" -H 'Content-Type: application/json' --data-binary "@$bodyfile" -o "$out" -w '%{http_code}' "$api/failed-attempts" 2>"$err")"
+  st="$(curl -q -sS --connect-timeout 30 --max-time 60 -K "$auth_cfg" -H 'Content-Type: application/json' --data-binary "@$bodyfile" -o "$out" -w '%{http_code}' "$api/failed-attempts" 2>"$err")"
   rc=$?
   if [ "$rc" -ne 0 ]; then
     echo "warning: could not report the Failed Attempt: $(cat "$err" 2>/dev/null)" >&2
@@ -294,7 +309,7 @@ fail_run() {
 # ---- 4. last Nightly commit --------------------------------------------------------------------
 last_body="$RUN_TMP/last.body"
 last_err="$RUN_TMP/last.err"
-status="$(curl -sS -o "$last_body" -w '%{http_code}' "$api/last-nightly-commit" 2>"$last_err")"
+status="$(curl -q -sS --connect-timeout 30 --max-time 60 -o "$last_body" -w '%{http_code}' "$api/last-nightly-commit" 2>"$last_err")"
 rc=$?
 if [ "$rc" -ne 0 ]; then
   echo "error: could not reach $NIGHTLY_HOST: $(cat "$last_err" 2>/dev/null)" >&2
@@ -310,7 +325,16 @@ is_null=no
 case "$flat" in
   *'"commit"'*) printf '%s' "$flat" | grep -Eq '"commit"[[:space:]]*:[[:space:]]*null' && is_null=yes ;;
 esac
-if [ -z "$prev" ] && [ "$is_null" != yes ]; then
+last_ok=1
+if [ -n "$prev" ]; then
+  case "$prev" in
+    *[!0123456789abcdefABCDEF]*) last_ok=0 ;;
+  esac
+  if [ "${#prev}" -ne 40 ] && [ "${#prev}" -ne 64 ]; then last_ok=0; fi
+else
+  [ "$is_null" = yes ] || last_ok=0
+fi
+if [ "$last_ok" -ne 1 ]; then
   echo "error: unparsable last-nightly-commit response: $(cat "$last_body" 2>/dev/null)" >&2
   exit 1
 fi
@@ -364,6 +388,9 @@ while :; do
   if [ "$count" -ne 1 ]; then
     fail_run "expected exactly one $kind artifact in $artdir, found $count"
   fi
+  case "$found" in
+    *';'*|*'"'*) fail_run "artifact path contains an unsafe character (';' or double quote): $found" ;;
+  esac
   PART_NAMES[${#PART_NAMES[@]}]="$kind"
   PART_FILES[${#PART_FILES[@]}]="$found"
   [ "$more" = 1 ] || break
@@ -423,7 +450,7 @@ echo "nightly: uploading $NIGHTLY_APP $today ($head)"
 ensure_auth
 upload_body="$RUN_TMP/upload.body"
 upload_err="$RUN_TMP/upload.err"
-set -- -sS -K "$auth_cfg" -o "$upload_body" -w '%{http_code}' -F "metadata=<$meta"
+set -- -q -sS --connect-timeout 30 --max-time 3600 -K "$auth_cfg" -o "$upload_body" -w '%{http_code}' -F "metadata=<$meta"
 i=0
 while [ "$i" -lt "${#PART_NAMES[@]}" ]; do
   set -- "$@" -F "${PART_NAMES[$i]}=@${PART_FILES[$i]}"
