@@ -60,6 +60,8 @@ internal const val SHELL_TOP_BAR_TAG = "sage-tab-shell-top-bar"
  *   applies from the screen's first frame), falling back to [defaultChrome] and the current tab's
  *   label. [SageNavScaffold] is the only gate on the top bar's visibility, so it animates.
  * - [LocalShellNavigator] is provided to every screen.
+ * - Each tab has one shared `ViewModelStoreOwner`, scoped to its root, which every screen on the
+ *   tab's stack can reach with [shellTabViewModelStoreOwner].
  * - When [LocalShellBrowserNavigation] provides a bridge, the shell reports each route as a
  *   [ShellTarget] and lets the bridge own Back while an app history entry exists behind the
  *   current one. Without a bridge nothing about navigation changes.

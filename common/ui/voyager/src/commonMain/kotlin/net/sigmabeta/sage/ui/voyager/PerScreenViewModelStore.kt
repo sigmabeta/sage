@@ -2,7 +2,6 @@ package net.sigmabeta.sage.ui.voyager
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -54,15 +53,37 @@ fun WithPerScreenViewModelStore(screen: Screen, content: @Composable () -> Unit)
     }
 }
 
+/**
+ * A [ViewModelStoreOwner] that lives exactly as long as [screen] stays in the current navigator's
+ * stack, for view models that several screens of that navigator share: typically a stack's root,
+ * whose state a screen pushed above it reads and updates.
+ *
+ * It is a second store for [screen], separate from the one [WithPerScreenViewModelStore] gives it,
+ * so a plain `viewModel()` in any screen keeps its per-screen meaning; code that wants the shared
+ * instance asks for it with `viewModel(viewModelStoreOwner = owner)` (or provides [owner] as
+ * `LocalViewModelStoreOwner` around the lookup).
+ *
+ * Call it inside the navigator whose stack holds [screen], at a position that stays composed while
+ * any screen that uses it is shown: above the navigator's per-screen content, not inside [screen]'s
+ * own content, which leaves composition while another screen covers it. The store is cleared once,
+ * when Voyager disposes [screen] (it is popped, or its navigator leaves for good), on the same
+ * rules as the per-screen store: per host and navigator slot on Android, keyed by `screen.key` on
+ * JVM and JS.
+ */
+@Composable
+fun rememberScreenScopeViewModelStoreOwner(screen: Screen): ViewModelStoreOwner {
+    val host = currentScreenStoreHost()
+    if (host != null) return rememberHostScopedScreenStoreEntry(host, screen, SCREEN_SCOPE)
+    return screen.rememberScreenModel(tag = SCREEN_SCOPE) { ViewModelStoreHolder() }.owner
+}
+
+/** Tells a screen's screen-scope store apart from its own store. */
+internal const val SCREEN_SCOPE = "net.sigmabeta.sage.ui.voyager.screen-scope"
+
 @Composable
 private fun ScreenModelScopedStore(screen: Screen, content: @Composable () -> Unit) {
     val holder = screen.rememberScreenModel { ViewModelStoreHolder() }
-    val owner = remember(holder) {
-        object : ViewModelStoreOwner {
-            override val viewModelStore: ViewModelStore = holder.store
-        }
-    }
-    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+    CompositionLocalProvider(LocalViewModelStoreOwner provides holder.owner) {
         content()
     }
 }
@@ -70,6 +91,10 @@ private fun ScreenModelScopedStore(screen: Screen, content: @Composable () -> Un
 /** Owns one screen's store; Voyager calls [onDispose] when the screen leaves the back stack. */
 private class ViewModelStoreHolder : ScreenModel {
     val store = ViewModelStore()
+
+    val owner: ViewModelStoreOwner = object : ViewModelStoreOwner {
+        override val viewModelStore: ViewModelStore = store
+    }
 
     override fun onDispose() {
         store.clear()

@@ -17,6 +17,8 @@ kotlin {
                 api(projects.common.appcomm)
                 // `Screen` appears in the store's public signature.
                 api(libs.voyager.screenmodel)
+                // rememberScreenScopeViewModelStoreOwner returns a ViewModelStoreOwner.
+                api(libs.androidx.lifecycle.viewmodel)
 
                 // The host-scoped store reads the screen's navigator to tell whether it was popped.
                 implementation(libs.voyager.navigator)

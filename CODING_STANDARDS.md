@@ -144,6 +144,10 @@ is genuinely Android-only; a core that compiles for the host keeps the host buil
 - The app-scope contribution is a factory, not the instance. The screen's `ViewModelStore` owns the
   instance: it survives while the screen stays in the back stack and is cleared when the screen is
   popped. Never mark a screen ViewModel `@SingleIn`; popping and re-pushing must build a fresh one.
+- State a tab root owns and a screen pushed above it shares (a selection and its pushed detail)
+  lives in one ViewModel resolved from the tab's shared store, `shellTabViewModelStoreOwner()`
+  (see `common/ui/tab-shell/README.md`), not in an app-scoped singleton or a hand-off between two
+  ViewModels.
 - `viewModelScope` owns the screen's work. App-lifetime services are `@SingleIn(AppScope::class)`
   and are injected into the ViewModel.
 
