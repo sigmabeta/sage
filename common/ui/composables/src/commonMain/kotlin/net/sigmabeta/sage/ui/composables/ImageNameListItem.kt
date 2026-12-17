@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.composables.subs.CrossfadeImage
 import net.sigmabeta.sage.ui.composables.subs.ElevatedCircle
 import net.sigmabeta.sage.ui.composables.subs.TintedText
+import net.sigmabeta.sage.ui.composables.subs.rowSelected
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.ui.composables.utils.ImageSize
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
@@ -80,6 +81,7 @@ fun ImageNameListItem(
             .wrapContentHeight()
             .clip(FocusAreaShape)
             .clickable { actionSink.sendAction(clickAction) }
+            .rowSelected(active)
             .padding(padding.innerFocusPadding())
             .padding(vertical = 4.dp)
     ) {

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.composables.subs.CrossfadeImage
 import net.sigmabeta.sage.ui.composables.subs.ElevatedCircle
 import net.sigmabeta.sage.ui.composables.subs.TintedText
+import net.sigmabeta.sage.ui.composables.subs.rowSelected
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.ui.composables.utils.ImageSize
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
@@ -52,6 +53,7 @@ fun ImageNameCaptionListItem(
         actionSink,
         modifier,
         padding,
+        selected = model.active,
     )
 }
 
@@ -72,6 +74,7 @@ fun ImageNameCaptionListItem(
         actionSink,
         modifier,
         padding,
+        selected = null,
     )
 }
 
@@ -87,6 +90,7 @@ private fun ImageNameCaptionListItem(
     actionSink: ActionSink,
     modifier: Modifier,
     padding: PaddingValues,
+    selected: Boolean?,
 ) {
     val textColor = animateColorAsState(
         targetValue = if (active) {
@@ -106,6 +110,7 @@ private fun ImageNameCaptionListItem(
             .wrapContentHeight()
             .clip(FocusAreaShape)
             .clickable { actionSink.sendAction(clickAction) }
+            .then(if (selected != null) Modifier.rowSelected(selected) else Modifier)
             .padding(padding.innerFocusPadding())
     ) {
         ElevatedCircle(

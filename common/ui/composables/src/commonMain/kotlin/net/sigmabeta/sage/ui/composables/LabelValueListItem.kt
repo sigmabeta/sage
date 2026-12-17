@@ -77,6 +77,7 @@ fun LabelValueListItem(
         onClick = { actionSink.sendAction(model.clickAction) },
         onClickLabel = onClickLabel,
         accyStateDescription = null, // It already reads out both strings
+        selected = model.active,
         modifier = modifier,
         padding = padding,
         labelColor = labelColor,

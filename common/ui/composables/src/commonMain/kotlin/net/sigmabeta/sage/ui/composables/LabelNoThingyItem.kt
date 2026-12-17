@@ -43,6 +43,7 @@ fun LabelNoThingyItem(
         thingy = {},
         onClick = { actionSink.sendAction(action) },
         onClickLabel = onClickLabel,
+        selected = model.active,
         modifier = modifier,
         padding = padding,
         labelColor = labelColor,

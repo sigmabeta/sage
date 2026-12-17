@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +35,7 @@ fun LabeledThingy(
     onClick: () -> Unit,
     onClickLabel: String?,
     accyStateDescription: String? = null,
+    selected: Boolean? = null,
     modifier: Modifier,
     padding: PaddingValues,
     labelColor: State<Color>? = null,
@@ -53,6 +55,7 @@ fun LabeledThingy(
             .padding(padding.innerFocusPadding())
             .semantics {
                 accyStateDescription?.let { stateDescription = it }
+                selected?.let { value -> this.selected = value }
             },
         labelColor = labelColor,
         labelFontWeight = labelFontWeight,
