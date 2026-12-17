@@ -11,6 +11,7 @@ import net.sigmabeta.sage.ui.perf.WithMeasurementComponent
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.ButtonListModel
 import net.sigmabeta.sage.components.CheckableListModel
+import net.sigmabeta.sage.components.CodeBlockListModel
 import net.sigmabeta.sage.components.CollapsibleDetailsListModel
 import net.sigmabeta.sage.components.ConfirmationListModel
 import net.sigmabeta.sage.components.CtaListModel
@@ -87,6 +88,8 @@ private fun ListModel.BuiltInContent(sink: ActionSink, debug: Boolean, mod: Modi
         is ButtonListModel -> ButtonListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 
         is CheckableListModel -> LabelCheckboxItem(model = this, actionSink = sink, modifier = mod, padding = pad)
+
+        is CodeBlockListModel -> CodeBlockListItem(model = this, modifier = mod, padding = pad)
 
         is CollapsibleDetailsListModel -> CollapsibleDetailsListItem(model = this, modifier = mod, padding = pad)
 

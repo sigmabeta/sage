@@ -31,7 +31,8 @@ lives in the consuming UI layer.
   (one step button's action, enabled state and accessibility description), `EditTextListModel`,
   `ConfirmationListModel`, `CtaListModel`.
 - **Form rows** — `TextFieldListModel`, `ButtonListModel` (with `ButtonEmphasis`),
-  `FormMessageListModel` (with `FormMessageTone`): the shared rows a form screen emits.
+  `FormMessageListModel` (with `FormMessageTone`), `CodeBlockListModel`: the shared rows a form
+  screen emits.
 - **Containers & sections** — `SectionListModel`, `SubsectionListModel`,
   `HorizontalScrollerListModel`, `CollapsibleDetailsListModel`.
 - **State / status rows** — `EmptyStateListModel`, `ErrorStateListModel`,
@@ -88,12 +89,16 @@ on a pick.
 
 ## Form rows
 
-`TextFieldListModel`, `ButtonListModel` and `FormMessageListModel` are the rows a form screen emits,
-each with a built-in renderer in `:common:ui:composables`. `TextFieldListModel` is a labelled,
-single-line text field with optional `placeholder`, `supportingText` and `isError` states;
-`ButtonListModel` is a full-width filled (`ButtonEmphasis.PRIMARY`, default) or outlined
-(`SECONDARY`) button; `FormMessageListModel` is a line of `INFO` (default), `HEADING` or `ERROR`
-text. Use these instead of `EditTextListModel` or `CtaListModel`:
+`TextFieldListModel`, `ButtonListModel`, `FormMessageListModel` and `CodeBlockListModel` are the
+rows a form screen emits, each with a built-in renderer in `:common:ui:composables`.
+`TextFieldListModel` is a labelled, single-line text field with optional `placeholder`,
+`supportingText` and `isError` states; `ButtonListModel` is a full-width filled
+(`ButtonEmphasis.PRIMARY`, default) or outlined (`SECONDARY`) button; `FormMessageListModel` is a
+line of `INFO` (default), `HEADING` or `ERROR` text; `CodeBlockListModel(text, dataId, label = "")`
+is a selectable monospace block for a command, path or other text the user copies exactly. It keeps
+its line breaks, wraps anywhere without truncating or scrolling sideways, and takes an optional
+label above the block; it is not clickable and sends no actions. Use these instead of
+`EditTextListModel` or `CtaListModel`:
 
 - `EditTextListModel` is a self-contained inline edit with its own cancel/submit buttons that
   reports once on submit. A form field has no buttons of its own, reports every keystroke and can
@@ -102,8 +107,8 @@ text. Use these instead of `EditTextListModel` or `CtaListModel`:
 
 **Stable ids.** A field's `id` identifies it in
 `SageAction.TextFieldChanged(id, text)` / `SageAction.TextFieldDone(id)` and is its `dataId`. A
-button's and a message's `dataId` are the caller's own stable ids, never derived from the label or
-text, so a changing label keeps the row in its list slot. Ids must be unique within the screen's
+button's, a message's and a code block's `dataId` are the caller's own stable ids, never derived
+from the label or text, so a changing label or text keeps the row in its list slot. Ids must be unique within the screen's
 list across row types; derive them from stable names rather than text that changes or is
 translated.
 
