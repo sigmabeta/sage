@@ -6,7 +6,8 @@ The `:real` half of the icons abstraction: `:common:ui:icons-api` declares the
 `Icon` sealed interface (a `data object` per logical icon) with no Compose dependency,
 and this module supplies the actual `ImageVector` for each via the `Icon.vector()`
 extension. Most icons resolve to `Icons.Default.*`/`Icons.AutoMirrored.Default.*` from
-`material-icons-extended`; a handful that have no Material equivalent are hand-built
+`material-icons-extended` (for example `Settings` maps to `Icons.Default.Settings`, the
+standard Material gear); a handful that have no Material equivalent are hand-built
 vector assets under `SageMaterialVectors`.
 
 ## Contents
