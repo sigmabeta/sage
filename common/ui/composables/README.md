@@ -1,12 +1,13 @@
 # `:common:ui:composables`
 
-> Shared Compose UI building blocks: `CollageLayout` and the `ListModel` renderer suite.
+> Shared Compose UI building blocks: `CollageLayout`, `LogView` and the `ListModel` renderer suite.
 
 The home for `@Composable` code that more than one consuming app needs and that isn't a screen
-scaffold (those live in `:common:ui:list-screens`). It holds two things:
+scaffold (those live in `:common:ui:list-screens`). It holds three things:
 
 1. `CollageLayout` — a layout tile for multi-image collages.
-2. The **`ListModel` renderer suite** — the built-in `@Composable` renderers for every
+2. `LogView` — a growing monospace log that keeps its end in view.
+3. The **`ListModel` renderer suite** — the built-in `@Composable` renderers for every
    `net.sigmabeta.sage.components.ListModel` type SAGE ships, dispatched from one entry point
    (`ListModel.Content`) and customisable through one CompositionLocal config
    (`ProvideSageRenderers` / `SageRenderers`).
@@ -273,6 +274,19 @@ rows.
   `SelectionContainer` run: it keeps its line breaks, wraps anywhere and never truncates or
   scrolls sideways.
 
+## Log view
+
+`LogView(text, modifier, contentDescription)` shows a growing monospace log in a
+`surfaceContainerLow` block with 12 dp corners and 12 dp padding, filling the height it is given.
+The text is `bodySmall` size and line height in `FontFamily.Monospace` (`onSurface`), selectable
+through a `SelectionContainer` and wrapping anywhere. It scrolls vertically and keeps its end in
+view as `text` grows. An empty log still draws the block, so a pane does not jump when output
+starts.
+
+The view is not a live region: a build log would never stop announcing. The caller's
+`contentDescription` names it for accessibility; a `null` or blank description adds no label.
+The composable is app-agnostic and holds no log state of its own.
+
 ## Shared elements and the artwork handoff
 
 The image renderers animate one screen's artwork into the next. Four locals drive it, and they stay
@@ -327,6 +341,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | File | What it is |
 | --- | --- |
 | `CollageLayout.kt` | `CollageLayout(tileCount, modifier, spacing, tile)` — tiles 1–4 slots into one image. Pairs with `ImageCollage` in `:common:images`. |
+| `LogView.kt` | `LogView(text, modifier, contentDescription)` — a growing selectable monospace log that follows its end (see above). |
 | `ComposableMapping.kt` | `ListModel.Content` — the built-in renderer dispatch. |
 | `SageRenderers.kt` | `SageRenderers` / `SageRendererStyle` / `ListModelContent` and the `ProvideSageRenderers` local. |
 | `LocalSageStringProvider.kt` | `LocalSageStringProvider` and the `SageStringId.text*()` helpers. |
