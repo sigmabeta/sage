@@ -427,6 +427,97 @@ jobs:
 takes the `date` and `sha` back, attaches the `nightly-*` artifacts and replaces the release. The app
 dispatches its site itself, from a job that needs `publish`; see [Pages](#pages).
 
+### Nightlies for apps hosted outside GitHub
+
+An app without GitHub Actions, hosted on its own server, publishes its nightly with one shared
+script, `sage/scripts/nightly.sh`, run once a day from its checkout (by cron, a timer or a runner).
+The app commits a copy of `sage/scripts/templates/nightly-entry-point.sh` at `scripts/nightly.sh`
+(the same copy-not-symlink design as the developer entry points; it runs
+`sage/scripts/nightly.sh` and passes every argument), and its settings in `.sage/nightly.conf`. The
+script works in the app root's existing git checkout: it runs the Gate, builds the Installables and
+uploads the Nightly to the host.
+
+`.sage/nightly.conf` is **read, not sourced** with the same syntax as `.sage/scripts.conf`
+(`KEY=value` lines, values optionally in `'...'` or `"..."`, `#` comments, no expansion or command
+execution). Its keys, their requiredness, the example configuration and the syntax details are in
+[scripts/README.md](../scripts/README.md) (`.sage/nightly.conf`: the app's nightly settings).
+
+A missing required key, an unknown key, a malformed line (reported with its file and line number,
+without echoing the raw line, which could contain the token), a bad `NIGHTLY_INSTALLABLES` entry, a
+Gradle task with no module (`collectReleaseApks`, which should be `:module:collectReleaseApks`), a
+missing gate file, a bad `NIGHTLY_APP` or `NIGHTLY_HOST` shape or a `NIGHTLY_TOKEN` containing a
+backslash, double quote or whitespace is a configuration error: a message on stderr and exit 2,
+before anything runs or is posted. The token is never printed, never in a process argument, and is
+passed to `curl` only through a private `-K` config file. The `NIGHTLY_APK_TASK` Gradle task must
+produce exactly one APK directly under `<module>/build/outputs/release-apks/` (the plain release
+variant, no flavour subdirectory such as `<variant>/`, and no ABI splits producing several APKs).
+
+The flow, in order:
+
+1. Resolve the app root and the commit (`HEAD` of the app checkout). The script never fetches or
+   checks out anything.
+2. Refuse a dirty working tree (untracked ignored files are fine): exit 2, before any network call.
+   A Nightly publishes a commit, and a dirty tree is not that commit.
+3. Read the UTC build date once, as `YYYY-MM-DD` and `YYMMDD` from the same instant.
+   `SAGE_NIGHTLY_DATE` is not an input: the date is always today's UTC date.
+4. `GET <host>/api/apps/<app>/last-nightly-commit` (no token). A `200` body is
+   `{"commit":"<full sha>"}` or `{"commit":null}`, where the commit is a 40- or 64-character hex
+   SHA. If `commit` equals `HEAD`, the last Nightly is already at that commit: print that and exit 0
+   without running the Gate or building. A network error, non-200 or unparsable body exits 1
+   without building and without posting a Failed Attempt.
+5. Run the Gate script named by `NIGHTLY_GATE` (relative to the app root, default
+   `scripts/ci/verify.sh`) from the app root **without** `SAGE_NIGHTLY_DATE` exported, so it sees
+   its ordinary dev-mode build. A non-zero exit reports a Failed Attempt and exits 1.
+6. For each Installable listed in `NIGHTLY_INSTALLABLES`, in that order, run
+   `SAGE_NIGHTLY_DATE="<YYMMDD>" ./gradlew <task>` from the app root (the variable is exported for
+   that build only). The module directory is derived from the task: `:apps:android:collectReleaseApks`
+   is module `apps/android`. An APK is discovered as `<module>/build/outputs/release-apks/*.apk` and
+   an RPM as `<module>/build/compose/binaries/main/rpm/*.rpm`; each must match exactly one file.
+   The APK task therefore has to produce one plain release APK directly in
+   `<module>/build/outputs/release-apks/`, not in a flavour subdirectory such as `<variant>/` and not
+   split per ABI into several APKs. A build or discovery failure reports a Failed Attempt and exits 1.
+7. Build the changelog: when there was a previous Nightly, `git log --format=%s <previous>..<HEAD>`,
+   one subject per line, newest first; otherwise it is empty. If the previous commit is unknown in
+   this clone, the changelog is empty and a warning is printed. Empty lines are dropped and subjects
+   are JSON-escaped.
+8. Upload the Nightly (below). A `201` prints a short success line (app, date, short commit sha,
+   artifacts) and exits 0.
+9. On a Gate, build, discovery or upload failure, report a Failed Attempt (below) and exit 1. A
+   failure to report it is a warning on stderr; the script still exits 1.
+
+The HTTP contract, for an app `<app>` on a host `<host>`:
+
+- **`GET <host>/api/apps/<app>/last-nightly-commit`**, no auth. Returns `200` and
+  `{"commit":"<sha>"}` or `{"commit":null}`. It is the previous Nightly's commit.
+- **`POST <host>/api/apps/<app>/nightlies`**, `Authorization: Bearer <token>`, multipart/form-data
+  with a `metadata` part (plain form field, JSON
+  `{"date":"YYYY-MM-DD","commit":"<full sha>","changelog":["subject",...]}`) and one file part per
+  Installable, named `apk` or `rpm`, in configured order.
+  - `201` means the Nightly is published.
+  - `409` whose body's `error` is `A Nightly already exists for that date` means today's Nightly is
+    already published: print that and exit 0 **without** posting a Failed Attempt. An earlier run
+    that uploaded successfully is still a published Nightly even if a later step failed. Any other
+    `409` (such as a date outside the retention window) is an upload failure.
+  - Any other status prints the status and response body (never the token), reports a Failed Attempt
+    and exits 1.
+- **`POST <host>/api/apps/<app>/failed-attempts`**, `Authorization: Bearer <token>`,
+  `Content-Type: application/json`, body `{"date":"YYYY-MM-DD","commit":"<full sha>"}`. Expects
+  `201`. Reported at most once per run, after a Gate, build, discovery or upload failure while the
+  host is reachable. Not reported when `last-nightly-commit` is unreachable, and not on a duplicate
+  date.
+
+**No early date check.** There is no "today's date already has a Nightly" call before the Gate: a
+Failed Attempt is stored per date and must not be mistaken for tonight's Nightly. Only the `409`
+from the upload decides that today's Nightly is already published, after the Gate and build. A
+Nightly is skipped earlier only when `last-nightly-commit`'s commit is `HEAD`.
+
+**Separate identity.** The Nightly is `<app>-nightly` (for example `example-app-nightly`) so it
+installs beside the release and never replaces it, as in [Nightlies](#nightlies).
+
+**Exit codes:** 0 published or skipped (the commit is already published, or the date's Nightly
+already exists); 1 Gate, build, discovery or host failure (a Failed Attempt is reported when the
+host is reachable); 2 usage, configuration, dirty tree or precondition error before work starts.
+
 ## Pages
 
 The site is a build artifact of the app, published by a Pages workflow. It is **not** a file host:

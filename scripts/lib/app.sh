@@ -42,19 +42,28 @@ sage_app_root() {
   (cd "$super" 2>/dev/null && pwd -P)
 }
 
-# sage_conf_load <dir>: reads <toplevel of dir>/.sage/scripts.conf, if there is one, into SAGE_CONF_<KEY>
-# variables. Every SAGE_CONF_<KEY> is reset first, so a key the file does not set is empty.
+# sage_conf_parse <file> <allowed-keys> <var-prefix> <strict>: reads a read-not-sourced config file
+# into <var-prefix><KEY> variables. Every allowed key is reset to empty first, even when the file is
+# absent, so a key the file does not set is empty. A missing file is not an error; the caller
+# validates anything required.
 #
-# The file is read, not executed: KEY=value lines (a value may be wrapped in '...' or "..."), blank lines
-# and # comments. No expansion, no commands, so `$HOME` stays literally `$HOME`. An unknown key is a
-# warning; a line that is not KEY=value is an error (returns 1, after saying where).
-sage_conf_load() {
-  local top file k line n=0 key val rc=0
+# The file is read, not executed: KEY=value lines (a value may be wrapped in '...' or "..."), blank
+# lines and # comments. No expansion, no commands, so `$HOME` stays literally `$HOME`. A `#` preceded
+# by whitespace and outside quotes starts a comment in an unquoted value; a quoted value keeps its
+# content and may be followed by a comment. Leading blanks in an unquoted value are kept; trailing
+# blanks left by a stripped comment are trimmed.
+#
+# strict=0: an unknown key is a warning and a line that is not KEY=value is an error (returns 1
+# after collecting every line's problem, as scripts.conf has always behaved).
+# strict=1: an unknown key and a malformed line are errors. A malformed line's message names the
+# file and line and never echoes the line (it could contain a secret); returns 1 at the first
+# problem.
+sage_conf_parse() {
+  local file="$1" keys="$2" prefix="$3" strict="$4"
+  local k line n=0 key val inner closed rest tail rc=0
   set -f
-  for k in $SAGE_CONF_KEYS; do eval "SAGE_CONF_$k="; done
+  for k in $keys; do printf -v "${prefix}${k}" '%s' ""; done
   set +f
-  top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || return 0
-  file="$top/$SAGE_CONF_FILE"
   [ -f "$file" ] || return 0
   while IFS= read -r line || [ -n "$line" ]; do
     n=$((n + 1))
@@ -65,11 +74,27 @@ sage_conf_load() {
     case "$line" in ""|"#"*) continue ;; esac
     case "$line" in
       [A-Za-z_]*=*) ;;
-      *) echo "error: $file:$n: not KEY=value: $line" >&2; rc=1; continue ;;
+      *)
+        if [ "$strict" = 1 ]; then
+          echo "error: $file:$n: malformed line (expected KEY=value)" >&2
+          return 1
+        fi
+        echo "error: $file:$n: not KEY=value: $line" >&2
+        rc=1
+        continue ;;
     esac
     key="${line%%=*}"
     val="${line#*=}"
-    case "$key" in *[!A-Za-z0-9_]*) echo "error: $file:$n: not KEY=value: $line" >&2; rc=1; continue ;; esac
+    case "$key" in
+      *[!A-Za-z0-9_]*)
+        if [ "$strict" = 1 ]; then
+          echo "error: $file:$n: malformed line (expected KEY=value)" >&2
+          return 1
+        fi
+        echo "error: $file:$n: not KEY=value: $line" >&2
+        rc=1
+        continue ;;
+    esac
     # Strip a trailing comment: a # preceded by whitespace and outside quotes.
     # A quoted value case is detected by its leading quote; anything after the
     # closing quote and before a whitespace-then-# may be a comment.  An
@@ -114,12 +139,34 @@ sage_conf_load() {
       \"*\") val="${val#\"}"; val="${val%\"}" ;;
       \'*\') val="${val#\'}"; val="${val%\'}" ;;
     esac
-    case " $SAGE_CONF_KEYS " in
-      *" $key "*) eval "SAGE_CONF_$key=\"\$val\"" ;;
-      *) echo "warning: $file:$n: unknown key $key (known: $SAGE_CONF_KEYS)" >&2 ;;
+    case " $keys " in
+      *" $key "*) printf -v "${prefix}${key}" '%s' "$val" ;;
+      *)
+        if [ "$strict" = 1 ]; then
+          echo "error: $file:$n: unknown key $key (known: $keys)" >&2
+          return 1
+        fi
+        echo "warning: $file:$n: unknown key $key (known: $keys)" >&2 ;;
     esac
   done <"$file"
   return "$rc"
+}
+
+# sage_conf_load <dir>: reads <toplevel of dir>/.sage/scripts.conf, if there is one, into SAGE_CONF_<KEY>
+# variables. Every SAGE_CONF_<KEY> is reset first, so a key the file does not set is empty.
+#
+# The file is read, not executed: KEY=value lines (a value may be wrapped in '...' or "..."), blank lines
+# and # comments. No expansion, no commands, so `$HOME` stays literally `$HOME`. An unknown key is a
+# warning; a line that is not KEY=value is an error (returns 1, after saying where).
+sage_conf_load() {
+  local top k
+  top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || {
+    set -f
+    for k in $SAGE_CONF_KEYS; do printf -v "SAGE_CONF_$k" '%s' ""; done
+    set +f
+    return 0
+  }
+  sage_conf_parse "$top/$SAGE_CONF_FILE" "$SAGE_CONF_KEYS" "SAGE_CONF_" 0
 }
 
 # sage_init_hint <submodule path> [<checkout>]: the line that says how to initialise a submodule.

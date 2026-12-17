@@ -16,6 +16,7 @@ wrapper around them.
 | `check-worktree-hygiene.sh [dir]` | Pre-merge checks: the shared stash, a dirty tree, the submodule pins, stray directories in linked worktrees. |
 | `release/cut-release.sh [--remote <name>] [--source <ref>] [--push] [--adopt-existing-release] <X.Y.Z>` | Cuts one release: a commit on `release` whose tree is the source tree, with a `Source-Commit` trailer, and a strict `X.Y.Z` tag on that commit. See [Releasing](../docs/releasing.md). |
 | `incremental-build-impact.sh [--repo <dir>] [--app …] [--task …] […]` | For each module an app compiles, how many compile tasks one ABI change to it re-runs. |
+| `nightly.sh` | The shared nightly for an app hosted outside GitHub: runs the Gate, builds the Installables and uploads the Nightly. An app's entry point at `scripts/nightly.sh` runs this; settings are in `.sage/nightly.conf`. See [Releasing](../docs/releasing.md#nightlies-for-apps-hosted-outside-github). |
 | `verify-lib.sh` | Sourced by an app's `verify.sh`; see [`verify-lib.md`](verify-lib.md). |
 
 Each prints its options with `--help` (except verify-lib.sh, which is sourced, not run). The worktree scripts are described in
@@ -31,8 +32,10 @@ Each prints its options with `--help` (except verify-lib.sh, which is sourced, n
 | `scripts/dev/check-worktree-hygiene.sh` | entry point for `sage/scripts/check-worktree-hygiene.sh` |
 | `scripts/dev/incremental-build-impact.sh` | entry point for `sage/scripts/incremental-build-impact.sh` |
 | `scripts/ci/verify.sh` | the app's verify script (its task table over `sage/scripts/verify-lib.sh`) |
+| `scripts/nightly.sh` | entry point for `sage/scripts/nightly.sh` (for an app hosted outside GitHub) |
 | `scripts/benchmark/device-<axis>.sh` | the device benchmark wrappers. The device farm runs this exact path, so it must not move. |
 | `.sage/scripts.conf` | optional: the app's defaults for the scripts above (below) |
+| `.sage/nightly.conf` | the app's nightly settings (required to run nightlies; below) |
 
 An app adds only the entry points it uses. Its own scripts live next to these in `scripts/dev/` and
 `scripts/ci/`.
@@ -71,6 +74,20 @@ bash: scripts/dev/worktree-add.sh: No such file or directory
 
 That is the most common way to meet these scripts broken, so the entry point is a real file that can
 say what is wrong. It also survives a checkout with `core.symlinks=false`.
+
+The nightly entry point, `scripts/nightly.sh`, is a copy of
+[`templates/nightly-entry-point.sh`](templates/nightly-entry-point.sh) in the same way. It sits one
+directory below `scripts/`, so it reaches `sage/` through `../sage/scripts/`:
+
+```sh
+#!/bin/sh
+# SAGE nightly entry point. Byte-identical in every scripts/nightly.sh: runs sage/scripts/nightly.sh. See sage/scripts/README.md.
+s="$(dirname "$0")/../sage/scripts/$(basename "$0")"; [ -f "$s" ] || { echo "error: sage/scripts/$(basename "$0") is missing: the SAGE submodule is not initialised, or is too old to have it." >&2; echo "       run: git submodule update --init sage" >&2; exit 2; }; exec bash "$s" "$@"
+```
+
+An app that runs nightlies adds it with
+`cp sage/scripts/templates/nightly-entry-point.sh scripts/nightly.sh && chmod +x scripts/nightly.sh`,
+and never puts settings in it: they belong in `.sage/nightly.conf`.
 
 ## How a script finds the app
 
@@ -119,6 +136,40 @@ expanded or run. An unknown key is a warning (it is usually a typo); a line that
 stops the script with exit 2 and the line number. The file is read from the checkout being worked on,
 so a branch can change it.
 
+## `.sage/nightly.conf`: the app's nightly settings
+
+An app hosted outside GitHub keeps its nightly settings in `.sage/nightly.conf` at its root,
+committed, so every worktree has it (it is required to run nightlies):
+
+```sh
+# Nightly settings for this app (sage/scripts/README.md).
+NIGHTLY_APP=example-app
+NIGHTLY_HOST=https://apps.example.org
+NIGHTLY_TOKEN=...
+NIGHTLY_INSTALLABLES=APK,RPM
+NIGHTLY_APK_TASK=:apps:android:collectReleaseApks
+NIGHTLY_RPM_TASK=:apps:jvm:packageRpm
+NIGHTLY_GATE=scripts/ci/verify.sh
+```
+
+| Key | Required | Means | Default |
+|---|---|---|---|
+| `NIGHTLY_APP` | yes | Hosted App name in the host's URLs, matching `[a-z0-9-]+` | none |
+| `NIGHTLY_HOST` | yes | Host base URL starting `http://` or `https://`; trailing `/`s are stripped | none |
+| `NIGHTLY_TOKEN` | yes | Bearer token for the host's write routes; never printed or put in a process argument | none |
+| `NIGHTLY_INSTALLABLES` | yes | Comma-separated list of `APK` and `RPM`; built and uploaded in that order | none |
+| `NIGHTLY_APK_TASK` | when `APK` is listed | Gradle task that builds the release APK set. It must produce exactly one APK directly under `<module>/build/outputs/release-apks/`: the plain release variant, with no flavour subdirectory such as `<variant>/` and no ABI splits producing several APKs. | none |
+| `NIGHTLY_RPM_TASK` | when `RPM` is listed | Gradle task that builds the RPM | none |
+| `NIGHTLY_GATE` | no | Gate script relative to the app root | `scripts/ci/verify.sh` |
+
+The file is read, not sourced, with the same syntax as `.sage/scripts.conf`: `KEY=value` lines, a
+value optionally in `'...'` or `"..."`, blank lines and `#` comments (a `#` preceded by whitespace
+and outside quotes starts a comment). Nothing is expanded or run. Unlike `.sage/scripts.conf`, an
+unknown key is an error: a missing required key, an unknown key, a bad `NIGHTLY_INSTALLABLES`
+entry, a malformed line (with its line number) or a bad `NIGHTLY_APP`/`NIGHTLY_HOST` shape stops the
+script with exit 2, naming the file, before anything runs or is posted. The upload contract and the
+flow are in [Releasing](../docs/releasing.md#nightlies-for-apps-hosted-outside-github).
+
 ## Adopting this in an app
 
 1. Replace each wrapper in `scripts/dev/` for the five scripts above with a copy of
@@ -137,3 +188,7 @@ and runs every entry point through the template and through a symlink, from a su
 inside `sage/`, from outside any checkout and from SAGE's own checkout; it checks the config defaults
 and that options win over them, and the message for a submodule that is not initialised.
 `/bin/bash scripts/tests/worktree-scripts-test.sh` covers the worktree scripts themselves.
+`/bin/bash scripts/tests/nightly-test.sh` covers the nightly script and its entry point against a
+throwaway app with fake gate, Gradle, `date` and `curl`: configuration syntax and strict errors,
+skipping, gate/build failures, artifact discovery, upload responses, Failed Attempt handling and
+the entry point's missing-submodule message.
