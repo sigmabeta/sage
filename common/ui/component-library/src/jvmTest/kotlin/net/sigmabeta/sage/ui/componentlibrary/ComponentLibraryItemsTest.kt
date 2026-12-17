@@ -193,6 +193,7 @@ class ComponentLibraryItemsTest {
             net.sigmabeta.sage.components.LabelValueListModel::class,
             net.sigmabeta.sage.components.NameCaptionListModel::class,
             net.sigmabeta.sage.components.NameCaptionCheckboxListModel::class,
+            net.sigmabeta.sage.components.NameCaptionValueActionListModel::class,
             net.sigmabeta.sage.components.NameCaptionValueListModel::class,
             net.sigmabeta.sage.components.NotifListModel::class,
             net.sigmabeta.sage.components.SearchResultListModel::class,

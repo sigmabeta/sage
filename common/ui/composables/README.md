@@ -300,6 +300,22 @@ The view is not a live region: a build log would never stop announcing. The call
 `contentDescription` names it for accessibility; a `null` or blank description adds no label.
 The composable is app-agnostic and holds no log state of its own.
 
+## Trailing-button rows
+
+`NameCaptionValueActionListItem` renders `NameCaptionValueActionListModel` from the built-in
+dispatch in `ListModel.Content`. It draws a one-line `titleMedium` name (ellipsis), an up-to-two-line
+`bodySmall` caption (ellipsis), a `labelLarge`/`onTertiaryContainer` status value, a trailing
+Material 3 `OutlinedButton` with 12 dp horizontal content padding and Material's 48 dp minimum
+touch target, and, when the model's `error` is not blank, an error line under the row in
+`bodySmall`/`error`, wrapped to at most two lines and carrying polite live-region semantics.
+
+The row measures its own width. Below 600 dp the value sits above the button, end-aligned, 4 dp
+apart, and the trailing column has 10 dp padding above and below; at 600 dp and wider the value sits
+16 dp before the button on one line, both vertically centred, with 8 dp vertical padding. The value
+is capped at 45% of the row width so a long value ellipsizes instead of crowding the name. The row
+itself is not clickable: only the button sends the model's `buttonAction`, and only when
+`buttonEnabled`. Button text, enabled state and action are caller-provided; the API is app-agnostic.
+
 ## Shared elements and the artwork handoff
 
 The image renderers animate one screen's artwork into the next. Four locals drive it, and they stay
@@ -366,6 +382,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
 | `SliderListItem.kt`, `StepperListItem.kt` | Numeric setting rows: a label line above a full-width slider, and a single-row stepper. Only the slider and the enabled step buttons take input; the row itself is not clickable, and the label line uses the same padding handling as the other labelled rows. |
 | `TextFieldListItem.kt`, `ButtonListItem.kt`, `FormMessageListItem.kt`, `CodeBlockListItem.kt` | Shared form rows: a labelled text field with optional placeholder, supporting text and error state; a full-width filled or outlined button; an info, heading or error message; and a selectable monospace code block with an optional label (see above). |
+| `NameCaptionValueActionListItem.kt` | A name/caption/value row with a trailing outlined action button and optional error line; stacked or side-by-side by the row's own width (see above). |
 | `CrossfadeText.kt`, `StackFrameSummary.kt` | Text that crossfades when it changes; the one-line summary of a stack frame. |
 | `SharedElements.kt`, `ImageLabelChoreography.kt`, `AnimationScale.kt` | Shared-element / label-choreography plumbing; the animation-scale local and the duration and spring scaling. |
 | `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect`, `MenuActionIcon`, `FakeImage`, `TraceSection`, `LocalFirstContentReporter`, `LocalForceFakeImages`, and the platform `expect`/`actual` gates. |
