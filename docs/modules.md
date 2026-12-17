@@ -68,7 +68,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `ui/tab-shell` | `net.sigmabeta.sage:tab-shell` | Voyager tab shell on the navigation scaffold: per-tab stacks, tab-switch animation, tab re-entry, tabless screens, route reporting and browser-history/deep-link integration |
 | `ui/theme` | `net.sigmabeta.sage:theme` | Multiplatform Material 3 theme wrapper: `SageTheme` / `SageThemeMenu` applying caller-supplied light/dark colour schemes and `Typography`, with system-following or fixed scheme selection |
 | `ui/typography` | `net.sigmabeta.sage:typography` | Shared Material 3 type scale and builder: caller-supplied brand and plain fonts, a font scale, and an optional base `Typography` |
-| `ui/voyager` | `net.sigmabeta.sage:voyager` | Voyager screen plumbing: a per-screen `ViewModelStore` (scoped to the hosting Activity (or Fragment) on Android) and the screen lifecycle effect |
+| `ui/voyager` | `net.sigmabeta.sage:voyager` | Voyager screen plumbing: a per-screen `ViewModelStore` (scoped to the hosting Activity (or Fragment) on Android), a shared store scoped to one screen (such as a stack's root) and the screen lifecycle effect |
 
 ## `android/` — Android library modules
 

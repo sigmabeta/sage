@@ -20,6 +20,7 @@ import cafe.adriel.voyager.navigator.NavigatorSaver
 import cafe.adriel.voyager.navigator.defaultNavigatorSaver
 import cafe.adriel.voyager.transitions.SlideTransition
 import net.sigmabeta.sage.ui.voyager.WithPerScreenViewModelStore
+import net.sigmabeta.sage.ui.voyager.rememberScreenScopeViewModelStoreOwner
 
 /**
  * Holds each composed tab's inner [Navigator], keyed by tab, so the shell can drive a tab's stack
@@ -140,9 +141,15 @@ internal fun ShellTabContent(tab: ShellTab) {
                 activeTabNavigator.register(tab.key, navigator)
                 onDispose { activeTabNavigator.unregister(tab.key, navigator) }
             }
+            // Held here, above the per-screen content, so it stays composed whichever screen is on
+            // top; scoped to the root, which never leaves the tab's stack.
+            val tabStoreOwner = rememberScreenScopeViewModelStoreOwner(tab.root)
             // The tab's own Navigator above is created under tabSaver; screens' nested Navigators
             // get Voyager's default saver instead.
-            CompositionLocalProvider(LocalNavigatorSaver provides DefaultNavigatorSaver) {
+            CompositionLocalProvider(
+                LocalNavigatorSaver provides DefaultNavigatorSaver,
+                LocalShellTabViewModelStoreOwner provides tabStoreOwner,
+            ) {
                 SlideTransition(navigator) { screen ->
                     WithPerScreenViewModelStore(screen) {
                         CompositionLocalProvider(

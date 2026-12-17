@@ -178,6 +178,29 @@ Screen push/pop plays Voyager's `SlideTransition`; tab changes play SAGE's `tabS
 with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is wrapped in
 `WithPerScreenViewModelStore`.
 
+### A tab's shared view model
+
+A plain `viewModel()` or `metroViewModel()` in a screen resolves that screen's own store, so a
+screen pushed onto a tab never sees its root's view model. When the root owns state that a pushed
+screen reads or changes (a list root's selection whose detail is pushed as its own screen at narrow
+widths, say), both screens ask for the tab's shared store with `shellTabViewModelStoreOwner()`:
+
+```kotlin
+// In the root and in the pushed detail screen alike:
+val owner = shellTabViewModelStoreOwner()
+CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+    val viewModel = metroViewModel<CatalogViewModel>() // the same instance in both screens
+}
+// Or directly: viewModel(viewModelStoreOwner = owner) { CatalogViewModel() }
+```
+
+There is one shared store per tab, held by the shell above the tab's stack and scoped to the tab's
+root (through `rememberScreenScopeViewModelStoreOwner` in `:common:ui:voyager`). It lives as long
+as the root: across pushes and pops, recomposition and tab switches (the tab reopens at its root
+and keeps the store), and on Android across Activity recreation. It is cleared once when the root
+is disposed. Each tab has its own; screens use it only when they ask for it, so per-screen view
+models are unchanged. Only call it inside a `ShellTab`'s content.
+
 The shell provides its own Voyager `NavigatorSaver` for the outer `TabNavigator` and each tab's
 inner `Navigator`, but restores Voyager's `defaultNavigatorSaver()` inside their content. A nested
 Voyager `Navigator` in a screen, the top bar or the bottom overlay therefore saves and restores its
@@ -347,7 +370,9 @@ navigator's key-only saver) in
 (including the Back policy through the top bar, platform Back, `ShellNavigator.back()` and a
 desktop `backKeys` flow) and in `SageTabShellBrowserTest` (the real `BrowserHistoryBridge` over a
 fake `BrowserHistory`: startup URL, history entries, external navigation, in-app Back, popstate and
-Forward).
+Forward). `ShellTabViewModelStoreTest` drives the real shell to check that a pushed screen resolves
+its root's shared view model, that it survives pops, recomposition and a tab switch, that each
+screen keeps its own per-screen view model and that two tabs get two shared stores.
 `StateRestorationTester` is not implemented on the JVM host, so the reset-on-entry saver and the
 tab navigator's saved-state saver are tested directly rather than through a recreated composition.
 
@@ -357,8 +382,9 @@ tab navigator's saved-state saver are tested directly rather than through a recr
 - **Targets:** Android, JVM, JS
 - **SAGE/module dependencies:** `:common:ui:nav-scaffold`, `:common:ui:composables`,
   `:common:ui:components`, `:common:web-shell` (`api`); `:common:ui:voyager` (`implementation`);
-  Voyager `navigator` and `tab-navigator` (`api`), `transitions` (`implementation`); `jvmMain`:
+  Voyager `navigator` and `tab-navigator` (`api`), `transitions` (`implementation`);
+  `androidx-lifecycle-viewmodel` (`api`: `shellTabViewModelStoreOwner()` returns its type); `jvmMain`:
   `:common:ui:desktop-window` (`implementation`) and coroutines (`api`); `androidMain`:
   `androidx-activity-compose` (`implementation`)
-- **Tests:** `TabShellPolicyTest` (pure decisions), `SageTabShellTest` and
-  `SageTabShellBrowserTest` (Compose UI on the JVM)
+- **Tests:** `TabShellPolicyTest` (pure decisions), `SageTabShellTest`,
+  `SageTabShellBrowserTest` and `ShellTabViewModelStoreTest` (Compose UI on the JVM)
