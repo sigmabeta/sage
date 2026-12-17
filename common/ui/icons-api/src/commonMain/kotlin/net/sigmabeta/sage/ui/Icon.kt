@@ -38,6 +38,7 @@ sealed interface Icon {
     data object Save : Icon
     data object Search : Icon
     data object SearchYoutube : Icon
+    data object Settings : Icon
     data object Shuffle : Icon
     data object SkipNext : Icon
     data object SkipPrevious : Icon

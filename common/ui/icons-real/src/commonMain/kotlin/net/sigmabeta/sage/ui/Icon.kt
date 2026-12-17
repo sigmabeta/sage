@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -86,6 +87,7 @@ fun Icon.vector(): ImageVector = when (this) {
     is Icon.Save -> Icons.Default.Save
     is Icon.Search -> Icons.Default.Search
     is Icon.SearchYoutube -> SageMaterialVectors.IcPlayCircleFilled24
+    is Icon.Settings -> Icons.Default.Settings
     is Icon.Shuffle -> Icons.Default.Shuffle
     is Icon.SkipNext -> Icons.Default.SkipNext
     is Icon.SkipPrevious -> Icons.Default.SkipPrevious
