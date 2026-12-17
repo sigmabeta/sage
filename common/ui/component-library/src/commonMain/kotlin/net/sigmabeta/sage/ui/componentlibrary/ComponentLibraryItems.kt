@@ -20,6 +20,10 @@ import net.sigmabeta.sage.components.HeroImageListModel
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.IconNameCaptionListModel
 import net.sigmabeta.sage.components.IconNameListModel
+import net.sigmabeta.sage.components.IconNameValueListModel
+import net.sigmabeta.sage.components.RowGlyph
+import net.sigmabeta.sage.components.StatusTone
+import net.sigmabeta.sage.components.ValueIcon
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.ImageNameListModel
 import net.sigmabeta.sage.components.LabelRatingStarListModel
@@ -225,6 +229,15 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
     add(SectionHeaderListModel("Icon / text rows"))
     add(IconNameCaptionListModel(id(2), content.title(1), content.caption(1), Icon.MusicNote, SageAction.Noop))
     add(IconNameListModel(id(3), content.title(2), Icon.Tag, SageAction.Noop))
+    add(
+        IconNameValueListModel(
+            dataId = id(25),
+            name = content.title(2),
+            leading = RowGlyph.Registry(Icon.Tag),
+            value = content.caption(3),
+            valueIcon = ValueIcon(icon = Icon.Warning, tone = StatusTone.CAUTION, contentDescription = "Attention"),
+        ),
+    )
     add(NameCaptionListModel(id(4), content.title(3), content.caption(2), SageAction.Noop))
     add(NameCaptionValueListModel(id(5), content.title(4), content.caption(3), "42", SageAction.Noop))
     add(

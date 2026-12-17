@@ -187,6 +187,7 @@ class ComponentLibraryItemsTest {
             HorizontalScrollerListModel::class,
             net.sigmabeta.sage.components.IconNameCaptionListModel::class,
             net.sigmabeta.sage.components.IconNameListModel::class,
+            net.sigmabeta.sage.components.IconNameValueListModel::class,
             net.sigmabeta.sage.components.ImageNameCaptionListModel::class,
             net.sigmabeta.sage.components.ImageNameListModel::class,
             net.sigmabeta.sage.components.LabelRatingStarListModel::class,
