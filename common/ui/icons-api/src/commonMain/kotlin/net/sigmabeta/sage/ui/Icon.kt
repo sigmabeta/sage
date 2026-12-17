@@ -2,6 +2,7 @@ package net.sigmabeta.sage.ui
 
 sealed interface Icon {
     data object Album : Icon
+    data object Android : Icon
     data object Back : Icon
     data object Browse : Icon
     data object Calendar : Icon
