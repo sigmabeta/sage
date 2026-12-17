@@ -50,6 +50,20 @@ the row, while capping the trailing value at 45% of the row's width. The value i
 wraps to at most two lines, ending in an ellipsis after the second; a short value keeps its natural
 width on one vertically centred line.
 
+`IconNameValueListItem` renders `IconNameValueListModel`: a 24 dp leading glyph (a SAGE icon, an
+app glyph, or an upper-cased initial in a 24 dp rounded square), a 12 dp gap, a one-line
+`bodyMedium` name, then an optional 8 dp-gapped `labelLarge` value text capped at 45% of the row
+width and/or an 8 dp-gapped 24 dp value icon tinted by its tone and followed by a 4 dp end inset.
+The row is 52 dp at font scale 1, fills its column, and uses the same focus-area padding and
+selected semantics as `IconNameListItem`. Active rows colour the leading registry/app glyph, name
+and value text `primary` and bold the text; the value icon keeps its tone, and an active initial
+switches to `primaryContainer`/`onPrimaryContainer`. With `SageAction.Noop` there is no ripple and
+no click semantics. The row merges into one accessibility node holding the name, value text and
+the value icon's content description; the leading glyph is decorative. Tones map `NEUTRAL` to
+`onSurfaceVariant` and the other four to `sageStatusColors()` from `:common:ui:theme`, whose
+defaults are `error` for `negative`, `outline` for `muted`, and accessible green and amber for
+`positive` and `caution`.
+
 ## Top bar
 
 `SageTopBar` is a collapsing top bar with a crossfading single-line title, a leading affordance and
@@ -190,6 +204,14 @@ val renderers = SageRenderers(
     },
 )
 ```
+
+### `SageRenderers.appGlyphFor`
+
+`(String) -> ImageVector?`, consulted by `IconNameValueListItem` for a `RowGlyph.App(key)` leading
+glyph. Return the app's bundled monochrome vector for the key, or `null` to fall through to an
+initial made from the key's first letter. The glyph is drawn 24 dp and tinted like a SAGE icon, with
+no content description of its own. `ComponentLibraryHost` copies this hook along with the other
+fields.
 
 ## Screen transitions
 
@@ -380,6 +402,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `SwipeToRemoveBox.kt` | `SwipeToRemoveBox(onRemove, modifier, backgroundColor, content)` (see above). |
 | `DismissibleListModel.kt`, `DraggableListModel.kt`, `DraggableListItem.kt` | Row models an app can swipe away or drag, and the drag-handle row. |
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
+| `IconNameValueListItem.kt` | The status-first row: leading glyph, name, optional trailing value text and toned value icon (see above). |
 | `SliderListItem.kt`, `StepperListItem.kt` | Numeric setting rows: a label line above a full-width slider, and a single-row stepper. Only the slider and the enabled step buttons take input; the row itself is not clickable, and the label line uses the same padding handling as the other labelled rows. |
 | `TextFieldListItem.kt`, `ButtonListItem.kt`, `FormMessageListItem.kt`, `CodeBlockListItem.kt` | Shared form rows: a labelled text field with optional placeholder, supporting text and error state; a full-width filled or outlined button; an info, heading or error message; and a selectable monospace code block with an optional label (see above). |
 | `NameCaptionValueActionListItem.kt` | A name/caption/value row with a trailing outlined action button and optional error line; stacked or side-by-side by the row's own width (see above). |
@@ -411,5 +434,6 @@ if (info is ImageCollage) {
 - **Source sets:** `commonMain`, `jvmSharedMain` (`src/main/java`), `androidMain`, `jvmMain`,
   `jsMain`
 - **SAGE dependencies:** `:common:images`, `:common:ui:components`, `:common:ui:strings`,
-  `:common:appcomm`, `:common:ui:icons-real`, `:common:ui:perf-compose`
+  `:common:appcomm`, `:common:ui:icons-real`, `:common:ui:perf-compose`, `:common:ui:theme`
+  (status colours for the `IconNameValue` value icon)
 - **Related:** `:common:ui:string-resources` loads a provider table from Compose resources

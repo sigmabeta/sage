@@ -22,8 +22,10 @@ lives in the consuming UI layer.
   `NameCaption*`/`NameCaptionValue*`, `NameCaptionValueActionListModel` (a name/caption/value
   row with a trailing outlined action button and an optional error line), `LabelValueListModel`,
   `LabelRatingStarListModel`, `SectionHeaderListModel`, `SubsectionHeaderListModel`.
-- **Icon / image rows & grids** — `IconName*`, `Image/ImageNameCaption*`,
-  `GridImageListModel` (+ `GridImageSize`), `WideItemListModel`, `HeroImageListModel`.
+- **Icon / image rows & grids** — `IconName*`, `IconNameValueListModel` (with `RowGlyph`,
+  `ValueIcon` and `StatusTone` for its leading glyph and optional toned value icon),
+  `Image/ImageNameCaption*`, `GridImageListModel` (+ `GridImageSize`), `WideItemListModel`,
+  `HeroImageListModel`.
 - **Settings & interactive controls** — `CheckableListModel`,
   `NameCaptionCheckboxListModel`, `DropdownSettingListModel` (with `ofLabels`, `ofEntries` and
   `ofEnum` builders; `toggleExpandedDropdown` in `ExpandedDropdown.kt` keeps at most one open),
@@ -94,6 +96,15 @@ Row models with an `active` field mark the selected row; the built-in renderers 
 `:common:ui:composables` expose it as `selected` semantics so accessibility services report the
 active row. `NameCaptionValueListModel` caps its value at 45% of the row width, end-aligned and
 wrapping to two lines; short values stay on one vertically centred line.
+
+`IconNameValueListModel(dataId, name, leading, clickAction = SageAction.Noop, value = "",
+valueIcon = null, active = false)` is a one-line status-first row: `leading` is a
+`RowGlyph.Registry(icon)`, `RowGlyph.App(key)` (an app glyph looked up through
+`SageRenderers.appGlyphFor`, falling back to an `Initial` from the key's first letter) or
+`RowGlyph.Initial(text)`; `value` is optional text capped at 45% of the row width; and
+`valueIcon = ValueIcon(icon, tone, contentDescription)` is an optional 24 dp icon tinted by its
+`StatusTone` (`NEUTRAL`, `POSITIVE`, `CAUTION`, `NEGATIVE`, `MUTED`). With `SageAction.Noop` the
+row is not clickable. A `ValueIcon` must carry a non-blank content description.
 
 ## Form rows
 
