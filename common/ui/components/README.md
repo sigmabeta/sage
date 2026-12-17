@@ -19,8 +19,9 @@ lives in the consuming UI layer.
   with `actual`s in `src/main/java` (`javaClass.name`, JVM/Android) and `src/jsMain`
   (simple name, JS); it backs `ListModel.layoutId()`.
 - **Text & label rows** — `SingleTextListModel`, `SmallTextListModel`,
-  `NameCaption*`/`NameCaptionValue*`, `LabelValueListModel`, `LabelRatingStarListModel`,
-  `SectionHeaderListModel`, `SubsectionHeaderListModel`.
+  `NameCaption*`/`NameCaptionValue*`, `NameCaptionValueActionListModel` (a name/caption/value
+  row with a trailing outlined action button and an optional error line), `LabelValueListModel`,
+  `LabelRatingStarListModel`, `SectionHeaderListModel`, `SubsectionHeaderListModel`.
 - **Icon / image rows & grids** — `IconName*`, `Image/ImageNameCaption*`,
   `GridImageListModel` (+ `GridImageSize`), `WideItemListModel`, `HeroImageListModel`.
 - **Settings & interactive controls** — `CheckableListModel`,
@@ -104,6 +105,16 @@ label above the block; it is not clickable and sends no actions. Use these inste
   reports once on submit. A form field has no buttons of its own, reports every keystroke and can
   be masked or reset by the reducer.
 - `CtaListModel` is an icon-and-text clickable row with no disabled or emphasis state.
+
+**Name/caption/value with a trailing button.** `NameCaptionValueActionListModel(dataId, name,
+caption, value, buttonLabel, buttonAction, buttonEnabled = true, error = "")` is a list row (not a
+form) with a trailing `OutlinedButton` and an optional error line under the row. The row itself is
+not clickable: only the button sends `buttonAction`, and only when `buttonEnabled`. A blank `error`
+hides the line. Its renderer measures the row's own width: below 600 dp the value sits above the
+button, end-aligned, 4 dp apart, with 10 dp padding above and below the trailing column; at 600 dp
+and wider the value sits 16 dp before the button on one line, both vertically centred, with 8 dp
+vertical padding. The name is one line with an ellipsis, the caption wraps to at most two lines
+with an ellipsis, and the value is one line capped at 45% of the row width with an ellipsis.
 
 **Stable ids.** A field's `id` identifies it in
 `SageAction.TextFieldChanged(id, text)` / `SageAction.TextFieldDone(id)` and is its `dataId`. A
