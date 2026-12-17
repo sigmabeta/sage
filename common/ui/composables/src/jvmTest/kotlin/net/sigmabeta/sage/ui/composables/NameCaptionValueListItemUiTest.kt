@@ -172,7 +172,9 @@ class NameCaptionValueListItemUiTest {
         else -> this
     }
 
-    private fun activeRowModels(): List<ListModel> = listOf(
+    private fun activeRowModels(): List<ListModel> = textRowModels() + imageRowModels()
+
+    private fun textRowModels(): List<ListModel> = listOf(
         SingleTextListModel(name = "single", clickAction = SageAction.Noop, active = true, dataId = 1L),
         LabelValueListModel(
             label = "label",
@@ -204,6 +206,9 @@ class NameCaptionValueListItemUiTest {
             clickAction = SageAction.Noop,
             active = true,
         ),
+    )
+
+    private fun imageRowModels(): List<ListModel> = listOf(
         ImageNameListModel(
             dataId = 7L,
             name = "image-name",
