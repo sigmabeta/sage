@@ -20,6 +20,10 @@ kotlin {
                 api(projects.common.ui.strings)
                 api(projects.common.appcomm)
 
+                // Status colours for the IconNameValue row's toned value icon; the provider is public
+                // from the theme module and the renderer only reads the resolved colours.
+                implementation(projects.common.ui.theme)
+
                 implementation(projects.common.ui.iconsReal)
                 implementation(projects.common.ui.perfCompose)
 

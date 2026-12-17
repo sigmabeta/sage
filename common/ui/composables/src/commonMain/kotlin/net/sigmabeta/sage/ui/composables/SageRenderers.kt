@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
@@ -98,6 +99,14 @@ class SageRenderers(
      * the description as a parameter.
      */
     val imageContentFor: (SourceInfo) -> SageImageContent? = { null },
+
+    /**
+     * App bundled monochrome glyphs, looked up by key through `IconNameValueListItem` for a
+     * `RowGlyph.App`. Return `null` to fall through: an unresolved key draws an initial made from
+     * the key's first letter. The glyph is tinted like a SAGE icon and has no description of its
+     * own.
+     */
+    val appGlyphFor: (key: String) -> ImageVector? = { null },
 )
 
 /** The active [SageRenderers], read by [net.sigmabeta.sage.ui.composables.ListModel.Content]. */

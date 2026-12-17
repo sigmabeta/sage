@@ -14,9 +14,12 @@ import androidx.compose.runtime.Composable
  * [darkTheme] picks the colour scheme: `true` pins [darkColors], `false` pins [lightColors], and
  * `null` (the default) follows the system setting. [typography] is applied unchanged, so a theme
  * built with [net.sigmabeta.sage.ui.typography.sageTypography] reaches every Material component.
+ * [statusColors] provides the status-icon palette; `null` computes the defaults for the chosen
+ * scheme with [defaultSageStatusColors].
  *
- * The wrapper sets only `MaterialTheme`'s colour scheme and typography. Composition locals the
- * content needs (for example a ripple configuration or swapped colour roles) stay in [content].
+ * The wrapper sets `MaterialTheme`'s colour scheme and typography and provides the status colours.
+ * Composition locals the content needs (for example a ripple configuration or swapped colour
+ * roles) stay in [content].
  */
 @Composable
 fun SageTheme(
@@ -24,11 +27,14 @@ fun SageTheme(
     darkColors: ColorScheme = darkColorScheme(),
     typography: Typography,
     darkTheme: Boolean? = null,
+    statusColors: SageStatusColors? = null,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = sageColorScheme(lightColors, darkColors, darkTheme, isSystemInDarkTheme()),
+    val colorScheme = sageColorScheme(lightColors, darkColors, darkTheme, isSystemInDarkTheme())
+    appliedSageTheme(
+        colorScheme = colorScheme,
         typography = typography,
+        statusColors = statusColors ?: defaultSageStatusColors(colorScheme),
         content = content,
     )
 }
@@ -41,11 +47,13 @@ fun SageTheme(
 fun SageTheme(
     colorScheme: ColorScheme,
     typography: Typography,
+    statusColors: SageStatusColors? = null,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
+    appliedSageTheme(
         colorScheme = colorScheme,
         typography = typography,
+        statusColors = statusColors ?: defaultSageStatusColors(colorScheme),
         content = content,
     )
 }
@@ -57,13 +65,31 @@ fun SageTheme(
 fun SageThemeMenu(
     menuColors: ColorScheme,
     typography: Typography,
+    statusColors: SageStatusColors? = null,
     content: @Composable () -> Unit,
 ) {
     SageTheme(
         colorScheme = menuColors,
         typography = typography,
+        statusColors = statusColors,
         content = content,
     )
+}
+
+@Composable
+private fun appliedSageTheme(
+    colorScheme: ColorScheme,
+    typography: Typography,
+    statusColors: SageStatusColors,
+    content: @Composable () -> Unit,
+) {
+    ProvideSageStatusColors(statusColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = typography,
+            content = content,
+        )
+    }
 }
 
 internal fun sageColorScheme(

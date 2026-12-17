@@ -26,6 +26,8 @@ import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.GridImageListModel
 import net.sigmabeta.sage.components.IconNameCaptionListModel
 import net.sigmabeta.sage.components.IconNameListModel
+import net.sigmabeta.sage.components.IconNameValueListModel
+import net.sigmabeta.sage.components.RowGlyph
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.ImageNameListModel
 import net.sigmabeta.sage.components.LabelValueListModel
@@ -164,6 +166,7 @@ class NameCaptionValueListItemUiTest {
         is NameCaptionListModel -> copy(active = active)
         is NameCaptionValueListModel -> copy(active = active)
         is IconNameListModel -> copy(active = active)
+        is IconNameValueListModel -> copy(active = active)
         is IconNameCaptionListModel -> copy(active = active)
         is ImageNameListModel -> copy(active = active)
         is ImageNameCaptionListModel -> copy(active = active)
@@ -196,6 +199,12 @@ class NameCaptionValueListItemUiTest {
             name = "icon-name",
             icon = Icon.Play,
             clickAction = SageAction.Noop,
+            active = true,
+        ),
+        IconNameValueListModel(
+            dataId = 11L,
+            name = "icon-name-value",
+            leading = RowGlyph.Registry(Icon.Play),
             active = true,
         ),
         IconNameCaptionListModel(
@@ -252,6 +261,7 @@ class NameCaptionValueListItemUiTest {
             "NameCaptionListModel",
             "NameCaptionValueListModel",
             "IconNameListModel",
+            "IconNameValueListModel",
             "IconNameCaptionListModel",
             "ImageNameListModel",
             "ImageNameCaptionListModel",

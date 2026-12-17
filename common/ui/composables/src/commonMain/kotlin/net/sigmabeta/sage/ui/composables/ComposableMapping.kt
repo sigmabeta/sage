@@ -24,6 +24,7 @@ import net.sigmabeta.sage.components.HeroImageListModel
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.IconNameCaptionListModel
 import net.sigmabeta.sage.components.IconNameListModel
+import net.sigmabeta.sage.components.IconNameValueListModel
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.ImageNameListModel
 import net.sigmabeta.sage.components.LabelRatingStarListModel
@@ -115,6 +116,8 @@ private fun ListModel.BuiltInContent(sink: ActionSink, debug: Boolean, mod: Modi
         is IconNameCaptionListModel -> IconNameCaptionListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 
         is IconNameListModel -> IconNameListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
+
+        is IconNameValueListModel -> IconNameValueListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 
         is ImageNameCaptionListModel -> ImageNameCaptionListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 

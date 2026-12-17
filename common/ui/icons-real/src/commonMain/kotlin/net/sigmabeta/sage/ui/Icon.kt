@@ -7,12 +7,18 @@ import androidx.compose.material.icons.automirrored.filled.FeaturedPlayList
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
@@ -54,11 +60,15 @@ fun Icon.vector(): ImageVector = when (this) {
     is Icon.Album -> SageMaterialVectors.IcAlbum24dp
     is Icon.Android -> Icons.Default.Android
     is Icon.Back -> Icons.AutoMirrored.Default.ArrowBack
+    is Icon.Bedtime -> Icons.Default.Bedtime
     is Icon.Browse -> Icons.AutoMirrored.Default.List
     is Icon.Calendar -> Icons.Default.DateRange
     is Icon.Caret -> Icons.Default.KeyboardArrowDown
+    is Icon.CheckCircle -> Icons.Default.CheckCircle
+    is Icon.CheckCircleOutline -> Icons.Default.CheckCircleOutline
     is Icon.Chip -> Icons.Default.Memory
     is Icon.Clear -> Icons.Default.Clear
+    is Icon.CloudOff -> Icons.Default.CloudOff
     is Icon.Computer -> Icons.Default.Computer
     is Icon.Delete -> Icons.Default.Delete
     is Icon.CrossOut -> SageMaterialVectors.IcCrossOut24dp()
@@ -67,11 +77,13 @@ fun Icon.vector(): ImageVector = when (this) {
     is Icon.Description -> SageMaterialVectors.IcDescription24dp
     is Icon.Difficulty -> SageMaterialVectors.IcBarChart24dp
     is Icon.Edit -> Icons.Default.Edit
+    is Icon.Error -> Icons.Default.Error
     is Icon.Forward -> Icons.AutoMirrored.Default.ArrowForward
     is Icon.Home -> Icons.Default.Home
     is Icon.FavoriteEmpty -> SageMaterialVectors.IcFavoriteEmpty
     is Icon.FavoriteFilled -> SageMaterialVectors.IcFavoriteFilled
     is Icon.Library -> Icons.Default.LibraryMusic
+    is Icon.Lock -> Icons.Default.Lock
     is Icon.Menu -> Icons.Default.Menu
     is Icon.Minus -> SageMaterialVectors.IcRemove24dp
     is Icon.MusicNote -> Icons.Default.MusicNote

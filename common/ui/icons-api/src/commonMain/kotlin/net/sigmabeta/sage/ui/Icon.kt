@@ -4,11 +4,15 @@ sealed interface Icon {
     data object Album : Icon
     data object Android : Icon
     data object Back : Icon
+    data object Bedtime : Icon
     data object Browse : Icon
     data object Calendar : Icon
     data object Caret : Icon
+    data object CheckCircle : Icon
+    data object CheckCircleOutline : Icon
     data object Chip : Icon
     data object Clear : Icon
+    data object CloudOff : Icon
     data object Computer : Icon
     data object Delete : Icon
     data object CrossOut : Icon
@@ -17,11 +21,13 @@ sealed interface Icon {
     data object Description : Icon
     data object Difficulty : Icon
     data object Edit : Icon
+    data object Error : Icon
     data object FavoriteEmpty : Icon
     data object FavoriteFilled : Icon
     data object Forward : Icon
     data object Home : Icon
     data object Library : Icon
+    data object Lock : Icon
     data object Menu : Icon
     data object Minus : Icon
     data object MusicNote : Icon
