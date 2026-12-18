@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -105,6 +106,7 @@ fun Icon.vector(): ImageVector = when (this) {
     is Icon.Shuffle -> Icons.Default.Shuffle
     is Icon.SkipNext -> Icons.Default.SkipNext
     is Icon.SkipPrevious -> Icons.Default.SkipPrevious
+    is Icon.Smartphone -> Icons.Default.Smartphone
     is Icon.Tag -> SageMaterialVectors.IcTagBlack24dp
     is Icon.Visibility -> Icons.Default.Visibility
     is Icon.VisibilityOff -> Icons.Default.VisibilityOff

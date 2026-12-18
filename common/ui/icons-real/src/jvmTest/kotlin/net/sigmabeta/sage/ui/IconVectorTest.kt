@@ -3,6 +3,7 @@ package net.sigmabeta.sage.ui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Smartphone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -16,6 +17,11 @@ class IconVectorTest {
     @Test
     fun settingsUsesMaterialGear() {
         assertEquals(Icons.Default.Settings, Icon.Settings.vector())
+    }
+
+    @Test
+    fun smartphoneUsesMaterialGlyph() {
+        assertEquals(Icons.Default.Smartphone, Icon.Smartphone.vector())
     }
 
     @Test
@@ -78,6 +84,7 @@ class IconVectorTest {
             Icon.Shuffle,
             Icon.SkipNext,
             Icon.SkipPrevious,
+            Icon.Smartphone,
             Icon.Tag,
             Icon.Visibility,
             Icon.VisibilityOff,
