@@ -49,6 +49,7 @@ sealed interface Icon {
     data object Shuffle : Icon
     data object SkipNext : Icon
     data object SkipPrevious : Icon
+    data object Smartphone : Icon
     data object Tag : Icon
     data object Visibility : Icon
     data object VisibilityOff : Icon
