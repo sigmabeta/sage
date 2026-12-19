@@ -63,7 +63,7 @@ gives you the state and model types).
   that emit `SageAction.LoadMoreRequested`/`LoadPreviousRequested` near the edges
   and re-pin the viewport when rows are prepended). Engaged only when
   `state.paginationType != PaginationType.None`.
-- **Top on prepend** — `TopPrependEffect.kt` (`KeepTopOnPrepend`, with
+- **Top on prepend** — `TopPrependLazyState.kt` and `TopPrependEffect.kt` (`KeepTopOnPrepend`, with
   `asTopPrependState()` adapters for the list, grid and staggered-grid states). On a
   non-paginated screen scrolled exactly to the top (first item at index 0, offset 0),
   rows prepended above the first row show at the top and the existing rows move down,
