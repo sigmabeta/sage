@@ -1,5 +1,6 @@
 import net.sigmabeta.sage.plugins.desktop.GenerateDesktopBuildInfo
 import net.sigmabeta.sage.plugins.desktop.PackageOs
+import net.sigmabeta.sage.plugins.desktop.PrepareSystemJvmAppImage
 import net.sigmabeta.sage.plugins.desktop.explicitPackageBuildVersion
 import net.sigmabeta.sage.plugins.desktop.explicitPackageVersion
 import net.sigmabeta.sage.plugins.desktop.hostPackageOs
@@ -55,9 +56,17 @@ class SageDesktopAppPluginTest {
             project.extensions.getByType(SageDesktopAppExtension::class.java).buildInfoPackage.set("com.example.desktop")
         }
 
-    /** A Compose desktop application in [dir], configured by [distributions], with its afterEvaluate run. */
-    private fun packagedApp(dir: File, distributions: JvmApplicationDistributions.() -> Unit = {}): Project =
+    /**
+     * A Compose desktop application in [dir], configured by [sageDesktopApp] and [distributions], with its
+     * afterEvaluate run.
+     */
+    private fun packagedApp(
+        dir: File,
+        sageDesktopApp: SageDesktopAppExtension.() -> Unit = {},
+        distributions: JvmApplicationDistributions.() -> Unit = {},
+    ): Project =
         desktopApp(dir, "org.jetbrains.kotlin.jvm", "org.jetbrains.kotlin.plugin.compose", "org.jetbrains.compose").also { project ->
+            sageDesktopApp(project.extensions.getByType(SageDesktopAppExtension::class.java))
             project.extensions.getByType(ComposeExtension::class.java).extensions.getByType(DesktopExtension::class.java).application {
                 mainClass = "com.example.desktop.MainKt"
                 nativeDistributions {
@@ -69,6 +78,12 @@ class SageDesktopAppPluginTest {
         }
 
     private fun Project.jpackage(name: String): AbstractJPackageTask = tasks.getByName(name) as AbstractJPackageTask
+
+    private fun assertOption(args: List<String>, name: String, value: String) {
+        val index = args.indexOf(name)
+        assertTrue(index >= 0, "missing $name in $args")
+        assertEquals(value, args.getOrNull(index + 1), "the value after $name in $args")
+    }
 
     /**
      * Whether Compose, by its own reading of the host, configures the macOS-only task settings, such as the build
@@ -93,6 +108,93 @@ class SageDesktopAppPluginTest {
         assertEquals(1, app.fallbackVersionCode.get())
         assertEquals("unknown", app.fallbackBranch.get())
         assertEquals("unknown", app.fallbackCommit.get())
+        assertEquals("default-jre", app.linuxDebDepends.get())
+        assertEquals("java", app.linuxRpmRequires.get())
+    }
+
+    @Test
+    fun `Linux deb and rpm packages use one shared prepared system-JVM app image`() {
+        val project = packagedApp(tempDir()) { packageName = "demo" }
+        val create = project.jpackage("createDistributable")
+        val deb = project.jpackage("packageDeb")
+        val rpm = project.jpackage("packageRpm")
+        val dmg = project.jpackage("packageDmg")
+        val msi = project.jpackage("packageMsi")
+
+        assertFalse(create.appImage.isPresent)
+        if (hostPackageOs() == PackageOs.Linux) {
+            assertFalse(dmg.appImage.isPresent)
+            assertFalse(msi.appImage.isPresent)
+            assertTrue("prepareSystemJvmAppImage" in project.tasks.names)
+            val prepare = project.tasks.getByName("prepareSystemJvmAppImage") as PrepareSystemJvmAppImage
+            assertEquals(create.destinationDir.get().asFile, prepare.appImageDir.get().asFile)
+            assertEquals("demo", prepare.launcherName.get())
+            assertEquals(prepare.outputDirectory.get().asFile, deb.appImage.get().asFile)
+            assertEquals(prepare.outputDirectory.get().asFile, rpm.appImage.get().asFile)
+            assertOption(deb.freeArgs.get(), "--linux-package-deps", "default-jre")
+            assertOption(rpm.freeArgs.get(), "--linux-package-deps", "java")
+            val composeTmp = File(project.layout.buildDirectory.get().asFile, "compose/tmp")
+            assertFalse(prepare.outputDirectory.get().asFile.path.startsWith(composeTmp.path))
+        } else {
+            assertFalse("prepareSystemJvmAppImage" in project.tasks.names)
+            // Compose itself sets appImage to createDistributable on macOS; elsewhere it leaves it unset. SAGE
+            // must not change either.
+            if (hostPackageOs() == PackageOs.MacOs) {
+                assertEquals(create.destinationDir.get().asFile, deb.appImage.get().asFile)
+                assertEquals(create.destinationDir.get().asFile, rpm.appImage.get().asFile)
+            } else {
+                assertFalse(deb.appImage.isPresent)
+                assertFalse(rpm.appImage.isPresent)
+            }
+            assertEquals(emptyList(), deb.freeArgs.orNull.orEmpty())
+            assertEquals(emptyList(), rpm.freeArgs.orNull.orEmpty())
+        }
+    }
+
+    @Test
+    fun `Linux package dependencies and icon follow the extension and the linux icon`() {
+        val icon = File(tempDir(), "icon.png")
+        val project = packagedApp(
+            tempDir(),
+            sageDesktopApp = {
+                linuxDebDepends.set("openjdk-21-jre")
+                linuxRpmRequires.set("java-21-openjdk")
+            },
+        ) {
+            packageName = "demo"
+            linux.iconFile.set(icon)
+        }
+        val deb = project.jpackage("packageDeb")
+        val rpm = project.jpackage("packageRpm")
+
+        if (hostPackageOs() == PackageOs.Linux) {
+            assertOption(deb.freeArgs.get(), "--linux-package-deps", "openjdk-21-jre")
+            assertOption(deb.freeArgs.get(), "--icon", icon.absolutePath)
+            assertOption(rpm.freeArgs.get(), "--linux-package-deps", "java-21-openjdk")
+            assertOption(rpm.freeArgs.get(), "--icon", icon.absolutePath)
+            assertEquals(1, deb.freeArgs.get().count { it == "--icon" }, deb.freeArgs.get().toString())
+        } else {
+            assertEquals(emptyList(), deb.freeArgs.orNull.orEmpty())
+            assertEquals(emptyList(), rpm.freeArgs.orNull.orEmpty())
+        }
+    }
+
+    @Test
+    fun `blank Linux package dependencies omit the jpackage dependency flags`() {
+        val project = packagedApp(
+            tempDir(),
+            sageDesktopApp = {
+                linuxDebDepends.set("  ")
+                linuxRpmRequires.set("")
+            },
+        ) { packageName = "demo" }
+        val deb = project.jpackage("packageDeb")
+        val rpm = project.jpackage("packageRpm")
+
+        if (hostPackageOs() == PackageOs.Linux) {
+            assertFalse("--linux-package-deps" in deb.freeArgs.get(), deb.freeArgs.get().toString())
+            assertFalse("--linux-package-deps" in rpm.freeArgs.get(), rpm.freeArgs.get().toString())
+        }
     }
 
     @Test
