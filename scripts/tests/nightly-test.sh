@@ -711,7 +711,7 @@ assert_contains "from inside sage/: metadata" "$(cat "$CURL_LOG")" "METADATA:{\"
 # ============================================================================
 APP="$TMP/syntax"
 make_app "$APP" "$(cat <<'EOF'
-# the app's nightly settings
+# nightly settings for the app
 NIGHTLY_APP="example-app" # the hosted app name
 NIGHTLY_HOST='https://apps.example.org/'   # trailing slash stripped
 NIGHTLY_TOKEN='test-token-#123-$HOME' # quoted # and literal $HOME

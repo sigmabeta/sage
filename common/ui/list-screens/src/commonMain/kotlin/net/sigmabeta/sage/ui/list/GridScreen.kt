@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -70,6 +71,8 @@ fun GridScreen(
         }
     }
 
+    val keys = remember(items) { unrolledItems.map { it.dataId } }
+
     val consumedInsets = rememberConsumedWindowInsets()
 
     if (staggered) {
@@ -92,7 +95,15 @@ fun GridScreen(
             consumedWindowInsets = consumedInsets.insets,
         )
 
+        val staggeredState = rememberLazyStaggeredGridState()
+
+        if (state.paginationType == PaginationType.None) {
+            val topPrependState = remember(staggeredState) { staggeredState.asTopPrependState() }
+            KeepTopOnPrepend(topPrependState, keys)
+        }
+
         LazyVerticalStaggeredGrid(
+            state = staggeredState,
             contentPadding = contentPaddingWithInsets,
             columns = StaggeredGridCells.Fixed(numberOfColumns),
             horizontalArrangement = arrangement,
@@ -132,6 +143,9 @@ fun GridScreen(
         if (state.paginationType != PaginationType.None) {
             val paginationState = remember(gridState) { gridState.asPaginationState() }
             PaginationEffects(paginationState, unrolledItems, actionSink)
+        } else {
+            val topPrependState = remember(gridState) { gridState.asTopPrependState() }
+            KeepTopOnPrepend(topPrependState, keys)
         }
 
         LazyVerticalGrid(
