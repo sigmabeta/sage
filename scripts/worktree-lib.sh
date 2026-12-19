@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# worktree-lib.sh — helpers shared by worktree-add.sh, worktree-rm.sh and check-worktree-hygiene.sh.
-# Sourced, never executed. Runs under bash 3.2 and bash 5.
+# worktree-lib.sh — helpers shared by worktree-add.sh, worktree-rm.sh, check-worktree-hygiene.sh
+# and oneoff.sh. Sourced, never executed. Runs under bash 3.2 and bash 5.
 
 # wt_physical <dir>: the directory's real path, symlinks resolved. Fails if it is not a directory.
 wt_physical() { (cd "$1" 2>/dev/null && pwd -P); }

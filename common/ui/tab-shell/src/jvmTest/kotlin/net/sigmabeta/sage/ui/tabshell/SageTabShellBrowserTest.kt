@@ -76,8 +76,12 @@ private object BrowserStackParent : Screen {
     }
 }
 
-private object BrowserStackChild : Screen {
-    override val key: String = "stack-child"
+/**
+ * Not an object: decoding a URL builds a fresh instance, like an app's codec would. A data class,
+ * so the decoded copy equals the one on the stack.
+ */
+private data class BrowserStackChild(val id: String = "only") : Screen {
+    override val key: String get() = if (id == "only") "stack-child" else "stack-child/$id"
 
     @Composable
     override fun Content() {
@@ -118,7 +122,7 @@ private val browserTabs = listOf(
 private val browserScreens: Map<String, () -> Screen> = mapOf(
     BrowserDeep.key to { BrowserDeep },
     BrowserStackParent.key to { BrowserStackParent },
-    BrowserStackChild.key to { BrowserStackChild },
+    BrowserStackChild().key to { BrowserStackChild() },
     "detail" to { BrowserDetail() },
 )
 
@@ -145,8 +149,8 @@ private fun decodeUrl(location: String): ShellTarget? {
         parts.size == 1 -> ShellTarget(tabKey)
 
         // A stacked deep link decodes with its parent below the top screen.
-        parts.size == 2 && parts[1] == BrowserStackChild.key ->
-            ShellTarget(tabKey, BrowserStackChild, backStack = listOf(BrowserStackParent))
+        parts.size == 2 && parts[1] == "stack-child" ->
+            ShellTarget(tabKey, BrowserStackChild(), backStack = listOf(BrowserStackParent))
 
         parts.size == 2 -> browserScreens[parts[1]]?.let { ShellTarget(tabKey, it()) }
 
@@ -294,7 +298,7 @@ class SageTabShellBrowserTest {
             assertEquals(listOf("/b/stack-child"), harness.history.entries.map { it.url })
             assertEquals(0, harness.history.pushes)
             assertEquals(1, harness.history.replaces)
-            assertEquals(ShellTarget("b", BrowserStackChild), harness.routes.last())
+            assertEquals(ShellTarget("b", BrowserStackChild()), harness.routes.last())
             assertTrue(harness.routes.all { it.backStack.isEmpty() })
             runOnIdle { assertTrue(harness.navigator!!.canPop) }
 
@@ -312,6 +316,49 @@ class SageTabShellBrowserTest {
             assertTrue(harness.routes.all { it.backStack.isEmpty() })
             runOnIdle { assertFalse(harness.navigator!!.canPop) }
             assertEquals(ShellTarget("b"), harness.navigator!!.route)
+        }
+
+    @Test
+    fun `browser Back to a deep link with a back stack returns to the existing child instance`() =
+        runComposeUiTest {
+            val harness = setupBrowser("/b/stack-child")
+            val child = harness.navigator!!.route.screen
+            assertTrue(child is BrowserStackChild)
+            onNodeWithText("B child").assertIsDisplayed()
+
+            runOnIdle { harness.navigator!!.push(BrowserDetail()) }
+            settle()
+            onNodeWithText("B detail").assertIsDisplayed()
+            assertEquals(
+                listOf("/b/stack-child", "/b/detail"),
+                harness.history.entries.map { it.url },
+            )
+
+            // Browser Back fires popstate to the deep-link URL, whose decoded target carries the
+            // back stack; the existing child stays on the stack rather than being rebuilt.
+            runOnIdle { harness.navigator!!.back() }
+            assertEquals(1, harness.history.backCalls)
+            settle()
+            onNodeWithText("B detail").assertIsDisplayed()
+            runOnIdle { harness.history.settle() }
+            settle()
+            onNodeWithText("B child").assertIsDisplayed()
+            onNodeWithText("B detail").assertDoesNotExist()
+            runOnIdle {
+                assertSame(child, harness.navigator!!.route.screen)
+                assertTrue(harness.navigator!!.canPop)
+            }
+
+            runOnIdle { harness.navigator!!.back() }
+            settle()
+            onNodeWithText("B parent").assertIsDisplayed()
+            runOnIdle { assertTrue(harness.navigator!!.canPop) }
+
+            runOnIdle { harness.navigator!!.back() }
+            settle()
+            onNodeWithText("B root").assertIsDisplayed()
+            onNodeWithText("B parent").assertDoesNotExist()
+            runOnIdle { assertFalse(harness.navigator!!.canPop) }
         }
 
     @Test

@@ -22,10 +22,12 @@ nightly_task_module() {
   printf '%s' "$mod" | tr ':' '/'
 }
 
-# nightly_conf_load <file> <app_root>: reads and validates .sage/nightly.conf into the NIGHTLY_*
-# variables (plus APK_MODULE and RPM_MODULE). Prints the problem and returns 1 on any error.
+# nightly_conf_load <file> <app_root> [check_gate]: reads and validates .sage/nightly.conf into the
+# NIGHTLY_* variables (plus APK_MODULE and RPM_MODULE). Prints the problem and returns 1 on any
+# error. A third argument of 0 skips checking that NIGHTLY_GATE exists under <app_root>; oneoff.sh
+# checks it in the target commit's worktree instead.
 nightly_conf_load() {
-  local file="$1" app_root="$2" key val rest k item more inst_norm host badt
+  local file="$1" app_root="$2" check_gate="${3:-1}" key val rest k item more inst_norm host badt
   sage_conf_parse "$file" "$NIGHTLY_CONF_KEYS" "" 1 || return 1
 
   for k in NIGHTLY_APP NIGHTLY_HOST NIGHTLY_TOKEN NIGHTLY_INSTALLABLES; do
@@ -109,7 +111,7 @@ nightly_conf_load() {
   else
     case "$NIGHTLY_GATE" in ./*) NIGHTLY_GATE="${NIGHTLY_GATE#./}" ;; esac
   fi
-  if [ ! -f "$app_root/$NIGHTLY_GATE" ]; then
+  if [ "$check_gate" != 0 ] && [ ! -f "$app_root/$NIGHTLY_GATE" ]; then
     echo "error: $file: NIGHTLY_GATE not found: $NIGHTLY_GATE" >&2
     return 1
   fi

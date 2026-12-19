@@ -457,11 +457,13 @@ private class DefaultShellNavigator(
     }
 
     /**
-     * Brings [navigator]'s stack to [screen]. With an empty [backStack], back to the topmost entry
-     * equal to [screen] when the stack holds one (keeping that instance and its state), otherwise
-     * to the root with [screen] pushed on it. With a non-empty [backStack], rebuilds root +
-     * [backStack] + [screen], skipping adjacent duplicate screen keys, so Back pops one screen at a
-     * time. A null [screen] means the tab's root and ignores [backStack].
+     * Brings [navigator]'s stack to [screen]. When the stack already holds an entry equal to
+     * [screen], back to the topmost such entry, keeping its instance, its state and the stack below
+     * it whether or not [backStack] is set (so a browser Back/Forward popstate to an existing deep
+     * screen does not rebuild it). Otherwise, when [backStack] is non-empty, build root + [backStack]
+     * + [screen], skipping adjacent duplicate screen keys, so Back pops one screen at a time; with
+     * an empty [backStack], to the root with [screen] pushed on it. A null [screen] means the tab's
+     * root and ignores [backStack].
      *
      * Entries match by equality, so a decoded target equal to a stack entry returns to it and keeps
      * its instance and state. Screen keys include a parameterised screen's arguments, so distinct
@@ -476,15 +478,14 @@ private class DefaultShellNavigator(
             navigator.popAll()
             return
         }
-        if (backStack.isNotEmpty()) {
-            navigator.popAll()
-            (backStack + screen).forEach { pushUnlessOnTop(navigator, it) }
-            return
-        }
         if (navigator.items.any { it == screen }) {
             navigator.popUntil { it == screen }
+            return
+        }
+        navigator.popAll()
+        if (backStack.isNotEmpty()) {
+            (backStack + screen).forEach { pushUnlessOnTop(navigator, it) }
         } else {
-            navigator.popAll()
             pushUnlessOnTop(navigator, screen)
         }
     }

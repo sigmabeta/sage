@@ -69,7 +69,7 @@ app="$(cd "$app" 2>/dev/null && pwd -P)" || { echo "error: app root is not acces
 
 # ---- config ------------------------------------------------------------------------------------
 CONF="$app/.sage/nightly.conf"
-nightly_conf_load "$CONF" "$app" || exit 2
+nightly_conf_load "$CONF" "$app" 0 || exit 2
 
 # ---- precondition: commit, UTC date ------------------------------------------------------------
 full="$(git -C "$app" rev-parse --verify --quiet "${COMMIT_ARG}^{commit}" 2>/dev/null)" \
@@ -115,6 +115,11 @@ trap 'exit 129' HUP
 
 git -C "$app" worktree add -q --detach "$WT_DIR" "$full" \
   || { echo "error: cannot create a temporary worktree at $full" >&2; exit 2; }
+
+if [ "$GATE" -eq 1 ] && [ ! -f "$WT_DIR/$NIGHTLY_GATE" ]; then
+  echo "error: commit $full: NIGHTLY_GATE not found: $NIGHTLY_GATE" >&2
+  exit 2
+fi
 
 pin="$(wt_pin "$WT_DIR" sage)"
 if [ -z "$pin" ]; then

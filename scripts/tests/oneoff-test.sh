@@ -469,8 +469,6 @@ assert_not_contains "config malformed-line: raw line not echoed" "$ERR" "this is
 bad_config "bad-app-shape" "$(conf_apk | sed 's/^NIGHTLY_APP=.*/NIGHTLY_APP=Example_App/')" "NIGHTLY_APP" "nightly.conf"
 bad_config "bad-host-shape" "$(conf_apk | sed 's#^NIGHTLY_HOST=.*#NIGHTLY_HOST=ftp://apps.example.org#')" "NIGHTLY_HOST" "nightly.conf"
 bad_config "missing-rpm-task" "$(conf_apk | sed 's/^NIGHTLY_INSTALLABLES=.*/NIGHTLY_INSTALLABLES=RPM/')" "NIGHTLY_RPM_TASK" "nightly.conf"
-bad_config "missing-gate" "$(conf_apk)
-NIGHTLY_GATE=scripts/ci/missing.sh" "NIGHTLY_GATE" "nightly.conf"
 bad_config "token-backslash" "$(conf_apk | sed 's|^NIGHTLY_TOKEN=.*|NIGHTLY_TOKEN=test\\token|')" "NIGHTLY_TOKEN" "nightly.conf"
 assert_not_contains "config token-backslash: token not printed" "$ERR" 'test\token'
 bad_config "token-quote" "$(conf_apk | sed 's|^NIGHTLY_TOKEN=.*|NIGHTLY_TOKEN=test"token|')" "NIGHTLY_TOKEN" "nightly.conf"
@@ -635,6 +633,42 @@ run_oneoff "$APP" scripts/oneoff.sh "$B_SHA"
 assert_rc "gate off by default despite FAKE_GATE_FAIL" 0
 assert_empty_log "gate off by default: gate not run" "$GATE_LOG"
 assert_temp_clean "gate off"
+
+# A missing gate file in the caller does not block a build without --gate.
+GATE_OFF_APP="$TMP/gate-missing-off"
+make_app "$GATE_OFF_APP" "$(conf_apk)
+NIGHTLY_GATE=scripts/ci/missing.sh"
+GATE_OFF_SHA="$(g -C "$GATE_OFF_APP" rev-parse HEAD)"
+reset_env
+run_oneoff "$GATE_OFF_APP" scripts/oneoff.sh "$GATE_OFF_SHA"
+assert_rc "missing gate without --gate" 0
+assert_contains "missing gate without --gate: uploaded" "$(cat "$CURL_LOG")" "METADATA:{\"commit\":\"$GATE_OFF_SHA\"}"
+assert_empty_log "missing gate without --gate: gate not run" "$GATE_LOG"
+assert_contains "missing gate without --gate: gradle built" "$(cat "$GRADLE_LOG")" "ARG=:apps:android:collectReleaseApks"
+assert_temp_clean "missing gate without --gate"
+
+# With --gate, the gate must exist at the target commit (not just in the caller): a target
+# commit without the default gate exits 2 naming the commit, without running Gradle or uploading.
+GATE_TARGET_APP="$TMP/gate-missing-target"
+make_app "$GATE_TARGET_APP" "$(conf_apk)"
+g -C "$GATE_TARGET_APP" rm -q scripts/ci/verify.sh
+g -C "$GATE_TARGET_APP" commit -qm "commit without gate"
+NO_GATE_SHA="$(g -C "$GATE_TARGET_APP" rev-parse HEAD)"
+g -C "$GATE_TARGET_APP" checkout -q HEAD~1 -- scripts/ci/verify.sh
+g -C "$GATE_TARGET_APP" add scripts/ci/verify.sh
+g -C "$GATE_TARGET_APP" commit -qm "gate restored"
+snap "$GATE_TARGET_APP"
+reset_env
+run_oneoff "$GATE_TARGET_APP" scripts/oneoff.sh --gate "$NO_GATE_SHA"
+assert_rc "gate missing at target commit" 2
+assert_contains "gate missing at target: starts with error" "$ERR" "error:"
+assert_contains "gate missing at target: names the commit" "$ERR" "$NO_GATE_SHA"
+assert_contains "gate missing at target: names the gate" "$ERR" "NIGHTLY_GATE not found: scripts/ci/verify.sh"
+assert_empty_log "gate missing at target: no gate" "$GATE_LOG"
+assert_empty_log "gate missing at target: no gradle" "$GRADLE_LOG"
+assert_empty_log "gate missing at target: no upload" "$CURL_LOG"
+assert_untouched "gate missing at target" "$GATE_TARGET_APP"
+assert_temp_clean "gate missing at target"
 
 # ============================================================================
 # 8. Build and artifact failures: exit 1, no Failed Attempt, cleanup
