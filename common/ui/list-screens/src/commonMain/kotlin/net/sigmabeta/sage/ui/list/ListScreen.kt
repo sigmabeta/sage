@@ -39,6 +39,9 @@ fun ListScreen(
     if (state.paginationType != PaginationType.None) {
         val paginationState = remember(listState) { listState.asPaginationState() }
         PaginationEffects(paginationState, items, actionSink)
+    } else {
+        val topPrependState = remember(listState) { listState.asTopPrependState() }
+        KeepTopOnPrepend(topPrependState, items.map { it.dataId })
     }
 
     val consumedInsets = rememberConsumedWindowInsets()
