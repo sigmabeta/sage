@@ -5,7 +5,6 @@ import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.provider.Property
-import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.OutputDirectory
@@ -22,8 +21,8 @@ import javax.inject.Inject
  * runtime, launcher helper and launcher binary, and writes a POSIX `sh` launcher in their place. The launcher reads
  * `lib/app/<launcherName>.cfg` the way jpackage's launcher does and runs `java` from `JAVA_HOME`, `/usr/bin/java`
  * or `PATH` with its Java options, classpath, main class and default arguments, then the caller's arguments.
+ * Apps need Java 17 or newer.
  */
-@CacheableTask
 abstract class PrepareSystemJvmAppImage : DefaultTask() {
     @get:Inject
     abstract val fileSystemOperations: FileSystemOperations
@@ -110,7 +109,7 @@ internal fun systemJvmLauncherScript(
     cfg.arguments.forEach { command += shellWord(it) }
     command += "\"\$@\""
 
-    val errorMessage = "$launcherName: no Java runtime found; install Java (for example default-jre or java) or set JAVA_HOME."
+    val errorMessage = "$launcherName: no Java runtime found; install Java 17 or newer or set JAVA_HOME."
     val script = buildString {
         appendLine("#!/bin/sh")
         appendLine("# Runs $launcherName on the system Java runtime.")
@@ -137,7 +136,8 @@ internal fun systemJvmLauncherScript(
         appendLine("BINDIR=\$(CDPATH= cd -P \"\$(dirname \"\$script\")\" && pwd) || exit 1")
         appendLine("APP_HOME=\$(CDPATH= cd -P \"\$BINDIR/..\" && pwd) || exit 1")
         appendLine("APPDIR=\$APP_HOME/lib/app")
-        appendLine("export BINDIR APPDIR")
+        appendLine("ROOTDIR=\"\$APP_HOME\"")
+        appendLine("export BINDIR APPDIR ROOTDIR")
         appendLine("if [ -n \"\${JAVA_HOME:-}\" ] && [ -x \"\$JAVA_HOME/bin/java\" ]; then")
         appendLine("  JAVA=\$JAVA_HOME/bin/java")
         appendLine("elif [ -x ${singleQuote(systemJavaPath)} ]; then")
@@ -218,19 +218,20 @@ private fun parseLauncherConfig(launcherName: String, cfgText: String): Launcher
     return LauncherConfig(classpath, mainClass, mainJar, javaOptions, arguments)
 }
 
-private val launcherVariable = Regex("\\$(?:\\{(APPDIR|BINDIR)\\}|(APPDIR|BINDIR)(?![A-Za-z0-9_]))")
+private val launcherVariable = Regex("\\$(?:\\{(APPDIR|BINDIR|ROOTDIR)\\}|(APPDIR|BINDIR|ROOTDIR)(?![A-Za-z0-9_]))")
 
 private fun classpathEntryWord(entry: String): String {
     val resolved = when {
         entry.startsWith("/") -> entry
         entry.startsWith("\$APPDIR") || entry.startsWith("\${APPDIR}") ||
-            entry.startsWith("\$BINDIR") || entry.startsWith("\${BINDIR}") -> entry
+            entry.startsWith("\$BINDIR") || entry.startsWith("\${BINDIR}") ||
+            entry.startsWith("\$ROOTDIR") || entry.startsWith("\${ROOTDIR}") -> entry
         else -> "\$APPDIR/$entry"
     }
     return shellWord(resolved)
 }
 
-/** One POSIX `sh` word for [value], single-quoted except for runtime expansions of `$APPDIR` and `$BINDIR`. */
+/** One POSIX `sh` word for [value], single-quoted except for runtime expansions of `$APPDIR`, `$BINDIR` and `$ROOTDIR`. */
 private fun shellWord(value: String): String {
     val word = StringBuilder()
     var last = 0

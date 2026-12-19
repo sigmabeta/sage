@@ -20,6 +20,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -108,7 +109,7 @@ class SageDesktopAppPluginTest {
         assertEquals(1, app.fallbackVersionCode.get())
         assertEquals("unknown", app.fallbackBranch.get())
         assertEquals("unknown", app.fallbackCommit.get())
-        assertEquals("default-jre", app.linuxDebDepends.get())
+        assertEquals("java17-runtime", app.linuxDebDepends.get())
         assertEquals("java", app.linuxRpmRequires.get())
     }
 
@@ -131,7 +132,7 @@ class SageDesktopAppPluginTest {
             assertEquals("demo", prepare.launcherName.get())
             assertEquals(prepare.outputDirectory.get().asFile, deb.appImage.get().asFile)
             assertEquals(prepare.outputDirectory.get().asFile, rpm.appImage.get().asFile)
-            assertOption(deb.freeArgs.get(), "--linux-package-deps", "default-jre")
+            assertOption(deb.freeArgs.get(), "--linux-package-deps", "java17-runtime")
             assertOption(rpm.freeArgs.get(), "--linux-package-deps", "java")
             val composeTmp = File(project.layout.buildDirectory.get().asFile, "compose/tmp")
             assertFalse(prepare.outputDirectory.get().asFile.path.startsWith(composeTmp.path))
@@ -149,6 +150,21 @@ class SageDesktopAppPluginTest {
             assertEquals(emptyList(), deb.freeArgs.orNull.orEmpty())
             assertEquals(emptyList(), rpm.freeArgs.orNull.orEmpty())
         }
+    }
+
+    @Test
+    fun `the default and release system-JVM app images use sibling output directories`() {
+        if (hostPackageOs() != PackageOs.Linux) return
+        val project = packagedApp(tempDir()) { packageName = "demo" }
+
+        val defaultImage = project.tasks.getByName("prepareSystemJvmAppImage") as PrepareSystemJvmAppImage
+        val releaseImage = project.tasks.getByName("prepareSystemJvmAppImageRelease") as PrepareSystemJvmAppImage
+        val defaultOutput = defaultImage.outputDirectory.get().asFile.canonicalFile
+        val releaseOutput = releaseImage.outputDirectory.get().asFile.canonicalFile
+
+        assertNotEquals(defaultOutput, releaseOutput)
+        assertFalse(defaultOutput.toPath().startsWith(releaseOutput.toPath()), "$defaultOutput is inside $releaseOutput")
+        assertFalse(releaseOutput.toPath().startsWith(defaultOutput.toPath()), "$releaseOutput is inside $defaultOutput")
     }
 
     @Test

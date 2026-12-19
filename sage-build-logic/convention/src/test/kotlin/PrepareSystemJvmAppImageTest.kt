@@ -114,6 +114,8 @@ class PrepareSystemJvmAppImageTest {
             java-options=-Djpackage.app-version=1.0.0
             java-options=-Djava.library.path=${'$'}APPDIR/resources
             java-options=-splash:${'$'}APPDIR/resources/splash.png
+            java-options=-Droot=${'$'}ROOTDIR
+            java-options=-Dimages=${'$'}{ROOTDIR}/lib/app/resources
             java-options=-Dmessage=hello 'world'
 
             [ArgOptions]
@@ -146,6 +148,7 @@ class PrepareSystemJvmAppImageTest {
 
         val fakeHome = fakeJavaHome(root)
         val appDir = File(output, "lib/app").canonicalFile.absolutePath
+        val rootDir = output.canonicalFile.absolutePath
         val classpath = listOf(
             "$appDir/app.jar",
             "$appDir/lib.jar",
@@ -167,6 +170,8 @@ class PrepareSystemJvmAppImageTest {
                 "-Djpackage.app-version=1.0.0",
                 "-Djava.library.path=$appDir/resources",
                 "-splash:$appDir/resources/splash.png",
+                "-Droot=$rootDir",
+                "-Dimages=$rootDir/lib/app/resources",
                 "-Dmessage=hello 'world'",
                 "-cp",
                 classpath,
@@ -261,7 +266,8 @@ class PrepareSystemJvmAppImageTest {
 
         assertTrue(run.exitCode != 0, run.stdout)
         assertTrue("demo: no Java runtime found" in run.stderr, run.stderr)
-        assertTrue("default-jre" in run.stderr && "JAVA_HOME" in run.stderr, run.stderr)
+        assertTrue("Java 17 or newer" in run.stderr && "JAVA_HOME" in run.stderr, run.stderr)
+        assertTrue("default-jre" !in run.stderr && "java17-runtime" !in run.stderr, run.stderr)
     }
 
     @Test

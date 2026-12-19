@@ -8,6 +8,7 @@ import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 private const val PREPARE_TASK_PREFIX = "prepareSystemJvmAppImage"
+private val linuxPackageTaskName = Regex("^package(.*)(Deb|Rpm)$")
 
 /**
  * On a Linux host, packages `packageDeb` and `packageRpm` (and any classifier variants) from a shared
@@ -22,16 +23,14 @@ internal fun Project.configureLinuxSystemJvmPackages(
     if (host != PackageOs.Linux) return
     afterEvaluate {
         val prepareTasks = mutableMapOf<String, TaskProvider<PrepareSystemJvmAppImage>>()
-        tasks.withType(AbstractJPackageTask::class.java).forEach { packageTask ->
-            val format = packageTask.targetFormat
-            if (format != TargetFormat.Deb && format != TargetFormat.Rpm) return@forEach
+        val packageTaskNames = tasks.names.mapNotNull { name ->
+            val match = linuxPackageTaskName.matchEntire(name) ?: return@mapNotNull null
+            name to match
+        }.sortedBy { it.first }
 
-            val formatPart = format.name.replaceFirstChar { it.uppercaseChar() }
-            val taskName = packageTask.name
-            if (!taskName.startsWith("package") || !taskName.endsWith(formatPart)) {
-                throw GradleException("Cannot match Linux package task '$taskName' to its app-image task.")
-            }
-            val classifier = taskName.removePrefix("package").removeSuffix(formatPart)
+        for ((taskName, match) in packageTaskNames) {
+            val classifier = match.groupValues[1]
+            val format = if (match.groupValues[2] == "Deb") TargetFormat.Deb else TargetFormat.Rpm
             val sourceName = "create${classifier}Distributable"
             if (sourceName !in tasks.names) {
                 throw GradleException("Linux package task '$taskName' needs app image task '$sourceName', which does not exist.")
@@ -40,7 +39,7 @@ internal fun Project.configureLinuxSystemJvmPackages(
             val prepare = prepareTasks.getOrPut(sourceName) {
                 val prepareName = if (classifier.isEmpty()) PREPARE_TASK_PREFIX else "$PREPARE_TASK_PREFIX$classifier"
                 val outputPath = if (classifier.isEmpty()) {
-                    "compose/system-jvm-app-image"
+                    "compose/system-jvm-app-image/main"
                 } else {
                     "compose/system-jvm-app-image/${classifier.lowercase()}"
                 }
@@ -55,18 +54,20 @@ internal fun Project.configureLinuxSystemJvmPackages(
                 }
             }
 
-            packageTask.appImage.set(prepare.flatMap { it.outputDirectory })
-            val dependency = if (format == TargetFormat.Deb) app.linuxDebDepends else app.linuxRpmRequires
-            packageTask.freeArgs.addAll(
-                dependency.map { value: String ->
-                    val trimmed = value.trim()
-                    if (trimmed.isEmpty()) emptyList<String>() else listOf("--linux-package-deps", trimmed)
-                },
-            )
-            packageTask.freeArgs.addAll(
-                packageTask.iconFile.map { icon -> listOf("--icon", icon.asFile.absolutePath) }
-                    .orElse(emptyList()),
-            )
+            tasks.named(taskName, AbstractJPackageTask::class.java).configure {
+                appImage.set(prepare.flatMap { it.outputDirectory })
+                val dependency = if (format == TargetFormat.Deb) app.linuxDebDepends else app.linuxRpmRequires
+                freeArgs.addAll(
+                    dependency.map { value: String ->
+                        val trimmed = value.trim()
+                        if (trimmed.isEmpty()) emptyList<String>() else listOf("--linux-package-deps", trimmed)
+                    },
+                )
+                freeArgs.addAll(
+                    iconFile.map { icon -> listOf("--icon", icon.asFile.absolutePath) }
+                        .orElse(emptyList()),
+                )
+            }
         }
     }
 }
