@@ -188,17 +188,7 @@ if [ "$SUBMODULE" = 1 ]; then
     [ -n "$s" ] || continue
     pin="$(wt_pin "$DIR" "$s")"
     if [ -z "$pin" ]; then echo "warning: $s is not a submodule at $BASE_SHA; skipped" >&2; continue; fi
-    ref="$MAIN/$s"
-    [ -e "$ref/.git" ] || fail "submodule $s is not initialised in the main checkout ($MAIN)"$'\n'"$(sage_init_hint "$s" "$MAIN")"
-    url="$(git -C "$ref" config --get remote.origin.url)" || fail "submodule $s has no origin remote in the main checkout"
-    name="$(wt_submodule_name "$DIR" "$s")"
-    mkdir -p "$(dirname "$GITDIR/modules/$name")" || fail "cannot create the submodule git dir"
-    git clone -q --no-checkout --reference "$ref" --separate-git-dir "$GITDIR/modules/$name" "$url" "$DIR/$s" \
-      || fail "cloning submodule $s failed"
-    git -C "$DIR/$s" checkout -q --detach "$pin" || fail "submodule $s: pinned commit $pin is not available"
-    if [ -f "$DIR/$s/.gitmodules" ]; then
-      git -C "$DIR/$s" submodule update -q --init --recursive || fail "submodule $s: nested submodules failed"
-    fi
+    wt_populate_submodule "$MAIN" "$DIR" "$GITDIR" "$s" "$pin" || exit 1
   done <<EOF
 $SUBS
 EOF

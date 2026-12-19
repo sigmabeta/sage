@@ -17,6 +17,7 @@ wrapper around them.
 | `release/cut-release.sh [--remote <name>] [--source <ref>] [--push] [--adopt-existing-release] <X.Y.Z>` | Cuts one release: a commit on `release` whose tree is the source tree, with a `Source-Commit` trailer, and a strict `X.Y.Z` tag on that commit. See [Releasing](../docs/releasing.md). |
 | `incremental-build-impact.sh [--repo <dir>] [--app …] [--task …] […]` | For each module an app compiles, how many compile tasks one ABI change to it re-runs. |
 | `nightly.sh` | The shared nightly for an app hosted outside GitHub: runs the Gate, builds the Installables and uploads the Nightly. An app's entry point at `scripts/nightly.sh` runs this; settings are in `.sage/nightly.conf`. See [Releasing](../docs/releasing.md#nightlies-for-apps-hosted-outside-github). |
+| `oneoff.sh [--gate] <commit>` | Builds any commit of an app hosted outside GitHub in a temporary detached worktree and uploads it as a One-off Build. An app's entry point at `scripts/oneoff.sh` runs this; it reuses `.sage/nightly.conf` (no new keys). See [Releasing](../docs/releasing.md#one-off-builds). |
 | `verify-lib.sh` | Sourced by an app's `verify.sh`; see [`verify-lib.md`](verify-lib.md). |
 
 Each prints its options with `--help` (except verify-lib.sh, which is sourced, not run). The worktree scripts are described in
@@ -33,6 +34,7 @@ Each prints its options with `--help` (except verify-lib.sh, which is sourced, n
 | `scripts/dev/incremental-build-impact.sh` | entry point for `sage/scripts/incremental-build-impact.sh` |
 | `scripts/ci/verify.sh` | the app's verify script (its task table over `sage/scripts/verify-lib.sh`) |
 | `scripts/nightly.sh` | entry point for `sage/scripts/nightly.sh` (for an app hosted outside GitHub) |
+| `scripts/oneoff.sh` | entry point for `sage/scripts/oneoff.sh` (one-off builds; an app hosted outside GitHub) |
 | `scripts/benchmark/device-<axis>.sh` | the device benchmark wrappers. The device farm runs this exact path, so it must not move. |
 | `.sage/scripts.conf` | optional: the app's defaults for the scripts above (below) |
 | `.sage/nightly.conf` | the app's nightly settings (required to run nightlies; below) |
@@ -88,6 +90,20 @@ s="$(dirname "$0")/../sage/scripts/$(basename "$0")"; [ -f "$s" ] || { echo "err
 An app that runs nightlies adds it with
 `cp sage/scripts/templates/nightly-entry-point.sh scripts/nightly.sh && chmod +x scripts/nightly.sh`,
 and never puts settings in it: they belong in `.sage/nightly.conf`.
+
+The one-off entry point, `scripts/oneoff.sh`, is a byte-for-byte copy of
+[`templates/oneoff-entry-point.sh`](templates/oneoff-entry-point.sh) in the same way, and runs
+`sage/scripts/oneoff.sh`:
+
+```sh
+#!/bin/sh
+# SAGE one-off build entry point. Byte-identical in every scripts/oneoff.sh: runs sage/scripts/oneoff.sh. See sage/scripts/README.md.
+s="$(dirname "$0")/../sage/scripts/$(basename "$0")"; [ -f "$s" ] || { echo "error: sage/scripts/$(basename "$0") is missing: the SAGE submodule is not initialised, or is too old to have it." >&2; echo "       run: git submodule update --init sage" >&2; exit 2; }; exec bash "$s" "$@"
+```
+
+An app adds it with
+`cp sage/scripts/templates/oneoff-entry-point.sh scripts/oneoff.sh && chmod +x scripts/oneoff.sh`.
+It reuses `.sage/nightly.conf`; there are no one-off keys.
 
 ## How a script finds the app
 
@@ -170,6 +186,9 @@ entry, a malformed line (with its line number) or a bad `NIGHTLY_APP`/`NIGHTLY_H
 script with exit 2, naming the file, before anything runs or is posted. The upload contract and the
 flow are in [Releasing](../docs/releasing.md#nightlies-for-apps-hosted-outside-github).
 
+One-off builds (`scripts/oneoff.sh`) reuse this same `.sage/nightly.conf`, read from the caller's
+app checkout, with no new keys; see [Releasing](../docs/releasing.md#one-off-builds).
+
 ## Adopting this in an app
 
 1. Replace each wrapper in `scripts/dev/` for the five scripts above with a copy of
@@ -192,3 +211,8 @@ and that options win over them, and the message for a submodule that is not init
 throwaway app with fake gate, Gradle, `date` and `curl`: configuration syntax and strict errors,
 skipping, gate/build failures, artifact discovery, upload responses, Failed Attempt handling and
 the entry point's missing-submodule message.
+`/bin/bash scripts/tests/oneoff-test.sh` covers the one-off build script and its entry point against
+throwaway apps with a real `sage/` submodule, fake gate, Gradle, `date` and `curl`: argument and
+config errors, building a commit other than HEAD with its pinned submodule in a temporary worktree,
+optional Gate, artifact discovery, upload responses, cleanup, and the entry point's
+missing-submodule message.

@@ -17,6 +17,7 @@ SCRIPTS="$(cd "$HERE/.." && pwd)"
 NIGHTLY="$SCRIPTS/nightly.sh"
 TEMPLATE="$SCRIPTS/templates/nightly-entry-point.sh"
 APP_SH="$SCRIPTS/lib/app.sh"
+CONF_SH="$SCRIPTS/lib/nightly-conf.sh"
 
 TMP_LOGICAL="$(mktemp -d)"
 TMP="$(cd "$TMP_LOGICAL" && pwd -P)"   # physical: /var/folders is a symlink on macOS
@@ -53,6 +54,7 @@ fatal() { echo "FATAL: $*" >&2; exit 1; }
 [ -f "$NIGHTLY" ] || fatal "script not found: $NIGHTLY"
 [ -f "$TEMPLATE" ] || fatal "template not found: $TEMPLATE"
 [ -f "$APP_SH" ] || fatal "app library not found: $APP_SH"
+[ -f "$CONF_SH" ] || fatal "config library not found: $CONF_SH"
 
 mkdir -p "$TMP/bin"
 export PATH="$TMP/bin:$PATH"
@@ -190,6 +192,7 @@ make_app() {
   mkdir -p "$dir/sage/scripts/lib" "$dir/scripts/ci" "$dir/.sage" "$dir/src"
   cp "$NIGHTLY" "$dir/sage/scripts/nightly.sh"
   cp "$APP_SH" "$dir/sage/scripts/lib/app.sh"
+  cp "$CONF_SH" "$dir/sage/scripts/lib/nightly-conf.sh"
   cp -p "$TEMPLATE" "$dir/scripts/nightly.sh"
   chmod +x "$dir/scripts/nightly.sh" "$dir/sage/scripts/nightly.sh"
   echo "src" >"$dir/src/README"

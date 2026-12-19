@@ -518,6 +518,28 @@ installs beside the release and never replaces it, as in [Nightlies](#nightlies)
 already exists); 1 Gate, build, discovery or host failure (a Failed Attempt is reported when the
 host is reachable); 2 usage, configuration, dirty tree or precondition error before work starts.
 
+#### One-off builds
+
+An app hosted outside GitHub can also build any commit on demand and upload it as a One-off Build:
+
+```sh
+scripts/oneoff.sh [--gate] <commit>
+```
+
+The entry point is a copy of `sage/scripts/templates/oneoff-entry-point.sh`, and the script reuses
+the same `.sage/nightly.conf` (no new keys), read from the caller's app checkout. The caller's
+checkout may be dirty or on any branch and is never modified: the build happens in a detached
+temporary worktree at `<commit>` inside a temp directory, with `sage/` at that commit's pinned
+submodule commit borrowing objects from the main checkout's initialised `sage/`, and
+`local.properties` copied from the main checkout when present. The temporary worktree is removed
+on every exit. `--gate` runs `NIGHTLY_GATE` first in that worktree without `SAGE_NIGHTLY_DATE`;
+each Installable is built there with `SAGE_NIGHTLY_DATE` as today's UTC `YYMMDD`, located exactly
+as for a Nightly, and uploaded to `POST <host>/api/apps/<app>/one-off-builds` with a `metadata`
+part `{"commit":"<full sha>"}` and one `apk`/`rpm` file part per Installable. `201` or `200`
+(an existing build for the commit replaced) succeeds. One-off failures are never reported as
+Nightly Failed Attempts, and nothing is ever posted to `/failed-attempts`. The 14-day retention
+lives on the host, not here.
+
 ## Pages
 
 The site is a build artifact of the app, published by a Pages workflow. It is **not** a file host:

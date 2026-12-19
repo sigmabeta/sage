@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# worktree-lib.sh — helpers shared by worktree-add.sh, worktree-rm.sh and check-worktree-hygiene.sh.
-# Sourced, never executed. Runs under bash 3.2 and bash 5.
+# worktree-lib.sh — helpers shared by worktree-add.sh, worktree-rm.sh, check-worktree-hygiene.sh
+# and oneoff.sh. Sourced, never executed. Runs under bash 3.2 and bash 5.
 
 # wt_physical <dir>: the directory's real path, symlinks resolved. Fails if it is not a directory.
 wt_physical() { (cd "$1" 2>/dev/null && pwd -P); }
@@ -44,6 +44,34 @@ wt_submodule_name() {
 $(git config -f "$1/.gitmodules" --get-regexp '^submodule\..*\.path$' 2>/dev/null)
 EOF
   printf '%s\n' "${found:-$2}"
+}
+
+# wt_populate_submodule <main> <dir> <git dir> <path> <pin>: populates the submodule at <path> in the
+# linked worktree <dir> at <pin>, as a reference clone of <main>/<path> (borrowing its objects), with
+# any nested submodules. Prints why and returns 1 on failure.
+wt_populate_submodule() {
+  local main="$1" dir="$2" gitdir="$3" s="$4" pin="$5" ref url name
+  ref="$main/$s"
+  if [ ! -e "$ref/.git" ]; then
+    echo "submodule $s is not initialised in the main checkout ($main)" >&2
+    if command -v sage_init_hint >/dev/null 2>&1; then sage_init_hint "$s" "$main" >&2; fi
+    return 1
+  fi
+  url="$(git -C "$ref" config --get remote.origin.url)" || {
+    echo "submodule $s has no origin remote in the main checkout" >&2
+    return 1
+  }
+  name="$(wt_submodule_name "$dir" "$s")"
+  mkdir -p "$(dirname "$gitdir/modules/$name")" || { echo "cannot create the submodule git dir" >&2; return 1; }
+  git clone -q --no-checkout --reference "$ref" --separate-git-dir "$gitdir/modules/$name" "$url" "$dir/$s" \
+    || { echo "cloning submodule $s failed" >&2; return 1; }
+  git -C "$dir/$s" checkout -q --detach "$pin" \
+    || { echo "submodule $s: pinned commit $pin is not available" >&2; return 1; }
+  if [ -f "$dir/$s/.gitmodules" ]; then
+    git -C "$dir/$s" submodule update -q --init --recursive \
+      || { echo "submodule $s: nested submodules failed" >&2; return 1; }
+  fi
+  return 0
 }
 
 # wt_admin_root <main>: the directory that holds the admin dir of every linked worktree, as a real path.
