@@ -151,6 +151,10 @@ the shell scrolls it with its own `TopBarScroll` and re-expands it on route chan
   registers brings its stack to `screen`: back to the topmost entry equal to `screen` when the
   stack already holds one (keeping that instance and its state), otherwise to the root with
   `screen` pushed. A null `screen` pops to the root.
+- `ShellTarget` also has an optional `backStack` (root-most first, ending with `screen`'s parent):
+  `navigateTo` then builds root + `backStack` + `screen` in one navigation so Back pops one screen
+  at a time, skipping adjacent duplicate screen keys. It is navigation input only (decoded deep
+  links may set it); route reports and browser encoding carry only the tab and top screen.
 - `route` is the visible route as a `ShellTarget(tabKey, screen)`; `screen` is null at a tab root.
   `ShellTarget` is the shell's one route type: where `navigateTo` goes, what `route` and
   `onRouteChanged` report and what the browser bridge maps to a URL.

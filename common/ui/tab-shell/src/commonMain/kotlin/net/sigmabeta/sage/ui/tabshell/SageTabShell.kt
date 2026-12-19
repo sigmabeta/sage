@@ -293,14 +293,16 @@ private fun ShellCurrentTab(tabNavigator: TabNavigator) {
  * A navigation waiting for [tabKey]'s inner navigator to register.
  *
  * With [rebuild] (from [ShellNavigator.navigateTo]) the tab's stack is first brought to [target]
- * (null: the tab's root). [pushes] are [ShellNavigator.push] calls made while the tab had no
- * navigator yet; they are pushed afterwards, never treated as the target.
+ * with [backStack] below it (null [target]: the tab's root). [pushes] are [ShellNavigator.push]
+ * calls made while the tab had no navigator yet; they are pushed afterwards, never treated as the
+ * target.
  */
 private data class PendingNavigation(
     val tabKey: String,
     val rebuild: Boolean,
     val target: Screen?,
     val pushes: List<Screen>,
+    val backStack: List<Screen> = emptyList(),
 )
 
 /**
@@ -418,6 +420,7 @@ private class DefaultShellNavigator(
             rebuild = true,
             target = target.screen,
             pushes = emptyList(),
+            backStack = target.backStack,
         )
         val current = currentTab
         if (current.key != tab.key) {
@@ -449,25 +452,40 @@ private class DefaultShellNavigator(
         val next = pending ?: return
         val navigator = activeTabNavigator.navigatorFor(next.tabKey) ?: return
         pending = null
-        if (next.rebuild) showOnStack(navigator, next.target)
+        if (next.rebuild) showOnStack(navigator, next.target, next.backStack)
         next.pushes.forEach { pushUnlessOnTop(navigator, it) }
     }
 
     /**
-     * Brings [navigator]'s stack to [screen]: back to the topmost entry equal to it when the stack
-     * holds one (keeping that instance and its state), otherwise to the root with [screen] pushed on
-     * it. A null [screen] means the tab's root.
+     * Brings [navigator]'s stack to [screen]. With an empty [backStack], back to the topmost entry
+     * equal to [screen] when the stack holds one (keeping that instance and its state), otherwise
+     * to the root with [screen] pushed on it. With a non-empty [backStack], rebuilds root +
+     * [backStack] + [screen], skipping adjacent duplicate screen keys, so Back pops one screen at a
+     * time. A null [screen] means the tab's root and ignores [backStack].
      *
      * Entries match by equality, so a decoded target equal to a stack entry returns to it and keeps
      * its instance and state. Screen keys include a parameterised screen's arguments, so distinct
      * arguments also have distinct identity.
      */
-    private fun showOnStack(navigator: Navigator, screen: Screen?) {
-        if (screen != null && navigator.items.any { it == screen }) {
+    private fun showOnStack(
+        navigator: Navigator,
+        screen: Screen?,
+        backStack: List<Screen>,
+    ) {
+        if (screen == null) {
+            navigator.popAll()
+            return
+        }
+        if (backStack.isNotEmpty()) {
+            navigator.popAll()
+            (backStack + screen).forEach { pushUnlessOnTop(navigator, it) }
+            return
+        }
+        if (navigator.items.any { it == screen }) {
             navigator.popUntil { it == screen }
         } else {
             navigator.popAll()
-            if (screen != null) pushUnlessOnTop(navigator, screen)
+            pushUnlessOnTop(navigator, screen)
         }
     }
 

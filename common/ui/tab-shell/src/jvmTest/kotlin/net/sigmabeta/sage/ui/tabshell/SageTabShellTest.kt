@@ -715,7 +715,8 @@ class SageTabShellTest {
     fun `navigateTo an equal screen instance on the stack returns to it`() =
         runComposeUiTest {
             val harness = setupHarness()
-            runOnIdle { harness.navigator!!.push(ParamScreen(1)) }
+            val first = ParamScreen(1)
+            runOnIdle { harness.navigator!!.push(first) }
             settle()
             runOnIdle { harness.navigator!!.push(HomeDetail) }
             settle()
@@ -727,7 +728,10 @@ class SageTabShellTest {
             settle()
             onNodeWithText("Param 1").assertIsDisplayed()
             onNodeWithText("Param 2").assertDoesNotExist()
-            runOnIdle { assertEquals(ShellTarget("home", ParamScreen(1)), harness.navigator!!.route) }
+            runOnIdle {
+                assertEquals(ShellTarget("home", ParamScreen(1)), harness.navigator!!.route)
+                assertSame(first, harness.navigator!!.route.screen)
+            }
 
             // The stack is [root, Param(1)].
             runOnIdle { assertTrue(harness.navigator!!.pop()) }

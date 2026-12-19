@@ -134,6 +134,23 @@ class TabShellPolicyTest {
     }
 
     @Test
+    fun `ShellTarget backStack defaults empty and route reports never carry it`() {
+        val parent = ScreenStub("parent")
+        val plain = ShellTarget("home", detail)
+        assertEquals(emptyList(), plain.backStack)
+        assertEquals(ShellTarget("home", detail, backStack = emptyList()), plain)
+        assertNotEquals(ShellTarget("home", detail, backStack = listOf(parent)), plain)
+        assertEquals(
+            ShellTarget("home", detail, backStack = listOf(parent)),
+            plain.copy(backStack = listOf(parent)),
+        )
+        // A route report names only the tab and top screen, always with an empty back stack.
+        val route = shellRouteFor(homeTab, detail)
+        assertEquals(emptyList(), route.backStack)
+        assertEquals(ShellTarget("home", detail), route)
+    }
+
+    @Test
     fun `the reset-on-entry set survives saving and restoring`() {
         val navigator = ShellActiveTabNavigator()
         navigator.resetToRootOnNextEntry("home")

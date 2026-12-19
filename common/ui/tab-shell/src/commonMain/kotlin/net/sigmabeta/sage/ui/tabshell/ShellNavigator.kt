@@ -5,13 +5,20 @@ import cafe.adriel.voyager.core.screen.Screen
 
 /**
  * A route in the shell: a tab plus an optional screen on that tab's stack (`null` for the tab's
- * root).
+ * root), and an optional [backStack] of screens below [screen].
  *
  * It is both where [ShellNavigator.navigateTo] goes and what [ShellNavigator.route] reports: the
  * active tab and its top screen, with `screen == null` while the tab is at its root (the route
  * never names the root screen itself). Targets compare by [Screen] equality, so give a
  * parameterised screen value equality (a data class) for a decoded target to equal the screen on
  * the stack.
+ *
+ * [backStack] is root-most first: the first screen above the tab root, ending with the immediate
+ * parent of [screen]. [ShellNavigator.navigateTo] builds the tab stack as root + [backStack] +
+ * [screen], so Back walks it one screen at a time; a decoded deep-link target may set it. Route
+ * reports and the visible [ShellNavigator.route] never include it (always empty), and it is not
+ * part of URL encoding: it is navigation input, not route state. When [screen] is null the target
+ * is the tab root and a non-empty [backStack] is ignored.
  *
  * Screen-key contract: a screen's key is its Voyager identity (saveable state, the per-screen
  * ViewModel store and the push de-duplication in [ShellNavigator.push]); a parameterised screen's
@@ -24,6 +31,7 @@ import cafe.adriel.voyager.core.screen.Screen
 data class ShellTarget(
     val tabKey: String,
     val screen: Screen? = null,
+    val backStack: List<Screen> = emptyList(),
 )
 
 /**
@@ -60,8 +68,11 @@ interface ShellNavigator {
 
     /**
      * Switches to [target]'s tab when needed, then once that tab's navigator is registered brings
-     * its stack to [ShellTarget.screen]: back to the topmost entry equal to that screen when the
-     * stack holds one, otherwise to the root with the screen pushed. A null screen pops to the root.
+     * its stack to [ShellTarget.screen]. With an empty [ShellTarget.backStack] this is back to the
+     * topmost entry equal to that screen when the stack holds one (keeping its instance and state),
+     * otherwise the root with the screen pushed. With a non-empty back stack it builds root +
+     * back stack + screen, skipping adjacent duplicate screen keys, so Back walks the chain one
+     * screen at a time. A null screen pops to the root (any back stack is ignored).
      */
     fun navigateTo(target: ShellTarget)
 

@@ -67,6 +67,24 @@ private object BrowserDeep : Screen {
     }
 }
 
+private object BrowserStackParent : Screen {
+    override val key: String = "stack-parent"
+
+    @Composable
+    override fun Content() {
+        Text("B parent", Modifier.testTag("screen-b-parent"))
+    }
+}
+
+private object BrowserStackChild : Screen {
+    override val key: String = "stack-child"
+
+    @Composable
+    override fun Content() {
+        Text("B child", Modifier.testTag("screen-b-child"))
+    }
+}
+
 /**
  * Not an object: decoding a URL builds a fresh instance, like an app's codec would. A data class,
  * so the decoded copy equals the one on the stack. Its key includes its arguments per the
@@ -99,6 +117,8 @@ private val browserTabs = listOf(
 
 private val browserScreens: Map<String, () -> Screen> = mapOf(
     BrowserDeep.key to { BrowserDeep },
+    BrowserStackParent.key to { BrowserStackParent },
+    BrowserStackChild.key to { BrowserStackChild },
     "detail" to { BrowserDetail() },
 )
 
@@ -121,9 +141,17 @@ private fun decodeUrl(location: String): ShellTarget? {
     val tabKey = parts.firstOrNull()?.takeIf { key -> browserTabs.any { it.key == key } }
     return when {
         tabKey == null -> null
+
         parts.size == 1 -> ShellTarget(tabKey)
+
+        // A stacked deep link decodes with its parent below the top screen.
+        parts.size == 2 && parts[1] == BrowserStackChild.key ->
+            ShellTarget(tabKey, BrowserStackChild, backStack = listOf(BrowserStackParent))
+
         parts.size == 2 -> browserScreens[parts[1]]?.let { ShellTarget(tabKey, it()) }
+
         parts.size == 3 && parts[1] == "detail" -> ShellTarget(tabKey, BrowserDetail(parts[2]))
+
         else -> null
     }
 }
@@ -248,6 +276,43 @@ class SageTabShellBrowserTest {
         settle()
         return harness
     }
+
+    @Test
+    fun `encoding ignores a target's back stack`() {
+        val target = ShellTarget("b", BrowserDeep, backStack = listOf(BrowserStackParent))
+        assertEquals("/b/deep", encodeTarget(target))
+        assertEquals("/b/deep", encodeTarget(target.copy(backStack = emptyList())))
+    }
+
+    @Test
+    fun `a deep link target with a back stack builds root parent child and Back pops it one at a time`() =
+        runComposeUiTest {
+            val harness = setupBrowser("/b/stack-child?from=share")
+            onNodeWithText("B child").assertIsDisplayed()
+            // The canonical URL stays the deep child URL, not its parent, while the back stack is
+            // only safe on the stack.
+            assertEquals(listOf("/b/stack-child"), harness.history.entries.map { it.url })
+            assertEquals(0, harness.history.pushes)
+            assertEquals(1, harness.history.replaces)
+            assertEquals(ShellTarget("b", BrowserStackChild), harness.routes.last())
+            assertTrue(harness.routes.all { it.backStack.isEmpty() })
+            runOnIdle { assertTrue(harness.navigator!!.canPop) }
+
+            runOnIdle { harness.navigator!!.back() }
+            settle()
+            onNodeWithText("B parent").assertIsDisplayed()
+            onNodeWithText("B child").assertDoesNotExist()
+            assertTrue(harness.routes.all { it.backStack.isEmpty() })
+            runOnIdle { assertTrue(harness.navigator!!.canPop) }
+
+            runOnIdle { harness.navigator!!.back() }
+            settle()
+            onNodeWithText("B root").assertIsDisplayed()
+            onNodeWithText("B parent").assertDoesNotExist()
+            assertTrue(harness.routes.all { it.backStack.isEmpty() })
+            runOnIdle { assertFalse(harness.navigator!!.canPop) }
+            assertEquals(ShellTarget("b"), harness.navigator!!.route)
+        }
 
     @Test
     fun `startup URL opens tab b showing its deep screen and is rewritten canonically`() =
