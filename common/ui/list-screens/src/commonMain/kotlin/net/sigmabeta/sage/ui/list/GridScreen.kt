@@ -71,6 +71,8 @@ fun GridScreen(
         }
     }
 
+    val keys = remember(items) { unrolledItems.map { it.dataId } }
+
     val consumedInsets = rememberConsumedWindowInsets()
 
     if (staggered) {
@@ -97,7 +99,7 @@ fun GridScreen(
 
         if (state.paginationType == PaginationType.None) {
             val topPrependState = remember(staggeredState) { staggeredState.asTopPrependState() }
-            KeepTopOnPrepend(topPrependState, unrolledItems.map { it.dataId })
+            KeepTopOnPrepend(topPrependState, keys)
         }
 
         LazyVerticalStaggeredGrid(
@@ -143,7 +145,7 @@ fun GridScreen(
             PaginationEffects(paginationState, unrolledItems, actionSink)
         } else {
             val topPrependState = remember(gridState) { gridState.asTopPrependState() }
-            KeepTopOnPrepend(topPrependState, unrolledItems.map { it.dataId })
+            KeepTopOnPrepend(topPrependState, keys)
         }
 
         LazyVerticalGrid(

@@ -68,9 +68,11 @@ gives you the state and model types).
   non-paginated screen scrolled exactly to the top (first item at index 0, offset 0),
   rows prepended above the first row show at the top and the existing rows move down,
   instead of landing above the viewport through the lazy layout's key anchoring. A
-  screen scrolled at all keeps its visible rows in place. Paginated screens leave it
-  off, so `PaginationEffects` still pins the first visible row when a previous page
-  lands.
+  screen scrolled at all keeps its visible rows in place. Paginated list and
+  non-staggered grid screens leave it off, so `PaginationEffects` still pins the
+  first visible row when a previous page lands; the staggered grid has no
+  `PaginationEffects` (pre-existing), so a paginated staggered grid gets neither
+  behavior.
 - **Insets** — `ListInsets.kt` (`LocalListBottomInset`, the own height of a floating
   bottom overlay such as a mini-player that scrollable content reserves; the system
   navigation bar is added separately, `SageNavScaffold` provides the overlay height,
@@ -177,4 +179,4 @@ another way (for example a pushed screen) while the layout keeps showing only th
   detail slot and `DetailPlaceholder` centring in `runComposeUiTest`.
   `TopPrependTest` drives `ListScreen` and `GridScreen` (regular and staggered)
   through prepends at the top, partly scrolled and scrolled away, and checks a
-  paginated list keeps pagination's anchoring.
+  paginated list and regular grid keep pagination's anchoring.

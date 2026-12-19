@@ -65,10 +65,10 @@ class TopPrependTest {
         }
     }
 
-    private fun ComposeUiTest.renderGrid() = setContent {
+    private fun ComposeUiTest.renderGrid(paginationType: PaginationType = PaginationType.None) = setContent {
         Box(Modifier.width(400.dp).height(800.dp)) {
             GridScreen(
-                state(ColumnType.Regular(200), PaginationType.None),
+                state(ColumnType.Regular(200), paginationType),
                 NoSink, false, 2, false, false, 0.dp, Modifier.testTag(SCREEN), Cell,
             )
         }
@@ -163,6 +163,24 @@ class TopPrependTest {
     }
 
     @Test
+    fun `a grid scrolled partway into its first row keeps its position`() = runComposeUiTest {
+        renderGrid()
+        waitForIdle()
+        val restingTop = top(0)
+        onNodeWithTag(SCREEN).performTouchInput {
+            swipeUp(startY = centerY, endY = centerY - 40f, durationMillis = 2_000)
+        }
+        waitForIdle()
+        val scrolledTop = top(0)
+        assertNotEquals(restingTop, scrolledTop, "the swipe moved the grid off the top")
+        onNodeWithTag("row-0").assertIsDisplayed()
+
+        prepend(100, 101)
+
+        assertEquals(scrolledTop, top(0), "the partly scrolled first row does not move")
+    }
+
+    @Test
     fun `a staggered grid at the top shows prepended cells and moves the old first row down`() = runComposeUiTest {
         renderStaggeredGrid()
         waitForIdle()
@@ -173,6 +191,38 @@ class TopPrependTest {
         assertEquals(firstTop, top(100), "the new cells take the top row")
         assertEquals(firstTop, top(101))
         assertEquals(firstTop + 40.dp, top(0), "the old first row moves down one row")
+    }
+
+    @Test
+    fun `a staggered grid scrolled away from the top keeps its visible cell in place`() = runComposeUiTest {
+        renderStaggeredGrid()
+        waitForIdle()
+        onNodeWithTag(SCREEN).performScrollToIndex(10)
+        waitForIdle()
+        val visibleTop = top(10)
+
+        prepend(100, 101)
+
+        assertEquals(visibleTop, top(10), "the cell in view does not move")
+        onNodeWithTag("row-100").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a staggered grid scrolled partway into its first row keeps its position`() = runComposeUiTest {
+        renderStaggeredGrid()
+        waitForIdle()
+        val restingTop = top(0)
+        onNodeWithTag(SCREEN).performTouchInput {
+            swipeUp(startY = centerY, endY = centerY - 40f, durationMillis = 2_000)
+        }
+        waitForIdle()
+        val scrolledTop = top(0)
+        assertNotEquals(restingTop, scrolledTop, "the swipe moved the grid off the top")
+        onNodeWithTag("row-0").assertIsDisplayed()
+
+        prepend(100, 101)
+
+        assertEquals(scrolledTop, top(0), "the partly scrolled first row does not move")
     }
 
     @Test
@@ -188,8 +238,21 @@ class TopPrependTest {
     }
 
     @Test
+    fun `a paginated grid at the top keeps the first row pinned when a previous page lands`() = runComposeUiTest {
+        renderGrid(PaginationType.Standard(pageSize = 20))
+        waitForIdle()
+        val firstTop = top(0)
+
+        prepend(100, 101)
+
+        assertEquals(firstTop, top(0), "pagination keeps the anchored row at the top")
+        assertTrue(top(100) < firstTop, "the prepended row sits above the pinned row")
+    }
+
+    @Test
     fun `only a moved first key counts as a prepend`() {
         assertTrue(isPrepend(listOf(1, 2), listOf(0, 1, 2)))
+        assertTrue(isPrepend(listOf(1, 2), listOf(2, 1)), "a reorder moving the first key down counts")
         assertFalse(isPrepend(emptyList(), listOf(0, 1)), "a first population is not a prepend")
         assertFalse(isPrepend(listOf(1, 2), listOf(1, 2, 3)), "an append is not a prepend")
         assertFalse(isPrepend(listOf(1, 2), listOf(2)), "a removal is not a prepend")

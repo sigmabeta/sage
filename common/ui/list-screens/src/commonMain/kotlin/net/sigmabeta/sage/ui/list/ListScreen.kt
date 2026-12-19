@@ -27,6 +27,7 @@ fun ListScreen(
 ) {
     val title = state.title
     val items = state.listItems
+    val keys = remember(items) { items.map { it.dataId } }
 
     if (title.title != null) {
         LaunchedEffect(title.title) {
@@ -41,7 +42,7 @@ fun ListScreen(
         PaginationEffects(paginationState, items, actionSink)
     } else {
         val topPrependState = remember(listState) { listState.asTopPrependState() }
-        KeepTopOnPrepend(topPrependState, items.map { it.dataId })
+        KeepTopOnPrepend(topPrependState, keys)
     }
 
     val consumedInsets = rememberConsumedWindowInsets()
