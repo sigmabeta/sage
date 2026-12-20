@@ -37,7 +37,10 @@ An app's string table test should pin that every id its screens and the shared r
 has text. Use the shared assertion instead of looping over ids yourself:
 
 ```kotlin
-assertStringTableCovers(MyStringProvider, MyStringId.entries + SageComponentStringId.entries)
+assertStringTableCovers(
+    MyStringProvider,
+    MyStringId.entries + SageComponentStringId.entries + SageSettingsStringId.entries,
+)
 ```
 
 It fails in one assertion naming every uncovered id; `allowEmpty = true` allows intentionally empty
