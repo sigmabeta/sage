@@ -4,11 +4,9 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileSystemOperations
-import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
-import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -23,8 +21,6 @@ import javax.inject.Inject
  * runtime, launcher helper and launcher binary, and writes a POSIX `sh` launcher in their place. The launcher reads
  * `lib/app/<launcherName>.cfg` the way jpackage's launcher does and runs `java` from `JAVA_HOME`, `/usr/bin/java`
  * or `PATH` with its Java options, classpath, main class and default arguments, then the caller's arguments.
- * It also writes [iconFile] into [resourcesDirectory] as `<launcherName>.png`, the public name jpackage looks up in a
- * `--resource-dir` to build a Linux desktop entry for the launcher.
  * Apps need Java 17 or newer.
  */
 abstract class PrepareSystemJvmAppImage : DefaultTask() {
@@ -35,18 +31,11 @@ abstract class PrepareSystemJvmAppImage : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val appImageDir: DirectoryProperty
 
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val iconFile: RegularFileProperty
-
     @get:Input
     abstract val launcherName: Property<String>
 
     @get:OutputDirectory
     abstract val outputDirectory: DirectoryProperty
-
-    @get:OutputDirectory
-    abstract val resourcesDirectory: DirectoryProperty
 
     @TaskAction
     fun prepare() {
@@ -91,21 +80,6 @@ abstract class PrepareSystemJvmAppImage : DefaultTask() {
             Files.setPosixFilePermissions(script.toPath(), PosixFilePermissions.fromString("rwxr-xr-x"))
         } catch (_: UnsupportedOperationException) {
             script.setExecutable(true, false)
-        }
-
-        val icon = iconFile.get().asFile
-        if (!icon.isFile) {
-            throw GradleException(
-                "The launcher icon at $icon has no file: check the packaging task's linux.iconFile.",
-            )
-        }
-        val resources = resourcesDirectory.get().asFile
-        fileSystemOperations.delete { delete(resources) }
-        resources.mkdirs()
-        fileSystemOperations.copy {
-            from(icon)
-            into(resources)
-            rename { "$name.png" }
         }
     }
 }
