@@ -13,6 +13,7 @@ stored setting on a background dispatcher.
 | --- | --- |
 | `ShowDebugProvider.kt` | Exposes `showDebugFlow: StateFlow<Boolean>` mirroring `DebugSettingsManager.getShouldShowDebug()` — whether debug options should be visible. |
 | `RenderOverlayProvider.kt` | Exposes `showRenderOverlayFlow: StateFlow<Boolean>` mirroring `getShouldShowRenderOverlay()` — whether the render/perf overlay should be drawn. |
+| `ListItemOverlayProvider.kt` | Exposes `showListItemOverlayFlow: StateFlow<Boolean>` for `DebugSettingsManager.getShouldShowListItemOverlay()` ANDed with `getShouldShowDebug()` — whether the list-item debug overlay should be drawn, cleared while developer options are hidden. |
 
 ## Why depend on this module
 
@@ -20,7 +21,9 @@ Depend on `:common:debug` when UI or other always-running components need a snap
 + reactive `StateFlow` of a debug toggle rather than collecting the raw settings
 `Flow` themselves. Each provider takes a `DebugSettingsManager`, a `CoroutineScope`
 in which to keep the mirror running, and `SageDispatchers`; it depends (privately) on
-`:common:settings:general`.
+`:common:settings:general`. `ListItemOverlayProvider` ANDs the stored list-item overlay
+flag with show-debug, so hiding developer options clears the overlay without changing the
+stored preference.
 
 ## Using it
 

@@ -14,5 +14,13 @@ kotlin {
                 implementation(projects.common.settings.general)
             }
         }
+
+        named("commonTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.kotlinx.coroutines.test)
+                implementation(projects.testing.testSupport)
+            }
+        }
     }
 }
