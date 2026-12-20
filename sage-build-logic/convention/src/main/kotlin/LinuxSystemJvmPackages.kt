@@ -13,8 +13,10 @@ private val linuxPackageTaskName = Regex("^package(.*)(Deb|Rpm)$")
 /**
  * On a Linux host, packages `packageDeb` and `packageRpm` (and any classifier variants) from a shared
  * [PrepareSystemJvmAppImage] copy of their app image instead of bundling a JVM when jpackage runs. They depend on
- * the distribution's Java runtime through `--linux-package-deps`, and pass a custom icon with `--icon` because
- * jpackage skips its own `--icon` when given an app image. Other formats and hosts are untouched.
+ * the distribution's Java runtime through `--linux-package-deps`. jpackage only builds its Linux desktop entry and
+ * `xdg-desktop-menu` scriptlets when the launcher has a custom icon or `--linux-shortcut` is passed: SAGE passes
+ * `--linux-shortcut` and a `--resource-dir` prepared by the task with the launcher's icon, so packages keep the
+ * desktop entry and gain `xdg-utils` as a dependency. Other formats and hosts are untouched.
  */
 internal fun Project.configureLinuxSystemJvmPackages(
     app: SageDesktopAppExtension,
@@ -38,19 +40,18 @@ internal fun Project.configureLinuxSystemJvmPackages(
             val source = tasks.named(sourceName, AbstractJPackageTask::class.java)
             val prepare = prepareTasks.getOrPut(sourceName) {
                 val prepareName = if (classifier.isEmpty()) PREPARE_TASK_PREFIX else "$PREPARE_TASK_PREFIX$classifier"
-                val outputPath = if (classifier.isEmpty()) {
-                    "compose/system-jvm-app-image/main"
-                } else {
-                    "compose/system-jvm-app-image/${classifier.lowercase()}"
-                }
-                val outputDirectory = layout.buildDirectory.dir(outputPath)
+                val suffix = if (classifier.isEmpty()) "main" else classifier.lowercase()
+                val outputDirectory = layout.buildDirectory.dir("compose/system-jvm-app-image/$suffix")
+                val resourcesDirectory = layout.buildDirectory.dir("compose/system-jvm-desktop-resources/$suffix")
                 tasks.register(prepareName, PrepareSystemJvmAppImage::class.java) {
                     group = "compose desktop"
                     description = "Prepares the app image to run on the system Java runtime."
                     dependsOn(source)
                     appImageDir.set(source.flatMap { it.destinationDir.dir(it.packageName) })
+                    iconFile.set(source.flatMap { it.iconFile })
                     launcherName.set(source.flatMap { it.packageName })
                     this.outputDirectory.set(outputDirectory)
+                    this.resourcesDirectory.set(resourcesDirectory)
                 }
             }
 
@@ -63,9 +64,11 @@ internal fun Project.configureLinuxSystemJvmPackages(
                         if (trimmed.isEmpty()) emptyList<String>() else listOf("--linux-package-deps", trimmed)
                     },
                 )
+                freeArgs.add("--linux-shortcut")
                 freeArgs.addAll(
-                    iconFile.map { icon -> listOf("--icon", icon.asFile.absolutePath) }
-                        .orElse(emptyList()),
+                    prepare.flatMap { it.resourcesDirectory.locationOnly }.map { directory ->
+                        listOf("--resource-dir", directory.asFile.absolutePath)
+                    },
                 )
             }
         }

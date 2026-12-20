@@ -6,6 +6,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -42,12 +43,20 @@ class PrepareSystemJvmAppImageTest {
         write(File(image, "lib/app/other.txt"), "keep me\n")
     }
 
-    private fun prepareImage(image: File, output: File, launcher: String = "demo"): PrepareSystemJvmAppImage {
+    private fun prepareImage(
+        image: File,
+        output: File,
+        launcher: String = "demo",
+        icon: File = File(output.parentFile, "${output.name}-icon.png").also { write(it, "icon bytes\n") },
+        resourcesDirectory: File = File(output.parentFile, "${output.name}-resources"),
+    ): PrepareSystemJvmAppImage {
         val project = ProjectBuilder.builder().withProjectDir(tempDir()).build()
         val task = project.tasks.register("prepareSystemJvmAppImage", PrepareSystemJvmAppImage::class.java) {
             appImageDir.set(image)
+            iconFile.set(icon)
             launcherName.set(launcher)
             outputDirectory.set(output)
+            this.resourcesDirectory.set(resourcesDirectory)
         }.get()
         task.prepare()
         return task
@@ -184,6 +193,32 @@ class PrepareSystemJvmAppImageTest {
             ),
             run.outputLines(),
         )
+    }
+
+    @Test
+    fun `writes the launcher icon to a clean resource directory`() {
+        val root = tempDir()
+        val image = File(root, "source")
+        val cfg = """
+            [Application]
+            app.classpath=${'$'}APPDIR/app.jar
+            app.mainclass=com.example.MainKt
+        """.trimIndent() + "\n"
+        writeImage(image, cfg, launcher = "other")
+        val output = File(root, "prepared")
+        val resources = File(root, "resources")
+        write(File(resources, "stale.png"), "stale\n")
+        write(File(resources, "nested/stale.txt"), "stale\n")
+        val bytes = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1, 2)
+        val icon = File(root, "custom icon.png").also { it.writeBytes(bytes) }
+
+        prepareImage(image, output, launcher = "other", icon = icon, resourcesDirectory = resources)
+
+        val files = resources.walkTopDown().filter { it.isFile }
+            .map { it.relativeTo(resources).invariantSeparatorsPath }
+            .sorted().toList()
+        assertEquals(listOf("other.png"), files)
+        assertContentEquals(bytes, File(resources, "other.png").readBytes())
     }
 
     @Test

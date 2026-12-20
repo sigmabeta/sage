@@ -130,12 +130,20 @@ class SageDesktopAppPluginTest {
             val prepare = project.tasks.getByName("prepareSystemJvmAppImage") as PrepareSystemJvmAppImage
             assertEquals(File(create.destinationDir.get().asFile, "demo"), prepare.appImageDir.get().asFile)
             assertEquals("demo", prepare.launcherName.get())
+            assertEquals(create.iconFile.get().asFile, prepare.iconFile.get().asFile)
             assertEquals(prepare.outputDirectory.get().asFile, deb.appImage.get().asFile)
             assertEquals(prepare.outputDirectory.get().asFile, rpm.appImage.get().asFile)
+            val resourcesDir = prepare.resourcesDirectory.get().asFile.absolutePath
+            listOf(deb, rpm).forEach { packageTask ->
+                assertOption(packageTask.freeArgs.get(), "--resource-dir", resourcesDir)
+                assertTrue("--linux-shortcut" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
+                assertFalse("--icon" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
+            }
             assertOption(deb.freeArgs.get(), "--linux-package-deps", "java17-runtime")
             assertOption(rpm.freeArgs.get(), "--linux-package-deps", "java")
             val composeTmp = File(project.layout.buildDirectory.get().asFile, "compose/tmp")
             assertFalse(prepare.outputDirectory.get().asFile.path.startsWith(composeTmp.path))
+            assertFalse(prepare.resourcesDirectory.get().asFile.path.startsWith(composeTmp.path))
         } else {
             assertFalse("prepareSystemJvmAppImage" in project.tasks.names)
             // Compose itself sets appImage to createDistributable on macOS; elsewhere it leaves it unset. SAGE
@@ -161,14 +169,37 @@ class SageDesktopAppPluginTest {
         val releaseImage = project.tasks.getByName("prepareSystemJvmAppImageRelease") as PrepareSystemJvmAppImage
         val defaultOutput = defaultImage.outputDirectory.get().asFile.canonicalFile
         val releaseOutput = releaseImage.outputDirectory.get().asFile.canonicalFile
+        val defaultResources = defaultImage.resourcesDirectory.get().asFile.canonicalFile
+        val releaseResources = releaseImage.resourcesDirectory.get().asFile.canonicalFile
 
         assertNotEquals(defaultOutput, releaseOutput)
-        assertFalse(defaultOutput.toPath().startsWith(releaseOutput.toPath()), "$defaultOutput is inside $releaseOutput")
-        assertFalse(releaseOutput.toPath().startsWith(defaultOutput.toPath()), "$releaseOutput is inside $defaultOutput")
+        assertNotEquals(defaultResources, releaseResources)
+        assertNotEquals(defaultResources, defaultOutput)
+        assertNotEquals(releaseResources, releaseOutput)
+        listOf(
+            "default output" to defaultOutput,
+            "release output" to releaseOutput,
+            "default resources" to defaultResources,
+            "release resources" to releaseResources,
+        ).forEachIndexed { index, (name, path) ->
+            listOf(
+                "default output" to defaultOutput,
+                "release output" to releaseOutput,
+                "default resources" to defaultResources,
+                "release resources" to releaseResources,
+            ).forEachIndexed { otherIndex, (otherName, otherPath) ->
+                if (index != otherIndex) {
+                    assertFalse(
+                        path.toPath().startsWith(otherPath.toPath()),
+                        "$name $path is inside $otherName $otherPath",
+                    )
+                }
+            }
+        }
     }
 
     @Test
-    fun `Linux package dependencies and icon follow the extension and the linux icon`() {
+    fun `Linux package dependencies and desktop integration follow the extension and the linux icon`() {
         val icon = File(tempDir(), "icon.png")
         val project = packagedApp(
             tempDir(),
@@ -184,11 +215,17 @@ class SageDesktopAppPluginTest {
         val rpm = project.jpackage("packageRpm")
 
         if (hostPackageOs() == PackageOs.Linux) {
+            val prepare = project.tasks.getByName("prepareSystemJvmAppImage") as PrepareSystemJvmAppImage
+            assertEquals(icon, prepare.iconFile.get().asFile)
+            val resourcesDir = prepare.resourcesDirectory.get().asFile.absolutePath
             assertOption(deb.freeArgs.get(), "--linux-package-deps", "openjdk-21-jre")
-            assertOption(deb.freeArgs.get(), "--icon", icon.absolutePath)
+            assertOption(deb.freeArgs.get(), "--resource-dir", resourcesDir)
+            assertTrue("--linux-shortcut" in deb.freeArgs.get(), deb.freeArgs.get().toString())
+            assertFalse("--icon" in deb.freeArgs.get(), deb.freeArgs.get().toString())
             assertOption(rpm.freeArgs.get(), "--linux-package-deps", "java-21-openjdk")
-            assertOption(rpm.freeArgs.get(), "--icon", icon.absolutePath)
-            assertEquals(1, deb.freeArgs.get().count { it == "--icon" }, deb.freeArgs.get().toString())
+            assertOption(rpm.freeArgs.get(), "--resource-dir", resourcesDir)
+            assertTrue("--linux-shortcut" in rpm.freeArgs.get(), rpm.freeArgs.get().toString())
+            assertFalse("--icon" in rpm.freeArgs.get(), rpm.freeArgs.get().toString())
         } else {
             assertEquals(emptyList(), deb.freeArgs.orNull.orEmpty())
             assertEquals(emptyList(), rpm.freeArgs.orNull.orEmpty())
@@ -208,8 +245,13 @@ class SageDesktopAppPluginTest {
         val rpm = project.jpackage("packageRpm")
 
         if (hostPackageOs() == PackageOs.Linux) {
-            assertFalse("--linux-package-deps" in deb.freeArgs.get(), deb.freeArgs.get().toString())
-            assertFalse("--linux-package-deps" in rpm.freeArgs.get(), rpm.freeArgs.get().toString())
+            val prepare = project.tasks.getByName("prepareSystemJvmAppImage") as PrepareSystemJvmAppImage
+            val resourcesDir = prepare.resourcesDirectory.get().asFile.absolutePath
+            listOf(deb, rpm).forEach { packageTask ->
+                assertFalse("--linux-package-deps" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
+                assertOption(packageTask.freeArgs.get(), "--resource-dir", resourcesDir)
+                assertTrue("--linux-shortcut" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
+            }
         }
     }
 
