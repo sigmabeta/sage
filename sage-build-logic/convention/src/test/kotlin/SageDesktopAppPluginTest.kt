@@ -128,7 +128,7 @@ class SageDesktopAppPluginTest {
             assertFalse(msi.appImage.isPresent)
             assertTrue("prepareSystemJvmAppImage" in project.tasks.names)
             val prepare = project.tasks.getByName("prepareSystemJvmAppImage") as PrepareSystemJvmAppImage
-            assertEquals(create.destinationDir.get().asFile, prepare.appImageDir.get().asFile)
+            assertEquals(File(create.destinationDir.get().asFile, "demo"), prepare.appImageDir.get().asFile)
             assertEquals("demo", prepare.launcherName.get())
             assertEquals(prepare.outputDirectory.get().asFile, deb.appImage.get().asFile)
             assertEquals(prepare.outputDirectory.get().asFile, rpm.appImage.get().asFile)
