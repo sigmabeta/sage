@@ -34,6 +34,7 @@ fun CodeBlockListItem(
 ) {
     Column(
         modifier = modifier
+            .listItemDebugOverlay("CodeBlockListItem")
             .fillMaxWidth()
             .padding(padding)
             .padding(vertical = FORM_ROW_VERTICAL_PADDING),

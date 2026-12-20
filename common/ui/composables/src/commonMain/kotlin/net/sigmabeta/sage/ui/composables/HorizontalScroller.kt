@@ -25,6 +25,7 @@ fun HorizontalScroller(
         contentPadding = padding,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
+            .listItemDebugOverlay("HorizontalScroller")
             .fillMaxWidth()
             .wrapContentHeight()
     ) {

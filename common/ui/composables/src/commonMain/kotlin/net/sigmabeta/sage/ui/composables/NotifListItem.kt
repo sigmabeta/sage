@@ -34,6 +34,7 @@ fun NotifListItem(
 ) {
     ElevatedCard(
         modifier = modifier
+            .listItemDebugOverlay("NotifListItem")
             .widthIn(
                 min = NotifConstants.MIN_WIDTH,
                 max = NotifConstants.MAX_WIDTH,

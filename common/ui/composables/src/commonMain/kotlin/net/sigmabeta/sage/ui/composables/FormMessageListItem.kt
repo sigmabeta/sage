@@ -26,6 +26,7 @@ fun FormMessageListItem(
     padding: PaddingValues,
 ) {
     val rowModifier = modifier
+        .listItemDebugOverlay("FormMessageListItem")
         .fillMaxWidth()
         .padding(padding)
         .padding(vertical = FORM_ROW_VERTICAL_PADDING)

@@ -28,7 +28,7 @@ fun HeroImage(
     // IGDB covers are 3:4 portrait. Fill the available width and let the height follow the
     // ratio — same width-driven sizing as the grid tiles and the BIG_IMAGE loading placeholder.
     val style = LocalSageRenderers.current.style
-    HeroFrame(modifier = modifier, padding = padding) { frameModifier ->
+    HeroFrame(modifier = modifier.listItemDebugOverlay("HeroImage"), padding = padding) { frameModifier ->
         ElevatedRoundRect(
             cornerRadius = style.heroCornerRadius,
             modifier = frameModifier

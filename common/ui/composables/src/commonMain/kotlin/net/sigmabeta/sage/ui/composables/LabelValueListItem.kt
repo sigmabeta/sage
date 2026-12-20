@@ -78,7 +78,7 @@ fun LabelValueListItem(
         onClickLabel = onClickLabel,
         accyStateDescription = null, // It already reads out both strings
         selected = model.active,
-        modifier = modifier,
+        modifier = modifier.listItemDebugOverlay("LabelValueListItem"),
         padding = padding,
         labelColor = labelColor,
         labelFontWeight = fontWeight,

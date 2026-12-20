@@ -52,6 +52,7 @@ fun WideItem(
 
     Row(
         modifier = modifier
+            .listItemDebugOverlay("WideItem")
             .padding(padding)
             .padding(vertical = style.itemVerticalSpacing)
             .defaultMinSize(minWidth = 192.dp)

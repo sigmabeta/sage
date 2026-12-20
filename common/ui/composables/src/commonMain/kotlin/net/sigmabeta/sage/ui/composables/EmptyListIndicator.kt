@@ -87,10 +87,11 @@ private fun EmptyListIndicator(
     }
     var showDetails by remember { mutableStateOf(false) }
 
+    val overlaidModifier = modifier.listItemDebugOverlay("EmptyListIndicator")
     val clickableModifier = if (showDebug) {
-        modifier.clickable { showDetails = !showDetails }
+        overlaidModifier.clickable { showDetails = !showDetails }
     } else {
-        modifier
+        overlaidModifier
     }
 
     Column(

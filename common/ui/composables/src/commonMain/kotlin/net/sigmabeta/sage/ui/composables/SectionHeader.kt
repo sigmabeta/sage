@@ -23,6 +23,7 @@ fun SectionHeader(
 ) {
     Box(
         modifier = modifier
+            .listItemDebugOverlay("SectionHeader")
             .fillMaxWidth()
             .padding(padding)
             .padding(bottom = 16.dp, top = 16.dp)

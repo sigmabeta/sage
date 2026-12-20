@@ -71,6 +71,7 @@ fun IconNameListItem(
 
     Row(
         modifier = modifier
+            .listItemDebugOverlay("IconNameListItem")
             .outerFocusPadding(padding)
             .fillMaxWidth()
             .wrapContentHeight()

@@ -105,6 +105,7 @@ private fun ImageNameCaptionListItem(
 
     Row(
         modifier = modifier
+            .listItemDebugOverlay("ImageNameCaptionListItem")
             .outerFocusPadding(padding)
             .fillMaxWidth()
             .wrapContentHeight()

@@ -29,7 +29,9 @@ fun SliderListItem(
     padding: PaddingValues,
 ) {
     Column(
-        modifier = modifier.labeledRowPadding(padding),
+        modifier = modifier
+            .listItemDebugOverlay("SliderListItem")
+            .labeledRowPadding(padding),
     ) {
         LabeledThingyLine(
             label = model.name,

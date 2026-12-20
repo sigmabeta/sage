@@ -27,7 +27,7 @@ fun StepperListItem(
             StepperValue(value = model.valueText)
             StepButton(step = model.increase, icon = SageIcon.Plus, actionSink = actionSink)
         },
-        modifier = modifier,
+        modifier = modifier.listItemDebugOverlay("StepperListItem"),
         padding = padding,
     )
 }

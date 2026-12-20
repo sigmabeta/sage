@@ -79,7 +79,10 @@ fun ExpandingDropdownListItem(
         shape = FocusAreaShape,
         shadowElevation = elevation,
         tonalElevation = elevation,
-        modifier = modifier.padding(liftPadding).focusCardOutset(padding),
+        modifier = modifier
+            .listItemDebugOverlay("ExpandingDropdownListItem")
+            .padding(liftPadding)
+            .focusCardOutset(padding),
     ) {
         // The card clips its rows, so it grows as a whole instead of each row growing past it.
         CompositionLocalProvider(LocalFocusAreaOutset provides false) {

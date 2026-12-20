@@ -22,6 +22,7 @@ fun SubsectionHeader(
 
     Column(
         modifier = modifier
+            .listItemDebugOverlay("SubsectionHeader")
             .fillMaxWidth()
     ) {
         Text(

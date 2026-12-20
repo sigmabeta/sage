@@ -33,6 +33,7 @@ fun ActionItem(
 ) {
     Row(
         modifier = modifier
+            .listItemDebugOverlay("ActionItem")
             .outerFocusPadding(padding)
             .fillMaxWidth()
             .wrapContentHeight()

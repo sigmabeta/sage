@@ -54,7 +54,7 @@ fun LabelCheckboxItem(
         onClick = { actionSink.sendAction(model.clickAction) },
         onClickLabel = SageComponentStringId.ACCY_OCL_CHECKBOX.text(),
         accyStateDescription = accyStateDescription,
-        modifier = modifier,
+        modifier = modifier.listItemDebugOverlay("LabelCheckboxItem"),
         padding = padding,
     )
 }

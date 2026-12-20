@@ -40,18 +40,19 @@ fun LoadingItem(
     val randomizer = Random(seed)
     val randomDelay = randomizer.nextInt(200)
     val style = LocalSageRenderers.current.style
+    val overlaidModifier = modifier.listItemDebugOverlay("LoadingItem")
 
     // A wide item is a fixed-height row rather than a ratio-sized card, so it gets its own shape:
     // sized by the same ratio rule it scales with the column and then collapses when the row it
     // stands in for arrives.
     if (loadingType == LoadingType.WIDE_ITEM) {
-        WideItemLoadingItem(randomizer, randomDelay, modifier, padding)
+        WideItemLoadingItem(randomizer, randomDelay, overlaidModifier, padding)
         return
     }
 
     // A capped hero is narrower than the line, so its placeholder takes the hero's own frame.
     if (loadingType == LoadingType.BIG_IMAGE && style.heroMaxHeight != null) {
-        HeroFrame(modifier = modifier, padding = padding) { frameModifier ->
+        HeroFrame(modifier = overlaidModifier, padding = padding) { frameModifier ->
             ElevatedRoundRect(modifier = frameModifier, cornerRadius = style.heroCornerRadius) {
                 Flasher(startDelay = randomDelay)
             }
@@ -76,7 +77,7 @@ fun LoadingItem(
     }
 
     ElevatedRoundRect(
-        modifier = modifier
+        modifier = overlaidModifier
             .padding(paddingValues = padding)
             // Grid cells and heroes have no margin of their own, so neither do their placeholders.
             .padding(vertical = if (loadingType == LoadingType.NOTIF) style.itemVerticalSpacing else 0.dp)

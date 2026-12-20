@@ -213,6 +213,18 @@ initial made from the key's first letter. The glyph is drawn 24 dp and tinted li
 no content description of its own. `ComponentLibraryHost` copies this hook along with the other
 fields.
 
+### `SageRenderers.showListItemDebugOverlay`
+
+Enables the built-in list-item renderers' class-name debug overlay. Defaults to `false`, which
+paints nothing and leaves the renderers pixel-identical to their default look, with no layout,
+semantics or golden changes.
+
+When `true`, each built-in list-item renderer draws over its full bounds a translucent tint (25%
+alpha) in a colour unique to that renderer type, a solid full-opacity border in the same colour just
+inside the bounds, and the renderer composable's name in small grey text at the bottom centre. The
+overlay is draw-only: it does not change layout or size. Nested items (for example inside
+`Subsection` or `SectionListItem`) each draw their own overlay.
+
 ## Screen transitions
 
 `Transitions.kt` holds the two screen transitions every SAGE app repeats, each as a pure spec plus a
@@ -395,6 +407,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `LogView.kt` | `LogView(text, modifier, contentDescription)` — a growing selectable monospace log that follows its end (see above). |
 | `ComposableMapping.kt` | `ListModel.Content` — the built-in renderer dispatch. |
 | `SageRenderers.kt` | `SageRenderers` / `SageRendererStyle` / `ListModelContent` and the `ProvideSageRenderers` local. |
+| `ListItemDebugOverlay.kt` | The draw-only list-item debug overlay and per-type colour registry behind `SageRenderers.showListItemDebugOverlay` (see above). |
 | `LocalSageStringProvider.kt` | `LocalSageStringProvider` and the `SageStringId.text*()` helpers. |
 | `ShowSageSnackbar.kt` | `SnackbarHostState.showSageSnackbar(event[, duration])`, `snackbarDurationFor(event)` — shows a `SageEvent.ShowSnackbar` with the duration policy, or an explicit override, and reports to its sink (see above). |
 | `Transitions.kt` | Push/pop and tab-switch transition specs and builders, scaled by the animation scale. |

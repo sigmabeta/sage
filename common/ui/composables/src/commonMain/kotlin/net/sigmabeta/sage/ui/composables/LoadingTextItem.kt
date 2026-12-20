@@ -39,6 +39,7 @@ fun LoadingTextItem(
 
     Row(
         modifier = modifier
+            .listItemDebugOverlay("LoadingTextItem")
             .fillMaxWidth()
             .wrapContentHeight()
             .padding(padding)
