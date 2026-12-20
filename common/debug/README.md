@@ -37,7 +37,9 @@ provider.showDebugFlow.collect { visible -> /* … */ }
 
 ## Module facts
 
-- **Plugin:** `sage.kmp`
-- **Targets:** Android + JVM
-- **Source set:** `commonMain` (deps declared on the `jvmSharedMain` source set)
-- **SAGE/module dependencies:** `:common:coroutines`, `:common:settings:general` (`implementation`)
+- **Plugin:** `sage.kmp` + `sage.kmp.js`
+- **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
+- **Source set:** `commonMain`
+- **SAGE/module dependencies:** `:common:coroutines` (`api`), `:common:settings:general` (`implementation`)
+- **Tests:** `ListItemOverlayProviderTest` pins the stored overlay AND show-debug rule: hiding
+  developer options clears the effective flag while the preference survives.

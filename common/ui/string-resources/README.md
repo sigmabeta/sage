@@ -34,11 +34,12 @@ strings synchronously:
 ```kotlin
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.SageComponentStringId
+import net.sigmabeta.sage.ui.SageSettingsStringId
 import net.sigmabeta.sage.ui.strings.loadStringTable
 import myapp.strings.generated.resources.Res
 
 val table = loadStringTable(
-    MyStringId.entries + SageComponentStringId.entries,
+    MyStringId.entries + SageComponentStringId.entries + SageSettingsStringId.entries,
     Res.allStringResources,
 )
 val stringProvider = MapStringProvider(table)
@@ -51,7 +52,7 @@ import net.sigmabeta.sage.ui.strings.rememberStringProvider
 import myapp.strings.generated.resources.Res
 
 val stringProvider = rememberStringProvider(
-    ids = MyStringId.entries + SageComponentStringId.entries,
+    ids = MyStringId.entries + SageComponentStringId.entries + SageSettingsStringId.entries,
     resources = Res.allStringResources,
 )
 ```

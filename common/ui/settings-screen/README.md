@@ -75,10 +75,14 @@ fun SettingsContent(viewModel: MySettingsViewModel) {
 ```
 
 Use `SageEvent.ShowSnackbar` events in the shell's snackbar host and handle
-`SageSettingsEvent.OpenComponentLibrary` by navigating to the app's component gallery. Map
-`SageSettingsStrings.english` in the app's `StringProvider` alongside `SageComponentStrings.english`
-so the screen's title, sections and SAGE rows resolve. `analytics` and `screenIdentifier` stay
-available for subclasses to override, as with any `ListViewModel`.
+`SageSettingsEvent.OpenComponentLibrary` by navigating to the app's component gallery.
+Resource-backed apps add the 16 `SageSettingsStringId` entries (lowercased enum names as resource
+keys) to their string table and id list alongside `SageComponentStringId.entries`; map-backed apps
+merge `SageSettingsStrings.english` alongside `SageComponentStrings.english` in the app's
+`StringProvider` so the screen's title, sections and SAGE rows resolve. At the app root, collect
+`GeneralSettingsManager.getThemeMode()` and pass the result to `SageTheme(darkTheme = ...)` (see
+the Theme mode section of `:common:settings:general`'s README). `analytics` and `screenIdentifier`
+stay available for subclasses to override, as with any `ListViewModel`.
 
 `SageSettingsState.contributionOf` is compared by reference (it is a data class): keep one function
 instance in a property and pass it every time; `copy` preserves it.
@@ -104,8 +108,10 @@ unique.
   row is `sage.settings.debug.list_item_overlay`, and the Component library row hashes
   `sage.settings.component_library`.
 - Apps must not reuse the `sage.settings.` prefix.
-- Apps must not title a section `Appearance`, `About` or `Developer`. Section headers hash their
-  titles, so a duplicate makes `ListState.toActual` render its standard error row instead of the
+- Apps must not repeat any of SAGE's visible section titles or labels (`Appearance`, `About`,
+  `Developer`, `Version`, `Build date`) for their own rows or section titles. SAGE's section
+  headers and Version/Build date `LabelValueListModel` rows hash their visible (localized) text,
+  so a duplicate `dataId` makes `ListState.toActual` render its standard error row instead of the
   list. Put rows into SAGE's sections through the slots above.
 - Dropdown and checkbox rows hash their `settingId`; Version and Build date hash their labels.
 - Keep copy to a name and at most one short caption; names and captions stay one line and
@@ -122,8 +128,9 @@ lives in screen state, is not persisted and resets when the screen is left.
 SAGE's Developer section includes the List item debug overlay row, backed by
 `DebugSettingsManager.getShouldShowListItemOverlay()` / `setShouldShowListItemOverlay(Boolean)`
 under `setting.debug.listitem.overlay` (default `false`). While the stored value is still loading
-(`listItemOverlay == null`) the row shows a progress indicator and taps are ignored. As with every
-setting row, the change takes effect once storage emits.
+(`listItemOverlay == null`) the row shows a progress indicator and taps are ignored. Selecting a
+theme or flipping the overlay updates screen state immediately and writes storage; the app's root
+applies the theme or overlay from the flows it collects.
 
 To paint the overlay in the app, provide the effective flag to `SageRenderers` at the root: create
 `ListItemOverlayProvider` (in `:common:debug`) with the app's `DebugSettingsManager`, app scope and

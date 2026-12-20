@@ -2,6 +2,7 @@ package net.sigmabeta.sage.ui.settings
 
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import net.sigmabeta.sage.appcomm.SageAction
@@ -58,16 +59,17 @@ open class SageSettingsViewModel<A>(
     }
 
     /**
-     * Collects this flow on [viewModelScope] and applies [transform], skipping no-op updates.
+     * Collects this flow upstream on [SageDispatchers.disk] and applies [transform] to the current
+     * state directly, skipping no-op updates.
      */
     private fun <T> Flow<T>.observe(
         transform: (SageSettingsState<A>, T) -> SageSettingsState<A>,
     ): Flow<T> = onEach { value ->
         val current = state.value
         if (transform(current, value) != current) {
-            updateState { transform(it, value) }
+            updateStateNow { transform(it, value) }
         }
-    }
+    }.flowOn(dispatchers.disk)
 
     final override fun handleAction(action: SageAction) {
         when (action) {
@@ -112,7 +114,7 @@ open class SageSettingsViewModel<A>(
                         },
                     ),
                     withDismissAction = false,
-                    source = VIEW_MODEL_SOURCE,
+                    source = SAGE_SETTINGS_VIEW_MODEL_SOURCE,
                 ),
             )
         } else {
@@ -142,6 +144,5 @@ open class SageSettingsViewModel<A>(
 
     private companion object {
         const val UNLOCK_TAPS = 5
-        const val VIEW_MODEL_SOURCE = "SageSettingsViewModel"
     }
 }

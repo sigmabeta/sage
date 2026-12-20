@@ -3,8 +3,9 @@ package net.sigmabeta.sage.settings
 /**
  * The app theme a user picks: [LIGHT] or [DARK] pins that scheme, [SYSTEM] follows the OS.
  *
- * Persist it by [name] under a key of the app's choosing, with
- * [net.sigmabeta.sage.storage.common.enumFlow] and [net.sigmabeta.sage.storage.common.saveEnum].
+ * [GeneralSettingsManager.getThemeMode] / [GeneralSettingsManager.setThemeMode] own it, storing
+ * the entry [name] under `setting.general.theme`; a missing or unknown value reads as
+ * [ThemeMode.DEFAULT].
  */
 enum class ThemeMode {
     LIGHT,
