@@ -1,0 +1,126 @@
+# UI guidelines
+
+These are the UI guidelines for every SAGE Compose UI (Android, desktop JVM and Kotlin/JS).
+[`CODING_STANDARDS.md`](../CODING_STANDARDS.md) holds the architecture rules; module READMEs describe
+the components named here; `sage-sample` is the worked reference.
+
+## Start from the SAGE scaffold
+
+- Every SAGE app uses the SAGE scaffold from the first screen of the project, even before it has a
+  second destination: `SageTabShell` over `SageNavScaffold` (`:common:ui:tab-shell`,
+  `:common:ui:nav-scaffold`).
+- A single tab keeps the shell with the nav bar/rail hidden by passing
+  `defaultChrome = ShellChrome(showNavBar = false)` to `SageTabShell`; the top bar still shows the
+  menu. A second top-level destination becomes a tab, not a bespoke shell.
+- The shell owns the composition root, tabs, top bar, chrome and insets. Screens report chrome and
+  title through `ShellChromeScreen`, `RequestShellChrome` and `ReportShellTitle`.
+- Never build a screen-local scaffold, top bar or navigation inside a feature.
+- A surface before the shell (a sign-in gate, say) uses `SageTopBar` directly and follows the same
+  top-bar rules.
+
+## The top bar
+
+- Every in-shell screen shows the top bar (`SageTopBar`, drawn by `SageTabShell`). Its leading
+  control is exactly one of two:
+  - `TopBarLeading.Menu` on a top-level screen, opening the settings screen;
+  - `TopBarLeading.Back` when the screen is not top level (pushed on a tab stack, or a tabless
+    screen).
+- Wire `ShellTopBarOptions.onMenu` so the menu opens the settings screen; the shell never uses
+  `TopBarLeading.None`. Trailing `actions` stay for screen-specific actions.
+- A tab root that reports a title passes `shouldShowBack = false` so the bar keeps Menu.
+- The shared `SearchScreen` hides the shell top bar (`showTopBar = false`) and its own bar (search
+  field with Back) is the screen's top bar, so there is only one bar and one Back.
+- Immersive exception: a full-screen media player or document viewer may hide the top bar and nav
+  chrome (`ShellChrome(showTopBar = false, showNavBar = false)`). It has no floating or in-content
+  back control: tapping the content brings the SAGE chrome back, and platform Back (Escape/Back on
+  desktop) leaves the screen.
+- No second top bar or header row inside content.
+
+## Screens show controls and data, not prose
+
+- Avoid static explanatory prose: no paragraphs explaining what the app or screen does. Labels,
+  titles, button text, one-line captions, empty-state text and setting descriptions are fine. Longer
+  explanations belong on a detail or help/about screen, not on the working screen.
+- Loading, empty and error states use SAGE's standard list rows (`EmptyStateListModel`,
+  `ErrorStateListModel`, `LoadingItemListModel`) with short text.
+
+## Low-detail lists link to detail screens
+
+- Prefer low-detail list rows that open a detail screen (or fill the detail pane of
+  `ListDetailLayout` on expanded windows) over dense lists showing everything. A row is a name and at
+  most one short caption or value; the detail screen carries the rest.
+- `*NameCaption*` rows are the default row family. One datum per field:
+  - `name` is only the item's name; `caption` is one short secondary datum.
+  - Never join, template or pack several values into one `name` or `caption`: no `"A · B"` separators
+    combining facts, no counts appended to a kind, no list of several names, no "and N others".
+  - When a row needs one more fact, use the model's own `value` slot (`NameCaptionValueListModel` /
+    `*Value*` rows) or a model whose fields match the data; otherwise move the extra data to the
+    detail screen.
+- No trailing chevrons or arrows on list rows, clickable cards or settings rows: do not add a trailing
+  `Icon.Forward`/chevron or a `valueIcon` arrow to show a row opens something. Expand/collapse carets
+  of shared expanding components, status icons and explicit icon buttons are not row-navigation
+  chevrons and stay.
+- Detail screens: a pushed detail screen has its title in the top bar with Back, key actions and
+  facts near the top, fuller data below composed from existing SAGE rows and components; still no
+  prose paragraphs. The detail pane of `ListDetailLayout` on wider windows keeps the list screen's
+  top bar.
+
+## Settings are reached from the top bar menu
+
+- Settings are reached from the top bar's menu (`ShellTopBarOptions.onMenu`), never as a tab.
+- The planned shared SAGE settings screen will hold the standard general settings (backed by
+  `:common:settings:general`) and app-contributed sections.
+- Until it lands, an app's settings screen is pushed as a tabless screen (see `:common:ui:tab-shell`)
+  from the menu and built from the shared setting rows (`DropdownSettingListModel`,
+  `NameCaptionCheckboxListModel`, `SliderListModel`, `StepperListModel` and the form rows).
+
+## Theme, components and adaptivity
+
+- Use SAGE's theme and typography (`:common:ui:theme`, `:common:ui:typography`) and shared components;
+  no app-local colours, type scale, top bar or bespoke row renderer where a shared one exists.
+- Layout follows the screen's `ColumnType` and window width class; a list with a detail uses
+  `ListDetailLayout` on expanded windows and pushes the detail otherwise.
+- Icon-only actions take their accessibility description from the app's string table; feedback uses
+  the shell's snackbar host.
+
+## Reuse existing SAGE UI components first
+
+Use a SAGE UI component whenever one meets the need. Create a new one only when no existing
+component does.
+
+- Search SAGE's shared UI modules before writing a screen-local composable. An app-local wrapper is
+  fine when it configures a SAGE component for that app's data; a replacement is not.
+- If a new component is needed, it belongs in SAGE, not the requesting app. Keep it app-agnostic,
+  with its README and tests, per
+  [Use the sample as the reference](../CODING_STANDARDS.md#use-the-sample-as-the-reference).
+- Keep a component in the requesting app only when there is a strong case that no other app would
+  ever need it. "Only this app uses it today" is not that case.
+
+## Screenshot tests are fixtures, not running screens
+
+- A `:features:<x>:screenshot` module is an Android-only test leaf. Its previews render a hand-built
+  `ListState` through the shared preview harness; they never construct a ViewModel, collect a
+  repository, read the clock or DI, or exercise the simulated delay.
+- Build fixture rows with the deterministic fake generator plus the shared string provider and
+  theme. Hardcoded names and captions, or a per-module theme copy, make a golden drift for reasons
+  unrelated to the UI.
+- Add both halves of a state: a `@DevicePreviews` composable and a matching Paparazzi `@Test`.
+  Check goldens with the check task; record only for an intentional UI change.
+- The screenshot module is never a runtime dependency of an app.
+
+### Presenting screenshots for review
+
+When an agent presents screenshot changes to the user, it presents the montages
+(`golden | diff | new`) that `sage/scripts/paparazzi-diff.sh` writes to `build/paparazzi-review/`:
+
+- Run it from the app root before recording or committing goldens. The baseline is `HEAD`, so
+  committed changes rank as unchanged, and without `--keep` (including with `--no-record`) the run
+  discards every uncommitted golden, even ones that predate it.
+- Set `--top` above the number of goldens so every diverged screenshot gets a montage; the default
+  covers only the worst five.
+- A new golden has no montage and is deleted without `--keep`. Rerun with `--keep` and present the
+  golden itself.
+- Look at each montage, then give the user its absolute path, its AE% and whether the change is
+  intended. Group screenshots that show the same change, and list every path in the group.
+- If the script exits nonzero, report the failure and say the set is incomplete.
+- Wait for the user's approval before committing re-recorded goldens.

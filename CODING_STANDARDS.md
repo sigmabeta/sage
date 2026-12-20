@@ -3,7 +3,8 @@
 These are the app-architecture rules for applications built on SAGE. ktlint, detekt and Android
 lint already enforce formatting and the mechanical rules; this file covers the structural judgement
 calls they cannot. The canonical worked example is the SAGE Sample app (`sage-sample`): read its
-README and module READMEs before starting a new app or screen.
+README and module READMEs before starting a new app or screen. Screen-level UI rules are in
+[`docs/ui-guidelines.md`](docs/ui-guidelines.md).
 
 ## SAGE apps are one app with different features
 
@@ -252,46 +253,10 @@ playback, sync, downloads, a connection — is `@SingleIn(AppScope::class)`, own
 - Where a mechanical check exists, it flags a literal user-facing argument at the standard
   snackbar/event sink and names `file:line`; tests, previews and logs are excluded.
 
-## Reuse existing SAGE UI components first
+## Screen UI follows the UI guidelines
 
-Use a SAGE UI component whenever one meets the need. Create a new one only when no existing
-component does.
-
-- Search SAGE's shared UI modules before writing a screen-local composable. An app-local wrapper is
-  fine when it configures a SAGE component for that app's data; a replacement is not.
-- If a new component is needed, it belongs in SAGE, not the requesting app. Keep it app-agnostic,
-  with its README and tests, per "Use the sample as the reference".
-- Keep a component in the requesting app only when there is a strong case that no other app would
-  ever need it. "Only this app uses it today" is not that case.
-
-## Screenshot tests are fixtures, not running screens
-
-- A `:features:<x>:screenshot` module is an Android-only test leaf. Its previews render a hand-built
-  `ListState` through the shared preview harness; they never construct a ViewModel, collect a
-  repository, read the clock or DI, or exercise the simulated delay.
-- Build fixture rows with the deterministic fake generator plus the shared string provider and
-  theme. Hardcoded names and captions, or a per-module theme copy, make a golden drift for reasons
-  unrelated to the UI.
-- Add both halves of a state: a `@DevicePreviews` composable and a matching Paparazzi `@Test`.
-  Check goldens with the check task; record only for an intentional UI change.
-- The screenshot module is never a runtime dependency of an app.
-
-### Presenting screenshots for review
-
-When an agent presents screenshot changes to the user, it presents the montages
-(`golden | diff | new`) that `sage/scripts/paparazzi-diff.sh` writes to `build/paparazzi-review/`:
-
-- Run it from the app root before recording or committing goldens. The baseline is `HEAD`, so
-  committed changes rank as unchanged, and without `--keep` (including with `--no-record`) the run
-  discards every uncommitted golden, even ones that predate it.
-- Set `--top` above the number of goldens so every diverged screenshot gets a montage; the default
-  covers only the worst five.
-- A new golden has no montage and is deleted without `--keep`. Rerun with `--keep` and present the
-  golden itself.
-- Look at each montage, then give the user its absolute path, its AE% and whether the change is
-  intended. Group screenshots that show the same change, and list every path in the group.
-- If the script exits nonzero, report the failure and say the set is incomplete.
-- Wait for the user's approval before committing re-recorded goldens.
+Screen scaffold, top-bar, list-row, component-reuse and screenshot-fixture/review rules live in
+[`docs/ui-guidelines.md`](docs/ui-guidelines.md).
 
 ## Verification is part of "done"
 

@@ -87,3 +87,4 @@ and updating SAGE later.
 | [CI workflows](.github/README.md) | The shared setup action and reusable workflows |
 | [Developer scripts](scripts/README.md) | The scripts every app exposes under `scripts/` |
 | [Coding standards](CODING_STANDARDS.md) | Architecture rules for code built on SAGE |
+| [UI guidelines](docs/ui-guidelines.md) | Screen scaffold, top bar, list-row and component rules for SAGE apps |

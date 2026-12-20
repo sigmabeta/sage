@@ -7,6 +7,7 @@ Orientation for coding agents. Prefer a pointer over repeating the docs below.
   ([`consuming-sage.md`](docs/consuming-sage.md)) and versioning ([`app-versioning.md`](docs/app-versioning.md)).
   [`README.md`](README.md) is the public pitch and lists every doc.
 - [`CODING_STANDARDS.md`](CODING_STANDARDS.md): architecture rules for code built on SAGE.
+- [`docs/ui-guidelines.md`](docs/ui-guidelines.md): screen, top-bar, list-row and component rules for SAGE apps.
 
 The gate is `scripts/verify.sh`: it runs what CI's `verify` job runs and ends with `OVERALL: PASS`
 (see "The gate for SAGE itself" in [`docs/developing-sage.md`](docs/developing-sage.md)). The gate leaves JavaScript out; a change to a module with a JS target also runs
