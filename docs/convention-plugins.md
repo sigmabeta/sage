@@ -467,9 +467,12 @@ on Linux. On a Linux host, `packageDeb` and `packageRpm` don't bundle a JVM. The
 naming the app and suggesting installing Java 17 or newer or setting `JAVA_HOME`. The packages depend on the
 distribution's Java runtime through jpackage's `--linux-package-deps`: `java17-runtime` for deb (the Debian/Ubuntu
 virtual package that resolves to a supported full GUI OpenJDK 17+ JRE, provided by `openjdk-17-jre`,
-`openjdk-21-jre` and others), and `java` for rpm (Fedora's full GUI Java requirement, currently OpenJDK 21/25). A
-custom `linux.iconFile` is passed with `--icon` because jpackage takes the prepared app image instead of the app
-inputs.
+`openjdk-21-jre` and others), and `java` for rpm (Fedora's full GUI Java requirement, currently OpenJDK 21/25). The
+packages pass `--linux-shortcut` so jpackage creates the `.desktop` entry, `xdg-desktop-menu` install/uninstall
+scriptlets and an `xdg-utils` dependency. SAGE also wraps jpackage through the task's `javaHome` to keep the app's
+icon (from `linux.iconFile`, or Compose's default icon): the wrapper copies `<launcherName>.png` into Compose's
+otherwise empty `--resource-dir` before running the real jpackage, because Compose appends that `--resource-dir` after
+free arguments and jpackage ignores `--icon` when given an app image.
 
 Override the package dependency names in `sageDesktopApp` when the app needs different packages; a blank value omits
 the flag:
