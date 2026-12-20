@@ -134,6 +134,10 @@ class SageDesktopAppPluginTest {
             assertEquals("demo", prepare.launcherName.get())
             assertEquals("demo", wrapper.launcherName.get())
             assertEquals(create.iconFile.get().asFile, wrapper.iconFile.get().asFile)
+            assertTrue(
+                create in wrapper.taskDependencies.getDependencies(wrapper),
+                "wrapper depends on ${wrapper.taskDependencies.getDependencies(wrapper)}",
+            )
             assertEquals(prepare.outputDirectory.get().asFile, deb.appImage.get().asFile)
             assertEquals(prepare.outputDirectory.get().asFile, rpm.appImage.get().asFile)
             val wrapperDir = wrapper.wrapperDirectory.get().asFile.absolutePath
@@ -174,6 +178,14 @@ class SageDesktopAppPluginTest {
         val releaseImage = project.tasks.getByName("prepareSystemJvmAppImageRelease") as PrepareSystemJvmAppImage
         val defaultWrapper = project.tasks.getByName("prepareSystemJvmJpackage") as PrepareSystemJvmJpackage
         val releaseWrapper = project.tasks.getByName("prepareSystemJvmJpackageRelease") as PrepareSystemJvmJpackage
+        assertTrue(
+            project.jpackage("createDistributable") in defaultWrapper.taskDependencies.getDependencies(defaultWrapper),
+            "default wrapper depends on ${defaultWrapper.taskDependencies.getDependencies(defaultWrapper)}",
+        )
+        assertTrue(
+            project.jpackage("createReleaseDistributable") in releaseWrapper.taskDependencies.getDependencies(releaseWrapper),
+            "release wrapper depends on ${releaseWrapper.taskDependencies.getDependencies(releaseWrapper)}",
+        )
         val dirs = listOf(
             "default output" to defaultImage.outputDirectory.get().asFile.canonicalFile,
             "release output" to releaseImage.outputDirectory.get().asFile.canonicalFile,

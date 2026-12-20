@@ -73,6 +73,7 @@ internal fun Project.configureLinuxSystemJvmPackages(
                 tasks.register(wrapperName, PrepareSystemJvmJpackage::class.java) {
                     group = "compose desktop"
                     description = "Prepares a jpackage wrapper that seeds the launcher icon for desktop integration."
+                    dependsOn(source)
                     jpackageExecutable.set(
                         source.flatMap { sourceTask ->
                             sourceTask.javaHome.map { home -> File(home, "bin/jpackage").absolutePath }
