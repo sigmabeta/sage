@@ -46,6 +46,7 @@ fun NameCaptionListItem(
 
     Row(
         modifier = modifier
+            .listItemDebugOverlay("NameCaptionListItem")
             .outerFocusPadding(padding)
             .fillMaxWidth()
             .wrapContentHeight()

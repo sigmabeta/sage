@@ -76,6 +76,7 @@ fun ImageNameListItem(
 
     Row(
         modifier = modifier
+            .listItemDebugOverlay("ImageNameListItem")
             .outerFocusPadding(padding)
             .fillMaxWidth()
             .wrapContentHeight()

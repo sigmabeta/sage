@@ -29,7 +29,7 @@ fun LabelRatingListItem(
         },
         onClick = { actionSink.sendAction(model.clickAction) },
         onClickLabel = SageComponentStringId.ACCY_OCL_RATING.text(),
-        modifier = modifier.semantics {
+        modifier = modifier.listItemDebugOverlay("LabelRatingListItem").semantics {
             stateDescription = "${model.value} out of 4"
         },
         padding = padding,

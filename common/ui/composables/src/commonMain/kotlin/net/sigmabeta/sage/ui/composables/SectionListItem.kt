@@ -37,13 +37,14 @@ fun SectionListItem(
     padding: PaddingValues,
 ) {
     val maxWidth = model.maxContentWidthDp
+    val overlaidModifier = modifier.listItemDebugOverlay("SectionListItem")
     if (maxWidth != null) {
         // Cap the content to maxWidth and centre it horizontally in the full-width slot. Inset the
         // slot by the screen side margin so a backgroundContainer panel doesn't bleed to the screen
         // edges; the inner items then sit flush to the panel (zeroed `padding`) so they keep the
         // same on-screen position instead of being double-inset.
         Box(
-            modifier = modifier
+            modifier = overlaidModifier
                 .fillMaxWidth()
                 .wrapContentHeight()
                 .padding(padding),
@@ -63,7 +64,7 @@ fun SectionListItem(
             actionSink = actionSink,
             showDebug = showDebug,
             padding = padding,
-            modifier = modifier,
+            modifier = overlaidModifier,
         )
     }
 }

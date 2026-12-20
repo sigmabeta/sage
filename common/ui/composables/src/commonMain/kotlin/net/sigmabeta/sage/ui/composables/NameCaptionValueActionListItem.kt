@@ -59,6 +59,7 @@ fun NameCaptionValueActionListItem(
 ) {
     Column(
         modifier = modifier
+            .listItemDebugOverlay("NameCaptionValueActionListItem")
             .fillMaxWidth()
             .padding(padding),
     ) {

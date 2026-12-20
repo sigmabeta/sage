@@ -24,6 +24,7 @@ fun ButtonListItem(
     padding: PaddingValues,
 ) {
     val rowModifier = modifier
+        .listItemDebugOverlay("ButtonListItem")
         .fillMaxWidth()
         .padding(padding)
         .padding(vertical = FORM_ROW_VERTICAL_PADDING)

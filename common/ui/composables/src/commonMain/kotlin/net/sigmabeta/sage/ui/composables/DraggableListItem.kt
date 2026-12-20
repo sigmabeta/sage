@@ -32,7 +32,7 @@ fun DraggableListItem(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier,
+        modifier = modifier.listItemDebugOverlay("DraggableListItem"),
     ) {
         Box(modifier = Modifier.weight(1f)) {
             content()

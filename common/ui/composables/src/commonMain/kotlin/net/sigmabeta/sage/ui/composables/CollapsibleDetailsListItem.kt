@@ -41,6 +41,7 @@ fun CollapsibleDetailsListItem(
 ) {
     Column(
         modifier = modifier
+            .listItemDebugOverlay("CollapsibleDetailsListItem")
             .fillMaxWidth()
             .animateContentSize()
     ) {

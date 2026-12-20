@@ -62,6 +62,7 @@ fun NameCaptionValueListItem(
 
     BoxWithConstraints(
         modifier = modifier
+            .listItemDebugOverlay("NameCaptionValueListItem")
             .outerFocusPadding(padding)
             .fillMaxWidth()
             .wrapContentHeight()

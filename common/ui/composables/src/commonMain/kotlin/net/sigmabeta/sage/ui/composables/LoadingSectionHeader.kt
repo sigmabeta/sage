@@ -23,6 +23,7 @@ fun LoadingSectionHeader(
     val randomDelay = randomizer.nextInt(200)
     ElevatedPill(
         modifier = modifier
+            .listItemDebugOverlay("LoadingSectionHeader")
             .padding(padding)
             .padding(bottom = 16.dp, top = 16.dp)
             .height(32.dp)

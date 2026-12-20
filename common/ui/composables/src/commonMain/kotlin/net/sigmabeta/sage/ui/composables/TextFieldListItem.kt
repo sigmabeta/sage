@@ -97,6 +97,7 @@ fun TextFieldListItem(
             onNext = { focusManager.moveFocus(FocusDirection.Down) },
         ),
         modifier = modifier
+            .listItemDebugOverlay("TextFieldListItem")
             .fillMaxWidth()
             .padding(padding)
             .padding(vertical = FORM_ROW_VERTICAL_PADDING),

@@ -37,6 +37,7 @@ fun LoadingCtaItem(
     val labelLineHeight = rememberMeasuredLineHeight(MaterialTheme.typography.titleMedium)
     Row(
         modifier = modifier
+            .listItemDebugOverlay("LoadingCtaItem")
             .outerFocusPadding(padding)
             .fillMaxWidth()
             .wrapContentHeight()

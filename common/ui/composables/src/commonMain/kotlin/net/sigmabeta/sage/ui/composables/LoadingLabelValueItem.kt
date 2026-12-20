@@ -37,6 +37,7 @@ fun LoadingLabelValueItem(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
+            .listItemDebugOverlay("LoadingLabelValueItem")
             .outerFocusPadding(padding)
             .fillMaxWidth()
             .padding(padding.innerFocusPadding())

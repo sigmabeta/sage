@@ -44,7 +44,9 @@ fun ConfirmationListItem(
         shape = FocusAreaShape,
         shadowElevation = CONFIRM_ELEVATION,
         tonalElevation = CONFIRM_ELEVATION,
-        modifier = modifier.padding(CONFIRM_LIFT_PADDING),
+        modifier = modifier
+            .listItemDebugOverlay("ConfirmationListItem")
+            .padding(CONFIRM_LIFT_PADDING),
     ) {
         Column(modifier = Modifier.padding(padding)) {
             Text(

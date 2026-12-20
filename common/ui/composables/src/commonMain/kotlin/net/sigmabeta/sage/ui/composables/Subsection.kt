@@ -33,6 +33,7 @@ fun Subsection(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
+            .listItemDebugOverlay("Subsection")
             .padding(8.dp)
             .wrapContentHeight()
             .clip(SubsectionShape)

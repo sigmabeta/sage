@@ -44,7 +44,7 @@ fun LabelNoThingyItem(
         onClick = { actionSink.sendAction(action) },
         onClickLabel = onClickLabel,
         selected = model.active,
-        modifier = modifier,
+        modifier = modifier.listItemDebugOverlay("LabelNoThingyItem"),
         padding = padding,
         labelColor = labelColor,
         labelFontWeight = fontWeight,

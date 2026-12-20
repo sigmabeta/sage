@@ -43,7 +43,7 @@ fun GridImage(
     // Perfetto section the device scroll macrobenchmark sums as "GridImage" — the composition cost
     // of a grid cell, alongside the frame-time percentiles.
     TraceSection("GridImage") {
-        GridImageContent(model, actionSink, modifier, padding)
+        GridImageContent(model, actionSink, modifier.listItemDebugOverlay("GridImage"), padding)
     }
 }
 

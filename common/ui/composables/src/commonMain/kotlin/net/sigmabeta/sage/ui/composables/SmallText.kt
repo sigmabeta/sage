@@ -27,6 +27,7 @@ fun SmallText(
 ) {
     Box(
         modifier = modifier
+            .listItemDebugOverlay("SmallText")
             .fillMaxWidth()
             .padding(padding)
             .padding(bottom = 8.dp, top = 8.dp)

@@ -78,7 +78,9 @@ fun EditTextListItem(
         shape = FocusAreaShape,
         shadowElevation = EDIT_TEXT_ELEVATION,
         tonalElevation = EDIT_TEXT_ELEVATION,
-        modifier = modifier.padding(EDIT_TEXT_LIFT_PADDING),
+        modifier = modifier
+            .listItemDebugOverlay("EditTextListItem")
+            .padding(EDIT_TEXT_LIFT_PADDING),
     ) {
         Column(modifier = Modifier.padding(padding)) {
             if (model.header.isNotBlank()) {

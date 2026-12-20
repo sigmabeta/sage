@@ -99,6 +99,7 @@ fun IconNameValueListItem(
 
     BoxWithConstraints(
         modifier = modifier
+            .listItemDebugOverlay("IconNameValueListItem")
             .outerFocusPadding(padding)
             .fillMaxWidth()
             .wrapContentHeight()

@@ -107,6 +107,14 @@ class SageRenderers(
      * own.
      */
     val appGlyphFor: (key: String) -> ImageVector? = { null },
+
+    /**
+     * Enables the built-in list-item renderers' class-name debug overlay: a translucent tint in a
+     * colour unique to the row type, a full-opacity solid border in the same colour, and the row
+     * composable's name in small grey text at the bottom centre. Defaults to `false`, which paints
+     * nothing and keeps the renderers pixel-identical to their default look.
+     */
+    val showListItemDebugOverlay: Boolean = false,
 )
 
 /** The active [SageRenderers], read by [net.sigmabeta.sage.ui.composables.ListModel.Content]. */
