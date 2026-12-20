@@ -57,6 +57,12 @@ private val cases = listOf(
         { it.getShouldShowRenderOverlay() },
         { m, v -> m.setShouldShowRenderOverlay(v) },
     ),
+    debug(
+        "list item overlay",
+        "setting.debug.listitem.overlay",
+        { it.getShouldShowListItemOverlay() },
+        { m, v -> m.setShouldShowListItemOverlay(v) },
+    ),
     general("keep screen on", "setting.general.screen", { it.getKeepScreenOn() }, { m, v -> m.setKeepScreenOn(v) }),
     general(
         "needs auto migrate",
@@ -107,6 +113,46 @@ class SettingsManagersTest {
             val setting = case.open(storage)
             setting.write(!case.default)
             assertEquals(!case.default, setting.read().first(), case.name)
+        }
+    }
+
+    @Test
+    fun `a missing theme mode reads as the default`() = runTest {
+        val manager = GeneralSettingsManager(FakeStorage())
+        assertEquals(ThemeMode.DEFAULT, manager.getThemeMode().first())
+    }
+
+    @Test
+    fun `every stored theme mode reads back`() = runTest {
+        ThemeMode.entries.forEach { mode ->
+            val storage = FakeStorage(mapOf("setting.general.theme" to mode.name))
+            assertEquals(mode, GeneralSettingsManager(storage).getThemeMode().first(), mode.name)
+        }
+    }
+
+    @Test
+    fun `an unknown or wrong-case theme mode reads as the default`() = runTest {
+        listOf("", "BOGUS", "light", "Dark", "system", "0", "1", "2", " DARK").forEach { text ->
+            val storage = FakeStorage(mapOf("setting.general.theme" to text))
+            assertEquals(ThemeMode.DEFAULT, GeneralSettingsManager(storage).getThemeMode().first(), "'$text'")
+        }
+    }
+
+    @Test
+    fun `a theme mode write stores the entry name under the key and nothing else`() {
+        ThemeMode.entries.forEach { mode ->
+            val storage = FakeStorage(saveVisibility = SaveVisibility.DEFERRED)
+            GeneralSettingsManager(storage).setThemeMode(mode)
+            assertEquals(listOf(PendingSave("setting.general.theme", mode.name)), storage.pendingSaves, mode.name)
+        }
+    }
+
+    @Test
+    fun `a theme mode write is seen by the flow`() = runTest {
+        val manager = GeneralSettingsManager(FakeStorage())
+        ThemeMode.entries.forEach { mode ->
+            manager.setThemeMode(mode)
+            assertEquals(mode, manager.getThemeMode().first(), mode.name)
         }
     }
 
