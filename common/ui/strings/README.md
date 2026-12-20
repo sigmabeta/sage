@@ -20,6 +20,7 @@ fakes, previews, and screenshot data.
 | `MapStringProvider.kt` | `StringProvider` over a `Map<SageStringId, String>`; an id with no entry goes to an `onMissing` function (default: fail naming the id). |
 | `StringTable.kt` | `loadStringTable(ids, lookup)`: suspend loader that maps each id through a lookup to a table for `MapStringProvider`. `SageStringId.stringResourceKey()`: the Compose-resources key convention (lowercased enum name). Compose-free. |
 | `SageComponentStrings.kt` | `SageComponentStrings.english`: default English text for every `SageComponentStringId`, exhaustive by a `when`. |
+| `SageSettingsStringId.kt`, `SageSettingsStrings.kt` | `SageSettingsStringId`: ids the shared SAGE settings screen emits; `SageSettingsStrings.english`: default English text for every id, exhaustive by a `when`. |
 | `PreviewStringProvider.kt` | `previewStringProvider(probePath, ids, classLoader, lookup)` and `hasClasspathResource`: previews read the app's strings through `lookup` if the probe resource is on the classpath, else show each id's name. `jvmSharedMain` only. |
 | `StringGenerator.kt` | Seeded-`Random` generator of fake names, titles, and lorem text (`generateName`/`generateTitle`/`generateLorem`). Uses `java.util.*`, so it lives in `jvmSharedMain` (`src/main/java`). |
 
@@ -41,7 +42,9 @@ fixtures that need plausible placeholder text.
 ## Using it
 
 ```kotlin
-val strings = MapStringProvider(SageComponentStrings.english + myAppStrings)
+val strings = MapStringProvider(
+    SageComponentStrings.english + SageSettingsStrings.english + myAppStrings,
+)
 ```
 
 

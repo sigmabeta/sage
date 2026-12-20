@@ -11,9 +11,9 @@ boolean settings as read/write pairs, plus the `ThemeMode` choice. Reads come ba
 
 | File | What it is |
 | --- | --- |
-| `GeneralSettingsManager.kt` | App-wide prefs: `getKeepScreenOn`/`setKeepScreenOn` (default `true`) and `getNeedsAutoMigrate`/`setNeedsAutoMigrate` (default `true`). |
+| `GeneralSettingsManager.kt` | App-wide prefs: `getKeepScreenOn`/`setKeepScreenOn` (default `true`), `getNeedsAutoMigrate`/`setNeedsAutoMigrate` (default `true`), and `getThemeMode`/`setThemeMode` under `setting.general.theme` (default `ThemeMode.DEFAULT`). |
 | `ThemeMode.kt` | `LIGHT` / `DARK` / `SYSTEM`. `darkOverride` is the nullable flag `ThemedSystemBars.setDarkTheme` takes (true dark, false light, null follows the system); `isDark(systemDark)` resolves it. |
-| `DebugSettingsManager.kt` | Debug-build toggles: show-debug-options, use-fake-api, delay-loading-ops, show-snackbars, and show-render-overlay — each a `get…(): Flow<Boolean>` / `set…(value)` pair, all defaulting to `false`. |
+| `DebugSettingsManager.kt` | Debug-build toggles: show-debug-options, use-fake-api, delay-loading-ops, show-snackbars, show-render-overlay, and list-item-overlay under `setting.debug.listitem.overlay` — each a `get…(): Flow<Boolean>` / `set…(value)` pair, all defaulting to `false`. |
 
 ## Why depend on this module
 
@@ -36,13 +36,15 @@ settings.setKeepScreenOn(false)
 
 ### Theme mode
 
-The storage key is the app's: SAGE fixes none, so each app keeps the key its users already have.
-The value is the entry's exact name (`LIGHT`, `DARK`, `SYSTEM`); a missing, unknown or
-wrong-case value reads as `SYSTEM`.
+`GeneralSettingsManager` owns the shared theme mode under `setting.general.theme`, read with
+`getThemeMode()` and written with `setThemeMode()`. The value is the entry's exact name
+(`LIGHT`, `DARK`, `SYSTEM`); a missing, unknown or wrong-case value reads as `ThemeMode.DEFAULT`
+(`SYSTEM`). An app migrating from its own theme key copies the stored value into
+`setting.general.theme` once.
 
 ```kotlin
-val theme: Flow<ThemeMode> = storage.enumFlow(KEY_THEME, ThemeMode.DEFAULT)
-fun setTheme(mode: ThemeMode) = storage.saveEnum(KEY_THEME, mode)
+val theme: Flow<ThemeMode> = settings.getThemeMode()
+settings.setThemeMode(ThemeMode.DARK)
 
 themedSystemBars.setDarkTheme(mode.darkOverride)
 val dark = mode.isDark(systemDark = isSystemInDarkTheme())
