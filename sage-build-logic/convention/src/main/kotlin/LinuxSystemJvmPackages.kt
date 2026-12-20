@@ -48,7 +48,7 @@ internal fun Project.configureLinuxSystemJvmPackages(
                     group = "compose desktop"
                     description = "Prepares the app image to run on the system Java runtime."
                     dependsOn(source)
-                    appImageDir.set(source.flatMap { it.destinationDir })
+                    appImageDir.set(source.flatMap { it.destinationDir.dir(it.packageName) })
                     launcherName.set(source.flatMap { it.packageName })
                     this.outputDirectory.set(outputDirectory)
                 }
