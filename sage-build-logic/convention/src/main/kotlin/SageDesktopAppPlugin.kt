@@ -6,6 +6,7 @@ import net.sigmabeta.sage.plugins.desktop.packageVersionFrom
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.provider.Property
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.create
@@ -18,7 +19,13 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  * `buildInfoPackage`. The build info settings ([BuildInfoSettings]) default to the override prefixes
  * `SAGE_DESKTOP_BUILD` and `sage.desktop.build`.
  */
-abstract class SageDesktopAppExtension : BuildInfoSettings
+abstract class SageDesktopAppExtension : BuildInfoSettings {
+    /** The Java runtime package a Linux deb depends on; blank omits the dependency. */
+    abstract val linuxDebDepends: Property<String>
+
+    /** The Java runtime capability a Linux rpm requires; blank omits the requirement. */
+    abstract val linuxRpmRequires: Property<String>
+}
 
 /**
  * The module of a desktop (JVM) application: its version, with nothing for the app to declare.
@@ -41,6 +48,8 @@ class SageDesktopAppPlugin : Plugin<Project> {
             pluginManager.apply(SageAppVersioningPlugin::class.java)
             val app = extensions.create<SageDesktopAppExtension>("sageDesktopApp")
             app.defaults(environmentPrefix = "SAGE_DESKTOP_BUILD", propertyPrefix = "sage.desktop.build")
+            app.linuxDebDepends.convention("java17-runtime")
+            app.linuxRpmRequires.convention("java")
 
             val generateDesktopBuildInfo = registerGenerateDesktopBuildInfo(app)
             pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
@@ -57,6 +66,7 @@ class SageDesktopAppPlugin : Plugin<Project> {
             val desktopVersion = extensions.getByType<SageAppVersionExtension>().desktop
             pluginManager.withPlugin("org.jetbrains.compose") {
                 packageVersionFrom(desktopVersion.map { it.packageVersion })
+                configureLinuxSystemJvmPackages(app)
             }
         }
     }

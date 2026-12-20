@@ -458,6 +458,33 @@ A version the app sets itself wins, format by format, in Compose's own order: th
 `nativeDistributions.packageVersion`. A macOS build version (`macOS.packageBuildVersion`,
 `macOS.dmgPackageBuildVersion`, …) likewise wins for the build version only. `project.version` does not count.
 
+**Linux system Java packages.** SAGE compiles JVM modules to Java 17 bytecode, so desktop apps need Java 17 or newer
+on Linux. On a Linux host, `packageDeb` and `packageRpm` don't bundle a JVM. They package a prepared copy of
+`createDistributable`'s app image (`prepareSystemJvmAppImage`): the same files without `lib/runtime`,
+`lib/libapplauncher.so` and the jpackage launcher, which is replaced by a POSIX `sh` script. The script runs
+`$JAVA_HOME/bin/java`, `/usr/bin/java` or `java` on `PATH` with the app's cfg Java options, classpath, main class
+(or main jar) and default arguments, then its own arguments; if no Java runtime is found it prints a clear error
+naming the app and suggesting installing Java 17 or newer or setting `JAVA_HOME`. The packages depend on the
+distribution's Java runtime through jpackage's `--linux-package-deps`: `java17-runtime` for deb (the Debian/Ubuntu
+virtual package that resolves to a supported full GUI OpenJDK 17+ JRE, provided by `openjdk-17-jre`,
+`openjdk-21-jre` and others), and `java` for rpm (Fedora's full GUI Java requirement, currently OpenJDK 21/25). A
+custom `linux.iconFile` is passed with `--icon` because jpackage takes the prepared app image instead of the app
+inputs.
+
+Override the package dependency names in `sageDesktopApp` when the app needs different packages; a blank value omits
+the flag:
+
+```kotlin
+sageDesktopApp {
+    buildInfoPackage.set("com.example.desktop")
+    linuxDebDepends.set("openjdk-21-jre") // default: java17-runtime
+    linuxRpmRequires.set("java-21-openjdk") // default: java
+}
+```
+
+macOS and Windows packages and `createDistributable` itself are unchanged and still bundle their runtime; no JVM is
+bundled in deb or rpm.
+
 Nothing here runs git while the build configures, and it all works with the configuration cache;
 `SageDesktopAppBuildTest` checks both with real builds.
 
