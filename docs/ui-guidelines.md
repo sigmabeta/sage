@@ -9,30 +9,32 @@ the components named here; `sage-sample` is the worked reference.
 - Every SAGE app uses the SAGE scaffold from the first screen of the project, even before it has a
   second destination: `SageTabShell` over `SageNavScaffold` (`:common:ui:tab-shell`,
   `:common:ui:nav-scaffold`).
-- A single tab keeps the shell with the nav bar/rail hidden (`ShellChrome(showNavBar = false)`); the
-  top bar still shows the menu. A second destination becomes a tab, not a bespoke shell.
+- A single tab keeps the shell with the nav bar/rail hidden by passing
+  `defaultChrome = ShellChrome(showNavBar = false)` to `SageTabShell`; the top bar still shows the
+  menu. A second top-level destination becomes a tab, not a bespoke shell.
 - The shell owns the composition root, tabs, top bar, chrome and insets. Screens report chrome and
   title through `ShellChromeScreen`, `RequestShellChrome` and `ReportShellTitle`.
 - Never build a screen-local scaffold, top bar or navigation inside a feature.
+- A surface before the shell (a sign-in gate, say) uses `SageTopBar` directly and follows the same
+  top-bar rules.
 
 ## The top bar
 
 - Every in-shell screen shows the top bar (`SageTopBar`, drawn by `SageTabShell`). Its leading
   control is exactly one of two:
-  - `TopBarLeading.Menu` on a top-level screen, opening the shared SAGE settings screen;
+  - `TopBarLeading.Menu` on a top-level screen, opening the settings screen;
   - `TopBarLeading.Back` when the screen is not top level (pushed on a tab stack, or a tabless
     screen).
-- Wire `ShellTopBarOptions.onMenu` so the menu opens the shared settings screen. Trailing `actions`
-  stay for screen-specific actions.
+- Wire `ShellTopBarOptions.onMenu` so the menu opens the settings screen; the shell never uses
+  `TopBarLeading.None`. Trailing `actions` stay for screen-specific actions.
 - A tab root that reports a title passes `shouldShowBack = false` so the bar keeps Menu.
-- The shared `SearchScreen` bar (search field with Back) counts as the top bar for a search screen;
-  the shell top bar may stay hidden there.
+- The shared `SearchScreen` hides the shell top bar (`showTopBar = false`) and its own bar (search
+  field with Back) is the screen's top bar, so there is only one bar and one Back.
 - Immersive exception: a full-screen media player or document viewer may hide the top bar and nav
   chrome (`ShellChrome(showTopBar = false, showNavBar = false)`). It has no floating or in-content
   back control: tapping the content brings the SAGE chrome back, and platform Back (Escape/Back on
   desktop) leaves the screen.
-- No second top bar or header row inside content. Surfaces before the shell (a sign-in gate, say)
-  follow the same top bar rules using the shared components.
+- No second top bar or header row inside content.
 
 ## Screens show controls and data, not prose
 
@@ -58,14 +60,19 @@ the components named here; `sage-sample` is the worked reference.
   `Icon.Forward`/chevron or a `valueIcon` arrow to show a row opens something. Expand/collapse carets
   of shared expanding components, status icons and explicit icon buttons are not row-navigation
   chevrons and stay.
-- Detail screens: title in the top bar with Back, key actions and facts near the top, fuller data
-  below composed from existing SAGE rows and components; still no prose paragraphs.
+- Detail screens: a pushed detail screen has its title in the top bar with Back, key actions and
+  facts near the top, fuller data below composed from existing SAGE rows and components; still no
+  prose paragraphs. The detail pane of `ListDetailLayout` on wider windows keeps the list screen's
+  top bar.
 
-## Settings live in the shared settings screen
+## Settings are reached from the top bar menu
 
-- Settings are reached from the top bar's menu, not as a tab or a per-app settings screen. The shared
-  SAGE settings screen holds the standard general settings and app-contributed sections; setting rows
-  use the shared setting controls (dropdown, checkbox, slider, stepper, form rows).
+- Settings are reached from the top bar's menu (`ShellTopBarOptions.onMenu`), never as a tab.
+- The planned shared SAGE settings screen will hold the standard general settings (backed by
+  `:common:settings:general`) and app-contributed sections.
+- Until it lands, an app's settings screen is pushed as a tabless screen (see `:common:ui:tab-shell`)
+  from the menu and built from the shared setting rows (`DropdownSettingListModel`,
+  `NameCaptionCheckboxListModel`, `SliderListModel`, `StepperListModel` and the form rows).
 
 ## Theme, components and adaptivity
 
@@ -84,7 +91,8 @@ component does.
 - Search SAGE's shared UI modules before writing a screen-local composable. An app-local wrapper is
   fine when it configures a SAGE component for that app's data; a replacement is not.
 - If a new component is needed, it belongs in SAGE, not the requesting app. Keep it app-agnostic,
-  with its README and tests, per "Use the sample as the reference".
+  with its README and tests, per
+  [Use the sample as the reference](../CODING_STANDARDS.md#use-the-sample-as-the-reference).
 - Keep a component in the requesting app only when there is a strong case that no other app would
   ever need it. "Only this app uses it today" is not that case.
 

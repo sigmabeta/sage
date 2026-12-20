@@ -24,7 +24,7 @@ grid screens, the `api`/`fake`/`real`/`di` module split, and the sample as the r
 [`CODING_STANDARDS.md`](../CODING_STANDARDS.md).
 
 **Presenting screenshots to the user for review:** agents use `scripts/paparazzi-diff.sh`, following
-[Presenting screenshots for review](../CODING_STANDARDS.md#presenting-screenshots-for-review).
+[Presenting screenshots for review](ui-guidelines.md#presenting-screenshots-for-review).
 
 **The gate for SAGE itself:** `scripts/verify.sh` runs everything CI's `verify` jobs run — the
 configuration check, ktlint and detekt, every module's JVM, Android host and plain JVM unit tests (it
