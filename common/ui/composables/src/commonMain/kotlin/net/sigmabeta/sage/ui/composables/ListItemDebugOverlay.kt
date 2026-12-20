@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -64,20 +65,18 @@ private const val DEBUG_OVERLAY_FILL_ALPHA = 0.25f
 private val DEBUG_OVERLAY_BORDER_WIDTH = 2.dp
 private const val DEBUG_OVERLAY_SATURATION = 0.75f
 private const val DEBUG_OVERLAY_VALUE = 0.85f
-private const val GOLDEN_ANGLE_DEGREES = 137.508f
 private const val FULL_CIRCLE_DEGREES = 360f
 private const val FALLBACK_HUE_MODULUS = 360
 
 /**
- * The deterministic opaque overlay colour for a built-in list-item composable [name]: a
- * golden-angle hue unique to each built-in name, with a stable hashCode-derived hue for unknown
- * names.
+ * The deterministic opaque overlay colour for a built-in list-item composable [name]: an evenly
+ * spaced hue across the colour wheel unique to each built-in name, with a stable hashCode-derived
+ * hue for unknown names.
  */
-@Suppress("MagicNumber")
 internal fun listItemDebugOverlayColor(name: String): Color {
     val index = LIST_ITEM_DEBUG_OVERLAY_NAMES.indexOf(name)
     val hue = if (index >= 0) {
-        (index * GOLDEN_ANGLE_DEGREES) % FULL_CIRCLE_DEGREES
+        index * FULL_CIRCLE_DEGREES / LIST_ITEM_DEBUG_OVERLAY_NAMES.size
     } else {
         fallbackOverlayHue(name)
     }
@@ -133,10 +132,12 @@ internal fun Modifier.listItemDebugOverlay(listItemName: String): Modifier {
         }
         val textX = ((width - textLayout.size.width) / 2f).coerceAtLeast(0f)
         val textY = (height - textLayout.size.height).coerceAtLeast(0f)
-        drawText(
-            textLayoutResult = textLayout,
-            color = Color.Gray,
-            topLeft = Offset(textX, textY),
-        )
+        clipRect {
+            drawText(
+                textLayoutResult = textLayout,
+                color = Color.Gray,
+                topLeft = Offset(textX, textY),
+            )
+        }
     }
 }

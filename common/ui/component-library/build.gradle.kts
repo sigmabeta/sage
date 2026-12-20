@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.sage.kmp)
     alias(libs.plugins.sage.kmp.js)
     alias(libs.plugins.sage.compose.kmp)
+    alias(libs.plugins.sage.compose.uitest)
 }
 
 kotlin {
