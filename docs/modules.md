@@ -63,6 +63,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `ui/page-strip` | `net.sigmabeta.sage:page-strip` | Horizontal page-strip viewer and pure layout/policy rules for where a Turn lands and which Page is focused |
 | `ui/perf-compose` | `net.sigmabeta.sage:perf-compose` | Compose performance instrumentation |
 | `ui/search-screen` | `net.sigmabeta.sage:search-screen` | Shared Compose search screen and field: adaptive grid, pill field, theme-aware status-bar scrim |
+| `ui/settings-screen` | `net.sigmabeta.sage:settings-screen` | Shared settings screen: standard theme, version, developer rows and app-contributed sections with a 640 dp row cap |
 | `ui/string-resources` | `net.sigmabeta.sage:string-resources` | Compose Multiplatform resources loader for string tables: `loadStringTable` and `rememberStringProvider` |
 | `ui/strings` | `net.sigmabeta.sage:strings` | String resource abstractions: `StringProvider`/`SageStringId`, map-backed provider, pure string-table loader and resource-key convention (Compose-free) |
 | `ui/tab-shell` | `net.sigmabeta.sage:tab-shell` | Voyager tab shell on the navigation scaffold: per-tab stacks, tab-switch animation, tab re-entry, tabless screens, route reporting and browser-history/deep-link integration |

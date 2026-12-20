@@ -68,11 +68,13 @@ the components named here; `sage-sample` is the worked reference.
 ## Settings are reached from the top bar menu
 
 - Settings are reached from the top bar's menu (`ShellTopBarOptions.onMenu`), never as a tab.
-- The planned shared SAGE settings screen will hold the standard general settings (backed by
-  `:common:settings:general`) and app-contributed sections.
-- Until it lands, an app's settings screen is pushed as a tabless screen (see `:common:ui:tab-shell`)
-  from the menu and built from the shared setting rows (`DropdownSettingListModel`,
-  `NameCaptionCheckboxListModel`, `SliderListModel`, `StepperListModel` and the form rows).
+- The shared SAGE settings screen (`:common:ui:settings-screen`) holds the standard general settings
+  (backed by `:common:settings:general`) and app-contributed sections.
+- Push the shared settings screen as a tabless screen (see `:common:ui:tab-shell`) from the menu,
+  building the app's rows and sections through `SageSettingsContribution`. An app-only settings
+  screen, when one is still needed, is pushed the same way and built from the shared setting rows
+  (`DropdownSettingListModel`, `NameCaptionCheckboxListModel`, `SliderListModel`,
+  `StepperListModel` and the form rows).
 
 ## Theme, components and adaptivity
 
