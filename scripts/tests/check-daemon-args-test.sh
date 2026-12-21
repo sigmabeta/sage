@@ -44,7 +44,7 @@ if [ ! -f "$EXEC_SCRIPT" ]; then
   exit 1
 fi
 
-PROPS_OK='org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC
+PROPS_OK='org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseParallelGC
 kotlin.daemon.jvmargs=-Xmx4g -XX:+UseParallelGC'
 
 # A SAGE-like checkout: the script in scripts/, the canonical property lines, tracked in git (so its own
@@ -55,7 +55,7 @@ cp "$EXEC_SCRIPT" "$SAGE/scripts/check-daemon-args.sh"
 {
   printf '%s\n' "# SAGE daemon args fixture"
   printf '%s\n' '! another comment style'
-  printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC'
+  printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseParallelGC'
   printf '%s\n' 'kotlin.daemon.jvmargs=-Xmx4g -XX:+UseParallelGC'
   printf '%s\n' 'org.gradle.parallel=true'
 } > "$SAGE/gradle.properties"
@@ -115,7 +115,7 @@ assert_contains "matching app from a subdirectory prints OK" "$OUT" "daemon args
 # ---- missing key -----------------------------------------------------------
 MISSING="$TMP/missing"
 mkdir -p "$MISSING"
-printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC' > "$MISSING/gradle.properties"
+printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseParallelGC' > "$MISSING/gradle.properties"
 git -C "$MISSING" init -q
 git -C "$MISSING" add -A
 run_sage "$MISSING" --sage "$SAGE"
@@ -130,7 +130,7 @@ assert_contains "missing key says to copy from SAGE" "$OUT" "copy the line from 
 DIFF="$TMP/diff"
 mkdir -p "$DIFF"
 {
-  printf '%s\n' 'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC'
+  printf '%s\n' 'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=2g -XX:+UseParallelGC'
   printf '%s\n' 'kotlin.daemon.jvmargs=-Xmx4g -XX:+UseParallelGC'
 } > "$DIFF/gradle.properties"
 git -C "$DIFF" init -q
@@ -139,8 +139,8 @@ run_sage "$DIFF" --sage "$SAGE"
 assert_eq "different value exits 1" "1" "$RC"
 assert_contains "different value names the file" "$OUT" "$DIFF/gradle.properties"
 assert_contains "different value names the key" "$OUT" "org.gradle.jvmargs"
-assert_contains "different value shows the found value" "$OUT" "-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC"
-assert_contains "different value shows the expected value" "$OUT" "-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC"
+assert_contains "different value shows the found value" "$OUT" "-Xmx6g -XX:MaxMetaspaceSize=2g -XX:+UseParallelGC"
+assert_contains "different value shows the expected value" "$OUT" "-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseParallelGC"
 assert_contains "different value says to copy from SAGE" "$OUT" "copy the line from SAGE's gradle.properties"
 
 # ---- spaces around = and :, comments, trailing whitespace, last wins -------
@@ -150,7 +150,7 @@ mkdir -p "$SPACED"
   printf '%s\n' '# a comment line'
   printf '%s\n' '! a bang comment line'
   printf '%s\n' 'org.gradle.jvmargs=-Xmx1g'
-  printf '%s\n' 'org.gradle.jvmargs = -Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC   '
+  printf '%s\n' 'org.gradle.jvmargs = -Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseParallelGC   '
   printf '%s\n' 'kotlin.daemon.jvmargs : -Xmx4g -XX:+UseParallelGC'
 } > "$SPACED/gradle.properties"
 git -C "$SPACED" init -q
@@ -162,7 +162,7 @@ assert_contains "spaces, comments and last-wins OK line" "$OUT" "daemon args: OK
 LAST_WRONG="$TMP/last-wrong"
 mkdir -p "$LAST_WRONG"
 {
-  printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC'
+  printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseParallelGC'
   printf '%s\n' 'kotlin.daemon.jvmargs=-Xmx4g -XX:+UseParallelGC'
   printf '%s\n' 'kotlin.daemon.jvmargs=-Xmx6g -XX:+UseParallelGC'
 } > "$LAST_WRONG/gradle.properties"
@@ -255,7 +255,7 @@ assert_contains "TestKit-style property line prints OK" "$OUT" "daemon args: OK"
 # ---- missing key in SAGE's own file ----------------------------------------
 SAGE_MISSING="$TMP/sage-missing"
 mkdir -p "$SAGE_MISSING"
-printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC' > "$SAGE_MISSING/gradle.properties"
+printf '%s\n' 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseParallelGC' > "$SAGE_MISSING/gradle.properties"
 run_sage "$APP" --sage "$SAGE_MISSING"
 assert_eq "missing key in SAGE exits 1" "1" "$RC"
 assert_contains "missing key in SAGE names SAGE's file" "$OUT" "$SAGE_MISSING/gradle.properties"
