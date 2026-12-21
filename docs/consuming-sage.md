@@ -100,9 +100,12 @@ needs the same Gradle version and the same daemon JDK, so matching args are nece
 Put these two lines in your root `gradle.properties`, copied verbatim from SAGE's root `gradle.properties`:
 
 ```properties
-org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC
+org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseParallelGC
 kotlin.daemon.jvmargs=-Xmx4g -XX:+UseParallelGC
 ```
+
+Metaspace is not reclaimed between builds in a reused daemon, so the 2 GiB cap allows several cold builds
+before Gradle retires it.
 
 Matching values let builds of different SAGE repos on one machine share daemons; differing values start
 separate ones. `sage/scripts/check-daemon-args.sh` fails when the app drifts from SAGE's values or a

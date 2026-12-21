@@ -5,7 +5,7 @@ therefore sets the same two lines in its root `gradle.properties`, and SAGE's ro
 is their single source of truth:
 
 ```properties
-org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC
+org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=2g -XX:+UseParallelGC
 kotlin.daemon.jvmargs=-Xmx4g -XX:+UseParallelGC
 ```
 
