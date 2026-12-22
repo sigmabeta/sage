@@ -471,9 +471,10 @@ backslash, double quote or whitespace, or a bad Telemetry pair is a configuratio
 on stderr and exit 2, before anything runs or is posted. The optional `NIGHTLY_TELEMETRY_URL` and
 `NIGHTLY_TELEMETRY_TOKEN` are both or neither; the URL is a full `http://` or `https://` URL
 without whitespace, quotes or backslashes (kept exactly as written, not as a base URL), and the
-token follows `NIGHTLY_TOKEN`'s rules. Errors name the key, never the value. The tokens are never
-printed, never in a process argument, and are passed to `curl` only through a private `-K` config
-file. The `NIGHTLY_APK_TASK` Gradle task must produce exactly one APK directly under
+token follows `NIGHTLY_TOKEN`'s rules. Errors name the key, never the value. `NIGHTLY_TOKEN` is
+never printed, never in a process argument, and is passed to `curl` only through a private `-K`
+config file; `NIGHTLY_TELEMETRY_TOKEN` is never printed and goes only into the Installable builds'
+environment. The `NIGHTLY_APK_TASK` Gradle task must produce exactly one APK directly under
 `<module>/build/outputs/release-apks/` (the plain release variant, no flavour subdirectory such as
 `<variant>/`, and no ABI splits producing several APKs).
 
