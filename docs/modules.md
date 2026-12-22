@@ -10,7 +10,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `analytics-http` | `net.sigmabeta.sage:analytics-http` | `Analytics` reporter that sends OTLP/HTTP JSON logs to an OpenTelemetry collector, with a bounded on-disk queue, batching, backoff, consent and redaction (KMP) |
 | `app-dirs` | `net.sigmabeta.sage:app-dirs` | Per-OS data and config directories for plain JVM code |
 | `appcomm` | `net.sigmabeta.sage:appcomm` | App-wide communication bus (Moshi + KSP) |
-| `appinfo` | `net.sigmabeta.sage:appinfo` | App version / build info |
+| `appinfo` | `net.sigmabeta.sage:appinfo` | App version / build info, with an Android reader for the installed version and the packaged build info asset (KMP) |
 | `atomic-files` | `net.sigmabeta.sage:atomic-files` | Atomic file writes for plain JVM code |
 | `audio/gain` | `net.sigmabeta.sage:gain` | Keyed gain stages whose product is the target, an anti-click ramp and an output clamp for mono float, interleaved float and signed 16-bit PCM frames (KMP) |
 | `audio/output-api` | `net.sigmabeta.sage:output-api` | Pull-based audio-output contract: render callback, output interface, open-time stream options, stream facts and the error listener (KMP, contract only) |
