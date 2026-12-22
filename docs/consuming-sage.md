@@ -21,6 +21,10 @@ git add sage
 git commit -m "Bump SAGE"
 ```
 
+Some updates also need a change in the app; make it in the same commit. An app last updated before `sage.settings`
+brought the Android and Kotlin plugins must add the `repositories` block shown below to `pluginManagement`, or the
+build fails.
+
 Anyone cloning the consumer repo needs to initialize the submodule:
 
 ```bash
