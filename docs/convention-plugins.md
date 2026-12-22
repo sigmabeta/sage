@@ -271,8 +271,9 @@ sageJsApp {
 Each value of `WebBuildInfo` comes from its override, else from the build, else from the fallback. The version name
 and code are the [app version](app-versioning.md) of the build's mode with the web platform digit: a release's tag
 (read from git, failing the build on a tag a release can't use), a nightly's date, or in a dev build, which reads no
-git for it, the fallback version. The branch, short hash and commit time are read from git directly. A version name
-and code override together stand in for the build's version, so a release built without `.git` needs no tag.
+git for it, the fallback version. The branch, short hash and commit time are read from git directly; on a detached
+HEAD the branch is the short commit, as in an Android build. A version name and code override together stand in for
+the build's version, so a release built without `.git` needs no tag.
 
 **`WebBuildInfo` and `build-info.js`.** The build identity is not compiled into the app. `generateWebBuildInfo` writes
 two files:

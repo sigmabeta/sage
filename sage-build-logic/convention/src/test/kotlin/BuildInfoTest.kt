@@ -142,14 +142,26 @@ class BuildInfoTest {
     }
 
     @Test
-    fun `on a detached head an Android build's branch is the short commit`() {
+    fun `on a detached head every platform's branch is the short commit`() {
         val detached = fakeGit(
             listOf("rev-parse", "--abbrev-ref", "HEAD") to "HEAD",
             listOf("rev-parse", "--short", "HEAD") to "abc1234",
         )
+        // Android's asset, and the web and desktop objects.
+        val resolvers = listOf<(String?, GitReader) -> String>(
+            { branch, git -> resolveBuildIdentity(branch, null, git, "none").branch },
+            { branch, git ->
+                val overrides = BuildInfoOverrides(branch = branch)
+                resolveBuildInfo(overrides, AppVersion.DEV, git, BuildInfoFallbacks(branch = "none")).branch
+            },
+        )
 
-        assertEquals("abc1234", resolveBuildIdentity(null, null, detached, "unknown").branch)
-        assertEquals("ci", resolveBuildIdentity("ci", null, detached, "unknown").branch)
+        resolvers.forEach { branch ->
+            assertEquals("abc1234", branch(null, detached))
+            assertEquals("ci", branch("ci", detached))
+            assertEquals("main", branch(null, fullGit))
+            assertEquals("none", branch(null, fakeGit(listOf("rev-parse", "--abbrev-ref", "HEAD") to "HEAD")))
+        }
     }
 
     @Test
