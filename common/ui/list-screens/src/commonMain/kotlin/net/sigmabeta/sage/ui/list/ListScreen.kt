@@ -60,11 +60,12 @@ fun ListScreen(
             key = { it.dataId },
             contentType = { it.layoutId() }
         ) {
+            val placement = rememberRowPlacement(listState, it.dataId)
             itemContent(
                 it,
                 actionSink,
                 showDebug,
-                Modifier.animateItem(),
+                placement.modifier.animateItem(placementSpec = placement.spec),
                 PaddingValues(horizontal = sideMargin),
             )
         }

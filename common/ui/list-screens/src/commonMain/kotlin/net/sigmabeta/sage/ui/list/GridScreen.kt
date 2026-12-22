@@ -123,11 +123,12 @@ fun GridScreen(
                     }
                 }
             ) {
+                val placement = rememberRowPlacement(staggeredState, it.dataId)
                 itemContent(
                     it,
                     actionSink,
                     showDebug,
-                    Modifier.animateItem(),
+                    placement.modifier.animateItem(placementSpec = placement.spec),
                     PaddingValues(horizontal = itemPadding),
                 )
             }
@@ -170,11 +171,12 @@ fun GridScreen(
                     }
                 }
             ) {
+                val placement = rememberRowPlacement(gridState, it.dataId)
                 itemContent(
                     it,
                     actionSink,
                     showDebug,
-                    Modifier.animateItem(),
+                    placement.modifier.animateItem(placementSpec = placement.spec),
                     PaddingValues(),
                 )
             }

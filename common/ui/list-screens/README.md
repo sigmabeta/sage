@@ -73,6 +73,11 @@ gives you the state and model types).
   first visible row when a previous page lands; the staggered grid has no
   `PaginationEffects` (pre-existing), so a paginated staggered grid gets neither
   behavior.
+- **Row placement** — `RowPlacement.kt` picks the placement animation `ListScreen` and
+  `GridScreen` give each row: `animateItem()`'s default spring, or none while the screen scrolls
+  and while a focused row is out of view. Compose keeps a focused row composed after it leaves the
+  viewport and would otherwise slide it across the rows in view. Rows fade in and out either way.
+  A row recomposes for this when a scroll starts and stops, not on the frames in between.
 - **Insets** — `ListInsets.kt` (`LocalListBottomInset`, the own height of a floating
   bottom overlay such as a mini-player that scrollable content reserves; the system
   navigation bar is added separately, `SageNavScaffold` provides the overlay height,
@@ -180,3 +185,6 @@ another way (for example a pushed screen) while the layout keeps showing only th
   `TopPrependTest` drives `ListScreen` and `GridScreen` (regular and staggered)
   through prepends at the top, partly scrolled and scrolled away, and checks a
   paginated list and regular grid keep pagination's anchoring.
+  `PinnedRowScrollTest` focuses the first row of each screen, wheels it out of view and back, and
+  checks on every frame that it never shows where it should be off-screen. It also checks that
+  a change of order still animates and that scroll frames do not recompose the rows in view.
