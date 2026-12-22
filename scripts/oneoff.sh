@@ -11,6 +11,9 @@
 # worktree at <commit> with sage/ at that commit's pinned submodule commit, borrowing objects from
 # the main checkout's initialised sage/. A Gate runs there with --gate only, without
 # SAGE_NIGHTLY_DATE; each Installable is built there with SAGE_NIGHTLY_DATE=<today's UTC YYMMDD>.
+# NIGHTLY_TELEMETRY_URL and NIGHTLY_TELEMETRY_TOKEN are accepted from the shared config, but both
+# the Gate and the builds run with SAGE_TELEMETRY_BUILD_URL and SAGE_TELEMETRY_BUILD_TOKEN unset:
+# a One-off Build never reports Telemetry.
 # Uploads to <host>/api/apps/<app>/one-off-builds with metadata {"commit":"<full sha>"}. One-off
 # failures are not Nightly Failed Attempts: nothing is ever reported to /failed-attempts.
 #
@@ -30,6 +33,8 @@ using .sage/nightly.conf at the app root. The caller's checkout is never modifie
   -h, --help   print this text
 
 Uploads go to <host>/api/apps/<app>/one-off-builds with metadata {"commit":"<full resolved sha>"}.
+NIGHTLY_TELEMETRY_URL and NIGHTLY_TELEMETRY_TOKEN are validated from the shared config but never
+passed on: the Gate and the builds run without the Telemetry build variables.
 EOF
 }
 
@@ -144,9 +149,9 @@ fi
 if [ "$GATE" -eq 1 ]; then
   echo "one-off: running gate $NIGHTLY_GATE"
   if [ -x "$WT_DIR/$NIGHTLY_GATE" ]; then
-    ( cd "$WT_DIR" && unset SAGE_NIGHTLY_DATE && exec "./$NIGHTLY_GATE" )
+    ( cd "$WT_DIR" && unset SAGE_NIGHTLY_DATE SAGE_TELEMETRY_BUILD_URL SAGE_TELEMETRY_BUILD_TOKEN && exec "./$NIGHTLY_GATE" )
   else
-    ( cd "$WT_DIR" && unset SAGE_NIGHTLY_DATE && exec bash "./$NIGHTLY_GATE" )
+    ( cd "$WT_DIR" && unset SAGE_NIGHTLY_DATE SAGE_TELEMETRY_BUILD_URL SAGE_TELEMETRY_BUILD_TOKEN && exec bash "./$NIGHTLY_GATE" )
   fi
   rc=$?
   if [ "$rc" -ne 0 ]; then
@@ -173,7 +178,7 @@ while :; do
       artdir="$WT_DIR/$module/build/compose/binaries/main/rpm"; artglob="*.rpm" ;;
   esac
   echo "one-off: building $kind with $task"
-  ( cd "$WT_DIR" && SAGE_NIGHTLY_DATE="$yymmdd" ./gradlew "$task" )
+  ( cd "$WT_DIR" && unset SAGE_TELEMETRY_BUILD_URL SAGE_TELEMETRY_BUILD_TOKEN && SAGE_NIGHTLY_DATE="$yymmdd" ./gradlew "$task" )
   rc=$?
   if [ "$rc" -ne 0 ]; then
     echo "error: build failed for $task (exit $rc)" >&2
