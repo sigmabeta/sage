@@ -14,6 +14,9 @@ sealed class SageSettingsAction : SageAction() {
     /** The user tapped the About row that unlocks developer options. */
     data object BuildDateClicked : SageSettingsAction()
 
+    /** The user tapped the Telemetry consent row in Privacy. */
+    data object TelemetryToggled : SageSettingsAction()
+
     /** The user tapped the list-item debug overlay row. */
     data object ListItemOverlayToggled : SageSettingsAction()
 
