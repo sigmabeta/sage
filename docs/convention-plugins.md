@@ -1,6 +1,7 @@
 # Convention plugins
 
-Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.jvm`, `sage.kmp`) auto-apply detekt and ktlint and configure JVM 17.
+Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.jvm`, `sage.kmp`) auto-apply detekt and ktlint and configure Java 25, the level
+`SageJava.kt` sets for every module.
 
 | Plugin ID | Use for | Auto-deps |
 |-----------|---------|-----------|
@@ -42,7 +43,7 @@ name contains a `:`. Windows refuses that as a file name, so a JVM compile on Wi
 
 - `com.android.library` + `org.jetbrains.kotlin.android` + `dev.detekt` (detekt 2)
 - compileSdk 37, build tools 36.0.0, NDK 29.0.14206865, minSdk 26 (see [Android SDK packages](consuming-sage.md#android-sdk-packages))
-- JVM 17 source/target compatibility
+- Java 25 source/target compatibility
 - `detekt-config.yml` from repo root
 
 ## What `sage.android.native` configures
@@ -97,7 +98,7 @@ an NDK at least as new as the others need.
 ## What `sage.jvm` configures
 
 - `org.jetbrains.kotlin.jvm` + `dev.detekt` (detekt 2) and ktlint
-- JVM 17 source/target compatibility
+- Java 25 source/target compatibility
 - `androidApiCheck`, which `check` runs: the module's main classes against the Android API at minSdk 26
 
 A plain JVM module can end up on an Android app's classpath, and nothing else catches a `java.*` call Android
@@ -149,9 +150,9 @@ macrobenchmark module repeat. They set it when applied, so the module's own `and
 
 | Plugin | Sets |
 |--------|------|
-| `sage.android.app` | `com.android.application`; compileSdk 37, minSdk 26, targetSdk 36; [standard versioning](app-versioning.md) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 17; detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
+| `sage.android.app` | `com.android.application`; compileSdk 37, minSdk 26, targetSdk 36; [standard versioning](app-versioning.md) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 25; detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
 | `sage.compose.android.app` | `sage.android.app`, the Compose compiler plugin and `buildFeatures.compose` |
-| `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 17, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release` |
+| `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 25, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release` |
 
 Unlike the library plugins they leave the NDK version and the test fork count to the module, and
 `sage.compose.android.app` adds no dependencies and no stability configuration. Like them, they apply the
@@ -518,18 +519,18 @@ A version the app sets itself wins, format by format, in Compose's own order: th
 `nativeDistributions.packageVersion`. A macOS build version (`macOS.packageBuildVersion`,
 `macOS.dmgPackageBuildVersion`, …) likewise wins for the build version only. `project.version` does not count.
 
-**Linux system Java packages.** SAGE compiles JVM modules to Java 17 bytecode, so desktop apps need Java 17 or newer
+**Linux system Java packages.** SAGE compiles JVM modules to Java 25 bytecode, so desktop apps need Java 25 or newer
 on Linux. On a Linux host, `packageDeb` and `packageRpm` don't bundle a JVM. They package a prepared copy of
 `createDistributable`'s app image (`prepareSystemJvmAppImage`): the same files without `lib/runtime`,
 `lib/libapplauncher.so` and the jpackage launcher, which is replaced by a POSIX `sh` script. The script runs
 `$JAVA_HOME/bin/java`, `/usr/bin/java` or `java` on `PATH` with the app's cfg Java options, classpath, main class
 (or main jar) and default arguments, then its own arguments; if no Java runtime is found it prints a clear error
-naming the app and suggesting installing Java 17 or newer or setting `JAVA_HOME`. The packages depend on the
-distribution's Java runtime through jpackage's `--linux-package-deps`: `java17-runtime` for deb (the Debian/Ubuntu
-virtual package that resolves to a supported full GUI OpenJDK 17+ JRE, provided by `openjdk-17-jre`,
-`openjdk-21-jre` and others), and `java` for rpm (Fedora's full GUI Java requirement, currently OpenJDK 21/25). The
-packages pass `--linux-shortcut` so jpackage creates the `.desktop` entry, `xdg-desktop-menu` install/uninstall
-scriptlets and an `xdg-utils` dependency. SAGE also wraps jpackage through the task's `javaHome` to keep the app's
+naming the app and suggesting installing Java 25 or newer or setting `JAVA_HOME`. The packages depend on the
+distribution's Java runtime through jpackage's `--linux-package-deps`: `openjdk-25-jre` for deb (in Debian 13, and in
+Ubuntu's updates from 22.04 on) and `java-25-openjdk` for rpm (Fedora's name). Both name the package: Debian's and
+Ubuntu's Java 25 provides no `java25-runtime` the way 21 and older did, and a bare `java` accepts an older Java, which
+cannot load the classes. The packages pass `--linux-shortcut` so jpackage creates the `.desktop` entry,
+`xdg-desktop-menu` install/uninstall scriptlets and an `xdg-utils` dependency. SAGE also wraps jpackage through the task's `javaHome` to keep the app's
 icon (from `linux.iconFile`, or Compose's default icon): the wrapper copies `<launcherName>.png` into Compose's
 otherwise empty `--resource-dir` before running the real jpackage, because Compose appends that `--resource-dir` after
 free arguments and jpackage ignores `--icon` when given an app image.
@@ -540,8 +541,8 @@ the flag:
 ```kotlin
 sageDesktopApp {
     buildInfoPackage.set("com.example.desktop")
-    linuxDebDepends.set("openjdk-21-jre") // default: java17-runtime
-    linuxRpmRequires.set("java-21-openjdk") // default: java
+    linuxDebDepends.set("openjdk-26-jre") // default: openjdk-25-jre
+    linuxRpmRequires.set("java-26-openjdk") // default: java-25-openjdk
 }
 ```
 

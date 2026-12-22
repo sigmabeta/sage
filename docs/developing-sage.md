@@ -4,7 +4,7 @@
 
 | Tool | Version |
 |------|---------|
-| JDK | 21 |
+| JDK | 25 or newer |
 | Gradle | 9.9.4 |
 | Android Gradle Plugin | 9.5.1 |
 | Kotlin | 2.5.0 |

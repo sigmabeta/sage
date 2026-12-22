@@ -2,6 +2,10 @@
 
 **Developer scripts:** every app exposes SAGE's scripts at the same paths (`scripts/dev/<name>.sh`, `scripts/ci/verify.sh`, `scripts/benchmark/device-<axis>.sh`) with its defaults in `.sage/scripts.conf`; see [`scripts/README.md`](../scripts/README.md).
 
+**Java:** Gradle must run on JDK 25 or newer, on the command line, in CI and in the IDE (its Gradle JDK setting), and
+whatever runs a JVM module's classes needs Java 25 too: a server image's base, a service's `JAVA_HOME`. On an older JDK
+the build stops with "Dependency requires at least JVM runtime version 25".
+
 ## 1. Add SAGE as a submodule
 
 ```bash

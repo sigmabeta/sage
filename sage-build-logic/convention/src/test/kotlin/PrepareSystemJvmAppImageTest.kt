@@ -266,8 +266,8 @@ class PrepareSystemJvmAppImageTest {
 
         assertTrue(run.exitCode != 0, run.stdout)
         assertTrue("demo: no Java runtime found" in run.stderr, run.stderr)
-        assertTrue("Java 17 or newer" in run.stderr && "JAVA_HOME" in run.stderr, run.stderr)
-        assertTrue("default-jre" !in run.stderr && "java17-runtime" !in run.stderr, run.stderr)
+        assertTrue("Java 25 or newer" in run.stderr && "JAVA_HOME" in run.stderr, run.stderr)
+        assertTrue("default-jre" !in run.stderr && "openjdk-25-jre" !in run.stderr, run.stderr)
     }
 
     @Test

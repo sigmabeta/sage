@@ -109,8 +109,8 @@ class SageDesktopAppPluginTest {
         assertEquals(1, app.fallbackVersionCode.get())
         assertEquals("unknown", app.fallbackBranch.get())
         assertEquals("unknown", app.fallbackCommit.get())
-        assertEquals("java17-runtime", app.linuxDebDepends.get())
-        assertEquals("java", app.linuxRpmRequires.get())
+        assertEquals("openjdk-25-jre", app.linuxDebDepends.get())
+        assertEquals("java-25-openjdk", app.linuxRpmRequires.get())
     }
 
     @Test
@@ -147,8 +147,8 @@ class SageDesktopAppPluginTest {
                 assertFalse("--resource-dir" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
                 assertFalse("--icon" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
             }
-            assertOption(deb.freeArgs.get(), "--linux-package-deps", "java17-runtime")
-            assertOption(rpm.freeArgs.get(), "--linux-package-deps", "java")
+            assertOption(deb.freeArgs.get(), "--linux-package-deps", "openjdk-25-jre")
+            assertOption(rpm.freeArgs.get(), "--linux-package-deps", "java-25-openjdk")
             val composeTmp = File(project.layout.buildDirectory.get().asFile, "compose/tmp")
             assertFalse(prepare.outputDirectory.get().asFile.path.startsWith(composeTmp.path))
             assertFalse(wrapper.wrapperDirectory.get().asFile.path.startsWith(composeTmp.path))

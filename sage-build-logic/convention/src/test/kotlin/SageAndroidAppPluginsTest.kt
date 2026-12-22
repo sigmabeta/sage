@@ -27,7 +27,7 @@ class SageAndroidAppPluginsTest {
         }
 
     @Test
-    fun `the application plugin sets the SDK levels and Java 17`() {
+    fun `the application plugin sets the SDK levels`() {
         val android = project("sage.android.app").extensions.getByType(ApplicationExtension::class.java)
 
         assertEquals(37, android.compileSdk)
@@ -36,11 +36,11 @@ class SageAndroidAppPluginsTest {
     }
 
     @Test
-    fun `the application plugin targets JVM 17 in Kotlin`() {
+    fun `the application plugin targets JVM 25 in Kotlin`() {
         val project = project("sage.android.app")
 
         val kotlin = project.extensions.getByType(KotlinAndroidProjectExtension::class.java)
-        assertEquals(JvmTarget.JVM_17, kotlin.compilerOptions.jvmTarget.get())
+        assertEquals(JvmTarget.JVM_25, kotlin.compilerOptions.jvmTarget.get())
     }
 
     @Test
@@ -110,11 +110,11 @@ class SageAndroidAppPluginsTest {
     }
 
     @Test
-    fun `the benchmark plugin targets JVM 17 in Kotlin`() {
+    fun `the benchmark plugin targets JVM 25 in Kotlin`() {
         val project = project("sage.android.benchmark")
 
         val kotlin = project.extensions.getByType(KotlinAndroidProjectExtension::class.java)
-        assertEquals(JvmTarget.JVM_17, kotlin.compilerOptions.jvmTarget.get())
+        assertEquals(JvmTarget.JVM_25, kotlin.compilerOptions.jvmTarget.get())
     }
 
     @Test

@@ -48,8 +48,8 @@ class SageDesktopAppPlugin : Plugin<Project> {
             pluginManager.apply(SageAppVersioningPlugin::class.java)
             val app = extensions.create<SageDesktopAppExtension>("sageDesktopApp")
             app.defaults(environmentPrefix = "SAGE_DESKTOP_BUILD", propertyPrefix = "sage.desktop.build")
-            app.linuxDebDepends.convention("java17-runtime")
-            app.linuxRpmRequires.convention("java")
+            app.linuxDebDepends.convention("openjdk-25-jre")
+            app.linuxRpmRequires.convention("java-25-openjdk")
 
             val generateDesktopBuildInfo = registerGenerateDesktopBuildInfo(app)
             pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {

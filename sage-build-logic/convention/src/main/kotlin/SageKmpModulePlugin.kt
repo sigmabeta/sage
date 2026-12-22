@@ -1,5 +1,6 @@
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryExtension
 import net.sigmabeta.sage.plugins.components.SageAndroidSdk
+import net.sigmabeta.sage.plugins.components.SageJava
 import net.sigmabeta.sage.plugins.components.configureDetekt
 import net.sigmabeta.sage.plugins.components.configureKmpAndroidApiCheck
 import net.sigmabeta.sage.plugins.components.configureKotlinWarningsAsErrors
@@ -14,7 +15,6 @@ import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.provideDelegate
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.KotlinHierarchyTemplate
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
@@ -22,7 +22,7 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
 /**
  * Kotlin Multiplatform convention for shared core modules that must run in both the Android app
- * and the JVM target. Mirrors [SageJvmModulePlugin]/[SageAndroidModulePlugin] (JVM 17, detekt,
+ * and the JVM target. Mirrors [SageJvmModulePlugin]/[SageAndroidModulePlugin] ([SageJava], detekt,
  * warnings-as-errors) but produces a single multiplatform artifact with a
  * `jvm()` target and an Android library target (AGP 9's `com.android.kotlin.multiplatform.library`
  * — `com.android.library` is no longer compatible with the KMP plugin).
@@ -73,8 +73,9 @@ class SageKmpModulePlugin : Plugin<Project> {
             configureUniqueArchiveBaseName()
             configureKmpAndroidApiCheck()
 
+            // The Android target's compilations too: they are KotlinJvmCompile tasks, and it compiles no Java.
             tasks.withType<KotlinJvmCompile>().configureEach {
-                compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+                compilerOptions.jvmTarget.set(SageJava.JVM_TARGET)
             }
 
             tasks.withType<Test>().configureEach {

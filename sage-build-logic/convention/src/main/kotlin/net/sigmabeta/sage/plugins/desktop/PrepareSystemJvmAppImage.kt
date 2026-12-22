@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.plugins.desktop
 
+import net.sigmabeta.sage.plugins.components.SageJava
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
@@ -21,7 +22,7 @@ import javax.inject.Inject
  * runtime, launcher helper and launcher binary, and writes a POSIX `sh` launcher in their place. The launcher reads
  * `lib/app/<launcherName>.cfg` the way jpackage's launcher does and runs `java` from `JAVA_HOME`, `/usr/bin/java`
  * or `PATH` with its Java options, classpath, main class and default arguments, then the caller's arguments.
- * Apps need Java 17 or newer.
+ * Apps need [SageJava]'s Java or newer.
  */
 abstract class PrepareSystemJvmAppImage : DefaultTask() {
     @get:Inject
@@ -109,7 +110,7 @@ internal fun systemJvmLauncherScript(
     cfg.arguments.forEach { command += shellWord(it) }
     command += "\"\$@\""
 
-    val errorMessage = "$launcherName: no Java runtime found; install Java 17 or newer or set JAVA_HOME."
+    val errorMessage = "$launcherName: no Java runtime found; install Java ${SageJava.VERSION} or newer or set JAVA_HOME."
     val script = buildString {
         appendLine("#!/bin/sh")
         appendLine("# Runs $launcherName on the system Java runtime.")
