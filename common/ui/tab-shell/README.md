@@ -257,7 +257,9 @@ marked to reopen at its root the next time it is composed, so the pop is never v
 screens release their view models the normal way. Re-tapping the selected tab pops it to its root in
 place, because that tap's whole point is the reset. A tab selected again while its own exit
 animation is still running is revived as it was, stack included, and its reset mark is dropped so
-a later state restore can't apply it. The pending reset set is saved with
+a later state restore can't apply it. Reopening at the root drops the other screens' saved state and
+view models, as popping them would; the root and other tabs' copies of those screens keep theirs. The
+pending reset set is saved with
 `rememberSaveable`, so a process restore or recreation keeps the same policy.
 
 ### Tabless screens
@@ -416,7 +418,7 @@ real `BrowserHistoryBridge` over a fake `BrowserHistory`: startup URL, history e
 navigation, in-app Back, popstate and Forward). `SageTabShellTabListTest` changes the `tabs` list
 under the shell (a new label, a removed selected tab). `SageTabShellSharedScreenTest` puts one
 screen on two tabs and switches with the clock paused mid-animation, back and forth, and checks
-saved state across covering, popping and a recreated host. `ShellTabViewModelStoreTest` drives the
+saved state across covering, popping, a tab reset and a recreated host. `ShellTabViewModelStoreTest` drives the
 real shell to check that a pushed screen resolves its root's shared view model, that it survives
 pops, recomposition and a tab switch, that each screen keeps its own per-screen view model and that
 two tabs get two shared stores. `StateRestorationTester` is not implemented on the JVM host, so the

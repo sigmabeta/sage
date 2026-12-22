@@ -34,10 +34,22 @@ internal fun ShellScreenTransition(
         transitionSpec = { slideFor(navigator.lastEvent) },
         label = "ScreenPushPop",
     ) { screen ->
-        navigator.saveableState("transition:$tabKey", screen) {
+        navigator.saveableState(transitionStateKey(tabKey), screen) {
             content(screen)
         }
     }
+}
+
+private fun transitionStateKey(tabKey: String): String = "transition:$tabKey"
+
+/**
+ * Every key [screenKey]'s state is saved under on [tabKey]'s stack: the ones Voyager's
+ * `Navigator.saveableState` builds from [transitionStateKey]. The second is written on Android only,
+ * by Voyager's screen lifecycle owner.
+ */
+internal fun shellScreenStateKeys(tabKey: String, screenKey: String): List<String> {
+    val stateKey = "$screenKey:${transitionStateKey(tabKey)}"
+    return listOf(stateKey, "$stateKey:lifecycle")
 }
 
 /** A pop slides towards the end edge; anything else slides towards the start edge. */

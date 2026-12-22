@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.ui.tabshell
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -48,6 +50,15 @@ class SageTabShellSharedScreenTest {
         override fun Content() = Text("Screen $key")
     }
 
+    /** A tab root with saved state of its own, counted up by clicking it. */
+    private class CountingRoot(override val key: String) : Screen {
+        @Composable
+        override fun Content() {
+            var count by rememberSaveable { mutableIntStateOf(0) }
+            Text("Root $key: $count", Modifier.clickable { count++ })
+        }
+    }
+
     /** One composition of [SharedScreen], with its saved counter and per-screen view model. */
     private class Shown(val count: () -> Int, val increment: () -> Unit, val viewModel: CountingViewModel)
 
@@ -70,7 +81,7 @@ class SageTabShellSharedScreenTest {
     private class SharedTab(key: String, label: String) :
         ShellTab(
             navItem = ShellNavItem(key = key, label = label, icon = { Box(Modifier.size(24.dp)) }),
-            root = TextScreen("$key-root"),
+            root = CountingRoot(key),
         )
 
     private class Harness {
@@ -113,12 +124,33 @@ class SageTabShellSharedScreenTest {
     }
 
     /** Pushes the shared screen on tab a and counts it up to [count]. */
-    private fun ComposeUiTest.pushSharedOnA(harness: Harness, count: Int) {
+    private fun ComposeUiTest.pushSharedOnA(harness: Harness, count: Int) = pushShared(harness, "a", count)
+
+    /** Pushes the shared screen on [tabKey], the selected tab, and counts it up to [count]. */
+    private fun ComposeUiTest.pushShared(harness: Harness, tabKey: String, count: Int) {
         runOnIdle { harness.navigator.push(harness.shared()) }
         settle()
-        runOnIdle { repeat(count) { harness.shown.getValue("a").increment() } }
+        runOnIdle { repeat(count) { harness.shown.getValue(tabKey).increment() } }
         settle()
-        onNodeWithText("Shared in a: $count").assertIsDisplayed()
+        onNodeWithText("Shared in $tabKey: $count").assertIsDisplayed()
+    }
+
+    private fun ComposeUiTest.select(harness: Harness, tabKey: String) {
+        runOnIdle { harness.navigator.selectTab(tabKey) }
+        settle()
+    }
+
+    /** Tears the shell down and shows it again from the state it saved. */
+    private fun ComposeUiTest.recreateHost(harness: Harness) {
+        @Suppress("UNCHECKED_CAST")
+        val saved = runOnIdle { copyOf(harness.registry.performSave()) as Map<String, List<Any?>> }
+        runOnIdle { harness.isShown = false }
+        settle()
+        runOnIdle {
+            harness.registry = harness.newRegistry(saved)
+            harness.isShown = true
+        }
+        settle()
     }
 
     /** Switches to tab b with the shared screen pushed there too, and stops mid-animation. */
@@ -205,17 +237,75 @@ class SageTabShellSharedScreenTest {
         val harness = setupShell()
         pushSharedOnA(harness, count = 4)
 
-        @Suppress("UNCHECKED_CAST")
-        val saved = runOnIdle { copyOf(harness.registry.performSave()) as Map<String, List<Any?>> }
-        runOnIdle { harness.isShown = false }
-        settle()
-        runOnIdle {
-            harness.registry = harness.newRegistry(saved)
-            harness.isShown = true
-        }
-        settle()
+        recreateHost(harness)
 
         onNodeWithText("Shared in a: 4").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a tab reopened at its root drops its pushed screen's saved state`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 3)
+        select(harness, "b")
+        select(harness, "a")
+
+        pushSharedOnA(harness, count = 0)
+    }
+
+    @Test
+    fun `a tab reopened at its root drops its copy after another tab popped its own`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 3)
+        select(harness, "b")
+        pushShared(harness, "b", count = 0)
+        runOnIdle { harness.navigator.back() }
+        settle()
+        select(harness, "a")
+
+        pushSharedOnA(harness, count = 0)
+    }
+
+    @Test
+    fun `a tab reopened at its root after the host is recreated drops its pushed screen's saved state`() =
+        runComposeUiTest {
+            val harness = setupShell()
+            pushSharedOnA(harness, count = 3)
+            select(harness, "b")
+            recreateHost(harness)
+            select(harness, "a")
+
+            pushSharedOnA(harness, count = 0)
+        }
+
+    @Test
+    fun `a tab reopened at its root keeps the root's saved state`() = runComposeUiTest {
+        val harness = setupShell()
+        onNodeWithText("Root a: 0").performClick()
+        settle()
+        pushSharedOnA(harness, count = 3)
+        select(harness, "b")
+        select(harness, "a")
+
+        onNodeWithText("Root a: 1").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a tab's reset leaves the other tab's copy of the screen alone`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 3)
+        select(harness, "b")
+        pushShared(harness, "b", count = 5)
+
+        // Tab a reopens at its root while tab b, still showing its copy, animates out.
+        mainClock.autoAdvance = false
+        runOnIdle { harness.navigator.selectTab("a") }
+        mainClock.advanceTimeBy(MID_SWITCH_MS)
+        runOnIdle { assertEquals(5, harness.shown.getValue("b").count()) }
+        runOnIdle { harness.navigator.selectTab("b") }
+        mainClock.autoAdvance = true
+        settle()
+
+        onNodeWithText("Shared in b: 5").assertIsDisplayed()
     }
 
     /**

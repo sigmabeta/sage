@@ -169,7 +169,8 @@ internal fun ShellTabContent(tab: ShellTab) {
  *
  * The switch itself never pops the outgoing tab, so its exit animation keeps showing the screen
  * the user was on. Applying the reset here, as the tab is composed again, means the pop is never
- * visible; the screens leaving the stack are released the way a pop would release them.
+ * visible; the screens leaving the stack are released the way a pop would release them, and lose
+ * their saved state in this tab only.
  */
 @OptIn(ExperimentalVoyagerApi::class, InternalVoyagerApi::class)
 internal fun shellTabNavigatorSaver(
@@ -183,7 +184,12 @@ internal fun shellTabNavigatorSaver(
                 if (activeTabNavigator.rootResetPending(tabKey)) {
                     val navigator = Navigator(initialScreens, key, stateHolder, disposeBehavior, parent)
                     val kept = initialScreens.mapTo(mutableSetOf()) { it.key }
-                    items.filterNot { it.key in kept }.forEach(navigator::dispose)
+                    items.filterNot { it.key in kept }.forEach { screen ->
+                        navigator.dispose(screen)
+                        // This navigator is new and has not seen the screen's saved-state keys, so
+                        // its dispose leaves them in the holder; a later push would restore them.
+                        shellScreenStateKeys(tabKey, screen.key).forEach(stateHolder::removeState)
+                    }
                     navigator
                 } else {
                     Navigator(items, key, stateHolder, disposeBehavior, parent)
