@@ -107,9 +107,9 @@ class TelemetryHatchetTest {
             logged += LogEntry(severity, message.substringAfter(" || "))
         }
         val reentrant = object : Telemetry by telemetry {
-            override fun recordError(operation: String) {
-                telemetry.recordError(operation)
+            override fun recordError(operation: String): Boolean {
                 TelemetryHatchet(queueLogger, forwarder).e("Failed to queue the error")
+                return telemetry.recordError(operation)
             }
         }
         forwarder.attach(reentrant)
@@ -153,5 +153,20 @@ class TelemetryHatchetTest {
         TelemetryHatchet(platform, forwarder).e("Import failed")
 
         assertTrue(sink.events.isEmpty())
+    }
+
+    @Test
+    fun `errors dropped while consent is off use up neither their operation nor the cap`() {
+        val sink = RecordingSink()
+        val consent = FakeTelemetryConsent(initial = false)
+        val forwarder = TelemetryErrorForwarder().apply { attach(SinkTelemetry(sink, consent)) }
+        fun fail(tag: String) =
+            TelemetryHatchet(RoutedHatchet(tag = tag, thread = "main") { _, _ -> }, forwarder).e("Failed")
+        repeat(25) { fail("Tag$it") }
+
+        consent.setEnabled(true)
+        repeat(20) { fail("Tag$it") }
+
+        assertEquals(20, sink.events.size)
     }
 }

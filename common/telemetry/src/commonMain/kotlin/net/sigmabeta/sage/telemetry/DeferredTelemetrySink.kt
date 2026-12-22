@@ -9,7 +9,8 @@ import net.sigmabeta.sage.analytics.http.TelemetrySink
 /**
  * A [TelemetrySink] that holds the first [capacity] events until [attach] hands it the reporter's
  * sink, then forwards everything. The reporter needs the stored Install id, which takes a storage
- * read, and the first screen is usually shown before that read lands.
+ * read, and Events can come before that read lands. Only Events recorded with consent on get here: one
+ * recorded before the stored consent has loaded was dropped by [SinkTelemetry].
  */
 internal class DeferredTelemetrySink(private val capacity: Int = DEFAULT_CAPACITY) : TelemetrySink {
     private sealed interface State {

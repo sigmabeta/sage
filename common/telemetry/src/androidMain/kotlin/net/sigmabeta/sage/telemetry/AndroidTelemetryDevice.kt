@@ -7,5 +7,5 @@ fun androidTelemetryDevice(): TelemetryDevice = TelemetryDevice(
     platform = TelemetryPlatform.ANDROID,
     osVersion = Build.VERSION.RELEASE.orEmpty(),
     modelIdentifier = Build.MODEL.orEmpty(),
-    abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty(),
+    abi = Build.SUPPORTED_ABIS?.firstOrNull().orEmpty(),
 )

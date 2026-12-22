@@ -6,6 +6,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
 import net.sigmabeta.sage.analytics.Analytics
 import net.sigmabeta.sage.di.AppScope
+import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.storage.common.Storage
 
 /**
@@ -36,8 +37,8 @@ object TelemetryBindings {
 object StoredTelemetryConsentBindings {
     @Provides
     @SingleIn(AppScope::class)
-    fun provideTelemetryConsent(storage: Storage, scope: CoroutineScope): TelemetryConsent =
-        StorageTelemetryConsent(storage, scope)
+    fun provideTelemetryConsent(storage: Storage, scope: CoroutineScope, hatchet: Hatchet): TelemetryConsent =
+        StorageTelemetryConsent(storage, scope, hatchet)
 }
 
 /** Binds [AlwaysOnTelemetryConsent], for a server: it has no user to ask. */

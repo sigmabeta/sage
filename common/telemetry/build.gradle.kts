@@ -11,6 +11,20 @@ plugins {
 kotlin {
     android {
         namespace = "net.sigmabeta.sage.common.telemetry"
+
+        // Keeps the class names Telemetry sends in a minified app.
+        optimization {
+            consumerKeepRules.apply {
+                publish = true
+                file("consumer-rules.pro")
+            }
+        }
+
+        // :android:logging has build types and this target has none, so say which one to compile against.
+        // An app still packages the variant that matches its own.
+        localDependencySelection {
+            selectBuildTypeFrom.set(listOf("release"))
+        }
     }
 
     sourceSets {
@@ -22,6 +36,12 @@ kotlin {
                 api(projects.common.logging)
                 api(projects.common.storage.common)
                 implementation(projects.common.di)
+            }
+        }
+        named("androidMain") {
+            dependencies {
+                // TelemetryAndroidHatchet extends AndroidHatchet.
+                api(projects.android.logging)
             }
         }
         named("commonTest") {

@@ -17,7 +17,9 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import net.sigmabeta.sage.analytics.Analytics
 import net.sigmabeta.sage.analytics.AnalyticsScreen
+import net.sigmabeta.sage.analytics.AnalyticsScreenId
 import net.sigmabeta.sage.analytics.NoopAnalytics
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appinfo.AppInfo
@@ -36,6 +38,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class TelemetryReporterTest {
     private val fileSystem = FakeFileSystem()
@@ -143,7 +146,7 @@ class TelemetryReporterTest {
     }
 
     @Test
-    fun `a screen shown before the reporter is up is still sent`() = runTest {
+    fun `a screen shown with consent on but before the Install id is read is still sent`() = runTest {
         val reporter = reporter()
 
         reporter.telemetry.recordScreenView(Home)
@@ -168,7 +171,7 @@ class TelemetryReporterTest {
     @Test
     fun `app_open waits for the stored consent to load`() = runTest {
         val loading = LateStorage(storage)
-        reporter(consent = StorageTelemetryConsent(loading, backgroundScope)).start()
+        reporter(consent = StorageTelemetryConsent(loading, backgroundScope, RecordingHatchet())).start()
         advanceTimeBy(5.minutes)
         assertEquals(0, engineCalls)
 
@@ -182,7 +185,7 @@ class TelemetryReporterTest {
     fun `an opt-out stored by an earlier version sends no app_open once it loads`() = runTest {
         storage.saveString("setting.telemetry.enabled", "false")
         val loading = LateStorage(storage)
-        reporter(consent = StorageTelemetryConsent(loading, backgroundScope)).start()
+        reporter(consent = StorageTelemetryConsent(loading, backgroundScope, RecordingHatchet())).start()
 
         loading.loaded.complete(Unit)
         advanceTimeBy(5.minutes)
@@ -209,20 +212,163 @@ class TelemetryReporterTest {
     }
 
     @Test
-    fun `analytics sends no error text and no screen argument`() = runTest {
-        val reporter = reporter()
+    fun `a screen shown before the stored consent has loaded is dropped`() = runTest {
+        val loading = LateStorage(storage)
+        val reporter = reporter(consent = StorageTelemetryConsent(loading, backgroundScope, RecordingHatchet()))
         reporter.start()
-        advanceTimeBy(1.minutes)
-        eventsSent()
 
-        reporter.analytics.logError("loadSongs", "Could not open Secret Title", IllegalStateException("Secret Title"))
-        reporter.analytics.logScreenView(SageAction.InitWithString("Secret query"), AnalyticsScreen.SEARCH)
+        reporter.telemetry.recordScreenView(Home)
+        loading.loaded.complete(Unit)
         advanceTimeBy(5.minutes)
 
-        val bodies = bodiesSent()
-        assertEquals(listOf("error", "sage.screen_view"), bodies.flatMap(::eventNames))
-        assertTrue(bodies.any { "\"loadSongs\"" in it }, bodies.toString())
-        assertFalse(bodies.any { "Secret" in it }, bodies.toString())
+        assertEquals(listOf("app_open"), eventsSent())
+    }
+
+    @Test
+    fun `a queue left from before a stored opt-out is deleted without a request`() = runTest {
+        storage.saveString("setting.telemetry.enabled", "false")
+        fileSystem.createDirectories(queuePath.parent!!)
+        fileSystem.write(queuePath) { writeUtf8("""{"resource":{},"logRecord":{"eventName":"app_open"}}""" + "\n") }
+
+        reporter(consent = StorageTelemetryConsent(storage, backgroundScope, RecordingHatchet())).start()
+        advanceTimeBy(5.minutes)
+
+        assertEquals(0, engineCalls)
+        assertFalse(fileSystem.exists(queuePath))
+    }
+
+    @Test
+    fun `analytics records nothing while consent is off`() = runTest {
+        val consent = FakeTelemetryConsent(initial = false)
+        val reporter = reporter(consent = consent)
+        reporter.start()
+        advanceTimeBy(1.minutes)
+
+        reporter.analytics.logScreenView(SageAction.InitNoArgs, AnalyticsScreen.SEARCH)
+        advanceTimeBy(1.seconds)
+        // Turned on again before the next flush, which would otherwise clear a wrongly recorded event.
+        consent.setEnabled(true)
+        advanceTimeBy(5.minutes)
+
+        assertEquals(emptyList(), eventsSent())
+    }
+
+    @Test
+    fun `an Event still queued when the user opts out is never sent`() = runTest {
+        val consent = FakeTelemetryConsent(initial = true)
+        val reporter = reporter(consent = consent)
+        reporter.start()
+        advanceTimeBy(1.seconds)
+        assertEquals(listOf("app_open"), eventsSent())
+
+        reporter.telemetry.recordScreenView(Home)
+        advanceTimeBy(1.seconds)
+        assertTrue(fileSystem.exists(queuePath))
+        consent.setEnabled(false)
+        advanceTimeBy(5.minutes)
+
+        assertEquals(emptyList(), eventsSent())
+        assertFalse(fileSystem.exists(queuePath))
+    }
+
+    @Test
+    fun `a storage failure on start is logged and nothing is sent`() = runTest {
+        val local = RecordingHatchet()
+        val hatchet = object : TelemetryForwardingHatchet, Hatchet by RecordingHatchet() {
+            override val unforwarded: Hatchet = local
+        }
+        storage.failReads = true
+
+        reporter(hatchet = hatchet).start()
+        advanceTimeBy(5.minutes)
+
+        assertEquals(0, engineCalls)
+        assertTrue("Telemetry start failed" in local.entries.single().message, local.entries.toString())
+    }
+
+    @Test
+    fun `a screen opened with an id is sent without it`() = assertScreenView(SageAction.InitWithId(4242), "InitWithId")
+
+    @Test
+    fun `a screen opened with a string is sent without it`() =
+        assertScreenView(SageAction.InitWithString("Secret query"), "InitWithString")
+
+    @Test
+    fun `a screen opened at a page is sent without the id or page`() =
+        assertScreenView(SageAction.InitWithPageNumber(id = 4242, pageNumber = 17), "InitWithPageNumber")
+
+    @Test
+    fun `a screen opened without an argument is sent as before`() =
+        assertScreenView(SageAction.InitNoArgs, "InitNoArgs")
+
+    @Test
+    fun `a screen id that is not an enum is sent as its type on both calls`() = runTest {
+        val sent = analyticsRecords {
+            it.logScreenView(SageAction.InitNoArgs, TitledScreen("Secret Title"))
+            it.logAction(SageAction.Resume, TitledScreen("Secret Title"))
+        }
+
+        assertEquals(
+            listOf(
+                mapOf(
+                    "event.name" to "sage.screen_view",
+                    "sage.screen" to "TitledScreen",
+                    "sage.action.type" to "InitNoArgs",
+                ),
+                mapOf(
+                    "event.name" to "sage.action",
+                    "sage.screen" to "TitledScreen",
+                    "sage.action.type" to "Resume",
+                ),
+            ),
+            sent,
+        )
+    }
+
+    @Test
+    fun `logError sends an error Event with the operation and no message`() = runTest {
+        val sent = analyticsRecords {
+            it.logError("loadSongs", "Could not open Secret Title", IllegalStateException("Secret Title"))
+        }
+
+        assertEquals(listOf(mapOf("event.name" to "error", "operation" to "loadSongs")), sent)
+    }
+
+    @Test
+    fun `logError sends an operation once and at most 20 a session`() = runTest {
+        val sent = analyticsRecords { analytics ->
+            repeat(100) { analytics.logError("loadImage", "offline", IllegalStateException()) }
+            repeat(25) { analytics.logError("operation$it", "offline", IllegalStateException()) }
+        }
+
+        assertEquals(1, sent.count { it["operation"] == "loadImage" })
+        assertEquals(20, sent.size)
+    }
+
+    private fun assertScreenView(action: SageAction, type: String) = runTest {
+        val sent = analyticsRecords { it.logScreenView(action, AnalyticsScreen.SEARCH) }
+
+        assertEquals(
+            listOf(
+                mapOf("event.name" to "sage.screen_view", "sage.screen" to "SEARCH", "sage.action.type" to type),
+            ),
+            sent,
+        )
+    }
+
+    /** Every attribute of every record that [log] makes a started reporter's analytics send. */
+    private fun TestScope.analyticsRecords(log: (Analytics) -> Unit): List<Map<String, String>> {
+        val reporter = reporter()
+        reporter.start()
+        advanceTimeBy(1.seconds)
+        bodiesSent()
+        log(reporter.analytics)
+        advanceTimeBy(5.minutes)
+        return bodiesSent().flatMap { body ->
+            body.split(""""timeUnixNano"""").drop(1).map { record ->
+                ATTRIBUTE.findAll(record).associate { it.groupValues[1] to it.groupValues[2] }
+            }
+        }
     }
 
     private fun bodiesSent(): List<String> = generateSequence { received.tryReceive().getOrNull()?.second }.toList()
@@ -244,10 +390,15 @@ class TelemetryReporterTest {
 
     private data object Home
 
+    private data class TitledScreen(val title: String) : AnalyticsScreenId
+
     private companion object {
         val CONFIGURED = TelemetryEndpoint(url = "https://collector.example.com/v1/logs", token = "write-token")
         val TIMESTAMP = Regex(""""timeUnixNano":"\d+"""")
         val EVENT_NAME = Regex(""""eventName":"([^"]+)"""")
+
+        // Any value kind, so an attribute that should not be there can't hide.
+        val ATTRIBUTE = Regex("""\{"key":"([^"]+)","value":\{"\w+":"?([^"}]*)"?\}\}""")
 
         // The whole request, as collectors and dashboards already read it.
         val APP_OPEN_REQUEST = """

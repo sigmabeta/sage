@@ -23,7 +23,7 @@ import okio.Path
  * builds one and binds [analytics] and [telemetry].
  *
  * A blank [endpoint] binds a [NoopAnalytics] and a [telemetry] that records nothing: no client is
- * made, no file is touched and nothing is sent, so a build that is not a **Reporting build** is silent.
+ * made, no queue file is touched and nothing is sent, so a build that is not a **Reporting build** is silent.
  *
  * @param serviceName the OTLP `service.name` every Event is sent under: the app's name.
  * @param httpClient makes the client, on the app's choice of Ktor engine. Called once, and only when
@@ -69,7 +69,8 @@ class TelemetryReporter(
     /**
      * Starts reporting: reads the Install id and the stored consent, hands the reporter whatever was
      * recorded meanwhile, records `app_open` and starts sending. A [TelemetryPlatform.SERVER] records
-     * no `app_open`. Does nothing when unconfigured, and nothing on a second call.
+     * no `app_open`. Does nothing when unconfigured, and nothing on a second call. If storage or the HTTP
+     * client fails, the failure is logged and nothing is sent in this launch.
      */
     fun start() {
         if (!started.compareAndSet(expect = false, update = true)) return
@@ -78,14 +79,16 @@ class TelemetryReporter(
             return
         }
         scope.launch {
-            val installId = installIdStore.installId()
-            // Wait for the stored choice, so a user who turned Telemetry off gets no app_open.
-            consent.enabled.first()
-            val reporter = reporter(installId)
-            contentFreeAnalytics.attach(reporter.analytics)
-            deferredSink.attach(reporter.sink)
-            if (device.platform != TelemetryPlatform.SERVER) telemetry.recordAppOpen()
-            reporter.start()
+            containFailure(hatchet, "start") {
+                val installId = installIdStore.installId()
+                // Wait for the stored choice, so a user who turned Telemetry off gets no app_open.
+                consent.enabled.first()
+                val reporter = reporter(installId)
+                contentFreeAnalytics.attach(reporter.analytics)
+                deferredSink.attach(reporter.sink)
+                if (device.platform != TelemetryPlatform.SERVER) telemetry.recordAppOpen()
+                reporter.start()
+            }
         }
     }
 
@@ -113,7 +116,7 @@ class TelemetryReporter(
 
         override fun recordScreenView(destination: Any) = Unit
 
-        override fun recordError(operation: String) = Unit
+        override fun recordError(operation: String): Boolean = false
 
         override fun recordSearch(resultCount: Int, destination: Any) = Unit
 

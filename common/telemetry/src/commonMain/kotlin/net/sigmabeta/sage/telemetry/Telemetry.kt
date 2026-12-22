@@ -10,7 +10,10 @@ import net.sigmabeta.sage.analytics.http.TelemetryEvent
  * that implements [TelemetryAction].
  */
 interface Telemetry {
-    /** `app_open`: once per launch, when the app has started. [TelemetryReporter.start] records it. */
+    /**
+     * `app_open`: once per launch, when the app has started. [TelemetryReporter.start] records it, so an
+     * app doesn't call this, and a server must not: it has no user to open it.
+     */
     fun recordAppOpen()
 
     /**
@@ -23,8 +26,10 @@ interface Telemetry {
     /**
      * `error`: a handled error the app logged. [operation] names the part of the app that logged it: a
      * short tag set by code. Never pass the error's text, which can name the user's content.
+     *
+     * Returns whether the Event was recorded: false while consent is off or in a build that doesn't report.
      */
-    fun recordError(operation: String)
+    fun recordError(operation: String): Boolean
 
     /**
      * `search_performed`: a finished search and how many results it had, on the screen [destination]

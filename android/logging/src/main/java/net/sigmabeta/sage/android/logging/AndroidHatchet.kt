@@ -10,17 +10,22 @@ import net.sigmabeta.sage.logging.StackTagHatchet
  *
  * Emits nothing unless `enabled`, which defaults to this module's [BuildConfig.DEBUG] so the
  * app's release builds write nothing to logcat. Errors are recorded in [recentErrors] either way.
+ * An error with no caller frame is recorded under `fallbackTag`. Open so an app can subclass it; tags
+ * still resolve to the app's calling code.
+ *
  * Pass `enabled = true` to force output from a consumer that
  * resolves this module to its **release** variant and so would inherit `BuildConfig.DEBUG = false`
  * — e.g. the `:benchmark` module, whose `benchmark` build type is debuggable but whose dependency
  * on `:android:logging` matches the release variant (its `matchingFallbacks`).
  */
-class AndroidHatchet internal constructor(
+open class AndroidHatchet internal constructor(
     enabled: Boolean,
+    fallbackTag: String,
     private val output: LogOutput,
     stackOf: (Throwable) -> Array<StackTraceElement>,
-) : StackTagHatchet(enabled, FALLBACK_TAG, stackOf) {
-    constructor(enabled: Boolean = BuildConfig.DEBUG) : this(enabled, LogcatOutput, Throwable::getStackTrace)
+) : StackTagHatchet(enabled, fallbackTag, stackOf) {
+    constructor(enabled: Boolean = BuildConfig.DEBUG, fallbackTag: String = DEFAULT_FALLBACK_TAG) :
+        this(enabled, fallbackTag, LogcatOutput, Throwable::getStackTrace)
 
     /** Sends [line] to [output], split at newlines and into chunks that fit logcat's limit. */
     override fun write(severity: Int, tag: String?, line: String) {
@@ -49,7 +54,7 @@ class AndroidHatchet internal constructor(
 
     private companion object {
         const val MAX_LOG_LENGTH = 4000
-        const val FALLBACK_TAG = "SAGE"
+        const val DEFAULT_FALLBACK_TAG = "SAGE"
     }
 }
 

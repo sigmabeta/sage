@@ -16,6 +16,7 @@ import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.storage.common.Storage
 import net.sigmabeta.sage.testing.FakeStorage
 import net.sigmabeta.sage.testing.single
@@ -38,11 +39,16 @@ object SamplePlatformBindings {
 
     @Provides
     @SingleIn(AppScope::class)
+    fun provideHatchet(): Hatchet = BluntHatchet()
+
+    @Provides
+    @SingleIn(AppScope::class)
     fun provideReporter(
         session: TelemetrySession,
         installIdStore: InstallIdStore,
         consent: TelemetryConsent,
         scope: CoroutineScope,
+        hatchet: Hatchet,
     ): TelemetryReporter = TelemetryReporter(
         serviceName = "sage-sample",
         endpoint = TelemetryEndpoint(url = "https://collector.example.com/v1/logs", token = ""),
@@ -56,7 +62,7 @@ object SamplePlatformBindings {
         queuePath = "/queue.jsonl".toPath(),
         scope = scope,
         dispatchers = SageDispatchers.single(),
-        hatchet = BluntHatchet(),
+        hatchet = hatchet,
     )
 }
 

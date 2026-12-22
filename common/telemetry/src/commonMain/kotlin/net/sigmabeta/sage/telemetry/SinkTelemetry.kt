@@ -6,8 +6,8 @@ import net.sigmabeta.sage.analytics.http.TelemetrySink
 import net.sigmabeta.sage.analytics.http.TelemetryValue
 
 /**
- * Maps the shared **Events** onto [sink] (the reporter's). Every path goes through [record], which
- * checks [consent], so nothing is even handed to the sink while it is off; the reporter checks again
+ * Maps the shared **Events** onto [sink] (the reporter's). Every path goes through [recorded],
+ * which checks [consent], so nothing is even handed to the sink while it is off; the reporter checks again
  * when it records.
  */
 internal class SinkTelemetry(
@@ -26,8 +26,10 @@ internal class SinkTelemetry(
         record(EVENT_SCREEN_VIEW, ATTRIBUTE_SCREEN to TelemetryValue.Text(screen))
     }
 
-    override fun recordError(operation: String) =
-        record(EVENT_ERROR, ATTRIBUTE_OPERATION to TelemetryValue.Text(operation))
+    override fun recordError(operation: String): Boolean {
+        val attributes = mapOf(ATTRIBUTE_OPERATION to TelemetryValue.Text(operation))
+        return recorded(TelemetryEvent(EVENT_ERROR, attributes = attributes))
+    }
 
     override fun recordSearch(resultCount: Int, destination: Any) {
         val screen = destination::class.simpleName ?: return
@@ -47,7 +49,14 @@ internal class SinkTelemetry(
     }
 
     override fun record(event: TelemetryEvent) {
-        if (consent.isEnabled()) sink.record(event)
+        recorded(event)
+    }
+
+    /** Records [event] if consent is on, and says whether it did. */
+    private fun recorded(event: TelemetryEvent): Boolean {
+        val enabled = consent.isEnabled()
+        if (enabled) sink.record(event)
+        return enabled
     }
 
     private fun record(name: String, vararg attributes: Pair<String, TelemetryValue>) =

@@ -39,8 +39,9 @@ class FakeTelemetry : Telemetry {
         calls += Call.ScreenView(destination)
     }
 
-    override fun recordError(operation: String) {
+    override fun recordError(operation: String): Boolean {
         calls += Call.Error(operation)
+        return true
     }
 
     override fun recordSearch(resultCount: Int, destination: Any) {
