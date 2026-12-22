@@ -37,6 +37,15 @@ import kotlin.time.Duration.Companion.seconds
  * save that timed out lands after the user chose on, and another writer chooses on while off is
  * defended here. One case can't be told apart at all: another writer's off that arrives while an off
  * of ours is in flight counts as ours, so an on chosen here in that moment is saved over it.
+ *
+ * What this can't promise:
+ *
+ * - With two writers and saves landing out of order, an older on can land after the last off and win.
+ * - After a failed read nothing is read back, so the order saves land in isn't checked. A choice of off
+ *   is sure to hold for this launch only.
+ * - An off whose save failed is retried only when storage next emits on.
+ * - An on that storage is never seen to hold still holds for this launch, though storage says off: its
+ *   save failed, or another writer's off landed over it before the on was seen.
  */
 class StorageTelemetryConsent(
     private val storage: Storage,
@@ -49,7 +58,7 @@ class StorageTelemetryConsent(
      * @property stored what storage last held; null until it has been read.
      * @property choice what the user chose, for as long as it overrides or defends [stored].
      * @property saving the save in flight, if any.
-     * @property overtaken the off save during which storage changed to on. It may have landed unseen before that.
+     * @property overtaken the off save during which storage emitted on. It may have landed unseen before that.
      * @property lateOn an on save timed out, so it may still land.
      * @property unreadable reading failed, so [stored] is only the off we assume and no save is read back.
      */
@@ -76,12 +85,19 @@ class StorageTelemetryConsent(
         /** After storage emits [value]. */
         fun read(value: Boolean): State = when {
             stored == null -> copy(stored = value).next()
-
-            // Any write to a DataStore emits every key again, so this says nothing about a save of ours.
-            // It is a chance to retry an opt-out that failed to save.
-            value == stored -> if (value && saving == null && choice == false) next() else this
-
+            value == stored -> if (value) onAgain() else this
             else -> copy(stored = value).changed()
+        }
+
+        // Any write to a DataStore emits every key again, so this may say nothing about a save of ours.
+        private fun onAgain(): State = when {
+            // A chance to retry an opt-out that failed to save.
+            saving == null && choice == false -> next()
+
+            // Emissions can be conflated: that off may have landed unseen, with a late on over it.
+            saving?.value == false -> copy(overtaken = saving)
+
+            else -> this
         }
 
         // [stored] is new.
@@ -104,7 +120,7 @@ class StorageTelemetryConsent(
             if (saving !== save) return this
             val ended = copy(saving = null, lateOn = lateOn || (timedOut && save.value))
             // Trying the same value again at once would fail the same way; [read] retries an opt-out. An
-            // overtaken save is not a failed one, and each retry takes another change to on.
+            // overtaken save is not a failed one, and each retry takes another emission of on.
             return if (choice == save.value && overtaken !== save) ended else ended.next()
         }
     }

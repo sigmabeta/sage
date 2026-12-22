@@ -3,6 +3,7 @@
 package net.sigmabeta.sage.telemetry
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
@@ -209,6 +210,29 @@ class StorageTelemetryConsentTest {
     }
 
     @Test
+    fun `an opt-out is saved again when only the late opt-in landing over it was emitted`() = runTest {
+        val storage = ReemittingStorage(holding = "false", conflating = true)
+        val consent = loadedConsent(storage)
+        consent.setEnabled(true)
+        advanceTimeBy(1.minutes)
+        consent.setEnabled(true)
+        storage.land(0)
+        runCurrent()
+        consent.setEnabled(false)
+        assertEquals(listOf("true", "false"), storage.pending)
+
+        // Off lands, then the second on. Only the on is seen, and storage was already known to hold on.
+        storage.land(1)
+        storage.land(0)
+        runCurrent()
+        advanceTimeBy(1.minutes)
+        storage.landAll { runCurrent() }
+
+        assertEquals("false", storage.value)
+        assertFalse(consent.isEnabled())
+    }
+
+    @Test
     fun `a write to another key does not pass for an opt-out landing`() = runTest {
         val storage = ReemittingStorage(holding = "false")
         val consent = loadedConsent(storage)
@@ -297,37 +321,65 @@ class StorageTelemetryConsentTest {
     }
 
     @Test
-    fun `no interleaving of one writer loses the last opt-out`() = runTest {
-        repeat(INTERLEAVINGS) { seed ->
-            val random = Random(seed)
-            val storage = ReemittingStorage(holding = random.nextBoolean().toString())
-            val consent = loadedConsent(storage)
-            repeat(STEPS) { step(random, storage, listOf(consent)) }
-
-            consent.setEnabled(false)
-            repeat(STEPS) {
-                step(random, storage, writers = emptyList())
-                assertFalse(consent.isEnabled(), "seed $seed")
+    fun `one writer's last opt-out reaches disk with saves in any order and emissions conflated or not`() = runTest {
+        listOf(false, true).forEach { conflating ->
+            assertNoSeed("conflating=$conflating") { random ->
+                val storage = ReemittingStorage(random.nextBoolean().toString(), conflating)
+                !optOutHolds(random, storage, failing = false) || storage.value != "false"
             }
-            quiesce(random, storage, "seed $seed")
-
-            assertEquals("false", storage.value, "seed $seed")
-            assertFalse(consent.isEnabled(), "seed $seed")
         }
     }
 
     @Test
-    fun `no interleaving of two writers saves forever or leaves them disagreeing with storage`() = runTest {
-        repeat(INTERLEAVINGS) { seed ->
-            val random = Random(seed)
-            val storage = ReemittingStorage(holding = random.nextBoolean().toString())
-            val tabs = listOf(loadedConsent(storage), loadedConsent(storage))
-            repeat(STEPS) { step(random, storage, tabs) }
-
-            quiesce(random, storage, "seed $seed")
-
-            assertEquals(List(2) { storage.value.toBoolean() }, tabs.map { it.isEnabled() }, "seed $seed")
+    fun `one writer's last opt-out survives failed saves and reaches disk at a later emission`() = runTest {
+        listOf(false, true).forEach { conflating ->
+            assertNoSeed("conflating=$conflating") { random ->
+                val storage = ReemittingStorage(random.nextBoolean().toString(), conflating)
+                val held = optOutHolds(random, storage, failing = true)
+                // Nothing retries a failed save until storage emits again, so disk may be wrong until then.
+                storage.reemit()
+                quiesce(random, storage)
+                !held || storage.value != "false"
+            }
         }
+    }
+
+    @Test
+    fun `two writers stop saving and agree with storage when every save lands and is seen`() = runTest {
+        assertNoSeed("every emission seen") { random ->
+            val storage = ReemittingStorage(random.nextBoolean().toString())
+            val tabs = twoWritersSettled(random, storage, failing = false)
+            tabs.any { it.isEnabled() != storage.value.toBoolean() }
+        }
+    }
+
+    @Test
+    fun `two writers with conflated emissions or failed saves are never off while storage holds on`() = runTest {
+        listOf(true to false, false to true, true to true).forEach { (conflating, failing) ->
+            assertNoSeed("conflating=$conflating failing=$failing") { random ->
+                val storage = ReemittingStorage(random.nextBoolean().toString(), conflating)
+                val tabs = twoWritersSettled(random, storage, failing)
+                // The reverse can happen: an on that storage was never seen to hold stays on in memory.
+                tabs.any { !it.isEnabled() && storage.value.toBoolean() }
+            }
+        }
+    }
+
+    @Test
+    fun `an opt-in whose landing was hidden by an opt-out made elsewhere holds for this launch`() = runTest {
+        val storage = ReemittingStorage(holding = "false", conflating = true)
+        val consent = loadedConsent(storage)
+        consent.setEnabled(true)
+
+        // The other writer's off lands before the on was seen, so storage seems not to have changed.
+        storage.land(0)
+        storage.saveString(KEY, "false")
+        storage.land(0)
+        advanceTimeBy(1.minutes)
+
+        // A known limit, see the KDoc.
+        assertEquals("false", storage.value)
+        assertTrue(consent.isEnabled())
     }
 
     @Test
@@ -433,33 +485,91 @@ class StorageTelemetryConsentTest {
         }
     }
 
-    /** One random event: a choice by one of [writers], a save landing, another key written, or time passing. */
-    private fun TestScope.step(random: Random, storage: ReemittingStorage, writers: List<TelemetryConsent>) {
-        when (random.nextInt(until = 5)) {
+    /** Runs [isWrong] on [INTERLEAVINGS] random interleavings and names the seeds it is true for. */
+    private suspend fun assertNoSeed(mode: String, isWrong: suspend (Random) -> Boolean) {
+        val wrong = (0 until INTERLEAVINGS).filter { seed -> isWrong(Random(seed)) }
+        assertTrue(wrong.isEmpty(), "$mode: ${wrong.size} seeds of $INTERLEAVINGS are wrong, first ${wrong.take(5)}")
+    }
+
+    /** Random choices, then an opt-out: whether consent stays off in memory until every save is done. */
+    private suspend fun TestScope.optOutHolds(
+        random: Random,
+        storage: ReemittingStorage,
+        failing: Boolean,
+    ): Boolean {
+        val consent = loadedConsent(storage)
+        repeat(STEPS) { step(random, storage, listOf(consent), failing) }
+
+        consent.setEnabled(false)
+        var held = true
+        repeat(STEPS) {
+            step(random, storage, writers = emptyList(), failing)
+            held = held && !consent.isEnabled()
+        }
+        storage.saveFailure = null
+        quiesce(random, storage)
+        return held && !consent.isEnabled()
+    }
+
+    /** Two writers after random choices, once every save is done and storage has emitted again. */
+    private suspend fun TestScope.twoWritersSettled(
+        random: Random,
+        storage: ReemittingStorage,
+        failing: Boolean,
+    ): List<TelemetryConsent> {
+        val tabs = listOf(loadedConsent(storage), loadedConsent(storage))
+        repeat(STEPS) { step(random, storage, tabs, failing) }
+        storage.saveFailure = null
+        quiesce(random, storage)
+        storage.reemit()
+        quiesce(random, storage)
+        return tabs
+    }
+
+    /**
+     * One random event: a choice by one of [writers], a save landing, another key written or time passing.
+     * When [failing], also saves starting or ceasing to throw, or an accepted save never landing.
+     */
+    private fun TestScope.step(
+        random: Random,
+        storage: ReemittingStorage,
+        writers: List<TelemetryConsent>,
+        failing: Boolean,
+    ) {
+        when (random.nextInt(until = if (failing) 7 else 5)) {
             0, 1 -> writers.randomOrNull(random)?.setEnabled(random.nextBoolean())
             2 -> if (storage.pending.isNotEmpty()) storage.land(random.nextInt(storage.pending.size))
             3 -> storage.reemit()
             4 -> advanceTimeBy(random.nextInt(until = 8).seconds)
+            5 -> storage.saveFailure = if (storage.saveFailure == null) IllegalStateException("disk full") else null
+            6 -> if (storage.pending.isNotEmpty()) storage.pending.removeAt(random.nextInt(storage.pending.size))
         }
         if (random.nextBoolean()) runCurrent()
     }
 
     /** Lands what is left in a random order, with time for every timeout, until nothing more is saved. */
-    private fun TestScope.quiesce(random: Random, storage: ReemittingStorage, message: String) {
+    private fun TestScope.quiesce(random: Random, storage: ReemittingStorage) {
         var landed = 0
         do {
             while (storage.pending.isNotEmpty()) {
-                assertTrue(landed++ < MAX_SAVES, "saving never stops: $message")
+                assertTrue(landed++ < MAX_SAVES, "saving never stops")
                 storage.land(random.nextInt(storage.pending.size))
-                runCurrent()
+                if (random.nextBoolean()) runCurrent()
             }
             advanceTimeBy(1.minutes)
         } while (storage.pending.isNotEmpty())
     }
 
-    /** Like a DataStore: saves land when told to, in any order, and every write emits, changed or not. */
-    private class ReemittingStorage(holding: String) : Storage by FakeStorage() {
-        private val emissions = MutableSharedFlow<String?>(replay = 1, extraBufferCapacity = 1_000)
+    /**
+     * Like a DataStore: saves land when told to, in any order, and every write emits, changed or not. When
+     * [conflating], a collector that hasn't run yet sees only the latest value.
+     */
+    private class ReemittingStorage(holding: String, conflating: Boolean = false) : Storage by FakeStorage() {
+        private val emissions = MutableSharedFlow<String?>(
+            replay = 1,
+            extraBufferCapacity = if (conflating) 0 else 1_000,
+            onBufferOverflow = if (conflating) BufferOverflow.DROP_OLDEST else BufferOverflow.SUSPEND,
+        )
         val pending = mutableListOf<String>()
         var saveFailure: Throwable? = null
         var value: String = holding
