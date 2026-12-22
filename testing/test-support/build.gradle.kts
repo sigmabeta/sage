@@ -20,6 +20,7 @@ kotlin {
                 api(projects.common.coroutines)
                 api(projects.common.logging)
                 api(projects.common.storage.common)
+                api(projects.common.telemetry)
                 api(projects.common.ui.strings)
                 api(libs.kotlinx.coroutines.test)
             }
