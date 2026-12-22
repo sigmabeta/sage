@@ -427,6 +427,67 @@ jobs:
 takes the `date` and `sha` back, attaches the `nightly-*` artifacts and replaces the release. The app
 dispatches its site itself, from a job that needs `publish`; see [Pages](#pages).
 
+### When one installer is optional
+
+An app that builds for several platforms may want a nightly even when one of them is missing. The usual case is the
+Mac installer: GitHub often has no macOS runner free, which cancels that job. A job that fails or is cancelled makes
+the whole `build` fail, and `publish`, which needs it, is skipped. To publish without the optional file, decide from
+the uploaded artifacts instead of from the result of `build`. One job per platform uploads its own `nightly-*`
+artifact, and these jobs replace the ones above that follow `build`:
+
+```yaml
+  check-files:
+    needs: [prepare, build]
+    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.skip != 'true'
+    permissions:
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that every required file was built
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          built="$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[].name')"
+          missing=0
+          for name in nightly-android nightly-linux nightly-windows; do
+            if ! grep -qxF "$name" <<<"$built"; then
+              echo "::error::$name was not built, so there is no nightly tonight"
+              missing=1
+            fi
+          done
+          if ! grep -qxF nightly-macos <<<"$built"; then
+            echo "::warning::The Mac installer was not built; publishing without it"
+          fi
+          exit "$missing"
+
+  publish:
+    needs: [prepare, check-files]
+    if: always() && needs.check-files.result == 'success'
+    permissions:
+      contents: write
+      actions: read
+    uses: sigmabeta/sage/.github/workflows/nightly-publish.yml@v14
+    with:
+      date: ${{ needs.prepare.outputs.date }}
+      sha: ${{ needs.prepare.outputs.sha }}
+
+  pages:
+    needs: publish
+    if: always() && needs.publish.result == 'success'
+    # permissions, runs-on and steps as above
+```
+
+- `always()` belongs on every job after `build`, not only on the first. Without it GitHub skips a job when any job
+  before it in the chain failed or was cancelled, however far back. Each one therefore also names the result it
+  does need.
+- `check-files` lists the required artifacts by name. A required one that is missing fails the job, so nothing is
+  published and last night's release stays; the optional one only leaves a warning.
+- When `build` failed or was cancelled the run is marked that way even though the nightly was published. Look at the
+  release, as in [Checking a release](#checking-a-release), not at the run's colour.
+
 ### Nightlies for apps hosted outside GitHub
 
 An app without GitHub Actions, hosted on its own server, publishes its nightly with one shared
