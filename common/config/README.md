@@ -44,7 +44,7 @@ fun load(path: String?, home: String, env: (String) -> String?, socketOverride: 
 | File | What it is |
 | --- | --- |
 | `TomlConfig.kt` | `defaultConfigPath(xdgName, fileName, host)`, `readFile(path)` (null when missing), `parse(filePath, data)`, `keys(path)` |
-| `ConfigKeys.kt` | Typed reads (`string`, `long`, `double`, `boolean`, `strings`) by dotted key, recorded so `rejectUnknown()` can refuse the rest |
+| `ConfigKeys.kt` | Typed reads (`string`, `long`, `double`, `boolean`, `strings`, `tables`) by dotted key, recorded so `rejectUnknown()` can refuse the rest |
 | `ConfigEnv.kt` | Environment reads over a lookup function: `raw`, `string` (empty is unset), `boolean`, `long`; first set name wins |
 | `Paths.kt` | `expandPath(path, home)` (leading `~` only) and `expandPathList(list, home, separator)` |
 | `Durations.kt` | `parseDuration` (Go-style `1m30s`, a unit required) and `parseClock` (`HH:MM` since midnight) |
@@ -58,6 +58,13 @@ fun load(path: String?, home: String, env: (String) -> String?, socketOverride: 
   `[schedule]` known). A key that is a top-level setting but sits inside a table, because it was appended after a
   `[table]` header, gets `"schedule.socket" is a top-level setting, not a key of [schedule]` instead of the plain
   `unknown setting "…"`.
+- **Arrays of tables.** `tables(key)` reads a `[[section]]` array (or a dotted key such as `a.b` for `[[a.b]]`)
+  and returns null when absent, else one `ConfigKeys` per entry in file order; an empty array is an empty list.
+  Each entry reads entry-local keys and records them separately. The parent's `rejectUnknown()` accepts the
+  section only when `tables(key)` was called and refuses keys nobody read inside any entry as
+  `[section] entry <n>: unknown setting "…"` (1-based entry). A value under `key` that is not an array of tables,
+  or an array element that is not a table, is a `ConfigException` naming the file and `key`. A `[[section]]`
+  nobody asked for is refused like any other unknown setting.
 - **Default path.** `defaultConfigPath` uses `:common:app-dirs` with the `Xdg` layout on every OS, so it is
   `<home>/.config/<name>/config.toml` unless `$XDG_CONFIG_HOME` holds an absolute path.
 - **Booleans.** `ConfigEnv.boolean` accepts `1 t T true TRUE True` and `0 f F false FALSE False`; anything else is
@@ -73,5 +80,7 @@ fun load(path: String?, home: String, env: (String) -> String?, socketOverride: 
 - **Dependencies:** `tomlj` (`api`: `ConfigKeys` wraps its table) with `checker-qual` compile-only (tomlj's
   annotations), and `:common:app-dirs` (`api`: `defaultConfigPath` takes its `AppDirHost`); tests use JUnit 4
 - **Tests:** typed and nested reads, read recording, unknown-key wording and order (nested, tables, the
-  top-level hint), type errors, list shape, missing/unreadable/malformed files, the default path with and without
+  top-level hint), type errors, list shape, arrays of tables (valid entries in order, absent and empty, unknown
+  key in a later entry, wrong-typed value in an entry, wrong-typed section, mixed array, dotted nested key,
+  unrequested section), missing/unreadable/malformed files, the default path with and without
   `XDG_CONFIG_HOME`, `~` expansion, durations, clock times, the socket limit, `XDG_RUNTIME_DIR`, environment reads
