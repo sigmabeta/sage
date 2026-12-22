@@ -24,7 +24,7 @@ class SageAndroidAppTelemetryEndpointBuildTest {
             "gradle.properties",
             """
             android.useAndroidX=true
-            org.gradle.jvmargs=-Xmx3g
+            org.gradle.jvmargs=-Xmx1536m
             org.gradle.unsafe.isolated-projects=true
             """,
         )

@@ -1,8 +1,10 @@
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.GZIPInputStream
+import java.util.zip.ZipInputStream
 
 /** The variables a build's Telemetry endpoint comes from, by their literal names: workflows and scripts set them. */
 internal const val TELEMETRY_URL_VARIABLE = "SAGE_TELEMETRY_BUILD_URL"
@@ -48,10 +50,25 @@ internal class TelemetryTestBuild(name: String) {
     fun fail(vararg arguments: String, environment: Map<String, String> = emptyMap()): BuildResult =
         runner(arguments, environment).buildAndFail()
 
-    /** The build cache entries that hold [text], looking inside each one. */
+    /** The build cache entries that hold [text], looking inside each one and inside the zips and jars it holds. */
     fun buildCacheEntriesWith(text: String): List<String> = buildCacheEntries()
-        .filter { entry -> GZIPInputStream(entry.inputStream()).use { text in it.readBytes().toString(Charsets.ISO_8859_1) } }
+        .filter { entry -> GZIPInputStream(entry.inputStream()).use { holds(it.readBytes(), text) } }
         .map { it.name }
+
+    /** Whether [text] is in [bytes], or in a file of a zip that starts anywhere in them. */
+    private fun holds(bytes: ByteArray, text: String): Boolean {
+        val content = bytes.toString(Charsets.ISO_8859_1)
+        if (text in content) return true
+        return generateSequence(content.indexOf(ZIP_ENTRY)) { content.indexOf(ZIP_ENTRY, it + 1) }
+            .takeWhile { it >= 0 }
+            .any { start ->
+                // Each zip entry is found by its own header, so only the first one is read from here.
+                val file = ZipInputStream(ByteArrayInputStream(bytes, start, bytes.size - start)).use { zip ->
+                    zip.nextEntry?.let { zip.readBytes() }
+                }
+                file != null && text in file.toString(Charsets.ISO_8859_1)
+            }
+    }
 
     fun buildCacheEntries(): List<File> =
         buildCache.walk().filter { it.isFile && it.name.matches(Regex("[0-9a-f]{32}")) }.toList()
@@ -65,6 +82,9 @@ internal class TelemetryTestBuild(name: String) {
         .toList()
 
     private companion object {
+        /** What every file in a zip starts with. */
+        const val ZIP_ENTRY = "PK\u0003\u0004"
+
         /** This process's environment without what the versioning, the build info and the Telemetry endpoint read. */
         val CLEAN_ENVIRONMENT: Map<String, String> = System.getenv().filterKeys {
             it !in setOf("CI", "SAGE_RELEASE", "SAGE_NIGHTLY_DATE", "GITHUB_REF_TYPE", "GITHUB_REF_NAME", "SAGE_BRANCH") &&
