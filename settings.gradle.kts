@@ -70,6 +70,7 @@ include(
     ":common:connectivity",
     ":common:coroutines",
     ":common:coroutines-bindings",
+    ":common:crash",
     ":common:debug",
     ":common:di",
     ":common:events",
