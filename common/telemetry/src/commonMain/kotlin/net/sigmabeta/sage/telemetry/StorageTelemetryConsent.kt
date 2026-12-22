@@ -107,12 +107,15 @@ class StorageTelemetryConsent(
         }
     }
 
-    /** Stops waiting for [save]. A newer choice gets its own save; the same one is not tried again. */
+    /**
+     * Stops waiting for [save], which may still land. A newer choice is saved even if storage seems to hold
+     * it already; the same one is not tried again.
+     */
     private fun abandon(save: Save) = change { state ->
         when {
             state.saving !== save -> state
             state.choice == save.value -> state.copy(saving = null)
-            else -> state.copy(saving = null).next()
+            else -> state.copy(saving = state.choice?.let(::Save))
         }
     }
 

@@ -138,17 +138,19 @@ class StorageTelemetryConsentTest {
     }
 
     @Test
-    fun `an opt-out is saved even when the save before it never lands`() = runTest {
+    fun `an opt-out is saved even when the save before it is very late`() = runTest {
         val storage = FakeStorage(mapOf(KEY to "false"), saveVisibility = SaveVisibility.DEFERRED)
         val consent = StorageTelemetryConsent(storage, backgroundScope, hatchet)
         consent.enabled.first()
 
         consent.setEnabled(true)
         consent.setEnabled(false)
-        storage.writeExternally(KEY, "true")
         advanceTimeBy(1.minutes)
+        assertEquals(listOf<Any>("true", "false"), storage.pendingSaves.map { it.value })
+        storage.flushSaves()
+        runCurrent()
 
-        assertEquals("false", storage.pendingSaves.last().value)
+        assertEquals("false", storage.raw(KEY))
         assertFalse(consent.isEnabled())
     }
 
