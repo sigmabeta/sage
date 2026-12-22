@@ -20,6 +20,7 @@ class BrowserCrashTest {
     fun `an uncaught error becomes a crash with its name, its frames and the recent error tags`() {
         val crash = browserCrash(
             name = "TypeError",
+            message = "Cannot read properties of undefined",
             stack = "TypeError: Cannot read properties of undefined\n" +
                 "    at open (https://app.example.org/app.js:12:345)",
             rejection = false,
@@ -39,14 +40,14 @@ class BrowserCrashTest {
 
     @Test
     fun `a rejection without an error name is an UnhandledRejection`() {
-        val crash = browserCrash(name = null, stack = null, rejection = true, recentErrors = emptyList())
+        val crash = browserCrash(name = null, message = null, stack = null, rejection = true, emptyList())
 
         assertEquals(TelemetryCrash("UnhandledRejection", "main", "", emptyList()), crash)
     }
 
     @Test
     fun `an error event without an error object is an Error`() {
-        val crash = browserCrash(name = "", stack = null, rejection = false, recentErrors = emptyList())
+        val crash = browserCrash(name = "", message = null, stack = null, rejection = false, emptyList())
 
         assertEquals("Error", crash.exceptionClass)
     }
@@ -95,6 +96,46 @@ class BrowserCrashTest {
 
         assertTrue(sink.events.isEmpty())
     }
+
+    @Test
+    fun `a crash with the same class and top frame is sent once, held or not`() = runTest {
+        val pending = PendingCrashes()
+        val telemetry = FakeTelemetry()
+
+        repeat(100) { pending.record(crash("TypeError", frame = "    at draw (https://…/app.js:1:2)", caller = it)) }
+        pending.record(crash("RangeError"))
+        pending.attach(telemetry, FakeTelemetryConsent())
+        repeat(100) { pending.record(crash("TypeError", frame = "    at draw (https://…/app.js:1:2)", caller = it)) }
+        pending.record(crash("TypeError", frame = "    at open (https://…/app.js:3:4)"))
+
+        assertEquals(listOf("TypeError", "RangeError", "TypeError"), telemetry.crashes.map { it.exceptionClass })
+    }
+
+    @Test
+    fun `at most 20 crashes are sent a session`() = runTest {
+        val telemetry = FakeTelemetry()
+        val pending = PendingCrashes().apply { attach(telemetry, FakeTelemetryConsent()) }
+
+        repeat(25) { pending.record(crash("Type$it")) }
+
+        assertEquals((0 until 20).map { "Type$it" }, telemetry.crashes.map { it.exceptionClass })
+    }
+
+    @Test
+    fun `a crash refused for consent does not count as sent`() = runTest {
+        val sink = RecordingSink()
+        val consent = FakeTelemetryConsent(initial = false)
+        val pending = PendingCrashes().apply { attach(SinkTelemetry(sink, consent), consent) }
+        repeat(25) { pending.record(crash("Type$it")) }
+
+        consent.setEnabled(true)
+        pending.record(crash("Type0"))
+
+        assertEquals(1, sink.events.size)
+    }
+
+    private fun crash(type: String, frame: String, caller: Int = 0) =
+        TelemetryCrash(type, "main", "$type\n$frame\n    at run (https://…/app.js:9:$caller)", emptyList())
 
     private fun crash(type: String) = TelemetryCrash(type, "main", "", emptyList())
 

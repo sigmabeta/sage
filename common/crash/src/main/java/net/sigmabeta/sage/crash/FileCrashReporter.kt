@@ -15,7 +15,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * The process may be dying, so the handler writes on the crashing thread and is done before the handler
  * installed before it runs. `Storage` can't be used here: its saves may still be pending when the process
- * ends. Nothing that fails in the handler, the logger included, keeps the previous handler from running.
+ * ends. Nothing that fails in the handler, the logger or running out of memory included, keeps the previous
+ * handler from running.
  */
 class FileCrashReporter(
     private val crashDir: File,
@@ -32,29 +33,37 @@ class FileCrashReporter(
 
         val previous = Thread.getDefaultUncaughtExceptionHandler() ?: PrintingHandler
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            keep(thread, throwable)
-            previous.uncaughtException(thread, throwable)
+            try {
+                keep(thread, throwable)
+            } finally {
+                previous.uncaughtException(thread, throwable)
+            }
         }
     }
 
-    /** Never throws. */
+    // Throws only if even handling a failure fails, as when memory has run out.
     private fun keep(thread: Thread, throwable: Throwable) {
         val failure = runCatching { write(reportOf(thread, throwable)) }.exceptionOrNull() ?: return
-        runCatching { hatchet.e("Could not write a crash report: $failure") }.getOrDefault(Unit)
+        hatchet.e("Could not write a crash report: $failure")
     }
 
-    private fun reportOf(thread: Thread, throwable: Throwable) = CrashReport(
-        timestampMs = now(),
-        threadName = thread.name,
-        exceptionClass = throwable.javaClass.name,
-        message = throwable.message,
-        stackTrace = throwable.stackTraceToString(),
-        appVersionName = appInfo.versionName,
-        appVersionCode = appInfo.versionCode,
-        appBuildBranch = appInfo.buildBranch,
-        isDebugBuild = appInfo.isDebug,
-        recentErrors = hatchet.recentErrors.map(::recentError),
-    )
+    private fun reportOf(thread: Thread, throwable: Throwable): CrashReport {
+        val structuralStack = structuralStack(throwable)
+        return CrashReport(
+            timestampMs = now(),
+            threadName = thread.name,
+            exceptionClass = throwable.javaClass.name,
+            // An exception's own code, and the app's logger: if one fails, the rest is still worth keeping.
+            message = runCatching { throwable.message }.getOrNull(),
+            stackTrace = runCatching { throwable.stackTraceToString() }.getOrDefault(structuralStack),
+            appVersionName = appInfo.versionName,
+            appVersionCode = appInfo.versionCode,
+            appBuildBranch = appInfo.buildBranch,
+            isDebugBuild = appInfo.isDebug,
+            recentErrors = runCatching { hatchet.recentErrors }.getOrDefault(emptyList()).map(::recentError),
+            structuralStack = structuralStack,
+        )
+    }
 
     private fun recentError(error: HatchetError) = CrashReport.RecentError(
         timestampMs = error.timestamp,
@@ -63,12 +72,18 @@ class FileCrashReporter(
         message = error.message,
     )
 
+    // One at a time, so two threads crashing together can't pick the same name.
+    @Synchronized
     private fun write(report: CrashReport) {
         crashDir.mkdirs()
-        val target = File(crashDir, CrashReportFiles.fileName(report.timestampMs))
-        AtomicFiles.write(target.toPath(), json.encodeToString(CrashReport.serializer(), report).encodeToByteArray())
+        // The time names the file, so a second crash in one millisecond is stamped with the next free one.
+        val timestampMs = generateSequence(report.timestampMs) { it + 1 }.first { !fileFor(it).isFile }
+        val stamped = json.encodeToString(CrashReport.serializer(), report.copy(timestampMs = timestampMs))
+        AtomicFiles.write(fileFor(timestampMs).toPath(), stamped.encodeToByteArray())
         CrashReportFiles.reportsIn(crashDir).drop(MAX_REPORTS).forEach { it.delete() }
     }
+
+    private fun fileFor(timestampMs: Long) = File(crashDir, CrashReportFiles.fileName(timestampMs))
 
     /** What the JVM does with no default handler, which it stops doing once there is one. */
     private object PrintingHandler : Thread.UncaughtExceptionHandler {

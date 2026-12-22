@@ -280,15 +280,44 @@ class TelemetryReporterTest {
 
     private fun secretCrash(name: String) = browserCrash(
         name = name,
+        message = "$SECRET_TEXT\n    at Secret (https://alice.example.org/Secret.js:1:2)",
         stack = listOf(
-            "TypeError: $SECRET_TEXT",
+            "TypeError: $SECRET_TEXT\n    at Secret (https://alice.example.org/Secret.js:1:2)",
             "    at open (https://app.example.org/Secret%20Title/app.js:12:345)",
-            "load@https://app.example.org/search/Secret:1:2",
-            "Secret Title continues on its own line",
+            "    at https://app.example.org/search/Secret:1:2",
         ).joinToString("\n"),
         rejection = false,
         recentErrors = listOf(HatchetError(1L, "Importer", "js", SECRET_TEXT)),
     )
+
+    @Test
+    fun `a browser's crash is sent at once, with whatever else was waiting`() = runTest {
+        val crash = TelemetryCrash("TypeError", "main", "", emptyList())
+        val web = reporter(platform = TelemetryPlatform.WEB)
+        web.start()
+        advanceTimeBy(1.seconds)
+        assertEquals(listOf("app_open"), eventsSent())
+
+        web.telemetry.recordScreenView(Home)
+        advanceTimeBy(1.seconds)
+        assertEquals(emptyList(), eventsSent())
+        web.telemetry.recordCrash(crash)
+        advanceTimeBy(1.seconds)
+        assertEquals(listOf("screen_view", "crash"), eventsSent())
+    }
+
+    @Test
+    fun `a desktop's crash waits for the next flush`() = runTest {
+        val desktop = reporter()
+        desktop.start()
+        advanceTimeBy(1.seconds)
+        eventsSent()
+
+        desktop.telemetry.recordCrash(TelemetryCrash("java.io.IOException", "main", "", emptyList()))
+        advanceTimeBy(1.seconds)
+
+        assertEquals(emptyList(), eventsSent())
+    }
 
     @Test
     fun `an Event still queued when the user opts out is never sent`() = runTest {
@@ -445,7 +474,7 @@ class TelemetryReporterTest {
             {"key":"exception_class","value":{"stringValue":"TypeError"}},
             {"key":"thread","value":{"stringValue":"main"}},
             {"key":"stack","value":{"stringValue":
-            "TypeError\n    at open (https://…/app.js:12:345)\nload@https://…:1:2"}},
+            "TypeError\n    at open (https://…/app.js:12:345)\n    at https://…:1:2"}},
             {"key":"recent_errors","value":{"stringValue":"Importer"}}]
         """.trimIndent().replace("\n", "")
 

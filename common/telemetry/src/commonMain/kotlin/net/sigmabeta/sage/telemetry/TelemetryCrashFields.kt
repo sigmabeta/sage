@@ -6,42 +6,34 @@ import net.sigmabeta.sage.analytics.http.redact
 import net.sigmabeta.sage.analytics.http.redactPaths
 
 /**
- * Reduces what a crash says to the structural fields a `crash` **Event** may carry. No free text
- * leaves the device: an exception's message, a logged error's text and anything else that could
- * name the user's content or files is dropped, not redacted, because no redaction can reliably spot
- * it.
+ * Reduces what a crash says to the structural fields a `crash` **Event** may carry. No free text leaves
+ * the device: an exception's message, a logged error's text and anything else that could name the user's
+ * content or files is dropped, not redacted, because no redaction can reliably spot it.
  *
- * [stack] keeps only these lines, in order, and drops every other one:
- * - The first line's exception or error type, without its message (`pkg.SomeException: msg` →
- *   `pkg.SomeException`; a browser's `TypeError: msg` → `TypeError`).
- * - A `Caused by:` or `Suppressed:` line's type, without its message (`Caused by: X: msg` →
- *   `Caused by: X`).
- * - JVM frames (`at pkg.Class.method(File.kt:123)`, `at …(Native Method)`, `at …(Unknown Source)`)
- *   and `... N more`, unchanged.
- * - Browser frames, `fn@url:line:col` or `at fn (url:line:col)`, with the URL reduced to
- *   `scheme://…/script` (`https://…/app.js:12:345`). A URL that is not a script's, such as the page's own
- *   (an inline script), keeps only `scheme://…`: a page address can hold a search or a name.
- *
- * The result is cut after the last line that fits in [MAX_STACK_LENGTH]. Only a bounded window of
- * the input is scanned, so a huge stack costs bounded time.
+ * A message can hold any text, a line that looks like a frame included. So a stack is best built from the
+ * exception itself ([stack]); [printedStack] and [browserStack], which only have text, first take the
+ * known message off the front and keep nothing they can't tell from one.
  */
 object TelemetryCrashFields {
-    /**
-     * The longest stack sent. SAGE's reporter sets no attribute size of its own; this keeps a crash
-     * record to a few KiB (about a hundred frames) in the bounded queue and the request.
-     */
+    /** The longest stack sent: about a hundred frames, a few KiB in the bounded queue and the request. */
     const val MAX_STACK_LENGTH = 8_192
 
     /** How many recent-error tags a crash carries, newest kept. */
     const val MAX_RECENT_ERRORS = 16
 
     /**
-     * A thread name, capped. Thread names are set by code, not by the user, but an HTTP client may put the
-     * server's address in one, so paths, URLs and addresses are reduced as in [redact].
+     * A thread name, capped. Code sets thread names, but an HTTP client puts the server's address in one,
+     * so a name starting with `OkHttp` is sent as that alone, and in any other every path, URL, address
+     * and dotted or `:port` name is reduced. A bare host name in another library's thread can't be told
+     * from an ordinary word.
      */
-    fun threadName(text: String): String = redact(text, MAX_NAME_LENGTH)
+    fun threadName(text: String): String =
+        if (text.startsWith(OKHTTP)) OKHTTP else redact(text, MAX_NAME_LENGTH).replace(HOST, TRUNCATION_MARKER)
 
-    /** An exception type: a [TYPE] name, capped; any other text is `unknown`, so no message rides along. */
+    /**
+     * An exception type: dotted identifiers, capped. Any other text is `unknown`. One word is a valid type,
+     * so a browser error whose `name` was set to a single word of user text would still be sent.
+     */
     fun exceptionClass(text: String): String =
         text.takeIf(TYPE_PATTERN::matches)?.let { capLength(it, MAX_NAME_LENGTH) }
             ?: TelemetryErrorForwarder.UNKNOWN_OPERATION
@@ -53,35 +45,11 @@ object TelemetryCrashFields {
                 ?: TelemetryErrorForwarder.UNKNOWN_OPERATION
         }
 
-    /** [text]'s structural lines only, as described above, at most [MAX_STACK_LENGTH] long. */
-    fun stack(text: String): String {
-        val lines = text.take(MAX_STACK_LENGTH * WINDOW_FACTOR).lines()
-        val structural = lines.mapIndexedNotNull { index, line -> structuralLine(line, first = index == 0) }
-        return capAtLine(structural)
-    }
-
-    private fun structuralLine(line: String, first: Boolean): String? = when {
-        JVM_FRAME.matches(line) || JVM_MORE.matches(line) -> line
-        else -> browserFrame(line) ?: header(line, first)
-    }
-
-    private fun header(line: String, first: Boolean): String? {
-        val match = CHAINED_HEADER.matchEntire(line) ?: FIRST_HEADER.matchEntire(line)?.takeIf { first }
-        return match?.let { it.groupValues[1] + it.groupValues[2] }
-    }
-
-    private fun browserFrame(line: String): String? {
-        val match = CHROME_FRAME.matchEntire(line) ?: FIREFOX_FRAME.matchEntire(line) ?: return null
-        val (prefix, url, position, suffix) = match.destructured
-        return prefix + scriptUrl(url) + position + suffix
-    }
-
-    private fun scriptUrl(url: String): String {
-        val reduced = redactPaths(url)
-        return if (SCRIPT_URL.matches(reduced)) reduced else reduced.substringBefore("://") + "://$TRUNCATION_MARKER"
-    }
-
-    private fun capAtLine(lines: List<String>): String {
+    /**
+     * [lines] as one stack, cut after the last line that fits in [MAX_STACK_LENGTH]. The caller vouches
+     * that no line holds text from a message: it built them from types and frames.
+     */
+    fun stack(lines: List<String>): String {
         val kept = StringBuilder()
         for (line in lines) {
             val separator = if (kept.isEmpty()) 0 else 1
@@ -94,30 +62,82 @@ object TelemetryCrashFields {
         return kept.toString()
     }
 
+    /**
+     * The stack of a JVM exception of which only the printed [text] is left: [exceptionClass], then the
+     * lines shaped like a frame of named code in a source file. The types of its causes and suppressed
+     * exceptions are lost, because a message can hold a line that looks just like theirs.
+     */
+    fun printedStack(exceptionClass: String, message: String?, text: String): String {
+        val type = exceptionClass(exceptionClass)
+        val header = if (message == null) exceptionClass else "$exceptionClass: $message"
+        return stack(listOf(type) + linesOf(text.removePrefix(header)).filter(JVM_FRAME::matches))
+    }
+
+    /**
+     * A browser error's stack: frames only, each URL reduced to `scheme://…/script` (`https://…/app.js:12:345`),
+     * or to `scheme://…` if it is not a script's, such as the page's own: a page address can hold a search.
+     *
+     * - V8 prints `name: message` first. That is taken off, and [type] is the first line instead. If the
+     *   stack doesn't start with the error's [message], where the message ends is unknown and nothing is kept.
+     * - Firefox and Safari print frames only, so there is no first line.
+     */
+    internal fun browserStack(type: String, name: String?, message: String?, stack: String): String {
+        val frames = afterMessage(name.orEmpty(), message.orEmpty(), stack)
+        return when {
+            frames != null -> stack(listOf(type) + linesOf(frames).mapNotNull { frame(CHROME_FRAME, it) })
+            FRAMES_ONLY.containsMatchIn(stack) -> stack(linesOf(stack).mapNotNull { frame(FIREFOX_FRAME, it) })
+            else -> ""
+        }
+    }
+
+    /** What follows V8's header, or null if [stack] doesn't start with one that ends in [message]. */
+    private fun afterMessage(name: String, message: String, stack: String): String? {
+        // The error's name may have been set after V8 printed the stack, so accept any type there.
+        val types = listOf(name, LEADING_TYPE.find(stack)?.value.orEmpty()).filter(String::isNotEmpty)
+        val headers = if (message.isEmpty()) types else types.map { "$it: $message" } + message
+        return headers.filter(stack::startsWith)
+            .map { stack.substring(it.length) }
+            .firstOrNull { it.isEmpty() || it.startsWith('\n') }
+    }
+
+    // Only a bounded part is scanned, so a huge stack costs bounded time.
+    private fun linesOf(text: String): List<String> = text.take(MAX_STACK_LENGTH * WINDOW_FACTOR).lines()
+
+    private fun frame(pattern: Regex, line: String): String? {
+        val match = pattern.matchEntire(line) ?: return null
+        val (prefix, url, position, suffix) = match.destructured
+        return prefix + scriptUrl(url) + position + suffix
+    }
+
+    private fun scriptUrl(url: String): String {
+        val reduced = redactPaths(url)
+        return if (SCRIPT_URL.matches(reduced)) reduced else reduced.substringBefore("://") + "://$TRUNCATION_MARKER"
+    }
+
     private const val MAX_NAME_LENGTH = 256
     private const val MAX_TAG_LENGTH = 64
     private const val WINDOW_FACTOR = 8
     private const val TRUNCATED_LINE = "\n$TRUNCATION_MARKER"
+    private const val OKHTTP = "OkHttp"
+
+    // `nas.example.org`, `10.0.0.2:8080` or `nas:8080`.
+    private val HOST = Regex("""[\w-]+(?:\.[\w-]+)+(?::\d+)?|[\w-]+:\d{2,5}\b""")
 
     // A type name: dotted identifiers, such as `java.io.IOException`, `Outer$Inner` or `TypeError`.
     private const val TYPE = """[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*"""
 
     private val TYPE_PATTERN = Regex(TYPE)
 
-    // The first line: `Type` or `Type: message`.
-    private val FIRST_HEADER = Regex("""^(\s*)($TYPE)(?::.*)?$""")
+    private val LEADING_TYPE = Regex("^$TYPE")
 
-    // `Caused by: Type: message` or `Suppressed: Type: message`, possibly indented.
-    private val CHAINED_HEADER = Regex("""^(\s*(?:Caused by|Suppressed): )($TYPE)(?::.*)?$""")
+    private const val NAME = """[A-Za-z_$][\w$-]*"""
 
-    // `at pkg.Class.method(File.kt:42)`, `at java.base/java.lang.Thread.run(Thread.java:1583)`,
-    // `at x.Y.z(Native Method)`, `at x.Y.z(Unknown Source:3)`: the parenthesis holds only a file
-    // name and line, so no message text can ride along.
-    private val JVM_FRAME =
-        Regex("""^\s*at [^\s()]+\((?:Native Method|Unknown Source|[\w$.-]+)(?::\d+)?\)\s*$""")
-
-    // `... 3 more`
-    private val JVM_MORE = Regex("""^\s*\.\.\. \d+ more\s*$""")
+    // `\tat pkg.Class.method(File.kt:42)`, `\tat java.base/java.lang.Thread.run(Thread.java:1583)`,
+    // `\tat x.Y.<init>(Native Method)`, `\tat x.Y.z(Unknown Source:3)`: identifiers only, and a source file.
+    private val JVM_FRAME = Regex(
+        """\t+at (?:[\w.@-]*/){0,2}$NAME(?:\.$NAME)*\.(?:$NAME|<init>|<clinit>)""" +
+            """\((?:Native Method|Unknown Source|SourceFile|r8-map-id-\w+|[\w$-]+\.(?:kt|java))(?::\d+)?\)""",
+    )
 
     // A script URL and its `:line` or `:line:column`.
     private const val URL = """([A-Za-z][A-Za-z0-9+.-]*://[^\s"'<>()\[\]{}|^`]*?)((?::\d+){1,2})"""
@@ -127,13 +147,17 @@ object TelemetryCrashFields {
 
     // V8: `    at fn (url:1:2)`, `    at new Foo (url:1:2)`, `    at Object.fn [as x] (url:1:2)` or
     // `    at url:1:2`. The function part is code-named: an optional `new`/`async`, one identifier,
-    // an optional `[as x]`, and the space before the paren. Anything else (stray message text) fails
-    // the match and drops the line.
+    // an optional `[as x]`, and the space before the paren.
     private const val CHROME_FUNCTION =
         """(?:(?:new |async )?[\w$.<>]+(?: \[as [\w$]+\])? \()?"""
 
     private val CHROME_FRAME = Regex("""^(\s*at $CHROME_FUNCTION)$URL(\)?)\s*$""")
 
-    // SpiderMonkey / JavaScriptCore: `fn@url:1:2`, `fn/<@url:1:2`, `@url:1:2`.
-    private val FIREFOX_FRAME = Regex("""^(\s*[\w$.<>/\[\]*-]*@)$URL()\s*$""")
+    // SpiderMonkey / JavaScriptCore: `fn@url:1:2`, `fn/<@url:1:2`, `@url:1:2`, `global code@url:1:2`.
+    private const val FIREFOX_FUNCTION = """(?:(?:global|module|eval) code|[\w$.<>/\[\]*-]*)@"""
+
+    private val FIREFOX_FRAME = Regex("""^(\s*$FIREFOX_FUNCTION)$URL()\s*$""")
+
+    // A stack whose first line is a frame, a native one included, has no message in it.
+    private val FRAMES_ONLY = Regex("^$FIREFOX_FUNCTION(?:[A-Za-z][A-Za-z0-9+.-]*://|\\[native code])")
 }

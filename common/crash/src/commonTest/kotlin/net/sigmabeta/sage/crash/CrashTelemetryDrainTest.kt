@@ -3,15 +3,17 @@
 package net.sigmabeta.sage.crash
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.telemetry.AlwaysOnTelemetryConsent
 import net.sigmabeta.sage.telemetry.TelemetryConsent
 import net.sigmabeta.sage.telemetry.TelemetryCrash
 import net.sigmabeta.sage.telemetry.TelemetryForwardingHatchet
@@ -22,84 +24,131 @@ import net.sigmabeta.sage.testing.RecordingHatchet
 import net.sigmabeta.sage.testing.SaveVisibility
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
+/** The clock reads 1000 unless a test moves it. */
 class CrashTelemetryDrainTest {
     private val telemetry = FakeTelemetry()
     private val local = RecordingHatchet()
     private val forwarding = RecordingHatchet()
+    private var now = 1_000L
 
     @Test
-    fun `the first drain sends nothing and sets the marker to the newest crash`() = runTest {
+    fun `the first drain sends nothing and marks every crash so far`() = runTest {
         val storage = FakeStorage()
 
-        drain(storage, StoredCrashes(Reports(100L, 200L))).drain()
+        launchApp(storage, 100L, 200L)
 
         assertTrue(telemetry.calls.isEmpty())
-        assertEquals("200", storage.raw("telemetry.crash.reported_through_ms"))
-    }
-
-    @Test
-    fun `the first drain without a crash sets the marker so the next crash is sent`() = runTest {
-        val storage = FakeStorage()
-        drain(storage, StoredCrashes(Reports())).drain()
-        assertEquals("0", storage.raw("telemetry.crash.reported_through_ms"))
-
-        drain(storage, StoredCrashes(Reports(100L))).drain()
-
-        assertEquals(listOf(100L), sentTimes())
+        assertEquals("1000", storage.raw("telemetry.crash.reported_through_ms"))
+        now = 2_000L
+        launchApp(storage, 100L, 200L, 1_500L)
+        assertEquals(listOf(1_500L), sentTimes())
     }
 
     @Test
     fun `crashes after the marker are sent oldest first with their own time and the marker moves`() = runTest {
         val storage = markedAt(100L)
 
-        drain(storage, StoredCrashes(Reports(100L, 300L, 200L))).drain()
+        launchApp(storage, 100L, 300L, 200L)
 
         assertEquals(listOf(200L, 300L), sentTimes())
         assertEquals("300", storage.raw("telemetry.crash.reported_through_ms"))
     }
 
     @Test
-    fun `a crash is not sent again by a later drain`() = runTest {
+    fun `a crash is not sent again at the next launch`() = runTest {
         val storage = markedAt(100L)
 
-        repeat(2) { drain(storage, StoredCrashes(Reports(200L))).drain() }
+        repeat(2) { launchApp(storage, 200L) }
 
         assertEquals(listOf(200L), sentTimes())
     }
 
     @Test
-    fun `two drains at once send a crash once`() = runTest {
-        val storage = FakeStorage(mapOf(MARKER to "100"), interleaveReads = true)
-        val drain = drain(storage, StoredCrashes(Reports(200L)))
-
-        repeat(2) { launch { drain.drain() } }
-        advanceUntilIdle()
-
-        assertEquals(listOf(200L), sentTimes())
-    }
-
-    @Test
-    fun `while consent is off nothing is sent and the marker moves`() = runTest {
+    fun `while consent is off nothing is sent then or later`() = runTest {
         val storage = markedAt(100L)
-        val source = StoredCrashes(Reports(200L))
 
-        drain(storage, source, consent = FakeTelemetryConsent(initial = false)).drain()
-        drain(storage, source).drain()
+        launchApp(storage, 200L, consent = FakeTelemetryConsent(initial = false))
+        launchApp(storage, 200L)
 
         assertTrue(telemetry.calls.isEmpty())
-        assertEquals("200", storage.raw("telemetry.crash.reported_through_ms"))
+        assertEquals("1000", storage.raw("telemetry.crash.reported_through_ms"))
     }
 
     @Test
-    fun `the drain waits for the stored consent`() = runTest {
+    fun `a crash with consent off in a process that lives on is not sent once consent is on again`() = runTest {
+        val storage = markedAt(100L)
+        val consent = FakeTelemetryConsent()
+        val reports = Reports()
+        val app = launchApp(storage, reports, consent)
+
+        consent.setEnabled(false)
+        runCurrent()
+        reports.add(1_100L)
+        now = 1_200L
+        consent.setEnabled(true)
+        runCurrent()
+        app.cancel()
+        reports.add(1_300L)
+        now = 2_000L
+        launchApp(storage, reports, consent)
+
+        assertEquals(listOf(1_300L), sentTimes())
+    }
+
+    @Test
+    fun `a consent-off marker that fails to save is made up for when consent is turned on`() = runTest {
+        val storage = markedAt(100L).apply { failWrites = true }
+        val consent = FakeTelemetryConsent(initial = false)
+        val reports = Reports(200L)
+        val app = launchApp(storage, reports, consent)
+        now = 1_200L
+        consent.setEnabled(true)
+        runCurrent()
+        // Still failing; it is tried again with the time consent was turned on.
+        reports.add(1_300L)
+        now = 1_400L
+        storage.failWrites = false
+        advanceTimeBy(2.minutes)
+        assertEquals("1200", storage.raw(MARKER))
+        app.cancel()
+
+        launchApp(storage, reports, consent)
+
+        assertEquals(listOf(1_300L), sentTimes())
+    }
+
+    @Test
+    fun `consent switched off and on while the first marker is being saved is not missed`() = runTest {
+        val storage = FakeStorage(mapOf(MARKER to "100"), saveVisibility = SaveVisibility.DEFERRED)
+        val consent = FakeTelemetryConsent()
+        launchApp(storage, Reports(200L), consent)
+        consent.setEnabled(false)
+        runCurrent()
+        now = 1_200L
+        consent.setEnabled(true)
+        runCurrent()
+        now = 1_300L
+
+        repeat(2) {
+            storage.flushSaves()
+            runCurrent()
+        }
+
+        assertEquals("1200", storage.raw(MARKER))
+        assertEquals(listOf(200L), sentTimes())
+    }
+
+    @Test
+    fun `a crash from before the consent has loaded is sent once it turns out to be on`() = runTest {
         val storage = markedAt(100L)
         val consent = LoadingConsent()
-        backgroundScope.launch { drain(storage, StoredCrashes(Reports(200L)), consent = consent).drain() }
+        launchApp(storage, Reports(200L), consent)
         advanceTimeBy(5.minutes)
         assertTrue(telemetry.calls.isEmpty())
         assertEquals("100", storage.raw(MARKER))
@@ -111,10 +160,17 @@ class CrashTelemetryDrainTest {
     }
 
     @Test
+    fun `a consent that can't change lets the drain finish`() = runTest {
+        val app = launchApp(markedAt(100L), Reports(200L), AlwaysOnTelemetryConsent)
+
+        assertTrue(app.isCompleted)
+        assertEquals(listOf(200L), sentTimes())
+    }
+
+    @Test
     fun `nothing is sent before the marker is stored`() = runTest {
         val storage = FakeStorage(mapOf(MARKER to "100"), saveVisibility = SaveVisibility.DEFERRED)
-        backgroundScope.launch { drain(storage, StoredCrashes(Reports(200L))).drain() }
-        runCurrent()
+        launchApp(storage, 200L)
         assertTrue(telemetry.calls.isEmpty())
 
         storage.flushSaves()
@@ -124,35 +180,81 @@ class CrashTelemetryDrainTest {
     }
 
     @Test
-    fun `a marker that is never stored sends nothing until a launch that can store it`() = runTest {
+    fun `a marker stored too late costs its crashes and never sends them twice`() = runTest {
         val storage = FakeStorage(mapOf(MARKER to "100"), saveVisibility = SaveVisibility.DEFERRED)
+        val app = launchApp(storage, 200L)
+        advanceTimeBy(6.seconds)
+        assertTrue("not saved in time" in local.entries.single().message, local.entries.toString())
+        storage.flushSaves()
+        runCurrent()
+        app.cancel()
 
-        drain(storage, StoredCrashes(Reports(200L))).drain()
+        launchApp(storage, 200L)
+        storage.flushSaves()
+        runCurrent()
 
         assertTrue(telemetry.calls.isEmpty())
-        assertTrue("was not saved" in local.entries.single().message, local.entries.toString())
-        drain(markedAt(100L), StoredCrashes(Reports(200L))).drain()
+    }
+
+    @Test
+    fun `a marker that is never stored leaves its crashes to a later launch`() = runTest {
+        val storage = markedAt(100L).apply { failWrites = true }
+        launchApp(storage, 200L)
+        assertTrue(telemetry.calls.isEmpty())
+
+        storage.failWrites = false
+        repeat(2) { launchApp(storage, 200L) }
+
         assertEquals(listOf(200L), sentTimes())
     }
 
     @Test
-    fun `a marker that fails to save sends nothing now and the crash once later`() = runTest {
-        val storage = markedAt(100L).apply { failWrites = true }
-        val source = StoredCrashes(Reports(200L))
-        drain(storage, source).drain()
-        assertTrue(telemetry.calls.isEmpty())
+    fun `a crash stamped later than now is not sent, does not move the marker and stays unsent`() = runTest {
+        val storage = markedAt(100L)
 
-        storage.failWrites = false
-        repeat(2) { drain(storage, source).drain() }
-
+        launchApp(storage, 200L, 5_000L)
         assertEquals(listOf(200L), sentTimes())
+        assertEquals("200", storage.raw(MARKER))
+        assertEquals("5000", storage.raw("telemetry.crash.reported_through_ms.skipped"))
+        now = 6_000L
+        launchApp(storage, 200L, 5_000L, 5_500L)
+
+        assertEquals(listOf(200L, 5_500L), sentTimes())
+    }
+
+    @Test
+    fun `after the clock is moved back new crashes are sent again and no old one twice`() = runTest {
+        val storage = markedAt(100L)
+        now = 5_000L
+        launchApp(storage, 4_000L)
+        assertEquals(listOf(4_000L), sentTimes())
+
+        now = 1_000L
+        launchApp(storage, 4_000L, 900L)
+        assertEquals("1000", storage.raw(MARKER))
+        now = 2_000L
+        launchApp(storage, 4_000L, 900L, 1_500L)
+        now = 9_000L
+        launchApp(storage, 4_000L, 900L, 1_500L, 8_000L)
+
+        assertEquals(listOf(4_000L, 1_500L, 8_000L), sentTimes())
+    }
+
+    @Test
+    fun `a marker is not reset while the crashes it covers can't be set aside`() = runTest {
+        val storage = FakeStorage(mapOf(MARKER to "4000"), saveVisibility = SaveVisibility.DEFERRED)
+
+        launchApp(storage, 4_000L)
+        advanceTimeBy(6.seconds)
+
+        assertEquals(listOf("$MARKER.skipped"), storage.pendingSaves.map { it.key })
     }
 
     @Test
     fun `a storage failure is logged unforwarded and not thrown`() = runTest {
         val storage = markedAt(100L).apply { failReads = true }
 
-        drain(storage, StoredCrashes(Reports(200L))).drain()
+        launchApp(storage, 200L)
 
         assertTrue(telemetry.calls.isEmpty())
         assertTrue("storage unavailable" in local.entries.single().message, local.entries.toString())
@@ -160,46 +262,49 @@ class CrashTelemetryDrainTest {
     }
 
     @Test
-    fun `cancellation is rethrown`() = runTest {
-        val storage = markedAt(100L).apply { readFailure = CancellationException("cancelled") }
+    fun `cancelling the drain cancels it`() = runTest {
+        val storage = FakeStorage(mapOf(MARKER to "100"), saveVisibility = SaveVisibility.DEFERRED)
+        val app = launchApp(storage, 200L)
 
-        assertFailsWith<CancellationException> { drain(storage, StoredCrashes(Reports(200L))).drain() }
+        app.cancel()
+        storage.flushSaves()
+        runCurrent()
 
+        assertTrue(app.isCancelled)
+        assertTrue(telemetry.calls.isEmpty())
         assertTrue(local.entries.isEmpty(), local.entries.toString())
     }
 
     @Test
     fun `each source has its own marker and a failing one leaves the others alone`() = runTest {
-        val storage = FakeStorage(mapOf(MARKER to "100", "other" to "500", "failing" to "1"))
-        val failing = object : CrashSource {
-            override val markerKey = "failing"
+        val storage = FakeStorage(mapOf(MARKER to "100", "other" to "500", "failing" to "1", "cancelled" to "1"))
 
-            override fun crashes(): List<DatedCrash> = error("unavailable")
-        }
-        val other = object : CrashSource {
-            override val markerKey = "other"
-
-            override fun crashes() = listOf(400L, 600L).map {
-                DatedCrash(it, TelemetryCrash("Native", "main", "", emptyList()))
-            }
-        }
-
-        drain(storage, failing, StoredCrashes(Reports(200L)), other).drain()
+        launchApp(
+            storage,
+            setOf(
+                source("failing") { error("unavailable") },
+                source("cancelled") { throw CancellationException("not ours") },
+                StoredCrashes(Reports(200L)),
+                source("other") { listOf(400L, 600L) },
+            ),
+            FakeTelemetryConsent(),
+        )
 
         assertEquals(listOf(200L, 600L), sentTimes())
-        assertEquals(listOf("200", "600", "1"), listOf(MARKER, "other", "failing").map(storage::raw))
+        assertEquals(listOf("200", "600", "1", "1"), listOf(MARKER, "other", "failing", "cancelled").map(storage::raw))
+        assertEquals(2, local.entries.size, local.entries.toString())
     }
 
     @Test
     fun `a sent crash carries the type, the thread, the frames and the recent errors' tags only`() = runTest {
         val report = report(200L).copy(
             message = "cannot read /home/alice/notes.txt",
-            stackTrace = "java.io.IOException: cannot read /home/alice/notes.txt\n" +
-                "\tat com.example.app.Reader.read(Reader.kt:42)",
+            stackTrace = "java.io.IOException: cannot read /home/alice/notes.txt\n\tat a.B.c(D.kt:1)",
+            structuralStack = "java.io.IOException\n\tat com.example.app.Reader.read(Reader.kt:42)",
             recentErrors = listOf(CrashReport.RecentError(150L, "Scanner", "scan-1", "Skipped /home/alice/bad.txt")),
         )
 
-        drain(markedAt(100L), StoredCrashes(Reports(listOf(report)))).drain()
+        launchApp(markedAt(100L), Reports(listOf(report)), FakeTelemetryConsent())
 
         assertEquals(
             listOf(
@@ -215,26 +320,52 @@ class CrashTelemetryDrainTest {
         )
     }
 
-    private fun drain(
+    private fun source(key: String, times: () -> List<Long>) = object : CrashSource {
+        override val markerKey = key
+
+        override fun crashes() = times().map { DatedCrash(it, TelemetryCrash("Native", "main", "", emptyList())) }
+    }
+
+    private fun TestScope.launchApp(
         storage: FakeStorage,
-        vararg sources: CrashSource,
+        vararg crashes: Long,
         consent: TelemetryConsent = FakeTelemetryConsent(),
-    ) = CrashTelemetryDrain(
-        sources = sources.toSet(),
-        storage = storage,
-        consent = consent,
-        telemetry = telemetry,
-        hatchet = object : TelemetryForwardingHatchet, Hatchet by forwarding {
-            override val unforwarded: Hatchet = local
-        },
-    )
+    ): Job = launchApp(storage, Reports(*crashes), consent)
+
+    private fun TestScope.launchApp(storage: FakeStorage, reports: Reports, consent: TelemetryConsent): Job =
+        launchApp(storage, setOf(StoredCrashes(reports)), consent)
+
+    /** One launch of the app, drained as far as it gets without time passing. Cancel it to end the app. */
+    private fun TestScope.launchApp(
+        storage: FakeStorage,
+        sources: Set<CrashSource>,
+        consent: TelemetryConsent,
+    ): Job {
+        val drain = CrashTelemetryDrain(
+            sources = sources,
+            storage = storage,
+            consent = consent,
+            telemetry = telemetry,
+            hatchet = object : TelemetryForwardingHatchet, Hatchet by forwarding {
+                override val unforwarded: Hatchet = local
+            },
+            clock = object : Clock {
+                override fun now(): Instant = Instant.fromEpochMilliseconds(now)
+            },
+        )
+        return backgroundScope.launch { drain.run() }.also { runCurrent() }
+    }
 
     private fun markedAt(ms: Long) = FakeStorage(mapOf(MARKER to ms.toString()))
 
     private fun sentTimes(): List<Long?> = telemetry.crashes.map { it.timestamp?.toEpochMilliseconds() }
 
-    private class Reports(private val reports: List<CrashReport>) : CrashReportStore {
+    private class Reports(private var reports: List<CrashReport>) : CrashReportStore {
         constructor(vararg timestamps: Long) : this(timestamps.map(::report))
+
+        fun add(timestampMs: Long) {
+            reports += report(timestampMs)
+        }
 
         override fun list(): List<CrashReport> = reports
 

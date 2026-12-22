@@ -13,6 +13,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -151,7 +152,7 @@ class CrashRequestTest {
 
         val nextLaunch = launchApp(FakeStorage(mapOf("telemetry.crash.reported_through_ms" to "0")))
         nextLaunch.telemetryReporter.start()
-        nextLaunch.drain.drain()
+        backgroundScope.launch { nextLaunch.drain.run() }
         advanceTimeBy(5.minutes)
 
         val body = bodies.single()
@@ -160,6 +161,22 @@ class CrashRequestTest {
         assertFalse("Secret" in body, body)
         assertFalse("alice" in body, body)
         assertEquals(stored, crashDir.listFiles().orEmpty().single().readText())
+    }
+
+    @Test
+    fun `a report from before the structural stack is sent without its text`() = runTest {
+        File(crashDir, "crash-12345.json").writeText(CRASH_12345_JSON)
+        val graph = launchApp(FakeStorage(mapOf("telemetry.crash.reported_through_ms" to "0")))
+
+        graph.telemetryReporter.start()
+        backgroundScope.launch { graph.drain.run() }
+        advanceTimeBy(5.minutes)
+
+        val body = bodies.single()
+        val stack = """"java.lang.IllegalStateException\n\tat com.example.app.Importer.run(Importer.kt:42)""""
+        assertTrue(stack in body, body)
+        assertFalse("kaboom" in body, body)
+        assertFalse("load failed" in body, body)
     }
 
     @Test
@@ -172,7 +189,7 @@ class CrashRequestTest {
         )
 
         graph.telemetryReporter.start()
-        graph.drain.drain()
+        backgroundScope.launch { graph.drain.run() }
         advanceTimeBy(5.minutes)
 
         assertEquals(emptyList(), bodies)
@@ -208,7 +225,9 @@ class CrashRequestTest {
     }
 
     private fun secretCrash(): Throwable {
-        val cause = IOException("$SECRET_TEXT\nSecret Title on its own line")
+        val cause = IOException(
+            listOf(SECRET_TEXT, "Caused by: Secret", "\tat com.example.Secret.title(Secret.kt:1)").joinToString("\n"),
+        )
         cause.stackTrace = arrayOf(StackTraceElement("com.example.app.Reader", "read", "Reader.kt", 42))
         val closing = IllegalArgumentException("Secret Title")
         closing.stackTrace = emptyArray()

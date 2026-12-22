@@ -6,16 +6,17 @@ import kotlin.test.assertTrue
 
 class TelemetryCrashFieldsTest {
     @Test
-    fun `a JVM stack keeps its frames and exception types and drops every message`() {
-        val stack = """
-            java.lang.IllegalStateException: cannot read /storage/emulated/0/Documents/alice/notes.txt
-            and a second line of the message
+    fun `a printed JVM stack keeps its type and frames and drops every other line`() {
+        val message = "cannot read /home/alice/notes.txt\nand a second line of the message"
+        val printed = "java.lang.IllegalStateException: $message\n" + """
             	at com.example.app.reader.FileReader.read(FileReader.kt:42)
+            	at com.example.app.reader.FileReader.<init>(FileReader.kt:7)
             	at java.base/java.lang.Thread.run(Thread.java:1583)
             	at com.example.app.R8.a(Unknown Source:3)
+            	at a.b.c(SourceFile:9)
             	Suppressed: java.lang.RuntimeException: close failed for Secret Title
             		at java.io.FileInputStream.close(FileInputStream.java:10)
-            Caused by: java.io.FileNotFoundException: /storage/emulated/0/Documents/alice/notes.txt (No such file)
+            Caused by: java.io.FileNotFoundException: /home/alice/notes.txt (No such file)
             	at java.io.FileInputStream.open0(Native Method)
             	... 3 more
         """.trimIndent()
@@ -24,71 +25,59 @@ class TelemetryCrashFieldsTest {
             """
             java.lang.IllegalStateException
             	at com.example.app.reader.FileReader.read(FileReader.kt:42)
+            	at com.example.app.reader.FileReader.<init>(FileReader.kt:7)
             	at java.base/java.lang.Thread.run(Thread.java:1583)
             	at com.example.app.R8.a(Unknown Source:3)
-            	Suppressed: java.lang.RuntimeException
+            	at a.b.c(SourceFile:9)
             		at java.io.FileInputStream.close(FileInputStream.java:10)
-            Caused by: java.io.FileNotFoundException
             	at java.io.FileInputStream.open0(Native Method)
-            	... 3 more
             """.trimIndent(),
-            TelemetryCrashFields.stack(stack),
+            TelemetryCrashFields.printedStack("java.lang.IllegalStateException", message, printed),
         )
     }
 
     @Test
-    fun `a line shaped like a frame but carrying text is dropped`() {
+    fun `message text shaped like a stack is not in a printed stack`() {
+        val shaped = listOf(
+            "Caused by: Zelda",
+            "Suppressed: Zelda: not found",
+            "at /home/alice/SecretTitle(draft)",
+            "\tat /home/alice/SecretTitle(draft)",
+            "\tat Secret.Title(draft)",
+            "\tat Secret.Title (Zelda.kt:1)",
+        )
+        // As the known message, as a cause's message, and from a toString() that is not `type: message`.
+        val printed = listOf(
+            "java.io.IOException: boom\n" + shaped.joinToString("\n"),
+            "java.io.IOException: boom\nCaused by: java.io.IOException: x\n" + shaped.joinToString("\n"),
+            "Zelda: not found\n" + shaped.joinToString("\n"),
+        )
+
+        printed.forEach {
+            assertEquals("java.io.IOException", TelemetryCrashFields.printedStack("java.io.IOException", "boom", it))
+        }
+    }
+
+    @Test
+    fun `even a perfect frame in the known message is not in a printed stack`() {
+        val message = "x\n\tat com.example.Zelda.secret(Zelda.kt:1)"
+        val printed = "java.lang.Error: $message\n\tat a.B.c(D.kt:1)"
+
         assertEquals(
-            "java.lang.Error",
-            TelemetryCrashFields.stack("java.lang.Error: x\n\tat a.B.c(Secret Title.txt)"),
+            "java.lang.Error\n\tat a.B.c(D.kt:1)",
+            TelemetryCrashFields.printedStack("java.lang.Error", message, printed),
         )
     }
 
     @Test
-    fun `a browser frame whose function part carries text is dropped`() {
-        assertEquals(
-            "TypeError",
-            TelemetryCrashFields.stack(
-                "TypeError: x\n    at Secret Title (https://app.example.org/app/app.js:1:2)",
-            ),
-        )
-    }
-
-    @Test
-    fun `a browser frame keeps its new, async and as-function prefixes`() {
-        val stack = listOf(
-            "TypeError",
-            "    at new Foo (https://app.example.org/app/app.js:1:2)",
-            "    at async bar (https://app.example.org/app/app.js:3:4)",
-            "    at Object.baz [as qux] (https://app.example.org/app/app.js:5:6)",
-        ).joinToString("\n")
-
-        assertEquals(
-            listOf(
-                "TypeError",
-                "    at new Foo (https://…/app.js:1:2)",
-                "    at async bar (https://…/app.js:3:4)",
-                "    at Object.baz [as qux] (https://…/app.js:5:6)",
-            ).joinToString("\n"),
-            TelemetryCrashFields.stack(stack),
-        )
-    }
-
-    @Test
-    fun `an exception class that is not a type becomes unknown`() {
-        assertEquals("unknown", TelemetryCrashFields.exceptionClass("Secret Title"))
-    }
-
-    @Test
-    fun `a browser stack keeps the error name and its frames, with each URL reduced`() {
+    fun `a V8 stack keeps the error's type and its frames, with each URL reduced`() {
         val stack = listOf(
             "TypeError: Secret Title is undefined",
-            "and more of the message",
             "    at open (https://app.example.org/app/app.js:12:345)",
             "    at new Viewer (https://app.example.org/app.js:1:2)",
+            "    at async bar (https://app.example.org/app/app.js:3:4)",
+            "    at Object.baz [as qux] (https://app.example.org/app/app.js:5:6)",
             "    at https://app.example.org/app.js?v=3:4:5",
-            "open@https://app.example.org/app/app.js:12:345",
-            "@https://app.example.org/app.js:7:8",
         ).joinToString("\n")
 
         assertEquals(
@@ -96,40 +85,112 @@ class TelemetryCrashFieldsTest {
                 "TypeError",
                 "    at open (https://…/app.js:12:345)",
                 "    at new Viewer (https://…/app.js:1:2)",
+                "    at async bar (https://…/app.js:3:4)",
+                "    at Object.baz [as qux] (https://…/app.js:5:6)",
                 "    at https://…/app.js:4:5",
-                "open@https://…/app.js:12:345",
-                "@https://…/app.js:7:8",
             ).joinToString("\n"),
-            TelemetryCrashFields.stack(stack),
+            browserStack("TypeError", "Secret Title is undefined", stack),
+        )
+    }
+
+    @Test
+    fun `a Firefox or Safari stack is frames only`() {
+        val stack = listOf(
+            "map@[native code]",
+            "open@https://app.example.org/app/app.js:12:345",
+            "@https://app.example.org/app.js:7:8",
+            "global code@https://app.example.org/app.js:9:1",
+        ).joinToString("\n")
+
+        assertEquals(
+            "open@https://…/app.js:12:345\n@https://…/app.js:7:8\nglobal code@https://…/app.js:9:1",
+            browserStack("TypeError", "Secret Title", stack),
+        )
+    }
+
+    @Test
+    fun `a message shaped like frames is not in a browser stack`() {
+        val message = "x\nalice@https://nas.example.org:1\n    at Secret (https://nas.example.org/zelda.js:1:2)"
+        val frame = "    at open (https://app.example.org/app.js:1:2)"
+
+        assertEquals(
+            "TypeError\n    at open (https://…/app.js:1:2)",
+            browserStack("TypeError", message, "TypeError: $message\n$frame"),
+        )
+        // The name was set after the stack was made.
+        assertEquals(
+            "TypeError\n    at open (https://…/app.js:1:2)",
+            browserStack("TypeError", message, "Error: $message\n$frame"),
+        )
+        // An empty name: V8 prints the message alone.
+        assertEquals(
+            "Error\n    at open (https://…/app.js:1:2)",
+            TelemetryCrashFields.browserStack("Error", "", message, "$message\n$frame"),
+        )
+        // The message was changed after the stack was made, so where it ends is unknown.
+        assertEquals("", browserStack("TypeError", "changed", "TypeError: $message\n$frame"))
+        assertEquals("", browserStack("TypeError", "", "Zelda: not found\n$frame"))
+    }
+
+    @Test
+    fun `a browser stack without a message starts with its type`() {
+        assertEquals(
+            "TypeError\n    at open (https://…/app.js:1:2)",
+            browserStack("TypeError", null, "TypeError\n    at open (https://app.example.org/app.js:1:2)"),
+        )
+    }
+
+    @Test
+    fun `a browser frame whose function part carries text is dropped`() {
+        assertEquals(
+            "TypeError",
+            browserStack("TypeError", "x", "TypeError: x\n    at Secret Title (https://app.example.org/app.js:1:2)"),
         )
     }
 
     @Test
     fun `a frame in the page itself keeps no part of the page's address`() {
-        val stack = listOf(
-            "TypeError: x",
-            "    at https://app.example.org/search/Secret%20Title:12:3",
-            "open@https://app.example.org/Secret:1:2",
-        ).joinToString("\n")
+        assertEquals(
+            "TypeError\n    at https://…:12:3",
+            browserStack("TypeError", "x", "TypeError: x\n    at https://app.example.org/search/Secret%20Title:12:3"),
+        )
+        assertEquals("open@https://…:1:2", browserStack("TypeError", "x", "open@https://app.example.org/Secret:1:2"))
+    }
 
-        assertEquals("TypeError\n    at https://…:12:3\nopen@https://…:1:2", TelemetryCrashFields.stack(stack))
+    @Test
+    fun `an exception class that is not a type becomes unknown`() {
+        assertEquals("java.util.Map\$Entry", TelemetryCrashFields.exceptionClass("java.util.Map\$Entry"))
+        listOf("Secret Title", "Zelda: not found", "/home/alice", "alice@example.org", "").forEach {
+            assertEquals("unknown", TelemetryCrashFields.exceptionClass(it))
+        }
     }
 
     @Test
     fun `a thread name keeps its text but no server address`() {
-        assertEquals("DefaultDispatcher-worker-1", TelemetryCrashFields.threadName("DefaultDispatcher-worker-1"))
-        assertEquals("OkHttp https://…...", TelemetryCrashFields.threadName("OkHttp https://nas.example.org/..."))
+        val expected = mapOf(
+            "main" to "main",
+            "DefaultDispatcher-worker-1" to "DefaultDispatcher-worker-1",
+            "pool-2-thread-1" to "pool-2-thread-1",
+            "OkHttp nas" to "OkHttp",
+            "OkHttp nas.example.org" to "OkHttp",
+            "OkHttp https://nas.example.org/..." to "OkHttp",
+            "Fetch nas.example.org" to "Fetch …",
+            "Fetch nas:8080" to "Fetch …",
+            "RMI TCP Connection(2)-192.168.1.5" to "RMI TCP Connection(2)…",
+            "Fetch https://nas.example.org/a/b" to "Fetch https://…/b",
+        )
+
+        assertEquals(expected, expected.mapValues { TelemetryCrashFields.threadName(it.key) })
         assertEquals(256, TelemetryCrashFields.threadName("t".repeat(1_000)).length)
     }
 
     @Test
     fun `a long stack is cut at a line boundary within the limit`() {
         val frame = "\tat com.example.app.Deep.recurse(Deep.kt:10)"
-        val stack = (listOf("java.lang.StackOverflowError") + List(1_000) { frame }).joinToString("\n")
 
-        val capped = TelemetryCrashFields.stack(stack)
+        val capped = TelemetryCrashFields.stack(listOf("java.lang.StackOverflowError") + List(1_000) { frame })
 
-        assertTrue(capped.length <= TelemetryCrashFields.MAX_STACK_LENGTH, "length ${capped.length}")
+        assertTrue(capped.length <= 8_192, "length ${capped.length}")
         val lines = capped.lines()
         assertEquals("java.lang.StackOverflowError", lines.first())
         assertEquals("…", lines.last())
@@ -140,8 +201,9 @@ class TelemetryCrashFieldsTest {
     fun `recent errors are the newest 16 tags, a blank one unknown`() {
         val tags = (1..19).map { "Tag$it" } + ""
 
-        val kept = TelemetryCrashFields.recentErrors(tags)
-
-        assertEquals((5..19).map { "Tag$it" } + "unknown", kept)
+        assertEquals((5..19).map { "Tag$it" } + "unknown", TelemetryCrashFields.recentErrors(tags))
     }
+
+    private fun browserStack(name: String, message: String?, stack: String) =
+        TelemetryCrashFields.browserStack(type = name, name = name, message = message, stack = stack)
 }

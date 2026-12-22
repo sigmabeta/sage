@@ -30,10 +30,11 @@ suspend fun containFailure(
 
 /**
  * The non-suspending form of [containFailure]: whether [block] ran without failing. Such code can't
- * observe its caller's cancellation, so a `CancellationException` is a failure like any other.
+ * observe its caller's cancellation, so a `CancellationException` is a failure like any other. Public for
+ * the same reason.
  */
 @Suppress("TooGenericExceptionCaught") // telemetry must never take the host app down, on any target
-internal fun containNonSuspending(hatchet: Hatchet, what: String, block: () -> Unit): Boolean = try {
+fun containNonSuspending(hatchet: Hatchet, what: String, block: () -> Unit): Boolean = try {
     block()
     true
 } catch (failure: Throwable) {

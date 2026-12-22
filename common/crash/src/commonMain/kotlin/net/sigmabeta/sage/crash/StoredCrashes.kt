@@ -15,7 +15,7 @@ class StoredCrashes(private val store: CrashReportStore) : CrashSource {
     private fun CrashReport.reduced() = TelemetryCrash(
         exceptionClass = TelemetryCrashFields.exceptionClass(exceptionClass),
         thread = TelemetryCrashFields.threadName(threadName),
-        stack = TelemetryCrashFields.stack(stackTrace),
+        stack = structuralStack ?: TelemetryCrashFields.printedStack(exceptionClass, message, stackTrace),
         recentErrors = TelemetryCrashFields.recentErrors(recentErrors.map { it.tag }),
     )
 

@@ -24,6 +24,11 @@ data class CrashReport(
     val isDebugBuild: Boolean,
     /** The errors logged before the crash, oldest first. */
     val recentErrors: List<RecentError>,
+    /**
+     * The stack as types and frames only, taken from the exception itself, so no message can be in it. Null
+     * in a file from before this field; [stackTrace] is then all there is.
+     */
+    val structuralStack: String? = null,
 ) {
     /** The serializable form of a `HatchetError`. */
     @Serializable

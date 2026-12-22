@@ -15,7 +15,9 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -55,7 +57,8 @@ class FileCrashReporterTest {
         assertEquals(listOf("crash-12345.json"), crashDir.list().orEmpty().toList())
         val written = Json.parseToJsonElement(File(crashDir, "crash-12345.json").readText()).jsonObject
         val expected = Json.parseToJsonElement(CRASH_12345_JSON).jsonObject
-        assertEquals(expected.keys.toList(), written.keys.toList())
+        // An installed app ignores the one field it doesn't know.
+        assertEquals(expected.keys.toList() + "structuralStack", written.keys.toList())
         expected.forEach { (field, value) -> assertEquals(value, written[field], field) }
     }
 
@@ -83,17 +86,50 @@ class FileCrashReporterTest {
     }
 
     @Test
-    fun `the previous handler runs even when the logger throws`() {
+    fun `the previous handler runs even when handling a failed write fails`() {
+        crashDir.writeText("a file where the directory should be")
+        val exhausted = object : Hatchet by RecordingHatchet() {
+            override fun e(message: String) = throw OutOfMemoryError("no memory left")
+        }
+        reporter(exhausted).install()
+        val crash = RuntimeException("boom")
+
+        // The JVM ignores what a handler throws.
+        assertFailsWith<OutOfMemoryError> { handler().uncaughtException(Thread.currentThread(), crash) }
+
+        assertSame<Throwable>(crash, delegated.single())
+    }
+
+    @Test
+    fun `a report is kept without what could not be read`() {
         val throwing = object : Hatchet by RecordingHatchet() {
             override val recentErrors: List<HatchetError> get() = error("logger is broken")
-
-            override fun e(message: String) = error("logger is broken")
         }
-        reporter(throwing).install()
+        reporter(throwing, now = { 5L }).install()
 
-        val thrown = crash()
+        handler().uncaughtException(Thread("importer-1"), UnreadableException())
 
-        assertSame(thrown, delegated.single())
+        val report = FileCrashReportStore(crashDir, RecordingHatchet()).list().single()
+        assertEquals("importer-1", report.threadName)
+        assertEquals(UnreadableException::class.java.name, report.exceptionClass)
+        assertNull(report.message)
+        assertEquals(emptyList(), report.recentErrors)
+        assertTrue(report.stackTrace.startsWith(UnreadableException::class.java.name + "\n\tat "), report.stackTrace)
+    }
+
+    private class UnreadableException : RuntimeException() {
+        override val message: String get() = error("lazy message failed")
+    }
+
+    @Test
+    fun `two crashes in one millisecond are both kept`() {
+        reporter(now = { 5L }).install()
+
+        repeat(2) { crash("boom $it") }
+
+        val reports = FileCrashReportStore(crashDir, RecordingHatchet()).list()
+        assertEquals(listOf(6L to "boom 1", 5L to "boom 0"), reports.map { it.timestampMs to it.message })
+        assertEquals(setOf("crash-5.json", "crash-6.json"), crashDir.list().orEmpty().toSet())
     }
 
     @Test
@@ -164,8 +200,8 @@ class FileCrashReporterTest {
         now = now,
     )
 
-    private fun crash(): Throwable =
-        RuntimeException("boom").also { handler().uncaughtException(Thread.currentThread(), it) }
+    private fun crash(message: String = "boom"): Throwable =
+        RuntimeException(message).also { handler().uncaughtException(Thread.currentThread(), it) }
 
     private fun handler(): Thread.UncaughtExceptionHandler = assertNotNull(Thread.getDefaultUncaughtExceptionHandler())
 }

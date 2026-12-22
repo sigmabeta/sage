@@ -50,8 +50,9 @@ class FakeTelemetry : Telemetry {
         return true
     }
 
-    override fun recordCrash(crash: TelemetryCrash) {
+    override fun recordCrash(crash: TelemetryCrash): Boolean {
         calls += Call.Crash(crash)
+        return true
     }
 
     override fun recordSearch(resultCount: Int, destination: Any) {

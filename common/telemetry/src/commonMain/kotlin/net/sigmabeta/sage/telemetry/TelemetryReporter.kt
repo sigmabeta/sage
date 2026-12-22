@@ -56,9 +56,11 @@ class TelemetryReporter(
     private val hatchet = hatchet.withoutTelemetry()
     private val started = MutableStateFlow(false)
     private val deferredSink = DeferredTelemetrySink()
+    private val running = MutableStateFlow<AnalyticsHttpReporter?>(null)
 
     /** Records the app's Events; inert when unconfigured. */
-    val telemetry: Telemetry = if (endpoint.isBlank) InertTelemetry else SinkTelemetry(deferredSink, consent)
+    val telemetry: Telemetry =
+        if (endpoint.isBlank) InertTelemetry else SinkTelemetry(deferredSink, consent, onCrash = ::sendCrashSoon)
 
     private val noopAnalytics = NoopAnalytics(this.hatchet)
     private val contentFreeAnalytics = ContentFreeAnalytics(noopAnalytics, telemetry)
@@ -84,12 +86,19 @@ class TelemetryReporter(
                 // Wait for the stored choice, so a user who turned Telemetry off gets no app_open.
                 consent.enabled.first()
                 val reporter = reporter(installId)
+                running.value = reporter
                 contentFreeAnalytics.attach(reporter.analytics)
                 deferredSink.attach(reporter.sink)
                 if (device.platform != TelemetryPlatform.SERVER) telemetry.recordAppOpen()
                 reporter.start()
             }
         }
+    }
+
+    // A browser's queue is in memory and its user may close the page before the next flush. Elsewhere the
+    // queue is on disk, so a crash can wait.
+    private fun sendCrashSoon() {
+        if (device.platform == TelemetryPlatform.WEB) running.value?.flush()
     }
 
     private fun reporter(installId: String): AnalyticsHttpReporter = AnalyticsHttpReporter.create(
@@ -118,7 +127,7 @@ class TelemetryReporter(
 
         override fun recordError(operation: String): Boolean = false
 
-        override fun recordCrash(crash: TelemetryCrash) = Unit
+        override fun recordCrash(crash: TelemetryCrash): Boolean = false
 
         override fun recordSearch(resultCount: Int, destination: Any) = Unit
 

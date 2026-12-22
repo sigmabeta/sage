@@ -8,10 +8,11 @@ import org.w3c.dom.events.Event
 import org.w3c.dom.events.EventTarget
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Runs under Node, which has `EventTarget` and `Event` but no `window`. */
 class BrowserCrashListenersTest {
-    private val page = js("new EventTarget()").unsafeCast<EventTarget>()
+    private var page = newPage()
     private val telemetry = FakeTelemetry()
 
     @Test
@@ -20,7 +21,7 @@ class BrowserCrashListenersTest {
 
         dispatch("error", "error", failure("TypeError"))
 
-        assertEquals(listOf(crash("TypeError", STACK)), telemetry.crashes)
+        assertEquals(listOf(crash("TypeError", "TypeError$FRAME")), telemetry.crashes)
     }
 
     @Test
@@ -33,26 +34,53 @@ class BrowserCrashListenersTest {
     }
 
     @Test
-    fun aRejectionIsNamedAfterItsErrorAndOtherwiseUnhandledRejection() = runTest {
+    fun aRejectionIsNamedAfterItsError() = runTest {
         listen()
 
         dispatch("unhandledrejection", "reason", failure("RangeError"))
-        dispatch("unhandledrejection", "reason", "Secret Title")
-        dispatch("unhandledrejection", "reason", js("({name: 'Secret'})"))
-        dispatch("unhandledrejection", "reason", null)
+
+        assertEquals(listOf(crash("RangeError", "RangeError$FRAME")), telemetry.crashes)
+    }
+
+    @Test
+    fun nothingIsReadFromAThrownValueThatIsNotAnError() = runTest {
+        val thrown = listOf<dynamic>(
+            "Alice",
+            null,
+            js("({name: 'Alice'})"),
+            js("({stack: 'Alice'})"),
+            js("({name: 'Alice', message: '', stack: 'Alice\\n    at open (https://app.example.org/app.js:1:2)'})"),
+        )
+        // Each on a fresh page: equal crashes are sent once.
+        for (value in thrown) {
+            listen()
+            dispatch("error", "error", value)
+            dispatch("unhandledrejection", "reason", value)
+        }
 
         assertEquals(
-            listOf(
-                crash("RangeError", STACK),
-                crash("UnhandledRejection", ""),
-                crash("UnhandledRejection", ""),
-                crash("UnhandledRejection", ""),
-            ),
+            thrown.flatMap { listOf(crash("Error", ""), crash("UnhandledRejection", "")) },
             telemetry.crashes,
         )
     }
 
+    @Test
+    fun aKotlinExceptionKeepsItsTypeAndFramesAndNoMessage() = runTest {
+        listen()
+
+        val message = "Secret Title\n    at Secret (https://a.example.org/b.js:1:2)"
+        dispatch("error", "error", IllegalStateException(message))
+
+        val crash = telemetry.crashes.single()
+        assertEquals("IllegalStateException", crash.exceptionClass)
+        assertEquals("IllegalStateException", crash.stack.lines().first())
+        assertTrue("Secret" !in crash.toString(), crash.toString())
+    }
+
+    private fun newPage() = js("new EventTarget()").unsafeCast<EventTarget>()
+
     private suspend fun listen() {
+        page = newPage()
         val crashes = PendingCrashes()
         val hatchet = RoutedHatchet(tag = "Importer", thread = "js") { _, _ -> }
         hatchet.e("Could not open Secret Title")
@@ -76,6 +104,6 @@ class BrowserCrashListenersTest {
     }
 
     private companion object {
-        const val STACK = "Error\n    at open (https://…/app.js:1:2)"
+        const val FRAME = "\n    at open (https://…/app.js:1:2)"
     }
 }

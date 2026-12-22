@@ -35,8 +35,10 @@ interface Telemetry {
      * `crash`: an uncaught exception. Every field of [crash] must have been reduced by
      * [TelemetryCrashFields]. An app doesn't call this: `:common:crash` sends the crashes it kept on disk,
      * and [PendingCrashes] the browser's.
+     *
+     * Returns whether the Event was recorded, as [recordError] does.
      */
-    fun recordCrash(crash: TelemetryCrash)
+    fun recordCrash(crash: TelemetryCrash): Boolean
 
     /**
      * `search_performed`: a finished search and how many results it had, on the screen [destination]

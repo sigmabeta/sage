@@ -12,7 +12,7 @@ text leaves the device. See
 
 | File | What it is |
 | --- | --- |
-| `Telemetry.kt` | `interface Telemetry`: `recordAppOpen`, `recordScreenView(destination)`, `recordError(operation)`, `recordCrash(crash)`, `recordSearch(resultCount, destination)`, `recordAction(action, detail)` and `record(event)` for the app's own Events. Every path checks consent, returns at once and never throws. `recordError` returns whether consent let the Event through. A destination is sent as its simple class name only. |
+| `Telemetry.kt` | `interface Telemetry`: `recordAppOpen`, `recordScreenView(destination)`, `recordError(operation)`, `recordCrash(crash)`, `recordSearch(resultCount, destination)`, `recordAction(action, detail)` and `record(event)` for the app's own Events. Every path checks consent, returns at once and never throws. `recordError` and `recordCrash` return whether consent let the Event through. A destination is sent as its simple class name only. |
 | `TelemetryAction.kt` | `interface TelemetryAction`, implemented by the app's enum of allowed actions. `recordAction` accepts only enum entries. |
 | `TelemetryDetail.kt` | An action's detail. `TelemetryDetail.of(…)` takes enums and booleans and nothing else: `album`, `on`, `kind=album`, `large_font=on`. |
 | `TelemetryConsent.kt` | `interface TelemetryConsent` (`enabled`, `isEnabled()`, `setEnabled()`) and `AlwaysOnTelemetryConsent` for servers. |
@@ -25,12 +25,13 @@ text leaves the device. See
 | `TelemetryReporter.kt` | One launch's reporter. `telemetry` and `analytics` are usable at once; `start()` waits for the Install id and the stored consent, records `app_open` (never on a `SERVER`) and starts sending. |
 | `TelemetryErrorForwarder.kt` | Turns errors a logger records into `error` Events that carry only the logger's tag: once per tag, at most 20 per Session (an error dropped for consent counts for neither), and nothing for an error logged while another is being recorded. |
 | `TelemetryCrash.kt` | What a `crash` Event says: exception type, thread, stack, recent errors' tags, and when it happened. |
-| `TelemetryCrashFields.kt` | Reduces a crash to those fields. A stack keeps its frames and exception types and loses every message; script URLs keep only the file name. |
-| `BrowserCrash.kt`, `BrowserCrashListeners.kt`, `PendingCrashes.kt` | The browser's crashes: `installBrowserCrashListeners` (in `jsMain`) listens for `error` and `unhandledrejection`, `browserCrash` reduces them, and `PendingCrashes` holds the first five until Telemetry and the stored consent are up. |
+| `TelemetryCrashFields.kt` | Reduces a crash to those fields: a stack has frames and types only, and what can't be told from a message is dropped. Script URLs keep only the file name; server names are taken out of thread names. |
+| `BrowserCrash.kt`, `BrowserCrashListeners.kt`, `PendingCrashes.kt` | The browser's crashes: `installBrowserCrashListeners` (in `jsMain`) listens for `error` and `unhandledrejection`, `browserCrash` reduces them, and `PendingCrashes` holds the first five until Telemetry and the stored consent are up, then sends each once and at most 20 a Session. |
 | `TelemetryHatchet.kt` | `TelemetryHatchet` decorates a fixed-tag logger (the browser's); `withoutTelemetry()` is a logger's view that forwards nothing. |
 | `TelemetryJvmHatchet.kt`, `TelemetryAndroidHatchet.kt` | The desktop/server and Android loggers. They subclass SAGE's so each line keeps its caller's tag. |
 | `TelemetryBindings.kt` | Opt-in Metro containers: `TelemetryBindings`, plus `StoredTelemetryConsentBindings` (apps with a UI) or `AlwaysOnTelemetryConsentBindings` (servers). |
-| `SinkTelemetry.kt`, `DeferredTelemetrySink.kt`, `ContentFreeAnalytics.kt`, `ErrorEvents.kt`, `ContainedFailure.kt`, `UnforwardedHatchet.kt` | *internal*. The facade over the reporter's sink; the holder for Events recorded with consent on before the reporter is up (the first 64); the `Analytics` that sends type names only; the loggers' unforwarded view. `ErrorEvents` is the once-per-operation rule and cap, shared by the forwarder and `Analytics.logError`; each has its own count. |
+| `SinkTelemetry.kt`, `DeferredTelemetrySink.kt`, `ContentFreeAnalytics.kt`, `ErrorEvents.kt`, `OncePerSession.kt`, `UnforwardedHatchet.kt` | *internal*. The facade over the reporter's sink; the holder for Events recorded with consent on before the reporter is up (the first 64); the `Analytics` that sends type names only; the loggers' unforwarded view. `ErrorEvents` is the once-per-operation rule and cap, shared by the forwarder and `Analytics.logError`; each has its own count. `OncePerSession` is the limit under it, and under `PendingCrashes`. |
+| `ContainedFailure.kt` | `containFailure` and `containNonSuspending`: run code that must not take the app down. For SAGE modules that feed Telemetry, not for apps. |
 | `consumer-rules.pro` | Keeps the class names Telemetry sends, in consumers' R8 builds. |
 
 ## Why depend on this module
@@ -116,8 +117,15 @@ fun main() {
 }
 ```
 
-A page has no next launch to wait for, so its crashes are sent as they happen. `attach` waits for the stored
+A page has no next launch to wait for, so its crashes are sent as they happen, without waiting for the next
+batch. A page also lives on after one: a crash with the same class and top frame is sent once, and at most 20
+are sent in a Session. `attach` waits for the stored
 consent, so launch it rather than hold up the start.
+
+Nothing is read from a thrown value that isn't an `Error`. From an `Error`, `name` is sent if it is shaped like a
+type name, so code that sets `name` to a single word of user text still sends that word: don't. The stack is
+kept only if its message can be found and taken off. An app that changes an error's `message` after creating
+it gets no stack in Chromium browsers.
 
 ## Rules to know
 

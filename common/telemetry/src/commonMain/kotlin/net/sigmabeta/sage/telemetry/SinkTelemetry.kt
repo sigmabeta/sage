@@ -8,11 +8,12 @@ import net.sigmabeta.sage.analytics.http.TelemetryValue
 /**
  * Maps the shared **Events** onto [sink] (the reporter's). Every path goes through [recorded],
  * which checks [consent], so nothing is even handed to the sink while it is off; the reporter checks again
- * when it records.
+ * when it records. [onCrash] runs after each crash that was recorded.
  */
 internal class SinkTelemetry(
     private val sink: TelemetrySink,
     private val consent: TelemetryConsent,
+    private val onCrash: () -> Unit = {},
 ) : Telemetry {
     private val lastScreen = MutableStateFlow<String?>(null)
 
@@ -31,14 +32,15 @@ internal class SinkTelemetry(
         return recorded(TelemetryEvent(EVENT_ERROR, attributes = attributes))
     }
 
-    override fun recordCrash(crash: TelemetryCrash) {
+    override fun recordCrash(crash: TelemetryCrash): Boolean {
         val attributes = mapOf(
             ATTRIBUTE_EXCEPTION_CLASS to TelemetryValue.Text(crash.exceptionClass),
             ATTRIBUTE_THREAD to TelemetryValue.Text(crash.thread),
             ATTRIBUTE_STACK to TelemetryValue.Text(crash.stack),
             ATTRIBUTE_RECENT_ERRORS to TelemetryValue.Text(crash.recentErrors.joinToString("\n")),
         )
-        record(TelemetryEvent(EVENT_CRASH, attributes = attributes, timestamp = crash.timestamp))
+        return recorded(TelemetryEvent(EVENT_CRASH, attributes = attributes, timestamp = crash.timestamp))
+            .also { if (it) onCrash() }
     }
 
     override fun recordSearch(resultCount: Int, destination: Any) {
