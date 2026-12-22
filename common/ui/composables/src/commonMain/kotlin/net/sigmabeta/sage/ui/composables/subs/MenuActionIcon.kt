@@ -8,12 +8,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import net.sigmabeta.sage.ui.composables.MIN_TOUCH_TARGET
 import net.sigmabeta.sage.ui.composables.text
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.SageStringId
 import net.sigmabeta.sage.ui.vector
-
-private val MIN_CLICKABLE_SIZE = 48.dp
 
 @Composable
 fun MenuActionIcon(
@@ -28,8 +27,8 @@ fun MenuActionIcon(
         modifier = Modifier
             .clickable(onClick = onClick)
             .defaultMinSize(
-                minHeight = MIN_CLICKABLE_SIZE,
-                minWidth = MIN_CLICKABLE_SIZE,
+                minHeight = MIN_TOUCH_TARGET,
+                minWidth = MIN_TOUCH_TARGET,
             )
             .padding(12.dp),
     )

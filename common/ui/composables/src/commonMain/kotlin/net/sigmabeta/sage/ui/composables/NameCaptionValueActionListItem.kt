@@ -1,6 +1,5 @@
 package net.sigmabeta.sage.ui.composables
 
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -21,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -34,11 +33,6 @@ private val TRAILING_COLUMN_NARROW_VERTICAL_PADDING = 10.dp
 private val TRAILING_COLUMN_WIDE_VERTICAL_PADDING = 8.dp
 private val TRAILING_VALUE_BUTTON_SPACING = 4.dp
 private val TRAILING_WIDE_VALUE_BUTTON_SPACING = 16.dp
-private val MAIN_TO_TRAILING_SPACING = 8.dp
-private val BUTTON_HORIZONTAL_CONTENT_PADDING = 12.dp
-private val NAME_CAPTION_SPACING = 4.dp
-private val MIN_TOUCH_TARGET = 48.dp
-private const val MAX_VALUE_WIDTH_FRACTION = 0.45f
 
 /**
  * Renderer for a [NameCaptionValueActionListModel]: name, caption and status value with a trailing
@@ -63,14 +57,20 @@ fun NameCaptionValueActionListItem(
             .fillMaxWidth()
             .padding(padding),
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val narrow = maxWidth < WIDE_ROW_MIN_WIDTH
-            ActionRow(
-                model = model,
-                actionSink = actionSink,
-                narrow = narrow,
-                maxValueWidth = maxWidth * MAX_VALUE_WIDTH_FRACTION,
-            )
+        NameCaptionValueLayout(
+            name = {
+                MainText(text = model.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            },
+            caption = {
+                MainText(text = model.caption, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { rowWidth, maxValueWidth ->
+            if (rowWidth < WIDE_ROW_MIN_WIDTH) {
+                NarrowTrailing(model = model, actionSink = actionSink, maxValueWidth = maxValueWidth)
+            } else {
+                WideTrailing(model = model, actionSink = actionSink, maxValueWidth = maxValueWidth)
+            }
         }
         if (model.error.isNotBlank()) {
             ErrorLine(text = model.error)
@@ -78,57 +78,17 @@ fun NameCaptionValueActionListItem(
     }
 }
 
+/** The name or caption: [text] in the row's main colour across the width left of the trailing side. */
 @Composable
-private fun ActionRow(
-    model: NameCaptionValueActionListModel,
-    actionSink: ActionSink,
-    narrow: Boolean,
-    maxValueWidth: Dp,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .wrapContentHeight(),
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .wrapContentHeight(),
-        ) {
-            Text(
-                text = model.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(modifier = Modifier.height(NAME_CAPTION_SPACING))
-            Text(
-                text = model.caption,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Spacer(modifier = Modifier.width(MAIN_TO_TRAILING_SPACING))
-        if (narrow) {
-            NarrowTrailing(
-                model = model,
-                actionSink = actionSink,
-                maxValueWidth = maxValueWidth,
-            )
-        } else {
-            WideTrailing(
-                model = model,
-                actionSink = actionSink,
-                maxValueWidth = maxValueWidth,
-            )
-        }
-    }
+private fun MainText(text: String, style: TextStyle, maxLines: Int) {
+    Text(
+        text = text,
+        style = style,
+        color = MaterialTheme.colorScheme.onBackground,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -198,10 +158,7 @@ private fun ActionButton(
     OutlinedButton(
         onClick = { actionSink.sendAction(model.buttonAction) },
         enabled = model.buttonEnabled,
-        contentPadding = PaddingValues(
-            horizontal = BUTTON_HORIZONTAL_CONTENT_PADDING,
-            vertical = FORM_ROW_VERTICAL_PADDING,
-        ),
+        contentPadding = TRAILING_BUTTON_CONTENT_PADDING,
         modifier = Modifier.defaultMinSize(minWidth = MIN_TOUCH_TARGET, minHeight = MIN_TOUCH_TARGET),
     ) {
         Text(text = model.buttonLabel)

@@ -42,21 +42,22 @@ private fun Narrow() {
 }
 
 @Composable
+@Suppress("MagicNumber")
 private fun PreviewRow(width: Dp? = null) {
     val rowModifier = if (width == null) Modifier else Modifier.width(width)
     Box(
         modifier = rowModifier.background(MaterialTheme.colorScheme.background),
     ) {
-        val padding = PaddingValues(horizontal = 16.dp)
+        val padding = PaddingValues(horizontal = 8.dp)
         val sink = PreviewActionSink { }
         Column {
             NameCaptionValueActionListItem(
                 NameCaptionValueActionListModel(
-                    dataId = 1L,
-                    name = "Build worker 1",
-                    caption = "Memory 4 GiB · Storage 16 GiB",
-                    value = "Free",
-                    buttonLabel = "Claim",
+                    dataId = 1234L,
+                    name = "The Super Shinobi",
+                    caption = "Yuzo Koshiro",
+                    value = "2:18",
+                    buttonLabel = "Download",
                     buttonAction = SageAction.Noop,
                 ),
                 sink,
@@ -65,14 +66,14 @@ private fun PreviewRow(width: Dp? = null) {
             )
             NameCaptionValueActionListItem(
                 NameCaptionValueActionListModel(
-                    dataId = 2L,
-                    name = "Build worker 2",
-                    caption = "Intervention: waiting for check · Memory 8 GiB · Storage 32 GiB",
-                    value = "Busy",
-                    buttonLabel = "Release",
+                    dataId = 1235L,
+                    name = "Xenoblade Chronicles 3",
+                    caption = "Yasunori Mitsuda, Mariam Abounnasr, Manami Kiyota, ACE+, Kenji Hiramatsu",
+                    value = "4:05",
+                    buttonLabel = "Download",
                     buttonAction = SageAction.Noop,
                     buttonEnabled = false,
-                    error = "The claim request was refused.",
+                    error = "The download could not be started.",
                 ),
                 sink,
                 Modifier,
