@@ -1,7 +1,7 @@
 # `:common:ui:tab-shell`
 
 > The Voyager tab shell: a `TabNavigator` of `ShellTab`s rendered inside `SageNavScaffold`, with one
-> Voyager back stack per tab, SAGE's tab-switch animation, Voyager's `SlideTransition` for push/pop,
+> Voyager back stack per tab, SAGE's tab-switch animation, a horizontal slide for push/pop,
 > the tab re-entry rule, tabless screens and route reporting.
 
 This is the second of SAGE's two navigation modules: `:common:ui:nav-scaffold` owns layout, insets
@@ -110,7 +110,7 @@ object SettingsScreen : Screen, ShellChromeScreen {
   use them for chrome or titles that change while the screen is shown. A request wins over the
   screen's `ShellChromeScreen` declaration.
 - Requests are keyed by the tab and screen making them (an internal tab-and-screen key): `SageTabShell`
-  provides an internal per-screen key to each screen inside its tab's `SlideTransition`, and the
+  provides an internal per-screen key to each screen inside its tab's screen transition, and the
   request removes its entry on dispose. The same screen key in two tabs therefore files two
   separate requests.
 - The effective chrome and title are those of the shell's active top screen, else
@@ -183,11 +183,13 @@ the shell scrolls it with its own `TopBarScroll` and re-expands it on route chan
   parameterised screens value equality (a data class) so a decoded target equals the instance on
   the stack; a target equal to no entry rebuilds the stack as root plus that screen.
 - `ShellTarget` compares by `Screen` equality, and `route` reports a tab's root as `screen = null`.
-- Screen keys must be unique across tabs. Voyager shares one state holder between all tabs, so two
-  tabs composing screens with the same key at once (during a tab switch) fails with
-  `Key <key>:transition was used multiple times`.
+- The same screen (same key) may be pushed on several tabs. A tab switch composes both tabs for the
+  length of its animation, so the shell keys each screen's saved state by its tab as well: every tab's
+  copy has its own. Two limits remain. On JVM and JS the copies share one per-screen `ViewModelStore`
+  (see `:common:ui:voyager`; Android gives each its own). A Voyager `Navigator` nested inside such a
+  screen still saves by its own screens' keys, so those must differ between the tabs.
 
-Screen push/pop plays Voyager's `SlideTransition`; tab changes play SAGE's `tabSwitchTransition`
+Screen push/pop slides horizontally, with the motion of Voyager's `SlideTransition`; tab changes play SAGE's `tabSwitchTransition`
 with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is wrapped in
 `WithPerScreenViewModelStore`.
 
@@ -384,11 +386,14 @@ navigator's key-only saver) in
 desktop `backKeys` flow) and in `SageTabShellBrowserTest` (the real `BrowserHistoryBridge` over a
 fake `BrowserHistory`: startup URL, history entries, external navigation, in-app Back, popstate and
 Forward). `SageTabShellTabListTest` changes the `tabs` list under the shell (a new label, a removed
-selected tab). `ShellTabViewModelStoreTest` drives the real shell to check that a pushed screen resolves
+selected tab). `SageTabShellSharedScreenTest` puts one screen on two tabs and switches with the
+clock paused mid-animation, back and forth, and checks saved state across covering, popping and a
+recreated host. `ShellTabViewModelStoreTest` drives the real shell to check that a pushed screen resolves
 its root's shared view model, that it survives pops, recomposition and a tab switch, that each
 screen keeps its own per-screen view model and that two tabs get two shared stores.
 `StateRestorationTester` is not implemented on the JVM host, so the reset-on-entry saver and the
-tab navigator's saved-state saver are tested directly rather than through a recreated composition.
+tab navigator's saved-state saver are tested directly, and the recreated host above uses its own
+`SaveableStateRegistry`.
 
 ## Module facts
 
@@ -396,9 +401,10 @@ tab navigator's saved-state saver are tested directly rather than through a recr
 - **Targets:** Android, JVM, JS
 - **SAGE/module dependencies:** `:common:ui:nav-scaffold`, `:common:ui:composables`,
   `:common:ui:components`, `:common:web-shell` (`api`); `:common:ui:voyager` (`implementation`);
-  Voyager `navigator` and `tab-navigator` (`api`), `transitions` (`implementation`);
+  Voyager `navigator` and `tab-navigator` (`api`);
   `androidx-lifecycle-viewmodel` (`api`: `shellTabViewModelStoreOwner()` returns its type); `jvmMain`:
   `:common:ui:desktop-window` (`implementation`) and coroutines (`api`); `androidMain`:
   `androidx-activity-compose` (`implementation`)
 - **Tests:** `TabShellPolicyTest` (pure decisions), `SageTabShellTest`, `SageTabShellTabListTest`,
+  `SageTabShellSharedScreenTest`,
   `SageTabShellBrowserTest` and `ShellTabViewModelStoreTest` (Compose UI on the JVM)

@@ -44,8 +44,8 @@ internal const val SHELL_TOP_BAR_TAG = "sage-tab-shell-top-bar"
  *
  * - The selected tab is rendered with SAGE's tab-switch animation (`tabSwitchTransition`) and
  *   Voyager's saveable state keyed by the tab, as the sample does.
- * - A push or pop inside a tab uses Voyager's `SlideTransition`; each screen is wrapped in
- *   `WithPerScreenViewModelStore`.
+ * - A push or pop inside a tab slides like Voyager's `SlideTransition`, with each screen's saved
+ *   state kept per tab; each screen is wrapped in `WithPerScreenViewModelStore`.
  * - Switching away from a tab leaves its stack intact during the exit animation and marks it to
  *   reopen at its root on the next entry; re-tapping the selected tab pops it to its root.
  * - The tab navigator's saved state holds only tab keys, restored from the current `tabs` by key,

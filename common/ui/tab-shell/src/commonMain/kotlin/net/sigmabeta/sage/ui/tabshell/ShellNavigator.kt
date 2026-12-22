@@ -26,9 +26,8 @@ import cafe.adriel.voyager.core.screen.Screen
  * ViewModel store and the push de-duplication in [ShellNavigator.push]); a parameterised screen's
  * key must include its arguments (see `CODING_STANDARDS.md`, "Routes and URLs come from one pure
  * codec"), or two arguments share one store. Equality matching in [ShellNavigator.navigateTo] and
- * browser `popstate` still needs value equality for decoded targets. Keys must be unique across
- * tabs: all tabs share one Voyager state holder, so two tabs composing screens with the same key at
- * once (during a tab switch) fails.
+ * browser `popstate` still needs value equality for decoded targets. The same screen may be on
+ * several tabs' stacks at once: its saved state is kept per tab.
  */
 data class ShellTarget(
     val tabKey: String,

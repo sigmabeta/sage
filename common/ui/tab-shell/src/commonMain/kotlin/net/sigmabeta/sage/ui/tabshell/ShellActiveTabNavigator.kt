@@ -18,7 +18,6 @@ import cafe.adriel.voyager.navigator.LocalNavigatorSaver
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.NavigatorSaver
 import cafe.adriel.voyager.navigator.defaultNavigatorSaver
-import cafe.adriel.voyager.transitions.SlideTransition
 import net.sigmabeta.sage.ui.voyager.WithPerScreenViewModelStore
 import net.sigmabeta.sage.ui.voyager.rememberScreenScopeViewModelStoreOwner
 
@@ -150,7 +149,7 @@ internal fun ShellTabContent(tab: ShellTab) {
                 LocalNavigatorSaver provides DefaultNavigatorSaver,
                 LocalShellTabViewModelStoreOwner provides tabStoreOwner,
             ) {
-                SlideTransition(navigator) { screen ->
+                ShellScreenTransition(tab.key, navigator) { screen ->
                     WithPerScreenViewModelStore(screen) {
                         CompositionLocalProvider(
                             LocalShellRequestKey provides ShellRequestKey(tab.key, screen.key),
