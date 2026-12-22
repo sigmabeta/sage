@@ -31,7 +31,7 @@ inputs:
     default: 'true'
   java-version:
     description: Java version to install.
-    default: '21'
+    default: '25'
   java-distribution:
     description: Java distribution to install.
     default: 'temurin'

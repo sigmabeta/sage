@@ -83,7 +83,7 @@ Both take the same settings. The setup action's names are the workflow's with th
 | `submodules` | `recursive` | `false`, `true` or `recursive`. A no-op in a repository without submodules. |
 | `fetch-depth` | `0` | Full history and tags (version codes and names from `git describe`). |
 | `lfs` | `true` | Fetches Git LFS objects. |
-| `java-version`, `java-distribution` | `21`, `temurin` | |
+| `java-version`, `java-distribution` | `25`, `temurin` | SAGE's build logic needs 25 or newer. An app pinned to an older SAGE can still pass `'21'`. |
 | `android-packages` | `sage` | `sage` reads SAGE's SDK spec (below). Otherwise a space-separated package list, installed as given with no native packages. `''` skips the SDK steps. The packages are always passed explicitly, because sdkmanager's own default asks for a package Google removed. |
 | `android-native` | `auto` | With `android-packages: sage`, whether the spec's native packages (NDK, CMake) are installed, and only those the runner image lacks: `auto` when the repository tracks a `CMakeLists.txt` outside `sage/`, `true` always, `false` never (the spec's `packages` still are). Any other value fails. Jobs that never build native code (lint, static analysis) can set `android-native: 'false'`. |
 | `cache-url` | empty | `https://` URL of the remote build cache, exported as `GRADLE_CACHE_URL` and masked. Pass `${{ vars.GRADLE_CACHE_URL }}`. Empty leaves it unset. |
