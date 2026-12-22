@@ -13,7 +13,7 @@ interface TelemetryForwardingHatchet : Hatchet {
     val unforwarded: Hatchet
 }
 
-/** The logger to give the Telemetry reporter: this one without error forwarding. */
+/** This logger without error forwarding. [TelemetryReporter] takes this view of the logger it is given. */
 fun Hatchet.withoutTelemetry(): Hatchet = (this as? TelemetryForwardingHatchet)?.unforwarded ?: this
 
 /**
