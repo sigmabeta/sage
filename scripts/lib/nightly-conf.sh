@@ -3,9 +3,42 @@
 # nightly-conf.sh — .sage/nightly.conf parsing and validation shared by nightly.sh and oneoff.sh.
 # Sourced, never executed. Runs under bash 3.2 and bash 5. Requires sage_conf_parse from app.sh.
 
-NIGHTLY_CONF_KEYS="NIGHTLY_APP NIGHTLY_HOST NIGHTLY_TOKEN NIGHTLY_INSTALLABLES NIGHTLY_APK_TASK NIGHTLY_RPM_TASK NIGHTLY_GATE"
+NIGHTLY_CONF_KEYS="NIGHTLY_APP NIGHTLY_HOST NIGHTLY_TOKEN NIGHTLY_TELEMETRY_URL NIGHTLY_TELEMETRY_TOKEN NIGHTLY_INSTALLABLES NIGHTLY_APK_TASK NIGHTLY_RPM_TASK NIGHTLY_GATE"
 APK_MODULE=""
 RPM_MODULE=""
+
+# nightly_check_token <file> <key> <value>: validates a token value, naming the key and never the
+# value on failure. No backslash, double quote or whitespace.
+nightly_check_token() {
+  local file="$1" key="$2" val="$3" bad=0
+  case "$val" in *'\'*) bad=1 ;; esac
+  case "$val" in *'"'*) bad=1 ;; esac
+  case "$val" in *[[:space:]]*) bad=1 ;; esac
+  if [ "$bad" -eq 1 ]; then
+    echo "error: $file: $key must not contain a backslash, a double quote or whitespace" >&2
+    return 1
+  fi
+  return 0
+}
+
+# nightly_check_telemetry_url <file> <value>: validates a full http(s) Telemetry URL, naming the
+# key and never the value on failure. No whitespace, quotes or backslash; kept exactly as given.
+nightly_check_telemetry_url() {
+  local file="$1" url="$2" bad=0
+  case "$url" in
+    http://?*|https://?*) ;;
+    *) echo "error: $file: NIGHTLY_TELEMETRY_URL must be a full http:// or https:// URL" >&2; return 1 ;;
+  esac
+  case "$url" in *'\'*) bad=1 ;; esac
+  case "$url" in *'"'*) bad=1 ;; esac
+  case "$url" in *"'"*) bad=1 ;; esac
+  case "$url" in *[[:space:]]*) bad=1 ;; esac
+  if [ "$bad" -eq 1 ]; then
+    echo "error: $file: NIGHTLY_TELEMETRY_URL must not contain a backslash, a quote or whitespace" >&2
+    return 1
+  fi
+  return 0
+}
 
 # nightly_task_module <task>: the module path for a Gradle task such as :apps:android:collectReleaseApks
 # (apps/android). Fails when the task has no module.
@@ -28,6 +61,9 @@ nightly_task_module() {
 # checks it in the target commit's worktree instead.
 nightly_conf_load() {
   local file="$1" app_root="$2" check_gate="${3:-1}" key val rest k item more inst_norm host badt
+  # Drop any inherited values first: unset, not merely cleared, so the shell variables the parse
+  # assigns are not exported to the Gate or to builds under their NIGHTLY_* names.
+  unset NIGHTLY_TELEMETRY_URL NIGHTLY_TELEMETRY_TOKEN
   sage_conf_parse "$file" "$NIGHTLY_CONF_KEYS" "" 1 || return 1
 
   for k in NIGHTLY_APP NIGHTLY_HOST NIGHTLY_TOKEN NIGHTLY_INSTALLABLES; do
@@ -45,12 +81,19 @@ nightly_conf_load() {
   esac
 
   badt=0
-  case "$NIGHTLY_TOKEN" in *'\'*) badt=1 ;; esac
-  case "$NIGHTLY_TOKEN" in *'"'*) badt=1 ;; esac
-  case "$NIGHTLY_TOKEN" in *[[:space:]]*) badt=1 ;; esac
-  if [ "$badt" -eq 1 ]; then
-    echo "error: $file: NIGHTLY_TOKEN must not contain a backslash, a double quote or whitespace" >&2
+  nightly_check_token "$file" NIGHTLY_TOKEN "$NIGHTLY_TOKEN" || return 1
+
+  if [ -z "${NIGHTLY_TELEMETRY_URL:-}" ] && [ -z "${NIGHTLY_TELEMETRY_TOKEN:-}" ]; then
+    :
+  elif [ -z "${NIGHTLY_TELEMETRY_URL:-}" ]; then
+    echo "error: $file: NIGHTLY_TELEMETRY_URL must be set together with NIGHTLY_TELEMETRY_TOKEN" >&2
     return 1
+  elif [ -z "${NIGHTLY_TELEMETRY_TOKEN:-}" ]; then
+    echo "error: $file: NIGHTLY_TELEMETRY_TOKEN must be set together with NIGHTLY_TELEMETRY_URL" >&2
+    return 1
+  else
+    nightly_check_telemetry_url "$file" "$NIGHTLY_TELEMETRY_URL" || return 1
+    nightly_check_token "$file" NIGHTLY_TELEMETRY_TOKEN "$NIGHTLY_TELEMETRY_TOKEN" || return 1
   fi
 
   host="$NIGHTLY_HOST"

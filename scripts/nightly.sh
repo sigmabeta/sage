@@ -17,11 +17,14 @@
 #                                                      # <module>/build/outputs/release-apks/
 #   NIGHTLY_RPM_TASK=:apps:jvm:packageRpm           # when RPM is listed
 #   NIGHTLY_GATE=scripts/ci/verify.sh               # optional, default scripts/ci/verify.sh
+#   NIGHTLY_TELEMETRY_URL=https://telemetry.example.org/v1/logs/  # optional, with NIGHTLY_TELEMETRY_TOKEN
+#   NIGHTLY_TELEMETRY_TOKEN=...                     # optional, with NIGHTLY_TELEMETRY_URL, never printed
 #
 # The flow: check the tree is clean, ask the host for the last Nightly's commit (skipping when
-# it is HEAD), run the Gate without SAGE_NIGHTLY_DATE, build each Installable with
-# SAGE_NIGHTLY_DATE=<YYMMDD>, compute the changelog, upload the Nightly, and report a Failed
-# Attempt when the Gate, a build or the upload fails. See docs/releasing.md.
+# it is HEAD), run the Gate without SAGE_NIGHTLY_DATE or the Telemetry build variables, build each
+# Installable with SAGE_NIGHTLY_DATE=<YYMMDD> (and SAGE_TELEMETRY_BUILD_URL/TOKEN when the
+# Telemetry keys are set), compute the changelog, upload the Nightly, and report a Failed Attempt
+# when the Gate, a build or the upload fails. See docs/releasing.md.
 #
 # Exit status: 0 published or skipped; 1 Gate/build/host failure; 2 usage, config, dirty tree or
 # other precondition error.
@@ -46,6 +49,9 @@ Keys in .sage/nightly.conf (read, never sourced):
                          subdirectory such as <variant>/, and no ABI splits producing several APKs)
   NIGHTLY_RPM_TASK       Gradle task that builds the RPM (when RPM is listed)
   NIGHTLY_GATE           Gate script relative to the app root (default scripts/ci/verify.sh)
+  NIGHTLY_TELEMETRY_URL  Full http:// or https:// Telemetry URL for the Installable builds
+                         (optional; set together with NIGHTLY_TELEMETRY_TOKEN)
+  NIGHTLY_TELEMETRY_TOKEN Write token for those builds (optional; never printed; the Gate never sees it)
 EOF
 }
 
@@ -175,9 +181,9 @@ fi
 # ---- 5. Gate -----------------------------------------------------------------------------------
 echo "nightly: running gate $NIGHTLY_GATE"
 if [ -x "$app/$NIGHTLY_GATE" ]; then
-  ( cd "$app" && unset SAGE_NIGHTLY_DATE && exec "./$NIGHTLY_GATE" )
+  ( cd "$app" && unset SAGE_NIGHTLY_DATE SAGE_TELEMETRY_BUILD_URL SAGE_TELEMETRY_BUILD_TOKEN && exec "./$NIGHTLY_GATE" )
 else
-  ( cd "$app" && unset SAGE_NIGHTLY_DATE && exec bash "./$NIGHTLY_GATE" )
+  ( cd "$app" && unset SAGE_NIGHTLY_DATE SAGE_TELEMETRY_BUILD_URL SAGE_TELEMETRY_BUILD_TOKEN && exec bash "./$NIGHTLY_GATE" )
 fi
 rc=$?
 if [ "$rc" -ne 0 ]; then
@@ -202,7 +208,11 @@ while :; do
       artdir="$app/$module/build/compose/binaries/main/rpm"; artglob="*.rpm" ;;
   esac
   echo "nightly: building $kind with $task"
-  ( cd "$app" && SAGE_NIGHTLY_DATE="$yymmdd" ./gradlew "$task" )
+  if [ -n "${NIGHTLY_TELEMETRY_URL:-}" ]; then
+    ( cd "$app" && SAGE_NIGHTLY_DATE="$yymmdd" SAGE_TELEMETRY_BUILD_URL="$NIGHTLY_TELEMETRY_URL" SAGE_TELEMETRY_BUILD_TOKEN="$NIGHTLY_TELEMETRY_TOKEN" ./gradlew "$task" )
+  else
+    ( cd "$app" && unset SAGE_TELEMETRY_BUILD_URL SAGE_TELEMETRY_BUILD_TOKEN && SAGE_NIGHTLY_DATE="$yymmdd" ./gradlew "$task" )
+  fi
   rc=$?
   if [ "$rc" -ne 0 ]; then
     fail_run "build failed for $task (exit $rc)"
