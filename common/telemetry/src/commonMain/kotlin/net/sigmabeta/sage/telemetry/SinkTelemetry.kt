@@ -31,6 +31,16 @@ internal class SinkTelemetry(
         return recorded(TelemetryEvent(EVENT_ERROR, attributes = attributes))
     }
 
+    override fun recordCrash(crash: TelemetryCrash) {
+        val attributes = mapOf(
+            ATTRIBUTE_EXCEPTION_CLASS to TelemetryValue.Text(crash.exceptionClass),
+            ATTRIBUTE_THREAD to TelemetryValue.Text(crash.thread),
+            ATTRIBUTE_STACK to TelemetryValue.Text(crash.stack),
+            ATTRIBUTE_RECENT_ERRORS to TelemetryValue.Text(crash.recentErrors.joinToString("\n")),
+        )
+        record(TelemetryEvent(EVENT_CRASH, attributes = attributes, timestamp = crash.timestamp))
+    }
+
     override fun recordSearch(resultCount: Int, destination: Any) {
         val screen = destination::class.simpleName ?: return
         record(
@@ -66,10 +76,15 @@ internal class SinkTelemetry(
         const val EVENT_APP_OPEN = "app_open"
         const val EVENT_SCREEN_VIEW = "screen_view"
         const val EVENT_ERROR = "error"
+        const val EVENT_CRASH = "crash"
         const val EVENT_SEARCH_PERFORMED = "search_performed"
         const val EVENT_ACTION = "action"
         const val ATTRIBUTE_SCREEN = "screen"
         const val ATTRIBUTE_OPERATION = "operation"
+        const val ATTRIBUTE_EXCEPTION_CLASS = "exception_class"
+        const val ATTRIBUTE_THREAD = "thread"
+        const val ATTRIBUTE_STACK = "stack"
+        const val ATTRIBUTE_RECENT_ERRORS = "recent_errors"
         const val ATTRIBUTE_RESULT_COUNT = "result_count"
         const val ATTRIBUTE_ACTION = "action"
         const val ATTRIBUTE_DETAIL = "detail"

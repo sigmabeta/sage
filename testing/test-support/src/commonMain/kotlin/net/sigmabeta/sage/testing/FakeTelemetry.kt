@@ -3,6 +3,7 @@ package net.sigmabeta.sage.testing
 import net.sigmabeta.sage.analytics.http.TelemetryEvent
 import net.sigmabeta.sage.telemetry.Telemetry
 import net.sigmabeta.sage.telemetry.TelemetryAction
+import net.sigmabeta.sage.telemetry.TelemetryCrash
 import net.sigmabeta.sage.telemetry.TelemetryDetail
 
 /**
@@ -18,6 +19,8 @@ class FakeTelemetry : Telemetry {
 
         data class Error(val operation: String) : Call
 
+        data class Crash(val crash: TelemetryCrash) : Call
+
         data class Search(val resultCount: Int, val destination: Any) : Call
 
         data class Action(val action: TelemetryAction, val detail: TelemetryDetail?) : Call
@@ -31,6 +34,9 @@ class FakeTelemetry : Telemetry {
     /** The destinations passed to [recordScreenView], in order. */
     val screenViews: List<Any> get() = calls.filterIsInstance<Call.ScreenView>().map { it.destination }
 
+    /** The crashes passed to [recordCrash], in order. */
+    val crashes: List<TelemetryCrash> get() = calls.filterIsInstance<Call.Crash>().map { it.crash }
+
     override fun recordAppOpen() {
         calls += Call.AppOpen
     }
@@ -42,6 +48,10 @@ class FakeTelemetry : Telemetry {
     override fun recordError(operation: String): Boolean {
         calls += Call.Error(operation)
         return true
+    }
+
+    override fun recordCrash(crash: TelemetryCrash) {
+        calls += Call.Crash(crash)
     }
 
     override fun recordSearch(resultCount: Int, destination: Any) {

@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.analytics.http.TelemetryEvent
 import net.sigmabeta.sage.telemetry.TelemetryAction
+import net.sigmabeta.sage.telemetry.TelemetryCrash
 import net.sigmabeta.sage.telemetry.TelemetryDetail
 import net.sigmabeta.sage.testing.FakeTelemetry.Call
 import kotlin.test.Test
@@ -15,11 +16,13 @@ class FakeTelemetryTest {
     fun recordsEachCallAsItsTypedValueInOrder() {
         val detail = TelemetryDetail.of(Shape.ROUND)
         val event = TelemetryEvent("import_finished")
+        val crash = TelemetryCrash("Type", "main", "stack", emptyList())
         val telemetry = FakeTelemetry()
 
         telemetry.recordAppOpen()
         telemetry.recordScreenView(Home)
         telemetry.recordError(operation = "Importer")
+        telemetry.recordCrash(crash)
         telemetry.recordSearch(resultCount = 4, destination = Home)
         telemetry.recordAction(Shape.ROUND, detail)
         telemetry.record(event)
@@ -29,6 +32,7 @@ class FakeTelemetryTest {
                 Call.AppOpen,
                 Call.ScreenView(Home),
                 Call.Error("Importer"),
+                Call.Crash(crash),
                 Call.Search(4, Home),
                 Call.Action(Shape.ROUND, detail),
                 Call.Recorded(event),
@@ -36,6 +40,7 @@ class FakeTelemetryTest {
             telemetry.calls,
         )
         assertEquals(listOf<Any>(Home), telemetry.screenViews)
+        assertEquals(listOf(crash), telemetry.crashes)
     }
 
     @Test

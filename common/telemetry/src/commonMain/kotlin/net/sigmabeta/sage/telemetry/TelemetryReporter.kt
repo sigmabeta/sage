@@ -118,6 +118,8 @@ class TelemetryReporter(
 
         override fun recordError(operation: String): Boolean = false
 
+        override fun recordCrash(crash: TelemetryCrash) = Unit
+
         override fun recordSearch(resultCount: Int, destination: Any) = Unit
 
         override fun <A> recordAction(action: A, detail: TelemetryDetail?) where A : Enum<A>, A : TelemetryAction = Unit
