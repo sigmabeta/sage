@@ -148,7 +148,7 @@ centered.
 through; return a composable to render that model. Use it both for app-owned `ListModel`
 subclasses and to replace a built-in renderer. An app row still gets the model-type test tag (on
 the `modifier` it is handed) and the perf measurement, exactly like a built-in row, so don't
-re-apply the tag yourself.
+re-apply the tag yourself. The same `modifier` carries the debug overlay when it is on.
 
 ```kotlin
 // An app-owned row, dispatched through the same entry point.
@@ -215,7 +215,7 @@ fields.
 
 ### `SageRenderers.showListItemDebugOverlay`
 
-Enables the built-in list-item renderers' class-name debug overlay. Defaults to `false`, which
+Enables the list-item debug overlay on built-in and app-rendered rows. Defaults to `false`, which
 paints nothing and leaves the renderers pixel-identical to their default look, with no layout,
 semantics or golden changes.
 
@@ -224,6 +224,12 @@ alpha) in a colour unique to that renderer type, a solid full-opacity border in 
 inside the bounds, and the renderer composable's name in small grey text at the bottom centre. The
 overlay is draw-only: it does not change layout or size. Nested items (for example inside
 `Subsection` or `SectionListItem`) each draw their own overlay.
+
+A row drawn by `contentFor` gets the same overlay, named after its model type, with a stable colour
+derived from that name. It rides on the `modifier` the app renderer is handed, so a renderer needs
+no overlay code: it only has to apply that `modifier` to its root, as it already does for the test
+tag. A renderer that passes the `modifier` on to a built-in row still draws one overlay, the one
+named after the model.
 
 ## Screen transitions
 

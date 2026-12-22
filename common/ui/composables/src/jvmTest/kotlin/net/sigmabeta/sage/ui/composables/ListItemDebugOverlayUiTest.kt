@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -90,6 +91,10 @@ class ListItemDebugOverlayUiTest {
             "TextFieldListItem",
             "WideItem",
         )
+    }
+
+    private class CustomRowModel(override val dataId: Long = 3L) : ListModel() {
+        override val columns = COLUMNS_ALL
     }
 
     private data class CapturedRow(
@@ -371,5 +376,77 @@ class ListItemDebugOverlayUiTest {
         assertEquals(labelOff.pixels.height, labelOn.pixels.height, "LabelValueListItem height")
         assertEquals(imageOff.pixels.width, imageOn.pixels.width, "ImageNameCaptionListItem width")
         assertEquals(imageOff.pixels.height, imageOn.pixels.height, "ImageNameCaptionListItem height")
+    }
+
+    /** An app renderer that draws [CustomRowModel] itself and reports the modifier it is handed. */
+    private fun customRowRenderers(overlay: Boolean, onModifier: (Modifier) -> Unit = {}) = SageRenderers(
+        contentFor = { model ->
+            if (model is CustomRowModel) {
+                { _, _, _, modifier, _ ->
+                    onModifier(modifier)
+                    Box(modifier.fillMaxWidth().height(56.dp))
+                }
+            } else {
+                null
+            }
+        },
+        showListItemDebugOverlay = overlay,
+    )
+
+    /** An app renderer that passes the modifier it is handed on to a built-in row. */
+    private fun delegatingRenderers(overlay: Boolean) = SageRenderers(
+        contentFor = { model ->
+            if (model is CustomRowModel) {
+                { _, sink, _, modifier, padding ->
+                    LabelValueListItem(labelValueModel(), sink, modifier, padding)
+                }
+            } else {
+                null
+            }
+        },
+        showListItemDebugOverlay = overlay,
+    )
+
+    /** Asserts [on] is [off] with exactly one overlay, named [name], on top. */
+    private fun assertOneOverlay(name: String, off: CapturedRow, on: CapturedRow) {
+        assertEquals(off.pixels.width, on.pixels.width, "width")
+        assertEquals(off.pixels.height, on.pixels.height, "height")
+
+        val color = listItemDebugOverlayColor(name)
+        assertBorderColor(on, color)
+        val x = (6f * on.density).roundToInt()
+        val y = on.pixels.height / 2
+        assertColorNear(
+            tinted(off.pixels[x, y], color, FILL_ALPHA),
+            on.pixels[x, y],
+            COLOR_TOLERANCE,
+            "one layer of tint",
+        )
+        assertTrue(countGreyLabelPixels(on) >= 5, "expected the grey $name label near the bottom centre")
+    }
+
+    @Test
+    fun `an app rendered row shows the overlay named after its model type`() {
+        val off = captureRow(CustomRowModel(), customRowRenderers(overlay = false))
+        val on = captureRow(CustomRowModel(), customRowRenderers(overlay = true))
+        assertOneOverlay("CustomRowModel", off, on)
+    }
+
+    @Test
+    fun `an app renderer that delegates to a built-in row shows one overlay`() {
+        val off = captureRow(CustomRowModel(), delegatingRenderers(overlay = false))
+        val on = captureRow(CustomRowModel(), delegatingRenderers(overlay = true))
+        assertOneOverlay("CustomRowModel", off, on)
+    }
+
+    @Test
+    fun `with the switch off an app renderer is handed only the tagged modifier`() {
+        var handed: Modifier? = null
+        captureRow(CustomRowModel(), customRowRenderers(overlay = false) { handed = it })
+        assertEquals<Modifier?>(Modifier.testTag("CustomRowModel"), handed)
+
+        val delegated = captureRow(CustomRowModel(), delegatingRenderers(overlay = false))
+        val baseline = captureDirectLabelValueRow(SageRenderers())
+        assertPixelsEqual(baseline.pixels, delegated.pixels)
     }
 }
