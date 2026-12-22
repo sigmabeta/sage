@@ -605,6 +605,7 @@ class StorageTelemetryConsentTest {
 
     private companion object {
         const val KEY = "setting.telemetry.enabled"
+
         // Few enough for the JS test runner, which ends a test after 2 seconds.
         const val INTERLEAVINGS = 200
         const val STEPS = 12
