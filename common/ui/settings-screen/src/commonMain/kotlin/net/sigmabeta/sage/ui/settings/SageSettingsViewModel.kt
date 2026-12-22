@@ -26,6 +26,8 @@ import net.sigmabeta.sage.ui.StringProvider
  * @param contributionOf Builds the app's rows and sections from the current screen context and the
  *   app state. Compared by reference in [SageSettingsState], so pass one stable function.
  * @param initialAppState The starting app state.
+ * @param telemetrySetting Opts the screen into the Privacy section and its Telemetry switch; null
+ *   leaves the screen without them.
  */
 open class SageSettingsViewModel<A>(
     final override val stringProvider: StringProvider,
@@ -35,17 +37,24 @@ open class SageSettingsViewModel<A>(
     private val appInfo: AppInfo,
     private val contributionOf: (SageSettingsContext, A) -> SageSettingsContribution,
     private val initialAppState: A,
+    private val telemetrySetting: SageTelemetrySetting? = null,
 ) : ListViewModel<SageSettingsState<A>>() {
     override fun initialState(): SageSettingsState<A> = SageSettingsState(
         appState = initialAppState,
         contributionOf = contributionOf,
         appInfo = appInfo,
+        telemetryCaptionId = telemetrySetting?.captionId,
     )
 
     init {
         generalSettingsManager.getThemeMode()
             .observe { current, mode -> if (current.themeMode == mode) current else current.copy(themeMode = mode) }
             .launchIn(viewModelScope)
+        telemetrySetting?.consent?.enabled
+            ?.observe { current, enabled ->
+                if (current.telemetryEnabled == enabled) current else current.copy(telemetryEnabled = enabled)
+            }
+            ?.launchIn(viewModelScope)
         debugSettingsManager.getShouldShowListItemOverlay()
             .observe { current, overlay ->
                 if (current.listItemOverlay == overlay) current else current.copy(listItemOverlay = overlay)
@@ -84,6 +93,8 @@ open class SageSettingsViewModel<A>(
 
             SageSettingsAction.BuildDateClicked -> handleBuildDateClicked()
 
+            SageSettingsAction.TelemetryToggled -> handleTelemetryToggled()
+
             SageSettingsAction.ListItemOverlayToggled -> handleListItemOverlayToggled()
 
             SageSettingsAction.ComponentLibraryClicked -> emitEvent(SageSettingsEvent.OpenComponentLibrary)
@@ -120,6 +131,14 @@ open class SageSettingsViewModel<A>(
         } else {
             updateStateNow { it.copy(buildDateTaps = nextTaps) }
         }
+    }
+
+    private fun handleTelemetryToggled() {
+        val consent = telemetrySetting?.consent ?: return
+        val enabled = state.value.telemetryEnabled ?: return
+        val next = !enabled
+        consent.setEnabled(next)
+        updateStateNow { it.copy(telemetryEnabled = next) }
     }
 
     private fun handleListItemOverlayToggled() {
