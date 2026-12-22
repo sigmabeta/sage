@@ -1,0 +1,59 @@
+package net.sigmabeta.sage.testing
+
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import net.sigmabeta.sage.analytics.http.TelemetryEvent
+import net.sigmabeta.sage.telemetry.TelemetryAction
+import net.sigmabeta.sage.telemetry.TelemetryDetail
+import net.sigmabeta.sage.testing.FakeTelemetry.Call
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+
+class FakeTelemetryTest {
+    @Test
+    fun recordsEachCallAsItsTypedValueInOrder() {
+        val detail = TelemetryDetail.of(Shape.ROUND)
+        val event = TelemetryEvent("import_finished")
+        val telemetry = FakeTelemetry()
+
+        telemetry.recordAppOpen()
+        telemetry.recordScreenView(Home)
+        telemetry.recordError(operation = "Importer")
+        telemetry.recordSearch(resultCount = 4, destination = Home)
+        telemetry.recordAction(Shape.ROUND, detail)
+        telemetry.record(event)
+
+        assertEquals(
+            listOf(
+                Call.AppOpen,
+                Call.ScreenView(Home),
+                Call.Error("Importer"),
+                Call.Search(4, Home),
+                Call.Action(Shape.ROUND, detail),
+                Call.Recorded(event),
+            ),
+            telemetry.calls,
+        )
+        assertEquals(listOf<Any>(Home), telemetry.screenViews)
+    }
+
+    @Test
+    fun consentKeepsWhatWasSetAndEveryWrite() = runTest {
+        val consent = FakeTelemetryConsent(initial = true)
+
+        consent.setEnabled(true)
+        consent.setEnabled(false)
+
+        assertFalse(consent.isEnabled())
+        assertFalse(consent.stored)
+        assertFalse(consent.enabled.first())
+        assertEquals(listOf(true, false), consent.setEnabledCalls)
+    }
+
+    private data object Home
+
+    private enum class Shape(override val wireName: String) : TelemetryAction {
+        ROUND("round"),
+    }
+}

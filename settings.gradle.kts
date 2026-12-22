@@ -102,6 +102,7 @@ include(
     ":common:settings:environment",
     ":common:settings:general",
     ":common:storage:common",
+    ":common:telemetry",
     ":common:time",
     ":common:tui",
     ":common:viewmodel-factory",

@@ -35,6 +35,9 @@ public catalogue it displays, if its privacy policy says so.
 
 ## Consequences
 
+- `:common:telemetry` is one module, not the usual `:api`/`:real` pair. The split exists so that an app
+  can choose an implementation, and here it must not: consent and redaction are the same everywhere.
+  Its fakes are in `:testing:test-support`.
 - Android 8 to 10 report neither native crashes nor ANRs.
 - Rotating an app's write token needs a new release of that app, so each app has its own token.
 - `:android:analytics` and `:android:firebase` are removed once no app uses them.
