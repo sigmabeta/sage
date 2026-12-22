@@ -9,6 +9,7 @@ import org.gradle.api.Task
 import org.gradle.api.internal.TaskInputsInternal
 import org.gradle.api.internal.TaskInternal
 import org.gradle.api.internal.TaskOutputsInternal
+import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.Copy
 import org.gradle.api.tasks.Exec
 import org.gradle.api.tasks.PathSensitive
@@ -259,21 +260,52 @@ class SageJsEmscriptenPluginTest {
         }
     }
 
-    @Test
-    fun `jsProcessResources depends on the copy only when a bundle is requested`() {
-        fun processResourcesDependsOnCopy(taskNames: List<String>, extraPart: String? = null): Boolean {
-            val js = app(taskNames) { root, project ->
-                modulesFrom(project.layout.projectDirectory.file("modules.txt"))
-                nativeRoot.set(root.resolve("native"))
-                if (extraPart != null) bundleTaskNameParts.add(extraPart)
-            }.js
-            return ":apps:js:copyEmulatorWasm" in js.taskNamed("jsProcessResources").dependencyPaths()
-        }
+    /** Whether `jsProcessResources` waits for the copy when [taskNames] are requested and [parts] tunes the defaults. */
+    private fun processResourcesDependsOnCopy(vararg taskNames: String, parts: SetProperty<String>.() -> Unit = {}): Boolean {
+        val js = app(taskNames.toList()) { root, project ->
+            modulesFrom(project.layout.projectDirectory.file("modules.txt"))
+            nativeRoot.set(root.resolve("native"))
+            bundleTaskNameParts.parts()
+        }.js
+        return ":apps:js:copyEmulatorWasm" in js.taskNamed("jsProcessResources").dependencyPaths()
+    }
 
-        assertFalse(processResourcesDependsOnCopy(listOf(":apps:js:compileKotlinJs")))
-        assertTrue(processResourcesDependsOnCopy(listOf(":apps:js:jsBrowserDistribution")))
-        assertTrue(processResourcesDependsOnCopy(listOf("jsBrowserProductionWebpack")))
-        assertFalse(processResourcesDependsOnCopy(listOf(":apps:js:verifyBundle")))
-        assertTrue(processResourcesDependsOnCopy(listOf(":apps:js:verifyBundle"), extraPart = "verifyBundle"))
+    @Test
+    fun `jsProcessResources depends on the copy only when a bundle or the dev server is requested`() {
+        listOf(
+            ":apps:js:jsBrowserDistribution",
+            ":apps:js:jsBrowserDevelopmentExecutableDistribution",
+            "jsBrowserProductionWebpack",
+            ":apps:js:jsBrowserDevelopmentRun",
+            "jsBrowserProductionRun",
+        ).forEach { assertTrue(processResourcesDependsOnCopy(it), it) }
+        listOf(":apps:js:compileKotlinJs", ":apps:js:verifyBundle", ":apps:jvm:run", ":apps:android:connectedDevelopmentRunner", "runAll")
+            .forEach { assertFalse(processResourcesDependsOnCopy(it), it) }
+    }
+
+    @Test
+    fun `the run tasks the defaults name are Kotlin's own`() {
+        val js = app().js
+
+        listOf("jsBrowserDevelopmentRun", "jsBrowserProductionRun").forEach { assertTrue(js.tasks.findByName(it) != null, it) }
+    }
+
+    @Test
+    fun `adding a part keeps the defaults`() {
+        fun requested(taskName: String) = processResourcesDependsOnCopy(taskName) { add("verifyBundle") }
+
+        assertTrue(requested(":apps:js:verifyBundle"))
+        assertTrue(requested(":apps:js:jsBrowserDevelopmentExecutableDistribution"))
+        assertTrue(requested(":apps:js:jsBrowserProductionWebpack"))
+        assertTrue(requested(":apps:js:jsBrowserDevelopmentRun"))
+        assertFalse(requested(":apps:js:compileKotlinJs"))
+    }
+
+    @Test
+    fun `setting the parts replaces the defaults`() {
+        fun requested(taskName: String) = processResourcesDependsOnCopy(taskName) { set(setOf("verifyBundle")) }
+
+        assertTrue(requested(":apps:js:verifyBundle"))
+        assertFalse(requested(":apps:js:jsBrowserDevelopmentExecutableDistribution"))
     }
 }

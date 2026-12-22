@@ -293,7 +293,7 @@ sageJsEmscripten {
     nativeRoot.set(isolated.rootProject.projectDirectory.dir("native")) // module directories are relative to it
     sharedSources.from(isolated.rootProject.projectDirectory.dir("native/common")) // read by every module's build
     sdkVersionFile.set(isolated.rootProject.projectDirectory.file("emsdk-version")) // optional version pin
-    bundleTaskNameParts.add("verifyWebBundle") // optional: more requested tasks that build the bundle
+    bundleTaskNameParts.add("verifyWebBundle") // optional: more tasks that build the bundle, besides the defaults
     // One `directory|output|display name` line per module (`#` comments allowed), so a script can read the same list,
     // or `module("gme", "app_gme", "libgme")` per module.
     modulesFrom(layout.projectDirectory.file("wasm-modules.txt"))
@@ -303,8 +303,10 @@ sageJsEmscripten {
 Per module it registers `configure<Dir>Wasm` (`emcmake cmake` into `build/wasm/<dir>`) and `build<Dir>Wasm`
 (`emmake make`); for the app, `checkEmsdk` and `copyEmulatorWasm`, which copies every pair into
 `src/jsMain/resources/wasm` (`resourcesDirectory`) and fails if one is missing. The webpack tasks depend on the copy,
-`jsProcessResources` does when a bundle is requested (a requested task name containing `Webpack`, `Distribution` or
-a `bundleTaskNameParts` entry), and the executable sync tasks only order after it. The SDK comes from
+`jsProcessResources` does when a bundle or the dev server is requested, and the executable sync tasks only order after
+it. A requested task name counts when it contains an entry of `bundleTaskNameParts`, which starts as `Webpack`,
+`Distribution`, `jsBrowserDevelopmentRun` and `jsBrowserProductionRun`. `add()` and `addAll()` extend those defaults;
+`set()` replaces them. The SDK comes from
 `-Psage.js.emsdk=/path`, else `$EMSDK`. A missing or unactivated SDK fails `checkEmsdk` and the configure tasks when
 they run, never configuration, so `compileKotlinJs` works without it. `sageJsEmscripten.modules` lists the modules
 for the app's own checks.
