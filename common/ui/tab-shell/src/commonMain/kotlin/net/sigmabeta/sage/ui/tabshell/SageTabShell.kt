@@ -213,6 +213,7 @@ fun SageTabShell(
                             canPop = canPop,
                             scroll = topBarScroll,
                             onBack = back,
+                            onMenu = { topBar.onMenu?.invoke(navigation) },
                         )
                     },
                     modifier = platformBack.wrap(modifier, back),
@@ -236,6 +237,7 @@ private fun ShellTopBarContent(
     canPop: Boolean,
     scroll: TopBarScroll,
     onBack: () -> Unit,
+    onMenu: () -> Unit,
 ) {
     val leading: TopBarLeading = when (
         topBarLeadingFor(reported = reported, canPop = canPop, hasMenu = options.onMenu != null)
@@ -247,7 +249,7 @@ private fun ShellTopBarContent(
 
         ShellTopBarLeadingChoice.Menu -> TopBarLeading.Menu(
             description = options.menuDescription,
-            onClick = options.onMenu!!,
+            onClick = onMenu,
         )
 
         ShellTopBarLeadingChoice.None -> TopBarLeading.None

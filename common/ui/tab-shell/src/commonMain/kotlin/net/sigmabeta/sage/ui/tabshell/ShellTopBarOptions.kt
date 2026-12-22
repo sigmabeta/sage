@@ -14,18 +14,48 @@ import net.sigmabeta.sage.ui.composables.TopBarColors
  * [menuDescription] is required even when a navigation has no menu at all), the menu action
  * ([onMenu], null for no menu) and optional presentational overrides.
  *
+ * [onMenu] receives the shell's own navigator, so it can push onto the active tab:
+ * `onMenu = { it.push(SettingsScreen) }`.
+ *
  * It holds lambdas, so build it inside `remember` rather than inline on every recomposition.
  */
 @Immutable
 class ShellTopBarOptions(
     val menuDescription: String,
     val backDescription: String,
-    val onMenu: (() -> Unit)?,
+    val onMenu: ((ShellNavigator) -> Unit)?,
     val centered: Boolean = false,
     val colors: TopBarColors = TopBarColors(),
     val actions: @Composable RowScope.() -> Unit = {},
     val titleContent: (@Composable (TitleBarModel?) -> Unit)? = null,
-)
+) {
+    companion object {
+        /**
+         * [ShellTopBarOptions] for a caller that holds its menu action as a `() -> Unit` value.
+         *
+         * An `invoke` rather than a second constructor: the constructor wins wherever it applies, so
+         * a lambda literal stays unambiguous.
+         */
+        @Suppress("LongParameterList")
+        operator fun invoke(
+            menuDescription: String,
+            backDescription: String,
+            onMenu: () -> Unit,
+            centered: Boolean = false,
+            colors: TopBarColors = TopBarColors(),
+            actions: @Composable RowScope.() -> Unit = {},
+            titleContent: (@Composable (TitleBarModel?) -> Unit)? = null,
+        ): ShellTopBarOptions = ShellTopBarOptions(
+            menuDescription = menuDescription,
+            backDescription = backDescription,
+            onMenu = { _ -> onMenu() },
+            centered = centered,
+            colors = colors,
+            actions = actions,
+            titleContent = titleContent,
+        )
+    }
+}
 
 /** The leading affordance the shell's top bar shows. */
 internal enum class ShellTopBarLeadingChoice { Back, Menu, None }

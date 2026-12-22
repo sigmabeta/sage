@@ -40,16 +40,15 @@ fun AppShell(
     menuDescription: String, // localized, from the app's string table
     backDescription: String,
     snackbarHostState: SnackbarHostState,
-    onOpenMenu: () -> Unit,
 ) {
     // ShellTopBarOptions and ShellNavItem hold lambdas: build them once with remember (or as
     // singletons, like the tabs above), not inline on every recomposition.
     val tabs = remember { listOf(HomeTab, SearchTab, ProfileTab) }
-    val topBar = remember(menuDescription, backDescription, onOpenMenu) {
+    val topBar = remember(menuDescription, backDescription) {
         ShellTopBarOptions(
             menuDescription = menuDescription,
             backDescription = backDescription,
-            onMenu = onOpenMenu,
+            onMenu = { navigator -> navigator.push(SettingsScreen) },
         )
     }
     SageTabShell(
@@ -126,7 +125,10 @@ object SettingsScreen : Screen, ShellChromeScreen {
 `ShellTopBarOptions` configures the `SageTopBar` the shell draws; the shell supplies the rest:
 
 - `menuDescription` and `backDescription` are the app's localized accessibility descriptions.
-- `onMenu` is the menu action. With `onMenu == null` a root shows no leading affordance
+- `onMenu` is the menu action. It receives the shell's own `ShellNavigator`, so it can push the
+  settings screen onto the active tab from the first frame; no holder that captures
+  `LocalShellNavigator` is needed. A `{ ... }` that ignores the navigator and a `() -> Unit` value
+  are accepted too. With `onMenu == null` a root shows no leading affordance
   (`TopBarLeading.None`).
 - `centered`, `colors` and `actions` pass through to `SageTopBar`.
 - `titleContent`, when set, replaces the text title and receives the top screen's reported
@@ -393,7 +395,7 @@ its root's shared view model, that it survives pops, recomposition and a tab swi
 screen keeps its own per-screen view model and that two tabs get two shared stores.
 `StateRestorationTester` is not implemented on the JVM host, so the reset-on-entry saver and the
 tab navigator's saved-state saver are tested directly, and the recreated host above uses its own
-`SaveableStateRegistry`.
+`SaveableStateRegistry`. `SageTabShellMenuTest` taps Menu on the first frame and after a tab switch.
 
 ## Module facts
 
@@ -406,5 +408,5 @@ tab navigator's saved-state saver are tested directly, and the recreated host ab
   `:common:ui:desktop-window` (`implementation`) and coroutines (`api`); `androidMain`:
   `androidx-activity-compose` (`implementation`)
 - **Tests:** `TabShellPolicyTest` (pure decisions), `SageTabShellTest`, `SageTabShellTabListTest`,
-  `SageTabShellSharedScreenTest`,
+  `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
   `SageTabShellBrowserTest` and `ShellTabViewModelStoreTest` (Compose UI on the JVM)
