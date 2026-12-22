@@ -19,9 +19,9 @@ lives in the consuming UI layer.
   with `actual`s in `src/main/java` (`javaClass.name`, JVM/Android) and `src/jsMain`
   (simple name, JS); it backs `ListModel.layoutId()`.
 - **Text & label rows** — `SingleTextListModel`, `SmallTextListModel`,
-  `NameCaption*`/`NameCaptionValue*`, `NameCaptionValueActionListModel` (a name/caption/value
-  row with a trailing outlined action button and an optional error line), `LabelValueListModel`,
-  `LabelRatingStarListModel`, `SectionHeaderListModel`, `SubsectionHeaderListModel`.
+  `NameCaptionListModel`, `NameCaptionValueListModel`, `NameCaptionValueActionListModel` (a
+  name/caption/value row with a trailing outlined action button and an optional error line),
+  `LabelValueListModel`, `LabelRatingStarListModel`, `SectionHeaderListModel`, `SubsectionHeaderListModel`.
 - **Icon / image rows & grids** — `IconName*`, `IconNameValueListModel` (with `RowGlyph`,
   `ValueIcon` and `StatusTone` for its leading glyph and optional toned value icon),
   `Image/ImageNameCaption*`, `GridImageListModel` (+ `GridImageSize`), `WideItemListModel`,
@@ -90,12 +90,13 @@ nothing (`selectedPosition == -1`); resolve stored-value defaults first. Track t
 a `String?` in screen state: `toggleExpandedDropdown(current, tapped)` on a header click, `null`
 on a pick.
 
-## Active rows and long values
+## Active rows
 
 Row models with an `active` field mark the selected row; the built-in renderers in
 `:common:ui:composables` expose it as `selected` semantics so accessibility services report the
-active row. `NameCaptionValueListModel` caps its value at 45% of the row width, end-aligned and
-wrapping to two lines; short values stay on one vertically centred line.
+active row.
+
+## Icon, name and value rows
 
 `IconNameValueListModel(dataId, name, leading, clickAction = SageAction.Noop, value = "",
 valueIcon = null, active = false)` is a one-line status-first row: `leading` is a
@@ -105,6 +106,21 @@ valueIcon = null, active = false)` is a one-line status-first row: `leading` is 
 `valueIcon = ValueIcon(icon, tone, contentDescription)` is an optional 24 dp icon tinted by its
 `StatusTone` (`NEUTRAL`, `POSITIVE`, `CAUTION`, `NEGATIVE`, `MUTED`). With `SageAction.Noop` the
 row is not clickable. A `ValueIcon` must carry a non-blank content description.
+
+## Name/caption/value rows
+
+Both rows put a name above a caption, with an end-aligned value capped at 45% of the row's width on
+the trailing side. Their built-in renderers in `:common:ui:composables` share one layout.
+
+- `NameCaptionValueListModel(dataId, name, caption, value, clickAction, active = false)` is clickable
+  as a whole and can be the active row. The name and caption stay on one line each; the value wraps
+  to two lines, and a short value stays on one vertically centred line.
+- `NameCaptionValueActionListModel(dataId, name, caption, value, buttonLabel, buttonAction,
+  buttonEnabled = true, error = "")` has a trailing `OutlinedButton` and an optional error line under
+  the row. The row itself is not clickable: only the button sends `buttonAction`, and only when
+  `buttonEnabled`. A blank `error` hides the line. The name and value stay on one line and the
+  caption wraps to two. The value sits above the button when the row is narrower than 600 dp and
+  beside it from 600 dp.
 
 ## Form rows
 
@@ -123,16 +139,6 @@ label above the block; it is not clickable and sends no actions. Use these inste
   reports once on submit. A form field has no buttons of its own, reports every keystroke and can
   be masked or reset by the reducer.
 - `CtaListModel` is an icon-and-text clickable row with no disabled or emphasis state.
-
-**Name/caption/value with a trailing button.** `NameCaptionValueActionListModel(dataId, name,
-caption, value, buttonLabel, buttonAction, buttonEnabled = true, error = "")` is a list row (not a
-form) with a trailing `OutlinedButton` and an optional error line under the row. The row itself is
-not clickable: only the button sends `buttonAction`, and only when `buttonEnabled`. A blank `error`
-hides the line. Its renderer measures the row's own width: below 600 dp the value sits above the
-button, end-aligned, 4 dp apart, with 10 dp padding above and below the trailing column; at 600 dp
-and wider the value sits 16 dp before the button on one line, both vertically centred, with 8 dp
-vertical padding. The name is one line with an ellipsis, the caption wraps to at most two lines
-with an ellipsis, and the value is one line capped at 45% of the row width with an ellipsis.
 
 **Stable ids.** A field's `id` identifies it in
 `SageAction.TextFieldChanged(id, text)` / `SageAction.TextFieldDone(id)` and is its `dataId`. A

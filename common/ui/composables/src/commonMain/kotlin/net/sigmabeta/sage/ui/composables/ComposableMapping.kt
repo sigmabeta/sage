@@ -59,23 +59,26 @@ fun ListModel.Content(
     mod: Modifier,
     pad: PaddingValues,
 ) {
+    val modelName = this::class.simpleName ?: "Unknown"
+
     // Tag every rendered item with its model type so UI tests can select a specific kind of row
     // (e.g. a WideItem vs a NameCaptionValueItem) by `hasTestTag(type) and hasText(name)`. The tag
     // rides on `mod` — the same modifier each item applies to its clickable root — so it merges
     // with the row's text into one selectable node. Inert in production (semantics only).
     @Suppress("NAME_SHADOWING")
-    val mod = mod.testTag(this::class.simpleName ?: "Unknown")
+    val mod = mod.testTag(modelName)
     WithMeasurementComponent(
-        this::class.simpleName ?: "Unknown",
+        modelName,
         DURATION_THRESHOLD_WARNING_COMPONENT_DEVICE,
         DURATION_THRESHOLD_ERROR_COMPONENT_DEVICE,
     ) {
         // An app contributes app-owned ListModel subclasses (and can replace a built-in renderer)
         // through SageRenderers.contentFor. It is consulted inside the tag and the measurement, so
-        // app rows get both exactly like the built-ins; null falls through to the built-ins.
+        // app rows get both exactly like the built-ins; null falls through to the built-ins. The
+        // built-ins apply the debug overlay themselves, so only an app row needs it added here.
         val appContent = LocalSageRenderers.current.contentFor(this)
         if (appContent != null) {
-            appContent(this, sink, debug, mod, pad)
+            appContent(this, sink, debug, mod.listItemDebugOverlay(modelName), pad)
         } else {
             BuiltInContent(sink, debug, mod, pad)
         }
