@@ -38,6 +38,12 @@ catalog from SAGE's `gradle/libs.versions.toml` and turns on typesafe project ac
 ```kotlin
 // The settings plugin is its own build, included here so that it resolves before any catalog exists.
 pluginManagement {
+    // Listed here because sage.settings itself brings the Android and Kotlin plugins, before it can add repositories.
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
     includeBuild("sage/sage-build-logic/sage-settings")
 }
 
@@ -62,14 +68,30 @@ rootProject.name = "my-app"
 [`sage-build-logic/sage-settings/README.md`](../sage-build-logic/sage-settings/README.md) says what each part
 does and what an app can still add itself.
 
-In your root `build.gradle.kts`, declare (but don't apply) the plugins needed by the base convention plugins so their JARs land on the build-script classpath:
+**The `repositories` block is required.** `sage.settings` brings the Android and Kotlin Gradle plugins with it, and
+Gradle resolves them before the plugin runs and can add a repository. Keep the order: the plugin portal comes last.
+Without `google()` the build stops with:
+
+```
+Could not resolve all artifacts for configuration 'classpath'.
+> Could not find com.android.tools.build:gradle:<version>.
+```
+
+The Android and Kotlin plugins come from the settings so that adding a module or editing the catalog does not make
+Gradle process every library again, and so that apps on one machine share the results; see
+[Android and Kotlin plugins](../sage-build-logic/sage-settings/README.md#android-and-kotlin-plugins). Their catalog
+aliases (`android-application`, `android-library`, `android-test`, `kotlin-jvm`, `kotlin-multiplatform`) therefore have
+no version, and a script that names one, even the same one, fails with "already on the classpath with an unknown
+version".
+
+In your root `build.gradle.kts`, declare (but don't apply) the other plugins the base convention plugins need, so their
+JARs land on the build-script classpath. The Android and Kotlin plugins need no line here; an existing
+`alias(libs.plugins.android.library) apply false` does no harm.
 
 ```kotlin
 plugins {
-    alias(libs.plugins.android.library) apply false
     alias(libs.plugins.detekt) apply false
     alias(libs.plugins.ktlint) apply false
-    alias(libs.plugins.kotlin.jvm) apply false
 }
 ```
 

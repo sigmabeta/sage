@@ -8,7 +8,7 @@
 //
 // It is a script, not a plugin, on purpose: a plugin applied in the root `plugins {}` block puts the
 // build-logic classpath into the root's class loader, and every other project's versioned plugin alias
-// then fails with "already on the classpath with an unknown version".
+// (Compose, Metro, serialization) then fails with "already on the classpath with an unknown version".
 //
 // This script covers only the root project's own NodeJsEnvSpec and the root Yarn environment. Each JS
 // project's NodeJsEnvSpec defaults to downloading Node and the root cannot change that, so the JS
@@ -27,8 +27,8 @@ fun kotlinJsClass(name: String): Class<*> = try {
 } catch (error: ClassNotFoundException) {
     throw GradleException(
         "js-toolchain.gradle.kts: Kotlin/JS type $name is not on the root project's classpath. " +
-            "Apply the Kotlin Multiplatform plugin in the root's plugins block (apply false), and update this " +
-            "script if the type was renamed.",
+            "The settings bring it with sage.settings (sage.build.settings in SAGE); update this script if the " +
+            "type was renamed.",
         error,
     )
 }

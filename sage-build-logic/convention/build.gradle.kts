@@ -25,8 +25,8 @@ kotlin {
 }
 
 // The builds the TestKit tests run see the plugin's runtime dependencies plus the plugins the convention only
-// compiles against (a consuming build's root brings them). They resolve as one graph, as they do in an app's
-// build: resolved apart, the Android tools libraries Paparazzi brings would shadow the newer ones AGP needs.
+// compiles against (a consuming build's settings and root bring them). They resolve as one graph, as they do in an
+// app's build: resolved apart, the Android tools libraries Paparazzi brings would shadow the newer ones AGP needs.
 val testKitPlugins: Configuration = configurations.create("testKitPlugins") {
     isCanBeConsumed = false
     extendsFrom(configurations.implementation.get(), configurations.runtimeOnly.get())
@@ -85,7 +85,7 @@ dependencies {
 
     testImplementation(libs.kotlin.test.junit)
     // The app and browser-app plugin tests apply the plugins to a ProjectBuilder project, which needs the same
-    // Gradle plugins the consuming build's root puts on the classpath.
+    // Gradle plugins the consuming build's settings and root put on the classpath.
     testImplementation(libs.android.gradlePlugin)
     testImplementation(libs.detekt.gradlePlugin)
     testImplementation("org.jlleitschuh.gradle.ktlint:org.jlleitschuh.gradle.ktlint.gradle.plugin:${libs.versions.ktlintGradle.get()}")
