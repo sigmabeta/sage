@@ -103,7 +103,7 @@ class SageDesktopAppTelemetryEndpointBuildTest {
         )
         assertGenerated("", "")
 
-        File(build.dir, "build").deleteRecursively()
+        build.run("clean")
         assertEquals(TaskOutcome.FROM_CACHE, build.run("classes").task(":compileKotlin")?.outcome)
     }
 
