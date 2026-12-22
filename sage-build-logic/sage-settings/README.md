@@ -39,8 +39,10 @@ versions. It does not apply them.
 **Why.** Gradle keeps the result of processing a library (unpacking an AAR, dexing a jar) under a key that includes the
 class loader of the plugin doing it, parents included. A plugin declared in the root build script sits below the `libs`
 and `projects` accessors Gradle generates, so every new module and every catalog edit changed the key, and Gradle
-processed and stored every library again. Loaded from the settings, the plugins sit above the accessors, and every app
-with the same `sage-settings` build, and SAGE inside it, shares one key.
+processed and stored every library again. Loaded from the settings, the plugins sit above the accessors, and the
+modules of every app with the same `sage-settings` build, and SAGE's modules inside it, share one key. The two
+build-logic builds are not covered: their Kotlin plugin comes from `kotlin-dsl`, below their own accessors, so a
+catalog edit still processes their few libraries again.
 
 **What follows.**
 
@@ -52,9 +54,12 @@ with the same `sage-settings` build, and SAGE inside it, shares one key.
 - Everything on this build's runtime classpath, its own code included, is part of every key. A change here makes each
   app process its libraries once more, so keep the dependencies and the code small. Paparazzi, Compose, Metro and
   anything else that compiles against the Android or Kotlin plugins belongs in `:convention`, below them.
+- A local build run with `--scan` may process the libraries again: Gradle then puts the Develocity plugin at another
+  place on the classpath, which changes the key.
 
 `sage.build.settings` is for SAGE's own settings only: it loads the same classpath and adds the `sageSettings`
-extension, without the repositories, catalog and copy described below.
+extension. It does nothing else described below: no repositories, catalog, project accessors or copy, and no remote
+cache from the environment.
 
 ## What it does when applied
 

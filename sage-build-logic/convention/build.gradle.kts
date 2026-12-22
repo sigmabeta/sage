@@ -65,8 +65,8 @@ dependencies {
     // the convention plugin's runtime classpath, not just its compile classpath.
     implementation(libs.metro.gradlePlugin)
     // Not compileOnly: SageScreenshotModulePlugin applies "app.cash.paparazzi" by id, so the
-    // plugin must be on the build-logic runtime classpath (unlike AGP/Kotlin, which consuming
-    // modules already bring via their own plugins blocks).
+    // plugin must be on the build-logic runtime classpath (unlike AGP/Kotlin, which the consuming
+    // build's settings already bring).
     implementation(libs.paparazzi)
     // implementation, not compileOnly: SageComposeUiTestModulePlugin applies "org.jetbrains.compose"
     // by id AND reads its ComposePlugin.Dependencies (compose.desktop.currentOs), so the

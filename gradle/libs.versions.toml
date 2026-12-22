@@ -50,7 +50,7 @@ composeHotReload = "1.3.0"
 detekt = "2.0.0-alpha.7"
 # dbus-java — desktop JVM D-Bus bindings (core plus the native unixsocket transport).
 dbusJava = "5.0.0"
-# Keep equal to the version in settings.gradle.kts, which cannot read this catalog.
+# The Build Scan plugin sage-settings brings, to SAGE and to every app.
 develocity = "4.4.2"
 ktlintGradle = "14.2.0"
 # Pins the ktlint engine used by the Gradle plugin to the version the old ktlint-check.sh
