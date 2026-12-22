@@ -17,7 +17,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.di` | Modules wiring Metro / DI graphs | Metro compiler plugin (`dev.zacsweers.metro`), `di` |
 | `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory, action delay and scene viewport |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
-| `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](../sage-build-logic/sage-settings/README.md)) | repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
+| `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](../sage-build-logic/sage-settings/README.md)) | the Android and Kotlin plugins on the classpath, repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
 | `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension (each platform's version, and whether the build is a nightly); `printAppVersion`; the helpers on the build script's classpath |
 | `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion` |
 | `sage.jvm.app` | The modules of a JVM service or command-line tool (alongside `sage.jvm`) | `sage.app.versioning`, `Implementation-Version` in every jar's manifest, `printAppVersion` defaulting to desktop |
@@ -427,7 +427,8 @@ for the app's own checks.
 `doFirst`/`doLast`). Gradle keys a task's actions and type by the classloader that holds them, so one added from a
 build script or a SAGE plugin would change the cache key with every script edit or SAGE bump and rebuild every module;
 its key holds only a relative command line, the CMake configure arguments, the module's and shared sources (relative
-paths and contents) and the version pin, so every machine shares entries. The configure tasks are not cached; they
+paths and contents) and the version pin, so every machine shares entries. (The Android and Kotlin plugins load
+[from the settings](../sage-build-logic/sage-settings/README.md#android-and-kotlin-plugins) for the same reason.) The configure tasks are not cached; they
 read the whole module and shared directories, so adding a source file to a project that globs configures again.
 
 The bundle leaves the module as two consumable variants, `productionWebBundleElements` and
@@ -463,7 +464,8 @@ Kotlin/JS must use the Node and Yarn on the machine (Node 22 and Yarn 1.x), beca
 repositories that `FAIL_ON_PROJECT_REPOS` rejects. `gradle/js-toolchain.gradle.kts` sets that on the **root** project;
 apply it there with `apply(from = "sage/gradle/js-toolchain.gradle.kts")`. It is a script rather than a plugin because
 a plugin applied in the root's `plugins {}` block puts the build-logic classpath into the root's class loader, which
-breaks every other project's versioned plugin alias. Yarn resolutions stay in the app.
+breaks every other project's versioned plugin alias. The Kotlin/JS types the script needs come from the settings with
+the Kotlin plugin, so the root need not declare it. Yarn resolutions stay in the app.
 
 **Isolated projects and Kotlin/JS.** With `org.gradle.isolated-projects=true`, a build that enables the JS target
 (`-Psage.js=true`) fails at configuration with `Project ':x' cannot access 'Project.plugins' functionality on another

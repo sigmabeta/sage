@@ -1,11 +1,12 @@
 includeBuild("sage-build-logic")
 
-// The settings plugin for apps. SAGE does not apply it; it is here so that the gate runs its tests.
+// Also included in pluginManagement below, for its plugins. Here so that the gate runs its tests.
 if (gradle.parent == null) {
     includeBuild("sage-build-logic/sage-settings")
 }
 
 pluginManagement {
+    includeBuild("sage-build-logic/sage-settings")
     repositories {
         google()
         mavenCentral()
@@ -13,22 +14,13 @@ pluginManagement {
     }
 }
 
+// Brings the Android and Kotlin plugins, from the same class loader as in an app; see the sage-settings README.
 plugins {
-    id("com.gradle.develocity") version "4.4.2"
+    id("sage.build.settings")
 }
 
-develocity {
-    buildScan {
-        // Free public Build Scan service (scans.gradle.com) — accept its terms non-interactively.
-        termsOfUseUrl = "https://gradle.com/help/legal-terms-of-use"
-        termsOfUseAgree = "yes"
-
-        // Auto-publish on CI only; locally publish on demand with `--scan` (which overrides
-        // this predicate). Reading via providers keeps it configuration-cache safe.
-        val isCi = providers.environmentVariable("CI").isPresent
-        publishing.onlyIf { isCi }
-        if (isCi) tag("CI")
-    }
+sageSettings {
+    publishBuildScansOnCi()
 }
 
 buildCache {

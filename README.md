@@ -43,6 +43,11 @@ and the reference for how an app is put together.
 
    ```kotlin
    pluginManagement {
+       repositories {
+           google()
+           mavenCentral()
+           gradlePluginPortal()
+       }
        includeBuild("sage/sage-build-logic/sage-settings")
    }
 
