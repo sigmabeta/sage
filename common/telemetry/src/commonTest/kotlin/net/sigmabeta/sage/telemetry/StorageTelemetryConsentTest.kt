@@ -2,20 +2,26 @@
 
 package net.sigmabeta.sage.telemetry
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import net.sigmabeta.sage.storage.common.Storage
 import net.sigmabeta.sage.testing.FakeStorage
 import net.sigmabeta.sage.testing.RecordingHatchet
 import net.sigmabeta.sage.testing.SaveVisibility
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class StorageTelemetryConsentTest {
     private val hatchet = RecordingHatchet()
@@ -90,38 +96,229 @@ class StorageTelemetryConsentTest {
 
     @Test
     fun `the last of several quick choices wins on disk whatever order the saves land in`() = runTest {
-        listOf(listOf(true, false), listOf(false, true), listOf(false, true, false), listOf(true, false, true))
-            .forEach { choices ->
-                val storage = FakeStorage(
-                    // The opposite of the first choice, so every choice is a change.
-                    initial = mapOf(KEY to (!choices.first()).toString()),
-                    saveVisibility = SaveVisibility.DEFERRED,
-                )
-                val consent = StorageTelemetryConsent(storage, backgroundScope, hatchet)
-                consent.enabled.first()
+        val rows = listOf(
+            listOf(true, false),
+            listOf(false, true),
+            listOf(false, true, false),
+            listOf(true, false, true),
+        )
+        val results = rows.map { choices ->
+            // The opposite of the first choice, so every choice is a change.
+            val storage = deferredStorage(holding = !choices.first())
+            val consent = loadedConsent(storage)
 
-                choices.forEach(consent::setEnabled)
-                landNewestFirst(storage)
+            choices.forEach(consent::setEnabled)
+            landOneByOne(storage) { pending -> pending - 1 }
 
-                assertEquals(choices.last().toString(), storage.raw(KEY), "on disk after $choices")
-                assertEquals(choices.last(), consent.isEnabled(), "in memory after $choices")
-            }
+            listOf(storage.raw(KEY).toBoolean(), consent.isEnabled())
+        }
+
+        assertEquals(rows.map { listOf(it.last(), it.last()) }, results, "disk and memory after $rows")
     }
 
     @Test
     fun `an opt-out never flickers back on while earlier choices land`() = runTest {
-        val storage = FakeStorage(saveVisibility = SaveVisibility.DEFERRED)
-        val consent = StorageTelemetryConsent(storage, backgroundScope, hatchet)
-        consent.enabled.first()
-        consent.setEnabled(false)
-        consent.setEnabled(true)
-        consent.setEnabled(false)
+        val storage = deferredStorage(holding = true)
+        val consent = loadedConsent(storage)
+        listOf(false, true, false).forEach(consent::setEnabled)
         val seen = mutableListOf<Boolean>()
         backgroundScope.launch { consent.enabled.collect { seen += it } }
 
-        landNewestFirst(storage)
+        landOneByOne(storage) { 0 }
 
         assertEquals(listOf(false), seen)
+    }
+
+    @Test
+    fun `an opt-out after a timed-out opt-in survives the late save in either order`() = runTest {
+        listOf<(Int) -> Int>({ 0 }, { pending -> pending - 1 }).forEach { pick ->
+            val storage = deferredStorage(holding = false)
+            val consent = loadedConsent(storage)
+
+            consent.setEnabled(true)
+            advanceTimeBy(1.minutes)
+            consent.setEnabled(false)
+            assertEquals(listOf<Any>("true", "false"), storage.pendingSaves.map { it.value })
+            landOneByOne(storage, pick)
+
+            assertEquals("false", storage.raw(KEY))
+            assertFalse(consent.isEnabled())
+        }
+    }
+
+    @Test
+    fun `an opt-in that lands after a timed-out opt-out lands stays on`() = runTest {
+        val storage = deferredStorage(holding = true)
+        val consent = loadedConsent(storage)
+
+        consent.setEnabled(false)
+        advanceTimeBy(1.minutes)
+        storage.flushSaves()
+        runCurrent()
+        consent.setEnabled(true)
+        landOneByOne(storage) { 0 }
+
+        assertEquals("true", storage.raw(KEY))
+        assertTrue(consent.isEnabled())
+    }
+
+    @Test
+    fun `an opt-out that times out and lands after a new opt-in wins`() = runTest {
+        val storage = deferredStorage(holding = true)
+        val consent = loadedConsent(storage)
+
+        consent.setEnabled(false)
+        advanceTimeBy(1.minutes)
+        consent.setEnabled(true)
+        landOneByOne(storage) { 0 }
+
+        // It can't be told from another writer's opt-out, so disk and memory both follow it.
+        assertEquals("false", storage.raw(KEY))
+        assertFalse(consent.isEnabled())
+    }
+
+    @Test
+    fun `an opt-out repeated after a late opt-in landed over its save is saved again`() = runTest {
+        val storage = deferredStorage(holding = false)
+        val consent = loadedConsent(storage)
+        consent.setEnabled(true)
+        advanceTimeBy(1.minutes)
+        consent.setEnabled(false)
+
+        // Off lands over off, which can't be seen, so it still counts as in flight. The late on follows.
+        storage.flushSave(1)
+        runCurrent()
+        consent.setEnabled(true)
+        storage.flushSave(0)
+        runCurrent()
+        consent.setEnabled(false)
+        advanceTimeBy(1.minutes)
+        landOneByOne(storage) { 0 }
+
+        assertEquals("false", storage.raw(KEY))
+        assertFalse(consent.isEnabled())
+    }
+
+    @Test
+    fun `a write to another key does not pass for an opt-out landing`() = runTest {
+        val storage = ReemittingStorage(holding = "false")
+        val consent = loadedConsent(storage)
+        consent.setEnabled(true)
+        advanceTimeBy(1.minutes)
+        consent.setEnabled(false)
+
+        // Another key was written: the same off again, with both saves still to land.
+        storage.reemit()
+        runCurrent()
+        storage.land(1)
+        runCurrent()
+        storage.land(0)
+        runCurrent()
+        assertFalse(consent.isEnabled())
+        storage.landAll { runCurrent() }
+
+        assertEquals("false", storage.value)
+        assertFalse(consent.isEnabled())
+    }
+
+    @Test
+    fun `an opt-out that failed to save is saved at the next emission`() = runTest {
+        val storage = ReemittingStorage(holding = "true")
+        val consent = loadedConsent(storage)
+        storage.saveFailure = IllegalStateException("disk full")
+        consent.setEnabled(false)
+        storage.saveFailure = null
+
+        storage.reemit()
+        runCurrent()
+        storage.landAll { runCurrent() }
+
+        assertEquals("false", storage.value)
+    }
+
+    @Test
+    fun `a CancellationException from the save itself is contained`() = runTest {
+        val storage = ReemittingStorage(holding = "true")
+        val consent = loadedConsent(storage)
+        storage.saveFailure = CancellationException("store closed")
+
+        consent.setEnabled(false)
+        assertFalse(consent.isEnabled())
+        storage.saveFailure = null
+        consent.setEnabled(false)
+        storage.landAll { runCurrent() }
+
+        assertEquals("false", storage.value)
+    }
+
+    @Test
+    fun `an opt-out made elsewhere is not undone by a late opt-in from here`() = runTest {
+        val storage = deferredStorage(holding = true)
+        val consent = loadedConsent(storage)
+        consent.setEnabled(false)
+        landOneByOne(storage) { 0 }
+        consent.setEnabled(true)
+        advanceTimeBy(1.minutes)
+
+        // On in one tab, then off in another, then this tab's own late save.
+        storage.writeExternally(KEY, "true")
+        runCurrent()
+        storage.writeExternally(KEY, "false")
+        runCurrent()
+        assertFalse(consent.isEnabled())
+        landOneByOne(storage) { 0 }
+
+        assertEquals("false", storage.raw(KEY))
+        assertFalse(consent.isEnabled())
+    }
+
+    @Test
+    fun `two writers with opposite choices settle on one value and stop saving`() = runTest {
+        listOf(listOf(true, false), listOf(false, true)).forEach { (here, there) ->
+            val storage = deferredStorage(holding = false)
+            val tabs = listOf(loadedConsent(storage), loadedConsent(storage))
+
+            tabs[0].setEnabled(here)
+            tabs[1].setEnabled(there)
+            advanceTimeBy(1.minutes)
+            landOneByOne(storage) { pending -> pending - 1 }
+
+            assertEquals(listOf(storage.raw(KEY).toBoolean()), tabs.map { it.isEnabled() }.distinct())
+        }
+    }
+
+    @Test
+    fun `no interleaving of one writer loses the last opt-out`() = runTest {
+        repeat(INTERLEAVINGS) { seed ->
+            val random = Random(seed)
+            val storage = ReemittingStorage(holding = random.nextBoolean().toString())
+            val consent = loadedConsent(storage)
+            repeat(STEPS) { step(random, storage, listOf(consent)) }
+
+            consent.setEnabled(false)
+            repeat(STEPS) {
+                step(random, storage, writers = emptyList())
+                assertFalse(consent.isEnabled(), "seed $seed")
+            }
+            quiesce(random, storage, "seed $seed")
+
+            assertEquals("false", storage.value, "seed $seed")
+            assertFalse(consent.isEnabled(), "seed $seed")
+        }
+    }
+
+    @Test
+    fun `no interleaving of two writers saves forever or leaves them disagreeing with storage`() = runTest {
+        repeat(INTERLEAVINGS) { seed ->
+            val random = Random(seed)
+            val storage = ReemittingStorage(holding = random.nextBoolean().toString())
+            val tabs = listOf(loadedConsent(storage), loadedConsent(storage))
+            repeat(STEPS) { step(random, storage, tabs) }
+
+            quiesce(random, storage, "seed $seed")
+
+            assertEquals(List(2) { storage.value.toBoolean() }, tabs.map { it.isEnabled() }, "seed $seed")
+        }
     }
 
     @Test
@@ -210,16 +407,87 @@ class StorageTelemetryConsentTest {
         assertTrue("Telemetry consent save failed" in hatchet.entries.single().message)
     }
 
-    /** Lands every save, newest first, until none is left: the order that breaks a naive last-write-wins. */
-    private fun TestScope.landNewestFirst(storage: FakeStorage) {
+    private fun deferredStorage(holding: Boolean) =
+        FakeStorage(mapOf(KEY to holding.toString()), saveVisibility = SaveVisibility.DEFERRED)
+
+    private suspend fun TestScope.loadedConsent(storage: Storage): StorageTelemetryConsent =
+        StorageTelemetryConsent(storage, backgroundScope, hatchet).also { it.enabled.first() }
+
+    /** Lands saves one at a time, each seen before the next, until none is left. [pick] takes the count. */
+    private fun TestScope.landOneByOne(storage: FakeStorage, pick: (Int) -> Int) {
         runCurrent()
+        var landed = 0
         while (storage.pendingSaves.isNotEmpty()) {
-            storage.flushSaves(order = storage.pendingSaves.indices.reversed().toList())
+            check(landed++ < MAX_SAVES) { "saving never stops" }
+            storage.flushSave(pick(storage.pendingSaves.size))
             runCurrent()
+        }
+    }
+
+    /** One random event: a choice by one of [writers], a save landing, another key written, or time passing. */
+    private fun TestScope.step(random: Random, storage: ReemittingStorage, writers: List<TelemetryConsent>) {
+        when (random.nextInt(until = 5)) {
+            0, 1 -> writers.randomOrNull(random)?.setEnabled(random.nextBoolean())
+            2 -> if (storage.pending.isNotEmpty()) storage.land(random.nextInt(storage.pending.size))
+            3 -> storage.reemit()
+            4 -> advanceTimeBy(random.nextInt(until = 8).seconds)
+        }
+        if (random.nextBoolean()) runCurrent()
+    }
+
+    /** Lands what is left in a random order, with time for every timeout, until nothing more is saved. */
+    private fun TestScope.quiesce(random: Random, storage: ReemittingStorage, message: String) {
+        var landed = 0
+        do {
+            while (storage.pending.isNotEmpty()) {
+                assertTrue(landed++ < MAX_SAVES, "saving never stops: $message")
+                storage.land(random.nextInt(storage.pending.size))
+                runCurrent()
+            }
+            advanceTimeBy(1.minutes)
+        } while (storage.pending.isNotEmpty())
+    }
+
+    /** Like a DataStore: saves land when told to, in any order, and every write emits, changed or not. */
+    private class ReemittingStorage(holding: String) : Storage by FakeStorage() {
+        private val emissions = MutableSharedFlow<String?>(replay = 1, extraBufferCapacity = 1_000)
+        val pending = mutableListOf<String>()
+        var saveFailure: Throwable? = null
+        var value: String = holding
+            private set
+
+        init {
+            reemit()
+        }
+
+        override fun saveString(key: String, value: String) {
+            saveFailure?.let { throw it }
+            pending += value
+        }
+
+        override fun savedStringFlow(key: String): Flow<String?> = emissions
+
+        fun land(index: Int) {
+            value = pending.removeAt(index)
+            reemit()
+        }
+
+        fun landAll(afterEach: () -> Unit) {
+            while (pending.isNotEmpty()) {
+                land(0)
+                afterEach()
+            }
+        }
+
+        fun reemit() {
+            check(emissions.tryEmit(value))
         }
     }
 
     private companion object {
         const val KEY = "setting.telemetry.enabled"
+        const val INTERLEAVINGS = 2_000
+        const val STEPS = 12
+        const val MAX_SAVES = 200
     }
 }

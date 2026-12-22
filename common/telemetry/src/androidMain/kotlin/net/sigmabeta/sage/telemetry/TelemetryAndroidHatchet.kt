@@ -8,12 +8,16 @@ import net.sigmabeta.sage.logging.Hatchet
  * ring) whose errors also go to [forwarder]. A subclass rather than a [TelemetryHatchet] wrapper, so
  * its errors keep one ring and its lines keep the calling code's tag.
  */
-class TelemetryAndroidHatchet(
+class TelemetryAndroidHatchet internal constructor(
     enabled: Boolean,
     fallbackTag: String,
     private val forwarder: TelemetryErrorForwarder,
-) : AndroidHatchet(enabled, fallbackTag),
+    stackOf: (Throwable) -> Array<StackTraceElement>,
+) : AndroidHatchet(enabled, fallbackTag, stackOf),
     TelemetryForwardingHatchet {
+    constructor(enabled: Boolean, fallbackTag: String, forwarder: TelemetryErrorForwarder) :
+        this(enabled, fallbackTag, forwarder, Throwable::getStackTrace)
+
     override val unforwarded: Hatchet = UnforwardedHatchet({ recentErrors }, ::logUnforwarded)
 
     override fun log(severity: Int, message: String) {

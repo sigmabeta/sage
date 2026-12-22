@@ -16,7 +16,7 @@ text leaves the device. See
 | `TelemetryAction.kt` | `interface TelemetryAction`, implemented by the app's enum of allowed actions. `recordAction` accepts only enum entries. |
 | `TelemetryDetail.kt` | An action's detail. `TelemetryDetail.of(…)` takes enums and booleans and nothing else: `album`, `on`, `kind=album`, `large_font=on`. |
 | `TelemetryConsent.kt` | `interface TelemetryConsent` (`enabled`, `isEnabled()`, `setEnabled()`) and `AlwaysOnTelemetryConsent` for servers. |
-| `StorageTelemetryConsent.kt` | The stored choice, under `setting.telemetry.enabled`. On by default, but reads as off until the stored value has loaded, and if it can't be read. The last of several quick choices wins, on disk too: one save is in flight at a time, because a backend may land two in either order. |
+| `StorageTelemetryConsent.kt` | The stored choice, under `setting.telemetry.enabled`. On by default, but reads as off until the stored value has loaded, and if it can't be read. The last choice wins, on disk too, even if saves land late or out of order; where storage can't say who wrote a value, off wins. |
 | `InstallIdStore.kt` | The Install id: a random UUID made on first read and kept under `telemetry.install_id`. |
 | `TelemetrySession.kt` | This launch's Session id, in memory only. |
 | `TelemetryEndpoint.kt` | The collector's URL and write token. A blank URL turns reporting off; `toString()` hides the token. |
@@ -57,7 +57,8 @@ fun Telemetry.recordImportFinished(files: Long) =
 Every app does the same four things:
 
 1. List `TelemetryBindings` and one consent container in the graph's `bindingContainers`. The graph
-   must already bind `Storage` and the app's `CoroutineScope`.
+   must already bind `Storage`; the stored-consent container also needs the app's `CoroutineScope` and
+   `Hatchet`.
 2. Provide one `TelemetryReporter`, `@SingleIn(AppScope::class)`, with the platform's row below.
 3. Make one `TelemetryErrorForwarder` and give it to the app's logger.
 4. At launch, call `reporter.start()` and `errorForwarder.attach(reporter.telemetry)`.

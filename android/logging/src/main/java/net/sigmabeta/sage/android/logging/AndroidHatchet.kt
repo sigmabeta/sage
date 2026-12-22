@@ -27,6 +27,13 @@ open class AndroidHatchet internal constructor(
     constructor(enabled: Boolean = BuildConfig.DEBUG, fallbackTag: String = DEFAULT_FALLBACK_TAG) :
         this(enabled, fallbackTag, LogcatOutput, Throwable::getStackTrace)
 
+    /** For a subclass whose tests need a stack of their own. */
+    protected constructor(
+        enabled: Boolean,
+        fallbackTag: String,
+        stackOf: (Throwable) -> Array<StackTraceElement>,
+    ) : this(enabled, fallbackTag, LogcatOutput, stackOf)
+
     /** Sends [line] to [output], split at newlines and into chunks that fit logcat's limit. */
     override fun write(severity: Int, tag: String?, line: String) {
         if (line.length < MAX_LOG_LENGTH) {

@@ -18,12 +18,25 @@ import kotlin.time.Duration.Companion.seconds
  * anything else stored) reads as on: Telemetry is on by default.
  *
  * The stored value is read on [scope], so [isEnabled] is false until that first read lands. If the read
- * fails, consent is off unless the user chooses again in this launch.
+ * fails, consent is off unless the user chooses again in this launch. Storage failures are logged
+ * through [hatchet] and never thrown.
  *
- * The last choice wins, in memory at once and in storage once saves have landed. A backend may land
- * two saves of one key in either order (DataStore), so only one save is in flight at a time: a choice
- * made meanwhile is saved when the first has been read back, or after [LANDING_TIMEOUT] if it never is.
- * Storage failures are logged through [hatchet] and never thrown.
+ * The last choice wins, in memory at once and in storage once saves have landed. A backend may land two
+ * saves of one key in either order (DataStore), and another writer may change the key (a second browser
+ * tab), so:
+ *
+ * - One save is in flight at a time. It has landed when storage changes to its value. A choice made
+ *   meanwhile is saved then, or after [LANDING_TIMEOUT] if that never happens.
+ * - Off is defended: until storage is known to have settled on it, a change to on is answered by saving
+ *   off again. Once an on save has timed out it could land at any moment, so off is defended for the
+ *   rest of the launch.
+ * - On is never defended: with no save of ours in flight, a change to off is followed. So two writers
+ *   can't answer each other forever.
+ *
+ * Where storage can't say who wrote a value, off wins. That costs a choice of on in two cases: an off
+ * save that timed out lands after the user chose on, and another writer chooses on while off is
+ * defended here. One case can't be told apart at all: another writer's off that arrives while an off
+ * of ours is in flight counts as ours, so an on chosen here in that moment is saved over it.
  */
 class StorageTelemetryConsent(
     private val storage: Storage,
@@ -34,23 +47,65 @@ class StorageTelemetryConsent(
 
     /**
      * @property stored what storage last held; null until it has been read.
-     * @property choice what the user chose here, until storage is known to hold it.
+     * @property choice what the user chose, for as long as it overrides or defends [stored].
      * @property saving the save in flight, if any.
+     * @property overtaken the off save during which storage changed to on. It may have landed unseen before that.
+     * @property lateOn an on save timed out, so it may still land.
      * @property unreadable reading failed, so [stored] is only the off we assume and no save is read back.
      */
     private data class State(
         val stored: Boolean? = null,
         val choice: Boolean? = null,
         val saving: Save? = null,
+        val overtaken: Save? = null,
+        val lateOn: Boolean = false,
         val unreadable: Boolean = false,
     ) {
         val enabled: Boolean? get() = choice ?: stored
 
-        /** This state once nothing is in flight: with the save it still needs, or settled. */
-        fun next(): State = when {
-            choice == null -> this
-            choice == stored && !unreadable -> copy(choice = null)
-            else -> copy(saving = Save(choice))
+        /** Storage holds the choice, and no save of ours can change that. */
+        private val isSettled: Boolean
+            get() = choice == stored && !unreadable && (choice == true || !lateOn)
+
+        /** With nothing in flight: lets go of a settled choice, and keeps any other without saving it. */
+        fun settled(): State = if (isSettled) copy(choice = null) else this
+
+        /** With nothing in flight: lets go of a settled choice, and saves any other. */
+        fun next(): State = if (choice == null || isSettled) copy(choice = null) else copy(saving = Save(choice))
+
+        /** After storage emits [value]. */
+        fun read(value: Boolean): State = when {
+            stored == null -> copy(stored = value).next()
+
+            // Any write to a DataStore emits every key again, so this says nothing about a save of ours.
+            // It is a chance to retry an opt-out that failed to save.
+            value == stored -> if (value && saving == null && choice == false) next() else this
+
+            else -> copy(stored = value).changed()
+        }
+
+        // [stored] is new.
+        private fun changed(): State = when {
+            // On, over a choice of off: a late save or another writer.
+            stored == true && choice == false -> copy(saving = Save(false))
+
+            // On, while an earlier off is in flight: that off may still land.
+            stored == true && saving?.value == false -> copy(overtaken = saving)
+
+            // Off, and not ours: it wins over a choice of on, and is defended like one made here.
+            stored == false && saving == null -> copy(choice = false).settled()
+
+            // Our save landed.
+            else -> copy(saving = null).next()
+        }
+
+        /** After [save] threw, or [timedOut] waiting for it to land. */
+        fun ended(save: Save, timedOut: Boolean): State {
+            if (saving !== save) return this
+            val ended = copy(saving = null, lateOn = lateOn || (timedOut && save.value))
+            // Trying the same value again at once would fail the same way; [read] retries an opt-out. An
+            // overtaken save is not a failed one, and each retry takes another change to on.
+            return if (choice == save.value && overtaken !== save) ended else ended.next()
         }
     }
 
@@ -77,11 +132,7 @@ class StorageTelemetryConsent(
         if (state.stored == null || state.saving != null) chosen else chosen.next()
     }
 
-    private fun onStored(value: Boolean) = change { state ->
-        val read = state.copy(stored = value)
-        // While another value is being saved, this is an older one. The choice stands.
-        if (state.saving == null || state.saving.value == value) read.copy(saving = null).next() else read
-    }
+    private fun onStored(value: Boolean) = change { it.read(value) }
 
     private fun onUnreadable() = change { it.copy(stored = false, saving = null, unreadable = true).next() }
 
@@ -98,24 +149,15 @@ class StorageTelemetryConsent(
     }
 
     private fun save(save: Save) {
-        containFailure(hatchet, "consent save", onFailure = { abandon(save) }) {
-            storage.saveBoolean(KEY, save.value)
-            scope.launch {
-                delay(LANDING_TIMEOUT)
-                abandon(save)
-            }
+        // Not a suspending call, so a CancellationException from it is the storage's own failure.
+        val accepted = containNonSuspending(hatchet, "consent save") { storage.saveBoolean(KEY, save.value) }
+        if (!accepted) {
+            change { it.ended(save, timedOut = false) }
+            return
         }
-    }
-
-    /**
-     * Stops waiting for [save], which may still land. A newer choice is saved even if storage seems to hold
-     * it already; the same one is not tried again.
-     */
-    private fun abandon(save: Save) = change { state ->
-        when {
-            state.saving !== save -> state
-            state.choice == save.value -> state.copy(saving = null)
-            else -> state.copy(saving = state.choice?.let(::Save))
+        scope.launch {
+            delay(LANDING_TIMEOUT)
+            change { it.ended(save, timedOut = true) }
         }
     }
 

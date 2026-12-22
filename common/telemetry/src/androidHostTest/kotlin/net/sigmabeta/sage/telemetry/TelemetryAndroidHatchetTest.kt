@@ -35,4 +35,11 @@ class TelemetryAndroidHatchetTest {
         assertEquals("TelemetryAndroidHatchetTest", hatchet.recentErrors.single().tag)
         assertTrue(telemetry.calls.isEmpty())
     }
+
+    @Test
+    fun `an error with no caller frame is sent under the app's fallback tag`() {
+        TelemetryAndroidHatchet(false, "Sample", forwarder, stackOf = { emptyArray() }).e("Lost")
+
+        assertEquals(listOf<FakeTelemetry.Call>(FakeTelemetry.Call.Error("Sample")), telemetry.calls)
+    }
 }
