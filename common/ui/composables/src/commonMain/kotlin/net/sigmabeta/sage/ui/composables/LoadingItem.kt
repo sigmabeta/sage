@@ -25,7 +25,6 @@ import net.sigmabeta.sage.ui.composables.previews.WideItemConstants
 import net.sigmabeta.sage.ui.composables.subs.ElevatedPill
 import net.sigmabeta.sage.ui.composables.subs.ElevatedRoundRect
 import net.sigmabeta.sage.ui.composables.subs.Flasher
-import net.sigmabeta.sage.ui.composables.utils.nextPercentageFloat
 import net.sigmabeta.sage.components.LoadingType
 import kotlin.random.Random
 

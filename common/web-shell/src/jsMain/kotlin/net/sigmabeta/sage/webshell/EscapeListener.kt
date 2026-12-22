@@ -1,6 +1,5 @@
 package net.sigmabeta.sage.webshell
 
-import kotlin.js.jsTypeOf
 import kotlinx.browser.window
 import org.w3c.dom.events.Event
 

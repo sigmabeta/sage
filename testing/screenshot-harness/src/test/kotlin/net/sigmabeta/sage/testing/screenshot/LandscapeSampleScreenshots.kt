@@ -1,7 +1,6 @@
 package net.sigmabeta.sage.testing.screenshot
 
 import androidx.compose.material3.Text
-import app.cash.paparazzi.DeviceConfig
 import com.android.resources.ScreenOrientation
 import net.sigmabeta.sage.testing.screenshot.ScreenshotDevices.variant
 import org.junit.Test
