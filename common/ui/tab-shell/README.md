@@ -67,7 +67,8 @@ key (its `navItem.key`) is Voyager's `ScreenKey` for the tab, the key the nav ch
 
 The `tabs` list may change while the shell is shown, for example when the language changes. The shell
 matches the selected tab by key, so the title and nav item take the new list's label without a tab
-switch, and every stack is kept. Keep a tab's `root` key the same: a new root does not replace the one
+switch. The selected tab's stack stays as it is, including screens with no URL on the web, and a
+navigation still waiting for its tab goes ahead. Keep a tab's `root` key the same: a new root does not replace the one
 already on the stack. When the new list no longer has the selected tab, the shell selects the home tab
 and, on the web, rewrites the current history entry; if the tab comes back later it reopens at its root.
 
@@ -257,10 +258,10 @@ marked to reopen at its root the next time it is composed, so the pop is never v
 screens release their view models the normal way. Re-tapping the selected tab pops it to its root in
 place, because that tap's whole point is the reset. A tab selected again while its own exit
 animation is still running is revived as it was, stack included, and its reset mark is dropped so
-a later state restore can't apply it. Reopening at the root drops the other screens' saved state and
-view models, as popping them would; the root and other tabs' copies of those screens keep theirs. The
-pending reset set is saved with
-`rememberSaveable`, so a process restore or recreation keeps the same policy.
+a later state restore can't apply it. Reopening at the root releases the screens above it as popping
+them would, including their saved state in this tab; the root's saved state and that of other tabs'
+copies of those screens stay. The pending reset set is saved with `rememberSaveable`, so a process
+restore or recreation keeps the same policy.
 
 ### Tabless screens
 
@@ -416,7 +417,7 @@ navigator's key-only saver) in `TabShellPolicyTest`, and drives the real shell w
 Back, `ShellNavigator.back()` and a desktop `backKeys` flow) and in `SageTabShellBrowserTest` (the
 real `BrowserHistoryBridge` over a fake `BrowserHistory`: startup URL, history entries, external
 navigation, in-app Back, popstate and Forward). `SageTabShellTabListTest` changes the `tabs` list
-under the shell (a new label, a removed selected tab). `SageTabShellSharedScreenTest` puts one
+under the shell (a new label, other tab keys, a removed selected tab, a navigation still waiting). `SageTabShellSharedScreenTest` puts one
 screen on two tabs and switches with the clock paused mid-animation, back and forth, and checks
 saved state across covering, popping, a tab reset and a recreated host. `ShellTabViewModelStoreTest` drives the
 real shell to check that a pushed screen resolves its root's shared view model, that it survives

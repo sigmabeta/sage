@@ -102,15 +102,16 @@ fun SageTabShell(
     CompositionLocalProvider(LocalNavigatorSaver provides tabNavigatorSaver) {
         TabNavigator(tab = homeTab) { tabNavigator ->
             val outerBack = rememberUpdatedState(onOuterBack)
-            // Key on the tab keys, not the list identity, so a fresh equal list doesn't rebuild the
-            // navigator and lose its pending navigation and replace flag.
-            val tabKeys = tabs.map { it.key }
-            val navigation = remember(tabNavigator, tabKeys, activeTabNavigator, homeTabKey) {
+            val currentHomeTabKey = rememberUpdatedState(homeTabKey)
+            // One navigator for the shell's whole life: it reads the tabs when it needs them. A new
+            // one for a changed list would lose the pending navigation and replace flag, and make
+            // the browser bridge apply its URL again over the current stack.
+            val navigation = remember(tabNavigator, activeTabNavigator) {
                 DefaultShellNavigator(
                     tabNavigator = tabNavigator,
                     tabs = { currentTabs.value },
                     activeTabNavigator = activeTabNavigator,
-                    homeTabKey = homeTabKey,
+                    homeTabKey = { currentHomeTabKey.value },
                 ) {
                     outerBack.value()
                 }
@@ -264,7 +265,7 @@ private class DefaultShellNavigator(
     private val tabNavigator: TabNavigator,
     private val tabs: () -> List<ShellTab>,
     private val activeTabNavigator: ShellActiveTabNavigator,
-    private val homeTabKey: String,
+    private val homeTabKey: () -> String,
     private val onOuterBack: () -> Unit,
 ) : ShellNavigator {
     /**
@@ -334,7 +335,7 @@ private class DefaultShellNavigator(
             shellBackActionFor(
                 canPop = canPop,
                 currentTabKey = currentTab.key,
-                homeTabKey = homeTabKey,
+                homeTabKey = homeTabKey(),
             )
         ) {
             ShellBackAction.Pop -> {
@@ -344,7 +345,7 @@ private class DefaultShellNavigator(
 
             ShellBackAction.SelectHome -> {
                 replaceNextReport.mark()
-                selectTab(homeTabKey)
+                selectTab(homeTabKey())
             }
 
             ShellBackAction.Outer -> onOuterBack()
@@ -368,7 +369,7 @@ private class DefaultShellNavigator(
      */
     fun leaveRemovedTab() {
         replaceNextReport.mark()
-        selectTab(homeTabKey)
+        selectTab(homeTabKey())
     }
 
     override fun navigateTo(target: ShellTarget) {

@@ -65,6 +65,7 @@ class SageTabShellTabListTest {
         val routes = mutableListOf<ShellTarget>()
         lateinit var navigator: ShellNavigator
         var tabs by mutableStateOf(tabs())
+        var homeTabKey by mutableStateOf("home")
 
         fun tabs(home: String = "Home", browse: String? = "Browse"): List<ShellTab> = listOfNotNull(
             ListedTab("home", home, homeRoot),
@@ -90,6 +91,7 @@ class SageTabShellTabListTest {
                         tabs = harness.tabs,
                         widthClass = WidthClass.COMPACT,
                         topBar = topBar,
+                        homeTabKey = harness.homeTabKey,
                         onRouteChanged = { harness.routes += it },
                     )
                 }
@@ -130,6 +132,46 @@ class SageTabShellTabListTest {
 
         onNodeWithText("Screen detail").assertIsDisplayed()
         assertTopBarTitle("Explorar")
+        runOnIdle { harness.navigator.back() }
+        settle()
+        onNodeWithText("Screen browse-root").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a navigation waiting for its tab survives a change of the tab keys`() = runComposeUiTest {
+        val harness = setupShell()
+        runOnIdle {
+            harness.navigator.navigateTo(ShellTarget("browse", TextScreen("detail")))
+            harness.tabs = harness.tabs() + ListedTab("extra", "Extra", TextScreen("extra-root"))
+        }
+        settle()
+
+        onNodeWithText("Screen detail").assertIsDisplayed()
+        navItem("Browse").assertIsSelected()
+    }
+
+    @Test
+    fun `a navigation waiting for a tab that is removed is dropped`() = runComposeUiTest {
+        val harness = setupShell()
+        runOnIdle {
+            harness.navigator.navigateTo(ShellTarget("browse", TextScreen("detail")))
+            harness.tabs = harness.tabs(browse = null)
+        }
+        settle()
+        onNodeWithText("Screen home-root").assertIsDisplayed()
+
+        // Nothing is left pending: the next route still reaches the browser.
+        val settings = TextScreen("settings")
+        runOnIdle { harness.navigator.push(settings) }
+        settle()
+        runOnIdle { assertEquals(ShellTarget("home", settings) to true, harness.browser.reports.last()) }
+    }
+
+    @Test
+    fun `Back follows a changed home tab`() = runComposeUiTest {
+        val harness = setupShell()
+        runOnIdle { harness.homeTabKey = "browse" }
+        settle()
         runOnIdle { harness.navigator.back() }
         settle()
         onNodeWithText("Screen browse-root").assertIsDisplayed()
