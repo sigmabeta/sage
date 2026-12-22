@@ -141,6 +141,33 @@ otherwise it is Menu when `onMenu` is set, else nothing. The bar's visibility is
 chrome's `showTopBar`, applied once by `SageNavScaffold`, which expands/shrinks and fades the bar;
 the shell scrolls it with its own `TopBarScroll` and re-expands it on route changes.
 
+## Previewing the chrome
+
+`SageTabShellChrome` is what `SageTabShell` draws around its screens (scaffold, nav items, top bar with
+its Back/Menu/nothing choice and title fallback) with every value passed in, so it needs no navigator or
+view model. Use it for previews and screenshots instead of rebuilding the bar from `SageNavScaffold` and
+`SageTopBar`. It fits the screenshot harness's `PreviewChrome`:
+
+```kotlin
+fun appChrome(tab: ShellTab): PreviewChrome = { title, widthClass, content ->
+    SageTabShellChrome(
+        navItems = appTabs.map { it.navItem },
+        selectedKey = tab.key,
+        widthClass = widthClass,
+        topBar = rememberAppTopBarOptions(), // the ones the app gives SageTabShell
+        title = title,
+        fallbackTitle = tab.navItem.label,
+    ) {
+        content(PaddingValues(), widthClass) // the scaffold has already applied the bars' padding
+    }
+}
+```
+
+`title` is the screen's reported `TitleBarModel`, or null for a screen that reports none; `canPop` then
+decides between Back and Menu. Taps do nothing unless `onSelect`, `onBack` or `onMenu` is passed. If the
+options' `actions` or `titleContent` read `LocalShellNavigator`, provide one around the chrome. The
+screens' 16 dp side margin is `SCREEN_SIDE_MARGIN` in `:common:ui:nav-scaffold`.
+
 ## Navigation
 
 `LocalShellNavigator` is provided to the top bar and every screen:
@@ -191,9 +218,9 @@ the shell scrolls it with its own `TopBarScroll` and re-expands it on route chan
   (see `:common:ui:voyager`; Android gives each its own). A Voyager `Navigator` nested inside such a
   screen still saves by its own screens' keys, so those must differ between the tabs.
 
-Screen push/pop slides horizontally, with the motion of Voyager's `SlideTransition`; tab changes play SAGE's `tabSwitchTransition`
-with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is wrapped in
-`WithPerScreenViewModelStore`.
+Screen push/pop slides horizontally, with the motion of Voyager's `SlideTransition`; tab changes
+play SAGE's `tabSwitchTransition` with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is
+wrapped in `WithPerScreenViewModelStore`.
 
 ### A tab's shared view model
 
@@ -382,20 +409,21 @@ with `LocalShellNavigator` available. Both express the one-shot offer/consume so
 `jvmTest` covers the pure decisions (`selectedNavKey`, `tabTapFor`, `activeScreenFor`,
 `shellRouteFor`/`shellRouteKey`, effective chrome and title, top-bar title and leading,
 `shellBackActionFor`, the replace-report flag, the active-tab navigator's saver and the tab
-navigator's key-only saver) in
-`TabShellPolicyTest`, and drives the real shell with `runComposeUiTest` in `SageTabShellTest`
-(including the Back policy through the top bar, platform Back, `ShellNavigator.back()` and a
-desktop `backKeys` flow) and in `SageTabShellBrowserTest` (the real `BrowserHistoryBridge` over a
-fake `BrowserHistory`: startup URL, history entries, external navigation, in-app Back, popstate and
-Forward). `SageTabShellTabListTest` changes the `tabs` list under the shell (a new label, a removed
-selected tab). `SageTabShellSharedScreenTest` puts one screen on two tabs and switches with the
-clock paused mid-animation, back and forth, and checks saved state across covering, popping and a
-recreated host. `ShellTabViewModelStoreTest` drives the real shell to check that a pushed screen resolves
-its root's shared view model, that it survives pops, recomposition and a tab switch, that each
-screen keeps its own per-screen view model and that two tabs get two shared stores.
-`StateRestorationTester` is not implemented on the JVM host, so the reset-on-entry saver and the
-tab navigator's saved-state saver are tested directly, and the recreated host above uses its own
-`SaveableStateRegistry`. `SageTabShellMenuTest` taps Menu on the first frame and after a tab switch.
+navigator's key-only saver) in `TabShellPolicyTest`, and drives the real shell with
+`runComposeUiTest` in `SageTabShellTest` (including the Back policy through the top bar, platform
+Back, `ShellNavigator.back()` and a desktop `backKeys` flow) and in `SageTabShellBrowserTest` (the
+real `BrowserHistoryBridge` over a fake `BrowserHistory`: startup URL, history entries, external
+navigation, in-app Back, popstate and Forward). `SageTabShellTabListTest` changes the `tabs` list
+under the shell (a new label, a removed selected tab). `SageTabShellSharedScreenTest` puts one
+screen on two tabs and switches with the clock paused mid-animation, back and forth, and checks
+saved state across covering, popping and a recreated host. `ShellTabViewModelStoreTest` drives the
+real shell to check that a pushed screen resolves its root's shared view model, that it survives
+pops, recomposition and a tab switch, that each screen keeps its own per-screen view model and that
+two tabs get two shared stores. `StateRestorationTester` is not implemented on the JVM host, so the
+reset-on-entry saver and the tab navigator's saved-state saver are tested directly, and the
+recreated host above uses its own `SaveableStateRegistry`. `SageTabShellMenuTest` taps Menu on the
+first frame and after a tab switch. `SageTabShellChromeTest` renders the chrome with no shell around
+it, in the harness's `PreviewChrome` shape.
 
 ## Module facts
 
@@ -409,4 +437,5 @@ tab navigator's saved-state saver are tested directly, and the recreated host ab
   `androidx-activity-compose` (`implementation`)
 - **Tests:** `TabShellPolicyTest` (pure decisions), `SageTabShellTest`, `SageTabShellTabListTest`,
   `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
+  `SageTabShellChromeTest`,
   `SageTabShellBrowserTest` and `ShellTabViewModelStoreTest` (Compose UI on the JVM)

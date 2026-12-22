@@ -14,18 +14,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import cafe.adriel.voyager.core.annotation.ExperimentalVoyagerApi
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigatorSaver
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.tab.TabNavigator
-import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.composables.LocalAnimationScale
 import net.sigmabeta.sage.ui.composables.ReExpandTopBarOnRouteChange
-import net.sigmabeta.sage.ui.composables.SageTopBar
-import net.sigmabeta.sage.ui.composables.TopBarLeading
 import net.sigmabeta.sage.ui.composables.TopBarScroll
 import net.sigmabeta.sage.ui.composables.rememberTopBarScroll
 import net.sigmabeta.sage.ui.composables.tabSwitchSpec
@@ -35,8 +31,6 @@ import net.sigmabeta.sage.ui.navscaffold.ShellChrome
 import net.sigmabeta.sage.ui.navscaffold.TopBarCollapse
 import net.sigmabeta.sage.webshell.BrowserNavigation
 import net.sigmabeta.sage.webshell.ShellNavigation
-
-internal const val SHELL_TOP_BAR_TAG = "sage-tab-shell-top-bar"
 
 /**
  * The Voyager tab shell: one [TabNavigator] of [tabs], each owning an inner Voyager [Navigator]
@@ -198,83 +192,28 @@ fun SageTabShell(
                 LocalShellChrome provides chromeController,
                 LocalShellActiveTabNavigator provides activeTabNavigator,
             ) {
-                SageNavScaffold(
+                SageTabShellChrome(
                     navItems = tabs.map { it.navItem },
                     selectedKey = selectedNavKey(currentTab.key, activeScreen),
-                    onSelect = { key -> navigation.selectTab(key) },
                     widthClass = widthClass,
+                    topBar = topBar,
+                    title = reportedTitle,
+                    fallbackTitle = currentTab.navItem.label,
+                    modifier = platformBack.wrap(modifier, back),
+                    canPop = canPop,
                     chrome = chrome,
                     topBarScroll = topBarScroll,
-                    topBar = {
-                        ShellTopBarContent(
-                            options = topBar,
-                            reported = reportedTitle,
-                            tabLabel = currentTab.navItem.label,
-                            canPop = canPop,
-                            scroll = topBarScroll,
-                            onBack = back,
-                            onMenu = { topBar.onMenu?.invoke(navigation) },
-                        )
-                    },
-                    modifier = platformBack.wrap(modifier, back),
                     topBarCollapse = topBarCollapse,
                     snackbarHostState = snackbarHostState,
                     bottomOverlay = bottomOverlay,
+                    onSelect = { key -> navigation.selectTab(key) },
+                    onBack = back,
+                    onMenu = { topBar.onMenu?.invoke(navigation) },
                 ) {
                     ShellCurrentTab(tabNavigator)
                 }
             }
         }
-    }
-}
-
-/** Draws the shell's [SageTopBar] from the app's [ShellTopBarOptions] and the active screen's state. */
-@Composable
-private fun ShellTopBarContent(
-    options: ShellTopBarOptions,
-    reported: TitleBarModel?,
-    tabLabel: String,
-    canPop: Boolean,
-    scroll: TopBarScroll,
-    onBack: () -> Unit,
-    onMenu: () -> Unit,
-) {
-    val leading: TopBarLeading = when (
-        topBarLeadingFor(reported = reported, canPop = canPop, hasMenu = options.onMenu != null)
-    ) {
-        ShellTopBarLeadingChoice.Back -> TopBarLeading.Back(
-            description = options.backDescription,
-            onClick = onBack,
-        )
-
-        ShellTopBarLeadingChoice.Menu -> TopBarLeading.Menu(
-            description = options.menuDescription,
-            onClick = onMenu,
-        )
-
-        ShellTopBarLeadingChoice.None -> TopBarLeading.None
-    }
-    val titleContent = options.titleContent
-    if (titleContent != null) {
-        SageTopBar(
-            titleContent = { titleContent(reported) },
-            scroll = scroll,
-            leading = leading,
-            centered = options.centered,
-            colors = options.colors,
-            actions = options.actions,
-            modifier = Modifier.testTag(SHELL_TOP_BAR_TAG),
-        )
-    } else {
-        SageTopBar(
-            title = shellTopBarTitle(reported, tabLabel),
-            scroll = scroll,
-            leading = leading,
-            centered = options.centered,
-            colors = options.colors,
-            actions = options.actions,
-            modifier = Modifier.testTag(SHELL_TOP_BAR_TAG),
-        )
     }
 }
 

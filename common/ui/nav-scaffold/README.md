@@ -21,6 +21,8 @@ navigation-library shell on top of it.
   window; `ShortWindowsOnly(maxHeight = 480.dp)` attaches it only when the window is shorter than
   `maxHeight`. When the window grows past `maxHeight` and the connection detaches, a collapsed bar
   animates back open.
+- **`SCREEN_SIDE_MARGIN`**: the 16 dp between a screen's content and the sides of the content area.
+  Pass it as the list screens' `sideMargin` instead of declaring it per app.
 - **`NAV_RAIL_TAG` / `NAV_BAR_TAG`**: public test tags on the rail and the bottom bar, for app and
   shell UI tests.
 
