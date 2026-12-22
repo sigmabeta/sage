@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.testing.FakeStorage
+import net.sigmabeta.sage.testing.SaveVisibility
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -62,5 +63,21 @@ class StorageTelemetryConsentTest {
         val consent = StorageTelemetryConsent(storage, backgroundScope)
 
         assertTrue(consent.enabled.first())
+    }
+
+    @Test
+    fun `a late emission of the old value does not undo a write`() = runTest {
+        val storage = FakeStorage(saveVisibility = SaveVisibility.DEFERRED)
+        val consent = StorageTelemetryConsent(storage, backgroundScope)
+        consent.enabled.first()
+
+        consent.setEnabled(false)
+        storage.writeExternally("setting.telemetry.enabled", "true")
+        runCurrent()
+        assertFalse(consent.isEnabled())
+
+        storage.flushSaves()
+        runCurrent()
+        assertFalse(consent.isEnabled())
     }
 }

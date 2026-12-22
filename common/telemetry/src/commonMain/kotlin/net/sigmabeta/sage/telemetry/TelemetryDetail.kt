@@ -1,7 +1,7 @@
 package net.sigmabeta.sage.telemetry
 
 /**
- * The detail of an `action` Event: a short, structured string such as `kind=track` or `large_font=on`.
+ * The detail of an `action` Event: a short, structured string such as `kind=album` or `large_font=on`.
  *
  * The type is closed. It is built only from enums, sent as their [Enum.name] in lower snake case, and
  * booleans, sent as `on` or `off`. Free text (a title, a folder path, a query) can never be a detail.
@@ -24,7 +24,7 @@ class TelemetryDetail private constructor(
         /** `on` or `off`. */
         fun of(value: Boolean): TelemetryDetail = TelemetryDetail(value.wireName())
 
-        /** `<name>=<value>`, such as `kind=track`. */
+        /** `<name>=<value>`, such as `kind=album`. */
         fun of(name: Enum<*>, value: Enum<*>): TelemetryDetail =
             TelemetryDetail("${name.wireName()}=${value.wireName()}")
 
