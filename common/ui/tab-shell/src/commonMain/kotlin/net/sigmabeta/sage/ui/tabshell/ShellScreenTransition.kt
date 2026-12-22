@@ -21,6 +21,9 @@ import cafe.adriel.voyager.navigator.Navigator
  * keyed by [tabKey] as well as by the screen. All tabs share one Voyager state holder and a tab
  * switch keeps the outgoing tab composed, so with Voyager's own key the same screen on two tabs would
  * use one saved-state entry twice at once, which Compose rejects by throwing.
+ *
+ * Every screen gets this slide: unlike with `SlideTransition`, a screen that implements Voyager's
+ * `ScreenTransition` does not change its own enter and exit animation.
  */
 @Composable
 internal fun ShellScreenTransition(

@@ -218,8 +218,9 @@ screens' 16 dp side margin is `SCREEN_SIDE_MARGIN` in `:common:ui:nav-scaffold`.
   (see `:common:ui:voyager`; Android gives each its own). A Voyager `Navigator` nested inside such a
   screen still saves by its own screens' keys, so those must differ between the tabs.
 
-Screen push/pop slides horizontally, with the motion of Voyager's `SlideTransition`; tab changes
-play SAGE's `tabSwitchTransition` with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is
+Screen push/pop slides horizontally, with the motion of Voyager's `SlideTransition`. A screen that
+implements Voyager's `ScreenTransition` is not honoured: it slides like any other. Tab changes play
+SAGE's `tabSwitchTransition` with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is
 wrapped in `WithPerScreenViewModelStore`.
 
 ### A tab's shared view model
