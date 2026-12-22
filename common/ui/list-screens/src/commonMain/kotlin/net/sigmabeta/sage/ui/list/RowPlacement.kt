@@ -12,11 +12,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.util.fastAny
 
@@ -43,15 +46,56 @@ internal class RowPlacement(
     private val scrollState: ScrollableState,
     private val isInView: () -> Boolean,
 ) {
-    private var hasFocus by mutableStateOf(false)
-    private val isFocusedOutOfView by derivedStateOf { hasFocus && !isInView() }
+    private var focusedNodes by mutableIntStateOf(0)
+    private val isFocusedOutOfView by derivedStateOf { focusedNodes > 0 && !isInView() }
 
     /** What to pass to `animateItem()` as its placement animation. */
     val spec: FiniteAnimationSpec<IntOffset>?
         get() = if (scrollState.isScrollInProgress || isFocusedOutOfView) null else DefaultRowPlacementSpec
 
-    /** Goes on the row this places, to follow its focus. */
-    val modifier: Modifier = Modifier.onFocusChanged { hasFocus = it.hasFocus }
+    /** Goes on the row this places, to follow its focus. A row may put it on several of its nodes. */
+    val modifier: Modifier = RowFocusElement(this)
+
+    fun onNodeFocusChanged(hasFocus: Boolean) {
+        focusedNodes += if (hasFocus) 1 else -1
+    }
+}
+
+private data class RowFocusElement(private val placement: RowPlacement) : ModifierNodeElement<RowFocusNode>() {
+    override fun create() = RowFocusNode(placement)
+
+    override fun update(node: RowFocusNode) = node.moveTo(placement)
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "rowFocus"
+    }
+}
+
+/**
+ * Tells [placement] when this node gains or loses focus. Each node reports only its own changes, so
+ * an unfocused node that joins the row does not hide the focus of another.
+ */
+private class RowFocusNode(private var placement: RowPlacement) :
+    Modifier.Node(),
+    FocusEventModifierNode {
+    private var hasFocus = false
+
+    override fun onFocusEvent(focusState: FocusState) = report(focusState.hasFocus)
+
+    override fun onDetach() = report(false)
+
+    fun moveTo(newPlacement: RowPlacement) {
+        val hadFocus = hasFocus
+        report(false)
+        placement = newPlacement
+        report(hadFocus)
+    }
+
+    private fun report(newHasFocus: Boolean) {
+        if (newHasFocus == hasFocus) return
+        hasFocus = newHasFocus
+        placement.onNodeFocusChanged(newHasFocus)
+    }
 }
 
 @Composable

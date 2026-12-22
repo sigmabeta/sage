@@ -185,6 +185,7 @@ another way (for example a pushed screen) while the layout keeps showing only th
   `TopPrependTest` drives `ListScreen` and `GridScreen` (regular and staggered)
   through prepends at the top, partly scrolled and scrolled away, and checks a
   paginated list and regular grid keep pagination's anchoring.
-  `PinnedRowScrollTest` focuses the first row of each screen, wheels it out of view and back, and
-  checks on every frame that it never shows where it should be off-screen. It also checks that
-  a change of order still animates and that scroll frames do not recompose the rows in view.
+  `PinnedRowScrollTest` focuses a row of each screen, takes it out of view and back by wheel,
+  trackpad and scroll-to-index, and checks on every frame that it never shows where it should be
+  off-screen. It also checks that a change of order still animates, that a row removed while
+  focused leaves no state behind, and that scroll frames do not recompose the rows in view.
