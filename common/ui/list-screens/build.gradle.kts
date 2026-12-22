@@ -26,6 +26,9 @@ kotlin {
                 api(projects.common.nav)
                 api(projects.common.ui.components)
 
+                // The rows' placement animation, `animatedRowModifier`.
+                implementation(projects.common.ui.composables)
+
                 // Drag-and-drop reorder for ReorderableScreen (see catalog comment).
                 implementation(libs.reorderable)
             }

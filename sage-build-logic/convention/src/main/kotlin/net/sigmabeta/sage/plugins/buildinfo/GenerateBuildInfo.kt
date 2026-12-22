@@ -8,6 +8,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.Project
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Optional
@@ -18,26 +19,35 @@ import org.gradle.api.tasks.UntrackedTask
 import java.io.File
 
 /**
- * The part of an app convention's extension (`sageJsApp`, `sageDesktopApp`) that configures its generated
- * build info object.
+ * The part of an app convention's extension (`sageAndroidApp`, `sageJsApp`, `sageDesktopApp`) that says where its
+ * build info comes from when git can't or shouldn't supply it.
  */
-interface BuildInfoSettings {
-    /** The package of the generated object. */
-    val buildInfoPackage: Property<String>
-
+interface BuildInfoOverrideSettings {
     /**
-     * Prefix of the environment variables that override the build info: `<prefix>_VERSION`,
-     * `<prefix>_VERSION_CODE`, `<prefix>_BRANCH`, `<prefix>_COMMIT` and `<prefix>_TIME_MS`. They are
-     * for builds without `.git`, such as a container build whose context leaves it out.
+     * Prefix of the environment variables that override the build info: `<prefix>_BRANCH` and `<prefix>_TIME_MS`,
+     * and where the build info holds them (not on Android) `<prefix>_VERSION`, `<prefix>_VERSION_CODE` and
+     * `<prefix>_COMMIT`. They are for builds without `.git`, such as a container build whose context leaves it out.
      */
     val overrideEnvironmentPrefix: Property<String>
 
     /**
-     * Prefix of the Gradle properties that override the build info: `<prefix>.version`,
-     * `<prefix>.versionCode`, `<prefix>.branch`, `<prefix>.commit` and `<prefix>.timeMs`. The
+     * Prefix of the Gradle properties that override the build info: `<prefix>.branch` and `<prefix>.timeMs`, and
+     * where the build info holds them `<prefix>.version`, `<prefix>.versionCode` and `<prefix>.commit`. The
      * environment variable wins when both are set.
      */
     val overridePropertyPrefix: Property<String>
+
+    /** The branch when neither an override nor git supplies it. */
+    val fallbackBranch: Property<String>
+}
+
+/**
+ * The part of an app convention's extension (`sageJsApp`, `sageDesktopApp`) that configures its generated
+ * build info object.
+ */
+interface BuildInfoSettings : BuildInfoOverrideSettings {
+    /** The package of the generated object. */
+    val buildInfoPackage: Property<String>
 
     /**
      * What the build info says when no override or git supplies it. The version name and code are what a dev build
@@ -45,17 +55,21 @@ interface BuildInfoSettings {
      */
     val fallbackVersionName: Property<String>
     val fallbackVersionCode: Property<Int>
-    val fallbackBranch: Property<String>
     val fallbackCommit: Property<String>
 }
 
-/** Sets the conventions every app's build info shares; only the override prefixes differ by platform. */
-fun BuildInfoSettings.defaults(environmentPrefix: String, propertyPrefix: String) {
+/** Sets the conventions of where the build info comes from; only the override prefixes differ by platform. */
+fun BuildInfoOverrideSettings.overrideDefaults(environmentPrefix: String, propertyPrefix: String) {
     overrideEnvironmentPrefix.convention(environmentPrefix)
     overridePropertyPrefix.convention(propertyPrefix)
+    fallbackBranch.convention("unknown")
+}
+
+/** Sets the conventions every generated build info object shares. */
+fun BuildInfoSettings.defaults(environmentPrefix: String, propertyPrefix: String) {
+    overrideDefaults(environmentPrefix, propertyPrefix)
     fallbackVersionName.convention(AppVersion.DEV.name)
     fallbackVersionCode.convention(AppVersion.DEV.code)
-    fallbackBranch.convention("unknown")
     fallbackCommit.convention("unknown")
 }
 
@@ -164,6 +178,19 @@ abstract class GenerateBuildInfo : DefaultTask() {
 }
 
 /**
+ * One override of the build info: the first non-blank of the environment variable `<prefix>_[environment]` and the
+ * Gradle property `<prefix>.[property]`, with the prefixes of [settings]. Read by the task that takes it as an input.
+ */
+internal fun Project.buildInfoOverride(
+    settings: BuildInfoOverrideSettings,
+    environment: String,
+    property: String,
+): Provider<String> = firstNonBlank(
+    providers.environmentVariable(settings.overrideEnvironmentPrefix.map { "${it}_$environment" }),
+    providers.gradleProperty(settings.overridePropertyPrefix.map { "$it.$property" }),
+)
+
+/**
  * Registers [name], a [T] that generates into `build/generated/<outputName>` from [settings]: each override is the
  * first non-blank of its environment variable and its Gradle property, and the version is [platform]'s in the build's
  * mode. Nothing here reads git or an override while the build configures.
@@ -186,10 +213,7 @@ fun <T : GenerateBuildInfo> Project.registerGenerateBuildInfo(
         repositoryRoot.set(isolated.rootProject.projectDirectory)
         outputDirectory.set(layout.buildDirectory.dir("generated/$outputName"))
 
-        fun override(environment: String, property: String) = firstNonBlank(
-            providers.environmentVariable(settings.overrideEnvironmentPrefix.map { "${it}_$environment" }),
-            providers.gradleProperty(settings.overridePropertyPrefix.map { "$it.$property" }),
-        )
+        fun override(environment: String, property: String) = buildInfoOverride(settings, environment, property)
         versionNameOverride.set(override("VERSION", "version"))
         versionCodeOverride.set(override("VERSION_CODE", "versionCode"))
         branchOverride.set(override("BRANCH", "branch"))

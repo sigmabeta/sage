@@ -73,6 +73,9 @@ gives you the state and model types).
   first visible row when a previous page lands; the staggered grid has no
   `PaginationEffects` (pre-existing), so a paginated staggered grid gets neither
   behavior.
+- **Row placement** — `ListScreen` and `GridScreen` give each row `animatedRowModifier` from
+  `:common:ui:composables`, so a focused row does not slide over the others when it scrolls out of
+  view.
 - **Insets** — `ListInsets.kt` (`LocalListBottomInset`, the own height of a floating
   bottom overlay such as a mini-player that scrollable content reserves; the system
   navigation bar is added separately, `SageNavScaffold` provides the overlay height,
@@ -171,7 +174,8 @@ another way (for example a pushed screen) while the layout keeps showing only th
   Multiplatform; no `androidMain` code)
 - **Source set:** `commonMain`
 - **SAGE/module dependencies:** `:common:appcomm`, `:common:list`, `:common:nav`,
-  `:common:ui:components` (all `api`); plus `sh.calvin.reorderable` (`implementation`).
+  `:common:ui:components` (all `api`); `:common:ui:composables` and `sh.calvin.reorderable`
+  (`implementation`).
 - **Tests:** `ListInsetsTest` pins the consumed-inset helper against injected
   non-zero insets and the `onConsumedWindowInsetsChanged` wiring in a composition.
   `ListDetailLayoutTest` pins the pure `listDetailLayoutFor` width-class and
@@ -180,3 +184,7 @@ another way (for example a pushed screen) while the layout keeps showing only th
   `TopPrependTest` drives `ListScreen` and `GridScreen` (regular and staggered)
   through prepends at the top, partly scrolled and scrolled away, and checks a
   paginated list and regular grid keep pagination's anchoring.
+  `PinnedRowScrollTest` focuses a row of each screen, takes it out of view and back by wheel,
+  trackpad and scroll-to-index, and checks on every frame that it never shows where it should be
+  off-screen. It also checks that a change of order still animates, that a row removed while
+  focused leaves no state behind, and that scroll frames do not recompose the rows in view.

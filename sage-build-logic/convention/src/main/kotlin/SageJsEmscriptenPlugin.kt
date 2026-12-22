@@ -47,8 +47,10 @@ abstract class SageJsEmscriptenExtension @Inject constructor(objects: ObjectFact
     abstract val emsdk: Property<String>
 
     /**
-     * Parts of a requested task name that mean a bundle is being built, so `jsProcessResources` must wait for
-     * `copyEmulatorWasm`. Default: `Webpack` and `Distribution`; add the app's own bundle checks.
+     * Parts of a requested task name that mean a bundle is being built or served, so `jsProcessResources` must wait
+     * for `copyEmulatorWasm`. It starts as `Webpack`, `Distribution`, `jsBrowserDevelopmentRun` and
+     * `jsBrowserProductionRun`. `add` and `addAll` extend those, e.g. with the app's own bundle checks; `set` replaces
+     * them.
      */
     abstract val bundleTaskNameParts: SetProperty<String>
 
@@ -76,7 +78,8 @@ abstract class SageJsEmscriptenExtension @Inject constructor(objects: ObjectFact
  *
  * Per module: `configure<Dir>Wasm` (`emcmake cmake`) and `build<Dir>Wasm` (`emmake make`); for the app:
  * `checkEmsdk` and `copyEmulatorWasm`. The webpack tasks depend on the copy; the executable sync tasks only run
- * after it, so a plain compile never needs the SDK; `jsProcessResources` depends on it when a bundle is requested.
+ * after it, so a plain compile never needs the SDK; `jsProcessResources` depends on it when a bundle or the dev
+ * server is requested.
  *
  * `build<Dir>Wasm` is Gradle's own `Exec`, cacheable, with no action added by any plugin or script. Gradle keys a
  * task's actions by the classloader that holds them, so an action from this plugin or from the app's build script
@@ -93,7 +96,8 @@ class SageJsEmscriptenPlugin : Plugin<Project> {
                 providers.gradleProperty(EMSDK_PROPERTY).orElse(providers.environmentVariable(EMSDK_ENVIRONMENT)),
             )
             emscripten.resourcesDirectory.convention(layout.projectDirectory.dir("src/jsMain/resources/wasm"))
-            emscripten.bundleTaskNameParts.convention(setOf("Webpack", "Distribution"))
+            // A value, not a convention: Gradle drops a convention on the first add() to the property.
+            emscripten.bundleTaskNameParts.set(BUNDLE_TASK_NAME_PARTS)
 
             val checkEmsdk = tasks.register("checkEmsdk", CheckEmsdk::class.java) {
                 group = WASM_GROUP
@@ -115,7 +119,7 @@ class SageJsEmscriptenPlugin : Plugin<Project> {
             tasks.named { it in WEBPACK_TASKS }.configureEach { dependsOn(copy) }
             tasks.named { it in EXECUTABLE_SYNC_TASKS }.configureEach { mustRunAfter(copy) }
             // jsProcessResources reads the resources the copy writes, which Gradle rejects without a dependency. Only
-            // when a bundle is requested, so a plain compileKotlinJs does not need the SDK.
+            // when a bundle or the dev server is requested, so a plain compileKotlinJs does not need the SDK.
             val requested = gradle.startParameter.taskNames.toList()
             val copyWhenBundling = emscripten.bundleTaskNameParts.map { parts ->
                 if (requested.any { name -> parts.any(name::contains) }) listOf(copy) else emptyList()
@@ -191,5 +195,9 @@ class SageJsEmscriptenPlugin : Plugin<Project> {
 private const val WASM_GROUP = "wasm"
 
 private val WEBPACK_TASKS = setOf("jsBrowserProductionWebpack", "jsBrowserDevelopmentWebpack")
+
+/** The run tasks are named whole: a part like `Run` would match unrelated tasks. */
+private val BUNDLE_TASK_NAME_PARTS =
+    setOf("Webpack", "Distribution", "jsBrowserDevelopmentRun", "jsBrowserProductionRun")
 
 private val EXECUTABLE_SYNC_TASKS = setOf("jsProductionExecutableCompileSync", "jsDevelopmentExecutableCompileSync")

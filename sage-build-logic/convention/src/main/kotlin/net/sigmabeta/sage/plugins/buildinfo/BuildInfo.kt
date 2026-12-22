@@ -56,7 +56,8 @@ data class BuildInfo(
  * Each value comes from its override, else from git, else from [fallbacks]. The version name and code come from
  * [appVersion], the build's version in its [net.sigmabeta.sage.plugins.versioning.VersioningMode] (a release's tag or
  * a nightly's date), which every platform shares; null (not needed, as both are overridden) or [AppVersion.DEV] counts
- * as absent, so a dev build states the fallbacks.
+ * as absent, so a dev build states the fallbacks. On a detached HEAD, which has no branch, the branch is the short
+ * commit.
  */
 fun resolveBuildInfo(
     overrides: BuildInfoOverrides,
@@ -68,16 +69,42 @@ fun resolveBuildInfo(
     return BuildInfo(
         versionName = overrides.versionName.usable() ?: versioned?.name ?: fallbacks.versionName,
         versionCode = overrides.versionCode.usable()?.toIntOrNull() ?: versioned?.code ?: fallbacks.versionCode,
-        branch = overrides.branch.usable()
-            ?: git.read("rev-parse", "--abbrev-ref", "HEAD")
-            ?: fallbacks.branch,
-        commit = overrides.commit.usable()
-            ?: git.read("rev-parse", "--short", "HEAD")
-            ?: fallbacks.commit,
-        buildTimeMs = overrides.timeMs.usable()?.toLongOrNull()
-            ?: git.read("log", "-1", "--format=%ct")?.toLongOrNull()?.times(1000L),
+        branch = resolveBranch(overrides.branch, git, fallbacks.branch),
+        commit = overrides.commit.usable() ?: readShortCommit(git) ?: fallbacks.commit,
+        buildTimeMs = resolveCommitTimeMs(overrides.timeMs, git),
     )
 }
+
+/** Which commit an app was built from: what an Android build packages, as its version is in the installed package. */
+data class BuildIdentity(val branch: String, val commitTimeMs: Long?)
+
+/**
+ * The branch and commit time, each from its override, else from git, else [fallbackBranch] and no time. On a detached
+ * HEAD, which has no branch, the branch is the short commit.
+ */
+fun resolveBuildIdentity(
+    branchOverride: String?,
+    timeMsOverride: String?,
+    git: GitReader,
+    fallbackBranch: String,
+): BuildIdentity = BuildIdentity(
+    branch = resolveBranch(branchOverride, git, fallbackBranch),
+    commitTimeMs = resolveCommitTimeMs(timeMsOverride, git),
+)
+
+/** What `git rev-parse --abbrev-ref HEAD` prints when HEAD is detached. */
+private const val DETACHED_HEAD = "HEAD"
+
+/** The branch every platform reports: [override], else git's, or the short commit on a detached HEAD, else [fallback]. */
+private fun resolveBranch(override: String?, git: GitReader, fallback: String): String =
+    override.usable()
+        ?: git.read("rev-parse", "--abbrev-ref", "HEAD")?.let { if (it == DETACHED_HEAD) readShortCommit(git) else it }
+        ?: fallback
+
+private fun readShortCommit(git: GitReader): String? = git.read("rev-parse", "--short", "HEAD")
+
+private fun resolveCommitTimeMs(override: String?, git: GitReader): Long? =
+    override.usable()?.toLongOrNull() ?: git.read("log", "-1", "--format=%ct")?.toLongOrNull()?.times(1000L)
 
 private fun String?.usable(): String? = this?.takeIf { it.isNotBlank() }
 

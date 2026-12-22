@@ -37,6 +37,8 @@ An unsuffixed shared UI module. It draws; it owns no state. Pair it with the que
   bottom padding also adds `LocalListBottomInset` (from `:common:ui:list-screens`), the height of a
   floating bottom overlay such as `SageNavScaffold`'s mini-player slot, which the scaffold provides
   while the overlay is shown; the navigation bar is handled separately.
+- **Focused rows.** Each row gets `animatedRowModifier` from `:common:ui:composables`, so a focused row
+  does not slide over the others when it scrolls out of view.
 - **Scrim.** Light or dark is judged from the luminance of `MaterialTheme.colorScheme.background`, the
   scheme on screen, never from the system setting.
 
@@ -63,3 +65,5 @@ SearchScreen(
 - **SAGE/module dependencies:** `:common:appcomm`, `:common:ui:components`, `:common:ui:list-screens` (`api`);
   `:common:ui:composables`, `:common:ui:icons-real` (`implementation`)
 - **Tests:** `SearchScreenTest` drives the real UI with `runComposeUiTest` on the JVM.
+  `SearchScreenPinnedRowTest` focuses the first row, scrolls it out of view and back, and checks every
+  frame that it stays off-screen.

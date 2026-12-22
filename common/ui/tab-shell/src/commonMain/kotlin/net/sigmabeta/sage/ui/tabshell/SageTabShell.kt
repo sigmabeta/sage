@@ -14,18 +14,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import cafe.adriel.voyager.core.annotation.ExperimentalVoyagerApi
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigatorSaver
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.tab.TabNavigator
-import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.composables.LocalAnimationScale
 import net.sigmabeta.sage.ui.composables.ReExpandTopBarOnRouteChange
-import net.sigmabeta.sage.ui.composables.SageTopBar
-import net.sigmabeta.sage.ui.composables.TopBarLeading
 import net.sigmabeta.sage.ui.composables.TopBarScroll
 import net.sigmabeta.sage.ui.composables.rememberTopBarScroll
 import net.sigmabeta.sage.ui.composables.tabSwitchSpec
@@ -36,20 +32,21 @@ import net.sigmabeta.sage.ui.navscaffold.TopBarCollapse
 import net.sigmabeta.sage.webshell.BrowserNavigation
 import net.sigmabeta.sage.webshell.ShellNavigation
 
-internal const val SHELL_TOP_BAR_TAG = "sage-tab-shell-top-bar"
-
 /**
  * The Voyager tab shell: one [TabNavigator] of [tabs], each owning an inner Voyager [Navigator]
  * with [ShellTab.root] at the bottom, rendered inside [SageNavScaffold].
  *
  * - The selected tab is rendered with SAGE's tab-switch animation (`tabSwitchTransition`) and
  *   Voyager's saveable state keyed by the tab, as the sample does.
- * - A push or pop inside a tab uses Voyager's `SlideTransition`; each screen is wrapped in
- *   `WithPerScreenViewModelStore`.
+ * - A push or pop inside a tab slides like Voyager's `SlideTransition`, with each screen's saved
+ *   state kept per tab; each screen is wrapped in `WithPerScreenViewModelStore`.
  * - Switching away from a tab leaves its stack intact during the exit animation and marks it to
  *   reopen at its root on the next entry; re-tapping the selected tab pops it to its root.
  * - The tab navigator's saved state holds only tab keys, restored from the current `tabs` by key,
  *   so recreating the host never has to parcel a [ShellTab] and its composable lambdas.
+ * - [tabs] may change while the shell is shown: the selected tab is matched by key, so its label and
+ *   icon follow the new list. When the list no longer has the selected tab, the shell selects the
+ *   home tab and rewrites the browser entry.
  * - A [TablessScreen] on top of the active tab selects no nav item.
  * - [onRouteChanged] runs once for the initial route and once per visible route change (keyed by
  *   the tab and top screen keys, with the active-screen fallback during the registration lag);
@@ -105,22 +102,23 @@ fun SageTabShell(
     CompositionLocalProvider(LocalNavigatorSaver provides tabNavigatorSaver) {
         TabNavigator(tab = homeTab) { tabNavigator ->
             val outerBack = rememberUpdatedState(onOuterBack)
-            // Key on the tab keys, not the list identity, so a fresh equal list doesn't rebuild the
-            // navigator and lose its pending navigation and replace flag.
-            val tabKeys = tabs.map { it.key }
-            val navigation = remember(tabNavigator, tabKeys, activeTabNavigator, homeTabKey) {
+            val currentHomeTabKey = rememberUpdatedState(homeTabKey)
+            // One navigator for the shell's whole life: it reads the tabs when it needs them. A new
+            // one for a changed list would lose the pending navigation and replace flag, and make
+            // the browser bridge apply its URL again over the current stack.
+            val navigation = remember(tabNavigator, activeTabNavigator) {
                 DefaultShellNavigator(
                     tabNavigator = tabNavigator,
                     tabs = { currentTabs.value },
                     activeTabNavigator = activeTabNavigator,
-                    homeTabKey = homeTabKey,
+                    homeTabKey = { currentHomeTabKey.value },
                 ) {
                     outerBack.value()
                 }
             }
             val back = remember(navigation) { navigation::back }
 
-            val currentTab = tabNavigator.current as ShellTab
+            val currentTab = shownTabFor(tabs, tabNavigator.current as ShellTab)
             val activeNavigator = activeTabNavigator.navigatorFor(currentTab.key)
             val activeScreen = activeScreenFor(
                 currentTabRoot = currentTab.root,
@@ -172,6 +170,11 @@ fun SageTabShell(
             }
             ReExpandTopBarOnRouteChange(topBarScroll, routeKey)
 
+            val selectedTabRemoved = tabs.none { it.key == currentTab.key }
+            LaunchedEffect(navigation, selectedTabRemoved) {
+                if (selectedTabRemoved) navigation.leaveRemovedTab()
+            }
+
             // A tab composed for the first time registers its inner navigator one frame after it is
             // selected; apply the pending navigation once that registration lands.
             val pendingTabKey = navigation.pending?.tabKey
@@ -190,81 +193,28 @@ fun SageTabShell(
                 LocalShellChrome provides chromeController,
                 LocalShellActiveTabNavigator provides activeTabNavigator,
             ) {
-                SageNavScaffold(
+                SageTabShellChrome(
                     navItems = tabs.map { it.navItem },
                     selectedKey = selectedNavKey(currentTab.key, activeScreen),
-                    onSelect = { key -> navigation.selectTab(key) },
                     widthClass = widthClass,
+                    topBar = topBar,
+                    title = reportedTitle,
+                    fallbackTitle = currentTab.navItem.label,
+                    modifier = platformBack.wrap(modifier, back),
+                    canPop = canPop,
                     chrome = chrome,
                     topBarScroll = topBarScroll,
-                    topBar = {
-                        ShellTopBarContent(
-                            options = topBar,
-                            reported = reportedTitle,
-                            tabLabel = currentTab.navItem.label,
-                            canPop = canPop,
-                            scroll = topBarScroll,
-                            onBack = back,
-                        )
-                    },
-                    modifier = platformBack.wrap(modifier, back),
                     topBarCollapse = topBarCollapse,
                     snackbarHostState = snackbarHostState,
                     bottomOverlay = bottomOverlay,
+                    onSelect = { key -> navigation.selectTab(key) },
+                    onBack = back,
+                    onMenu = { topBar.onMenu?.invoke(navigation) },
                 ) {
                     ShellCurrentTab(tabNavigator)
                 }
             }
         }
-    }
-}
-
-/** Draws the shell's [SageTopBar] from the app's [ShellTopBarOptions] and the active screen's state. */
-@Composable
-private fun ShellTopBarContent(
-    options: ShellTopBarOptions,
-    reported: TitleBarModel?,
-    tabLabel: String,
-    canPop: Boolean,
-    scroll: TopBarScroll,
-    onBack: () -> Unit,
-) {
-    val leading: TopBarLeading = when (
-        topBarLeadingFor(reported = reported, canPop = canPop, hasMenu = options.onMenu != null)
-    ) {
-        ShellTopBarLeadingChoice.Back -> TopBarLeading.Back(
-            description = options.backDescription,
-            onClick = onBack,
-        )
-
-        ShellTopBarLeadingChoice.Menu -> TopBarLeading.Menu(
-            description = options.menuDescription,
-            onClick = options.onMenu!!,
-        )
-
-        ShellTopBarLeadingChoice.None -> TopBarLeading.None
-    }
-    val titleContent = options.titleContent
-    if (titleContent != null) {
-        SageTopBar(
-            titleContent = { titleContent(reported) },
-            scroll = scroll,
-            leading = leading,
-            centered = options.centered,
-            colors = options.colors,
-            actions = options.actions,
-            modifier = Modifier.testTag(SHELL_TOP_BAR_TAG),
-        )
-    } else {
-        SageTopBar(
-            title = shellTopBarTitle(reported, tabLabel),
-            scroll = scroll,
-            leading = leading,
-            centered = options.centered,
-            colors = options.colors,
-            actions = options.actions,
-            modifier = Modifier.testTag(SHELL_TOP_BAR_TAG),
-        )
     }
 }
 
@@ -315,7 +265,7 @@ private class DefaultShellNavigator(
     private val tabNavigator: TabNavigator,
     private val tabs: () -> List<ShellTab>,
     private val activeTabNavigator: ShellActiveTabNavigator,
-    private val homeTabKey: String,
+    private val homeTabKey: () -> String,
     private val onOuterBack: () -> Unit,
 ) : ShellNavigator {
     /**
@@ -344,7 +294,7 @@ private class DefaultShellNavigator(
     }
 
     private val currentTab: ShellTab
-        get() = tabNavigator.current as ShellTab
+        get() = shownTabFor(tabs(), tabNavigator.current as ShellTab)
 
     private fun tabFor(key: String): ShellTab? = tabs().firstOrNull { it.key == key }
 
@@ -385,7 +335,7 @@ private class DefaultShellNavigator(
             shellBackActionFor(
                 canPop = canPop,
                 currentTabKey = currentTab.key,
-                homeTabKey = homeTabKey,
+                homeTabKey = homeTabKey(),
             )
         ) {
             ShellBackAction.Pop -> {
@@ -395,7 +345,7 @@ private class DefaultShellNavigator(
 
             ShellBackAction.SelectHome -> {
                 replaceNextReport.mark()
-                selectTab(homeTabKey)
+                selectTab(homeTabKey())
             }
 
             ShellBackAction.Outer -> onOuterBack()
@@ -411,6 +361,15 @@ private class DefaultShellNavigator(
             TabTap.PopToRoot -> activeTabNavigator.navigatorFor(current.key)?.popAll()
             TabTap.SwitchTab -> switchTab(from = current, to = target)
         }
+    }
+
+    /**
+     * Selects the home tab because the host's tab list no longer has the selected one. The route
+     * report rewrites the browser entry, whose URL names a tab that is gone.
+     */
+    fun leaveRemovedTab() {
+        replaceNextReport.mark()
+        selectTab(homeTabKey())
     }
 
     override fun navigateTo(target: ShellTarget) {

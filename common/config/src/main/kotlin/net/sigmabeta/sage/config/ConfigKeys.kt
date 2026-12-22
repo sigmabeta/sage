@@ -14,6 +14,12 @@ import org.tomlj.TomlTable
  */
 class ConfigKeys(private val table: TomlTable, val filePath: String) {
     private val read = linkedSetOf<String>()
+    private val sections = linkedMapOf<String, List<ConfigKeys>>()
+    private var context: String = ""
+
+    private constructor(table: TomlTable, filePath: String, context: String) : this(table, filePath) {
+        this.context = context
+    }
 
     /** Every key read so far, in the order first read. */
     val readKeys: Set<String> get() = read.toSet()
@@ -38,18 +44,53 @@ class ConfigKeys(private val table: TomlTable, val filePath: String) {
     }
 
     /**
+     * The entries of the `[key]` array of tables (`[[section]]`), in file order, or null when [key] is absent.
+     * Each entry is its own reader with entry-local keys; [rejectUnknown] on this reader also refuses keys
+     * nobody read inside any entry, naming the section and the 1-based entry. A value under [key] that is not a
+     * list of tables, or an array holding anything but tables, is a [ConfigException] naming the file and [key].
+     */
+    fun tables(key: String): List<ConfigKeys>? {
+        sections[key]?.let { return it }
+        return typed(key) {
+            table.getArray(key)?.let { array ->
+                val entries = (0 until array.size()).map { index ->
+                    val entry = array.get(index) as? TomlTable
+                        ?: throw ConfigException(
+                            "config $filePath: setting \"$key\": entry ${index + 1} is not a table",
+                        )
+                    ConfigKeys(entry, filePath, "$context[$key] entry ${index + 1}: ")
+                }
+                sections[key] = entries
+                entries
+            }
+        }
+    }
+
+    /**
      * Fails on every setting no read asked for, naming the file and each one in key order. A key that is a
      * top-level setting but sits inside a table (it was appended after a `[table]` header) gets a hint saying so.
+     * Keys nobody read inside any [tables] entry are named with their section and 1-based entry too.
      */
     fun rejectUnknown() {
+        val named = unknownMessages()
+        if (named.isEmpty()) return
+        throw ConfigException("config $filePath: ${named.joinToString("; ")}")
+    }
+
+    private fun unknownMessages(): List<String> {
+        val own = unknownSettings().map { context + it }
+        val insideEntries = sections.flatMap { (_, entries) -> entries.flatMap { entry -> entry.unknownMessages() } }
+        return own + insideEntries
+    }
+
+    private fun unknownSettings(): List<String> {
         val present = linkedSetOf<String>()
         collect(emptyList(), table, present)
         val tables = read.flatMap { key -> key.split('.').dropLast(1).runningReduce { acc, part -> "$acc.$part" } }
             .toSet()
         val topLevel = read.filter { '.' !in it }.toSet()
         val unknown = present.filter { it !in read && it !in tables }.sorted()
-        if (unknown.isEmpty()) return
-        val named = unknown.joinToString("; ") { path ->
+        return unknown.map { path ->
             val leaf = path.substringAfterLast('.')
             val owner = path.substringBeforeLast('.', "")
             if (owner.isNotEmpty() && leaf in topLevel) {
@@ -58,7 +99,6 @@ class ConfigKeys(private val table: TomlTable, val filePath: String) {
                 "unknown setting \"$path\""
             }
         }
-        throw ConfigException("config $filePath: $named")
     }
 
     private fun stringsOf(key: String, array: TomlArray): List<String> = (0 until array.size()).map { index ->

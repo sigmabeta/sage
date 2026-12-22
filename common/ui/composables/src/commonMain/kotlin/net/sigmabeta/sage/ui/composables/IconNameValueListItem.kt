@@ -47,9 +47,6 @@ import net.sigmabeta.sage.ui.composables.utils.outerFocusPadding
 import net.sigmabeta.sage.ui.theme.sageStatusColors
 import net.sigmabeta.sage.ui.vector
 
-/** At most this share of the row's width goes to the trailing value text. */
-private const val VALUE_MAX_WIDTH_FRACTION = 0.45f
-
 /** Test tags distinguishing which leading-glyph branch rendered; they carry no accessibility data. */
 internal const val ICON_NAME_VALUE_REGISTRY_GLYPH_TAG = "IconNameValueListItem.registryGlyph"
 internal const val ICON_NAME_VALUE_APP_GLYPH_TAG = "IconNameValueListItem.appGlyph"
@@ -107,7 +104,7 @@ fun IconNameValueListItem(
             .then(rowSemantics)
             .rowSelected(model.active),
     ) {
-        val maxValueWidth = maxWidth * VALUE_MAX_WIDTH_FRACTION
+        val maxValueWidth = maxWidth * ROW_VALUE_MAX_WIDTH_FRACTION
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier

@@ -9,7 +9,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android library targets |
 | `sage.kmp.js` | `sage.kmp` modules the browser app consumes (opt-in JS/Node target) | none; when `-Psage.js=true`, adds a `js { nodejs() }` target and uses the system Node, otherwise a no-op |
 | `sage.compose.android` | Android library modules with Compose (alongside `sage.android`) | Compose compiler plugin, Compose BOM + `material3`/`foundation`/`runtime-tracing`/`ui-tooling-preview`, debug `ui-tooling`, `kotlinx-collections-immutable` |
-| `sage.android.app` | Android application modules | none |
+| `sage.android.app` | Android application modules | none; on request a [`build-info.properties` asset](#android-build-info) per variant |
 | `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin + `buildFeatures.compose` |
 | `sage.android.benchmark` | Macrobenchmark (`com.android.test`) modules | none |
 | `sage.android.native` | Android library modules with C/C++ code built by CMake | same as `sage.android`; the [NDK, CMake and prefab](#what-sageandroidnative-configures) |
@@ -159,6 +159,61 @@ Unlike the library plugins they leave the NDK version and the test fork count to
 application id, signing, build config fields, proguard files, `targetProjectPath` (benchmark), and the
 app's own `benchmark` build type (which inherits the release type's settings, so it is declared after them).
 
+### Android build info
+
+An Android app can package the branch and commit time it was built from, off by default:
+
+```kotlin
+sageAndroidApp {
+    buildInfoAsset = true
+    // Optional. Overrides for builds without `.git`, or whose checkout is not on the branch it builds: the environment
+    // variables MYAPP_BUILD_BRANCH and MYAPP_BUILD_TIME_MS, else the Gradle properties myapp.build.branch and
+    // myapp.build.timeMs. Default prefixes: SAGE_ANDROID_BUILD, sage.android.build.
+    overrideEnvironmentPrefix = "MYAPP_BUILD"
+    overridePropertyPrefix = "myapp.build"
+    // Optional. The branch without an override or git (default "unknown").
+    fallbackBranch = "unknown"
+}
+```
+
+`generate<Variant>BuildInfoAsset` then writes `build-info.properties` into every variant's assets, debug included.
+Without `buildInfoAsset` the app gets neither the tasks nor the asset, and the other settings do nothing.
+
+```properties
+branch=main
+commitTimeMs=1700000000000
+```
+
+Each value comes from its override, else from git, else from the fallback; a commit time nobody can supply is left
+out. On a detached HEAD the branch is the short commit. CI often builds one (a tag, a pull request, a checkout by
+SHA), so a workflow that wants the branch's name there sets `<prefix>_BRANCH`. The version is not in the asset: the
+installed package already states it.
+
+It is an asset, never generated Kotlin or a `BuildConfig` field, because both values change with every commit. The
+Kotlin compile, R8 and lint don't read it, so after a commit they stay up to date and only packaging runs again. Git
+and the overrides are read when the task runs, so a new commit also keeps the configuration cache.
+`SageAndroidAppBuildInfoAssetBuildTest` checks both with real builds.
+
+**Reading it.** `readAppInfo` in `net.sigmabeta.sage:appinfo` returns the shared `AppInfo`: the version from
+`PackageManager`, the branch and time from the asset, and the debug flag the app passes. A missing or malformed asset
+or value reads as branch `unknown` or no build time.
+
+To adopt it, in the app module:
+
+1. Turn on `buildInfoAsset` as above, and delete any task of the app's own that writes a `build-info.properties`
+   asset, which would collide with this one.
+2. Depend on `libs.sage.common.appinfo` and provide the result once:
+
+   ```kotlin
+   @Provides
+   @SingleIn(AppScope::class)
+   fun provideAppInfo(context: Context): AppInfo = readAppInfo(context, isDebug = BuildConfig.DEBUG)
+   ```
+
+3. Remove `BuildConfig` fields that held the version, build time or branch. AGP's own `BuildConfig` holds the version
+   name and code, which change with every release and nightly; an app that needs only per-build-type constants can
+   turn `buildFeatures.buildConfig` off and keep them in `src/<buildType>`.
+
 ## What `sage.compose.resources` configures
 
 Apply it next to `sage.kmp` in a module whose `src/commonMain/composeResources` holds strings or fonts, and name the
@@ -216,8 +271,9 @@ sageJsApp {
 Each value of `WebBuildInfo` comes from its override, else from the build, else from the fallback. The version name
 and code are the [app version](app-versioning.md) of the build's mode with the web platform digit: a release's tag
 (read from git, failing the build on a tag a release can't use), a nightly's date, or in a dev build, which reads no
-git for it, the fallback version. The branch, short hash and commit time are read from git directly. A version name
-and code override together stand in for the build's version, so a release built without `.git` needs no tag.
+git for it, the fallback version. The branch, short hash and commit time are read from git directly; on a detached
+HEAD the branch is the short commit, as in an Android build. A version name and code override together stand in for
+the build's version, so a release built without `.git` needs no tag.
 
 **`WebBuildInfo` and `build-info.js`.** The build identity is not compiled into the app. `generateWebBuildInfo` writes
 two files:
@@ -293,7 +349,7 @@ sageJsEmscripten {
     nativeRoot.set(isolated.rootProject.projectDirectory.dir("native")) // module directories are relative to it
     sharedSources.from(isolated.rootProject.projectDirectory.dir("native/common")) // read by every module's build
     sdkVersionFile.set(isolated.rootProject.projectDirectory.file("emsdk-version")) // optional version pin
-    bundleTaskNameParts.add("verifyWebBundle") // optional: more requested tasks that build the bundle
+    bundleTaskNameParts.add("verifyWebBundle") // optional: more tasks that build the bundle, besides the defaults
     // One `directory|output|display name` line per module (`#` comments allowed), so a script can read the same list,
     // or `module("gme", "app_gme", "libgme")` per module.
     modulesFrom(layout.projectDirectory.file("wasm-modules.txt"))
@@ -303,8 +359,10 @@ sageJsEmscripten {
 Per module it registers `configure<Dir>Wasm` (`emcmake cmake` into `build/wasm/<dir>`) and `build<Dir>Wasm`
 (`emmake make`); for the app, `checkEmsdk` and `copyEmulatorWasm`, which copies every pair into
 `src/jsMain/resources/wasm` (`resourcesDirectory`) and fails if one is missing. The webpack tasks depend on the copy,
-`jsProcessResources` does when a bundle is requested (a requested task name containing `Webpack`, `Distribution` or
-a `bundleTaskNameParts` entry), and the executable sync tasks only order after it. The SDK comes from
+`jsProcessResources` does when a bundle or the dev server is requested, and the executable sync tasks only order after
+it. A requested task name counts when it contains an entry of `bundleTaskNameParts`, which starts as `Webpack`,
+`Distribution`, `jsBrowserDevelopmentRun` and `jsBrowserProductionRun`. `add()` and `addAll()` extend those defaults;
+`set()` replaces them. The SDK comes from
 `-Psage.js.emsdk=/path`, else `$EMSDK`. A missing or unactivated SDK fails `checkEmsdk` and the configure tasks when
 they run, never configuration, so `compileKotlinJs` works without it. `sageJsEmscripten.modules` lists the modules
 for the app's own checks.

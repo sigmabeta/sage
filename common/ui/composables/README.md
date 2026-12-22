@@ -37,7 +37,7 @@ ListScreen(
 It tags each row with its model type (for UI-test selection) and wraps it in a perf-measurement
 section.
 
-## Active rows and the name/caption/value row
+## Active rows
 
 Every built-in clickable row model that carries `active` (`SingleTextListModel`,
 `LabelValueListModel`, the `NameCaption*`, `IconName*` and `ImageName*` rows, `WideItemListModel`
@@ -45,10 +45,7 @@ and `GridImageListModel`) applies `selected` semantics to its clickable root: `t
 row and `false` otherwise, so accessibility services announce the active row. `SearchResultListModel`
 has no selection state and sets none.
 
-`NameCaptionValueListItem` keeps the name and caption on one line each and gives them the rest of
-the row, while capping the trailing value at 45% of the row's width. The value is end-aligned and
-wraps to at most two lines, ending in an ellipsis after the second; a short value keeps its natural
-width on one vertically centred line.
+## Icon, name and value row
 
 `IconNameValueListItem` renders `IconNameValueListModel`: a 24 dp leading glyph (a SAGE icon, an
 app glyph, or an upper-cased initial in a 24 dp rounded square), a 12 dp gap, a one-line
@@ -148,7 +145,7 @@ centered.
 through; return a composable to render that model. Use it both for app-owned `ListModel`
 subclasses and to replace a built-in renderer. An app row still gets the model-type test tag (on
 the `modifier` it is handed) and the perf measurement, exactly like a built-in row, so don't
-re-apply the tag yourself.
+re-apply the tag yourself. The same `modifier` carries the debug overlay when it is on.
 
 ```kotlin
 // An app-owned row, dispatched through the same entry point.
@@ -215,7 +212,7 @@ fields.
 
 ### `SageRenderers.showListItemDebugOverlay`
 
-Enables the built-in list-item renderers' class-name debug overlay. Defaults to `false`, which
+Enables the list-item debug overlay on built-in and app-rendered rows. Defaults to `false`, which
 paints nothing and leaves the renderers pixel-identical to their default look, with no layout,
 semantics or golden changes.
 
@@ -224,6 +221,12 @@ alpha) in a colour unique to that renderer type, a solid full-opacity border in 
 inside the bounds, and the renderer composable's name in small grey text at the bottom centre. The
 overlay is draw-only: it does not change layout or size. Nested items (for example inside
 `Subsection` or `SectionListItem`) each draw their own overlay.
+
+A row drawn by `contentFor` gets the same overlay, named after its model type, with a stable colour
+derived from that name. It rides on the `modifier` the app renderer is handed, so a renderer needs
+no overlay code: it only has to apply that `modifier` to its root, as it already does for the test
+tag. A renderer that passes the `modifier` on to a built-in row still draws one overlay, the one
+named after the model.
 
 ## Screen transitions
 
@@ -334,21 +337,33 @@ The view is not a live region: a build log would never stop announcing. The call
 `contentDescription` names it for accessibility; a `null` or blank description adds no label.
 The composable is app-agnostic and holds no log state of its own.
 
-## Trailing-button rows
+## Name/caption/value rows
 
-`NameCaptionValueActionListItem` renders `NameCaptionValueActionListModel` from the built-in
-dispatch in `ListModel.Content`. It draws a one-line `titleMedium` name (ellipsis), an up-to-two-line
-`bodySmall` caption (ellipsis), a `labelLarge`/`onTertiaryContainer` status value, a trailing
-Material 3 `OutlinedButton` with 12 dp horizontal content padding and Material's 48 dp minimum
-touch target, and, when the model's `error` is not blank, an error line under the row in
-`bodySmall`/`error`, wrapped to at most two lines and carrying polite live-region semantics.
+`NameCaptionValueListItem` and `NameCaptionValueActionListItem` render `NameCaptionValueListModel`
+and `NameCaptionValueActionListModel` from the built-in dispatch in `ListModel.Content`. They share
+one internal layout: a `titleMedium` name 4 dp above a `bodySmall` caption, filling the width the
+trailing side leaves free, 8 dp before an end-aligned `labelLarge`/`onTertiaryContainer` value. The
+value is capped at 45% of the row's width, so a long one ends in an ellipsis instead of crowding the
+name, and both sides are vertically centred.
+
+### `NameCaptionValueListItem`
+
+The whole row is one click target that sends `clickAction`, with the focus-area padding and
+`selected` semantics of the other clickable rows. The name and caption stay on one line each. The
+value wraps to at most two lines; a short value keeps its natural width on one line. An active row
+colours its text `primary` and bolds the name and value.
+
+### `NameCaptionValueActionListItem`
+
+The row has a trailing Material 3 `OutlinedButton` with 12 dp horizontal content padding and a 48 dp
+minimum touch target. The row itself is not clickable: only the button sends the model's
+`buttonAction`, and only when `buttonEnabled`. The name stays on one line, the caption wraps to at
+most two, and the value stays on one. When the model's `error` is not blank, an error line shows
+under the row in `bodySmall`/`error`, wrapped to at most two lines, as a polite live region.
 
 The row measures its own width. Below 600 dp the value sits above the button, end-aligned, 4 dp
 apart, and the trailing column has 10 dp padding above and below; at 600 dp and wider the value sits
-16 dp before the button on one line, both vertically centred, with 8 dp vertical padding. The value
-is capped at 45% of the row width so a long value ellipsizes instead of crowding the name. The row
-itself is not clickable: only the button sends the model's `buttonAction`, and only when
-`buttonEnabled`. Button text, enabled state and action are caller-provided; the API is app-agnostic.
+16 dp before the button on one line, both vertically centred, with 8 dp vertical padding.
 
 ## Shared elements and the artwork handoff
 
@@ -372,6 +387,25 @@ per-host/per-screen — an app provides them, they are not part of `SageRenderer
   during grid scroll.
 - **Per-cell offscreen layer** — `gridCellOffscreenLayerEnabled` is on for Skiko (JVM + JS) and off
   for Android, whose hardware renderer already caches each cell's `RenderNode`.
+
+## Row placement in a lazy list
+
+`animatedRowModifier(state, key)` is the modifier to give each row of a lazy list, grid or staggered
+grid in place of `Modifier.animateItem()`. SAGE's list, grid and search screens and
+`HorizontalScroller` use it.
+
+```kotlin
+LazyColumn(state = listState) {
+    items(rows, key = { it.dataId }) { row ->
+        row.Content(sink, debug, animatedRowModifier(listState, row.dataId), padding)
+    }
+}
+```
+
+Compose keeps a focused row composed after it leaves the viewport, and a plain `animateItem()` slides
+it across the rows in view. This modifier has `animateItem()`'s default animations, but no placement
+animation while the layout scrolls or while a focused row is out of view. Rows fade in and out either
+way. A row recomposes for this when a scroll starts and stops, not on the frames in between.
 
 ## Showing a snackbar
 
@@ -412,13 +446,15 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `ShowSageSnackbar.kt` | `SnackbarHostState.showSageSnackbar(event[, duration])`, `snackbarDurationFor(event)` — shows a `SageEvent.ShowSnackbar` with the duration policy, or an explicit override, and reports to its sink (see above). |
 | `Transitions.kt` | Push/pop and tab-switch transition specs and builders, scaled by the animation scale. |
 | `SageTopBar.kt`, `TopBarScroll.kt` | The top bar and its collapse state: `rememberTopBarScroll`, `topBarNestedScroll`, `ReExpandTopBarOnRouteChange`. |
+| `RowPlacement.kt` | `animatedRowModifier(state, key)` for the rows of a lazy list, grid or staggered grid (see above). |
 | `SwipeToRemoveBox.kt` | `SwipeToRemoveBox(onRemove, modifier, backgroundColor, content)` (see above). |
 | `DismissibleListModel.kt`, `DraggableListModel.kt`, `DraggableListItem.kt` | Row models an app can swipe away or drag, and the drag-handle row. |
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
 | `IconNameValueListItem.kt` | The status-first row: leading glyph, name, optional trailing value text and toned value icon (see above). |
 | `SliderListItem.kt`, `StepperListItem.kt` | Numeric setting rows: a label line above a full-width slider, and a single-row stepper. Only the slider and the enabled step buttons take input; the row itself is not clickable, and the label line uses the same padding handling as the other labelled rows. |
 | `TextFieldListItem.kt`, `ButtonListItem.kt`, `FormMessageListItem.kt`, `CodeBlockListItem.kt` | Shared form rows: a labelled text field with optional placeholder, supporting text and error state; a full-width filled or outlined button; an info, heading or error message; and a selectable monospace code block with an optional label (see above). |
-| `NameCaptionValueActionListItem.kt` | A name/caption/value row with a trailing outlined action button and optional error line; stacked or side-by-side by the row's own width (see above). |
+| `NameCaptionValueListItem.kt`, `NameCaptionValueActionListItem.kt` | The clickable name/caption/value row, and the one with a trailing outlined button and optional error line (see above). |
+| `NameCaptionValueLayout.kt`, `RowMetrics.kt` | The internal layout those two rows share, and the sizes, paddings and value width cap the renderers have in common. |
 | `CrossfadeText.kt`, `StackFrameSummary.kt` | Text that crossfades when it changes; the one-line summary of a stack frame. |
 | `SharedElements.kt`, `ImageLabelChoreography.kt`, `AnimationScale.kt` | Shared-element / label-choreography plumbing; the animation-scale local and the duration and spring scaling. |
 | `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect`, `MenuActionIcon`, `FakeImage`, `TraceSection`, `LocalFirstContentReporter`, `LocalForceFakeImages`, and the platform `expect`/`actual` gates. |

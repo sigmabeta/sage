@@ -14,13 +14,16 @@ import net.sigmabeta.sage.ui.composables.TopBarColors
  * [menuDescription] is required even when a navigation has no menu at all), the menu action
  * ([onMenu], null for no menu) and optional presentational overrides.
  *
+ * [onMenu] receives the shell's own navigator, so it can push onto the active tab:
+ * `onMenu = { it.push(SettingsScreen) }`.
+ *
  * It holds lambdas, so build it inside `remember` rather than inline on every recomposition.
  */
 @Immutable
 class ShellTopBarOptions(
     val menuDescription: String,
     val backDescription: String,
-    val onMenu: (() -> Unit)?,
+    val onMenu: ((ShellNavigator) -> Unit)?,
     val centered: Boolean = false,
     val colors: TopBarColors = TopBarColors(),
     val actions: @Composable RowScope.() -> Unit = {},

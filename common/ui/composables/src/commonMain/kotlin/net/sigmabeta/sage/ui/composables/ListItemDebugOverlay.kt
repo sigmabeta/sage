@@ -90,16 +90,22 @@ internal fun listItemDebugOverlayColor(name: String): Color {
 private fun fallbackOverlayHue(name: String): Float =
     (((name.hashCode() % FALLBACK_HUE_MODULUS) + FALLBACK_HUE_MODULUS) % FALLBACK_HUE_MODULUS).toFloat()
 
+/** Marks a modifier chain that already draws the overlay. It has no effect of its own. */
+private object ListItemDebugOverlayMarker : Modifier.Element
+
 /**
  * Paints the list-item debug overlay over this layout's full bounds when
  * [SageRenderers.showListItemDebugOverlay] is on: a translucent tint, a solid border just inside
- * the bounds, and the composable [listItemName] in small grey text at the bottom centre. Returns
- * `this` unchanged when the switch is off, so layout, semantics and pixels stay identical to the
- * default.
+ * the bounds, and [listItemName] in small grey text at the bottom centre. Returns `this` unchanged
+ * when the switch is off, so layout, semantics and pixels stay identical to the default.
+ *
+ * Also returns `this` unchanged when the chain already draws an overlay: an app renderer may pass
+ * the modifier it was handed on to a built-in row, and the first name is the one to show.
  */
 @Composable
 internal fun Modifier.listItemDebugOverlay(listItemName: String): Modifier {
-    if (!LocalSageRenderers.current.showListItemDebugOverlay) return this
+    val enabled = LocalSageRenderers.current.showListItemDebugOverlay
+    if (!enabled || any { it === ListItemDebugOverlayMarker }) return this
 
     val overlayColor = listItemDebugOverlayColor(listItemName)
     val textStyle = MaterialTheme.typography.labelSmall.copy(color = Color.Gray)
@@ -113,7 +119,7 @@ internal fun Modifier.listItemDebugOverlay(listItemName: String): Modifier {
     }
     val strokePx = with(LocalDensity.current) { DEBUG_OVERLAY_BORDER_WIDTH.toPx() }
 
-    return drawWithContent {
+    return this.then(ListItemDebugOverlayMarker).drawWithContent {
         drawContent()
         val width = size.width
         val height = size.height

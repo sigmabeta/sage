@@ -87,10 +87,20 @@ class JdkInfluxWriterTest {
         Files.writeString(tokenFile, " \n")
         val blank = writer().write("m v=1i 1")
 
-        assertEquals(WriteOutcome.Failed("cannot read the token file $tokenFile"), missing)
+        assertEquals(
+            WriteOutcome.Failed("cannot read the token file $tokenFile", kind = WriteFailureKind.TokenUnreadable),
+            missing,
+        )
         assertEquals(missing, blank)
         assertTrue(received.isEmpty())
         assertNull(readInfluxToken(tokenFile))
+    }
+
+    @Test
+    fun `an unreadable token file fails with the token kind`() {
+        val outcome = writer().write("m v=1i 1") as WriteOutcome.Failed
+
+        assertEquals(WriteFailureKind.TokenUnreadable, outcome.kind)
     }
 
     @Test
@@ -104,6 +114,7 @@ class JdkInfluxWriterTest {
         assertEquals("HTTP 400", outcome.reason)
         assertEquals(400, outcome.status)
         assertEquals("x".repeat(498), outcome.detail)
+        assertEquals(WriteFailureKind.Rejected, outcome.kind)
     }
 
     @Test
@@ -117,6 +128,12 @@ class JdkInfluxWriterTest {
         assertFalse("127.0.0.1" in outcome.reason)
         assertFalse("$closedPort" in outcome.reason)
         assertNull(outcome.status)
+        assertEquals(WriteFailureKind.Transport, outcome.kind)
+    }
+
+    @Test
+    fun `a failed outcome defaults to the transport kind`() {
+        assertEquals(WriteFailureKind.Transport, WriteOutcome.Failed("boom").kind)
     }
 
     @Test

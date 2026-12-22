@@ -27,6 +27,7 @@ import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.SectionListModel
 import net.sigmabeta.sage.list.ListStateActual
 import net.sigmabeta.sage.list.PaginationType
+import net.sigmabeta.sage.ui.composables.animatedRowModifier
 
 @Composable
 @Suppress("MagicNumber", "LongMethod")
@@ -127,7 +128,7 @@ fun GridScreen(
                     it,
                     actionSink,
                     showDebug,
-                    Modifier.animateItem(),
+                    animatedRowModifier(staggeredState, it.dataId),
                     PaddingValues(horizontal = itemPadding),
                 )
             }
@@ -174,7 +175,7 @@ fun GridScreen(
                     it,
                     actionSink,
                     showDebug,
-                    Modifier.animateItem(),
+                    animatedRowModifier(gridState, it.dataId),
                     PaddingValues(),
                 )
             }
