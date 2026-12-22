@@ -2,7 +2,9 @@ import net.sigmabeta.sage.plugins.buildinfo.BuildInfoSettings
 import net.sigmabeta.sage.plugins.buildinfo.defaults
 import net.sigmabeta.sage.plugins.buildinfo.registerGenerateBuildInfo
 import net.sigmabeta.sage.plugins.desktop.GenerateDesktopBuildInfo
+import net.sigmabeta.sage.plugins.desktop.configureTelemetryObject
 import net.sigmabeta.sage.plugins.desktop.packageVersionFrom
+import net.sigmabeta.sage.plugins.telemetry.TelemetryEndpointSettings
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -17,9 +19,12 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 /**
  * What `sage.desktop.app` needs to know about the desktop app. Set it in the `sageDesktopApp` block: at least
  * `buildInfoPackage`. The build info settings ([BuildInfoSettings]) default to the override prefixes
- * `SAGE_DESKTOP_BUILD` and `sage.desktop.build`.
+ * `SAGE_DESKTOP_BUILD` and `sage.desktop.build`. With `telemetryEndpoint` a `TelemetryBuildConfig` object is generated
+ * into `buildInfoPackage` ([TelemetryEndpointSettings]).
  */
-abstract class SageDesktopAppExtension : BuildInfoSettings {
+abstract class SageDesktopAppExtension :
+    BuildInfoSettings,
+    TelemetryEndpointSettings {
     /** The Java runtime package a Linux deb depends on; blank omits the dependency. */
     abstract val linuxDebDepends: Property<String>
 
@@ -34,6 +39,7 @@ abstract class SageDesktopAppExtension : BuildInfoSettings {
  * - Generates a `DesktopBuildInfo` object (version name and code of the build's mode with platform digit 2, build
  *   time, branch, commit) into the JVM main source set: `main` under `org.jetbrains.kotlin.jvm`, `jvmMain` under
  *   `org.jetbrains.kotlin.multiplatform`.
+ * - With `sageDesktopApp { telemetryEndpoint = true }`, generates a `TelemetryBuildConfig` object there too.
  * - When `org.jetbrains.compose` is applied, versions the jpackage tasks from the desktop version, unless the
  *   app's `nativeDistributions` block sets a version itself.
  *
@@ -48,6 +54,7 @@ class SageDesktopAppPlugin : Plugin<Project> {
             pluginManager.apply(SageAppVersioningPlugin::class.java)
             val app = extensions.create<SageDesktopAppExtension>("sageDesktopApp")
             app.defaults(environmentPrefix = "SAGE_DESKTOP_BUILD", propertyPrefix = "sage.desktop.build")
+            app.telemetryEndpoint.convention(false)
             app.linuxDebDepends.convention("java17-runtime")
             app.linuxRpmRequires.convention("java")
 
@@ -62,6 +69,8 @@ class SageDesktopAppPlugin : Plugin<Project> {
                     sourceSets.matching { it.name == "jvmMain" }.configureEach { kotlin.srcDir(generateDesktopBuildInfo) }
                 }
             }
+
+            configureTelemetryObject(app.telemetryEndpoint, app.buildInfoPackage)
 
             val desktopVersion = extensions.getByType<SageAppVersionExtension>().desktop
             pluginManager.withPlugin("org.jetbrains.compose") {

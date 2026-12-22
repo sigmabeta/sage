@@ -262,6 +262,27 @@ that grants only `actions: read`, skipped or not. `gh workflow run` without `--r
 default branch, which is where the site is built; naming `github.event.repository.default_branch`
 would not work, because a scheduled run does not set it. See [Pages](#pages).
 
+### Passing the Telemetry endpoint
+
+An app that turns on [`telemetryEndpoint`](convention-plugins.md#telemetry-endpoint) sends Telemetry only from builds
+given both variables. Set them on the Gradle step that builds what people install, in the release workflow's `build` job
+and the nightly workflow's `build` job:
+
+```yaml
+      - run: ./gradlew :apps:android:collectReleaseApks
+        env:
+          SAGE_TELEMETRY_BUILD_URL: ${{ vars.TELEMETRY_URL }}
+          SAGE_TELEMETRY_BUILD_TOKEN: ${{ secrets.TELEMETRY_TOKEN }}
+```
+
+- A Play upload that builds the bundle in its own job, as `play` does above, needs them on its Gradle step too.
+- Never set them in CI, a pull request, a benchmark or a UI test job, and not in a workflow's top-level `env`, where
+  every job and third-party action would see the token. Android's `debug` and `benchmark` builds stay blank even then,
+  but desktop and browser builds would not.
+- A repository without the variable and the secret passes two empty strings, which builds an app that sends nothing.
+  With only one of them the build fails and names the missing variable.
+- A reusable build workflow takes the token under `secrets:`, never as an input, which GitHub shows in the log.
+
 ### Checking a release
 
 A green run says the jobs exited zero. It does not say the release is complete or that the site took
