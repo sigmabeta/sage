@@ -128,8 +128,7 @@ object SettingsScreen : Screen, ShellChromeScreen {
 - `menuDescription` and `backDescription` are the app's localized accessibility descriptions.
 - `onMenu` is the menu action. It receives the shell's own `ShellNavigator`, so it can push the
   settings screen onto the active tab from the first frame; no holder that captures
-  `LocalShellNavigator` is needed. A `{ ... }` that ignores the navigator and a `() -> Unit` value
-  are accepted too. With `onMenu == null` a root shows no leading affordance
+  `LocalShellNavigator` is needed. A `{ ... }` may ignore the navigator. With `onMenu == null` a root shows no leading affordance
   (`TopBarLeading.None`).
 - `centered`, `colors` and `actions` pass through to `SageTopBar`.
 - `titleContent`, when set, replaces the text title and receives the top screen's reported
