@@ -102,18 +102,27 @@ class StorageTelemetryConsentTest {
             listOf(false, true, false),
             listOf(true, false, true),
         )
-        val results = rows.map { choices ->
-            // The opposite of the first choice, so every choice is a change.
-            val storage = deferredStorage(holding = !choices.first())
-            val consent = loadedConsent(storage)
+        // Which pending save lands next. The last order leaves the middle one of three until the end.
+        val orders = mapOf<String, (Int) -> Int>(
+            "oldest first" to { 0 },
+            "newest first" to { pending -> pending - 1 },
+            "middle last" to { pending -> if (pending > 2) 0 else pending - 1 },
+        )
 
-            choices.forEach(consent::setEnabled)
-            landOneByOne(storage) { pending -> pending - 1 }
+        val wrong = rows.flatMap { choices ->
+            orders.filterValues { pick ->
+                // The opposite of the first choice, so every choice is a change.
+                val storage = deferredStorage(holding = !choices.first())
+                val consent = loadedConsent(storage)
 
-            listOf(storage.raw(KEY).toBoolean(), consent.isEnabled())
+                choices.forEach(consent::setEnabled)
+                landOneByOne(storage, pick)
+
+                storage.raw(KEY).toBoolean() != choices.last() || consent.isEnabled() != choices.last()
+            }.keys.map { order -> "$choices $order" }
         }
 
-        assertEquals(rows.map { listOf(it.last(), it.last()) }, results, "disk and memory after $rows")
+        assertEquals(emptyList(), wrong)
     }
 
     @Test
