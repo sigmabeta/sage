@@ -39,6 +39,6 @@ class GeneralSettingsManager(
     companion object {
         private const val SETTING_KEEP_SCREEN_ON = "setting.general.screen"
         private const val SETTING_NEEDS_AUTO_MIGRATE = "setting.general.automigrate"
-        private const val SETTING_THEME_MODE = "setting.general.theme"
+        internal const val SETTING_THEME_MODE = "setting.general.theme"
     }
 }
