@@ -76,9 +76,17 @@ class SageAndroidAppTelemetryEndpointBuildTest {
     /** The asset in [variant]'s APK, or null when it packages none. */
     private fun packagedAsset(variant: String): String? {
         val apk = File(build.dir, "app/build/outputs/apk/$variant").listFiles().orEmpty().single { it.extension == "apk" }
-        return ZipFile(apk).use { zip ->
-            zip.getEntry("assets/telemetry.properties")?.let { entry -> zip.getInputStream(entry).reader().readText() }
-        }
+        return zipText(apk, "assets/telemetry.properties")
+    }
+
+    /** The asset in the release bundle, which is what a Play upload sends. */
+    private fun bundledAsset(): String? {
+        val bundle = File(build.dir, "app/build/outputs/bundle/release").listFiles().orEmpty().single { it.extension == "aab" }
+        return zipText(bundle, "base/assets/telemetry.properties")
+    }
+
+    private fun zipText(file: File, path: String): String? = ZipFile(file).use { zip ->
+        zip.getEntry(path)?.let { entry -> zip.getInputStream(entry).reader().readText() }
     }
 
     @Test
@@ -115,6 +123,28 @@ class SageAndroidAppTelemetryEndpointBuildTest {
         )
 
         assertEquals("url=$TEST_ENDPOINT\ntoken=$ROTATED_TOKEN\n", packagedAsset("release"))
+        assertTrue(build.buildCacheEntries().isNotEmpty(), "the build cache was not used")
+        listOf(TEST_TOKEN, ROTATED_TOKEN).forEach { token ->
+            assertEquals(emptyList(), build.buildCacheEntriesWith(token))
+            assertEquals(emptyList(), build.gradleStateWith(token))
+            assertFalse(token in rotated.output, "the token is in the build's output")
+        }
+    }
+
+    @Test
+    fun `a release bundle carries the endpoint, and its token reaches neither the build cache nor Gradle's records`() {
+        project()
+
+        build.run(":app:bundleRelease", environment = BOTH_VARIABLES)
+        assertEquals("url=$TEST_ENDPOINT\ntoken=$TEST_TOKEN\n", bundledAsset())
+        // The second build takes the configuration from the cache, and --info logs why each task runs.
+        val rotated = build.run(
+            ":app:bundleRelease",
+            "--info",
+            environment = BOTH_VARIABLES + (TELEMETRY_TOKEN_VARIABLE to ROTATED_TOKEN),
+        )
+
+        assertEquals("url=$TEST_ENDPOINT\ntoken=$ROTATED_TOKEN\n", bundledAsset())
         assertTrue(build.buildCacheEntries().isNotEmpty(), "the build cache was not used")
         listOf(TEST_TOKEN, ROTATED_TOKEN).forEach { token ->
             assertEquals(emptyList(), build.buildCacheEntriesWith(token))
