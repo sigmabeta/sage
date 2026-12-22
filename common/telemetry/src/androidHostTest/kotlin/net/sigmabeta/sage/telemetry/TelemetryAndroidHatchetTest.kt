@@ -15,7 +15,10 @@ class TelemetryAndroidHatchetTest {
         hatchet.e("Failed to read /home/alice/notes.txt")
 
         assertEquals("TelemetryAndroidHatchetTest", hatchet.recentErrors.single().tag)
-        assertEquals(listOf<FakeTelemetry.Call>(FakeTelemetry.Call.Error("TelemetryAndroidHatchetTest")), telemetry.calls)
+        assertEquals(
+            listOf<FakeTelemetry.Call>(FakeTelemetry.Call.Error("TelemetryAndroidHatchetTest")),
+            telemetry.calls,
+        )
     }
 
     @Test

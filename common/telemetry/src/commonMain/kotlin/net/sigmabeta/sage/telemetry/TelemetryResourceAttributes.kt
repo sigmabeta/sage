@@ -32,7 +32,10 @@ internal const val TELEMETRY_SCHEMA_VERSION = 1L
  * Install id, build): exactly `session.id`, `app.platform`, `os.version`,
  * `device.model.identifier`, `device.abi` and `telemetry.schema_version`. Nothing else is added.
  */
-internal fun telemetryResourceAttributes(session: TelemetrySession, device: TelemetryDevice): Map<String, TelemetryValue> =
+internal fun telemetryResourceAttributes(
+    session: TelemetrySession,
+    device: TelemetryDevice,
+): Map<String, TelemetryValue> =
     linkedMapOf(
         "session.id" to TelemetryValue.Text(session.id),
         "app.platform" to TelemetryValue.Text(device.platform.wireName),

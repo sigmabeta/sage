@@ -1,7 +1,7 @@
 package net.sigmabeta.sage.telemetry
 
 /**
- * One allowlisted **Action** an `action` Event can report. An app declares its closed set as an enum:
+ * One allowlisted action an `action` Event can report. An app declares its closed set as an enum:
  *
  * ```kotlin
  * enum class MyAction(override val wireName: String) : TelemetryAction {

@@ -115,7 +115,7 @@ class TelemetryReporterTest {
         val (authorization, body) = received.receive()
 
         assertEquals("Bearer write-token", authorization)
-        assertEquals(APP_OPEN_REQUEST, body.replace(TIMESTAMP, "\"timeUnixNano\":\"0\""))
+        assertEquals(APP_OPEN_REQUEST, body.replace(TIMESTAMP, """"timeUnixNano":"0""""))
     }
 
     @Test
@@ -246,8 +246,8 @@ class TelemetryReporterTest {
 
     private companion object {
         val CONFIGURED = TelemetryEndpoint(url = "https://collector.example.com/v1/logs", token = "write-token")
-        val TIMESTAMP = Regex("\"timeUnixNano\":\"\\d+\"")
-        val EVENT_NAME = Regex("\"eventName\":\"([^\"]+)\"")
+        val TIMESTAMP = Regex(""""timeUnixNano":"\d+"""")
+        val EVENT_NAME = Regex(""""eventName":"([^"]+)"""")
 
         // The whole request, as collectors and dashboards already read it.
         val APP_OPEN_REQUEST = """

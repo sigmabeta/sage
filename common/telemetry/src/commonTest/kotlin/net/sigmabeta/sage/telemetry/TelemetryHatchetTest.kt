@@ -101,22 +101,23 @@ class TelemetryHatchetTest {
 
     @Test
     fun `an error logged while an error Event is recorded makes no Event of its own`() {
-        lateinit var decorated: Hatchet
+        val forwarder = TelemetryErrorForwarder()
+        // A second tag, so only the re-entrancy rule can hold it back, not the once-per-operation one.
+        val queueLogger = RoutedHatchet(tag = "Queue", thread = "main") { severity, message ->
+            logged += LogEntry(severity, message.substringAfter(" || "))
+        }
         val reentrant = object : Telemetry by telemetry {
             override fun recordError(operation: String) {
                 telemetry.recordError(operation)
-                decorated.e("Telemetry failed to queue the error")
+                TelemetryHatchet(queueLogger, forwarder).e("Failed to queue the error")
             }
         }
-        decorated = TelemetryHatchet(platform, TelemetryErrorForwarder().apply { attach(reentrant) })
+        forwarder.attach(reentrant)
 
-        decorated.e("Import failed")
+        TelemetryHatchet(platform, forwarder).e("Import failed")
 
-        assertEquals(
-            listOf<FakeTelemetry.Call>(FakeTelemetry.Call.Error("Importer")),
-            telemetry.calls,
-        )
-        assertEquals(listOf("Import failed", "Telemetry failed to queue the error"), logged.map { it.message })
+        assertEquals(listOf<FakeTelemetry.Call>(FakeTelemetry.Call.Error("Importer")), telemetry.calls)
+        assertEquals(listOf("Import failed", "Failed to queue the error"), logged.map { it.message })
     }
 
     @Test

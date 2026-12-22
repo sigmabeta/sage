@@ -33,9 +33,10 @@ the okio file system.
 ## Why depend on this module
 
 Depend on `:common:analytics-http` in the app graph when the app should report usage and errors to
-an OpenTelemetry collector it runs. Feature code keeps depending on `:common:analytics` and the
-`Analytics` interface; only the composition root sees this module. Use `sink` for app-specific
-telemetry that isn't an `Analytics` call.
+an OpenTelemetry collector it runs. An app that wants consent, an Install id and shared Events as
+well uses `:common:telemetry`, which builds this reporter for it. Feature code keeps depending on
+`:common:analytics` and the `Analytics` interface; only the composition root sees this module. Use
+`sink` for app-specific telemetry that isn't an `Analytics` call.
 
 ## Using it
 

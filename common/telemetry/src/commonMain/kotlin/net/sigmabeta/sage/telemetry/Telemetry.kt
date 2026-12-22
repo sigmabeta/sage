@@ -6,7 +6,7 @@ import net.sigmabeta.sage.analytics.http.TelemetryEvent
  * Records an app's **Events** into **Telemetry**. Every call is non-blocking, never throws, and
  * records nothing while [TelemetryConsent] is off.
  *
- * An app adds its own Events as extension functions over [record], and its own **Actions** as an enum
+ * An app adds its own Events as extension functions over [record], and its own actions as an enum
  * that implements [TelemetryAction].
  */
 interface Telemetry {
@@ -33,7 +33,7 @@ interface Telemetry {
     fun recordSearch(resultCount: Int, destination: Any)
 
     /**
-     * `action`: one of the app's own **Actions**, with an optional structured [detail]. Only an enum
+     * `action`: one of the app's own actions, with an optional structured [detail]. Only an enum
      * entry fits [action] and only enums and booleans build a [detail], so neither can carry free text.
      */
     fun <A> recordAction(action: A, detail: TelemetryDetail? = null) where A : Enum<A>, A : TelemetryAction
