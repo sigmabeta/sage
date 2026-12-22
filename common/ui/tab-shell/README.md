@@ -66,6 +66,12 @@ so Voyager keeps that screen's view model and saveable state while its tab is of
 key (its `navItem.key`) is Voyager's `ScreenKey` for the tab, the key the nav chrome selects and
 `ShellTarget.tabKey`, so it must be stable and unique among the tabs.
 
+The `tabs` list may change while the shell is shown, for example when the language changes. The shell
+matches the selected tab by key, so the title and nav item take the new list's label without a tab
+switch, and every stack is kept. Keep a tab's `root` key the same: a new root does not replace the one
+already on the stack. When the new list no longer has the selected tab, the shell selects the home tab
+and, on the web, rewrites the current history entry; if the tab comes back later it reopens at its root.
+
 ## Chrome and title
 
 The shell owns chrome and the title, and draws the top bar itself. A screen hides part of the
@@ -377,7 +383,8 @@ navigator's key-only saver) in
 (including the Back policy through the top bar, platform Back, `ShellNavigator.back()` and a
 desktop `backKeys` flow) and in `SageTabShellBrowserTest` (the real `BrowserHistoryBridge` over a
 fake `BrowserHistory`: startup URL, history entries, external navigation, in-app Back, popstate and
-Forward). `ShellTabViewModelStoreTest` drives the real shell to check that a pushed screen resolves
+Forward). `SageTabShellTabListTest` changes the `tabs` list under the shell (a new label, a removed
+selected tab). `ShellTabViewModelStoreTest` drives the real shell to check that a pushed screen resolves
 its root's shared view model, that it survives pops, recomposition and a tab switch, that each
 screen keeps its own per-screen view model and that two tabs get two shared stores.
 `StateRestorationTester` is not implemented on the JVM host, so the reset-on-entry saver and the
@@ -393,5 +400,5 @@ tab navigator's saved-state saver are tested directly rather than through a recr
   `androidx-lifecycle-viewmodel` (`api`: `shellTabViewModelStoreOwner()` returns its type); `jvmMain`:
   `:common:ui:desktop-window` (`implementation`) and coroutines (`api`); `androidMain`:
   `androidx-activity-compose` (`implementation`)
-- **Tests:** `TabShellPolicyTest` (pure decisions), `SageTabShellTest`,
+- **Tests:** `TabShellPolicyTest` (pure decisions), `SageTabShellTest`, `SageTabShellTabListTest`,
   `SageTabShellBrowserTest` and `ShellTabViewModelStoreTest` (Compose UI on the JVM)

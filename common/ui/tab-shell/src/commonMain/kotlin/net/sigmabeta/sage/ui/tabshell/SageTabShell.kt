@@ -50,6 +50,9 @@ internal const val SHELL_TOP_BAR_TAG = "sage-tab-shell-top-bar"
  *   reopen at its root on the next entry; re-tapping the selected tab pops it to its root.
  * - The tab navigator's saved state holds only tab keys, restored from the current `tabs` by key,
  *   so recreating the host never has to parcel a [ShellTab] and its composable lambdas.
+ * - [tabs] may change while the shell is shown: the selected tab is matched by key, so its label and
+ *   icon follow the new list. When the list no longer has the selected tab, the shell selects the
+ *   home tab and rewrites the browser entry.
  * - A [TablessScreen] on top of the active tab selects no nav item.
  * - [onRouteChanged] runs once for the initial route and once per visible route change (keyed by
  *   the tab and top screen keys, with the active-screen fallback during the registration lag);
@@ -120,7 +123,7 @@ fun SageTabShell(
             }
             val back = remember(navigation) { navigation::back }
 
-            val currentTab = tabNavigator.current as ShellTab
+            val currentTab = shownTabFor(tabs, tabNavigator.current as ShellTab)
             val activeNavigator = activeTabNavigator.navigatorFor(currentTab.key)
             val activeScreen = activeScreenFor(
                 currentTabRoot = currentTab.root,
@@ -171,6 +174,11 @@ fun SageTabShell(
                 }
             }
             ReExpandTopBarOnRouteChange(topBarScroll, routeKey)
+
+            val selectedTabRemoved = tabs.none { it.key == currentTab.key }
+            LaunchedEffect(navigation, selectedTabRemoved) {
+                if (selectedTabRemoved) navigation.leaveRemovedTab()
+            }
 
             // A tab composed for the first time registers its inner navigator one frame after it is
             // selected; apply the pending navigation once that registration lands.
@@ -344,7 +352,7 @@ private class DefaultShellNavigator(
     }
 
     private val currentTab: ShellTab
-        get() = tabNavigator.current as ShellTab
+        get() = shownTabFor(tabs(), tabNavigator.current as ShellTab)
 
     private fun tabFor(key: String): ShellTab? = tabs().firstOrNull { it.key == key }
 
@@ -411,6 +419,15 @@ private class DefaultShellNavigator(
             TabTap.PopToRoot -> activeTabNavigator.navigatorFor(current.key)?.popAll()
             TabTap.SwitchTab -> switchTab(from = current, to = target)
         }
+    }
+
+    /**
+     * Selects the home tab because the host's tab list no longer has the selected one. The route
+     * report rewrites the browser entry, whose URL names a tab that is gone.
+     */
+    fun leaveRemovedTab() {
+        replaceNextReport.mark()
+        selectTab(homeTabKey)
     }
 
     override fun navigateTo(target: ShellTarget) {

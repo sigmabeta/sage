@@ -156,6 +156,14 @@ internal enum class TabTap { PopToRoot, SwitchTab }
 internal fun tabTapFor(currentTabKey: String, tappedTabKey: String): TabTap =
     if (currentTabKey == tappedTabKey) TabTap.PopToRoot else TabTap.SwitchTab
 
+/**
+ * The tab to draw for the [selected] one: the entry of [tabs] with its key, so a new list's label
+ * applies at once. A [selected] tab the list no longer has stands for itself until the shell leaves
+ * it.
+ */
+internal fun shownTabFor(tabs: List<ShellTab>, selected: ShellTab): ShellTab =
+    tabs.firstOrNull { it.key == selected.key } ?: selected
+
 /** The nav item selected while [activeScreen] is on top; a [TablessScreen] selects none. */
 internal fun selectedNavKey(currentTabKey: String, activeScreen: Screen): String? =
     if (activeScreen is TablessScreen) null else currentTabKey
