@@ -119,7 +119,8 @@ fun firstNonBlank(primary: Provider<String>, secondary: Provider<String>): Provi
 /** Where the generated `<objectName>.kt` goes under its source root. */
 fun buildInfoPath(packageName: String, objectName: String): String = packageName.replace('.', '/') + "/$objectName.kt"
 
-private fun kotlinString(value: String): String = value
+/** [value] escaped for a double-quoted Kotlin literal. */
+internal fun kotlinString(value: String): String = value
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
     .replace("$", "\\$")
