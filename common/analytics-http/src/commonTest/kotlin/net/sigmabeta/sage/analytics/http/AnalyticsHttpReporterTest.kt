@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package net.sigmabeta.sage.analytics.http
 
 import io.ktor.client.HttpClient
@@ -16,6 +18,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.analytics.AnalyticsScreen
 import net.sigmabeta.sage.analytics.NoopAnalytics
@@ -147,6 +150,34 @@ class AnalyticsHttpReporterTest {
         assertTrue(body.contains("\"sage.screen_view\""), body)
         assertTrue(body.contains("\"app.custom\""), body)
         assertTrue(body.contains("\"service.instance.id\""), body)
+    }
+
+    @Test
+    fun `flush sends an event before the next interval and does nothing before start`() = runTest {
+        // Answers on the test's virtual time.
+        val client = HttpClient(MockEngine) {
+            engine {
+                dispatcher = StandardTestDispatcher(testScheduler)
+                addHandler {
+                    engineCalls++
+                    respond("", HttpStatusCode.OK)
+                }
+            }
+        }
+        val reporter = reporter("https://collector.example/v1/logs", client)
+        reporter.sink.record(TelemetryEvent("early"))
+        reporter.flush()
+        advanceTimeBy(1.seconds)
+        assertEquals(0, engineCalls)
+        reporter.start()
+        advanceTimeBy(1.seconds)
+        assertEquals(1, engineCalls)
+
+        reporter.sink.record(TelemetryEvent("urgent"))
+        reporter.flush()
+        advanceTimeBy(1.seconds)
+
+        assertEquals(2, engineCalls)
     }
 
     @Test
