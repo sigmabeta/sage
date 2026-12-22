@@ -25,6 +25,12 @@ enum class SageSettingsStringId : SageStringId {
     /** "Dark" — theme option pinning dark. */
     THEME_DARK,
 
+    /** "Privacy" — section header shown only when the app opts in to Telemetry. */
+    SECTION_PRIVACY,
+
+    /** "Share usage and crash data" — Telemetry consent row name. */
+    LABEL_SHARE_TELEMETRY,
+
     /** "About" — section header. */
     SECTION_ABOUT,
 

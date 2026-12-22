@@ -18,6 +18,8 @@ object SageSettingsStrings {
         SageSettingsStringId.THEME_SYSTEM -> "System"
         SageSettingsStringId.THEME_LIGHT -> "Light"
         SageSettingsStringId.THEME_DARK -> "Dark"
+        SageSettingsStringId.SECTION_PRIVACY -> "Privacy"
+        SageSettingsStringId.LABEL_SHARE_TELEMETRY -> "Share usage and crash data"
         SageSettingsStringId.SECTION_ABOUT -> "About"
         SageSettingsStringId.LABEL_VERSION -> "Version"
         SageSettingsStringId.LABEL_BUILD_DATE -> "Build date"

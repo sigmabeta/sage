@@ -23,6 +23,8 @@ class SageSettingsStringsTest {
         assertEquals("System", english[SageSettingsStringId.THEME_SYSTEM])
         assertEquals("Light", english[SageSettingsStringId.THEME_LIGHT])
         assertEquals("Dark", english[SageSettingsStringId.THEME_DARK])
+        assertEquals("Privacy", english[SageSettingsStringId.SECTION_PRIVACY])
+        assertEquals("Share usage and crash data", english[SageSettingsStringId.LABEL_SHARE_TELEMETRY])
         assertEquals("About", english[SageSettingsStringId.SECTION_ABOUT])
         assertEquals("Version", english[SageSettingsStringId.LABEL_VERSION])
         assertEquals("Build date", english[SageSettingsStringId.LABEL_BUILD_DATE])
