@@ -60,7 +60,7 @@ nightly_task_module() {
 # error. A third argument of 0 skips checking that NIGHTLY_GATE exists under <app_root>; oneoff.sh
 # checks it in the target commit's worktree instead.
 nightly_conf_load() {
-  local file="$1" app_root="$2" check_gate="${3:-1}" key val rest k item more inst_norm host badt
+  local file="$1" app_root="$2" check_gate="${3:-1}" key val rest k item more inst_norm host
   # Drop any inherited values first: unset, not merely cleared, so the shell variables the parse
   # assigns are not exported to the Gate or to builds under their NIGHTLY_* names.
   unset NIGHTLY_TELEMETRY_URL NIGHTLY_TELEMETRY_TOKEN
@@ -80,7 +80,6 @@ nightly_conf_load() {
       return 1 ;;
   esac
 
-  badt=0
   nightly_check_token "$file" NIGHTLY_TOKEN "$NIGHTLY_TOKEN" || return 1
 
   if [ -z "${NIGHTLY_TELEMETRY_URL:-}" ] && [ -z "${NIGHTLY_TELEMETRY_TOKEN:-}" ]; then
