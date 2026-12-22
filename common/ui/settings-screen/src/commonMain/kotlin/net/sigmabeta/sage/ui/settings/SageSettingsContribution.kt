@@ -14,8 +14,9 @@ data class SageSettingsSection(
  * The app's rows and sections for the shared settings screen.
  *
  * SAGE owns the fixed section order: Appearance (Theme then [appearanceRows]), the app's [sections]
- * in order, About (Version and Build date then [aboutRows]), and Developer (SAGE's rows then
- * [developerRows], dropped while the Developer section is hidden).
+ * in order, Privacy (only when the app opted in with a telemetry setting), About (Version and Build
+ * date then [aboutRows]), and Developer (SAGE's rows then [developerRows], dropped while the
+ * Developer section is hidden).
  */
 data class SageSettingsContribution(
     /** Rows appended after SAGE's Theme row in Appearance. */

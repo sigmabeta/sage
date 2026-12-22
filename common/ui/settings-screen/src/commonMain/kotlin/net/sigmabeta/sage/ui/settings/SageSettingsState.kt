@@ -21,16 +21,20 @@ import net.sigmabeta.sage.ui.StringProvider
 /**
  * The shared settings screen as a single-column [ListState].
  *
- * SAGE always emits Appearance (Theme first), the app's sections in order, and About (Version and
- * Build date first), then Developer only when [developerVisible] is true. The app's rows come from
- * [contributionOf], rebuilt on each render with the current [SageSettingsContext].
+ * SAGE always emits Appearance (Theme first), the app's sections in order, Privacy (only when
+ * [telemetryCaptionId] is non-null), and About (Version and Build date first), then Developer only
+ * when [developerVisible] is true. The app's rows come from [contributionOf], rebuilt on each
+ * render with the current [SageSettingsContext].
+ *
+ * [telemetryEnabled] is the Telemetry consent row's checked state; null means the stored value has
+ * not loaded yet and the row shows a progress indicator.
  *
  * Apps must not reuse the `sage.settings.` setting-id prefix, and app rows and section titles must
- * not repeat any of SAGE's visible titles or labels (`Appearance`, `About`, `Developer`, `Version`,
- * `Build date`): SAGE's section headers and Version/Build date [LabelValueListModel] rows hash
- * their visible (localized) text, so a duplicate `dataId` makes [toActual] render its standard
- * error row instead of the list. Put rows into SAGE's sections through the contribution slots, and
- * provide your own `dataId`s for app rows.
+ * not repeat any of SAGE's visible titles or labels (`Appearance`, `Privacy`, `Share usage and
+ * crash data`, `About`, `Developer`, `Version`, `Build date`): SAGE's section headers and
+ * Version/Build date [LabelValueListModel] rows hash their visible (localized) text, so a duplicate
+ * `dataId` makes [toActual] render its standard error row instead of the list. Put rows into SAGE's
+ * sections through the contribution slots, and provide your own `dataId`s for app rows.
  *
  * [contributionOf] is compared by reference (the state is a data class): keep one instance in a
  * property and pass it every time so `copy` preserves it.

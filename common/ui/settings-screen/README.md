@@ -1,7 +1,8 @@
 # `:common:ui:settings-screen`
 
 > The shared SAGE settings screen: standard general settings (theme, version, build date and
-> developer options) plus app-contributed rows and sections.
+> developer options), an optional Privacy section for **Telemetry consent**, and app-contributed
+> rows and sections.
 
 The state, actions, events, contribution API and ViewModel base are Compose-free; only
 `SageSettingsContent` is a composable host. Each app contributes its own rows as `ListModel`s and
@@ -11,19 +12,21 @@ keeps its own storage, strings, actions and detail screens.
 
 | File | What it is |
 | --- | --- |
-| `SageSettingsAction.kt` | Actions SAGE's rows emit: `ThemeSelected`, `DropdownExpandClicked`, `BuildDateClicked`, `ListItemOverlayToggled` and `ComponentLibraryClicked`. |
+| `SageSettingsAction.kt` | Actions SAGE's rows emit: `ThemeSelected`, `DropdownExpandClicked`, `BuildDateClicked`, `TelemetryToggled`, `ListItemOverlayToggled` and `ComponentLibraryClicked`. |
 | `SageSettingsEvent.kt` | One-shot effects SAGE emits: `OpenComponentLibrary`. |
 | `SageSettingsContribution.kt` | `SageSettingsContribution`, `SageSettingsSection` and `SageSettingsContext` (including `expandAction`). |
+| `SageTelemetrySetting.kt` | `SageTelemetrySetting`: the opt-in that adds Privacy and its Telemetry row, pairing a `TelemetryConsent` with the app's caption id. |
 | `SageSettingsState.kt` | `ListState` with `ColumnType.One`, the fixed section order, SAGE's standard rows and the app's contribution. |
-| `SageSettingsViewModel.kt` | Open `ListViewModel` base that collects the shared settings flows, handles `SageSettingsAction`s and forwards app actions. |
+| `SageSettingsViewModel.kt` | Open `ListViewModel` base that collects the shared settings and Telemetry consent flows, handles `SageSettingsAction`s and forwards app actions. |
 | `SageSettingsContent.kt` | Compose host that renders the state through `AdaptiveListScreen` with the 640 dp row cap. |
 
 ## Why depend on this module
 
 Depend on `:common:ui:settings-screen` when an app's Settings screen should use the shared layout,
-standard Theme row, Version/Build date rows and Developer unlock, while adding its own sections and
-rows. The module owns the standard rows' storage model (`:common:settings:general`) and its string
-ids (`SageSettingsStringId` in `:common:ui:strings`).
+standard Theme row, Version/Build date rows and Developer unlock, optionally its Privacy section
+and Telemetry switch, while adding its own sections and rows. The module owns the standard rows'
+storage model (`:common:settings:general`) and its string ids (`SageSettingsStringId` in
+`:common:ui:strings`); Telemetry consent lives in `:common:telemetry`.
 
 ## Integration recipe
 
@@ -51,6 +54,7 @@ class MySettingsViewModel(
     generalSettingsManager: GeneralSettingsManager,
     debugSettingsManager: DebugSettingsManager,
     appInfo: AppInfo,
+    consent: TelemetryConsent,
 ) : SageSettingsViewModel<MySettingsState>(
     stringProvider = stringProvider,
     dispatchers = dispatchers,
@@ -59,6 +63,7 @@ class MySettingsViewModel(
     appInfo = appInfo,
     contributionOf = contributionOf,
     initialAppState = MySettingsState(),
+    telemetrySetting = SageTelemetrySetting(consent, MyStringId.TELEMETRY_CAPTION),
 ) {
     override fun handleAppAction(action: SageAction) {
         // Handle the app's own row actions; call updateAppState to change appState.
@@ -76,13 +81,17 @@ fun SettingsContent(viewModel: MySettingsViewModel) {
 
 Use `SageEvent.ShowSnackbar` events in the shell's snackbar host and handle
 `SageSettingsEvent.OpenComponentLibrary` by navigating to the app's component gallery.
-Resource-backed apps add the 16 `SageSettingsStringId` entries (lowercased enum names as resource
+Resource-backed apps add the 18 `SageSettingsStringId` entries (lowercased enum names as resource
 keys) to their string table and id list alongside `SageComponentStringId.entries`; map-backed apps
 merge `SageSettingsStrings.english` alongside `SageComponentStrings.english` in the app's
 `StringProvider` so the screen's title, sections and SAGE rows resolve. At the app root, collect
 `GeneralSettingsManager.getThemeMode()` and pass the result to `SageTheme(darkTheme = ...)` (see
 the Theme mode section of `:common:settings:general`'s README). `analytics` and `screenIdentifier`
 stay available for subclasses to override, as with any `ListViewModel`.
+
+The app's caption id in `SageTelemetrySetting` is one of the app's own `SageStringId`s, so its
+`StringProvider` maps it alongside the SAGE ids. An app that wants to react to a Telemetry consent
+change collects `consent.enabled` itself; the screen only reads and writes the same consent.
 
 `SageSettingsState.contributionOf` is compared by reference (it is a data class): keep one function
 instance in a property and pass it every time; `copy` preserves it.
@@ -94,9 +103,11 @@ The section order is fixed:
 1. **Appearance**: SAGE's section header, Theme dropdown, then `appearanceRows`.
 2. **App sections**: each `SageSettingsSection`'s `title` header (emitted by SAGE) then its `rows`,
    in the order listed.
-3. **About**: SAGE's section header, Version and Build date when `appInfo` is non-null, then
+3. **Privacy**, only when the app passed a `telemetrySetting`: SAGE's section header and the
+   "Share usage and crash data" checkbox row, captioned with the app's caption id.
+4. **About**: SAGE's section header, Version and Build date when `appInfo` is non-null, then
    `aboutRows`.
-4. **Developer**, only while `developerVisible` is true: SAGE's section header, the List item
+5. **Developer**, only while `developerVisible` is true: SAGE's section header, the List item
    debug overlay row, the optional Component library row, then `developerRows`.
 
 App rows are plain `ListModel`s using SAGE's existing renderers. The `SageSettingsContext` carries
@@ -104,18 +115,33 @@ the current `expandedDropdownId`, `isDeveloperVisible` and `expandAction(setting
 dropdowns share the single-open-dropdown rule. Rows can supply their own `dataId`s; keep them
 unique.
 
-- SAGE's setting ids use the `sage.settings.` prefix: Theme is `sage.settings.theme`, the overlay
-  row is `sage.settings.debug.list_item_overlay`, and the Component library row hashes
+- SAGE's setting ids use the `sage.settings.` prefix: Theme is `sage.settings.theme`, the
+  Telemetry row is `sage.settings.telemetry`, the overlay row is
+  `sage.settings.debug.list_item_overlay`, and the Component library row hashes
   `sage.settings.component_library`.
 - Apps must not reuse the `sage.settings.` prefix.
-- Apps must not repeat any of SAGE's visible section titles or labels (`Appearance`, `About`,
-  `Developer`, `Version`, `Build date`) for their own rows or section titles. SAGE's section
-  headers and Version/Build date `LabelValueListModel` rows hash their visible (localized) text,
-  so a duplicate `dataId` makes `ListState.toActual` render its standard error row instead of the
-  list. Put rows into SAGE's sections through the slots above.
+- Apps must not repeat any of SAGE's visible section titles or labels (`Appearance`, `Privacy`,
+  `Share usage and crash data`, `About`, `Developer`, `Version`, `Build date`) for their own rows
+  or section titles. SAGE's section headers and Version/Build date `LabelValueListModel` rows hash
+  their visible (localized) text, so a duplicate `dataId` makes `ListState.toActual` render its
+  standard error row instead of the list. Put rows into SAGE's sections through the slots above.
 - Dropdown and checkbox rows hash their `settingId`; Version and Build date hash their labels.
 - Keep copy to a name and at most one short caption; names and captions stay one line and
   ellipsize.
+
+## Privacy and Telemetry consent
+
+The Privacy section is opt-in: pass a `SageTelemetrySetting(consent, captionId)` as the
+ViewModel's last constructor parameter. Without it the screen has no Privacy header and no row.
+`SageSettingsState` carries the app's `telemetryCaptionId` and a nullable `telemetryEnabled` (null
+until the stored choice has loaded), rendered through the existing
+`NameCaptionCheckboxListModel` as "Share usage and crash data" over the app's caption.
+
+The ViewModel collects `consent.enabled` like its other flows, so a change made elsewhere shows up
+on the screen. Tapping the row calls `consent.setEnabled(!current)` and updates the state at once;
+while the stored value is still loading (`telemetryEnabled == null`) taps do nothing. An app that
+wants to react to the choice collects `consent.enabled` itself. `StorageTelemetryConsent` in
+`:common:telemetry` backs it with the `setting.telemetry.enabled` key, on by default.
 
 ## Developer options and the list-item overlay
 
@@ -157,6 +183,7 @@ anywhere in the window.
 | Key | Manager | Values |
 | --- | --- | --- |
 | `setting.general.theme` | `GeneralSettingsManager.getThemeMode()` / `setThemeMode()` | `LIGHT`, `DARK`, `SYSTEM` (`ThemeMode.DEFAULT` is `SYSTEM`). |
+| `setting.telemetry.enabled` | `TelemetryConsent.enabled` / `isEnabled()` / `setEnabled()` (`StorageTelemetryConsent` in `:common:telemetry`) | `true` / `false`, default `true`; reads as off until loaded. |
 | `setting.debug.listitem.overlay` | `DebugSettingsManager.getShouldShowListItemOverlay()` / `setShouldShowListItemOverlay()` | `true` / `false`, default `false`. |
 | `setting.debug.visible` | `DebugSettingsManager.getShouldShowDebug()` / `setShouldShowDebug()` | `true` / `false`, default `false`; toggled by the five-tap unlock. |
 
@@ -165,7 +192,7 @@ anywhere in the window.
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
 - **Targets:** Android, JVM, JS
 - **SAGE/module dependencies:** `:common:appcomm`, `:common:list`, `:common:ui:components`,
-  `:common:settings:general`, `:common:appinfo`, `:common:ui:strings` (`api`); `:common:time`,
-  `:common:ui:list-screens`, `:common:ui:composables` (`implementation`)
+  `:common:settings:general`, `:common:appinfo`, `:common:ui:strings`, `:common:telemetry` (`api`);
+  `:common:time`, `:common:ui:list-screens`, `:common:ui:composables` (`implementation`)
 - **Tests:** `SageSettingsStateTest` and `SageSettingsViewModelTest` cover state rendering and the
   ViewModel; `SageSettingsContentTest` drives the host with `runComposeUiTest` on the JVM.

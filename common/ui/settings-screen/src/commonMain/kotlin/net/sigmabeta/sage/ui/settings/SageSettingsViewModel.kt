@@ -18,7 +18,8 @@ import net.sigmabeta.sage.ui.StringProvider
 
 /**
  * The shared settings screen's ViewModel: reads and writes the shared theme, developer visibility
- * and list-item overlay settings, and forwards every other action to the app's [handleAppAction].
+ * and list-item overlay settings, plus Telemetry consent when the app opts in with
+ * [telemetrySetting], and forwards every other action to the app's [handleAppAction].
  *
  * Apps subclass it like a plain [ListViewModel] and own their ViewModel key; nothing is contributed
  * to a DI graph. [analytics] and [screenIdentifier] stay available for subclasses to override.

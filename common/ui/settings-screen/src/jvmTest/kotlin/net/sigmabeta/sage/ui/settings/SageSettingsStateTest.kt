@@ -309,7 +309,10 @@ class SageSettingsStateTest {
             assertEquals("Screens and crashes; never names you look up", row.caption)
             assertEquals(enabled, row.checked)
             assertEquals(SageSettingsAction.TelemetryToggled, row.clickAction)
-            assertEquals(1, items.count { it is NameCaptionCheckboxListModel && it.settingId == "sage.settings.telemetry" })
+            assertEquals(
+                1,
+                items.count { it is NameCaptionCheckboxListModel && it.settingId == "sage.settings.telemetry" },
+            )
         }
     }
 
