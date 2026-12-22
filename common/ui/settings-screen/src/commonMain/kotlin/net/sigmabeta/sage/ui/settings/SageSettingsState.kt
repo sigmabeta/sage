@@ -15,6 +15,7 @@ import net.sigmabeta.sage.list.ListState
 import net.sigmabeta.sage.settings.ThemeMode
 import net.sigmabeta.sage.time.formatBuildDate
 import net.sigmabeta.sage.ui.SageSettingsStringId
+import net.sigmabeta.sage.ui.SageStringId
 import net.sigmabeta.sage.ui.StringProvider
 
 /**
@@ -43,6 +44,8 @@ data class SageSettingsState<A>(
     val buildDateTaps: Int = 0,
     val expandedDropdownId: String? = null,
     val appInfo: AppInfo? = null,
+    val telemetryCaptionId: SageStringId? = null,
+    val telemetryEnabled: Boolean? = null,
 ) : ListState() {
     override val columnType = ColumnType.One
 
@@ -66,6 +69,7 @@ data class SageSettingsState<A>(
                 add(SectionHeaderListModel(section.title))
                 addAll(section.rows)
             }
+            telemetryCaptionId?.let { addAll(privacyItems(stringProvider, it)) }
             addAll(aboutItems(stringProvider, contribution.aboutRows))
             if (developerVisible == true) {
                 addAll(developerItems(stringProvider, contribution))
@@ -93,6 +97,20 @@ data class SageSettingsState<A>(
             expanded = expandedDropdownId == THEME_SETTING_ID,
             onExpandClicked = SageSettingsAction.DropdownExpandClicked(THEME_SETTING_ID),
         )
+
+    private fun privacyItems(
+        stringProvider: StringProvider,
+        captionId: SageStringId,
+    ): List<ListModel> = listOf(
+        SectionHeaderListModel(stringProvider.getString(SageSettingsStringId.SECTION_PRIVACY)),
+        NameCaptionCheckboxListModel(
+            settingId = TELEMETRY_SETTING_ID,
+            name = stringProvider.getString(SageSettingsStringId.LABEL_SHARE_TELEMETRY),
+            caption = stringProvider.getString(captionId),
+            checked = telemetryEnabled,
+            clickAction = SageSettingsAction.TelemetryToggled,
+        ),
+    )
 
     private fun aboutItems(
         stringProvider: StringProvider,
@@ -168,6 +186,7 @@ data class SageSettingsState<A>(
 
     private companion object {
         const val THEME_SETTING_ID = "sage.settings.theme"
+        const val TELEMETRY_SETTING_ID = "sage.settings.telemetry"
         const val OVERLAY_SETTING_ID = "sage.settings.debug.list_item_overlay"
         const val COMPONENT_LIBRARY_ID = "sage.settings.component_library"
 

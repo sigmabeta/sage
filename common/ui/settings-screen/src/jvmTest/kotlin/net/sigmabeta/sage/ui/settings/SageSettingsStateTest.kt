@@ -16,6 +16,7 @@ import net.sigmabeta.sage.time.formatBuildDate
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.SageComponentStrings
 import net.sigmabeta.sage.ui.SageSettingsStrings
+import net.sigmabeta.sage.ui.SageStringId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,7 +24,12 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class SageSettingsStateTest {
-    private val strings = MapStringProvider(SageComponentStrings.english + SageSettingsStrings.english)
+    private object TelemetryCaptionId : SageStringId
+
+    private val strings = MapStringProvider(
+        SageComponentStrings.english + SageSettingsStrings.english +
+            mapOf<SageStringId, String>(TelemetryCaptionId to "Screens and crashes; never names you look up"),
+    )
     private val info = AppInfo(
         isDebug = false,
         versionName = "1.2.3",
@@ -77,6 +83,8 @@ class SageSettingsStateTest {
         developerVisible: Boolean? = false,
         buildDateTaps: Int = 0,
         expandedDropdownId: String? = null,
+        telemetryCaptionId: SageStringId? = null,
+        telemetryEnabled: Boolean? = null,
     ) = SageSettingsState(
         appState = Unit,
         contributionOf = { _, _ -> contribution },
@@ -86,6 +94,8 @@ class SageSettingsStateTest {
         buildDateTaps = buildDateTaps,
         expandedDropdownId = expandedDropdownId,
         appInfo = appInfo,
+        telemetryCaptionId = telemetryCaptionId,
+        telemetryEnabled = telemetryEnabled,
     )
 
     @Test
@@ -281,5 +291,93 @@ class SageSettingsStateTest {
             SageSettingsAction.DropdownExpandClicked("app.dropdown"),
             context.expandAction("app.dropdown"),
         )
+    }
+
+    @Test
+    fun `Privacy lists the telemetry row checked unchecked and loading`() {
+        listOf(true, false, null).forEach { enabled ->
+            val items = state(
+                telemetryCaptionId = TelemetryCaptionId,
+                telemetryEnabled = enabled,
+            ).toListItems(strings)
+
+            val privacyIndex = items.indexOfFirst { it is SectionHeaderListModel && it.title == "Privacy" }
+            assertTrue(privacyIndex > 0, "enabled=$enabled")
+            val row = assertIs<NameCaptionCheckboxListModel>(items[privacyIndex + 1])
+            assertEquals("sage.settings.telemetry", row.settingId)
+            assertEquals("Share usage and crash data", row.name)
+            assertEquals("Screens and crashes; never names you look up", row.caption)
+            assertEquals(enabled, row.checked)
+            assertEquals(SageSettingsAction.TelemetryToggled, row.clickAction)
+            assertEquals(1, items.count { it is NameCaptionCheckboxListModel && it.settingId == "sage.settings.telemetry" })
+        }
+    }
+
+    @Test
+    fun `Privacy sits after app sections and before About`() {
+        val withoutAppSections = state(
+            contribution = SageSettingsContribution(),
+            telemetryCaptionId = TelemetryCaptionId,
+            telemetryEnabled = true,
+        ).toListItems(strings)
+        assertEquals(
+            listOf("Appearance", "Privacy", "About"),
+            withoutAppSections.filterIsInstance<SectionHeaderListModel>().map { it.title },
+        )
+
+        val withAppSections = state(
+            telemetryCaptionId = TelemetryCaptionId,
+            telemetryEnabled = false,
+        ).toListItems(strings)
+        assertEquals(
+            listOf("Appearance", "Simulation", "Audio", "Privacy", "About"),
+            withAppSections.filterIsInstance<SectionHeaderListModel>().map { it.title },
+        )
+        val privacyIndex = withAppSections.indexOfFirst { it is SectionHeaderListModel && it.title == "Privacy" }
+        assertEquals(audioRow, withAppSections[privacyIndex - 1])
+        assertIs<NameCaptionCheckboxListModel>(withAppSections[privacyIndex + 1])
+        assertIs<SectionHeaderListModel>(withAppSections[privacyIndex + 2])
+    }
+
+    @Test
+    fun `Privacy section and row are absent without the opt-in caption`() {
+        listOf(null, true).forEach { enabled ->
+            val items = state(telemetryCaptionId = null, telemetryEnabled = enabled).toListItems(strings)
+
+            assertFalse(
+                items.any { it is SectionHeaderListModel && it.title == "Privacy" },
+                "enabled=$enabled",
+            )
+            assertFalse(
+                items.any { it is NameCaptionCheckboxListModel && it.settingId == "sage.settings.telemetry" },
+                "enabled=$enabled",
+            )
+        }
+    }
+
+    @Test
+    fun `two screen instances render telemetry rows without data id collisions`() {
+        val first = state(
+            telemetryCaptionId = TelemetryCaptionId,
+            telemetryEnabled = true,
+            developerVisible = true,
+        )
+        val second = state(
+            contribution = SageSettingsContribution(),
+            telemetryCaptionId = TelemetryCaptionId,
+            telemetryEnabled = false,
+        )
+
+        val firstActual = first.toActual(strings)
+        val secondActual = second.toActual(strings)
+
+        assertFalse(firstActual.listItems.any { it is ErrorStateListModel })
+        assertFalse(secondActual.listItems.any { it is ErrorStateListModel })
+        val firstRow = firstActual.listItems.filterIsInstance<NameCaptionCheckboxListModel>()
+            .single { it.settingId == "sage.settings.telemetry" }
+        val secondRow = secondActual.listItems.filterIsInstance<NameCaptionCheckboxListModel>()
+            .single { it.settingId == "sage.settings.telemetry" }
+        assertEquals(firstRow.dataId, secondRow.dataId)
+        assertEquals(firstRow.dataId, "sage.settings.telemetry".hashCode().toLong())
     }
 }
