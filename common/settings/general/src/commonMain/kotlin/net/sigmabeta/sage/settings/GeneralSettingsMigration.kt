@@ -13,6 +13,9 @@ import net.sigmabeta.sage.storage.common.Storage
  * copied, and the legacy key is left in place.
  *
  * The legacy value must be a [ThemeMode] entry name (`LIGHT`, `DARK`, `SYSTEM`).
+ *
+ * Limit: finding the new key unset and saving the legacy value are separate steps, not one
+ * transaction. A theme the user chooses between the two could be overwritten by the legacy value.
  */
 fun migratedGeneralSettingsManager(storage: Storage, legacyThemeKey: String): GeneralSettingsManager =
     GeneralSettingsManager(ThemeMigrationStorage(storage, legacyThemeKey))
