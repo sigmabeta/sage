@@ -73,11 +73,9 @@ gives you the state and model types).
   first visible row when a previous page lands; the staggered grid has no
   `PaginationEffects` (pre-existing), so a paginated staggered grid gets neither
   behavior.
-- **Row placement** — `RowPlacement.kt` picks the placement animation `ListScreen` and
-  `GridScreen` give each row: `animateItem()`'s default spring, or none while the screen scrolls
-  and while a focused row is out of view. Compose keeps a focused row composed after it leaves the
-  viewport and would otherwise slide it across the rows in view. Rows fade in and out either way.
-  A row recomposes for this when a scroll starts and stops, not on the frames in between.
+- **Row placement** — `ListScreen` and `GridScreen` give each row `animatedRowModifier` from
+  `:common:ui:composables`, so a focused row does not slide over the others when it scrolls out of
+  view.
 - **Insets** — `ListInsets.kt` (`LocalListBottomInset`, the own height of a floating
   bottom overlay such as a mini-player that scrollable content reserves; the system
   navigation bar is added separately, `SageNavScaffold` provides the overlay height,
@@ -176,7 +174,8 @@ another way (for example a pushed screen) while the layout keeps showing only th
   Multiplatform; no `androidMain` code)
 - **Source set:** `commonMain`
 - **SAGE/module dependencies:** `:common:appcomm`, `:common:list`, `:common:nav`,
-  `:common:ui:components` (all `api`); plus `sh.calvin.reorderable` (`implementation`).
+  `:common:ui:components` (all `api`); `:common:ui:composables` and `sh.calvin.reorderable`
+  (`implementation`).
 - **Tests:** `ListInsetsTest` pins the consumed-inset helper against injected
   non-zero insets and the `onConsumedWindowInsetsChanged` wiring in a composition.
   `ListDetailLayoutTest` pins the pure `listDetailLayoutFor` width-class and

@@ -1,0 +1,102 @@
+package net.sigmabeta.sage.ui.search
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.toImmutableList
+import net.sigmabeta.sage.appcomm.ActionSink
+import net.sigmabeta.sage.components.ListModel
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/**
+ * A focused result stays composed after it scrolls out of view, and must not slide over the results
+ * in view when the grid moves. Rows are 50dp high, 8dp apart, in a 300x500dp window.
+ */
+@OptIn(ExperimentalTestApi::class)
+class SearchScreenPinnedRowTest {
+    private class Row(override val dataId: Long) : ListModel() {
+        override val columns = -1
+    }
+
+    private fun ComposeUiTest.topOrNull(id: Int): Float? =
+        onAllNodesWithTag("row-$id").fetchSemanticsNodes()
+            .singleOrNull { it.layoutInfo.isPlaced }
+            ?.positionInRoot?.y
+
+    /** Checks row 0 against a row that is wholly in view, and returns whether it belongs off-screen. */
+    private fun ComposeUiTest.checkFirstRow(frame: String): Boolean {
+        val expected = (1 until COUNT).firstNotNullOf { id ->
+            topOrNull(id)?.takeIf { it >= 0f && it + ROW <= WINDOW }?.let { it - id * (ROW + GAP) }
+        }
+        val actual = checkNotNull(topOrNull(0)) { "$frame: row 0 is no longer placed" }
+        val offScreen = expected + ROW <= 0f
+        if (offScreen) assertTrue(actual + ROW <= 1f, "$frame: row 0 belongs at $expected, but is drawn at $actual")
+        return offScreen
+    }
+
+    @Test
+    fun `a focused result stays off-screen while the grid scrolls`() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Box(Modifier.width(300.dp).height(WINDOW.dp)) {
+                    SearchScreen(
+                        listItems = List(COUNT) { Row(it.toLong()) }.toImmutableList(),
+                        query = "",
+                        hint = "Search",
+                        clearContentDescription = "Clear",
+                        backContentDescription = "Back",
+                        onQueryChange = {},
+                        onClear = {},
+                        onBack = {},
+                        actionSink = ActionSink { },
+                    ) { model, _, _, modifier, _ ->
+                        Box(modifier.fillMaxWidth().height(ROW.dp).testTag("row-${model.dataId}").clickable { })
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        onNodeWithTag("row-0").performClick().assertIsFocused()
+        waitForIdle()
+        mainClock.autoAdvance = false
+
+        // The scroll settles between notches, so each one starts with the rows at rest.
+        val offScreenFrames = listOf(3f, -3f).sumOf { notch ->
+            (0 until NOTCHES).sumOf { index ->
+                onNodeWithTag(SEARCH_GRID_TAG).performMouseInput {
+                    moveTo(center)
+                    scroll(notch)
+                }
+                (0 until SETTLE_FRAMES).count { frame ->
+                    mainClock.advanceTimeByFrame()
+                    checkFirstRow("notch $index of $notch frame $frame")
+                }
+            }
+        }
+        assertTrue(offScreenFrames > NOTCHES, "row 0 was off-screen for $offScreenFrames frames")
+    }
+
+    private companion object {
+        const val COUNT = 40
+        const val ROW = 50f
+        const val GAP = 8f
+        const val WINDOW = 500f
+        const val NOTCHES = 12
+        const val SETTLE_FRAMES = 40
+    }
+}

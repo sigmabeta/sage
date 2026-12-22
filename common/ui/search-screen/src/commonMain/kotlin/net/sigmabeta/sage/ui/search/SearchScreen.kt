@@ -34,6 +34,7 @@ import kotlinx.collections.immutable.ImmutableList
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.ui.composables.Content
+import net.sigmabeta.sage.ui.composables.animatedRowModifier
 import net.sigmabeta.sage.ui.list.LocalListBottomInset
 import net.sigmabeta.sage.ui.list.LocalListSideInsets
 import net.sigmabeta.sage.ui.list.navigationBarBottomInset
@@ -121,7 +122,7 @@ fun SearchScreen(
                     }
                 },
             ) {
-                itemContent(it, actionSink, showDebug, Modifier.animateItem(), PaddingValues())
+                itemContent(it, actionSink, showDebug, animatedRowModifier(gridState, it.dataId), PaddingValues())
             }
         }
 

@@ -388,6 +388,25 @@ per-host/per-screen — an app provides them, they are not part of `SageRenderer
 - **Per-cell offscreen layer** — `gridCellOffscreenLayerEnabled` is on for Skiko (JVM + JS) and off
   for Android, whose hardware renderer already caches each cell's `RenderNode`.
 
+## Row placement in a lazy list
+
+`animatedRowModifier(state, key)` is the modifier to give each row of a lazy list, grid or staggered
+grid in place of `Modifier.animateItem()`. SAGE's list, grid and search screens and
+`HorizontalScroller` use it.
+
+```kotlin
+LazyColumn(state = listState) {
+    items(rows, key = { it.dataId }) { row ->
+        row.Content(sink, debug, animatedRowModifier(listState, row.dataId), padding)
+    }
+}
+```
+
+Compose keeps a focused row composed after it leaves the viewport, and a plain `animateItem()` slides
+it across the rows in view. This modifier has `animateItem()`'s default animations, but no placement
+animation while the layout scrolls or while a focused row is out of view. Rows fade in and out either
+way. A row recomposes for this when a scroll starts and stops, not on the frames in between.
+
 ## Showing a snackbar
 
 ```kotlin
@@ -427,6 +446,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `ShowSageSnackbar.kt` | `SnackbarHostState.showSageSnackbar(event[, duration])`, `snackbarDurationFor(event)` — shows a `SageEvent.ShowSnackbar` with the duration policy, or an explicit override, and reports to its sink (see above). |
 | `Transitions.kt` | Push/pop and tab-switch transition specs and builders, scaled by the animation scale. |
 | `SageTopBar.kt`, `TopBarScroll.kt` | The top bar and its collapse state: `rememberTopBarScroll`, `topBarNestedScroll`, `ReExpandTopBarOnRouteChange`. |
+| `RowPlacement.kt` | `animatedRowModifier(state, key)` for the rows of a lazy list, grid or staggered grid (see above). |
 | `SwipeToRemoveBox.kt` | `SwipeToRemoveBox(onRemove, modifier, backgroundColor, content)` (see above). |
 | `DismissibleListModel.kt`, `DraggableListModel.kt`, `DraggableListItem.kt` | Row models an app can swipe away or drag, and the drag-handle row. |
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |

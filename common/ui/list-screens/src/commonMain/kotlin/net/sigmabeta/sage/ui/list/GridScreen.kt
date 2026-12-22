@@ -27,6 +27,7 @@ import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.SectionListModel
 import net.sigmabeta.sage.list.ListStateActual
 import net.sigmabeta.sage.list.PaginationType
+import net.sigmabeta.sage.ui.composables.animatedRowModifier
 
 @Composable
 @Suppress("MagicNumber", "LongMethod")
@@ -123,12 +124,11 @@ fun GridScreen(
                     }
                 }
             ) {
-                val placement = rememberRowPlacement(staggeredState, it.dataId)
                 itemContent(
                     it,
                     actionSink,
                     showDebug,
-                    placement.modifier.animateItem(placementSpec = placement.spec),
+                    animatedRowModifier(staggeredState, it.dataId),
                     PaddingValues(horizontal = itemPadding),
                 )
             }
@@ -171,12 +171,11 @@ fun GridScreen(
                     }
                 }
             ) {
-                val placement = rememberRowPlacement(gridState, it.dataId)
                 itemContent(
                     it,
                     actionSink,
                     showDebug,
-                    placement.modifier.animateItem(placementSpec = placement.spec),
+                    animatedRowModifier(gridState, it.dataId),
                     PaddingValues(),
                 )
             }

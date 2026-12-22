@@ -1,12 +1,15 @@
-package net.sigmabeta.sage.ui.list
+package net.sigmabeta.sage.ui.composables
 
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridItemScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -42,7 +45,7 @@ private val DefaultRowPlacementSpec: FiniteAnimationSpec<IntOffset> = spring(
  * view changes on scroll frames, but only a focused row looks at that, through a derived state.
  */
 @Stable
-internal class RowPlacement(
+private class RowPlacement(
     private val scrollState: ScrollableState,
     private val isInView: () -> Boolean,
 ) {
@@ -98,17 +101,35 @@ private class RowFocusNode(private var placement: RowPlacement) :
     }
 }
 
+/**
+ * The modifier for one row of a lazy list: `animateItem()` with its default animations, except that a
+ * focused row does not slide over the others when it scrolls out of view.
+ *
+ * [state] must be the state of the list this row is in, and [key] the row's item key. Call it once per
+ * item, directly in the item's content.
+ */
 @Composable
-internal fun rememberRowPlacement(state: LazyListState, key: Any): RowPlacement = remember(state, key) {
-    RowPlacement(state) { state.layoutInfo.visibleItemsInfo.fastAny { it.key == key } }
+fun LazyItemScope.animatedRowModifier(state: LazyListState, key: Any): Modifier {
+    val placement = remember(state, key) {
+        RowPlacement(state) { state.layoutInfo.visibleItemsInfo.fastAny { it.key == key } }
+    }
+    return placement.modifier.animateItem(placementSpec = placement.spec)
 }
 
+/** [animatedRowModifier] for one cell of a lazy grid. */
 @Composable
-internal fun rememberRowPlacement(state: LazyGridState, key: Any): RowPlacement = remember(state, key) {
-    RowPlacement(state) { state.layoutInfo.visibleItemsInfo.fastAny { it.key == key } }
+fun LazyGridItemScope.animatedRowModifier(state: LazyGridState, key: Any): Modifier {
+    val placement = remember(state, key) {
+        RowPlacement(state) { state.layoutInfo.visibleItemsInfo.fastAny { it.key == key } }
+    }
+    return placement.modifier.animateItem(placementSpec = placement.spec)
 }
 
+/** [animatedRowModifier] for one cell of a lazy staggered grid. */
 @Composable
-internal fun rememberRowPlacement(state: LazyStaggeredGridState, key: Any): RowPlacement = remember(state, key) {
-    RowPlacement(state) { state.layoutInfo.visibleItemsInfo.fastAny { it.key == key } }
+fun LazyStaggeredGridItemScope.animatedRowModifier(state: LazyStaggeredGridState, key: Any): Modifier {
+    val placement = remember(state, key) {
+        RowPlacement(state) { state.layoutInfo.visibleItemsInfo.fastAny { it.key == key } }
+    }
+    return placement.modifier.animateItem(placementSpec = placement.spec)
 }

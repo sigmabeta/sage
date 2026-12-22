@@ -15,6 +15,7 @@ import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.list.ListStateActual
 import net.sigmabeta.sage.list.PaginationType
+import net.sigmabeta.sage.ui.composables.animatedRowModifier
 
 @Composable
 fun ListScreen(
@@ -60,12 +61,11 @@ fun ListScreen(
             key = { it.dataId },
             contentType = { it.layoutId() }
         ) {
-            val placement = rememberRowPlacement(listState, it.dataId)
             itemContent(
                 it,
                 actionSink,
                 showDebug,
-                placement.modifier.animateItem(placementSpec = placement.spec),
+                animatedRowModifier(listState, it.dataId),
                 PaddingValues(horizontal = sideMargin),
             )
         }
