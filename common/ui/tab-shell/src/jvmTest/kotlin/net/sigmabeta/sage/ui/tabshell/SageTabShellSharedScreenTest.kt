@@ -290,7 +290,7 @@ class SageTabShellSharedScreenTest {
     }
 
     @Test
-    fun `a tab's reset leaves the other tab's copy of the screen alone`() = runComposeUiTest {
+    fun `a tab's reset keeps the saved state of the other tab's copy of the screen`() = runComposeUiTest {
         val harness = setupShell()
         pushSharedOnA(harness, count = 3)
         select(harness, "b")

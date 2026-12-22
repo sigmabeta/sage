@@ -128,8 +128,9 @@ object SettingsScreen : Screen, ShellChromeScreen {
 - `menuDescription` and `backDescription` are the app's localized accessibility descriptions.
 - `onMenu` is the menu action. It receives the shell's own `ShellNavigator`, so it can push the
   settings screen onto the active tab from the first frame; no holder that captures
-  `LocalShellNavigator` is needed. A `{ ... }` may ignore the navigator. With `onMenu == null` a root shows no leading affordance
-  (`TopBarLeading.None`).
+  `LocalShellNavigator` is needed. A lambda literal may ignore the navigator, but a stored
+  `() -> Unit` does not fit the parameter's type: wrap it, `onMenu = { openMenu() }`. With
+  `onMenu == null` a root shows no leading affordance (`TopBarLeading.None`).
 - `centered`, `colors` and `actions` pass through to `SageTopBar`.
 - `titleContent`, when set, replaces the text title and receives the top screen's reported
   `TitleBarModel?` (for example to draw a subtitle).
@@ -215,7 +216,8 @@ screens' 16 dp side margin is `SCREEN_SIDE_MARGIN` in `:common:ui:nav-scaffold`.
 - The same screen (same key) may be pushed on several tabs. A tab switch composes both tabs for the
   length of its animation, so the shell keys each screen's saved state by its tab as well: every tab's
   copy has its own. Two limits remain. On JVM and JS the copies share one per-screen `ViewModelStore`
-  (see `:common:ui:voyager`; Android gives each its own). A Voyager `Navigator` nested inside such a
+  (see `:common:ui:voyager`; Android gives each its own), so a tab reset that removes one copy also
+  clears the store the other tab's copy is using. A Voyager `Navigator` nested inside such a
   screen still saves by its own screens' keys, so those must differ between the tabs.
 
 Screen push/pop slides horizontally, with the motion of Voyager's `SlideTransition`. A screen that
@@ -260,8 +262,9 @@ place, because that tap's whole point is the reset. A tab selected again while i
 animation is still running is revived as it was, stack included, and its reset mark is dropped so
 a later state restore can't apply it. Reopening at the root releases the screens above it as popping
 them would, including their saved state in this tab; the root's saved state and that of other tabs'
-copies of those screens stay. The pending reset set is saved with `rememberSaveable`, so a process
-restore or recreation keeps the same policy.
+copies of those screens stay. On JVM and JS their view models do not: the copies share one store,
+which the reset clears (see [Screen keys and equality](#screen-keys-and-equality)). The pending
+reset set is saved with `rememberSaveable`, so a process restore or recreation keeps the same policy.
 
 ### Tabless screens
 

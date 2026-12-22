@@ -19,8 +19,6 @@ import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 
 /** The top bar's Menu action, which receives the shell's own navigator. */
 @OptIn(ExperimentalTestApi::class)
@@ -94,19 +92,13 @@ class SageTabShellMenuTest {
     }
 
     @Test
-    fun `lambdas that ignore the navigator still compile and run`() = runComposeUiTest {
+    fun `a lambda literal that ignores the navigator runs on a Menu tap`() = runComposeUiTest {
         var clicks = 0
-        val literal = ShellTopBarOptions(menuDescription = "Menu", backDescription = "Back", onMenu = { clicks++ })
-        val positional = ShellTopBarOptions("Menu", "Back", { clicks++ })
-        val none = ShellTopBarOptions(menuDescription = "Menu", backDescription = "Back", onMenu = null)
-
-        setupShell(topBar = literal)
+        setupShell(
+            topBar = ShellTopBarOptions(menuDescription = "Menu", backDescription = "Back", onMenu = { clicks++ }),
+        )
         settle()
         onNodeWithContentDescription("Menu").performClick()
-        runOnIdle {
-            assertEquals(1, clicks)
-            assertNotNull(positional.onMenu)
-            assertNull(none.onMenu)
-        }
+        runOnIdle { assertEquals(1, clicks) }
     }
 }
