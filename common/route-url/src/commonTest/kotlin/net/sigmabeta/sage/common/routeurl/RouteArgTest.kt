@@ -2,7 +2,6 @@ package net.sigmabeta.sage.common.routeurl
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 class RouteArgTest {
     @Test

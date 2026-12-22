@@ -6,7 +6,9 @@ package net.sigmabeta.sage.config
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ConfigKeysTest {
     private fun keys(toml: String) = ConfigKeys(TomlConfig.parse(FILE, toml), FILE)
@@ -137,6 +139,124 @@ class ConfigKeysTest {
 
         val error = assertFailsWith<ConfigException> { keys.strings("tags") }
         assertEquals(true, error.message.orEmpty().startsWith("config $FILE: setting \"tags\": "))
+    }
+
+    @Test
+    fun `tables reads each entry in file order`() {
+        val keys = keys(
+            """
+            [[jobs]]
+            name = "alpha"
+            port = 1
+
+            [[jobs]]
+            name = "beta"
+            port = 2
+            """.trimIndent(),
+        )
+
+        val jobs = assertNotNull(keys.tables("jobs"))
+        assertEquals(listOf("alpha", "beta"), jobs.map { it.string("name") })
+        assertEquals(listOf(1L, 2L), jobs.map { it.long("port") })
+        keys.rejectUnknown()
+    }
+
+    @Test
+    fun `tables is null when absent`() {
+        val keys = keys("other = 1")
+
+        assertNull(keys.tables("jobs"))
+        keys.long("other")
+        keys.rejectUnknown()
+    }
+
+    @Test
+    fun `an empty array of tables reads as an empty list`() {
+        val keys = keys("jobs = []")
+
+        assertEquals(emptyList<ConfigKeys>(), keys.tables("jobs"))
+        keys.rejectUnknown()
+    }
+
+    @Test
+    fun `an unknown key in the second entry names the section and entry`() {
+        val keys = keys(
+            """
+            [[jobs]]
+            name = "alpha"
+
+            [[jobs]]
+            name = "beta"
+            retry = 3
+            """.trimIndent(),
+        )
+        val jobs = assertNotNull(keys.tables("jobs"))
+        jobs.forEach { it.string("name") }
+
+        val error = assertFailsWith<ConfigException> { keys.rejectUnknown() }
+        assertEquals("config $FILE: [jobs] entry 2: unknown setting \"retry\"", error.message)
+    }
+
+    @Test
+    fun `a wrong-typed value inside an entry names the file and key`() {
+        val keys = keys(
+            """
+            [[jobs]]
+            port = "eighty"
+            """.trimIndent(),
+        )
+        val entry = assertNotNull(keys.tables("jobs")).single()
+
+        val error = assertFailsWith<ConfigException> { entry.long("port") }
+        assertTrue(error.message.orEmpty().startsWith("config $FILE: setting \"port\": "))
+    }
+
+    @Test
+    fun `a section that is not an array of tables is refused`() {
+        val table = keys("[jobs]\nname = \"alpha\"")
+        val string = keys("jobs = \"alpha\"")
+
+        val tableError = assertFailsWith<ConfigException> { table.tables("jobs") }
+        val stringError = assertFailsWith<ConfigException> { string.tables("jobs") }
+        assertTrue(tableError.message.orEmpty().startsWith("config $FILE: setting \"jobs\": "))
+        assertTrue(stringError.message.orEmpty().startsWith("config $FILE: setting \"jobs\": "))
+    }
+
+    @Test
+    fun `an array mixing tables with other values is refused`() {
+        val keys = keys("jobs = [{ name = \"alpha\" }, \"beta\"]")
+
+        val error = assertFailsWith<ConfigException> { keys.tables("jobs") }
+        assertEquals("config $FILE: setting \"jobs\": entry 2 is not a table", error.message)
+    }
+
+    @Test
+    fun `nested array of tables reads through its dotted key`() {
+        val keys = keys(
+            """
+            [a]
+            x = 1
+
+            [[a.b]]
+            name = "one"
+
+            [[a.b]]
+            name = "two"
+            """.trimIndent(),
+        )
+
+        assertEquals(1L, keys.long("a.x"))
+        val entries = assertNotNull(keys.tables("a.b"))
+        assertEquals(listOf("one", "two"), entries.map { it.string("name") })
+        keys.rejectUnknown()
+    }
+
+    @Test
+    fun `an array of tables nobody asked for is still refused`() {
+        val keys = keys("[[jobs]]\nname = \"alpha\"")
+
+        val error = assertFailsWith<ConfigException> { keys.rejectUnknown() }
+        assertEquals("config $FILE: unknown setting \"jobs\"", error.message)
     }
 
     private companion object {

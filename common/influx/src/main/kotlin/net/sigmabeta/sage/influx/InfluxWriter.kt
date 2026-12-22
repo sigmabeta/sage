@@ -9,18 +9,35 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
 
+/** Why a write failed. */
+enum class WriteFailureKind {
+    /** The token file is missing, unreadable or blank; nothing was sent. */
+    TokenUnreadable,
+
+    /** An I/O error, a timeout or an interrupted send; nothing about the answer is known. */
+    Transport,
+
+    /** The destination answered with a non-2xx status. */
+    Rejected,
+}
+
 /** How one write went. */
 sealed interface WriteOutcome {
     /** The destination accepted the body (any 2xx). */
     data object Sent : WriteOutcome
 
     /**
-     * The body was not written: an unreadable token file, an I/O error, a timeout or a non-2xx answer. [reason] may
-     * be logged: it never holds the token, the destination's address or any point's content. [status] is the HTTP
-     * status of a non-2xx answer; [detail] is the start of its body, which can quote what was sent, so it is kept
-     * apart from [reason].
+     * The body was not written: an unreadable token file, an I/O error, a timeout or a non-2xx answer. [kind] says
+     * which, so callers need not match on [reason] text. [reason] may be logged: it never holds the token, the
+     * destination's address or any point's content. [status] is the HTTP status of a non-2xx answer; [detail] is
+     * the start of its body, which can quote what was sent, so it is kept apart from [reason].
      */
-    data class Failed(val reason: String, val status: Int? = null, val detail: String = "") : WriteOutcome
+    data class Failed(
+        val reason: String,
+        val status: Int? = null,
+        val detail: String = "",
+        val kind: WriteFailureKind = WriteFailureKind.Transport,
+    ) : WriteOutcome
 }
 
 /** Writes one line-protocol body (one line per point, joined by newlines). */
@@ -62,7 +79,10 @@ class JdkInfluxWriter(
     private val client: HttpClient by lazy(newClient)
 
     override fun write(body: String): WriteOutcome {
-        val token = readInfluxToken(tokenFile) ?: return WriteOutcome.Failed("cannot read the token file $tokenFile")
+        val token = readInfluxToken(tokenFile) ?: return WriteOutcome.Failed(
+            "cannot read the token file $tokenFile",
+            kind = WriteFailureKind.TokenUnreadable,
+        )
         val request = HttpRequest.newBuilder(endpoint)
             .timeout(requestTimeout)
             .header("Authorization", "Token $token")
@@ -74,17 +94,17 @@ class JdkInfluxWriter(
             outcome(response.statusCode(), response.body().orEmpty())
         } catch (e: IOException) {
             // The exception's message can name the destination's address, so only its kind is given.
-            WriteOutcome.Failed(e.javaClass.simpleName)
+            WriteOutcome.Failed(e.javaClass.simpleName, kind = WriteFailureKind.Transport)
         } catch (ignored: InterruptedException) {
             Thread.currentThread().interrupt()
-            WriteOutcome.Failed("interrupted")
+            WriteOutcome.Failed("interrupted", kind = WriteFailureKind.Transport)
         }
     }
 
     private fun outcome(status: Int, body: String): WriteOutcome = if (status in SUCCESS) {
         WriteOutcome.Sent
     } else {
-        WriteOutcome.Failed("HTTP $status", status, body.take(DETAIL_PREVIEW).trim())
+        WriteOutcome.Failed("HTTP $status", status, body.take(DETAIL_PREVIEW).trim(), WriteFailureKind.Rejected)
     }
 
     companion object {

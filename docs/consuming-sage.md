@@ -118,11 +118,11 @@ next SAGE bump, and the check fails until they do.
 ### Lint configuration
 
 Copy `sage-sample`'s root `.editorconfig` into the app rather than writing your own. It begins with
-`root = true` so ktlint stops searching above the repo, and its ruleset, `ktlint_standard_*` disables and
-`Composable` function-naming exemption must mirror [`sage/.editorconfig`](../.editorconfig) exactly. Do
-not add extra `ktlint_standard_*` rules such as `ktlint_standard_no-unused-imports`: the app lints with
-the same ruleset as SAGE so code moved between them formats identically. Keep `detekt-config.yml` beside
-it (see [`detekt.md`](detekt.md)).
+`root = true` so ktlint stops searching above the repo, and its ruleset, `ktlint_standard_*` rules —
+including the enabled `ktlint_standard_no-unused-imports` — and `Composable` function-naming exemption
+must mirror [`sage/.editorconfig`](../.editorconfig) exactly. Apps mirror this setting; do not add extra
+`ktlint_standard_*` rules: the app lints with the same ruleset as SAGE so code moved between them
+formats identically. Keep `detekt-config.yml` beside it (see [`detekt.md`](detekt.md)).
 
 ## 3. CI setup
 
