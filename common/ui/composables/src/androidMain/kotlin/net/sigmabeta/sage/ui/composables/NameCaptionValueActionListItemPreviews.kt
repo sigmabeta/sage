@@ -68,7 +68,7 @@ private fun PreviewRow(width: Dp? = null) {
                 NameCaptionValueActionListModel(
                     dataId = 1235L,
                     name = "Xenoblade Chronicles 3",
-                    caption = "Yasunori Mitsuda, Mariam Abounnasr, Manami Kiyota, ACE+, Kenji Hiramatsu",
+                    caption = "Yasunori Mitsuda",
                     value = "4:05",
                     buttonLabel = "Download",
                     buttonAction = SageAction.Noop,
