@@ -49,10 +49,14 @@ when (val outcome = writer.write(LineProtocol.lines(listOf(point)))) {
 `Authorization: Token <token>`, using the JDK's `java.net.http` client (5 s connect, 10 s per request by default).
 
 - The token is read from `tokenFile` (trimmed) at every write, so rotating it needs no restart, and is never kept.
-  A missing, unreadable or blank file is `Failed("cannot read the token file <path>")`, and nothing is sent.
-- Any 2xx is `Sent`. A non-2xx is `Failed("HTTP <status>", status, detail)`, where `detail` is the first 500
-  characters of the answer. InfluxDB's answer can quote the rejected line, so `detail` is kept out of `reason`.
-- An I/O failure or timeout is `Failed(<exception class name>)`: its message could name the address.
+  A missing, unreadable or blank file is `Failed("cannot read the token file <path>", kind = TokenUnreadable)`,
+  and nothing is sent.
+- Any 2xx is `Sent`. A non-2xx is `Failed("HTTP <status>", status, detail, Rejected)`, where `detail` is the first
+  500 characters of the answer. InfluxDB's answer can quote the rejected line, so `detail` is kept out of `reason`.
+- An I/O failure, timeout or interrupted send is `Failed(<exception class name> or "interrupted", kind = Transport)`:
+  the exception's message could name the address.
+- `Failed.kind` is a `WriteFailureKind` (`TokenUnreadable`, `Transport`, `Rejected`) so a caller can branch on the
+  outcome without matching `reason` text. It is the last constructor parameter and defaults to `Transport`.
 
 `InfluxDestination` also builds the query and delete endpoints, and `InfluxWriter` is the seam tests fake.
 
@@ -64,5 +68,6 @@ when (val outcome = writer.write(LineProtocol.lines(listOf(point)))) {
 - **Dependencies:** none (JDK only); tests use JUnit 4 and the JDK's built-in HTTP server
 - **Tests:** sorted and given order, empty tags, every escaping rule, string quoting, a float table against
   Python's spelling, field kinds, point validation, nanosecond round trip, endpoint encoding, the request a write
-  sends, the token re-read per write, missing and blank tokens, a rejected write's status and detail, and a
-  refused connection whose reason names neither token nor address
+  sends, the token re-read per write, missing and blank tokens, a rejected write's status, detail and kind, a
+  refused connection whose reason names neither token nor address and whose kind is `Transport`, and a failed
+  outcome's default `Transport` kind
