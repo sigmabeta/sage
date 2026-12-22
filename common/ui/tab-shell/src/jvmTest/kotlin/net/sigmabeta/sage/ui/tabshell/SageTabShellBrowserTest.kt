@@ -103,6 +103,16 @@ private data class BrowserDetail(val id: String = "only") : Screen {
     }
 }
 
+/** A screen with no URL: [encodeTarget] returns null for it. */
+private object BrowserUnrouted : Screen {
+    override val key: String = "unrouted"
+
+    @Composable
+    override fun Content() {
+        Text("Unrouted", Modifier.testTag("screen-unrouted"))
+    }
+}
+
 private class BrowserTab(key: String, label: String, root: Screen) :
     ShellTab(
         navItem = ShellNavItem(
@@ -131,6 +141,7 @@ private val browserScreens: Map<String, () -> Screen> = mapOf(
  * `BrowserDetail` keeps the compact `/detail` route and puts a non-default id after it.
  */
 private fun encodeTarget(target: ShellTarget): String? {
+    if (target.screen == BrowserUnrouted) return null
     val screenRoute = when (val screen = target.screen) {
         null -> null
         is BrowserDetail -> if (screen.id == "only") "detail" else "detail/${screen.id}"
@@ -240,6 +251,7 @@ private class BrowserHarness(val history: FakeBrowserHistory) {
         fallback = ShellTarget("a"),
     )
     val tick = mutableStateOf(0)
+    val tabs = mutableStateOf(browserTabs)
     val routes = mutableListOf<ShellTarget>()
     var navigator: ShellNavigator? = null
     var outerBacks = 0
@@ -257,7 +269,7 @@ class SageTabShellBrowserTest {
                     LocalShellPlatformBack provides harness.platformBack,
                 ) {
                     SageTabShell(
-                        tabs = browserTabs,
+                        tabs = harness.tabs.value,
                         widthClass = WidthClass.COMPACT,
                         topBar = run {
                             check(harness.tick.value >= 0)
@@ -492,6 +504,29 @@ class SageTabShellBrowserTest {
         settle()
         onNodeWithText("C root").assertIsDisplayed()
         assertEquals(listOf("/a", "/b", "/c"), harness.history.entries.map { it.url })
+    }
+
+    @Test
+    fun `changing the other tabs keeps a pushed screen that has no URL`() = runComposeUiTest {
+        val harness = setupBrowser("/b")
+        runOnIdle { harness.navigator!!.push(BrowserUnrouted) }
+        settle()
+        val navigator = harness.navigator
+
+        runOnIdle { harness.tabs.value = browserTabs.filterNot { it.key == "c" } }
+        settle()
+        onNodeWithText("Unrouted").assertIsDisplayed()
+
+        runOnIdle { harness.tabs.value = browserTabs }
+        settle()
+        onNodeWithText("Unrouted").assertIsDisplayed()
+        assertSame(navigator, harness.navigator)
+        assertEquals(listOf("/b"), harness.history.entries.map { it.url })
+
+        // The shell still reports its routes after the changes.
+        navItem("Tab C").performClick()
+        settle()
+        assertEquals(listOf("/b", "/c"), harness.history.entries.map { it.url })
     }
 
     @Test

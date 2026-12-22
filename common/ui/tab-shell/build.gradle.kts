@@ -22,7 +22,6 @@ kotlin {
                 // The public tab, screen and route types are Voyager's.
                 api(libs.voyager.navigator)
                 api(libs.voyager.tab.navigator)
-                implementation(libs.voyager.transitions)
                 implementation(projects.common.ui.voyager)
                 // shellTabViewModelStoreOwner() returns a ViewModelStoreOwner.
                 api(libs.androidx.lifecycle.viewmodel)

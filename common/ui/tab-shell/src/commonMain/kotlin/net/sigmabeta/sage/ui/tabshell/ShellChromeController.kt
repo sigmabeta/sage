@@ -86,7 +86,7 @@ internal val LocalShellChrome = staticCompositionLocalOf<ShellChromeController> 
 
 /**
  * The request key of the screen currently being composed inside a tab's stack: its tab key and
- * screen key. [SageTabShell] provides it per screen inside the tab's `SlideTransition`, so every
+ * screen key. [SageTabShell] provides it per screen inside the tab's screen transition, so every
  * chrome and title request is attributed to the tab and screen that made it.
  */
 internal val LocalShellRequestKey = staticCompositionLocalOf<ShellRequestKey> {

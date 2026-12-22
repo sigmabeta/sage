@@ -122,6 +122,45 @@ class TabShellPolicyTest {
         assertSame(homeAgain, registry.navigatorFor("home"))
     }
 
+    @OptIn(ExperimentalVoyagerApi::class, InternalVoyagerApi::class)
+    @Test
+    fun `restoring a tab at its root removes the saved state of the screens it drops, for that tab only`() {
+        val removed = mutableListOf<Any>()
+        val stateHolder = object : SaveableStateHolder {
+            @Composable
+            override fun SaveableStateProvider(key: Any, content: @Composable () -> Unit) = content()
+
+            override fun removeState(key: Any) {
+                removed += key
+            }
+        }
+        val activeTabNavigator = ShellActiveTabNavigator()
+        val saver = shellTabNavigatorSaver(activeTabNavigator, "home").saver(
+            initialScreens = listOf(homeRoot),
+            key = "home",
+            stateHolder = stateHolder,
+            disposeBehavior = NavigatorDisposeBehavior(true, true),
+            parent = null,
+        )
+        val saved = listOf(homeRoot, detail, tabless)
+
+        assertEquals(saved, saver.restore(saved)!!.items)
+        assertEquals(emptyList(), removed)
+
+        activeTabNavigator.resetToRootOnNextEntry("home")
+        assertEquals(listOf<Screen>(homeRoot), saver.restore(saved)!!.items)
+        // The second key of each pair is the one Voyager's Android lifecycle owner saves under.
+        assertEquals(
+            listOf<Any>(
+                "detail:transition:home",
+                "detail:transition:home:lifecycle",
+                "tabless:transition:home",
+                "tabless:transition:home:lifecycle",
+            ),
+            removed,
+        )
+    }
+
     @Test
     fun `a route at a tab root has no top screen and routes compare by tab and screen`() {
         val rootRoute = shellRouteFor(homeTab, homeRoot)

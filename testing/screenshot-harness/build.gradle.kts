@@ -25,6 +25,7 @@ dependencies {
     implementation(projects.common.ui.components)
     implementation(projects.common.ui.composables)
     implementation(projects.common.ui.listScreens)
+    implementation(projects.common.ui.navScaffold)
 
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.core)

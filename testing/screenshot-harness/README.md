@@ -85,9 +85,10 @@ fun ListScreenPreview(state: ListState, darkTheme: Boolean, syntheticWidthClass:
   provide app state or composition locals to the preview. The default adds nothing, so goldens do not
   change.
 - `chrome` stands in for the app's navigation shell and decides the width class the list lays out for. The default,
-  `TopBarChrome`, is a Material3 top bar showing the title.
+  `TopBarChrome`, is a Material3 top bar showing the title. An app on `SageTabShell` passes the shell's own chrome,
+  `SageTabShellChrome`, instead; see "Previewing the chrome" in `:common:ui:tab-shell`'s README.
 - `chromePadding` says whether the chrome's padding goes around the background box (default) or onto the list
-  inside a full-size one. `sideMargin` is the list's side margin (default 16 dp). Both exist so an existing
+  inside a full-size one. `sideMargin` is the list's side margin (default `SCREEN_SIDE_MARGIN`, 16 dp). Both exist so an existing
   golden does not change.
 - Zero or one column renders as a list, as `AdaptiveListScreen` does.
 - `ScreenPreview` is the same for a screen that draws its own rows; with no `chrome` its box fills the preview.
@@ -104,6 +105,7 @@ preview and screenshot wrapper is applied. Rendering is covered by an app's own 
 - **Targets:** Android only (Paparazzi)
 - **Source sets:** `main`, `test`
 - **SAGE dependencies:** `:common:list`, `:common:appcomm`, `:common:ui:strings` (all `api`: in public signatures);
-  `:common:ui:components`, `:common:ui:composables`, `:common:ui:list-screens` (`implementation`)
+  `:common:ui:components`, `:common:ui:composables`, `:common:ui:list-screens`,
+  `:common:ui:nav-scaffold` (`implementation`)
 - **Other dependencies:** Paparazzi runtime, JUnit 4, Compose resources, Material 3 and the preview annotations
   (all `api`)

@@ -15,7 +15,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.list.ListState
@@ -23,6 +22,7 @@ import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.StringProvider
 import net.sigmabeta.sage.ui.composables.Content
 import net.sigmabeta.sage.ui.list.AdaptiveListScreen
+import net.sigmabeta.sage.ui.navscaffold.SCREEN_SIDE_MARGIN
 
 /**
  * The app's theme around a preview: its `MaterialTheme` and anything its renderers read from a
@@ -94,7 +94,7 @@ fun ListScreenPreview(
     syntheticWidthClass: WidthClass,
     theme: PreviewTheme,
     chrome: PreviewChrome = TopBarChrome,
-    sideMargin: Dp = DEFAULT_SIDE_MARGIN,
+    sideMargin: Dp = SCREEN_SIDE_MARGIN,
     chromePadding: ChromePadding = ChromePadding.AroundBackground,
     wrapper: PreviewWrapper = NoPreviewWrapper,
 ) {
@@ -178,5 +178,3 @@ private fun InspectedTheme(
 }
 
 private val NoOpActionSink = ActionSink { }
-
-private val DEFAULT_SIDE_MARGIN = 16.dp
