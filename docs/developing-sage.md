@@ -4,10 +4,10 @@
 
 | Tool | Version |
 |------|---------|
-| JDK | 17 |
+| JDK | 21 |
 | Gradle | 9.9.4 |
 | Android Gradle Plugin | 9.5.1 |
-| Kotlin | 2.4.21 |
+| Kotlin | 2.5.0 |
 | compileSdk | 37 |
 | minSdk | 26 |
 

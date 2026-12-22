@@ -432,8 +432,10 @@ dispatches its site itself, from a job that needs `publish`; see [Pages](#pages)
 An app that builds for several platforms may want a nightly even when one of them is missing. The usual case is the
 Mac installer: GitHub often has no macOS runner free, which cancels that job. A job that fails or is cancelled makes
 the whole `build` fail, and `publish`, which needs it, is skipped. To publish without the optional file, decide from
-the uploaded artifacts instead of from the result of `build`. One job per platform uploads its own `nightly-*`
-artifact, and these jobs replace the ones above that follow `build`:
+the uploaded artifacts instead of from the result of `build`. In such an app `build` calls a workflow of the app's own
+with one job per platform, and each job uploads its own artifact: `nightly-android`, `nightly-linux`,
+`nightly-windows` and `nightly-macos` here, in place of the single `nightly-apks` above. Name the app's own artifacts
+in the check. These jobs replace the ones above that follow `build`:
 
 ```yaml
   check-files:
@@ -481,8 +483,10 @@ artifact, and these jobs replace the ones above that follow `build`:
 ```
 
 - `always()` belongs on every job after `build`, not only on the first. Without it GitHub skips a job when any job
-  before it in the chain failed or was cancelled, however far back. Each one therefore also names the result it
-  does need.
+  before it in the chain failed or was cancelled, however far back, and a job cancelled for lack of a runner must not
+  block publishing. Each one therefore also names the result it does need.
+- `always()` also holds in a run someone cancels by hand: if every required file was already uploaded, that run still
+  publishes. Cancelling is not a way to stop a nightly once its files are there.
 - `check-files` lists the required artifacts by name. A required one that is missing fails the job, so nothing is
   published and last night's release stays; the optional one only leaves a warning.
 - When `build` failed or was cancelled the run is marked that way even though the nightly was published. Look at the
