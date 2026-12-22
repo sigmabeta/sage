@@ -1,12 +1,31 @@
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import net.sigmabeta.sage.plugins.android.configureBuildInfoAsset
+import net.sigmabeta.sage.plugins.buildinfo.BuildInfoOverrideSettings
+import net.sigmabeta.sage.plugins.buildinfo.overrideDefaults
 import net.sigmabeta.sage.plugins.components.configureCollectReleaseApksTask
 import net.sigmabeta.sage.plugins.components.configureKotlinAndroidApp
 import net.sigmabeta.sage.plugins.components.configurePrintApksTask
 import net.sigmabeta.sage.plugins.versioning.configureStandardAppVersioning
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.provider.Property
 import org.gradle.kotlin.dsl.configure
+import org.gradle.kotlin.dsl.create
+
+/**
+ * What an Android app can turn on in `sage.android.app`. Set it in the `sageAndroidApp` block. The build info settings
+ * ([BuildInfoOverrideSettings]) default to the override prefixes `SAGE_ANDROID_BUILD` and `sage.android.build`, and
+ * matter only with [buildInfoAsset].
+ */
+abstract class SageAndroidAppExtension : BuildInfoOverrideSettings {
+    /**
+     * Whether every variant packages a `build-info.properties` asset with the branch and commit time it was built
+     * from, which `readAppInfo` in SAGE's `appinfo` module reads. Off by default: the app then gets no task and no
+     * asset.
+     */
+    abstract val buildInfoAsset: Property<Boolean>
+}
 
 /**
  * `sage.android.app`: the defaults an Android application module repeats. Everything is set when
@@ -16,11 +35,18 @@ import org.gradle.kotlin.dsl.configure
  * Versioning is SAGE's standard ([configureStandardAppVersioning]): a release's release variants are versioned
  * from the `X.Y.Z` tag HEAD is on by the app-versioning plugin, which this applies; a nightly's by its date; and
  * everything else with the synthetic dev version.
+ *
+ * With `sageAndroidApp { buildInfoAsset = true }`, `generate<Variant>BuildInfoAsset` packages the branch and commit time
+ * as an asset ([configureBuildInfoAsset]). An asset and not generated code, because the values change with every commit
+ * and must not reach the Kotlin compile, R8 or lint.
  */
 class SageAndroidAppPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         with(target) {
             pluginManager.apply("com.android.application")
+            val app = extensions.create<SageAndroidAppExtension>("sageAndroidApp")
+            app.overrideDefaults(environmentPrefix = "SAGE_ANDROID_BUILD", propertyPrefix = "sage.android.build")
+            app.buildInfoAsset.convention(false)
 
             extensions.configure<ApplicationExtension> {
                 configureKotlinAndroidApp(this)
@@ -35,6 +61,7 @@ class SageAndroidAppPlugin : Plugin<Project> {
 
             extensions.configure<ApplicationAndroidComponentsExtension> {
                 configureCollectReleaseApksTask(this)
+                configureBuildInfoAsset(this, app, app.buildInfoAsset)
             }
         }
     }

@@ -74,10 +74,38 @@ fun resolveBuildInfo(
         commit = overrides.commit.usable()
             ?: git.read("rev-parse", "--short", "HEAD")
             ?: fallbacks.commit,
-        buildTimeMs = overrides.timeMs.usable()?.toLongOrNull()
-            ?: git.read("log", "-1", "--format=%ct")?.toLongOrNull()?.times(1000L),
+        buildTimeMs = resolveCommitTimeMs(overrides.timeMs, git),
     )
 }
+
+/** Which commit an app was built from: what an Android build packages, as its version is in the installed package. */
+data class BuildIdentity(val branch: String, val commitTimeMs: Long?)
+
+/**
+ * The branch and commit time, each from its override, else from git, else [fallbackBranch] and no time. On a detached
+ * HEAD, which has no branch, the branch is the short commit.
+ */
+fun resolveBuildIdentity(
+    branchOverride: String?,
+    timeMsOverride: String?,
+    git: GitReader,
+    fallbackBranch: String,
+): BuildIdentity {
+    val gitBranch = { git.read("rev-parse", "--abbrev-ref", "HEAD") }
+    val shortCommit = { git.read("rev-parse", "--short", "HEAD") }
+    return BuildIdentity(
+        branch = branchOverride.usable()
+            ?: gitBranch()?.let { if (it == DETACHED_HEAD) shortCommit() else it }
+            ?: fallbackBranch,
+        commitTimeMs = resolveCommitTimeMs(timeMsOverride, git),
+    )
+}
+
+/** What `git rev-parse --abbrev-ref HEAD` prints when HEAD is detached. */
+private const val DETACHED_HEAD = "HEAD"
+
+private fun resolveCommitTimeMs(override: String?, git: GitReader): Long? =
+    override.usable()?.toLongOrNull() ?: git.read("log", "-1", "--format=%ct")?.toLongOrNull()?.times(1000L)
 
 private fun String?.usable(): String? = this?.takeIf { it.isNotBlank() }
 

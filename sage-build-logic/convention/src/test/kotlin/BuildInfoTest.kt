@@ -1,9 +1,12 @@
+import net.sigmabeta.sage.plugins.android.renderBuildInfoAsset
+import net.sigmabeta.sage.plugins.buildinfo.BuildIdentity
 import net.sigmabeta.sage.plugins.buildinfo.BuildInfo
 import net.sigmabeta.sage.plugins.buildinfo.BuildInfoFallbacks
 import net.sigmabeta.sage.plugins.buildinfo.BuildInfoOverrides
 import net.sigmabeta.sage.plugins.buildinfo.GitReader
 import net.sigmabeta.sage.plugins.buildinfo.ProcessGitReader
 import net.sigmabeta.sage.plugins.buildinfo.firstNonBlank
+import net.sigmabeta.sage.plugins.buildinfo.resolveBuildIdentity
 import net.sigmabeta.sage.plugins.buildinfo.resolveBuildInfo
 import net.sigmabeta.sage.plugins.buildinfo.versionOverridden
 import net.sigmabeta.sage.plugins.desktop.desktopBuildInfoPath
@@ -16,13 +19,14 @@ import net.sigmabeta.sage.plugins.web.webBuildInfoPath
 import org.gradle.testfixtures.ProjectBuilder
 import java.io.File
 import java.nio.file.Files
+import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The build info core shared by `WebBuildInfo` and `DesktopBuildInfo`, and the rendering of each. */
+/** The build info core shared by `WebBuildInfo`, `DesktopBuildInfo` and Android's asset, and the rendering of each. */
 class BuildInfoTest {
     private val noGit = GitReader { null }
     private val noOverrides = BuildInfoOverrides()
@@ -125,6 +129,43 @@ class BuildInfoTest {
         assertEquals("prop", firstNonBlank(providers.provider { "  " }, providers.provider { "prop" }).get())
         assertEquals("prop", firstNonBlank(absent, providers.provider { "prop" }).get())
         assertNull(firstNonBlank(providers.provider { "" }, providers.provider { " " }).orNull)
+    }
+
+    @Test
+    fun `an Android build's identity comes from its overrides, else git, else the fallback`() {
+        fun identity(branch: String?, timeMs: String?, git: GitReader) = resolveBuildIdentity(branch, timeMs, git, "none")
+
+        assertEquals(BuildIdentity("main", 1_700_000_000_000L), identity(null, null, fullGit))
+        assertEquals(BuildIdentity("ci", 5L), identity("ci", "5", fullGit))
+        assertEquals(BuildIdentity("main", 1_700_000_000_000L), identity(" ", "soon", fullGit))
+        assertEquals(BuildIdentity("none", null), identity(null, null, noGit))
+    }
+
+    @Test
+    fun `on a detached head an Android build's branch is the short commit`() {
+        val detached = fakeGit(
+            listOf("rev-parse", "--abbrev-ref", "HEAD") to "HEAD",
+            listOf("rev-parse", "--short", "HEAD") to "abc1234",
+        )
+
+        assertEquals("abc1234", resolveBuildIdentity(null, null, detached, "unknown").branch)
+        assertEquals("ci", resolveBuildIdentity("ci", null, detached, "unknown").branch)
+    }
+
+    @Test
+    fun `the Android asset holds the branch and the commit time, which is left out when unknown`() {
+        assertEquals("branch=feature/x=1\ncommitTimeMs=1700000000000\n", renderBuildInfoAsset(BuildIdentity("feature/x=1", 1_700_000_000_000L)))
+        assertEquals("branch=unknown\n", renderBuildInfoAsset(BuildIdentity("unknown", null)))
+    }
+
+    @Test
+    fun `any branch name survives the Android asset's properties format`() {
+        listOf("feature/x=1", "a:b#c!d", "back\\slash", "f\u00fcr/\u65e5\u672c", "line\nbreak\r\ttab").forEach { branch ->
+            val text = renderBuildInfoAsset(BuildIdentity(branch, 1L))
+
+            assertEquals(branch, Properties().apply { load(text.reader()) }.getProperty("branch"))
+            assertTrue(text.all { it == '\n' || it in ' '..'~' }, text)
+        }
     }
 
     @Test
