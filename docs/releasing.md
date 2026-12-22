@@ -466,12 +466,16 @@ execution). Its keys, their requiredness, the example configuration and the synt
 A missing required key, an unknown key, a malformed line (reported with its file and line number,
 without echoing the raw line, which could contain the token), a bad `NIGHTLY_INSTALLABLES` entry, a
 Gradle task with no module (`collectReleaseApks`, which should be `:module:collectReleaseApks`), a
-missing gate file, a bad `NIGHTLY_APP` or `NIGHTLY_HOST` shape or a `NIGHTLY_TOKEN` containing a
-backslash, double quote or whitespace is a configuration error: a message on stderr and exit 2,
-before anything runs or is posted. The token is never printed, never in a process argument, and is
-passed to `curl` only through a private `-K` config file. The `NIGHTLY_APK_TASK` Gradle task must
-produce exactly one APK directly under `<module>/build/outputs/release-apks/` (the plain release
-variant, no flavour subdirectory such as `<variant>/`, and no ABI splits producing several APKs).
+missing gate file, a bad `NIGHTLY_APP` or `NIGHTLY_HOST` shape, a `NIGHTLY_TOKEN` containing a
+backslash, double quote or whitespace, or a bad Telemetry pair is a configuration error: a message
+on stderr and exit 2, before anything runs or is posted. The optional `NIGHTLY_TELEMETRY_URL` and
+`NIGHTLY_TELEMETRY_TOKEN` are both or neither; the URL is a full `http://` or `https://` URL
+without whitespace, quotes or backslashes (kept exactly as written, not as a base URL), and the
+token follows `NIGHTLY_TOKEN`'s rules. Errors name the key, never the value. The tokens are never
+printed, never in a process argument, and are passed to `curl` only through a private `-K` config
+file. The `NIGHTLY_APK_TASK` Gradle task must produce exactly one APK directly under
+`<module>/build/outputs/release-apks/` (the plain release variant, no flavour subdirectory such as
+`<variant>/`, and no ABI splits producing several APKs).
 
 The flow, in order:
 
@@ -487,13 +491,18 @@ The flow, in order:
    without running the Gate or building. A network error, non-200 or unparsable body exits 1
    without building and without posting a Failed Attempt.
 5. Run the Gate script named by `NIGHTLY_GATE` (relative to the app root, default
-   `scripts/ci/verify.sh`) from the app root **without** `SAGE_NIGHTLY_DATE` exported, so it sees
-   its ordinary dev-mode build. A non-zero exit reports a Failed Attempt and exits 1.
+   `scripts/ci/verify.sh`) from the app root **without** `SAGE_NIGHTLY_DATE`, `SAGE_TELEMETRY_BUILD_URL`
+   or `SAGE_TELEMETRY_BUILD_TOKEN` exported, so it sees its ordinary dev-mode build and never the
+   Telemetry endpoint. A non-zero exit reports a Failed Attempt and exits 1.
 6. For each Installable listed in `NIGHTLY_INSTALLABLES`, in that order, run
    `SAGE_NIGHTLY_DATE="<YYMMDD>" ./gradlew <task>` from the app root (the variable is exported for
-   that build only). The module directory is derived from the task: `:apps:android:collectReleaseApks`
-   is module `apps/android`. An APK is discovered as `<module>/build/outputs/release-apks/*.apk` and
-   an RPM as `<module>/build/compose/binaries/main/rpm/*.rpm`; each must match exactly one file.
+   that build only), with `SAGE_TELEMETRY_BUILD_URL` and `SAGE_TELEMETRY_BUILD_TOKEN` set from
+   `NIGHTLY_TELEMETRY_URL` and `NIGHTLY_TELEMETRY_TOKEN` in that process's environment only. Without
+   both keys the builds run with both Telemetry build variables unset, whatever the caller's
+   environment holds; the Gate never sees them. The module directory is derived from the task:
+   `:apps:android:collectReleaseApks` is module `apps/android`. An APK is discovered as
+   `<module>/build/outputs/release-apks/*.apk` and an RPM as
+   `<module>/build/compose/binaries/main/rpm/*.rpm`; each must match exactly one file.
    The APK task therefore has to produce one plain release APK directly in
    `<module>/build/outputs/release-apks/`, not in a flavour subdirectory such as `<variant>/` and not
    split per ABI into several APKs. A build or discovery failure reports a Failed Attempt and exits 1.
@@ -548,12 +557,16 @@ scripts/oneoff.sh [--gate] <commit>
 ```
 
 The entry point is a copy of `sage/scripts/templates/oneoff-entry-point.sh`, and the script reuses
-the same `.sage/nightly.conf` (no new keys), read from the caller's app checkout. The caller's
+the same `.sage/nightly.conf` (no new keys), read from the caller's app checkout. It accepts the
+shared `NIGHTLY_TELEMETRY_URL` and `NIGHTLY_TELEMETRY_TOKEN` keys and validates them like
+`nightly.sh`, but runs its Gate and its builds with both Telemetry build variables unset: a
+One-off Build never reports Telemetry. The caller's
 checkout may be dirty or on any branch and is never modified: the build happens in a detached
 temporary worktree at `<commit>` inside a temp directory, with `sage/` at that commit's pinned
 submodule commit borrowing objects from the main checkout's initialised `sage/`, and
 `local.properties` copied from the main checkout when present. The temporary worktree is removed
-on every exit. `--gate` runs `NIGHTLY_GATE` first in that worktree without `SAGE_NIGHTLY_DATE`;
+on every exit. `--gate` runs `NIGHTLY_GATE` first in that worktree without `SAGE_NIGHTLY_DATE` or
+the Telemetry build variables;
 each Installable is built there with `SAGE_NIGHTLY_DATE` as today's UTC `YYMMDD`, located exactly
 as for a Nightly, and uploaded to `POST <host>/api/apps/<app>/one-off-builds` with a `metadata`
 part `{"commit":"<full sha>"}` and one `apk`/`rpm` file part per Installable. `201` or `200`
