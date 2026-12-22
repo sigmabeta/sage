@@ -73,6 +73,6 @@ class TelemetryErrorForwarder(private val maxEventsPerSession: Int = DEFAULT_MAX
         /** The `operation` of an error whose logger recorded no tag. */
         const val UNKNOWN_OPERATION = "unknown"
 
-        private const val MAX_OPERATION_LENGTH = 64
+        internal const val MAX_OPERATION_LENGTH = 64
     }
 }

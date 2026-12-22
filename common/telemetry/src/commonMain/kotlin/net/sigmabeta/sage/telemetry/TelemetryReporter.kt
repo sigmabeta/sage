@@ -1,0 +1,124 @@
+package net.sigmabeta.sage.telemetry
+
+import io.ktor.client.HttpClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import net.sigmabeta.sage.analytics.Analytics
+import net.sigmabeta.sage.analytics.NoopAnalytics
+import net.sigmabeta.sage.analytics.http.AnalyticsHttpConfig
+import net.sigmabeta.sage.analytics.http.AnalyticsHttpReporter
+import net.sigmabeta.sage.analytics.http.TelemetryEvent
+import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.connectivity.NetworkStatusProvider
+import net.sigmabeta.sage.coroutines.SageDispatchers
+import net.sigmabeta.sage.logging.Hatchet
+import okio.FileSystem
+import okio.Path
+
+/**
+ * An app's **Telemetry** for one launch: an [AnalyticsHttpReporter] with the stored Install id, this
+ * [session] and [device] as resource attributes, and [consent] as its consent check. Each app graph
+ * builds one and binds [analytics] and [telemetry].
+ *
+ * A blank [endpoint] binds a [NoopAnalytics] and a [telemetry] that records nothing: no client is
+ * made, no file is touched and nothing is sent, so a build that is not a **Reporting build** is silent.
+ *
+ * @param serviceName the OTLP `service.name` every Event is sent under: the app's name.
+ * @param httpClient makes the client, on the app's choice of Ktor engine. Called once, and only when
+ *   the endpoint is configured.
+ * @param fileSystem where the queue lives; `FileSystem.SYSTEM`, or an in-memory one in the browser.
+ * @param queuePath the reporter's queue file, in a directory the app owns.
+ * @param scope the app's lifetime scope, which the reporter runs on.
+ * @param hatchet the app's logger. The reporter logs through its [withoutTelemetry] view, so its own
+ *   failures never become Events.
+ * @param networkStatusProvider when given, nothing is sent while offline and going online triggers a
+ *   send. Without it the reporter relies on its own retry and backoff.
+ */
+@Suppress("LongParameterList")
+class TelemetryReporter(
+    private val serviceName: String,
+    private val endpoint: TelemetryEndpoint,
+    private val device: TelemetryDevice,
+    private val session: TelemetrySession,
+    private val installIdStore: InstallIdStore,
+    private val consent: TelemetryConsent,
+    private val appInfo: AppInfo,
+    private val httpClient: () -> HttpClient,
+    private val fileSystem: FileSystem,
+    private val queuePath: Path,
+    private val scope: CoroutineScope,
+    private val dispatchers: SageDispatchers,
+    hatchet: Hatchet,
+    private val networkStatusProvider: NetworkStatusProvider? = null,
+) {
+    private val hatchet = hatchet.withoutTelemetry()
+    private val started = MutableStateFlow(false)
+    private val deferredSink = DeferredTelemetrySink()
+
+    /** Records the app's Events; inert when unconfigured. */
+    val telemetry: Telemetry = if (endpoint.isBlank) InertTelemetry else SinkTelemetry(deferredSink, consent)
+
+    private val noopAnalytics = NoopAnalytics(this.hatchet)
+    private val contentFreeAnalytics = ContentFreeAnalytics(noopAnalytics, telemetry)
+
+    /** The app's [Analytics]: a no-op when unconfigured, else the reporter's once started. */
+    val analytics: Analytics = if (endpoint.isBlank) noopAnalytics else contentFreeAnalytics
+
+    /**
+     * Starts reporting: reads the Install id and the stored consent, hands the reporter whatever was
+     * recorded meanwhile, records `app_open` and starts sending. A [TelemetryPlatform.SERVER] records
+     * no `app_open`. Does nothing when unconfigured, and nothing on a second call.
+     */
+    fun start() {
+        if (!started.compareAndSet(expect = false, update = true)) return
+        if (endpoint.isBlank) {
+            hatchet.d("Telemetry is not configured for this build; nothing is sent.")
+            return
+        }
+        scope.launch {
+            val installId = installIdStore.installId()
+            // Wait for the stored choice, so a user who turned Telemetry off gets no app_open.
+            consent.enabled.first()
+            val reporter = reporter(installId)
+            contentFreeAnalytics.attach(reporter.analytics)
+            deferredSink.attach(reporter.sink)
+            if (device.platform != TelemetryPlatform.SERVER) telemetry.recordAppOpen()
+            reporter.start()
+        }
+    }
+
+    private fun reporter(installId: String): AnalyticsHttpReporter = AnalyticsHttpReporter.create(
+        config = AnalyticsHttpConfig(
+            endpoint = endpoint.url,
+            token = endpoint.token,
+            installId = installId,
+            serviceName = serviceName,
+            appInfo = appInfo,
+            consent = consent::isEnabled,
+            resourceAttributes = telemetryResourceAttributes(session, device),
+        ),
+        httpClient = httpClient(),
+        fileSystem = fileSystem,
+        queuePath = queuePath,
+        scope = scope,
+        dispatchers = dispatchers,
+        hatchet = hatchet,
+        networkStatusProvider = networkStatusProvider,
+    )
+
+    private object InertTelemetry : Telemetry {
+        override fun recordAppOpen() = Unit
+
+        override fun recordScreenView(destination: Any) = Unit
+
+        override fun recordError(operation: String) = Unit
+
+        override fun recordSearch(resultCount: Int, destination: Any) = Unit
+
+        override fun <A> recordAction(action: A, detail: TelemetryDetail?) where A : Enum<A>, A : TelemetryAction = Unit
+
+        override fun record(event: TelemetryEvent) = Unit
+    }
+}
