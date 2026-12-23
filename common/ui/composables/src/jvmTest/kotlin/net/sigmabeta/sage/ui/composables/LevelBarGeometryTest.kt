@@ -22,6 +22,22 @@ class LevelBarGeometryTest {
     private fun fractions(vararg values: Double, start: Double = 0.0, end: Double = 32.0): List<Double> =
         geometry(*values, start = start, end = end).levels.map { it.endFraction }
 
+    private fun geometryHiding(
+        hidden: Set<Int>,
+        vararg values: Double,
+        end: Double = 32.0,
+    ): LevelBarGeometry = levelBarGeometry(
+        visibleLevels = values.withIndex().mapNotNull { (index, value) ->
+            if (index in hidden) {
+                null
+            } else {
+                LevelBarGeometryInput(position = index, value = value)
+            }
+        },
+        start = 0.0,
+        end = end,
+    )
+
     private fun assertSolid(
         part: LevelBarPartGeometry,
         start: Double,
@@ -260,6 +276,36 @@ class LevelBarGeometryTest {
         assertEquals(listOf(0.0), used.crossings)
         assertEquals(1, used.parts.size)
         assertStriped(used.parts.single(), 0.0, 0.5, LevelBarStripeDirection.Forward, tintPosition = null)
+    }
+
+    @Test
+    fun `hiding the Level that caused Excess leaves the higher Level solid`() {
+        val result = geometryHiding(setOf(1), 25.0, 10.0)
+        assertEquals(listOf(0), result.levels.map { it.position })
+        val used = result.levels.single()
+        assertEquals(emptyList(), used.crossings)
+        assertSolid(used.parts.single(), 0.0, 25.0 / 32.0)
+    }
+
+    @Test
+    fun `hiding the Level past the end removes the extended scale`() {
+        val result = geometryHiding(setOf(0), 40.0, 10.0)
+        assertEquals(32.0, result.scaleEnd)
+        assertFalse(result.extended)
+        assertEquals(1.0, result.endFraction)
+        val reserved = result.levels.single()
+        assertEquals(1, reserved.position)
+        assertEquals(10.0 / 32.0, reserved.endFraction)
+        assertSolid(reserved.parts.single(), 0.0, 10.0 / 32.0)
+    }
+
+    @Test
+    fun `all Levels hidden keeps the bar at its end scale`() {
+        val result = geometryHiding(setOf(0, 1, 2), 25.0, 10.0, 20.0)
+        assertEquals(32.0, result.scaleEnd)
+        assertFalse(result.extended)
+        assertEquals(1.0, result.endFraction)
+        assertTrue(result.levels.isEmpty())
     }
 
     @Test
