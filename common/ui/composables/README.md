@@ -487,7 +487,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `TextFieldListItem.kt`, `ButtonListItem.kt`, `FormMessageListItem.kt`, `CodeBlockListItem.kt` | Shared form rows: a labelled text field with optional placeholder, supporting text and error state; a full-width filled or outlined button; an info, heading or error message; and a selectable monospace code block with an optional label (see above). |
 | `NameCaptionValueListItem.kt`, `NameCaptionValueActionListItem.kt` | The clickable name/caption/value row, and the one with a trailing outlined button and optional error line (see above). |
 | `NameCaptionValueLayout.kt`, `RowMetrics.kt` | The internal layout those two rows share, and the sizes, paddings and value width cap the renderers have in common. |
-| `CrossfadeText.kt`, `StackFrameSummary.kt` | Text that crossfades when it changes; the one-line summary of a stack frame. |
+| `CrossfadeText.kt`, `StackFrameSummary.kt` | Text that crossfades when it changes: with Compose's own animation by default, or with SAGE's shared fades and size spring when given an `animationScale`, which also keeps the outgoing text out of semantics. An optional `animatedColor` is read only while drawing. Also the one-line summary of a stack frame. |
 | `SharedElements.kt`, `ImageLabelChoreography.kt`, `AnimationScale.kt` | Shared-element / label-choreography plumbing; the animation-scale local and the duration and spring scaling. |
 | `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect`, `MenuActionIcon`, `FakeImage`, `TraceSection`, `LocalFirstContentReporter`, `LocalForceFakeImages`, and the platform `expect`/`actual` gates. |
 | `utils/` | `FocusAreaShape`, `ImageSize`, and small layout helpers. |
