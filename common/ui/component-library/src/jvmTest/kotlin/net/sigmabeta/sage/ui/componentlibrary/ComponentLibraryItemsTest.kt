@@ -5,6 +5,7 @@ import net.sigmabeta.sage.components.CheckableListModel
 import net.sigmabeta.sage.components.DropdownSettingListModel
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.IconNameValueListModel
+import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.RowGlyph
 import net.sigmabeta.sage.components.LoadingItemListModel
@@ -130,6 +131,15 @@ class ComponentLibraryItemsTest {
     }
 
     @Test
+    fun `level bar sample has one to three Levels`() {
+        val bar = items(ComponentLibraryLayout.LIST, withExtras = false)
+            .filterIsInstance<LevelBarListModel>()
+            .single()
+        assertTrue(bar.levels.isNotEmpty(), "sample has Levels")
+        assertTrue(bar.levels.size <= 3, "sample has at most three Levels")
+    }
+
+    @Test
     fun `icon name value rows cover registry, initial, app, active and several tones`() {
         val rows = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<IconNameValueListModel>()
         assertTrue(rows.any { it.leading is RowGlyph.Registry }, "registry glyph variant")
@@ -204,6 +214,7 @@ class ComponentLibraryItemsTest {
             net.sigmabeta.sage.components.ImageNameListModel::class,
             net.sigmabeta.sage.components.LabelRatingStarListModel::class,
             net.sigmabeta.sage.components.LabelValueListModel::class,
+            LevelBarListModel::class,
             net.sigmabeta.sage.components.NameCaptionListModel::class,
             net.sigmabeta.sage.components.NameCaptionCheckboxListModel::class,
             net.sigmabeta.sage.components.NameCaptionValueActionListModel::class,

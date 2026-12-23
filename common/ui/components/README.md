@@ -22,6 +22,11 @@ lives in the consuming UI layer.
   `NameCaptionListModel`, `NameCaptionValueListModel`, `NameCaptionValueActionListModel` (a
   name/caption/value row with a trailing outlined action button and an optional error line),
   `LabelValueListModel`, `LabelRatingStarListModel`, `SectionHeaderListModel`, `SubsectionHeaderListModel`.
+- **Level Bar** — `LevelBarListModel` and its `Level` (`id`, `label`, `value`, `valueText`): a
+  bar with one to three overlapping Levels in priority order against a shared `start`
+  (default `0.0`) and `end`, with optional `title`, `startLabel`, `endLabel` and
+  `barDescription`. The constructor rejects zero or more than three Levels, duplicate Level
+  ids, an `end` not above `start`, and non-finite numbers.
 - **Icon / image rows & grids** — `IconName*`, `IconNameValueListModel` (with `RowGlyph`,
   `ValueIcon` and `StatusTone` for its leading glyph and optional toned value icon),
   `Image/ImageNameCaption*`, `GridImageListModel` (+ `GridImageSize`), `WideItemListModel`,

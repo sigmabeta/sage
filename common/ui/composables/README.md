@@ -295,6 +295,32 @@ stepper row puts the value text between its two required `StepControl` buttons a
 a minimum width so it does not jitter as the digits change. Neither row is clickable: only the
 slider and enabled step buttons send actions to the `ActionSink`.
 
+## Level Bar
+
+`LevelBarListItem` renders `LevelBarListModel` from the built-in dispatch in
+`ListModel.Content`. It is not clickable: the row has no click action, ripple or focus of its
+own. An optional one-line `titleMedium` title sits 16 dp above a 16 dp bar with 4 dp corners
+and a full content width; one to three overlapping Levels draw in declared priority order
+(lowest first) in `primary`, `secondary` and `tertiary` at full opacity, clipped to the bar.
+The empty region is `surfaceContainerHighest` with a 1 dp inside `outline` border. Each Level
+draws from the bar's start to its value, stopping at the end; a Level at or below the start
+draws nothing, and a 2 dp gap after each Level's end is cleared transparently in an offscreen
+layer instead of painted. Level ends and the gap are rounded to whole pixels. Start and end
+labels sit 4 dp below the bar in `bodySmall`/`onSurfaceVariant`, one line each and at most half
+the bar width less 16 dp. The bar's drawing and labels share one semantics node whose
+description is `barDescription` if supplied, then the start label, then the end label, separated
+by commas; the drawing and label composables themselves carry no semantics. Right-to-left
+mirrors the bar drawing and puts the start label on the right.
+
+Below the labels, a start-aligned `FlowRow` legend lists the Levels in declared order with no
+line or item spacing, outset 8 dp beyond the bar so each item's 8 dp horizontal padding puts its
+swatch under the bar's start. Each read-only item is at least 48 × 48 dp, clipped to
+`FocusAreaShape`, with an 8 dp horizontal and 4 dp vertical padding. It holds a 12 dp, 4 dp
+corner swatch in the Level's colour, 8 dp before a `bodySmall`/`onBackground` label of up to two
+lines, 4 dp before a `labelMedium`/`onTertiaryContainer` value capped at
+`ROW_VALUE_MAX_WIDTH_FRACTION` of the content width; the value is measured first and the label
+wraps in what is left. The swatch does not scale with text.
+
 ## Form rows
 
 `TextFieldListItem`, `ButtonListItem`, `FormMessageListItem` and `CodeBlockListItem` render
@@ -452,6 +478,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
 | `IconNameValueListItem.kt` | The status-first row: leading glyph, name, optional trailing value text and toned value icon (see above). |
 | `SliderListItem.kt`, `StepperListItem.kt` | Numeric setting rows: a label line above a full-width slider, and a single-row stepper. Only the slider and the enabled step buttons take input; the row itself is not clickable, and the label line uses the same padding handling as the other labelled rows. |
+| `LevelBarListItem.kt`, `LevelBarGeometry.kt` | The Level Bar row (see above) and the pure left-to-right geometry for its visible Levels. |
 | `TextFieldListItem.kt`, `ButtonListItem.kt`, `FormMessageListItem.kt`, `CodeBlockListItem.kt` | Shared form rows: a labelled text field with optional placeholder, supporting text and error state; a full-width filled or outlined button; an info, heading or error message; and a selectable monospace code block with an optional label (see above). |
 | `NameCaptionValueListItem.kt`, `NameCaptionValueActionListItem.kt` | The clickable name/caption/value row, and the one with a trailing outlined button and optional error line (see above). |
 | `NameCaptionValueLayout.kt`, `RowMetrics.kt` | The internal layout those two rows share, and the sizes, paddings and value width cap the renderers have in common. |
