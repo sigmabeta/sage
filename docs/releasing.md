@@ -281,6 +281,9 @@ and the nightly workflow's `build` job:
   but desktop and browser builds would not.
 - A repository without the variable and the secret passes two empty strings, which builds an app that sends nothing.
   With only one of them the build fails and names the missing variable.
+- The shared web workflow (`web.yml`) can't carry the token. It has no secret for it, its `env` input is not for secrets,
+  and it is there to check a bundle: the distribution it uploads and the image it smokes, and never pushes, send nothing.
+  So a web release that reports is built in the app's own job, with both variables on the step that builds the bundle.
 - A reusable build workflow takes the token under `secrets:`, never as an input, which GitHub shows in the log.
 
 ### Checking a release
