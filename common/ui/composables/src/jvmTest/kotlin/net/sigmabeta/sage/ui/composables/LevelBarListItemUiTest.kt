@@ -39,6 +39,7 @@ import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.SageComponentStrings
 import kotlin.math.abs
+import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -388,6 +389,77 @@ class LevelBarListItemUiTest {
             startBounds.right,
             absoluteTolerance = density.density,
         )
+    }
+
+    @Test
+    fun `past the end shows stripes and gaps around the divider`() = runComposeUiTest {
+        val pastEnd = persistentListOf(
+            Level(id = "used", label = "Used", value = 40.0, valueText = "40 GB"),
+        )
+        render(memoryModel(levels = pastEnd), background = true)
+        val scheme = checkNotNull(colorScheme)
+        val densityValue = density.density
+        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val barLeft = barBounds.left
+        val barWidth = barBounds.width
+        val barBodyTop = barBounds.top + 4f * densityValue
+        val barHeight = 16f * densityValue
+        val barMiddleY = barBodyTop + barHeight / 2f
+        val pixels = onNodeWithTag("row").captureToImage().toPixelMap()
+        val minInset = 1f * densityValue
+        val endX = kotlin.math.round(0.8 * barWidth.toDouble()).toFloat().coerceIn(
+            minInset,
+            (barWidth - minInset).coerceAtLeast(minInset),
+        )
+        val dividerX = barLeft + endX
+        fun pixelAt(x: Float, y: Float): Color = pixels[
+            x.roundToInt().coerceIn(0, pixels.width - 1),
+            y.roundToInt().coerceIn(0, pixels.height - 1),
+        ]
+        val above = pixelAt(dividerX, barBodyTop - 2f * densityValue)
+        assertTrue(
+            channelsNearlyEqual(scheme.onBackground, above, tolerance = 8),
+            "divider should extend above the bar: expected ${scheme.onBackground} got $above",
+        )
+        val below = pixelAt(dividerX, barBodyTop + barHeight + 2f * densityValue)
+        assertTrue(
+            channelsNearlyEqual(scheme.onBackground, below, tolerance = 8),
+            "divider should extend below the bar: expected ${scheme.onBackground} got $below",
+        )
+        val leftGap = pixelAt(dividerX - 2f * densityValue, barMiddleY)
+        assertTrue(
+            channelsNearlyEqual(scheme.background, leftGap, tolerance = 4),
+            "clear gap left of divider: expected ${scheme.background} got $leftGap",
+        )
+        val rightGap = pixelAt(dividerX + 2f * densityValue, barMiddleY)
+        assertTrue(
+            channelsNearlyEqual(scheme.background, rightGap, tolerance = 4),
+            "clear gap right of divider: expected ${scheme.background} got $rightGap",
+        )
+        val yIndex = barMiddleY.toInt()
+        val gapEdge = round(dividerX + 3f * densityValue).toInt() + 1
+        val rightEdge = round(barLeft + barWidth - 2f * densityValue).toInt()
+        var sawStripe = false
+        var sawEmpty = false
+        for (xIndex in gapEdge until rightEdge) {
+            val color = pixels[xIndex, yIndex]
+            if (channelsNearlyEqual(scheme.primary, color, tolerance = 16)) sawStripe = true
+            if (channelsNearlyEqual(scheme.surfaceContainerHighest, color, tolerance = 4)) sawEmpty = true
+        }
+        assertTrue(sawStripe, "past the divider has stripe pixels")
+        assertTrue(sawEmpty, "past the divider has empty pixels")
+        val farXIndex = round(barLeft + barWidth - 2f * densityValue).toInt().coerceIn(0, pixels.width - 1)
+        val farTop = round(barMiddleY - 5f * densityValue).toInt()
+        val farBottom = round(barMiddleY + 5f * densityValue).toInt()
+        var farStripe = false
+        var farEmpty = false
+        for (y in farTop..farBottom) {
+            val color = pixels[farXIndex, y.coerceIn(0, pixels.height - 1)]
+            if (channelsNearlyEqual(scheme.primary, color, tolerance = 16)) farStripe = true
+            if (channelsNearlyEqual(scheme.surfaceContainerHighest, color, tolerance = 4)) farEmpty = true
+        }
+        assertTrue(farStripe, "stripes reach the bar's far end")
+        assertTrue(farEmpty, "the far end shows empty pixels between stripes")
     }
 
     @Test
