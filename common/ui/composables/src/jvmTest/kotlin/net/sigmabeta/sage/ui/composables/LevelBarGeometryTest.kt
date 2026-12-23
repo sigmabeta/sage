@@ -67,7 +67,7 @@ class LevelBarGeometryTest {
         val result = geometry(8.0, 14.0, 24.0)
         assertEquals(listOf(0, 1, 2), result.levels.map { it.position })
         assertEquals(listOf(0.25, 0.4375, 0.75), result.levels.map { it.endFraction })
-        assertTrue(result.levels.all { it.draws })
+        assertTrue(result.levels.all { it.parts.isNotEmpty() })
     }
 
     @Test
@@ -83,18 +83,16 @@ class LevelBarGeometryTest {
     @Test
     fun `a value at the start draws nothing`() {
         val result = geometry(0.0, 16.0)
-        assertFalse(result.levels[0].draws)
         assertEquals(0.0, result.levels[0].endFraction)
         assertEquals(emptyList(), result.levels[0].crossings)
         assertEquals(emptyList(), result.levels[0].parts)
-        assertTrue(result.levels[1].draws)
+        assertTrue(result.levels[1].parts.isNotEmpty())
         assertEquals(0.5, result.levels[1].endFraction)
     }
 
     @Test
     fun `a value below the start draws nothing`() {
         val result = geometry(-4.0, 8.0)
-        assertFalse(result.levels[0].draws)
         assertEquals(0.0, result.levels[0].endFraction)
         assertEquals(emptyList(), result.levels[0].crossings)
         assertEquals(emptyList(), result.levels[0].parts)
@@ -265,8 +263,8 @@ class LevelBarGeometryTest {
         assertEquals(listOf(0.0), used.crossings)
         assertEquals(1, used.parts.size)
         assertStriped(used.parts.single(), 0.0, 0.5625, LevelBarStripeDirection.Forward, tintPosition = null)
-        assertFalse(result.levels[1].draws)
-        assertFalse(result.levels[2].draws)
+        assertEquals(emptyList(), result.levels[1].parts)
+        assertEquals(emptyList(), result.levels[2].parts)
     }
 
     @Test

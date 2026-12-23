@@ -72,10 +72,7 @@ internal data class LevelBarLevelGeometry(
     val endFraction: Double,
     val crossings: List<Double>,
     val parts: List<LevelBarPartGeometry>,
-) {
-    /** Whether the Level draws anything on the bar. */
-    val draws: Boolean get() = endFraction > 0.0
-}
+)
 
 /**
  * Works out the geometry of the bar for [visibleLevels] against [start] and [end].
