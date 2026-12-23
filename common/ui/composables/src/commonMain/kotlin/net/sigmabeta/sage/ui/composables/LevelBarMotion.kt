@@ -49,8 +49,9 @@ internal class LevelBarAnimatedValue(initial: Float) {
     /** The current value. Read it only while drawing or placing, so motion does not recompose. */
     val value: Float get() = animatable.value
 
+    /** Goes to [newTarget] at once, ending any motion, also one that is on its way there. */
     fun snapTo(scope: CoroutineScope, newTarget: Float) {
-        if (newTarget == target) return
+        if (newTarget == target && newTarget == value) return
         target = newTarget
         scope.launch { animatable.snapTo(newTarget) }
     }
@@ -69,9 +70,10 @@ internal class LevelBarAnimatedValue(initial: Float) {
         specs: LevelBarMotionSpecs,
         spec: AnimationSpec<Float>,
     ) {
+        if (newTarget == target) return
         if (specs.instant) {
             snapTo(scope, newTarget)
-        } else if (newTarget != target) {
+        } else {
             target = newTarget
             scope.launch { animatable.animateTo(newTarget, spec) }
         }
@@ -90,7 +92,11 @@ internal class LevelBarLevelMotion(initial: LevelBarLevelValues) {
 
     fun current() = LevelBarLevelValues(end = end.value, shown = shown.value, turn = turn.value)
 
-    /** Moves towards [target]; the end of a Level that is fully hidden goes there at once. */
+    /**
+     * Moves towards [target]; the end of a Level that is fully hidden goes there at once. Nothing
+     * recomposes when a fade-out finishes, so an end still moving then is stopped here when the
+     * Level is shown again, before its fade-in draws anything.
+     */
     fun retarget(scope: CoroutineScope, target: LevelBarLevelValues, specs: LevelBarMotionSpecs) {
         if (shown.value == 0f) {
             end.snapTo(scope, target.end)

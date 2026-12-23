@@ -345,13 +345,15 @@ class LevelBarMotionUiTest {
     @Test
     fun `an interrupted change continues from where it is with its velocity`() = runComposeUiTest {
         render(bar("used" to 8.0))
-        change(bar("used" to 24.0), millis = 80)
-        val interrupted = primaryEnd()
+        change(bar("used" to 24.0), millis = 64)
+        val before = primaryEnd()
+        // The frame that brings the new model still moves the old way, so measure from after it.
         change(bar("used" to 8.0))
-        val next = primaryEnd()
-        assertEquals(interrupted, next, 0.12, "no jump")
-        mainClock.advanceTimeByFrame()
-        assertTrue(primaryEnd() > interrupted, "still moving the first way: $interrupted, ${primaryEnd()}")
+        val turned = primaryEnd()
+        assertEquals(before, turned, 0.12, "no jump")
+        // The first frame of the new animation only sets its start time; the second one moves.
+        repeat(2) { mainClock.advanceTimeByFrame() }
+        assertTrue(primaryEnd() > turned + 0.01, "carried on by its velocity: $turned, ${primaryEnd()}")
         settle()
         assertEquals(0.25, primaryEnd(), 0.01)
     }
@@ -407,6 +409,36 @@ class LevelBarMotionUiTest {
         change(bar("used" to 16.0), millis = 60)
         assertBetween(colors.surfaceContainerHighest, colors.primary, barColor(0.48), "the end fades in place")
         assertEquals(colors.surfaceContainerHighest, barColor(0.52))
+    }
+
+    @Test
+    fun `a Level hidden while it moves is at its value when shown again`() = runComposeUiTest {
+        render(bar("used" to 8.0))
+        change(bar("used" to 24.0, hidden = setOf("used")))
+        var hiddenFrames = 0
+        while (barColor(0.1) != colors.surfaceContainerHighest) {
+            mainClock.advanceTimeByFrame()
+            hiddenFrames++
+        }
+        assertTrue(hiddenFrames in 5..12, "just faded out, while its end would still move: $hiddenFrames")
+        change(bar("used" to 24.0))
+        val ends = (1..12).mapNotNull {
+            mainClock.advanceTimeByFrame()
+            fadingEnd()
+        }
+        assertTrue(ends.size > 8, "the Level is fading in: $ends")
+        ends.forEach { assertEquals(0.75, it, 0.01, "every frame of the fade: $ends") }
+    }
+
+    /** Where a Level of any opacity ends on an otherwise empty bar, or null when none shows. */
+    private fun ComposeUiTest.fadingEnd(): Double? {
+        val pixels = row()
+        val level = barColor(0.1, pixels)
+        if (level == colors.surfaceContainerHighest) return null
+        val bar = bounds(LEVEL_BAR_BAR_TAG)
+        val y = (bar.top + 12 * density.density).toInt()
+        val last = (bar.left.toInt() until bar.right.toInt()).last { pixels[it, y] == level }
+        return (last + 1 - bar.left) / bar.width.toDouble()
     }
 
     @Test
