@@ -15,6 +15,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
+import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.Level
 import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.ui.composables.previews.PreviewActionSink
@@ -32,6 +34,7 @@ private fun Light() {
             ThreeLevels()
             ExcessPastLevel()
             ExcessPastEnd()
+            HiddenLevel()
         }
     }
 }
@@ -48,6 +51,7 @@ private fun Dark() {
             ThreeLevels()
             ExcessPastLevel()
             ExcessPastEnd()
+            HiddenLevel()
         }
     }
 }
@@ -137,7 +141,7 @@ private fun NarrowColumn() {
                         Level(id = "used", label = "Used", value = 25.0, valueText = "25 GB"),
                         Level(
                             id = "reserved",
-                            label = "Reserved for queued Tasks",
+                            label = "Reserved for queued work",
                             value = 10.0,
                             valueText = "10 GB",
                         ),
@@ -240,6 +244,27 @@ private fun ExcessPastEnd() {
             end = 32.0,
             startLabel = "0 GB",
             endLabel = "32 GB",
+        ),
+    )
+}
+
+@Composable
+private fun HiddenLevel() {
+    LevelBar(
+        LevelBarListModel(
+            levelBarId = "hidden-level",
+            title = "Memory",
+            levels = persistentListOf(
+                Level(id = "used", label = "Used", value = 25.0, valueText = "25 GB"),
+                Level(id = "reserved", label = "Reserved", value = 10.0, valueText = "10 GB"),
+                Level(id = "budget", label = "Budget", value = 20.0, valueText = "20 GB"),
+            ),
+            start = 0.0,
+            end = 32.0,
+            startLabel = "0 GB",
+            endLabel = "32 GB",
+            hiddenLevelIds = persistentSetOf("reserved"),
+            onToggleLevel = { SageAction.Noop },
         ),
     )
 }

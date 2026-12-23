@@ -313,14 +313,16 @@ starts with every Level shown, keeps its hidden ids across lazy-list disposal an
 restore, and resets when the screen leaves. Use the ViewModel-owned mode (supply both
 `hiddenLevelIds` and `onToggleLevel`) when the screen's state must own the choice: a tap only
 sends the action, nothing changes until a new model arrives, and switching back to row-owned
-starts with every Level shown. A row-owned hidden id survives its Level leaving the model and
+starts with every Level shown. The row forgets its own hidden ids when it is composed as
+ViewModel-owned, so it cannot when it is out of view for that whole time. A row-owned hidden id survives its Level leaving the model and
 coming back.
 
 The row itself has no click action, ripple or focus. Each legend item is a toggleable switch
 with the Level's label and value in its one node, at least 48 dp in each direction, toggled by
 a tap, Space or Enter. The bar's drawing and labels share one semantics node whose description
-is `barDescription` if supplied, then the start label, then the end label, separated by commas;
-the drawing and label composables carry no semantics of their own, so a hidden start label is
+is `barDescription` if supplied, then the start label, then the end label, separated by commas.
+The app supplies each of them as a complete label, not as a fragment of a sentence, so the row only
+lists them. `barDescription` comes before the two labels and does not replace them. The drawing and label composables carry no semantics of their own, so a hidden start label is
 still announced. Right-to-left mirrors the bar drawing, including stripe direction, puts the
 start label on the right, and runs the legend from right to left.
 
@@ -331,10 +333,11 @@ from where it is. Animated values belong to a Level's id, so keep ids stable whe
 change; a new `levelBarId` is a new bar and does not animate. The values are read only while
 drawing and placing, so motion does not recompose the row.
 
-The geometry (scale, crossings, parts and tint), the frame drawn for a set of animated values, and
-the end position and label placement are pure functions beside the renderer (`LevelBarGeometry.kt`,
-`LevelBarFrame.kt`, `LevelBarLabelPlacement.kt`) with JVM tests. `LevelBarMotion.kt` holds the
-animated values.
+The geometry (scale, crossings, parts, stripe direction and tint), the frame drawn for a set of
+animated values, and the end position and label placement are pure functions beside the renderer
+(`LevelBarGeometry.kt`, `LevelBarFrame.kt`, `LevelBarLabelPlacement.kt`) with JVM tests. One set of
+rules in `LevelBarGeometry.kt` works out Excess for settled and moving frames. `LevelBarMotion.kt`
+holds the animated values, and `LevelBarDrawing.kt` draws a frame.
 
 ## Form rows
 
@@ -493,11 +496,11 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
 | `IconNameValueListItem.kt` | The status-first row: leading glyph, name, optional trailing value text and toned value icon (see above). |
 | `SliderListItem.kt`, `StepperListItem.kt` | Numeric setting rows: a label line above a full-width slider, and a single-row stepper. Only the slider and the enabled step buttons take input; the row itself is not clickable, and the label line uses the same padding handling as the other labelled rows. |
-| `LevelBarListItem.kt`, `LevelBarGeometry.kt`, `LevelBarFrame.kt`, `LevelBarMotion.kt`, `LevelBarLabelPlacement.kt` | The Level Bar row (see above); the pure geometry for its visible Levels (scale, crossings, solid and striped parts and tint choice); the pure animation targets, per-frame parts and stripe phase; the animated values themselves; and the pure end position, label placement and collision rule. |
+| `LevelBarListItem.kt`, `LevelBarGeometry.kt`, `LevelBarFrame.kt`, `LevelBarMotion.kt`, `LevelBarLabelPlacement.kt`, `LevelBarDrawing.kt` | The Level Bar row (see above); the pure geometry of its Levels (scale, crossings, solid and striped parts, stripe direction and tint); the pure animation targets, frames and stripe phase; the animated values themselves; the pure end position, label placement and collision rule; and the drawing of one frame. |
 | `TextFieldListItem.kt`, `ButtonListItem.kt`, `FormMessageListItem.kt`, `CodeBlockListItem.kt` | Shared form rows: a labelled text field with optional placeholder, supporting text and error state; a full-width filled or outlined button; an info, heading or error message; and a selectable monospace code block with an optional label (see above). |
 | `NameCaptionValueListItem.kt`, `NameCaptionValueActionListItem.kt` | The clickable name/caption/value row, and the one with a trailing outlined button and optional error line (see above). |
 | `NameCaptionValueLayout.kt`, `RowMetrics.kt` | The internal layout those two rows share, and the sizes, paddings and value width cap the renderers have in common. |
-| `CrossfadeText.kt`, `StackFrameSummary.kt` | Text that crossfades when it changes: with Compose's own animation by default, or with SAGE's shared fades and size spring when given an `animationScale`, which also keeps the outgoing text out of semantics; `clipToSize = false` then lets a text show whole while the size catches up. An optional `animatedColor` is read only while drawing. Also the one-line summary of a stack frame. |
+| `CrossfadeText.kt`, `StackFrameSummary.kt` | Text that crossfades when it changes: with Compose's own animation by default, or with SAGE's shared fades and size spring when given an `animationScale`, which also keeps the outgoing text out of semantics. Also the one-line summary of a stack frame. |
 | `SharedElements.kt`, `ImageLabelChoreography.kt`, `AnimationScale.kt` | Shared-element / label-choreography plumbing; the animation-scale local and the duration and spring scaling. |
 | `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect`, `MenuActionIcon`, `FakeImage`, `TraceSection`, `LocalFirstContentReporter`, `LocalForceFakeImages`, and the platform `expect`/`actual` gates. |
 | `utils/` | `FocusAreaShape`, `ImageSize`, and small layout helpers. |

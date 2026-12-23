@@ -184,7 +184,7 @@ internal class LevelBarStartLabelMotion {
     /** Records the sizes of a measure pass. The first one decides how the label first appears. */
     fun onMeasured(newSizes: LevelBarLabelSizes, geometry: LevelBarGeometry) {
         if (fade == null) {
-            shown = newSizes.placement(geometry.endFraction, geometry.extended).startLabelVisible
+            shown = newSizes.placement(geometry.endFraction, geometry.extended).startLabelFits
             fade = LevelBarAnimatedValue(if (shown) 1f else 0f)
         }
         sizes = newSizes

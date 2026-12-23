@@ -31,7 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
  * reason it exists instead of `color = animateColorAsState(...).value`.
  *
  * Intended for components rendered inside scrolling containers (list rows, grid cells). For
- * one-shot / non-scrolling text, [Text] or [CrossfadeText] is a better fit.
+ * text whose colour does not animate, [Text] is a better fit.
  */
 @Composable
 fun TintedText(

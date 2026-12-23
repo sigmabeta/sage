@@ -5,13 +5,13 @@ package net.sigmabeta.sage.ui.composables
  *
  * @property endLabelStart The end label's start, clamped inside the bar.
  * @property gap The space between the start label's end and the end label's start.
- * @property startLabelVisible Whether the start label is shown; it is hidden when [gap] is below
- *   the minimum gap, but still keeps its measured width for the calculation.
+ * @property startLabelFits Whether [gap] is at least the minimum gap. It decides whether the start
+ *   label shows when the row first appears; from then on [levelBarStartLabelShown] does.
  */
 internal data class LevelBarLabelPlacement(
     val endLabelStart: Float,
     val gap: Float,
-    val startLabelVisible: Boolean,
+    val startLabelFits: Boolean,
 )
 
 /**
@@ -32,7 +32,7 @@ internal fun levelBarLabelPlacement(
     return LevelBarLabelPlacement(
         endLabelStart = endLabelStart,
         gap = gap,
-        startLabelVisible = gap >= minGap,
+        startLabelFits = gap >= minGap,
     )
 }
 

@@ -24,7 +24,7 @@ class LevelBarLabelPlacementTest {
         val result = placement(endX = 300f)
         assertEquals(260f, result.endLabelStart)
         assertEquals(200f, result.gap)
-        assertTrue(result.startLabelVisible)
+        assertTrue(result.startLabelFits)
     }
 
     @Test
@@ -32,7 +32,7 @@ class LevelBarLabelPlacementTest {
         val result = placement(endX = 150f)
         assertEquals(130f, result.endLabelStart)
         assertEquals(70f, result.gap)
-        assertTrue(result.startLabelVisible)
+        assertTrue(result.startLabelFits)
     }
 
     @Test
@@ -40,7 +40,7 @@ class LevelBarLabelPlacementTest {
         val result = placement(endX = 290f)
         assertEquals(260f, result.endLabelStart)
         assertEquals(200f, result.gap)
-        assertTrue(result.startLabelVisible)
+        assertTrue(result.startLabelFits)
     }
 
     @Test
@@ -48,7 +48,7 @@ class LevelBarLabelPlacementTest {
         val result = placement(endX = 70f)
         assertEquals(50f, result.endLabelStart)
         assertEquals(-10f, result.gap)
-        assertFalse(result.startLabelVisible)
+        assertFalse(result.startLabelFits)
     }
 
     @Test
@@ -56,7 +56,7 @@ class LevelBarLabelPlacementTest {
         val result = placement(endX = 5f)
         assertEquals(0f, result.endLabelStart)
         assertEquals(-60f, result.gap)
-        assertFalse(result.startLabelVisible)
+        assertFalse(result.startLabelFits)
     }
 
     @Test
@@ -92,12 +92,12 @@ class LevelBarLabelPlacementTest {
         val exact = placement(endX = 96f)
         assertEquals(76f, exact.endLabelStart)
         assertEquals(16f, exact.gap)
-        assertTrue(exact.startLabelVisible)
+        assertTrue(exact.startLabelFits)
 
         val under = placement(endX = 95.875f)
         assertEquals(75.875f, under.endLabelStart)
         assertEquals(15.875f, under.gap)
-        assertFalse(under.startLabelVisible)
+        assertFalse(under.startLabelFits)
     }
 
     private fun startLabelShown(shown: Boolean, gap: Float, extended: Boolean = true): Boolean =
