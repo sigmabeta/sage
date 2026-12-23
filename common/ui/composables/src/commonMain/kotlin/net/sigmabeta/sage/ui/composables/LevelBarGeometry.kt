@@ -108,13 +108,14 @@ private fun levelGeometry(
         return LevelBarLevelGeometry(level.position, 0.0, emptyList(), emptyList())
     }
     fun fraction(value: Double): Double = ((value - start) / span).coerceIn(0.0, 1.0)
+    fun normalizedZero(value: Double): Double = if (value == 0.0) 0.0 else value
 
     val lowerLevels = visibleLevels.filter { it.position > level.position }
     val crossingValues = buildList {
         lowerLevels.forEach { lower ->
-            if (lower.value < level.value) add(maxOf(lower.value, start))
+            if (lower.value < level.value) add(normalizedZero(maxOf(lower.value, start)))
         }
-        if (level.value > end) add(end)
+        if (level.value > end) add(normalizedZero(end))
     }.distinct().sorted()
 
     val parts = buildList {

@@ -218,6 +218,31 @@ class LevelBarGeometryTest {
     }
 
     @Test
+    fun `negative zero and zero are one crossing`() {
+        val result = geometry(5.0, -0.0, start = -10.0, end = 0.0)
+        val used = result.levels[0]
+        assertEquals(listOf(10.0 / 15.0), used.crossings)
+        assertEquals(2, used.parts.size)
+        assertSolid(used.parts[0], 0.0, 10.0 / 15.0)
+        assertStriped(
+            used.parts[1],
+            10.0 / 15.0,
+            1.0,
+            LevelBarStripeDirection.Forward,
+            tintPosition = null,
+        )
+    }
+
+    @Test
+    fun `a lower Level at negative zero crosses at a zero start`() {
+        val result = geometry(18.0, -0.0, start = 0.0, end = 32.0)
+        val used = result.levels[0]
+        assertEquals(listOf(0.0), used.crossings)
+        assertEquals(1, used.parts.size)
+        assertStriped(used.parts.single(), 0.0, 0.5625, LevelBarStripeDirection.Forward, tintPosition = null)
+    }
+
+    @Test
     fun `lower Levels at or below the start stripe a higher Level from the start`() {
         val result = geometry(18.0, 0.0, -5.0)
         val used = result.levels[0]
