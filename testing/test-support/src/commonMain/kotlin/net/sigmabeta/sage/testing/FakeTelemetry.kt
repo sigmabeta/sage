@@ -8,9 +8,10 @@ import net.sigmabeta.sage.telemetry.TelemetryDetail
 
 /**
  * A [Telemetry] that records each call in [calls], in order, and sends nothing. It applies no consent
- * and no de-duplication: a test sees exactly what its subject asked for.
+ * and no de-duplication: a test sees exactly what its subject asked for. With [isReporting] false it is
+ * the Telemetry of a silent build: [recordError] and [recordCrash] return false, and [calls] still has the call.
  */
-class FakeTelemetry : Telemetry {
+class FakeTelemetry(override val isReporting: Boolean = true) : Telemetry {
     /** One recorded call. */
     sealed interface Call {
         data object AppOpen : Call
@@ -47,12 +48,12 @@ class FakeTelemetry : Telemetry {
 
     override fun recordError(operation: String): Boolean {
         calls += Call.Error(operation)
-        return true
+        return isReporting
     }
 
     override fun recordCrash(crash: TelemetryCrash): Boolean {
         calls += Call.Crash(crash)
-        return true
+        return isReporting
     }
 
     override fun recordSearch(resultCount: Int, destination: Any) {

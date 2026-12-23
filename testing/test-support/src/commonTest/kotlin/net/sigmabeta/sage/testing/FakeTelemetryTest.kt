@@ -44,6 +44,17 @@ class FakeTelemetryTest {
     }
 
     @Test
+    fun aSilentBuildsTelemetryRefusesErrorsAndCrashes() {
+        val crash = TelemetryCrash("Type", "main", "stack", emptyList())
+
+        val accepted = listOf(FakeTelemetry(), FakeTelemetry(isReporting = false)).map {
+            listOf(it.isReporting, it.recordError("Importer"), it.recordCrash(crash))
+        }
+
+        assertEquals(listOf(listOf(true, true, true), listOf(false, false, false)), accepted)
+    }
+
+    @Test
     fun consentKeepsWhatWasSetAndEveryWrite() = runTest {
         val consent = FakeTelemetryConsent(initial = true)
 

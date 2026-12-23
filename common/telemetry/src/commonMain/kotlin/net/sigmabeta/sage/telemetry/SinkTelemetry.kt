@@ -15,6 +15,8 @@ internal class SinkTelemetry(
     private val consent: TelemetryConsent,
     private val onCrash: () -> Unit = {},
 ) : Telemetry {
+    override val isReporting: Boolean = true
+
     private val lastScreen = MutableStateFlow<String?>(null)
 
     override fun recordAppOpen() = record(TelemetryEvent(EVENT_APP_OPEN))

@@ -34,6 +34,7 @@ import kotlin.time.Instant
 /** The clock reads 1000 unless a test moves it. */
 class CrashTelemetryDrainTest {
     private val telemetry = FakeTelemetry()
+    private val silent = FakeTelemetry(isReporting = false)
     private val local = RecordingHatchet()
     private val forwarding = RecordingHatchet()
     private var now = 1_000L
@@ -430,6 +431,74 @@ class CrashTelemetryDrainTest {
     }
 
     @Test
+    fun `a silent build's crash is not sent by a reporting build that shares its storage`() = runTest {
+        val storage = FakeStorage()
+
+        launchApp(storage, 200L, telemetry = silent).cancel()
+        // The silent build crashes at 1100, after its drain.
+        now = 2_000L
+        launchApp(storage, 200L, 1_100L).cancel()
+        assertEquals("2000", storage.raw(MARKER))
+        now = 3_000L
+        launchApp(storage, 200L, 1_100L, 2_500L)
+
+        assertEquals(listOf(2_500L), sentTimes())
+        assertTrue(silent.calls.isEmpty(), silent.calls.toString())
+    }
+
+    @Test
+    fun `a silent launch between two reporting ones makes the second skip everything so far`() = runTest {
+        val storage = markedAt(100L)
+        launchApp(storage, 200L).cancel()
+
+        // 300 is the reporting build's own, and lost; 400 is the silent build's.
+        launchApp(storage, 200L, 300L, telemetry = silent).cancel()
+        assertEquals("", storage.raw(MARKER))
+        launchApp(storage, 200L, 300L, 400L).cancel()
+        now = 2_000L
+        launchApp(storage, 200L, 300L, 400L, 1_500L)
+
+        assertEquals(listOf(200L, 1_500L), sentTimes())
+        assertTrue(silent.calls.isEmpty(), silent.calls.toString())
+    }
+
+    @Test
+    fun `a silent build lists no crashes and clears every source's marker whatever the consent`() = runTest {
+        val sources = setOf(source("one") { error("listed") }, source("two") { error("listed") })
+
+        listOf(true, false).forEach { consent ->
+            val storage = FakeStorage(mapOf("one" to "100", "two" to "200", "one.skipped" to "5000"))
+            val app = launchApp(storage, sources, FakeTelemetryConsent(initial = consent), silent)
+
+            assertTrue(app.isCompleted)
+            assertEquals(listOf("", "", "5000"), listOf("one", "two", "one.skipped").map(storage::raw))
+        }
+        assertTrue(local.entries.isEmpty(), local.entries.toString())
+    }
+
+    @Test
+    fun `a silent build writes nothing where there is no marker`() = runTest {
+        val storage = FakeStorage()
+
+        launchApp(storage, 200L, telemetry = silent)
+
+        assertEquals(null, storage.raw(MARKER))
+    }
+
+    @Test
+    fun `a silent build tries again until the marker is cleared`() = runTest {
+        val storage = MemoryFirstStorage(MARKER to "100").apply { failWrites = true }
+        val app = launchApp(storage, setOf(StoredCrashes(Reports(200L))), FakeTelemetryConsent(), silent)
+        assertEquals("100", storage.written[MARKER])
+
+        storage.failWrites = false
+        advanceTimeBy(2.minutes)
+
+        assertEquals("", storage.written[MARKER])
+        assertTrue(app.isCompleted)
+    }
+
+    @Test
     fun `a storage failure is logged unforwarded and not thrown`() = runTest {
         val storage = markedAt(100L).apply { failReads = true }
 
@@ -583,7 +652,8 @@ class CrashTelemetryDrainTest {
         storage: FakeStorage,
         vararg crashes: Long,
         consent: TelemetryConsent = FakeTelemetryConsent(),
-    ): Job = launchApp(storage, Reports(*crashes), consent)
+        telemetry: FakeTelemetry = this@CrashTelemetryDrainTest.telemetry,
+    ): Job = launchApp(storage, setOf(StoredCrashes(Reports(*crashes))), consent, telemetry)
 
     private fun TestScope.launchApp(storage: Storage, reports: Reports, consent: TelemetryConsent): Job =
         launchApp(storage, setOf(StoredCrashes(reports)), consent)
@@ -593,9 +663,15 @@ class CrashTelemetryDrainTest {
         storage: Storage,
         sources: Set<CrashSource>,
         consent: TelemetryConsent,
-    ): Job = backgroundScope.launch { drain(storage, sources, consent).run() }.also { runCurrent() }
+        telemetry: FakeTelemetry = this@CrashTelemetryDrainTest.telemetry,
+    ): Job = backgroundScope.launch { drain(storage, sources, consent, telemetry).run() }.also { runCurrent() }
 
-    private fun drain(storage: Storage, sources: Set<CrashSource>, consent: TelemetryConsent) = CrashTelemetryDrain(
+    private fun drain(
+        storage: Storage,
+        sources: Set<CrashSource>,
+        consent: TelemetryConsent,
+        telemetry: FakeTelemetry = this.telemetry,
+    ) = CrashTelemetryDrain(
         sources = sources,
         storage = storage,
         consent = consent,

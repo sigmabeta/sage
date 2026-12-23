@@ -17,7 +17,7 @@ next launch reads the records. They are in no file here, so a crash-log screen d
 | --- | --- |
 | `CrashReporter.kt`, `CrashReportStore.kt` | The contracts: `install()` the handler; `list()` the reports newest first, and `clear()` them. |
 | `CrashReport.kt` | One report, as stored: everything the exception says, and `structuralStack`, the part that may be sent. |
-| `CrashTelemetryDrain.kt` | `run()` sends the crashes of earlier runs, then follows the consent. |
+| `CrashTelemetryDrain.kt` | `run()` sends the crashes of earlier runs, then follows the consent. In a build that doesn't report it only clears the markers. |
 | `CrashSource.kt` | Where the drain finds crashes: a list of `DatedCrash`es, each read only when it is about to be sent, and the key of the source's own marker. The seam for crashes that don't come from the files. |
 | `StoredCrashes.kt` | The `CrashSource` over a `CrashReportStore`; reduces each report with `TelemetryCrashFields`. |
 | `FileCrashReporter.kt`, `FileCrashReportStore.kt` | *JVM-family.* The handler that writes `crash-<epoch ms>.json`, and the reader. |
@@ -125,6 +125,13 @@ name, the function if known, and the offset in it.
   printed text is never used for it.
 - **The first launch sends nothing.** It sets the marker (`telemetry.crash.reported_through_ms`), so crashes
   from before the app had Telemetry stay on the device.
+- **A build that doesn't report still writes crash files, and Android still records its exits.** It can share both,
+  and its storage, with a Reporting build: a desktop app run from its sources, or a One-off Build that a Nightly
+  replaces. Those crashes aren't the Reporting build's, so the silent build's drain clears every source's marker, and
+  the next Reporting launch counts as the first. So run the drain in every build. Two consequences:
+  - a real crash of the Reporting build that it had not sent yet is lost;
+  - a silent run that ends before its drain has cleared the markers leaves them as they were. If it crashed, the next
+    Reporting launch sends that crash as its own.
 - **A crash with consent off is not sent.** The marker moves to the current time when a launch finds consent off
   and whenever consent is turned on. If storage refuses, that is tried again every minute until it works or
   the app ends. A crash from earlier in the same run that was not sent yet goes with it. Two gaps remain,

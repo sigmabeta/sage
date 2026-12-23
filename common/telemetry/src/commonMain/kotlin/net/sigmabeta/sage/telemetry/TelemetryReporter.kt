@@ -121,6 +121,8 @@ class TelemetryReporter(
     )
 
     private object InertTelemetry : Telemetry {
+        override val isReporting: Boolean = false
+
         override fun recordAppOpen() = Unit
 
         override fun recordScreenView(destination: Any) = Unit

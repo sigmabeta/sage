@@ -19,10 +19,15 @@ import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-/** What becomes of the exits Android recorded, by `ApplicationExitInfo`'s own reason numbers. The clock reads 1000. */
+/**
+ * What becomes of the exits Android recorded, by `ApplicationExitInfo`'s own reason numbers. The clock reads 1000
+ * unless a test moves it.
+ */
 class ExitInfoCrashesTest {
     private val telemetry = FakeTelemetry()
+    private val silent = FakeTelemetry(isReporting = false)
     private val hatchet = RecordingHatchet()
+    private var now = 1_000L
 
     @Test
     fun `only a native crash and an ANR are crashes`() {
@@ -136,6 +141,32 @@ class ExitInfoCrashesTest {
     }
 
     @Test
+    fun `a silent build's exits are not sent by a reporting build that shares its storage`() = runTest {
+        val storage = FakeStorage()
+
+        launchApp(storage, source(exit(NATIVE, 200L)), telemetry = silent)
+        // The silent build's ANR at 1100 comes after its drain.
+        now = 2_000L
+        repeat(2) { launchApp(storage, source(exit(NATIVE, 200L), exit(ANR, 1_100L))) }
+
+        assertTrue(telemetry.calls.isEmpty() && silent.calls.isEmpty())
+    }
+
+    @Test
+    fun `a silent launch between two reporting ones makes the second skip every exit so far`() = runTest {
+        val storage = markedAt100()
+        val exits = source(exit(NATIVE, 200L), exit(ANR, 300L))
+        launchApp(storage, source(exit(NATIVE, 200L)))
+
+        launchApp(storage, exits, telemetry = silent)
+        assertEquals("", storage.raw("telemetry.exit_info.reported_through_ms"))
+        launchApp(storage, exits)
+
+        assertEquals(listOf(200L to "NativeCrash"), sent())
+        assertTrue(silent.calls.isEmpty())
+    }
+
+    @Test
     fun `the crash files and the exit records don't depend on each other`() = runTest {
         val broken = ExitInfoCrashes(PACKAGE, 34) { throw SecurityException("no records today") }
 
@@ -162,6 +193,7 @@ class ExitInfoCrashesTest {
         exits: CrashSource,
         files: CrashReportStore? = null,
         consent: Boolean = true,
+        telemetry: FakeTelemetry = this@ExitInfoCrashesTest.telemetry,
     ) {
         val drain = CrashTelemetryDrain(
             sources = setOfNotNull(exits, files?.let(::StoredCrashes)),
@@ -170,7 +202,7 @@ class ExitInfoCrashesTest {
             telemetry = telemetry,
             hatchet = hatchet,
             clock = object : Clock {
-                override fun now(): Instant = Instant.fromEpochMilliseconds(1_000L)
+                override fun now(): Instant = Instant.fromEpochMilliseconds(now)
             },
         )
         val app = backgroundScope.launch { drain.run() }

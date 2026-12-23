@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.crash
 
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -34,6 +35,12 @@ import kotlin.time.Instant
  * - the marker is later than now, because the clock was moved back. Without this nothing would be sent until
  *   the old time came round again.
  *
+ * In a build that doesn't report ([Telemetry.isReporting]) no crash is even listed, and every marker is cleared.
+ * Such a build can share its storage and its crashes with a **Reporting build** (a desktop app run from its
+ * sources, a One-off Build a Nightly replaces), which would send them under its own version. Without a marker, that
+ * build's next launch skips everything so far; a crash of its own among them is lost. If the silent build ends
+ * before its [run] has cleared the marker, its crash can still be sent.
+ *
  * Two kinds of crash are never sent, not even once the clock has passed their time: one stamped later than
  * now, and one the marker no longer covers after it moved back. Either may have been sent before, or be from
  * a time with consent off. Their times are kept under the marker's key with [SKIPPED_SUFFIX].
@@ -65,11 +72,19 @@ class CrashTelemetryDrain(
 
     /**
      * Waits for the stored consent, sends what is new, then follows the consent for as long as it can
-     * change, so it normally runs until cancelled. Launch it once a launch, off the main thread; a second
-     * call only logs a warning.
+     * change, so it normally runs until cancelled. In a build that doesn't report it only clears the markers.
+     * Launch it once a launch, off the main thread; a second call only logs a warning.
      */
     suspend fun run() = containFailure(hatchet, "crash drain") {
         check(started.compareAndSet(expect = false, update = true)) { "run() was already called" }
+        if (telemetry.isReporting) followConsent() else clearMarkers()
+    }
+
+    private suspend fun clearMarkers() = coroutineScope {
+        sources.forEach { launch { SourceDrain(it).clearMarker() } }
+    }
+
+    private suspend fun followConsent() {
         coroutineScope {
             val skips = MutableStateFlow(Skip(at = null))
             var previous: Boolean? = null
@@ -103,13 +118,13 @@ class CrashTelemetryDrain(
 
         /** Sends once if [sendAt] is set, then makes every one of [skips] stick; a newer one replaces it. */
         suspend fun run(sendAt: Long?, skips: StateFlow<Skip>) {
-            if (sendAt != null) attempt { send(it, sendAt) }
+            if (sendAt != null) attemptWithCrashes { send(it, sendAt) }
             var settled: Long? = null
             while (true) {
                 val skip = skips.first { it.at != settled || it.last }
                 val at = skip.at
                 if (at == null || at == settled) return
-                if (attempt { skipThrough(it, at) }) {
+                if (attemptWithCrashes { skipThrough(it, at) }) {
                     settled = at
                 } else {
                     withTimeoutOrNull(RETRY) { skips.first { it.at != at } }
@@ -118,24 +133,35 @@ class CrashTelemetryDrain(
         }
 
         /**
-         * Whether [pass] succeeded with the source's crashes; a failure was logged. It gets a coroutine of its
-         * own, so that a CancellationException from the storage ends only this attempt.
+         * Leaves the source without a marker, trying again until storage accepts it. A blank one reads as none, and
+         * [Storage] can't delete a value.
          */
-        private suspend fun attempt(pass: suspend (List<DatedCrash>) -> Boolean): Boolean {
+        suspend fun clearMarker() {
+            while (!attempt { (markerKey !in unsaved && marker() == null) || save(markerKey, "") }) delay(RETRY)
+        }
+
+        /** Whether [pass] succeeded with the source's crashes; a failure was logged. */
+        private suspend fun attemptWithCrashes(pass: suspend (List<DatedCrash>) -> Boolean): Boolean = attempt {
+            var crashes = emptyList<DatedCrash>()
+            // Not a suspending call, so a CancellationException from it is the source's own failure.
+            val listed = containNonSuspending(hatchet, "crash source ($markerKey)") {
+                crashes = source.crashes()
+            }
+            // Before the first read: if that fails, the clock may have passed them at the next try.
+            val now = now()
+            aside = aside + crashes.map { it.timestampMs }.filter { it > now }
+            listed && pass(crashes)
+        }
+
+        /**
+         * Whether [pass] succeeded; a failure was logged. It gets a coroutine of its own, so that a
+         * CancellationException from the storage ends only this attempt.
+         */
+        private suspend fun attempt(pass: suspend () -> Boolean): Boolean {
             var done = false
             coroutineScope {
                 launch {
-                    containFailure(hatchet, "crash drain ($markerKey)") {
-                        var crashes = emptyList<DatedCrash>()
-                        // Not a suspending call, so a CancellationException from it is the source's own failure.
-                        val listed = containNonSuspending(hatchet, "crash source ($markerKey)") {
-                            crashes = source.crashes()
-                        }
-                        // Before the first read: if that fails, the clock may have passed them at the next try.
-                        val now = now()
-                        aside = aside + crashes.map { it.timestampMs }.filter { it > now }
-                        done = listed && pass(crashes)
-                    }
+                    containFailure(hatchet, "crash drain ($markerKey)") { done = pass() }
                 }
             }
             return done

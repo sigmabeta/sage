@@ -11,6 +11,12 @@ import net.sigmabeta.sage.analytics.http.TelemetryEvent
  */
 interface Telemetry {
     /**
+     * Whether this is a **Reporting build**: one with a [TelemetryEndpoint]. In any other every call here records
+     * nothing. It doesn't change while the app runs, and it says nothing about consent.
+     */
+    val isReporting: Boolean
+
+    /**
      * `app_open`: once per launch, when the app has started. [TelemetryReporter.start] records it, so an
      * app doesn't call this, and a server must not: it has no user to open it.
      */
