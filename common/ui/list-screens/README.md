@@ -188,3 +188,5 @@ another way (for example a pushed screen) while the layout keeps showing only th
   trackpad and scroll-to-index, and checks on every frame that it never shows where it should be
   off-screen. It also checks that a change of order still animates, that a row removed while
   focused leaves no state behind, and that scroll frames do not recompose the rows in view.
+  Its wheel tests need Compose's scroll timeouts on the test clock, so the build sets
+  `kotlinx.coroutines.main.delay` for `jvmTest` and the test sets the main dispatcher.
