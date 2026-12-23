@@ -545,7 +545,8 @@ internal object DesktopBuildInfo {
 }
 ```
 
-Read it like any object, e.g. `AppInfo(versionName = DesktopBuildInfo.VERSION_NAME, ...)`. The fields and their
+Read it like any object, e.g. `AppInfo(versionName = DesktopBuildInfo.VERSION_NAME, ...)`; its `isDebug` is
+[`isDevelopmentBuild(…)`](../common/appinfo/README.md#using-it) of the same name. The fields and their
 resolution are `WebBuildInfo`'s: each value comes from its override (`<prefix>_VERSION`, `_VERSION_CODE`, `_BRANCH`,
 `_COMMIT`, `_TIME_MS` in the environment, else the `<prefix>.version`, `.versionCode`, `.branch`, `.commit`, `.timeMs`
 Gradle properties), else from the build, else from the fallback. The version is the build mode's with the desktop
