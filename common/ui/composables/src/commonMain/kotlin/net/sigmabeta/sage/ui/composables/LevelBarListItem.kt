@@ -121,7 +121,7 @@ fun LevelBarListItem(
             title = model.title,
             color = MaterialTheme.colorScheme.onBackground,
         )
-        LevelBarBar(
+        LevelBarGraphic(
             geometry = geometry,
             levelColors = levelColors,
             startLabel = model.startLabel,
@@ -158,7 +158,7 @@ private fun LevelBarTitle(title: String?, color: Color) {
 }
 
 @Composable
-private fun LevelBarBar(
+private fun LevelBarGraphic(
     geometry: LevelBarGeometry,
     levelColors: List<Color>,
     startLabel: String,
