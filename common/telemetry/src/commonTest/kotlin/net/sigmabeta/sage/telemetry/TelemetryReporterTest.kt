@@ -323,6 +323,48 @@ class TelemetryReporterTest {
     }
 
     @Test
+    fun `an Event waits at most 5 seconds in a browser and 60 anywhere else`() = runTest {
+        val waits = mapOf(
+            TelemetryPlatform.WEB to 5.seconds,
+            TelemetryPlatform.DESKTOP to 60.seconds,
+            TelemetryPlatform.ANDROID to 60.seconds,
+            TelemetryPlatform.SERVER to 60.seconds,
+        )
+        assertEquals(TelemetryPlatform.entries.toSet(), waits.keys)
+
+        waits.forEach { (platform, wait) ->
+            fileSystem.deleteRecursively("/data".toPath())
+            val reporter = reporter(platform = platform)
+            reporter.start()
+            advanceTimeBy(1.seconds)
+            eventsSent()
+
+            reporter.telemetry.recordScreenView(Home)
+            advanceTimeBy(wait - 2.seconds)
+            assertEquals(emptyList(), eventsSent(), "$platform, a second early")
+            advanceTimeBy(2.seconds)
+            assertEquals(listOf("screen_view"), eventsSent(), "$platform")
+        }
+    }
+
+    @Test
+    fun `a browser with nothing to send makes no request`() = runTest {
+        reporter(platform = TelemetryPlatform.WEB).start()
+        advanceTimeBy(5.minutes)
+
+        assertEquals(1, engineCalls, "app_open only")
+    }
+
+    @Test
+    fun `a browser whose send failed waits for the backoff, not the next interval`() = runTest {
+        refuseConnections = true
+        reporter(platform = TelemetryPlatform.WEB).start()
+        advanceTimeBy(1.minutes) // the backoff runs on the real clock, so all of these ticks fall inside it
+
+        assertEquals(1, engineCalls)
+    }
+
+    @Test
     fun `an Event still queued when the user opts out is never sent`() = runTest {
         val consent = FakeTelemetryConsent(initial = true)
         val reporter = reporter(consent = consent)

@@ -204,7 +204,9 @@ the build. A server that starts builds itself must read it from its configuratio
 ### Browser
 
 okio has no file system for the browser, so the queue lives in memory, in okio's `FakeFileSystem`, and unsent Events are
-lost with the tab. The Install id and the consent persist in the app's `Storage`. In `jsMain`:
+lost with the tab. The reporter therefore sends every 5 seconds in a browser, not every 60 as elsewhere; with nothing
+queued it makes no request, and a failed send still waits for the backoff. Nothing is sent as the page closes, so the
+Events of a visit's last few seconds can be lost. The Install id and the consent persist in the app's `Storage`. In `jsMain`:
 
 ```kotlin
 implementation(libs.okio.fakefilesystem)

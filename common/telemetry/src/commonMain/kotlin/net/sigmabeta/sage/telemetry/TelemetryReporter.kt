@@ -16,6 +16,7 @@ import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.Hatchet
 import okio.FileSystem
 import okio.Path
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * An app's **Telemetry** for one launch: an [AnalyticsHttpReporter] with the stored Install id, this
@@ -109,6 +110,7 @@ class TelemetryReporter(
             appInfo = appInfo,
             consent = consent::isEnabled,
             resourceAttributes = telemetryResourceAttributes(session, device),
+            flushInterval = if (device.platform == TelemetryPlatform.WEB) WEB_FLUSH_INTERVAL else FLUSH_INTERVAL,
         ),
         httpClient = httpClient(),
         fileSystem = fileSystem,
@@ -135,5 +137,12 @@ class TelemetryReporter(
         override fun <A> recordAction(action: A, detail: TelemetryDetail?) where A : Enum<A>, A : TelemetryAction = Unit
 
         override fun record(event: TelemetryEvent) = Unit
+    }
+
+    private companion object {
+        val FLUSH_INTERVAL = 60.seconds
+
+        // A browser's queue goes with its tab, so a short visit would otherwise send only app_open.
+        val WEB_FLUSH_INTERVAL = 5.seconds
     }
 }
