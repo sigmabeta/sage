@@ -371,6 +371,21 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
             endLabel = "32 GB",
         ),
     )
+    add(
+        LevelBarListModel(
+            levelBarId = "cl-level-bar-excess",
+            title = "Memory",
+            levels = persistentListOf(
+                Level(id = "used", label = "Used", value = 40.0, valueText = "40 GB"),
+                Level(id = "reserved", label = "Reserved", value = 10.0, valueText = "10 GB"),
+                Level(id = "budget", label = "Budget", value = 20.0, valueText = "20 GB"),
+            ),
+            start = 0.0,
+            end = 32.0,
+            startLabel = "0 GB",
+            endLabel = "32 GB",
+        ),
+    )
 
     add(SectionHeaderListModel("WideItem / Notif"))
     add(

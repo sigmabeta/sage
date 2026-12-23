@@ -131,12 +131,30 @@ class ComponentLibraryItemsTest {
     }
 
     @Test
-    fun `level bar sample has one to three Levels`() {
-        val bar = items(ComponentLibraryLayout.LIST, withExtras = false)
+    fun `level bar samples have one to three Levels`() {
+        val bars = items(ComponentLibraryLayout.LIST, withExtras = false)
             .filterIsInstance<LevelBarListModel>()
-            .single()
-        assertTrue(bar.levels.isNotEmpty(), "sample has Levels")
-        assertTrue(bar.levels.size <= 3, "sample has at most three Levels")
+        assertTrue(bars.isNotEmpty(), "has Level Bar samples")
+        bars.forEach { bar ->
+            assertTrue(bar.levels.isNotEmpty(), "sample has Levels")
+            assertTrue(bar.levels.size <= 3, "sample has at most three Levels")
+        }
+    }
+
+    @Test
+    fun `level bar sample has Excess past a lower Level and past the end value`() {
+        val bars = items(ComponentLibraryLayout.LIST, withExtras = false)
+            .filterIsInstance<LevelBarListModel>()
+        assertTrue(
+            bars.any { bar ->
+                val exceedsEnd = bar.levels.any { it.value > bar.end }
+                val exceedsLower = bar.levels.indices.any { index ->
+                    bar.levels.drop(index + 1).any { lower -> bar.levels[index].value > lower.value }
+                }
+                exceedsEnd && exceedsLower
+            },
+            "has a Level Bar sample with Excess past a Level and past the end",
+        )
     }
 
     @Test

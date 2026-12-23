@@ -82,8 +82,9 @@ table. Don't ship it in a user-facing surface.
 
 ## Notes
 
-- The list layout includes a plain Level Bar sample (`LevelBarListModel`): a titled row with
-  three Levels, start and end labels, and its legend.
+- The list layout includes two Level Bar samples (`LevelBarListModel`): a plain titled row with
+  three Levels, start and end labels and its legend, and one with Excess past a lower-priority
+  Level and past the end value, showing stripes, an extended scale and the divider.
 - The sample text comes from `componentLibraryContent(seed)`: `StringGenerator` on JVM/Android,
   deterministic placeholders on JS. Pass the same seed for the same text.
 - `ComponentLibraryHost` forces `LocalInspectionMode = true`, so the catalog's synthetic `SourceInfo`s

@@ -30,6 +30,8 @@ private fun Light() {
             OneLevel()
             TwoLevels()
             ThreeLevels()
+            ExcessPastLevel()
+            ExcessPastEnd()
         }
     }
 }
@@ -44,6 +46,8 @@ private fun Dark() {
             OneLevel()
             TwoLevels()
             ThreeLevels()
+            ExcessPastLevel()
+            ExcessPastEnd()
         }
     }
 }
@@ -93,6 +97,20 @@ private fun RightToLeftColumn() {
                     levels = persistentListOf(
                         Level(id = "used", label = "בשימוש", value = 25.0, valueText = "25 ג״ב"),
                         Level(id = "reserved", label = "שמור", value = 10.0, valueText = "10 ג״ב"),
+                        Level(id = "budget", label = "תקציב", value = 20.0, valueText = "20 ג״ב"),
+                    ),
+                    start = 0.0,
+                    end = 32.0,
+                    startLabel = "0 ג״ב",
+                    endLabel = "32 ג״ב",
+                ),
+            )
+            LevelBar(
+                LevelBarListModel(
+                    levelBarId = "rtl-excess",
+                    title = "זיכרון",
+                    levels = persistentListOf(
+                        Level(id = "used", label = "בשימוש", value = 40.0, valueText = "40 ג״ב"),
                         Level(id = "budget", label = "תקציב", value = 20.0, valueText = "20 ג״ב"),
                     ),
                     start = 0.0,
@@ -180,6 +198,43 @@ private fun ThreeLevels() {
                 Level(id = "used", label = "Used", value = 8.0, valueText = "8 GB"),
                 Level(id = "reserved", label = "Reserved", value = 14.0, valueText = "14 GB"),
                 Level(id = "budget", label = "Budget", value = 24.0, valueText = "24 GB"),
+            ),
+            start = 0.0,
+            end = 32.0,
+            startLabel = "0 GB",
+            endLabel = "32 GB",
+        ),
+    )
+}
+
+@Composable
+private fun ExcessPastLevel() {
+    LevelBar(
+        LevelBarListModel(
+            levelBarId = "excess-past-level",
+            title = "Memory",
+            levels = persistentListOf(
+                Level(id = "used", label = "Used", value = 25.0, valueText = "25 GB"),
+                Level(id = "reserved", label = "Reserved", value = 10.0, valueText = "10 GB"),
+                Level(id = "budget", label = "Budget", value = 20.0, valueText = "20 GB"),
+            ),
+            start = 0.0,
+            end = 32.0,
+            startLabel = "0 GB",
+            endLabel = "32 GB",
+        ),
+    )
+}
+
+@Composable
+private fun ExcessPastEnd() {
+    LevelBar(
+        LevelBarListModel(
+            levelBarId = "excess-past-end",
+            title = "Memory",
+            levels = persistentListOf(
+                Level(id = "used", label = "Used", value = 40.0, valueText = "40 GB"),
+                Level(id = "budget", label = "Budget", value = 20.0, valueText = "20 GB"),
             ),
             start = 0.0,
             end = 32.0,
