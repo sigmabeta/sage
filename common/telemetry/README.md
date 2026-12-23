@@ -12,12 +12,13 @@ text leaves the device. See
 
 | File | What it is |
 | --- | --- |
-| `Telemetry.kt` | `interface Telemetry`: `recordAppOpen`, `recordScreenView(destination)`, `recordError(operation)`, `recordCrash(crash)`, `recordSearch(resultCount, destination)`, `recordAction(action, detail)` and `record(event)` for the app's own Events. Every path checks consent, returns at once and never throws. `recordError` and `recordCrash` return whether the Event was recorded: not with consent off or in a silent build. `isReporting` says whether this is a Reporting build. A destination is sent as its simple class name only. |
+| `Telemetry.kt` | `interface Telemetry`: `recordAppOpen`, `recordScreenView(destination)`, `recordError(operation)`, `recordCrash(crash)`, `recordSearch(resultCount, destination)`, `recordAction(action, detail)` and `record(event)` for the app's own Events. Every path checks consent, returns at once and never throws. `recordError` and `recordCrash` return whether the Event was recorded: not with consent off or in a silent build. `isReporting` says whether this is a Reporting build. A destination is sent as its simple class name only, so [give each screen its own class](#screens). |
+| `ScreenViewRecorder.kt` | Records the screens a navigation shell settles on; [use it in a shell](#screens). |
 | `TelemetryAction.kt` | `interface TelemetryAction`, implemented by the app's enum of allowed actions. `recordAction` accepts only enum entries. |
 | `TelemetryDetail.kt` | An action's detail. `TelemetryDetail.of(…)` takes enums and booleans and nothing else: `album`, `on`, `kind=album`, `large_font=on`. |
 | `TelemetryConsent.kt` | `interface TelemetryConsent` (`enabled`, `isEnabled()`, `setEnabled()`) and `AlwaysOnTelemetryConsent` for servers. |
 | `StorageTelemetryConsent.kt` | The stored choice, under `setting.telemetry.enabled`. On by default, but reads as off until the stored value has loaded, and if it can't be read. The last choice wins, on disk too, even if saves land late or out of order; where storage can't say who wrote a value, off wins. |
-| `InstallIdStore.kt` | The Install id: a random UUID made on first read and kept under `telemetry.install_id`. |
+| `InstallIdStore.kt` | The Install id: a random UUID made on first read and kept under `telemetry.install_id`. Android's backup can restore it on another device, which then has the same id; an app that allows backup should say so on its privacy page. |
 | `TelemetrySession.kt` | This launch's Session id, in memory only. |
 | `TelemetryEndpoint.kt` | The collector's URL and write token. A blank URL turns reporting off; `toString()` hides the token. |
 | `androidTelemetryEndpoint(context)`, `browserTelemetryEndpoint()`, `serverTelemetryEndpoint(environment)` | Read the endpoint the build or the server was given; blank when it was given none. They never throw and log nothing. |
@@ -40,6 +41,15 @@ text leaves the device. See
 Feature code depends on it for `Telemetry` and `TelemetryConsent`. An app's composition root depends on
 it to build the `TelemetryReporter`. Use `FakeTelemetry` and `FakeTelemetryConsent` from
 `:testing:test-support` in tests.
+
+### Testing a whole graph
+
+- **Over real HTTP:** `TestCollector`, also in [`:testing:test-support`](../../testing/test-support/README.md#testing-what-an-app-graph-sends),
+  is a collector on the loopback address for Android host and JVM tests.
+- **On virtual time:** give Ktor's `MockEngine` the test's dispatcher (`engine { dispatcher = StandardTestDispatcher(testScheduler) }`).
+  On its default one, requests run in real time and `advanceTimeBy` doesn't wait for them.
+- Only what was recorded before the reporter came up goes out with `app_open`, in the first request. Later Events wait for
+  the next flush: 60 seconds, or 5 in a browser.
 
 ## Declaring an app's own actions and Events
 
@@ -73,6 +83,13 @@ implementation(libs.ktor.client.okhttp)               // Android, desktop, serve
 
 The browser needs [two more](#browser).
 
+An Android app also needs the `INTERNET` permission in its manifest. SAGE doesn't declare it, and without it every request
+fails:
+
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
+```
+
 ### 2. The endpoint
 
 Turn on `telemetryEndpoint` in the app module, as [Telemetry endpoint](../../docs/convention-plugins.md#telemetry-endpoint)
@@ -99,7 +116,7 @@ from the graph:
 | --- | --- |
 | `Storage` | `:common:storage:common`; it must outlive a restart |
 | `SageDispatchers`, `CoroutineScope` | [`:common:coroutines-bindings`](../coroutines-bindings/README.md): `JvmDispatcherBindings` (the browser: `AllDefaultDispatcherBindings`) and `AppScopeBindings` |
-| `AppInfo` | the build's version and branch, sent with every Event: Android `readAppInfo` ([`:common:appinfo`](../appinfo/README.md)), desktop `DesktopBuildInfo`, browser `WebBuildInfo`, server its jar's [`Implementation-Version`](../../docs/app-versioning.md) |
+| `AppInfo` | the build's version and branch, sent with every Event: Android `readAppInfo` ([`:common:appinfo`](../appinfo/README.md)), desktop `DesktopBuildInfo`, browser `WebBuildInfo`, server its jar's [`Implementation-Version`](../../docs/app-versioning.md). `isDebug` is sent as the environment, `debug` or `release`: Android passes `BuildConfig.DEBUG`, the others `isDevelopmentBuild(versionName)` |
 | `Hatchet` | the platform's Telemetry logger, below |
 
 **Remove the app's own `Analytics` provider.** `TelemetryBindings` binds one, and Metro refuses two.
@@ -273,17 +290,42 @@ lines it lost, and any that looks exactly like a frame is sent.
 ## Rules to know
 
 - **Before consent has loaded, consent is off.** What is recorded in that moment is dropped, not held.
-  A stored opt-out therefore never sends anything, `app_open` included.
+  A stored opt-out therefore never sends anything, `app_open` included. It can also lose the first `screen_view`, which
+  `ScreenViewRecorder` prevents by waiting.
 - **Turning consent off** stops recording at once; the reporter deletes its queue on the next flush.
 - **No free text.** `recordError` takes a tag, never a message, and a crash keeps no message either.
 - **The bound `Analytics` sends errors only.** `logError` sends an `error` Event with only the operation, under the same
   once-per-operation rule and cap as logged errors. The screen views, actions, events and refreshes that SAGE's
-  ViewModels report to it are dropped: every tap would fill the queue and push out crashes. Record screens with
-  `recordScreenView` and the actions you chose with `recordAction`. `:common:analytics-http` on its own is different: it
+  ViewModels report to it are dropped: every tap would fill the queue and push out crashes. Record screens
+  [as below](#screens) and the actions you chose with `recordAction`. `:common:analytics-http` on its own is different: it
   sends all five as `sage.*` events, `sage.error` with both messages redacted.
 - **Failing storage** never reaches the app: it is logged, and consent or the whole launch stays off.
 - **The reporter's own failures** are logged through `withoutTelemetry()` and never become Events.
 - **Stored keys and wire names are fixed.** Installed apps already use them. The tests pin the literals.
+
+## Screens
+
+An app with a navigation shell records its screens in one place, the shell, with `ScreenViewRecorder`. `TelemetryBindings`
+binds one:
+
+```kotlin
+val shown = remember { MutableStateFlow<MyScreen?>(null) } // the shell sets it from its routes; null for no screen
+LaunchedEffect(screenViewRecorder) { screenViewRecorder.follow(shown) }
+```
+
+Calling `recordScreenView` on every route change instead goes wrong in two ways. A deep link or a restored route passes
+through the first tab on its way, and each step would count; the recorder counts a screen only once it has stayed for half a
+second. And the first screen is shown before the stored consent has loaded, so it would be dropped; the recorder waits.
+
+What is sent is the destination's simple class name, so give each screen its own object or class. **Don't use an enum:**
+every entry sends the enum's own name, and as one screen in a row is sent once, only the first is sent at all.
+
+```kotlin
+sealed interface MyScreen {
+    data object Home : MyScreen           // sent as "Home"
+    data class Detail(val id: Long) : MyScreen // sent as "Detail", without the id
+}
+```
 
 ## Class names in a minified app
 
@@ -320,7 +362,7 @@ each release.
   `api`, in public signatures), `:common:di`; on Android `:android:logging` (`api`), whose
   `AndroidHatchet` the Android logger extends
 - **Tests:** `commonTest` pins the Events, the whole `app_open` request, the storage keys, consent
-  loading, server behaviour, error forwarding, crashes and the graph bindings, using Ktor's mock engine and
+  loading, the flush intervals, the screen recorder, server behaviour, error forwarding, crashes and the graph bindings, using Ktor's mock engine and
   okio's `FakeFileSystem`; `jvmTest` and `androidHostTest` pin the loggers' tags, `jsTest` the browser listeners, and all three their platform's endpoint reader, on
   the text the plugins write. Reading the Android asset itself needs a device and has no test. Run them with
   `./gradlew :common:telemetry:check`, and with `-Psage.js=true :common:telemetry:jsTest` for JS.

@@ -93,6 +93,19 @@ The app's caption id in `SageTelemetrySetting` is one of the app's own `SageStri
 `StringProvider` maps it alongside the SAGE ids. An app that wants to react to a Telemetry consent
 change collects `consent.enabled` itself; the screen only reads and writes the same consent.
 
+`handleAppAction` never gets SAGE's own actions, a Theme change included. An app that wants to see one, to record it in
+Telemetry for example, overrides `sendAction` and always calls `super`:
+
+```kotlin
+override fun sendAction(action: SageAction) {
+    // Picking the current theme is no change.
+    if (action is SageSettingsAction.ThemeSelected && action.mode != state.value.themeMode) {
+        telemetry.recordAction(MyAction.SETTING_CHANGED, TelemetryDetail.of(MySetting.THEME, action.mode))
+    }
+    super.sendAction(action)
+}
+```
+
 `SageSettingsState.contributionOf` is compared by reference (it is a data class): keep one function
 instance in a property and pass it every time; `copy` preserves it.
 
