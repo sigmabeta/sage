@@ -63,15 +63,49 @@ class ExitTraceTest {
     }
 
     @Test
-    fun `a crashing thread's name follows the rules of any thread name`() {
-        val expected = mapOf(
-            "RenderThread" to "RenderThread",
-            "OkHttp nas.exam" to "OkHttp",
-            "Fetch 10.0.0.2" to "Fetch …",
-            "" to "unknown",
+    fun `a crashing thread's name is sent if it is whole or one every app has`() {
+        val sent = listOf(
+            "RenderThread", "AsyncTask #1", "Thread-12", "decoder(2)", "binder:4200_3", "binder:12345_1A",
+            // 15 characters, so these may be cut, as some are.
+            "DefaultDispatch", "DefaultExecutor", "pool-2-thread-1", "pool-12-thread-", "FinalizerDaemon",
+            "FinalizerWatchd", "ReferenceQueueD", "Jit thread pool",
+        )
+        val reduced = mapOf("OkHttp TaskRunn" to "OkHttp", "OkHttp musicbox" to "OkHttp")
+        val unknown = listOf(
+            "SampleDecoder-1", "musicbox:8096", "nas.example.org", "10.0.0.2", "alice@nas", "//musicbox", "a\\b",
+            "fe80::1", "音楽サーバー", "", " ",
+        )
+        val expected = sent.associateWith { it } + reduced + unknown.associateWith { "unknown" }
+
+        assertEquals(expected, expected.mapValues { threadOf(it.key) })
+    }
+
+    @Test
+    fun `no cut of a thread name lets a part of an address through`() {
+        val names = listOf(
+            "OkHttp http://musicbox/...",
+            "OkHttp https://zelda-server/...",
+            "OkHttp https://zelda-server:8443/...",
+            "OkHttp https://nas.zelda-server-in-the-attic/...",
+            "OkHttp https://media.zelda.example.org/...",
+            "OkHttp https://10.20.30.40:8096/...",
+            "Fetch nas.zelda-server-in-the-attic",
+            "Reader /home/alice/Secret/Title.txt",
         )
 
-        assertEquals(expected, expected.mapValues { nativeCrash(tombstone(threadName = it.key)).thread })
+        // What ART keeps, and what is left of it once debuggerd has trimmed it.
+        assertEquals("://musicbox/...", names.first().takeLast(15))
+        assertEquals(HOST_TAIL, names[1].takeLast(15))
+        names.forEach { assertEquals("unknown", threadOf(it.takeLast(15).trim()), it) }
+        // An app that names its threads itself can cut them anywhere.
+        names.flatMap { name -> name.windowed(15).map(String::trim) }.forEach { cut ->
+            assertTrue(threadOf(cut) in setOf("OkHttp", "unknown"), "$cut is sent as ${threadOf(cut)}")
+        }
+    }
+
+    @Test
+    fun `the main thread is called main, not by the end of the app's name`() {
+        assertEquals("main", nativeCrash(tombstone(threadName = "com.example.app", tid = 4200)).thread)
     }
 
     @Test
@@ -194,7 +228,7 @@ class ExitTraceTest {
         for (length in whole.indices) {
             val crash = nativeCrash(whole.copyOf(length))
             assertTrue(crash.exceptionClass in setOf("SIGABRT", "NativeCrash"), "$length: $crash")
-            assertTrue(crash.thread in setOf("OkHttp", "unknown"), "$length: $crash")
+            assertTrue(crash.thread in setOf("unknown"), "$length: $crash")
             assertStartOf(TOMBSTONE_STACK, crash.stack)
         }
         for (length in ANR_TRACE.indices) assertStartOf(ANR_STACK, anr(ANR_TRACE.take(length)).stack)
@@ -275,6 +309,8 @@ class ExitTraceTest {
     }
 
     private fun nativeCrash(trace: ByteArray) = crash(NATIVE, ByteArrayInputStream(trace))
+
+    private fun threadOf(name: String) = nativeCrash(tombstone(threadName = name)).thread
 
     private fun anr(trace: String) = crash(ANR, trace.byteInputStream())
 

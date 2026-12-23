@@ -100,9 +100,9 @@ class ExitInfoRequestTest {
         advanceTimeBy(5.minutes)
 
         val body = bodies.single()
-        assertTrue(record("1000", "SIGABRT", "OkHttp", TOMBSTONE_STACK) in body, body)
+        assertTrue(record("1000", "SIGABRT", "unknown", TOMBSTONE_STACK) in body, body)
         assertTrue(record("2000", "ANR", "main", ANR_STACK) in body, body)
-        listOf("Secret", "alice", "Title", "example.org").forEach { assertFalse(it in body, "$it in $body") }
+        listOf("Secret", "alice", "Title", "example.org", "elda").forEach { assertFalse(it in body, "$it in $body") }
     }
 
     /** One whole `crash` record. SampleBindings' logger has a recent error, of this launch: it is not in it. */

@@ -25,7 +25,7 @@ next launch reads the records. They are in no file here, so a crash-log screen d
 | `ExitInfoCrashes.kt` | *Android.* The `CrashSource` over Android's own exit records: native crashes and ANRs. |
 | `ExitInfoCrashBindings.kt` | *Android.* Opt-in Metro container that adds it to the drain's sources. |
 | `ProcessExit.kt` | *internal, Android.* What is read of an `ApplicationExitInfo`, and the only code that touches one. |
-| `Tombstone.kt`, `ProtoReader.kt`, `AnrTrace.kt`, `NativeFrame.kt` | *internal, Android.* The two kinds of trace, reduced to the signal, a thread name and frames; the formats' AOSP revisions are named there. |
+| `Tombstone.kt`, `ProtoReader.kt`, `AnrTrace.kt`, `NativeFrame.kt`, `NativeThreadName.kt` | *internal, Android.* The two kinds of trace, reduced to the signal, a thread name and frames; the formats' AOSP revisions are named there. |
 | `CrashReportFiles.kt`, `StructuralStack.kt` | *internal, JVM-family.* The file naming; an exception's types and frames, taken from the exception and not from its printed text. |
 
 ## Integrating it
@@ -80,7 +80,7 @@ Either can also come without a stack, because Android keeps only a few traces fo
 | Field | Native crash | ANR |
 | --- | --- | --- |
 | `exception_class` | the signal, such as `SIGSEGV`; `NativeCrash` if unknown | `ANR` |
-| `thread` | the crashing thread's name, by the rules of any thread name; `unknown` without one | `main` |
+| `thread` | the crashing thread's name, or `unknown` (see below) | `main` |
 | `stack` | the crashing thread's native frames | the main thread's native and Java frames |
 | `recent_errors` | empty: the dead process's list is gone | empty |
 
@@ -93,6 +93,10 @@ name, the function if known, and the offset in it.
   library is a file in a directory only the system or the installer writes to, or one named `lib….so`; its
   directory is never sent. A function is sent by its qualified name, without parameter and template types. One word
   is a valid name, so don't build function names from the user's text.
+- **Most long thread names are `unknown`.** Android has only 15 characters of a native crash's thread name, often its
+  last 15, so a piece of a server's address can look like a name. Only a shorter name without a dot, slash, colon
+  or other such character is sent, and a few every app has, such as `DefaultDispatch`; `main` is always known. To see your
+  own thread, give it a name of up to 14 characters.
 - **A Java frame needs a class, a method and a source file** as compilers name them. An ANR trace that seems to have two
   main threads has no stack: a window's title is in the trace and could be made to look like one.
 - **Their own marker**, `telemetry.exit_info.reported_through_ms`. An app that adds this later sends none of the crashes

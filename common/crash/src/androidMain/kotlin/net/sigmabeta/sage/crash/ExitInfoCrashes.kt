@@ -45,8 +45,7 @@ class ExitInfoCrashes internal constructor(
 
     private fun nativeCrash(tombstone: Tombstone?) = TelemetryCrash(
         exceptionClass = tombstone?.signal ?: UNKNOWN_SIGNAL,
-        thread = tombstone?.threadName?.takeIf(String::isNotBlank)?.let(TelemetryCrashFields::threadName)
-            ?: TelemetryErrorForwarder.UNKNOWN_OPERATION,
+        thread = tombstone?.threadName ?: TelemetryErrorForwarder.UNKNOWN_OPERATION,
         stack = TelemetryCrashFields.stack(tombstone?.frames.orEmpty()),
         // Only the dead process knew them; the logger's are this launch's.
         recentErrors = emptyList(),

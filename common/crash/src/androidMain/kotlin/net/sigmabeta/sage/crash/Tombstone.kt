@@ -11,7 +11,7 @@ package net.sigmabeta.sage.crash
 internal class Tombstone(
     /** The signal's name if it is one of [SIGNALS], else null. */
     val signal: String?,
-    /** The crashing thread's name, as the app chose it. */
+    /** The crashing thread's name, reduced by [nativeThreadName]; `main` for the main thread. */
     val threadName: String?,
     /** The crashing thread's frames, innermost first, each as a line of a stack. */
     val frames: List<String>,
@@ -19,11 +19,13 @@ internal class Tombstone(
     companion object {
         /** Reads as much of the tombstone in [bytes] as is there. */
         fun read(bytes: ByteArray): Tombstone {
+            var pid = 0L
             var tid = 0L
             var signal: String? = null
             val threads = mutableMapOf<Long, ProtoReader>()
             for (field in ProtoReader(bytes).fields()) {
                 when (field.number) {
+                    TOMBSTONE_PID -> pid = field.value
                     TOMBSTONE_TID -> tid = field.value
                     TOMBSTONE_SIGNAL -> signal = field.message?.lastText(SIGNAL_NAME)
                     TOMBSTONE_THREADS -> field.message?.let { threads.addEntry(it) }
@@ -32,7 +34,11 @@ internal class Tombstone(
             val crashing = threads[tid]
             return Tombstone(
                 signal = signal.takeIf(SIGNALS::contains),
-                threadName = crashing?.lastText(THREAD_NAME),
+                threadName = if (tid == pid && tid != 0L) {
+                    MAIN_THREAD
+                } else {
+                    crashing?.lastText(THREAD_NAME)?.let(::nativeThreadName)
+                },
                 frames = crashing?.frames().orEmpty(),
             )
         }
@@ -74,7 +80,11 @@ internal class Tombstone(
 
         private fun ProtoReader.lastText(number: Int): String? = fields().lastOrNull { it.number == number }?.text
 
+        /** Linux names it after the process, so the tombstone has the end of the package name. */
+        private const val MAIN_THREAD = "main"
+
         // message Tombstone
+        private const val TOMBSTONE_PID = 5
         private const val TOMBSTONE_TID = 6
         private const val TOMBSTONE_SIGNAL = 10
         private const val TOMBSTONE_THREADS = 16

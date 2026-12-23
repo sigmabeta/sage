@@ -5,18 +5,25 @@ import java.io.ByteArrayOutputStream
 /** Text that must never leave the device, as a user's own file, title or address would look. */
 internal const val CANARY = "Secret Title for alice@example.org in /home/alice/Secret Title.txt"
 
+/** What Android keeps of a thread named `OkHttp https://zelda-server/...`: its last 15 characters. */
+internal const val HOST_TAIL = "elda-server/..."
+
 /**
  * A tombstone as Android 16 writes one for a native crash, made up by hand from AOSP's `tombstone.proto`
  * (see `Tombstone.kt` for the revision); nothing in it is from a real device. Every field that can hold free
- * text has the [CANARY], the crashing thread's name and two of its frames included.
+ * text has the [CANARY], two of the crashing thread's frames included; that thread's name is [HOST_TAIL].
  */
-internal fun tombstone(signal: String = "SIGABRT", threadName: String = "OkHttp $CANARY"): ByteArray = proto {
+internal fun tombstone(
+    signal: String = "SIGABRT",
+    threadName: String = HOST_TAIL,
+    tid: Long = 4242,
+): ByteArray = proto {
     number(1, 1) // arch: ARM64
     text(2, "example/$CANARY:16/user/release-keys") // build_fingerprint
     text(3, CANARY) // revision
     text(4, "2025-01-01 $CANARY") // timestamp
     number(5, 4200) // pid
-    number(6, 4242) // tid
+    number(6, tid)
     number(7, 10_123) // uid
     text(8, "u:r:untrusted_app:$CANARY") // selinux_label
     text(9, "com.example.app") // command_line
@@ -40,7 +47,7 @@ internal fun tombstone(signal: String = "SIGABRT", threadName: String = "OkHttp 
         }
     }
     message(16) {
-        number(1, 4242)
+        number(1, tid)
         message(2) { crashingThread(threadName) }
     }
     // memory_mappings
