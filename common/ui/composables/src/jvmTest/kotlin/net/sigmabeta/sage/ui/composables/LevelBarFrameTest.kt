@@ -93,10 +93,12 @@ class LevelBarFrameTest {
             listOf(0.0, 12.0), listOf(12.0, 12.0), listOf(33.0, 40.0, 32.0), listOf(64.0, 40.0, 36.0),
         )
         val hiddenSets = listOf(emptySet(), setOf(0), setOf(1), setOf(2), setOf(0, 1, 2))
-        for (values in tables) for (hidden in hiddenSets) {
-            val targets = targets(*values.toDoubleArray(), hidden = hidden)
-            val moving = levelBarFrame(targets.levels, targets.scale, targets.divider)
-            assertSameFrame("$values hiding $hidden", levelBarFrame(targets), moving)
+        tables.forEach { values ->
+            hiddenSets.forEach { hidden ->
+                val targets = targets(*values.toDoubleArray(), hidden = hidden)
+                val moving = levelBarFrame(targets.levels, targets.scale, targets.divider)
+                assertSameFrame("$values hiding $hidden", levelBarFrame(targets), moving)
+            }
         }
     }
 
