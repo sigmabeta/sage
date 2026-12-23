@@ -42,22 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
@@ -85,23 +72,9 @@ internal const val LEVEL_BAR_START_LABEL_TAG = "LevelBarListItem.startLabel"
 internal const val LEVEL_BAR_END_LABEL_TAG = "LevelBarListItem.endLabel"
 internal const val LEVEL_BAR_LEGEND_ITEM_TAG_PREFIX = "LevelBarListItem.legend."
 
-private val BAR_HEIGHT = 16.dp
-private val BAR_VERTICAL_OVERHANG = 4.dp
-private val BAR_CANVAS_HEIGHT = BAR_HEIGHT + BAR_VERTICAL_OVERHANG * 2
-private val BAR_CORNER_RADIUS = 4.dp
-private val LEVEL_END_CORNER_RADIUS = 4.dp
-private val LEVEL_GAP = 2.dp
-private val BAR_BORDER_WIDTH = 1.dp
-private val DIVIDER_WIDTH = 2.dp
-private val DIVIDER_HEIGHT = 24.dp
-private val DIVIDER_CORNER_RADIUS = 1.dp
-private val DIVIDER_GAP = 2.dp
-private val DIVIDER_MIN_INSET = 1.dp
-private val STRIPE_PERIOD = 8.dp
-private const val TINT_ALPHA = 0.30f
 private val TITLE_BOTTOM_SPACING = 8.dp
-private val TITLE_TO_BAR_SPACING = TITLE_BOTTOM_SPACING - BAR_VERTICAL_OVERHANG
-private val NO_TITLE_TO_BAR_SPACING = ROW_TEXT_VERTICAL_PADDING - BAR_VERTICAL_OVERHANG
+private val TITLE_TO_BAR_SPACING = TITLE_BOTTOM_SPACING - LEVEL_BAR_VERTICAL_OVERHANG
+private val NO_TITLE_TO_BAR_SPACING = ROW_TEXT_VERTICAL_PADDING - LEVEL_BAR_VERTICAL_OVERHANG
 private val LABELS_HORIZONTAL_GAP = 16.dp
 private val START_LABEL_RETURN_GAP = 8.dp
 private val LEGEND_OUTSET = 8.dp
@@ -271,9 +244,12 @@ private fun LevelBarGraphic(
     barDescription: String,
 ) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val emptyColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val borderColor = MaterialTheme.colorScheme.outline
-    val dividerColor = MaterialTheme.colorScheme.onBackground
+    val colors = LevelBarColors(
+        levels = levelColors,
+        empty = MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = MaterialTheme.colorScheme.outline,
+        divider = MaterialTheme.colorScheme.onBackground,
+    )
     val labelsColor = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         modifier = Modifier
@@ -284,17 +260,10 @@ private fun LevelBarGraphic(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(BAR_CANVAS_HEIGHT)
+                .height(LEVEL_BAR_CANVAS_HEIGHT)
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen),
         ) {
-            drawLevelBar(
-                frame = motion.frame(),
-                levelColors = levelColors,
-                emptyColor = emptyColor,
-                borderColor = borderColor,
-                dividerColor = dividerColor,
-                rtl = rtl,
-            )
+            drawLevelBar(motion.frame(), colors, rtl)
         }
         LevelBarLabels(
             startLabel = startLabel,
@@ -335,7 +304,7 @@ private fun LevelBarLabels(
             endLabelWidth = endPlaceable.width.toFloat(),
             hideBelow = horizontalGap.toFloat(),
             showFrom = (horizontalGap + START_LABEL_RETURN_GAP.roundToPx()).toFloat(),
-            endInset = DIVIDER_MIN_INSET.toPx(),
+            endInset = LEVEL_BAR_DIVIDER_MIN_INSET.toPx(),
         )
         startLabelMotion.onMeasured(sizes, motion.targets.geometry)
         layout(constraints.maxWidth, maxOf(startPlaceable.height, endPlaceable.height)) {
@@ -541,299 +510,4 @@ private fun LevelBarSwatch(color: Color, motion: LevelBarLevelMotion) {
 private fun Modifier.clipSides(): Modifier = drawWithContent {
     // Skia ignores a clip with infinite edges, so this leaves the legend's own height free on each side.
     clipRect(top = -size.height, bottom = size.height * 2) { this@drawWithContent.drawContent() }
-}
-
-private fun DrawScope.drawLevelBar(
-    frame: LevelBarFrame,
-    levelColors: List<Color>,
-    emptyColor: Color,
-    borderColor: Color,
-    dividerColor: Color,
-    rtl: Boolean,
-) {
-    val barWidth = size.width
-    val barHeight = BAR_HEIGHT.toPx()
-    if (barWidth <= 0f || barHeight <= 0f) return
-    if (rtl) {
-        scale(scaleX = -1f, scaleY = 1f, pivot = Offset(barWidth / 2f, 0f)) {
-            drawLevelBarContent(
-                frame = frame,
-                levelColors = levelColors,
-                emptyColor = emptyColor,
-                borderColor = borderColor,
-                dividerColor = dividerColor,
-                barWidth = barWidth,
-                barHeight = barHeight,
-            )
-        }
-    } else {
-        drawLevelBarContent(
-            frame = frame,
-            levelColors = levelColors,
-            emptyColor = emptyColor,
-            borderColor = borderColor,
-            dividerColor = dividerColor,
-            barWidth = barWidth,
-            barHeight = barHeight,
-        )
-    }
-}
-
-private fun DrawScope.drawLevelBarContent(
-    frame: LevelBarFrame,
-    levelColors: List<Color>,
-    emptyColor: Color,
-    borderColor: Color,
-    dividerColor: Color,
-    barWidth: Float,
-    barHeight: Float,
-) {
-    val barTop = BAR_VERTICAL_OVERHANG.toPx()
-    val barRadius = BAR_CORNER_RADIUS.toPx()
-    // Only the divider uses this. It keeps its inset while it fades out on a scale that is back at 1.
-    val endX = levelBarEndX(
-        barWidth = barWidth,
-        endFraction = frame.endFraction,
-        extended = true,
-        minInset = DIVIDER_MIN_INSET.toPx(),
-    )
-    val dividerWidth = DIVIDER_WIDTH.toPx()
-
-    clipPath(barPath(barWidth, barTop, barHeight, barRadius)) {
-        drawBarTrack(emptyColor, borderColor, barWidth, barTop, barHeight, barRadius)
-        drawLevels(frame, levelColors, emptyColor, barWidth, barTop, barHeight, barRadius)
-        if (frame.divider > 0f) {
-            drawDividerGap(endX, dividerWidth, barTop, barHeight, frame.divider)
-        }
-    }
-    if (frame.divider > 0f) {
-        drawDivider(dividerColor, endX, barTop, barHeight, dividerWidth, frame.divider)
-    }
-}
-
-private fun barPath(
-    barWidth: Float,
-    barTop: Float,
-    barHeight: Float,
-    barRadius: Float,
-): Path = Path().apply {
-    addRoundRect(
-        RoundRect(
-            rect = Rect(0f, barTop, barWidth, barTop + barHeight),
-            cornerRadius = CornerRadius(barRadius, barRadius),
-        ),
-    )
-}
-
-private fun DrawScope.drawBarTrack(
-    emptyColor: Color,
-    borderColor: Color,
-    barWidth: Float,
-    barTop: Float,
-    barHeight: Float,
-    barRadius: Float,
-) {
-    drawRoundRect(
-        color = emptyColor,
-        topLeft = Offset(0f, barTop),
-        size = Size(barWidth, barHeight),
-        cornerRadius = CornerRadius(barRadius, barRadius),
-    )
-    val borderWidth = BAR_BORDER_WIDTH.toPx()
-    val inset = borderWidth / 2f
-    val innerRadius = (barRadius - inset).coerceAtLeast(0f)
-    drawRoundRect(
-        color = borderColor,
-        topLeft = Offset(inset, barTop + inset),
-        size = Size(barWidth - borderWidth, barHeight - borderWidth),
-        cornerRadius = CornerRadius(innerRadius, innerRadius),
-        style = Stroke(width = borderWidth),
-    )
-}
-
-private fun DrawScope.drawDividerGap(
-    endX: Float,
-    dividerWidth: Float,
-    barTop: Float,
-    barHeight: Float,
-    opacity: Float,
-) {
-    val gapHalf = dividerWidth / 2f + DIVIDER_GAP.toPx()
-    drawRect(
-        color = Color.Black,
-        topLeft = Offset(endX - gapHalf, barTop),
-        size = Size(gapHalf * 2f, barHeight),
-        alpha = opacity,
-        blendMode = clearing(opacity),
-    )
-}
-
-private fun DrawScope.drawDivider(
-    dividerColor: Color,
-    endX: Float,
-    barTop: Float,
-    barHeight: Float,
-    dividerWidth: Float,
-    opacity: Float,
-) {
-    val dividerHeight = DIVIDER_HEIGHT.toPx()
-    val dividerRadius = DIVIDER_CORNER_RADIUS.toPx()
-    drawRoundRect(
-        color = dividerColor,
-        topLeft = Offset(
-            x = endX - dividerWidth / 2f,
-            y = barTop + (barHeight - dividerHeight) / 2f,
-        ),
-        size = Size(dividerWidth, dividerHeight),
-        cornerRadius = CornerRadius(dividerRadius, dividerRadius),
-        alpha = opacity,
-    )
-}
-
-private fun DrawScope.drawLevels(
-    frame: LevelBarFrame,
-    levelColors: List<Color>,
-    emptyColor: Color,
-    barWidth: Float,
-    barTop: Float,
-    barHeight: Float,
-    barRadius: Float,
-) {
-    val gap = LEVEL_GAP.toPx()
-    val maxEndRadius = LEVEL_END_CORNER_RADIUS.toPx()
-    frame.levels.asReversed().forEach { level ->
-        val endWidth = levelBarPixel(level.endFraction, barWidth)
-        if (endWidth <= 0f) return@forEach
-        val endRadius = minOf(maxEndRadius, endWidth / 2f)
-        val clearPath = levelPath(
-            width = endWidth + gap,
-            barTop = barTop,
-            barHeight = barHeight,
-            startRadius = barRadius,
-            endRadius = endRadius + gap,
-        )
-        drawPath(path = clearPath, color = Color.Black, alpha = level.shown, blendMode = clearing(level.shown))
-        val shape = levelPath(
-            width = endWidth,
-            barTop = barTop,
-            barHeight = barHeight,
-            startRadius = barRadius,
-            endRadius = endRadius,
-        )
-        withOpacity(level.shown) {
-            clipPath(shape) {
-                levelBarPartSpans(level, barWidth).forEach { span ->
-                    drawLevelPart(span, levelColors[level.position], levelColors, emptyColor, barTop, barHeight)
-                }
-            }
-        }
-    }
-}
-
-/** Clears what is drawn below, wholly at full [opacity] and otherwise in proportion to it. */
-private fun clearing(opacity: Float): BlendMode = if (opacity >= 1f) BlendMode.Clear else BlendMode.DstOut
-
-/** Draws [block] as one picture at [opacity], so what overlaps inside it does not show through. */
-private inline fun DrawScope.withOpacity(opacity: Float, block: DrawScope.() -> Unit) {
-    if (opacity >= 1f) {
-        block()
-        return
-    }
-    val canvas = drawContext.canvas
-    canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { alpha = opacity })
-    block()
-    canvas.restore()
-}
-
-/**
- * Draws one part of a Level: its [color], or stripes of it over the tinted empty colour. While the
- * stripes appear or disappear, [color] partly covers what is between them, and while they change
- * direction, both directions show partly.
- */
-private fun DrawScope.drawLevelPart(
-    span: LevelBarPartSpan,
-    color: Color,
-    levelColors: List<Color>,
-    emptyColor: Color,
-    barTop: Float,
-    barHeight: Float,
-) {
-    val part = span.part
-    val topLeft = Offset(span.startX, barTop)
-    val partSize = Size(span.endX - span.startX, barHeight)
-    if (part.striped <= 0f) {
-        drawRect(color = color, topLeft = topLeft, size = partSize)
-        return
-    }
-    drawRect(color = emptyColor, topLeft = topLeft, size = partSize)
-    part.tints.forEachIndexed { index, tint ->
-        val tintColor = levelColors[tint.position].copy(alpha = TINT_ALPHA)
-        // The first tint lies on the empty colour. A later one covers the tint below it, so it
-        // brings its own empty colour along.
-        val covering = if (index == 0) tintColor else tintColor.compositeOver(emptyColor)
-        drawRect(color = covering, topLeft = topLeft, size = partSize, alpha = tint.amount)
-    }
-    if (part.striped < 1f) {
-        drawRect(color = color, topLeft = topLeft, size = partSize, alpha = 1f - part.striped)
-    }
-    val forward = (1f + part.lean) / 2f
-    if (forward > 0f) drawStripes(color, forward, sign = 1f, span, barTop, barHeight)
-    if (forward < 1f) drawStripes(color, 1f - forward, sign = -1f, span, barTop, barHeight)
-}
-
-private fun DrawScope.drawStripes(
-    color: Color,
-    opacity: Float,
-    sign: Float,
-    span: LevelBarPartSpan,
-    barTop: Float,
-    barHeight: Float,
-) {
-    val startX = span.startX
-    val endX = span.endX
-    val phaseAtStart = span.phase
-    val period = STRIPE_PERIOD.toPx()
-    val halfPeriod = period / 2f
-    val phaseAtEnd = phaseAtStart + sign * (endX - startX)
-    val centerY = barTop + barHeight / 2f
-    val halfHeight = barHeight / 2f
-    val minS = minOf(phaseAtStart, phaseAtEnd) - halfHeight
-    val maxS = maxOf(phaseAtStart, phaseAtEnd) + halfHeight
-    val firstK = kotlin.math.floor((minS / period).toDouble()).toInt() - 1
-    val lastK = kotlin.math.ceil((maxS / period).toDouble()).toInt() + 1
-    val stripes = Path()
-    for (k in firstK..lastK) {
-        val s0 = k * period
-        val s1 = s0 + halfPeriod
-        stripes.moveTo(startX, centerY + s0 - phaseAtStart)
-        stripes.lineTo(endX, centerY + s0 - phaseAtEnd)
-        stripes.lineTo(endX, centerY + s1 - phaseAtEnd)
-        stripes.lineTo(startX, centerY + s1 - phaseAtStart)
-        stripes.close()
-    }
-    clipRect(left = startX, top = barTop, right = endX, bottom = barTop + barHeight) {
-        drawPath(path = stripes, color = color, alpha = opacity)
-    }
-}
-
-private fun levelPath(
-    width: Float,
-    barTop: Float,
-    barHeight: Float,
-    startRadius: Float,
-    endRadius: Float,
-): Path {
-    val startCorner = CornerRadius(startRadius, startRadius)
-    val endCorner = CornerRadius(endRadius, endRadius)
-    val roundRect = RoundRect(
-        left = 0f,
-        top = barTop,
-        right = width,
-        bottom = barTop + barHeight,
-        topLeftCornerRadius = startCorner,
-        topRightCornerRadius = endCorner,
-        bottomRightCornerRadius = endCorner,
-        bottomLeftCornerRadius = startCorner,
-    )
-    return Path().apply { addRoundRect(roundRect) }
 }
