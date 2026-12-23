@@ -193,9 +193,14 @@ What differs by platform:
 | Logger | `TelemetryAndroidHatchet(enabled, "MyApp", errorForwarder)` | `TelemetryJvmHatchet("MyApp", errorForwarder)` | `TelemetryHatchet(ConsoleHatchet("MyApp"), errorForwarder)` | `TelemetryJvmHatchet("my-server", errorForwarder)` |
 | Engine | `OkHttp` | `OkHttp` | `Js` | `OkHttp`, or any JVM engine |
 | File system | `FileSystem.SYSTEM` | `FileSystem.SYSTEM` | `FakeFileSystem()` | `FileSystem.SYSTEM` |
-| Queue | `filesDir/telemetry/queue.jsonl` | `<app data>/telemetry/queue.jsonl` | `/telemetry/queue.jsonl` | `<data dir>/telemetry/queue.jsonl` |
+| Queue | `noBackupFilesDir/telemetry/queue.jsonl` | `<app data>/telemetry/queue.jsonl` | `/telemetry/queue.jsonl` | `<data dir>/telemetry/queue.jsonl` |
 | Consent container | stored | stored | stored | always on |
 | Start it in | `Application.onCreate` | `main` | `main`, once the graph exists | `main` |
+
+On Android the queue goes in `context.noBackupFilesDir`, not `filesDir`. By default Android backs up `filesDir` and copies it to
+a new device, where the queued Events would be sent a second time. An app that already keeps its queue in `filesDir` must
+move or delete the old `telemetry` folder when it changes, before the reporter starts. The
+[crash files](../crash/README.md#integrating-it) go there too, for a stronger reason: they hold whole exception messages.
 
 ### 4. At launch
 

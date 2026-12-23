@@ -39,7 +39,8 @@ First [integrate `:common:telemetry`](../telemetry/README.md#integrating-it). Th
 
 ```kotlin
 @Provides
-fun provideCrashDirectory(context: Context): CrashDirectory = CrashDirectory(context.filesDir.resolve("crashes"))
+fun provideCrashDirectory(context: Context): CrashDirectory =
+    CrashDirectory(context.noBackupFilesDir.resolve("crashes"))
 
 graph.crashReporter.install()
 graph.telemetryReporter.start()
@@ -49,9 +50,13 @@ graph.scope.launch(graph.dispatchers.disk) { graph.crashTelemetryDrain.run() }
 
 | | Android | Desktop | Server | Browser |
 | --- | --- | --- | --- | --- |
-| Directory | `filesDir/crashes` | `<app data>/crashes` | `<data dir>/crashes`, kept across restarts | none |
+| Directory | `noBackupFilesDir/crashes` | `<app data>/crashes` | `<data dir>/crashes`, kept across restarts | none |
 | Start it in | `Application.onCreate` | `main` | `main` | see [Browser](../telemetry/README.md#browser) |
 
+- **Android: `noBackupFilesDir`, not `filesDir`.** By default Android backs up `filesDir` and copies it to a new device, and
+  these files have whole exception messages, which must not leave the device. An app that already keeps them in
+  `filesDir` must move or delete the old `crashes` folder when it changes, before it installs the handler: files left there are
+  still backed up. Moving keeps the crash-log screen's reports and any crash not sent yet.
 - **Server and desktop.** An uncaught exception on a thread other than `main` doesn't end a JVM. Its
   report is written at once but sent at the next start.
 - **Server.** Its `Storage` must outlive a restart too. With a new one each start, every launch is the
