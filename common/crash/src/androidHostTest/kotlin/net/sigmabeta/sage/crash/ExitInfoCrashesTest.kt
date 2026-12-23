@@ -38,10 +38,10 @@ class ExitInfoCrashesTest {
 
         assertEquals(
             listOf(
-                DatedCrash(200L, TelemetryCrash("NativeCrash", "unknown", "", emptyList())),
-                DatedCrash(300L, TelemetryCrash("ANR", "main", "", emptyList())),
+                200L to TelemetryCrash("NativeCrash", "unknown", "", emptyList()),
+                300L to TelemetryCrash("ANR", "main", "", emptyList()),
             ),
-            crashes,
+            crashes.map { it.timestampMs to it.read() },
         )
     }
 
@@ -54,11 +54,18 @@ class ExitInfoCrashesTest {
 
         traces.forEach { trace ->
             val exits = listOf(NATIVE, ANR).map { ProcessExit(it, 200L, PACKAGE, trace) }
-            val crashes = source(*exits.toTypedArray()).crashes()
+            val crashes = source(*exits.toTypedArray()).crashes().map { it.read() }
 
-            assertEquals(listOf("NativeCrash", "ANR"), crashes.map { it.crash.exceptionClass })
-            assertEquals(listOf("", ""), crashes.map { it.crash.stack })
+            assertEquals(listOf("NativeCrash", "ANR"), crashes.map { it.exceptionClass })
+            assertEquals(listOf("", ""), crashes.map { it.stack })
         }
+    }
+
+    @Test
+    fun `listing the crashes opens no trace`() {
+        val crashes = source(ProcessExit(NATIVE, 200L, PACKAGE) { error("opened") }, exit(ANR, 300L)).crashes()
+
+        assertEquals(listOf(200L, 300L), crashes.map { it.timestampMs })
     }
 
     @Test

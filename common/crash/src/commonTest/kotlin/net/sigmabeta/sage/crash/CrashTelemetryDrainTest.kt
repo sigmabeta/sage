@@ -475,6 +475,63 @@ class CrashTelemetryDrainTest {
     }
 
     @Test
+    fun `only a crash about to be sent is read and only once`() = runTest {
+        val storage = FakeStorage(mapOf("unread" to "100"))
+        val read = mutableListOf<Long>()
+        val source = unreadSource(100L, 300L, 200L, 5_000L) { time -> NATIVE_CRASH.also { read += time } }
+
+        repeat(2) { launchApp(storage, setOf(source), FakeTelemetryConsent()).cancel() }
+
+        assertEquals(listOf(200L, 300L), read)
+        assertEquals(listOf(200L, 300L), sentTimes())
+    }
+
+    @Test
+    fun `no crash is read at the first launch or with consent off however often it is retried`() = runTest {
+        val source = unreadSource(200L) { error("read") }
+        launchApp(FakeStorage(), setOf(source), FakeTelemetryConsent())
+        val storage = FakeStorage(mapOf("unread" to "100")).apply { failWrites = true }
+        launchApp(storage, setOf(source), FakeTelemetryConsent(initial = false))
+        advanceTimeBy(5.minutes)
+
+        assertTrue(local.entries.none { "crash read" in it.message }, local.entries.toString())
+    }
+
+    @Test
+    fun `crashes are read before the marker is saved`() = runTest {
+        val storage = FakeStorage(mapOf("unread" to "100"), saveVisibility = SaveVisibility.DEFERRED)
+        val source = unreadSource(200L) {
+            assertTrue(storage.pendingSaves.isEmpty())
+            NATIVE_CRASH
+        }
+        launchApp(storage, setOf(source), FakeTelemetryConsent())
+        assertEquals(listOf("unread"), storage.pendingSaves.map { it.key })
+
+        storage.flushSaves()
+        runCurrent()
+
+        assertEquals(listOf(200L), sentTimes())
+    }
+
+    @Test
+    fun `a crash that can't be read is given up and leaves the others alone`() = runTest {
+        val storage = FakeStorage(mapOf("unread" to "100"))
+        val source = unreadSource(200L, 300L, 400L) { time ->
+            when (time) {
+                300L -> error("unreadable")
+                400L -> throw CancellationException("not ours")
+                else -> NATIVE_CRASH
+            }
+        }
+
+        repeat(2) { launchApp(storage, setOf(source), FakeTelemetryConsent()).cancel() }
+
+        assertEquals(listOf(200L), sentTimes())
+        assertEquals("400", storage.raw("unread"))
+        assertEquals(2, local.entries.size, local.entries.toString())
+    }
+
+    @Test
     fun `a sent crash carries the type, the thread, the frames and the recent errors' tags only`() = runTest {
         val report = report(200L).copy(
             message = "cannot read /home/alice/notes.txt",
@@ -509,10 +566,17 @@ class CrashTelemetryDrainTest {
         assertEquals("", telemetry.crashes.single().stack)
     }
 
+    /** A source whose crashes are only read by [read], given the crash's time. */
+    private fun unreadSource(vararg times: Long, read: (Long) -> TelemetryCrash) = object : CrashSource {
+        override val markerKey = "unread"
+
+        override fun crashes() = times.map { DatedCrash(it) { read(it) } }
+    }
+
     private fun source(key: String, times: () -> List<Long>) = object : CrashSource {
         override val markerKey = key
 
-        override fun crashes() = times().map { DatedCrash(it, TelemetryCrash("Native", "main", "", emptyList())) }
+        override fun crashes() = times().map { DatedCrash(it) { NATIVE_CRASH } }
     }
 
     private fun TestScope.launchApp(
@@ -589,6 +653,8 @@ class CrashTelemetryDrainTest {
 
     private companion object {
         const val MARKER = "telemetry.crash.reported_through_ms"
+
+        val NATIVE_CRASH = TelemetryCrash("Native", "main", "", emptyList())
 
         fun report(timestampMs: Long) = CrashReport(
             timestampMs = timestampMs,

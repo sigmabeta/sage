@@ -31,15 +31,15 @@ class ExitInfoCrashes internal constructor(
     override fun crashes(): List<DatedCrash> {
         if (sdkInt < Build.VERSION_CODES.R) return emptyList()
         return exits().filter { isOwnProcess(it.processName) }
-            .mapNotNull { exit -> crashOf(exit)?.let { DatedCrash(exit.timestampMs, it) } }
+            .mapNotNull { exit -> readerOf(exit)?.let { DatedCrash(exit.timestampMs, it) } }
     }
 
     private fun isOwnProcess(name: String) = name == packageName || name.startsWith("$packageName:")
 
     // The constants are compiled in, so this doesn't load ApplicationExitInfo.
-    private fun crashOf(exit: ProcessExit): TelemetryCrash? = when (exit.reason) {
-        ApplicationExitInfo.REASON_CRASH_NATIVE -> nativeCrash(readTrace(exit, Tombstone::read))
-        ApplicationExitInfo.REASON_ANR -> anr(readTrace(exit) { AnrTrace.mainThreadFrames(it.decodeToString()) })
+    private fun readerOf(exit: ProcessExit): (() -> TelemetryCrash)? = when (exit.reason) {
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> ({ nativeCrash(readTrace(exit, Tombstone::read)) })
+        ApplicationExitInfo.REASON_ANR -> ({ anr(readTrace(exit) { AnrTrace.mainThreadFrames(it.decodeToString()) }) })
         else -> null
     }
 

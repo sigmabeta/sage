@@ -316,7 +316,7 @@ class ExitTraceTest {
 
     private fun crash(reason: Int, trace: InputStream): TelemetryCrash =
         ExitInfoCrashes("com.example.app", 34) { listOf(ProcessExit(reason, 1L, "com.example.app") { trace }) }
-            .crashes().single().crash
+            .crashes().single().read()
 
     /** The one frame's line of a crash at [function] in the library at [path]. */
     private fun frame(function: String, path: String): String = nativeCrash(

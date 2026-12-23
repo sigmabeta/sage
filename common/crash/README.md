@@ -18,7 +18,7 @@ next launch reads the records. They are in no file here, so a crash-log screen d
 | `CrashReporter.kt`, `CrashReportStore.kt` | The contracts: `install()` the handler; `list()` the reports newest first, and `clear()` them. |
 | `CrashReport.kt` | One report, as stored: everything the exception says, and `structuralStack`, the part that may be sent. |
 | `CrashTelemetryDrain.kt` | `run()` sends the crashes of earlier runs, then follows the consent. |
-| `CrashSource.kt` | Where the drain finds crashes: a list of `DatedCrash`es and the key of the source's own marker. The seam for crashes that don't come from the files. |
+| `CrashSource.kt` | Where the drain finds crashes: a list of `DatedCrash`es, each read only when it is about to be sent, and the key of the source's own marker. The seam for crashes that don't come from the files. |
 | `StoredCrashes.kt` | The `CrashSource` over a `CrashReportStore`; reduces each report with `TelemetryCrashFields`. |
 | `FileCrashReporter.kt`, `FileCrashReportStore.kt` | *JVM-family.* The handler that writes `crash-<epoch ms>.json`, and the reader. |
 | `CrashBindings.kt` | *JVM-family.* Opt-in Metro container for all of the above, and `CrashDirectory`, which the graph provides. |
@@ -135,6 +135,7 @@ name, the function if known, and the offset in it.
 - **At most once.** A crash is recorded only after storage holds the new marker. So some are not sent at all,
   though their files are still there:
   - the app died between the saved marker and the reporter writing the Event to its queue;
+  - it couldn't be read. It is not tried again;
   - the marker was saved, but took longer than 5 seconds. If it was never saved, a later launch sends the crash;
   - the file was written after the drain had listed the files, with an earlier time than one of those.
 - **Clock changes.** A crash stamped later than now is never sent; its time is kept under

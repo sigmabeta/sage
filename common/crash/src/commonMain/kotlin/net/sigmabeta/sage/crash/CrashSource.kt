@@ -14,5 +14,11 @@ interface CrashSource {
     fun crashes(): List<DatedCrash>
 }
 
-/** A [crash], reduced to what may be sent, and when it happened. The drain sets the Event's time from it. */
-data class DatedCrash(val timestampMs: Long, val crash: TelemetryCrash)
+/**
+ * A crash and when it happened; the drain sets the Event's time from [timestampMs].
+ *
+ * [read] gives the crash, reduced to what may be sent. Most of a source's crashes were sent long ago, so
+ * the drain calls it only for one it is about to send, and once: if it fails, that crash is given up. It
+ * blocks, as [CrashSource.crashes] does, and is where a source does what costs time.
+ */
+class DatedCrash(val timestampMs: Long, val read: () -> TelemetryCrash)

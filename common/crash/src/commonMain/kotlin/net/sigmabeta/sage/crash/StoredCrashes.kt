@@ -10,7 +10,7 @@ import net.sigmabeta.sage.telemetry.TelemetryCrashFields
 class StoredCrashes(private val store: CrashReportStore) : CrashSource {
     override val markerKey: String = MARKER_KEY
 
-    override fun crashes(): List<DatedCrash> = store.list().map { DatedCrash(it.timestampMs, it.reduced()) }
+    override fun crashes(): List<DatedCrash> = store.list().map { DatedCrash(it.timestampMs) { it.reduced() } }
 
     private fun CrashReport.reduced() = TelemetryCrash(
         exceptionClass = TelemetryCrashFields.exceptionClass(exceptionClass),
