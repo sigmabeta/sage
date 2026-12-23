@@ -189,13 +189,13 @@ class LevelBarFrameTest {
 
     @Test
     fun `the stripe phase advances by the lean during a direction switch`() {
-        val level = LevelBarFrameLevel(
+        val level = LevelBarLevelGeometry(
             position = 0,
             endFraction = 1.0,
             shown = 1f,
             parts = listOf(
-                LevelBarFramePart(0.0, 0.5, striped = 1f, lean = 0.5f, tints = emptyList()),
-                LevelBarFramePart(0.5, 1.0, striped = 1f, lean = -1f, tints = emptyList()),
+                LevelBarPartGeometry(0.0, 0.5, striped = 1f, lean = 0.5f, tints = emptyList()),
+                LevelBarPartGeometry(0.5, 1.0, striped = 1f, lean = -1f, tints = emptyList()),
             ),
         )
         assertEquals(listOf(0f, 50f), levelBarPartSpans(level, barWidth = 200f).map { it.phase })

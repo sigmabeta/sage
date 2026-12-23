@@ -3,10 +3,12 @@ package net.sigmabeta.sage.ui.composables
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LevelBarGeometryTest {
+    /** Leans like `/` or like `\`. */
+    private enum class StripeDirection(val lean: Float) { Forward(1f), Backward(-1f) }
+
     private fun geometry(
         vararg values: Double,
         start: Double = 0.0,
@@ -40,7 +42,7 @@ class LevelBarGeometryTest {
 
     /** Where the Level passes something: every striped part starts at a crossing. */
     private fun LevelBarLevelGeometry.crossings(): List<Double> =
-        parts.filter { it.stripeDirection != null }.map { it.startFraction }
+        parts.filter { it.striped > 0f }.map { it.startFraction }
 
     private fun assertSolid(
         part: LevelBarPartGeometry,
@@ -49,21 +51,22 @@ class LevelBarGeometryTest {
     ) {
         assertEquals(start, part.startFraction)
         assertEquals(end, part.endFraction)
-        assertNull(part.stripeDirection)
-        assertNull(part.tintPosition)
+        assertEquals(0f, part.striped)
+        assertEquals(emptyList(), part.tints)
     }
 
     private fun assertStriped(
         part: LevelBarPartGeometry,
         start: Double,
         end: Double,
-        direction: LevelBarStripeDirection,
+        direction: StripeDirection,
         tintPosition: Int?,
     ) {
         assertEquals(start, part.startFraction)
         assertEquals(end, part.endFraction)
-        assertEquals(direction, part.stripeDirection)
-        assertEquals(tintPosition, part.tintPosition)
+        assertEquals(1f, part.striped)
+        assertEquals(direction.lean, part.lean)
+        assertEquals(listOfNotNull(tintPosition?.let { LevelBarTint(it, 1f) }), part.tints)
     }
 
     @Test
@@ -110,7 +113,7 @@ class LevelBarGeometryTest {
         val used = result.levels[0]
         assertEquals(listOf(0.0), used.crossings())
         assertEquals(1, used.parts.size)
-        assertStriped(used.parts.single(), 0.0, 0.5, LevelBarStripeDirection.Forward, tintPosition = 2)
+        assertStriped(used.parts.single(), 0.0, 0.5, StripeDirection.Forward, tintPosition = 2)
     }
 
     @Test
@@ -121,7 +124,7 @@ class LevelBarGeometryTest {
         assertEquals(listOf(0.25), used.crossings())
         assertEquals(2, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.25)
-        assertStriped(used.parts[1], 0.25, 0.5, LevelBarStripeDirection.Forward, tintPosition = null)
+        assertStriped(used.parts[1], 0.25, 0.5, StripeDirection.Forward, tintPosition = null)
     }
 
     @Test
@@ -135,7 +138,7 @@ class LevelBarGeometryTest {
         assertEquals(listOf(0.8), used.crossings())
         assertEquals(2, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.8)
-        assertStriped(used.parts[1], 0.8, 1.0, LevelBarStripeDirection.Forward, tintPosition = null)
+        assertStriped(used.parts[1], 0.8, 1.0, StripeDirection.Forward, tintPosition = null)
     }
 
     @Test
@@ -146,8 +149,8 @@ class LevelBarGeometryTest {
         assertEquals(listOf(0.4, 0.8), used.crossings())
         assertEquals(3, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.4)
-        assertStriped(used.parts[1], 0.4, 0.8, LevelBarStripeDirection.Forward, tintPosition = null)
-        assertStriped(used.parts[2], 0.8, 1.0, LevelBarStripeDirection.Backward, tintPosition = null)
+        assertStriped(used.parts[1], 0.4, 0.8, StripeDirection.Forward, tintPosition = null)
+        assertStriped(used.parts[2], 0.8, 1.0, StripeDirection.Backward, tintPosition = null)
     }
 
     @Test
@@ -167,7 +170,7 @@ class LevelBarGeometryTest {
         assertEquals(listOf(0.3125), used.crossings())
         assertEquals(2, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.3125)
-        assertStriped(used.parts[1], 0.3125, 0.78125, LevelBarStripeDirection.Forward, tintPosition = null)
+        assertStriped(used.parts[1], 0.3125, 0.78125, StripeDirection.Forward, tintPosition = null)
         val reserved = result.levels[1]
         assertEquals(emptyList(), reserved.crossings())
         assertSolid(reserved.parts.single(), 0.0, 0.3125)
@@ -180,8 +183,8 @@ class LevelBarGeometryTest {
         assertEquals(listOf(0.3125, 0.625), used.crossings())
         assertEquals(3, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.3125)
-        assertStriped(used.parts[1], 0.3125, 0.625, LevelBarStripeDirection.Forward, tintPosition = 2)
-        assertStriped(used.parts[2], 0.625, 0.78125, LevelBarStripeDirection.Backward, tintPosition = null)
+        assertStriped(used.parts[1], 0.3125, 0.625, StripeDirection.Forward, tintPosition = 2)
+        assertStriped(used.parts[2], 0.625, 0.78125, StripeDirection.Backward, tintPosition = null)
     }
 
     @Test
@@ -190,14 +193,14 @@ class LevelBarGeometryTest {
         val used = result.levels[0]
         assertEquals(listOf(0.3125, 0.625), used.crossings())
         assertSolid(used.parts[0], 0.0, 0.3125)
-        assertStriped(used.parts[1], 0.3125, 0.625, LevelBarStripeDirection.Forward, tintPosition = 1)
-        assertStriped(used.parts[2], 0.625, 0.78125, LevelBarStripeDirection.Backward, tintPosition = null)
+        assertStriped(used.parts[1], 0.3125, 0.625, StripeDirection.Forward, tintPosition = 1)
+        assertStriped(used.parts[2], 0.625, 0.78125, StripeDirection.Backward, tintPosition = null)
 
         val reserved = result.levels[1]
         assertEquals(listOf(0.3125), reserved.crossings())
         assertEquals(2, reserved.parts.size)
         assertSolid(reserved.parts[0], 0.0, 0.3125)
-        assertStriped(reserved.parts[1], 0.3125, 0.625, LevelBarStripeDirection.Forward, tintPosition = null)
+        assertStriped(reserved.parts[1], 0.3125, 0.625, StripeDirection.Forward, tintPosition = null)
     }
 
     @Test
@@ -210,9 +213,9 @@ class LevelBarGeometryTest {
         assertEquals(listOf(0.25, 0.5, 0.8), used.crossings())
         assertEquals(4, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.25)
-        assertStriped(used.parts[1], 0.25, 0.5, LevelBarStripeDirection.Forward, tintPosition = 2)
-        assertStriped(used.parts[2], 0.5, 0.8, LevelBarStripeDirection.Backward, tintPosition = null)
-        assertStriped(used.parts[3], 0.8, 1.0, LevelBarStripeDirection.Forward, tintPosition = null)
+        assertStriped(used.parts[1], 0.25, 0.5, StripeDirection.Forward, tintPosition = 2)
+        assertStriped(used.parts[2], 0.5, 0.8, StripeDirection.Backward, tintPosition = null)
+        assertStriped(used.parts[3], 0.8, 1.0, StripeDirection.Forward, tintPosition = null)
     }
 
     @Test
@@ -222,7 +225,7 @@ class LevelBarGeometryTest {
         assertEquals(listOf(0.8), used.crossings())
         assertEquals(2, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.8)
-        assertStriped(used.parts[1], 0.8, 1.0, LevelBarStripeDirection.Forward, tintPosition = null)
+        assertStriped(used.parts[1], 0.8, 1.0, StripeDirection.Forward, tintPosition = null)
     }
 
     @Test
@@ -232,7 +235,7 @@ class LevelBarGeometryTest {
         assertEquals(listOf(0.3125), used.crossings())
         assertEquals(2, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.3125)
-        assertStriped(used.parts[1], 0.3125, 0.75, LevelBarStripeDirection.Forward, tintPosition = null)
+        assertStriped(used.parts[1], 0.3125, 0.75, StripeDirection.Forward, tintPosition = null)
     }
 
     @Test
@@ -246,7 +249,7 @@ class LevelBarGeometryTest {
             used.parts[1],
             10.0 / 15.0,
             1.0,
-            LevelBarStripeDirection.Forward,
+            StripeDirection.Forward,
             tintPosition = null,
         )
     }
@@ -257,7 +260,7 @@ class LevelBarGeometryTest {
         val used = result.levels[0]
         assertEquals(listOf(0.0), used.crossings())
         assertEquals(1, used.parts.size)
-        assertStriped(used.parts.single(), 0.0, 0.5625, LevelBarStripeDirection.Forward, tintPosition = null)
+        assertStriped(used.parts.single(), 0.0, 0.5625, StripeDirection.Forward, tintPosition = null)
     }
 
     @Test
@@ -266,7 +269,7 @@ class LevelBarGeometryTest {
         val used = result.levels[0]
         assertEquals(listOf(0.0), used.crossings())
         assertEquals(1, used.parts.size)
-        assertStriped(used.parts.single(), 0.0, 0.5625, LevelBarStripeDirection.Forward, tintPosition = null)
+        assertStriped(used.parts.single(), 0.0, 0.5625, StripeDirection.Forward, tintPosition = null)
         assertEquals(emptyList(), result.levels[1].parts)
         assertEquals(emptyList(), result.levels[2].parts)
     }
@@ -277,7 +280,7 @@ class LevelBarGeometryTest {
         val used = result.levels[0]
         assertEquals(listOf(0.0), used.crossings())
         assertEquals(1, used.parts.size)
-        assertStriped(used.parts.single(), 0.0, 0.5, LevelBarStripeDirection.Forward, tintPosition = null)
+        assertStriped(used.parts.single(), 0.0, 0.5, StripeDirection.Forward, tintPosition = null)
     }
 
     @Test
@@ -318,14 +321,14 @@ class LevelBarGeometryTest {
             reservedSuppliesTint.parts[1],
             start = 0.625,
             end = 0.75,
-            direction = LevelBarStripeDirection.Forward,
+            direction = StripeDirection.Forward,
             tintPosition = 1,
         )
         assertStriped(
             reservedSuppliesTint.parts[2],
             start = 0.75,
             end = 0.78125,
-            direction = LevelBarStripeDirection.Backward,
+            direction = StripeDirection.Backward,
             tintPosition = null,
         )
 
@@ -335,7 +338,7 @@ class LevelBarGeometryTest {
             budgetSuppliesTint.parts[1],
             start = 0.625,
             end = 0.75,
-            direction = LevelBarStripeDirection.Forward,
+            direction = StripeDirection.Forward,
             tintPosition = 2,
         )
     }

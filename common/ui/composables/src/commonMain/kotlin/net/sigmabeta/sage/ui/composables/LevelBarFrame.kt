@@ -46,46 +46,14 @@ internal data class LevelBarMotionTargets(
  * @property divider The divider's opacity.
  */
 internal data class LevelBarFrame(
-    val levels: List<LevelBarFrameLevel>,
+    val levels: List<LevelBarLevelGeometry>,
     val endFraction: Double,
     val divider: Float,
 )
 
-/** One Level in a [LevelBarFrame]; [parts] is empty when it draws nothing. */
-internal data class LevelBarFrameLevel(
-    val position: Int,
-    val endFraction: Double,
-    val shown: Float,
-    val parts: List<LevelBarFramePart>,
-)
-
-/**
- * One part of a Level between its start, its crossings and its end.
- *
- * @property striped `0` when the part is solid and `1` when the colour between its stripes shows
- *   fully; between the two, the Level's own colour partly covers it.
- * @property lean `1` when the stripes lean like `/`, `-1` when they lean like `\`, and between the
- *   two while the directions crossfade.
- * @property tints The lower-priority Levels that tint the space between the stripes, lowest
- *   priority first.
- */
-internal data class LevelBarFramePart(
-    val startFraction: Double,
-    val endFraction: Double,
-    val striped: Float,
-    val lean: Float,
-    val tints: List<LevelBarTint>,
-)
-
-/** The tint of the Level at [position], at [amount] of its full strength. */
-internal data class LevelBarTint(
-    val position: Int,
-    val amount: Float,
-)
-
 /** A [part] in whole pixels from the bar's start, with the running stripe [phase] at [startX]. */
 internal data class LevelBarPartSpan(
-    val part: LevelBarFramePart,
+    val part: LevelBarPartGeometry,
     val startX: Float,
     val endX: Float,
     val phase: Float,
@@ -97,20 +65,19 @@ internal fun levelBarMotionTargets(
     start: Double,
     end: Double,
 ): LevelBarMotionTargets {
-    val geometry = levelBarGeometry(
-        visibleLevels = levels.mapIndexedNotNull { position, level ->
-            if (level.visible) LevelBarGeometryInput(position, level.value) else null
-        },
-        start = start,
-        end = end,
-    )
+    val visible = levels.mapIndexedNotNull { position, level ->
+        if (level.visible) LevelBarGeometryInput(position, level.value) else null
+    }
+    val geometry = levelBarGeometry(visible, start, end)
     fun fraction(value: Double): Float = ((value - start) / (end - start)).coerceIn(0.0, MAX_FRACTION).toFloat()
     return LevelBarMotionTargets(
         levels = levels.mapIndexed { position, level ->
+            val turns = level.visible &&
+                levelBarTurnsStripes(LevelBarGeometryInput(position, level.value), visible, start, end)
             LevelBarLevelValues(
                 end = fraction(level.value),
                 shown = if (level.visible) 1f else 0f,
-                turn = if (level.visible && !sharesCrossing(levels, position, start, end)) 1f else 0f,
+                turn = if (turns) 1f else 0f,
             )
         },
         scale = if (geometry.extended) fraction(geometry.scaleEnd).coerceAtLeast(MIN_EXTENDED_SCALE) else 1f,
@@ -118,47 +85,12 @@ internal fun levelBarMotionTargets(
     )
 }
 
-/**
- * Whether the crossing at [position] has the same value as one that already turns the stripes: the
- * bar's end value, or a visible Level of higher priority. The highest-priority Level is never a
- * crossing, because no Level can pass it.
- */
-private fun sharesCrossing(
-    levels: List<LevelBarMotionInput>,
-    position: Int,
-    start: Double,
-    end: Double,
-): Boolean {
-    val value = maxOf(levels[position].value, start)
-    return value == end || (1 until position).any { higher ->
-        levels[higher].visible && maxOf(levels[higher].value, start) == value
-    }
-}
-
 /** The frame of a bar whose values have all reached [targets], with exact positions. */
-internal fun levelBarFrame(targets: LevelBarMotionTargets): LevelBarFrame {
-    val geometry = targets.geometry
-    return LevelBarFrame(
-        levels = geometry.levels.map { level ->
-            LevelBarFrameLevel(
-                position = level.position,
-                endFraction = level.endFraction,
-                shown = 1f,
-                parts = level.parts.map { part ->
-                    LevelBarFramePart(
-                        startFraction = part.startFraction,
-                        endFraction = part.endFraction,
-                        striped = if (part.stripeDirection == null) 0f else 1f,
-                        lean = if (part.stripeDirection == LevelBarStripeDirection.Backward) -1f else 1f,
-                        tints = listOfNotNull(part.tintPosition?.let { LevelBarTint(it, 1f) }),
-                    )
-                },
-            )
-        },
-        endFraction = geometry.endFraction,
-        divider = targets.divider,
-    )
-}
+internal fun levelBarFrame(targets: LevelBarMotionTargets): LevelBarFrame = LevelBarFrame(
+    levels = targets.geometry.levels,
+    endFraction = targets.geometry.endFraction,
+    divider = targets.divider,
+)
 
 /**
  * The frame of a bar whose animated values are [levels], [scale] and [divider] right now.
@@ -171,82 +103,20 @@ internal fun levelBarFrame(
     scale: Float,
     divider: Float,
 ): LevelBarFrame {
+    // Fractions of the bar's end value, so the bar runs from 0 to 1 and the scale ends at or past 1.
     val drawnScale = scale.toDouble().coerceAtLeast(1.0)
+    val drawn = levels.mapIndexedNotNull { position, level ->
+        if (level.shown > 0f) {
+            LevelBarDrawnLevel(position, level.end.toDouble(), level.shown, level.turn)
+        } else {
+            null
+        }
+    }
     return LevelBarFrame(
-        levels = levels.mapIndexedNotNull { position, level ->
-            if (level.shown > 0f) frameLevel(levels, position, drawnScale) else null
-        },
+        levels = drawn.map { levelBarLevelGeometry(it, drawn, start = 0.0, end = 1.0, scaleEnd = drawnScale) },
         endFraction = 1.0 / drawnScale,
         divider = divider,
     )
-}
-
-/** A value that a Level passes: where it is, how far it shows and how far it turns the stripes. */
-private class Crossing(val end: Float, val shown: Float, val turn: Float)
-
-private fun frameLevel(
-    levels: List<LevelBarLevelValues>,
-    position: Int,
-    drawnScale: Double,
-): LevelBarFrameLevel {
-    val level = levels[position]
-    fun fraction(end: Float): Double = (end / drawnScale).coerceIn(0.0, 1.0)
-
-    val crossings = buildList {
-        levels.drop(position + 1).forEach { lower ->
-            if (lower.shown > 0f && lower.end < level.end) {
-                add(Crossing(lower.end.coerceAtLeast(0f), lower.shown, lower.turn))
-            }
-        }
-        if (level.end > 1f) add(Crossing(end = 1f, shown = 1f, turn = 1f))
-    }.sortedBy { it.end }
-
-    val parts = buildList {
-        val solidEnd = crossings.firstOrNull()?.end ?: level.end
-        add(LevelBarFramePart(0.0, fraction(solidEnd), striped = 0f, lean = 1f, tints = emptyList()))
-        crossings.forEachIndexed { index, crossing ->
-            val passed = crossings.take(index + 1)
-            val partEnd = crossings.getOrNull(index + 1)?.end ?: level.end
-            add(
-                LevelBarFramePart(
-                    startFraction = fraction(crossing.end),
-                    endFraction = fraction(partEnd),
-                    striped = passed.maxOf { it.shown },
-                    lean = levelBarLean(passed.map { it.turn }),
-                    tints = partTints(levels, position, partEnd),
-                ),
-            )
-        }
-    }
-    return LevelBarFrameLevel(
-        position = position,
-        endFraction = fraction(level.end),
-        shown = level.shown,
-        parts = parts.filter { it.endFraction > it.startFraction },
-    )
-}
-
-/** The Levels below [position] that reach [partEnd], down to the first one that covers the rest. */
-private fun partTints(
-    levels: List<LevelBarLevelValues>,
-    position: Int,
-    partEnd: Float,
-): List<LevelBarTint> {
-    val reaching = (position + 1..levels.lastIndex)
-        .filter { levels[it].shown > 0f && levels[it].end >= partEnd }
-        .map { LevelBarTint(it, levels[it].shown) }
-    val covering = reaching.indexOfFirst { it.amount >= 1f }
-    return (if (covering < 0) reaching else reaching.take(covering + 1)).asReversed()
-}
-
-/**
- * How the stripes lean after passing crossings with these [turns]: `1` for `/` and `-1` for `\`.
- * The first crossing keeps `/`, each further one flips it, and a partial turn lies in between.
- */
-internal fun levelBarLean(turns: List<Float>): Float {
-    val noTurn = turns.fold(1f) { product, turn -> product * (1f - turn) }
-    val flips = turns.fold(1f) { product, turn -> product * (1f - 2f * turn) }
-    return 2f * noTurn - flips
 }
 
 /**
@@ -254,7 +124,7 @@ internal fun levelBarLean(turns: List<Float>): Float {
  * draw. The stripe phase starts as the distance from the bar's start and advances by the lean, so
  * stripes meet where two parts do.
  */
-internal fun levelBarPartSpans(level: LevelBarFrameLevel, barWidth: Float): List<LevelBarPartSpan> {
+internal fun levelBarPartSpans(level: LevelBarLevelGeometry, barWidth: Float): List<LevelBarPartSpan> {
     var phase: Float? = null
     return level.parts.mapNotNull { part ->
         val startX = levelBarPixel(part.startFraction, barWidth)
