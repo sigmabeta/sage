@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.ui.componentlibrary
 
+import kotlinx.collections.immutable.persistentSetOf
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.CheckableListModel
 import net.sigmabeta.sage.components.DropdownSettingListModel
@@ -154,6 +155,26 @@ class ComponentLibraryItemsTest {
                 exceedsEnd && exceedsLower
             },
             "has a Level Bar sample with Excess past a Level and past the end",
+        )
+    }
+
+    @Test
+    fun `level bar samples show row-owned and ViewModel-owned modes`() {
+        val bars = items(ComponentLibraryLayout.LIST, withExtras = false)
+            .filterIsInstance<LevelBarListModel>()
+        assertTrue(bars.any { it.hiddenLevelIds == null && it.onToggleLevel == null }, "row-owned sample")
+        assertTrue(bars.any { it.hiddenLevelIds != null && it.onToggleLevel != null }, "ViewModel-owned sample")
+    }
+
+    @Test
+    fun `ViewModel-owned level bar sample follows the configured hidden Levels`() {
+        val config = ComponentLibraryConfig(hiddenLevelIds = persistentSetOf("used"))
+        val bars = componentLibraryItems(config).filterIsInstance<LevelBarListModel>()
+        val viewModelOwned = bars.single { it.hiddenLevelIds != null }
+        assertEquals(setOf("used"), viewModelOwned.hiddenLevelIds?.toSet())
+        assertEquals(
+            ComponentLibraryAction.ToggleLevel("reserved"),
+            checkNotNull(viewModelOwned.onToggleLevel)("reserved"),
         )
     }
 

@@ -56,6 +56,8 @@ import net.sigmabeta.sage.ui.composables.DraggableListModel
 
 // Labels are plain English: this is a debug-only developer tool, so it has no string ids.
 
+private val toggleLevelAction: (String) -> SageAction = { ComponentLibraryAction.ToggleLevel(it) }
+
 /**
  * The whole gallery for [config]: a Controls section, the showcase for [ComponentLibraryConfig.layout],
  * a States section, and, when [extraSamples] is non-empty, an "App rows" section with those models
@@ -384,6 +386,8 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
             end = 32.0,
             startLabel = "0 GB",
             endLabel = "32 GB",
+            hiddenLevelIds = config.hiddenLevelIds,
+            onToggleLevel = toggleLevelAction,
         ),
     )
 

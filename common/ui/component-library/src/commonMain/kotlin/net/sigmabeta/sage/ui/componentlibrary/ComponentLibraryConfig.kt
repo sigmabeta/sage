@@ -1,5 +1,8 @@
 package net.sigmabeta.sage.ui.componentlibrary
 
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableSet
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.list.ColumnType
@@ -86,6 +89,8 @@ data class ComponentLibraryConfig(
     val sliderValue: Float = 20f,
     /** Live value of the demo stepper row. */
     val stepperValue: Int = 3,
+    /** Hidden Level ids of the ViewModel-owned demo Level Bar sample. */
+    val hiddenLevelIds: ImmutableSet<String> = persistentSetOf(),
 )
 
 internal const val SLIDER_VALUE_MIN = 0f
@@ -153,6 +158,9 @@ sealed class ComponentLibraryAction : SageAction() {
 
     /** Nudge the demo stepper by [delta], clamped to its range. */
     data class AdjustStepper(val delta: Int) : ComponentLibraryAction()
+
+    /** Hide or show the demo ViewModel-owned Level with [levelId]. */
+    data class ToggleLevel(val levelId: String) : ComponentLibraryAction()
 }
 
 /** Pure. Selecting an option (`SetLayout` / `SetStyle`) also collapses the open dropdown. */
@@ -179,6 +187,14 @@ fun ComponentLibraryConfig.reduce(action: ComponentLibraryAction): ComponentLibr
 
     is ComponentLibraryAction.AdjustStepper -> copy(
         stepperValue = (stepperValue + action.delta).coerceIn(STEPPER_VALUE_MIN, STEPPER_VALUE_MAX),
+    )
+
+    is ComponentLibraryAction.ToggleLevel -> copy(
+        hiddenLevelIds = if (action.levelId in hiddenLevelIds) {
+            (hiddenLevelIds - action.levelId).toImmutableSet()
+        } else {
+            (hiddenLevelIds + action.levelId).toImmutableSet()
+        },
     )
 }
 
