@@ -128,10 +128,14 @@ name, the function if known, and the offset in it.
 - **A build that doesn't report still writes crash files, and Android still records its exits.** It can share both,
   and its storage, with a Reporting build: a desktop app run from its sources, or a One-off Build that a Nightly
   replaces. Those crashes aren't the Reporting build's, so the silent build's drain clears every source's marker, and
-  the next Reporting launch counts as the first. So run the drain in every build. Two consequences:
+  the next Reporting launch counts as the first. So run the drain in every build. Three consequences:
   - a real crash of the Reporting build that it had not sent yet is lost;
   - a silent run that ends before its drain has cleared the markers leaves them as they were. If it crashed, the next
     Reporting launch sends that crash as its own.
+  - on desktop, a silent build and a Reporting build that are open at the same time on one data directory undo each other's
+    work: the Reporting one can save a marker after the silent one cleared it, or write the old one back, since each save
+    writes all the settings it has in memory. If the silent build crashes later, the next Reporting launch sends that crash as
+    its own. To avoid it, give the development run a data directory of its own.
 - **A crash with consent off is not sent.** The marker moves to the current time when a launch finds consent off
   and whenever consent is turned on. If storage refuses, that is tried again every minute until it works or
   the app ends. A crash from earlier in the same run that was not sent yet goes with it. Two gaps remain,

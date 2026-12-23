@@ -38,8 +38,13 @@ import kotlin.time.Instant
  * In a build that doesn't report ([Telemetry.isReporting]) no crash is even listed, and every marker is cleared.
  * Such a build can share its storage and its crashes with a **Reporting build** (a desktop app run from its
  * sources, a One-off Build a Nightly replaces), which would send them under its own version. Without a marker, that
- * build's next launch skips everything so far; a crash of its own among them is lost. If the silent build ends
- * before its [run] has cleared the marker, its crash can still be sent.
+ * build's next launch skips everything so far; a crash of its own among them is lost.
+ *
+ * A silent build's crash can still be sent as the Reporting build's in two cases:
+ * - the silent build ended before its [run] had cleared the marker;
+ * - on desktop, both were open at the same time on one data directory. The Reporting one can save a marker after the
+ *   silent one cleared it, or write back the one it has in memory, and a later crash of the silent one is then after
+ *   that marker. A data directory of its own for the development run avoids this.
  *
  * Two kinds of crash are never sent, not even once the clock has passed their time: one stamped later than
  * now, and one the marker no longer covers after it moved back. Either may have been sent before, or be from
