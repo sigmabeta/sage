@@ -2,7 +2,6 @@ package net.sigmabeta.sage.ui.composables
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class LevelBarFrameTest {
@@ -104,7 +103,6 @@ class LevelBarFrameTest {
 
     private fun assertSameFrame(case: String, settled: LevelBarFrame, moving: LevelBarFrame) {
         assertEquals(settled.endFraction, moving.endFraction, ABSOLUTE_DOUBLE, case)
-        assertEquals(settled.extended, moving.extended, case)
         assertEquals(settled.divider, moving.divider, case)
         assertEquals(settled.levels.map { it.position }, moving.levels.map { it.position }, case)
         settled.levels.zip(moving.levels).forEach { (expected, actual) ->
@@ -166,10 +164,9 @@ class LevelBarFrameTest {
         val result = frame(level(1.25f), level(0.5f), scale = 1.25f, divider = 0.5f)
         assertEquals(listOf(1.0, 0.4), result.levels.map { it.endFraction })
         assertEquals(0.8, result.endFraction)
-        assertTrue(result.extended)
         val early = frame(level(1.25f, shown = 0.1f), scale = 1f)
         assertEquals(1.0, early.levels.single().endFraction, "a Level past the drawn scale stops at the bar's end")
-        assertFalse(early.extended)
+        assertEquals(1.0, early.endFraction, "the end value has not moved yet")
         val overshoot = frame(level(-0.01f), level(0.5f), scale = 0.99f)
         assertEquals(1.0, overshoot.endFraction)
         assertEquals(listOf(0.0, 0.5), overshoot.levels.map { it.endFraction })

@@ -38,6 +38,10 @@ class LevelBarGeometryTest {
         end = end,
     )
 
+    /** Where the Level passes something: every striped part starts at a crossing. */
+    private fun LevelBarLevelGeometry.crossings(): List<Double> =
+        parts.filter { it.stripeDirection != null }.map { it.startFraction }
+
     private fun assertSolid(
         part: LevelBarPartGeometry,
         start: Double,
@@ -75,7 +79,7 @@ class LevelBarGeometryTest {
         val result = geometry(12.0, 12.0)
         assertEquals(listOf(0.375, 0.375), result.levels.map { it.endFraction })
         val higher = result.levels[0]
-        assertEquals(emptyList(), higher.crossings)
+        assertEquals(emptyList(), higher.crossings())
         assertEquals(1, higher.parts.size)
         assertSolid(higher.parts.single(), 0.0, 0.375)
     }
@@ -84,7 +88,7 @@ class LevelBarGeometryTest {
     fun `a value at the start draws nothing`() {
         val result = geometry(0.0, 16.0)
         assertEquals(0.0, result.levels[0].endFraction)
-        assertEquals(emptyList(), result.levels[0].crossings)
+        assertEquals(emptyList(), result.levels[0].crossings())
         assertEquals(emptyList(), result.levels[0].parts)
         assertTrue(result.levels[1].parts.isNotEmpty())
         assertEquals(0.5, result.levels[1].endFraction)
@@ -94,7 +98,7 @@ class LevelBarGeometryTest {
     fun `a value below the start draws nothing`() {
         val result = geometry(-4.0, 8.0)
         assertEquals(0.0, result.levels[0].endFraction)
-        assertEquals(emptyList(), result.levels[0].crossings)
+        assertEquals(emptyList(), result.levels[0].crossings())
         assertEquals(emptyList(), result.levels[0].parts)
         assertEquals(0.25, result.levels[1].endFraction)
     }
@@ -104,7 +108,7 @@ class LevelBarGeometryTest {
         val result = geometry(30.0, 10.0, 50.0, start = 10.0, end = 50.0)
         assertEquals(listOf(0.5, 0.0, 1.0), result.levels.map { it.endFraction })
         val used = result.levels[0]
-        assertEquals(listOf(0.0), used.crossings)
+        assertEquals(listOf(0.0), used.crossings())
         assertEquals(1, used.parts.size)
         assertStriped(used.parts.single(), 0.0, 0.5, LevelBarStripeDirection.Forward, tintPosition = 2)
     }
@@ -114,7 +118,7 @@ class LevelBarGeometryTest {
         val result = geometry(30.0, 20.0, start = 10.0, end = 50.0)
         assertEquals(listOf(0.5, 0.25), result.levels.map { it.endFraction })
         val used = result.levels[0]
-        assertEquals(listOf(0.25), used.crossings)
+        assertEquals(listOf(0.25), used.crossings())
         assertEquals(2, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.25)
         assertStriped(used.parts[1], 0.25, 0.5, LevelBarStripeDirection.Forward, tintPosition = null)
@@ -128,7 +132,7 @@ class LevelBarGeometryTest {
         assertEquals(0.8, result.endFraction)
         assertEquals(listOf(1.0), result.levels.map { it.endFraction })
         val used = result.levels[0]
-        assertEquals(listOf(0.8), used.crossings)
+        assertEquals(listOf(0.8), used.crossings())
         assertEquals(2, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.8)
         assertStriped(used.parts[1], 0.8, 1.0, LevelBarStripeDirection.Forward, tintPosition = null)
@@ -139,7 +143,7 @@ class LevelBarGeometryTest {
         val result = geometry(40.0, 16.0)
         assertEquals(listOf(1.0, 0.4), result.levels.map { it.endFraction })
         val used = result.levels[0]
-        assertEquals(listOf(0.4, 0.8), used.crossings)
+        assertEquals(listOf(0.4, 0.8), used.crossings())
         assertEquals(3, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.4)
         assertStriped(used.parts[1], 0.4, 0.8, LevelBarStripeDirection.Forward, tintPosition = null)
@@ -152,7 +156,7 @@ class LevelBarGeometryTest {
         assertEquals(32.0, result.scaleEnd)
         assertFalse(result.extended)
         assertEquals(1.0, result.endFraction)
-        assertEquals(emptyList(), result.levels[0].crossings)
+        assertEquals(emptyList(), result.levels[0].crossings())
         assertSolid(result.levels[0].parts.single(), 0.0, 1.0)
     }
 
@@ -160,12 +164,12 @@ class LevelBarGeometryTest {
     fun `one crossing is solid then striped forward`() {
         val result = geometry(25.0, 10.0)
         val used = result.levels[0]
-        assertEquals(listOf(0.3125), used.crossings)
+        assertEquals(listOf(0.3125), used.crossings())
         assertEquals(2, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.3125)
         assertStriped(used.parts[1], 0.3125, 0.78125, LevelBarStripeDirection.Forward, tintPosition = null)
         val reserved = result.levels[1]
-        assertEquals(emptyList(), reserved.crossings)
+        assertEquals(emptyList(), reserved.crossings())
         assertSolid(reserved.parts.single(), 0.0, 0.3125)
     }
 
@@ -173,7 +177,7 @@ class LevelBarGeometryTest {
     fun `two crossings alternate direction and tint each part`() {
         val result = geometry(25.0, 10.0, 20.0)
         val used = result.levels[0]
-        assertEquals(listOf(0.3125, 0.625), used.crossings)
+        assertEquals(listOf(0.3125, 0.625), used.crossings())
         assertEquals(3, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.3125)
         assertStriped(used.parts[1], 0.3125, 0.625, LevelBarStripeDirection.Forward, tintPosition = 2)
@@ -184,13 +188,13 @@ class LevelBarGeometryTest {
     fun `a lower Level with its own Excess has its own parts`() {
         val result = geometry(25.0, 20.0, 10.0)
         val used = result.levels[0]
-        assertEquals(listOf(0.3125, 0.625), used.crossings)
+        assertEquals(listOf(0.3125, 0.625), used.crossings())
         assertSolid(used.parts[0], 0.0, 0.3125)
         assertStriped(used.parts[1], 0.3125, 0.625, LevelBarStripeDirection.Forward, tintPosition = 1)
         assertStriped(used.parts[2], 0.625, 0.78125, LevelBarStripeDirection.Backward, tintPosition = null)
 
         val reserved = result.levels[1]
-        assertEquals(listOf(0.3125), reserved.crossings)
+        assertEquals(listOf(0.3125), reserved.crossings())
         assertEquals(2, reserved.parts.size)
         assertSolid(reserved.parts[0], 0.0, 0.3125)
         assertStriped(reserved.parts[1], 0.3125, 0.625, LevelBarStripeDirection.Forward, tintPosition = null)
@@ -203,7 +207,7 @@ class LevelBarGeometryTest {
         assertTrue(result.extended)
         assertEquals(0.8, result.endFraction)
         val used = result.levels[0]
-        assertEquals(listOf(0.25, 0.5, 0.8), used.crossings)
+        assertEquals(listOf(0.25, 0.5, 0.8), used.crossings())
         assertEquals(4, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.25)
         assertStriped(used.parts[1], 0.25, 0.5, LevelBarStripeDirection.Forward, tintPosition = 2)
@@ -215,7 +219,7 @@ class LevelBarGeometryTest {
     fun `a lower Level equal to the end is one crossing with the end`() {
         val result = geometry(40.0, 32.0)
         val used = result.levels[0]
-        assertEquals(listOf(0.8), used.crossings)
+        assertEquals(listOf(0.8), used.crossings())
         assertEquals(2, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.8)
         assertStriped(used.parts[1], 0.8, 1.0, LevelBarStripeDirection.Forward, tintPosition = null)
@@ -225,7 +229,7 @@ class LevelBarGeometryTest {
     fun `equal lower Levels are one crossing and one direction`() {
         val result = geometry(24.0, 10.0, 10.0)
         val used = result.levels[0]
-        assertEquals(listOf(0.3125), used.crossings)
+        assertEquals(listOf(0.3125), used.crossings())
         assertEquals(2, used.parts.size)
         assertSolid(used.parts[0], 0.0, 0.3125)
         assertStriped(used.parts[1], 0.3125, 0.75, LevelBarStripeDirection.Forward, tintPosition = null)
@@ -235,7 +239,7 @@ class LevelBarGeometryTest {
     fun `negative zero and zero are one crossing`() {
         val result = geometry(5.0, -0.0, start = -10.0, end = 0.0)
         val used = result.levels[0]
-        assertEquals(listOf(10.0 / 15.0), used.crossings)
+        assertEquals(listOf(10.0 / 15.0), used.crossings())
         assertEquals(2, used.parts.size)
         assertSolid(used.parts[0], 0.0, 10.0 / 15.0)
         assertStriped(
@@ -251,7 +255,7 @@ class LevelBarGeometryTest {
     fun `a lower Level at negative zero crosses at a zero start`() {
         val result = geometry(18.0, -0.0, start = 0.0, end = 32.0)
         val used = result.levels[0]
-        assertEquals(listOf(0.0), used.crossings)
+        assertEquals(listOf(0.0), used.crossings())
         assertEquals(1, used.parts.size)
         assertStriped(used.parts.single(), 0.0, 0.5625, LevelBarStripeDirection.Forward, tintPosition = null)
     }
@@ -260,7 +264,7 @@ class LevelBarGeometryTest {
     fun `lower Levels at or below the start stripe a higher Level from the start`() {
         val result = geometry(18.0, 0.0, -5.0)
         val used = result.levels[0]
-        assertEquals(listOf(0.0), used.crossings)
+        assertEquals(listOf(0.0), used.crossings())
         assertEquals(1, used.parts.size)
         assertStriped(used.parts.single(), 0.0, 0.5625, LevelBarStripeDirection.Forward, tintPosition = null)
         assertEquals(emptyList(), result.levels[1].parts)
@@ -271,7 +275,7 @@ class LevelBarGeometryTest {
     fun `lower Levels below a non-zero start cross at the start`() {
         val result = geometry(30.0, 5.0, start = 10.0, end = 50.0)
         val used = result.levels[0]
-        assertEquals(listOf(0.0), used.crossings)
+        assertEquals(listOf(0.0), used.crossings())
         assertEquals(1, used.parts.size)
         assertStriped(used.parts.single(), 0.0, 0.5, LevelBarStripeDirection.Forward, tintPosition = null)
     }
@@ -281,7 +285,7 @@ class LevelBarGeometryTest {
         val result = geometryHiding(setOf(1), 25.0, 10.0)
         assertEquals(listOf(0), result.levels.map { it.position })
         val used = result.levels.single()
-        assertEquals(emptyList(), used.crossings)
+        assertEquals(emptyList(), used.crossings())
         assertSolid(used.parts.single(), 0.0, 25.0 / 32.0)
     }
 
@@ -309,7 +313,7 @@ class LevelBarGeometryTest {
     @Test
     fun `tint picks the highest priority lower Level reaching the part`() {
         val reservedSuppliesTint = geometry(25.0, 24.0, 20.0).levels[0]
-        assertEquals(listOf(0.625, 0.75), reservedSuppliesTint.crossings)
+        assertEquals(listOf(0.625, 0.75), reservedSuppliesTint.crossings())
         assertStriped(
             reservedSuppliesTint.parts[1],
             start = 0.625,
@@ -326,7 +330,7 @@ class LevelBarGeometryTest {
         )
 
         val budgetSuppliesTint = geometry(25.0, 20.0, 24.0).levels[0]
-        assertEquals(listOf(0.625, 0.75), budgetSuppliesTint.crossings)
+        assertEquals(listOf(0.625, 0.75), budgetSuppliesTint.crossings())
         assertStriped(
             budgetSuppliesTint.parts[1],
             start = 0.625,

@@ -43,13 +43,11 @@ internal data class LevelBarMotionTargets(
  *
  * @property levels The Levels that are at least partly shown, in declared priority order.
  * @property endFraction Where the bar's end value is on the drawn scale.
- * @property extended Whether the drawn scale reaches past the bar's end value.
  * @property divider The divider's opacity.
  */
 internal data class LevelBarFrame(
     val levels: List<LevelBarFrameLevel>,
     val endFraction: Double,
-    val extended: Boolean,
     val divider: Float,
 )
 
@@ -158,7 +156,6 @@ internal fun levelBarFrame(targets: LevelBarMotionTargets): LevelBarFrame {
             )
         },
         endFraction = geometry.endFraction,
-        extended = geometry.extended,
         divider = targets.divider,
     )
 }
@@ -180,7 +177,6 @@ internal fun levelBarFrame(
             if (level.shown > 0f) frameLevel(levels, position, drawnScale) else null
         },
         endFraction = 1.0 / drawnScale,
-        extended = drawnScale > 1.0,
         divider = divider,
     )
 }

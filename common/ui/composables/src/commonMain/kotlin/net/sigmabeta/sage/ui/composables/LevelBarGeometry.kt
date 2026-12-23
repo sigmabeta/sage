@@ -61,16 +61,12 @@ internal data class LevelBarPartGeometry(
  * @property position The Level's declared position in the row.
  * @property endFraction The Level's end as a fraction of the scaled bar, clamped to `0..1`: a
  *   value at or below the start ends at `0`, and the largest visible Level ends at `1`.
- * @property crossings Distinct crossing fractions in ascending order: the visible lower-priority
- *   Level values this Level passes (one below the start counts as the start), and the bar's end
- *   value when this Level passes it.
  * @property parts The Level's solid and striped parts in ascending order; empty when the Level
  *   draws nothing.
  */
 internal data class LevelBarLevelGeometry(
     val position: Int,
     val endFraction: Double,
-    val crossings: List<Double>,
     val parts: List<LevelBarPartGeometry>,
 )
 
@@ -102,7 +98,7 @@ private fun levelGeometry(
     span: Double,
 ): LevelBarLevelGeometry {
     if (level.value <= start) {
-        return LevelBarLevelGeometry(level.position, 0.0, emptyList(), emptyList())
+        return LevelBarLevelGeometry(level.position, 0.0, emptyList())
     }
     fun fraction(value: Double): Double = ((value - start) / span).coerceIn(0.0, 1.0)
     fun normalizedZero(value: Double): Double = if (value == 0.0) 0.0 else value
@@ -155,7 +151,6 @@ private fun levelGeometry(
     return LevelBarLevelGeometry(
         position = level.position,
         endFraction = fraction(level.value),
-        crossings = crossingValues.map(::fraction),
         parts = parts,
     )
 }

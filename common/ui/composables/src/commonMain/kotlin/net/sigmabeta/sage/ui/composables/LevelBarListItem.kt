@@ -590,6 +590,7 @@ private fun DrawScope.drawLevelBarContent(
 ) {
     val barTop = BAR_VERTICAL_OVERHANG.toPx()
     val barRadius = BAR_CORNER_RADIUS.toPx()
+    // Only the divider uses this. It keeps its inset while it fades out on a scale that is back at 1.
     val endX = levelBarEndX(
         barWidth = barWidth,
         endFraction = frame.endFraction,
