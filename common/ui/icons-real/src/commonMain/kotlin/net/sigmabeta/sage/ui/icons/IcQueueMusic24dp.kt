@@ -1,0 +1,88 @@
+/*
+ * Copyright 2024 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for SAGE: copied from the Compose material-icons 1.7.3 library; now a SageMaterialVectors extension.
+
+package net.sigmabeta.sage.ui.icons
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType.Companion.NonZero
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap.Companion.Butt
+import androidx.compose.ui.graphics.StrokeJoin.Companion.Bevel
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.unit.dp
+import net.sigmabeta.sage.ui.SageMaterialVectors
+
+internal val SageMaterialVectors.IcQueueMusic24dp: ImageVector
+    get() {
+        if (_icQueueMusic24dp != null) {
+            return _icQueueMusic24dp!!
+        }
+        _icQueueMusic24dp = ImageVector.Builder(
+            name = "AutoMirrored.Filled.QueueMusic",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+            autoMirror = true,
+        ).apply {
+            path(
+                fill = SolidColor(Color.Black),
+                fillAlpha = 1f,
+                stroke = null,
+                strokeAlpha = 1f,
+                strokeLineWidth = 1f,
+                strokeLineCap = Butt,
+                strokeLineJoin = Bevel,
+                strokeLineMiter = 1f,
+                pathFillType = NonZero,
+            ) {
+                moveTo(15.0f, 6.0f)
+                horizontalLineTo(3.0f)
+                verticalLineToRelative(2.0f)
+                horizontalLineToRelative(12.0f)
+                verticalLineTo(6.0f)
+                close()
+                moveTo(15.0f, 10.0f)
+                horizontalLineTo(3.0f)
+                verticalLineToRelative(2.0f)
+                horizontalLineToRelative(12.0f)
+                verticalLineTo(10.0f)
+                close()
+                moveTo(3.0f, 16.0f)
+                horizontalLineToRelative(8.0f)
+                verticalLineToRelative(-2.0f)
+                horizontalLineTo(3.0f)
+                verticalLineTo(16.0f)
+                close()
+                moveTo(17.0f, 6.0f)
+                verticalLineToRelative(8.18f)
+                curveTo(16.69f, 14.07f, 16.35f, 14.0f, 16.0f, 14.0f)
+                curveToRelative(-1.66f, 0.0f, -3.0f, 1.34f, -3.0f, 3.0f)
+                reflectiveCurveToRelative(1.34f, 3.0f, 3.0f, 3.0f)
+                reflectiveCurveToRelative(3.0f, -1.34f, 3.0f, -3.0f)
+                verticalLineTo(8.0f)
+                horizontalLineToRelative(3.0f)
+                verticalLineTo(6.0f)
+                horizontalLineTo(17.0f)
+                close()
+            }
+        }.build()
+        return _icQueueMusic24dp!!
+    }
+
+private var _icQueueMusic24dp: ImageVector? = null
