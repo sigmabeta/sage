@@ -106,8 +106,22 @@ class TelemetryCrashFieldsTest {
             "open@https://…/app.js:12:345\n@https://…/app.js:7:8\nglobal code@https://…/app.js:9:1",
             browserStack("TypeError", "Secret Title", stack),
         )
-        // An anonymous function on top.
-        assertEquals("@https://…/app.js:7:8", browserStack("Error", "x", "@https://app.example.org/app.js:7:8"))
+    }
+
+    @Test
+    fun `a Safari stack can start with native or WASM code and have async frames`() {
+        val frames = "@https://app.example.org/app.js:1:2\nasync play@https://app.example.org/app.js:3:4"
+        val kept = "@https://…/app.js:1:2\nasync play@https://…/app.js:3:4"
+        val first = listOf(
+            "map@[native code]",
+            "@[native code]",
+            "<?>.wasm-function[12]@[wasm code]",
+            "render@wasm-function[12]",
+            "wasm-stub@skiko:wasm-function[12]",
+        )
+
+        assertEquals(kept, browserStack("RuntimeError", "x", frames))
+        first.forEach { assertEquals(kept, browserStack("RuntimeError", "x", "$it\n$frames"), it) }
     }
 
     @Test
@@ -132,6 +146,7 @@ class TelemetryCrashFieldsTest {
         // The message was changed after the stack was made, so where it ends is unknown.
         assertEquals("", browserStack("TypeError", "changed", "TypeError: $message\n$frame"))
         assertEquals("", browserStack("TypeError", "", "Zelda: not found\n$frame"))
+        assertEquals("", browserStack("TypeError", "changed", "alice@https://nas.example.org:1\n$frame"))
     }
 
     @Test

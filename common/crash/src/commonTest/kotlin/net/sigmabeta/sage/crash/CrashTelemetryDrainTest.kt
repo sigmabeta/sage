@@ -369,7 +369,7 @@ class CrashTelemetryDrainTest {
 
     @Test
     fun `a crash the marker covered is not sent again when the marker goes back late`() = runTest {
-        val storage = markedAt(5_000L).apply { failWrites = true }
+        val storage = markedAt(5_000L).apply { failReads = true }
         val consent = FakeTelemetryConsent(initial = false)
         now = 3_000L
         val app = launchApp(storage, Reports(4_000L), consent)
@@ -377,7 +377,8 @@ class CrashTelemetryDrainTest {
         consent.setEnabled(true)
         runCurrent()
         now = 4_500L
-        storage.failWrites = false
+        // Only now are the crashes compared with the marker, and 4000 is no longer later than the clock.
+        storage.failReads = false
         advanceTimeBy(2.minutes)
         assertEquals("3500", storage.raw(MARKER))
         app.cancel()

@@ -90,7 +90,7 @@ object TelemetryCrashFields {
         val frames = afterMessage(name.orEmpty(), message.orEmpty(), stack)
         return when {
             frames != null -> stack(listOf(type) + linesOf(frames).mapNotNull { frame(CHROME_FRAME, it) })
-            FRAMES_ONLY.containsMatchIn(stack) -> stack(linesOf(stack).mapNotNull { frame(FIREFOX_FRAME, it) })
+            isFramesOnly(stack) -> stack(linesOf(stack).mapNotNull { frame(FIREFOX_FRAME, it) })
             else -> ""
         }
     }
@@ -104,6 +104,11 @@ object TelemetryCrashFields {
             .map { stack.substring(it.length) }
             .firstOrNull { it.isEmpty() || it.startsWith('\n') }
     }
+
+    // Firefox and Safari start with a frame. So can V8, if the message looks like one, but only V8 prints
+    // `    at`.
+    private fun isFramesOnly(stack: String): Boolean =
+        FIRST_FRAME.containsMatchIn(stack) && CHROME_AT !in stack
 
     // Only a bounded part is scanned, so a huge stack costs bounded time.
     private fun linesOf(text: String): List<String> = text.take(MAX_STACK_LENGTH * WINDOW_FACTOR).lines()
@@ -123,6 +128,7 @@ object TelemetryCrashFields {
     private const val MAX_TAG_LENGTH = 64
     private const val WINDOW_FACTOR = 8
     private const val TRUNCATED_LINE = "\n$TRUNCATION_MARKER"
+    private const val CHROME_AT = "\n    at "
     private const val OKHTTP = "OkHttp"
 
     // `nas.example.org`, `10.0.0.2:8080` or `nas:8080`.
@@ -158,11 +164,16 @@ object TelemetryCrashFields {
 
     private val CHROME_FRAME = Regex("""^(\s*at $CHROME_FUNCTION)$URL(\)?)\s*$""")
 
-    // SpiderMonkey / JavaScriptCore: `fn@url:1:2`, `fn/<@url:1:2`, `@url:1:2`, `global code@url:1:2`.
-    private const val FIREFOX_FUNCTION = """(?:(?:global|module|eval) code|[\w$.<>/\[\]*-]*)@"""
+    // SpiderMonkey and JavaScriptCore: `fn@url:1:2`, `fn/<@url:1:2`, `async fn@url:1:2`, `global code@url:1:2`,
+    // and `@url:1:2` for a function without a name.
+    private const val FIREFOX_FUNCTION = """(?:(?:global|module|eval) code|(?:async )?[\w$.<>/\[\]*-]*)@"""
 
     private val FIREFOX_FRAME = Regex("""^(\s*$FIREFOX_FUNCTION)$URL()\s*$""")
 
-    // A stack whose first line is a frame, a native one included, has no message in it.
-    private val FRAMES_ONLY = Regex("^$FIREFOX_FUNCTION(?:[A-Za-z][A-Za-z0-9+.-]*://|\\[native code\\])")
+    // JavaScriptCore's frames outside any script: `map@[native code]`, `<?>.wasm-function[12]@[wasm code]`,
+    // `render@wasm-function[12]`, `render@skiko:wasm-function[12]`.
+    private const val NO_SCRIPT = """[^\s@]*@(?:\[(?:native|wasm) code\]|(?:[^\s@]*:)?wasm-function\[\d+\])"""
+
+    // A first line that is a frame.
+    private val FIRST_FRAME = Regex("""^(?:$FIREFOX_FUNCTION[A-Za-z][A-Za-z0-9+.-]*://|$NO_SCRIPT)""")
 }
