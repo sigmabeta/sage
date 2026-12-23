@@ -29,6 +29,7 @@ import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.ImageNameListModel
 import net.sigmabeta.sage.components.LabelRatingStarListModel
 import net.sigmabeta.sage.components.LabelValueListModel
+import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.LoadingItemListModel
 import net.sigmabeta.sage.components.LoadingType
@@ -129,6 +130,8 @@ private fun ListModel.BuiltInContent(sink: ActionSink, debug: Boolean, mod: Modi
         is LabelRatingStarListModel -> LabelRatingListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 
         is LabelValueListModel -> LabelValueListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
+
+        is LevelBarListModel -> LevelBarListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 
         is NameCaptionListModel -> NameCaptionListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 

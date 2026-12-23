@@ -44,3 +44,19 @@ _Avoid_: production build, telemetry build
 The numeric series a server exposes about its own requests and process, collected by whoever runs
 it. They are not **Telemetry**.
 _Avoid_: telemetry, stats
+
+### Level Bar
+
+**Level Bar**:
+A bar that shows one to three **Levels** against a shared start and end value, so their sizes can be
+compared at a glance.
+_Avoid_: progress bar, gauge, fillable bar
+
+**Level**:
+One named value on a **Level Bar**, measured from the bar's start. Levels overlap rather than add up,
+and are declared in priority order: a higher-priority Level covers a lower-priority one.
+_Avoid_: filling, segment, layer
+
+**Excess**:
+The part of a **Level** beyond a visible lower-priority Level, or beyond the bar's end value.
+_Avoid_: overflow, overage

@@ -82,6 +82,13 @@ table. Don't ship it in a user-facing surface.
 
 ## Notes
 
+- The list layout includes two Level Bar samples (`LevelBarListModel`): a plain titled row with
+  three Levels, start and end labels and its legend, owned by the row, and a ViewModel-owned one
+  with Excess past a lower-priority Level and past the end value, showing stripes, an extended
+  scale and the divider. Tapping its legend items sends `ComponentLibraryAction.ToggleLevel`,
+  and the reducer updates `ComponentLibraryConfig.hiddenLevelIds`. Use the row-owned mode when
+  the choice belongs to the row; use the ViewModel-owned mode when the screen's state must own
+  it and survive navigation or other screens.
 - The sample text comes from `componentLibraryContent(seed)`: `StringGenerator` on JVM/Android,
   deterministic placeholders on JS. Pass the same seed for the same text.
 - `ComponentLibraryHost` forces `LocalInspectionMode = true`, so the catalog's synthetic `SourceInfo`s

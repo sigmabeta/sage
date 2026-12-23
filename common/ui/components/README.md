@@ -22,6 +22,16 @@ lives in the consuming UI layer.
   `NameCaptionListModel`, `NameCaptionValueListModel`, `NameCaptionValueActionListModel` (a
   name/caption/value row with a trailing outlined action button and an optional error line),
   `LabelValueListModel`, `LabelRatingStarListModel`, `SectionHeaderListModel`, `SubsectionHeaderListModel`.
+- **Level Bar** — `LevelBarListModel` and its `Level` (`id`, `label`, `value`, `valueText`): a
+  bar with one to three overlapping Levels in priority order against a shared `start`
+  (default `0.0`) and `end`, with optional `title`, `startLabel`, `endLabel` and
+  `barDescription`. `hiddenLevelIds` and `onToggleLevel` are either both absent, so the row owns
+  the hidden Levels and starts with all shown, or both supplied, so the screen's ViewModel owns
+  them. The constructor rejects zero or more than three Levels, duplicate Level ids, an `end`
+  not above `start`, non-finite numbers, and supplying only one of `hiddenLevelIds` and
+  `onToggleLevel`. An empty hidden set and ids that match no Level are accepted. Its renderer in
+  `:common:ui:composables` draws Excess as stripes and extends the scale and moves the end
+  label and divider when a Level passes the end value.
 - **Icon / image rows & grids** — `IconName*`, `IconNameValueListModel` (with `RowGlyph`,
   `ValueIcon` and `StatusTone` for its leading glyph and optional toned value icon),
   `Image/ImageNameCaption*`, `GridImageListModel` (+ `GridImageSize`), `WideItemListModel`,

@@ -1,10 +1,12 @@
 package net.sigmabeta.sage.ui.componentlibrary
 
+import kotlinx.collections.immutable.persistentSetOf
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.CheckableListModel
 import net.sigmabeta.sage.components.DropdownSettingListModel
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.IconNameValueListModel
+import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.RowGlyph
 import net.sigmabeta.sage.components.LoadingItemListModel
@@ -130,6 +132,42 @@ class ComponentLibraryItemsTest {
     }
 
     @Test
+    fun `level bar sample has Excess past a lower Level and past the end value`() {
+        val bars = items(ComponentLibraryLayout.LIST, withExtras = false)
+            .filterIsInstance<LevelBarListModel>()
+        assertTrue(
+            bars.any { bar ->
+                val exceedsEnd = bar.levels.any { it.value > bar.end }
+                val exceedsLower = bar.levels.indices.any { index ->
+                    bar.levels.drop(index + 1).any { lower -> bar.levels[index].value > lower.value }
+                }
+                exceedsEnd && exceedsLower
+            },
+            "has a Level Bar sample with Excess past a Level and past the end",
+        )
+    }
+
+    @Test
+    fun `level bar samples show row-owned and ViewModel-owned modes`() {
+        val bars = items(ComponentLibraryLayout.LIST, withExtras = false)
+            .filterIsInstance<LevelBarListModel>()
+        assertTrue(bars.any { it.hiddenLevelIds == null && it.onToggleLevel == null }, "row-owned sample")
+        assertTrue(bars.any { it.hiddenLevelIds != null && it.onToggleLevel != null }, "ViewModel-owned sample")
+    }
+
+    @Test
+    fun `ViewModel-owned level bar sample follows the configured hidden Levels`() {
+        val config = ComponentLibraryConfig(hiddenLevelIds = persistentSetOf("used"))
+        val bars = componentLibraryItems(config).filterIsInstance<LevelBarListModel>()
+        val viewModelOwned = bars.single { it.hiddenLevelIds != null }
+        assertEquals(setOf("used"), viewModelOwned.hiddenLevelIds?.toSet())
+        assertEquals(
+            ComponentLibraryAction.ToggleLevel("reserved"),
+            checkNotNull(viewModelOwned.onToggleLevel)("reserved"),
+        )
+    }
+
+    @Test
     fun `icon name value rows cover registry, initial, app, active and several tones`() {
         val rows = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<IconNameValueListModel>()
         assertTrue(rows.any { it.leading is RowGlyph.Registry }, "registry glyph variant")
@@ -204,6 +242,7 @@ class ComponentLibraryItemsTest {
             net.sigmabeta.sage.components.ImageNameListModel::class,
             net.sigmabeta.sage.components.LabelRatingStarListModel::class,
             net.sigmabeta.sage.components.LabelValueListModel::class,
+            LevelBarListModel::class,
             net.sigmabeta.sage.components.NameCaptionListModel::class,
             net.sigmabeta.sage.components.NameCaptionCheckboxListModel::class,
             net.sigmabeta.sage.components.NameCaptionValueActionListModel::class,

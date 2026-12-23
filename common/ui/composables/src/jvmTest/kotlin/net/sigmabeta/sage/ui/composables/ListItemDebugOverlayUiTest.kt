@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
@@ -33,7 +32,6 @@ import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.SageComponentStrings
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -70,6 +68,7 @@ class ListItemDebugOverlayUiTest {
             "LabelNoThingyItem",
             "LabelRatingListItem",
             "LabelValueListItem",
+            "LevelBarListItem",
             "LoadingCtaItem",
             "LoadingItem",
             "LoadingLabelValueItem",
@@ -220,16 +219,6 @@ class ListItemDebugOverlayUiTest {
                 assertEquals(expected[x, y], actual[x, y], "pixel ($x, $y)")
             }
         }
-    }
-
-    private fun channelsNearlyEqual(expected: Color, actual: Color, tolerance: Int): Boolean {
-        val expectedArgb = expected.toArgb()
-        val actualArgb = actual.toArgb()
-        fun channel(argb: Int, shift: Int) = (argb shr shift) and 0xFF
-        return abs(channel(expectedArgb, 16) - channel(actualArgb, 16)) <= tolerance &&
-            abs(channel(expectedArgb, 8) - channel(actualArgb, 8)) <= tolerance &&
-            abs(channel(expectedArgb, 0) - channel(actualArgb, 0)) <= tolerance &&
-            abs(channel(expectedArgb, 24) - channel(actualArgb, 24)) <= tolerance
     }
 
     private fun assertColorNear(expected: Color, actual: Color, tolerance: Int, message: String) {

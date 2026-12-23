@@ -81,6 +81,13 @@ class ComponentLibraryReducerTest {
     }
 
     @Test
+    fun `toggle level flips the hidden Level`() {
+        val hidden = start.reduce(ComponentLibraryAction.ToggleLevel("used"))
+        assertEquals(setOf("used"), hidden.hiddenLevelIds.toSet())
+        assertTrue(hidden.reduce(ComponentLibraryAction.ToggleLevel("used")).hiddenLevelIds.isEmpty())
+    }
+
+    @Test
     fun `stepper adjust clamps to range`() {
         val high = start.copy(stepperValue = STEPPER_VALUE_MAX)
         assertEquals(STEPPER_VALUE_MAX, high.reduce(ComponentLibraryAction.AdjustStepper(1)).stepperValue)

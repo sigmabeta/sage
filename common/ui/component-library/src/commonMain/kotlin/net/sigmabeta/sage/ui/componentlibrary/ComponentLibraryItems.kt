@@ -28,6 +28,8 @@ import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.ImageNameListModel
 import net.sigmabeta.sage.components.LabelRatingStarListModel
 import net.sigmabeta.sage.components.LabelValueListModel
+import net.sigmabeta.sage.components.Level
+import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.LoadingItemListModel
 import net.sigmabeta.sage.components.LoadingType
@@ -53,6 +55,8 @@ import net.sigmabeta.sage.ui.composables.DismissibleListModel
 import net.sigmabeta.sage.ui.composables.DraggableListModel
 
 // Labels are plain English: this is a debug-only developer tool, so it has no string ids.
+
+private val toggleLevelAction: (String) -> SageAction = { ComponentLibraryAction.ToggleLevel(it) }
 
 /**
  * The whole gallery for [config]: a Controls section, the showcase for [ComponentLibraryConfig.layout],
@@ -350,6 +354,40 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
                 enabled = config.stepperValue < STEPPER_VALUE_MAX,
                 contentDescription = "Increase ${content.title(14)}",
             ),
+        ),
+    )
+
+    add(SectionHeaderListModel("Level Bar"))
+    add(
+        LevelBarListModel(
+            levelBarId = "cl-level-bar",
+            title = "Memory",
+            levels = persistentListOf(
+                Level(id = "used", label = "Used", value = 12.0, valueText = "12 GB"),
+                Level(id = "reserved", label = "Reserved", value = 18.0, valueText = "18 GB"),
+                Level(id = "budget", label = "Budget", value = 24.0, valueText = "24 GB"),
+            ),
+            start = 0.0,
+            end = 32.0,
+            startLabel = "0 GB",
+            endLabel = "32 GB",
+        ),
+    )
+    add(
+        LevelBarListModel(
+            levelBarId = "cl-level-bar-excess",
+            title = "Memory",
+            levels = persistentListOf(
+                Level(id = "used", label = "Used", value = 40.0, valueText = "40 GB"),
+                Level(id = "reserved", label = "Reserved", value = 10.0, valueText = "10 GB"),
+                Level(id = "budget", label = "Budget", value = 20.0, valueText = "20 GB"),
+            ),
+            start = 0.0,
+            end = 32.0,
+            startLabel = "0 GB",
+            endLabel = "32 GB",
+            hiddenLevelIds = config.hiddenLevelIds,
+            onToggleLevel = toggleLevelAction,
         ),
     )
 
