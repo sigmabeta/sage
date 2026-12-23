@@ -105,11 +105,6 @@ fun LevelBarListItem(
         MaterialTheme.colorScheme.secondary,
         MaterialTheme.colorScheme.tertiary,
     )
-    val emptyColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val outlineColor = MaterialTheme.colorScheme.outline
-    val labelsColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val textColor = MaterialTheme.colorScheme.onBackground
-    val valueColor = MaterialTheme.colorScheme.onTertiaryContainer
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val barDescription = listOfNotNull(
         model.barDescription,
@@ -122,52 +117,82 @@ fun LevelBarListItem(
             .listItemDebugOverlay("LevelBarListItem")
             .labeledRowPadding(padding),
     ) {
-        model.title?.let { title ->
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = textColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = ROW_TEXT_VERTICAL_PADDING),
-            )
-            Spacer(modifier = Modifier.height(TITLE_TO_BAR_SPACING))
-        } ?: Spacer(modifier = Modifier.height(NO_TITLE_TO_BAR_SPACING))
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(LEVEL_BAR_BAR_TAG)
-                .semantics { contentDescription = barDescription },
-        ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(BAR_CANVAS_HEIGHT)
-                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen),
-            ) {
-                drawLevelBar(
-                    geometry = geometry,
-                    levelColors = levelColors,
-                    emptyColor = emptyColor,
-                    borderColor = outlineColor,
-                    rtl = rtl,
-                )
-            }
-            LevelBarLabels(
-                startLabel = model.startLabel,
-                endLabel = model.endLabel,
-                color = labelsColor,
-            )
-        }
-
+        LevelBarTitle(
+            title = model.title,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        LevelBarBar(
+            geometry = geometry,
+            levelColors = levelColors,
+            startLabel = model.startLabel,
+            endLabel = model.endLabel,
+            barDescription = barDescription,
+            rtl = rtl,
+        )
         LevelBarLegend(
             levels = model.levels,
             levelColors = levelColors,
-            textColor = textColor,
-            valueColor = valueColor,
+            textColor = MaterialTheme.colorScheme.onBackground,
+            valueColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+    }
+}
+
+@Composable
+private fun LevelBarTitle(title: String?, color: Color) {
+    if (title != null) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = ROW_TEXT_VERTICAL_PADDING),
+        )
+        Spacer(modifier = Modifier.height(TITLE_TO_BAR_SPACING))
+    } else {
+        Spacer(modifier = Modifier.height(NO_TITLE_TO_BAR_SPACING))
+    }
+}
+
+@Composable
+private fun LevelBarBar(
+    geometry: LevelBarGeometry,
+    levelColors: List<Color>,
+    startLabel: String,
+    endLabel: String,
+    barDescription: String,
+    rtl: Boolean,
+) {
+    val emptyColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val borderColor = MaterialTheme.colorScheme.outline
+    val labelsColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(LEVEL_BAR_BAR_TAG)
+            .semantics { contentDescription = barDescription },
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(BAR_CANVAS_HEIGHT)
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen),
+        ) {
+            drawLevelBar(
+                geometry = geometry,
+                levelColors = levelColors,
+                emptyColor = emptyColor,
+                borderColor = borderColor,
+                rtl = rtl,
+            )
+        }
+        LevelBarLabels(
+            startLabel = startLabel,
+            endLabel = endLabel,
+            color = labelsColor,
         )
     }
 }
@@ -343,37 +368,48 @@ private fun DrawScope.drawLevelBar(
             cornerRadius = CornerRadius(innerRadius, innerRadius),
             style = Stroke(width = borderWidth),
         )
+        drawLevels(geometry, levelColors, rtl, barWidth, barTop, barHeight, barRadius)
+    }
+}
 
-        val gap = LEVEL_GAP.toPx()
-        val maxEndRadius = LEVEL_END_CORNER_RADIUS.toPx()
-        geometry.levels.asReversed().forEach { level ->
-            if (!level.draws) return@forEach
-            val endWidth = kotlin.math.round(level.endFraction * barWidth.toDouble())
-                .toFloat()
-                .coerceIn(0f, barWidth)
-            if (endWidth <= 0f) return@forEach
-            val endRadius = minOf(maxEndRadius, endWidth / 2f)
-            val clearPath = levelPath(
-                rtl = rtl,
-                barWidth = barWidth,
-                width = endWidth + gap,
-                barTop = barTop,
-                barHeight = barHeight,
-                startRadius = barRadius,
-                endRadius = endRadius + gap,
-            )
-            drawPath(path = clearPath, color = Color.Black, blendMode = BlendMode.Clear)
-            val levelPath = levelPath(
-                rtl = rtl,
-                barWidth = barWidth,
-                width = endWidth,
-                barTop = barTop,
-                barHeight = barHeight,
-                startRadius = barRadius,
-                endRadius = endRadius,
-            )
-            drawPath(path = levelPath, color = levelColors[level.position])
-        }
+private fun DrawScope.drawLevels(
+    geometry: LevelBarGeometry,
+    levelColors: List<Color>,
+    rtl: Boolean,
+    barWidth: Float,
+    barTop: Float,
+    barHeight: Float,
+    barRadius: Float,
+) {
+    val gap = LEVEL_GAP.toPx()
+    val maxEndRadius = LEVEL_END_CORNER_RADIUS.toPx()
+    geometry.levels.asReversed().forEach { level ->
+        if (!level.draws) return@forEach
+        val endWidth = kotlin.math.round(level.endFraction * barWidth.toDouble())
+            .toFloat()
+            .coerceIn(0f, barWidth)
+        if (endWidth <= 0f) return@forEach
+        val endRadius = minOf(maxEndRadius, endWidth / 2f)
+        val clearPath = levelPath(
+            rtl = rtl,
+            barWidth = barWidth,
+            width = endWidth + gap,
+            barTop = barTop,
+            barHeight = barHeight,
+            startRadius = barRadius,
+            endRadius = endRadius + gap,
+        )
+        drawPath(path = clearPath, color = Color.Black, blendMode = BlendMode.Clear)
+        val shape = levelPath(
+            rtl = rtl,
+            barWidth = barWidth,
+            width = endWidth,
+            barTop = barTop,
+            barHeight = barHeight,
+            startRadius = barRadius,
+            endRadius = endRadius,
+        )
+        drawPath(path = shape, color = levelColors[level.position])
     }
 }
 
