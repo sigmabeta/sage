@@ -10,4 +10,5 @@ data class ListStateActual(
     val title: TitleBarModel = TitleBarModel(),
     val listItems: ImmutableList<ListModel> = emptyList<ListModel>().toImmutableList(),
     val paginationType: PaginationType = PaginationType.None,
+    val staysAtBottom: Boolean = false,
 )

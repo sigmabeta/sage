@@ -101,6 +101,10 @@ fun GridScreen(
         if (state.paginationType == PaginationType.None) {
             val topPrependState = remember(staggeredState) { staggeredState.asTopPrependState() }
             KeepTopOnPrepend(topPrependState, keys)
+            if (state.staysAtBottom) {
+                val stayAtBottomState = remember(staggeredState) { staggeredState.asStayAtBottomState() }
+                StayAtBottom(stayAtBottomState, keys)
+            }
         }
 
         LazyVerticalStaggeredGrid(
@@ -147,6 +151,10 @@ fun GridScreen(
         } else {
             val topPrependState = remember(gridState) { gridState.asTopPrependState() }
             KeepTopOnPrepend(topPrependState, keys)
+            if (state.staysAtBottom) {
+                val stayAtBottomState = remember(gridState) { gridState.asStayAtBottomState() }
+                StayAtBottom(stayAtBottomState, keys)
+            }
         }
 
         LazyVerticalGrid(
