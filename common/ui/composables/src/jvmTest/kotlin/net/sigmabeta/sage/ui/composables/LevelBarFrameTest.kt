@@ -112,7 +112,8 @@ class LevelBarFrameTest {
             expected.parts.zip(actual.parts).forEach { (wanted, part) ->
                 assertEquals(wanted.startFraction, part.startFraction, ABSOLUTE_DOUBLE, case)
                 assertEquals(wanted.endFraction, part.endFraction, ABSOLUTE_DOUBLE, case)
-                assertEquals(wanted.copy(startFraction = 0.0, endFraction = 0.0), part.copy(startFraction = 0.0, endFraction = 0.0), case)
+                val samePlace = part.copy(startFraction = wanted.startFraction, endFraction = wanted.endFraction)
+                assertEquals(wanted, samePlace, case)
             }
         }
     }

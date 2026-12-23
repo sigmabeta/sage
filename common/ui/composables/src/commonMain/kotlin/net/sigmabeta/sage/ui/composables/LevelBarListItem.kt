@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.Level
@@ -460,7 +461,7 @@ private data class ShownColor(
 private fun DrawScope.drawSwatch(color: Color, shown: Float) {
     val radius = SWATCH_CORNER_RADIUS.toPx()
     if (shown < 1f) {
-        val border = SWATCH_BORDER_WIDTH.toPx()
+        val border = ceil(SWATCH_BORDER_WIDTH.toPx())
         drawRoundRect(
             color = color,
             topLeft = Offset(border / 2f, border / 2f),
@@ -703,10 +704,12 @@ private fun DrawScope.drawLevelPart(
         return
     }
     drawRect(color = emptyColor, topLeft = topLeft, size = partSize)
-    part.tints.forEach { tint ->
-        // Replaces what is below it with the empty colour before tinting, as at full strength.
-        val tinted = levelColors[tint.position].copy(alpha = TINT_ALPHA).compositeOver(emptyColor)
-        drawRect(color = tinted, topLeft = topLeft, size = partSize, alpha = tint.amount)
+    part.tints.forEachIndexed { index, tint ->
+        val tintColor = levelColors[tint.position].copy(alpha = TINT_ALPHA)
+        // The first tint lies on the empty colour. A later one covers the tint below it, so it
+        // brings its own empty colour along.
+        val covering = if (index == 0) tintColor else tintColor.compositeOver(emptyColor)
+        drawRect(color = covering, topLeft = topLeft, size = partSize, alpha = tint.amount)
     }
     if (part.striped < 1f) {
         drawRect(color = color, topLeft = topLeft, size = partSize, alpha = 1f - part.striped)

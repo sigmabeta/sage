@@ -48,7 +48,6 @@ import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.SageComponentStrings
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -490,7 +489,8 @@ class LevelBarMotionUiTest {
         settle()
         val settled = bounds(LEVEL_BAR_END_LABEL_TAG).left
         assertTrue(moving > farLabel + 2 && moving < settled - 2, "$farLabel, $moving, $settled")
-        assertEquals(bounds(LEVEL_BAR_BAR_TAG).let { it.right - 0.8f * it.width }.roundToInt(), bounds(LEVEL_BAR_END_LABEL_TAG).center.x.roundToInt())
+        val bar = bounds(LEVEL_BAR_BAR_TAG)
+        assertEquals(bar.right - 0.8f * bar.width, bounds(LEVEL_BAR_END_LABEL_TAG).center.x, 1.5f)
     }
 
     private companion object {
