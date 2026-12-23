@@ -8,7 +8,7 @@ name: Static analysis
 #     static-analysis:
 #       permissions:
 #         contents: read
-#       uses: <owner>/sage/.github/workflows/static-analysis.yml@v4
+#       uses: <owner>/sage/.github/workflows/static-analysis.yml@v15
 #       with:
 #         cache-url: ${{ vars.GRADLE_CACHE_URL }}
 #       secrets:
@@ -40,7 +40,7 @@ on:
         default: 'true'
       java-version:
         type: string
-        default: '21'
+        default: '25'
       java-distribution:
         type: string
         default: 'temurin'

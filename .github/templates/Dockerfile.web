@@ -24,7 +24,7 @@
 # ---------------------------------------------------------------------------------------------
 # build: the release path only. Kotlin/JS bundle + server distribution, on the build platform.
 # ---------------------------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-jammy AS build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-jammy AS build
 
 ARG NODE_VERSION=22.14.0
 ARG YARN_VERSION=1.22.22
@@ -54,7 +54,7 @@ RUN ./gradlew :apps:server:installDist \
 # ---------------------------------------------------------------------------------------------
 # runtime-base: everything both targets share. No distribution yet.
 # ---------------------------------------------------------------------------------------------
-FROM eclipse-temurin:21-jre-jammy AS runtime-base
+FROM eclipse-temurin:25-jre-jammy AS runtime-base
 
 RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --home-dir /data --no-create-home --shell /usr/sbin/nologin app \

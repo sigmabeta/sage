@@ -7,17 +7,17 @@ plugins {
 
 group = "net.sigmabeta.sage.buildlogic"
 
-// Build-logic only — runs inside the Gradle daemon (JDK 21). Targeting 21 here lets the
-// convention classpath consume Gradle plugins published for Java 21 (e.g. Paparazzi 2.0.0-alpha).
-// This does NOT change app/module targets, which the convention plugins still set to JVM 17.
+// The build logic's own level: it runs inside the Gradle daemon, so Gradle needs this Java or newer. On an
+// older one the build stops at once and names the version, instead of failing later in a module's compile.
+// What the convention plugins compile modules to is SageJava's.
 java {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget = JvmTarget.JVM_21
+        jvmTarget = JvmTarget.JVM_25
         // Always, not behind the `warningsAsErrors` property the conventions read: the build logic is
         // SAGE's own code, and a warning here reaches every app's configuration.
         allWarningsAsErrors = true

@@ -7,7 +7,7 @@ private const val BENCHMARK_TARGET_SDK = 36
 private const val BENCHMARK_BUILD_TYPE = "benchmark"
 
 /**
- * Defaults of a macrobenchmark test module: SDK levels, Java and Kotlin 17, detekt and ktlint, the
+ * Defaults of a macrobenchmark test module: SDK levels, the Java level ([SageJava]), detekt and ktlint, the
  * AndroidX runner with emulator errors suppressed (remove the argument to run on hardware), a
  * self-instrumenting test APK, and a `benchmark` build type matching the app's by name.
  *

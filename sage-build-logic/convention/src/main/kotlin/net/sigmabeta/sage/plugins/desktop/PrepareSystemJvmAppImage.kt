@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.plugins.desktop
 
+import net.sigmabeta.sage.plugins.components.SageJava
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
@@ -19,9 +20,9 @@ import javax.inject.Inject
 /**
  * Turns a jpackage app image into one that runs on the system Java runtime: copies the image without its bundled
  * runtime, launcher helper and launcher binary, and writes a POSIX `sh` launcher in their place. The launcher reads
- * `lib/app/<launcherName>.cfg` the way jpackage's launcher does and runs `java` from `JAVA_HOME`, `/usr/bin/java`
- * or `PATH` with its Java options, classpath, main class and default arguments, then the caller's arguments.
- * Apps need Java 17 or newer.
+ * `lib/app/<launcherName>.cfg` the way jpackage's launcher does and runs `java` with its Java options, classpath, main
+ * class and default arguments, then the caller's arguments. Apps need [SageJava]'s Java or newer, so it runs the first
+ * one new enough of `JAVA_HOME`, `/usr/bin/java`, `PATH` and the distribution's own folders in `/usr/lib/jvm`.
  */
 abstract class PrepareSystemJvmAppImage : DefaultTask() {
     @get:Inject
@@ -86,13 +87,15 @@ abstract class PrepareSystemJvmAppImage : DefaultTask() {
 
 /**
  * The POSIX `sh` launcher for [launcherName], generated from the contents of its jpackage `.cfg` file. [systemJavaPath]
- * is the system Java binary checked between `JAVA_HOME` and `PATH`; it is a parameter so tests can exercise the
- * missing-Java branch on a host that has that file.
+ * is the system Java binary checked between `JAVA_HOME` and `PATH`, and [jvmDirectory] holds the distribution's Java
+ * installations, checked last (`java-25-openjdk-amd64` on Debian and Ubuntu, `java-25-openjdk` on Fedora); they are
+ * parameters so tests don't depend on the Java the host has.
  */
 internal fun systemJvmLauncherScript(
     launcherName: String,
     cfgText: String,
     systemJavaPath: String = "/usr/bin/java",
+    jvmDirectory: String = "/usr/lib/jvm",
 ): String {
     val cfg = parseLauncherConfig(launcherName, cfgText)
     val command = mutableListOf<String>()
@@ -109,7 +112,7 @@ internal fun systemJvmLauncherScript(
     cfg.arguments.forEach { command += shellWord(it) }
     command += "\"\$@\""
 
-    val errorMessage = "$launcherName: no Java runtime found; install Java 17 or newer or set JAVA_HOME."
+    val errorMessage = "$launcherName: no Java runtime found; install Java ${SageJava.VERSION} or newer or set JAVA_HOME."
     val script = buildString {
         appendLine("#!/bin/sh")
         appendLine("# Runs $launcherName on the system Java runtime.")
@@ -138,20 +141,66 @@ internal fun systemJvmLauncherScript(
         appendLine("APPDIR=\$APP_HOME/lib/app")
         appendLine("ROOTDIR=\"\$APP_HOME\"")
         appendLine("export BINDIR APPDIR ROOTDIR")
-        appendLine("if [ -n \"\${JAVA_HOME:-}\" ] && [ -x \"\$JAVA_HOME/bin/java\" ]; then")
-        appendLine("  JAVA=\$JAVA_HOME/bin/java")
-        appendLine("elif [ -x ${singleQuote(systemJavaPath)} ]; then")
-        appendLine("  JAVA=${singleQuote(systemJavaPath)}")
-        appendLine("elif JAVA=\$(command -v java 2>/dev/null) && [ -n \"\$JAVA\" ]; then")
-        appendLine("  :")
-        appendLine("else")
+        append(findJavaScript(systemJavaPath, jvmDirectory))
+        appendLine("find_java || {")
         appendLine("  printf '%s\\n' ${singleQuote(errorMessage)} >&2")
         appendLine("  exit 1")
-        appendLine("fi")
+        appendLine("}")
         appendLine("exec \"\$JAVA\" ${command.joinToString(" ")}")
     }
     return script
 }
+
+/**
+ * The shell functions behind the launcher's `find_java`, which sets `JAVA` to the first new enough Java, or fails.
+ * `is_new_enough` reads the version from the `release` file every OpenJDK build has at its root, following
+ * `/usr/bin/java`'s links to get there, and starts the Java to ask it only when that file doesn't say.
+ */
+private fun findJavaScript(systemJavaPath: String, jvmDirectory: String): String = $$"""
+    |# Whether $1 is a Java this app runs on.
+    |is_new_enough() {
+    |  [ -f "$1" ] && [ -x "$1" ] || return 1
+    |  java_file=$1
+    |  if [ -L "$java_file" ]; then
+    |    java_file=$(readlink -f "$java_file") || java_file=$1
+    |  fi
+    |  java_release=${java_file%/bin/java}/release
+    |  java_version=
+    |  if [ -f "$java_release" ] && [ -r "$java_release" ]; then
+    |    while IFS= read -r line || [ -n "$line" ]; do
+    |      case "$line" in
+    |        JAVA_VERSION=*)
+    |          java_version=${line#JAVA_VERSION=}
+    |          java_version=${java_version#\"}
+    |          break
+    |          ;;
+    |      esac
+    |    done < "$java_release"
+    |  fi
+    |  if [ -z "$java_version" ]; then
+    |    java_output=$("$1" -version 2>&1) || return 1
+    |    case "$java_output" in
+    |      *' version "'*) java_version=${java_output#*' version "'} ;;
+    |    esac
+    |  fi
+    |  java_major=${java_version%%[!0-9]*}
+    |  [ -n "$java_major" ] && [ "$java_major" -ge $${SageJava.VERSION.majorVersion} ]
+    |}
+    |find_java() {
+    |  if [ -n "${JAVA_HOME:-}" ]; then
+    |    JAVA=$JAVA_HOME/bin/java
+    |    is_new_enough "$JAVA" && return
+    |  fi
+    |  JAVA=$${singleQuote(systemJavaPath)}
+    |  is_new_enough "$JAVA" && return
+    |  JAVA=$(command -v java 2>/dev/null) && is_new_enough "$JAVA" && return
+    |  for JAVA in $${singleQuote(jvmDirectory)}/*/bin/java; do
+    |    is_new_enough "$JAVA" && return
+    |  done
+    |  return 1
+    |}
+    |
+""".trimMargin()
 
 private class LauncherConfig(
     val classpath: List<String>,

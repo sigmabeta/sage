@@ -56,6 +56,7 @@ class PrepareSystemJvmAppImageTest {
     private fun fakeJavaHome(root: File): File {
         val home = File(root, "java home")
         val java = File(home, "bin/java")
+        write(File(home, "release"), "IMPLEMENTOR=\"demo\"\nJAVA_VERSION=\"25.0.5\"\n")
         write(
             java,
             """
@@ -67,6 +68,64 @@ class PrepareSystemJvmAppImageTest {
         )
         makeExecutable(java)
         return home
+    }
+
+    /**
+     * A fake Java at [home] that prints its own [version] when it runs an app, and says it is that version in its
+     * `release` file or, without [releaseFile], only when asked with `-version`.
+     */
+    private fun fakeJava(home: File, version: String, releaseFile: Boolean = true): File {
+        val java = File(home, "bin/java")
+        val answer = if (releaseFile) {
+            write(File(home, "release"), "IMPLEMENTOR=\"demo\"\nJAVA_VERSION=\"$version\"\nOS_NAME=\"Linux\"\n")
+            "echo 'the release file already says the version' >&2; exit 1"
+        } else {
+            """printf 'Picked up JAVA_TOOL_OPTIONS: -Ddemo=1\nopenjdk version "$version" 2026-01-20\n' >&2; exit 0"""
+        }
+        write(
+            java,
+            """
+            #!/bin/sh
+            if [ "${'$'}1" = -version ]; then $answer; fi
+            echo 'ran $version'
+            """.trimIndent() + "\n",
+        )
+        makeExecutable(java)
+        return java
+    }
+
+    /**
+     * Runs the launcher where the only Javas are the given ones: [javaHome], [system] as `/usr/bin/java`, [onPath]
+     * and the folders of [jvmDirectory] as `/usr/lib/jvm`.
+     */
+    private fun launch(root: File, javaHome: File? = null, system: File? = null, onPath: File? = null, jvmDirectory: File? = null): RunResult {
+        val cfg = """
+            [Application]
+            app.classpath=${'$'}APPDIR/app.jar
+            app.mainclass=com.example.MainKt
+        """.trimIndent()
+        val missing = File(root, "missing")
+        val script = File(root, "app/bin/demo")
+        write(script, systemJvmLauncherScript("demo", cfg, (system ?: missing).absolutePath, (jvmDirectory ?: missing).absolutePath))
+
+        val path = File(root, "path dir").also { it.mkdirs() }
+        listOf("dirname", "readlink").forEach { Files.createSymbolicLink(File(path, it).toPath(), findExecutable(it).toPath()) }
+        if (onPath != null) Files.createSymbolicLink(File(path, "java").toPath(), onPath.toPath())
+        return run(
+            listOf("/bin/sh", script.absolutePath),
+            env = mapOf("JAVA_HOME" to javaHome?.absolutePath, "PATH" to path.absolutePath, "APPDIR" to null, "BINDIR" to null),
+        )
+    }
+
+    private fun assertRan(version: String, run: RunResult) {
+        assertEquals(0, run.exitCode, run.stderr)
+        assertEquals(listOf("ran $version"), run.outputLines(), run.stderr)
+        assertEquals("", run.stderr)
+    }
+
+    private fun assertNoJava(run: RunResult) {
+        assertEquals(1, run.exitCode, run.stdout)
+        assertEquals("demo: no Java runtime found; install Java 25 or newer or set JAVA_HOME.\n", run.stderr)
     }
 
     private data class RunResult(val exitCode: Int, val stdout: String, val stderr: String) {
@@ -230,47 +289,6 @@ class PrepareSystemJvmAppImageTest {
     }
 
     @Test
-    fun `fails clearly when no Java runtime is found`() {
-        val root = tempDir()
-        val image = File(root, "source")
-        val cfg = """
-            [Application]
-            app.classpath=${'$'}APPDIR/app.jar
-            app.mainclass=com.example.MainKt
-        """.trimIndent() + "\n"
-        writeImage(image, cfg)
-        val output = File(root, "prepared")
-        prepareImage(image, output)
-
-        // Point the system-Java candidate somewhere that cannot exist, so the missing-Java branch is reachable even
-        // on a host with /usr/bin/java.
-        val script = File(output, "bin/demo")
-        script.writeText(systemJvmLauncherScript("demo", cfg, systemJavaPath = File(root, "missing-java").absolutePath))
-        makeExecutable(script)
-
-        val fakePath = File(root, "path").also { it.mkdirs() }
-        val dirname = findExecutable("dirname")
-        val readlink = findExecutable("readlink")
-        Files.createSymbolicLink(File(fakePath, "dirname").toPath(), dirname.toPath())
-        Files.createSymbolicLink(File(fakePath, "readlink").toPath(), readlink.toPath())
-
-        val run = run(
-            listOf("/bin/sh", script.absolutePath),
-            env = mapOf(
-                "JAVA_HOME" to null,
-                "PATH" to fakePath.absolutePath,
-                "APPDIR" to null,
-                "BINDIR" to null,
-            ),
-        )
-
-        assertTrue(run.exitCode != 0, run.stdout)
-        assertTrue("demo: no Java runtime found" in run.stderr, run.stderr)
-        assertTrue("Java 17 or newer" in run.stderr && "JAVA_HOME" in run.stderr, run.stderr)
-        assertTrue("default-jre" !in run.stderr && "java17-runtime" !in run.stderr, run.stderr)
-    }
-
-    @Test
     fun `rejects a missing launcher config and an unsupported config shape`() {
         val root = tempDir()
         val image = File(root, "source")
@@ -292,4 +310,63 @@ class PrepareSystemJvmAppImageTest {
         }
         assertTrue("no app.mainclass or app.mainjar" in unsupported.message.orEmpty(), unsupported.message)
     }
+
+    @Test
+    fun `the launcher takes the first new enough Java of JAVA_HOME, the system's and PATH`() {
+        fun root() = tempDir()
+
+        root().let { assertRan("25.0.5", launch(it, javaHome = home(fakeJava(File(it, "a b"), "25.0.5")), system = fakeJava(File(it, "s"), "26"))) }
+        root().let { assertRan("26-ea", launch(it, javaHome = home(fakeJava(File(it, "h"), "26-ea")))) }
+        root().let { assertRan("25", launch(it, javaHome = home(fakeJava(File(it, "h"), "21.0.9")), system = fakeJava(File(it, "s"), "25"))) }
+        root().let {
+            val old = fakeJava(File(it, "h"), "1.8.0_472")
+            assertRan("26.0.1", launch(it, javaHome = home(old), system = old, onPath = fakeJava(File(it, "p's"), "26.0.1")))
+        }
+    }
+
+    @Test
+    fun `the launcher falls back to the distribution's Java folders`() {
+        listOf(
+            listOf("java-1.21.0-openjdk-amd64", "java-21-openjdk-amd64", "java-25-openjdk-amd64"),
+            listOf("java-21-openjdk", "java-25-openjdk"),
+            listOf("java 21 \"old\"", "java 25's \$HOME"),
+        ).forEach { folders ->
+            val root = tempDir()
+            val jvm = File(root, "usr lib/jvm's")
+            folders.dropLast(1).forEach { fakeJava(File(jvm, it), "21.0.9") }
+            fakeJava(File(jvm, folders.last()), "25.0.5")
+            // A folder a removed package left behind, as Fedora's do.
+            File(jvm, "java-17-openjdk").mkdirs()
+
+            val old = File(jvm, "${folders.first()}/bin/java")
+            assertRan("25.0.5", launch(root, javaHome = home(old), system = old, onPath = old, jvmDirectory = jvm))
+        }
+    }
+
+    @Test
+    fun `the launcher asks a Java without a release file for its version`() {
+        val root = tempDir()
+        val old = fakeJava(File(root, "old"), "21.0.9", releaseFile = false)
+        val broken = File(root, "broken/bin/java").also {
+            write(it, "#!/bin/sh\necho 'version \"99\"'\nexit 1\n")
+            makeExecutable(it)
+        }
+        val new = fakeJava(File(root, "new"), "25.0.5", releaseFile = false)
+
+        assertRan("25.0.5", launch(root, javaHome = home(old), system = broken, onPath = new))
+    }
+
+    @Test
+    fun `the launcher stops with its message when every Java is too old, or there is none`() {
+        val root = tempDir()
+        val jvm = File(root, "jvm")
+        val old = fakeJava(File(jvm, "java-21-openjdk-amd64"), "21.0.9")
+        assertNoJava(launch(root, javaHome = home(old), system = old, onPath = old, jvmDirectory = jvm))
+
+        assertNoJava(launch(tempDir()))
+        val empty = tempDir()
+        assertNoJava(launch(empty, javaHome = File(empty, "gone"), jvmDirectory = File(empty, "jvm").also { it.mkdirs() }))
+    }
+
+    private fun home(java: File): File = java.parentFile.parentFile
 }

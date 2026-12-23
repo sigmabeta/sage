@@ -96,7 +96,7 @@ jobs:
   static-analysis:
     permissions:
       contents: read
-    uses: <owner>/sage/.github/workflows/static-analysis.yml@v4
+    uses: <owner>/sage/.github/workflows/static-analysis.yml@v15
     with:
       tasks: ktlintCheck detekt androidApiCheck
       pre-script: sage/scripts/check-user-facing-strings.sh --string-id-type AppStringId

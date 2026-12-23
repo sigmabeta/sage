@@ -1,6 +1,7 @@
 # Convention plugins
 
-Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.jvm`, `sage.kmp`) auto-apply detekt and ktlint and configure JVM 17.
+Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.jvm`, `sage.kmp`) auto-apply detekt and ktlint and configure Java 25, the level
+`SageJava.kt` sets for every module.
 
 | Plugin ID | Use for | Auto-deps |
 |-----------|---------|-----------|
@@ -19,7 +20,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
 | `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](../sage-build-logic/sage-settings/README.md)) | the Android and Kotlin plugins on the classpath, repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
 | `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension (each platform's version, and whether the build is a nightly); `printAppVersion`; the helpers on the build script's classpath |
-| `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion` |
+| `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion`, the [runtime image's modules](#desktop-runtime) |
 | `sage.jvm.app` | The modules of a JVM service or command-line tool (alongside `sage.jvm`) | `sage.app.versioning`, `Implementation-Version` in every jar's manifest, `printAppVersion` defaulting to desktop |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 | `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo` (`WebBuildInfo` + `build-info.js`), `checkWebIndexHtml`, bundle variants |
@@ -42,7 +43,7 @@ name contains a `:`. Windows refuses that as a file name, so a JVM compile on Wi
 
 - `com.android.library` + `org.jetbrains.kotlin.android` + `dev.detekt` (detekt 2)
 - compileSdk 37, build tools 36.0.0, NDK 29.0.14206865, minSdk 26 (see [Android SDK packages](consuming-sage.md#android-sdk-packages))
-- JVM 17 source/target compatibility
+- Java 25 source/target compatibility
 - `detekt-config.yml` from repo root
 
 ## What `sage.android.native` configures
@@ -97,7 +98,7 @@ an NDK at least as new as the others need.
 ## What `sage.jvm` configures
 
 - `org.jetbrains.kotlin.jvm` + `dev.detekt` (detekt 2) and ktlint
-- JVM 17 source/target compatibility
+- Java 25 source/target compatibility
 - `androidApiCheck`, which `check` runs: the module's main classes against the Android API at minSdk 26
 
 A plain JVM module can end up on an Android app's classpath, and nothing else catches a `java.*` call Android
@@ -149,9 +150,9 @@ macrobenchmark module repeat. They set it when applied, so the module's own `and
 
 | Plugin | Sets |
 |--------|------|
-| `sage.android.app` | `com.android.application`; compileSdk 37, minSdk 26, targetSdk 36; [standard versioning](app-versioning.md) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 17; detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
+| `sage.android.app` | `com.android.application`; compileSdk 37, minSdk 26, targetSdk 36; [standard versioning](app-versioning.md) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 25; detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
 | `sage.compose.android.app` | `sage.android.app`, the Compose compiler plugin and `buildFeatures.compose` |
-| `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 17, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release` |
+| `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 25, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release` |
 
 Unlike the library plugins they leave the NDK version and the test fork count to the module, and
 `sage.compose.android.app` adds no dependencies and no stability configuration. Like them, they apply the
@@ -463,7 +464,7 @@ compose.desktop.application {
     nativeDistributions {
         targetFormats(TargetFormat.Deb, TargetFormat.Dmg, TargetFormat.Msi)
         packageName = "myapp"
-        // No packageVersion: sage.desktop.app sets it.
+        // No packageVersion and no includeAllModules: sage.desktop.app sets both.
     }
 }
 ```
@@ -518,34 +519,64 @@ A version the app sets itself wins, format by format, in Compose's own order: th
 `nativeDistributions.packageVersion`. A macOS build version (`macOS.packageBuildVersion`,
 `macOS.dmgPackageBuildVersion`, …) likewise wins for the build version only. `project.version` does not count.
 
-**Linux system Java packages.** SAGE compiles JVM modules to Java 17 bytecode, so desktop apps need Java 17 or newer
+<a id="desktop-runtime"></a>
+**The bundled runtime's modules.** The runtime image (`createRuntimeImage`, which `createDistributable` and the macOS
+and Windows installers bundle) holds every module the building JDK lists with `java --list-modules`, except `jdk.jlink`,
+`jdk.jpackage` and the incubator modules (`jdk.incubator.*`). An app declares nothing: a module that only reflection or
+a service loader needs can't be missing from the packaged app. The two tools are left out because a JDK built without a `jmods`
+folder, such as Temurin 25, links from its own runtime image and refuses to put `jdk.jlink` in another; the rule is the
+same on a JDK that has `jmods`, so the image doesn't depend on which one built it.
+
+- `includeAllModules = true` means the same as the default. Compose alone would pass jlink the whole listing, which
+  fails on a JDK without `jmods`, so drop the line.
+- To choose the modules, list them in Compose's own block. As in Compose, `modules("java.sql")` adds to its four
+  (`java.base`, `java.desktop`, `java.logging`, `jdk.crypto.ec`) and `modules = arrayListOf(...)` replaces them. The image
+  then gets exactly that list and what it requires. A list equal to Compose's four counts as no choice.
+
+**Native access.** Skiko loads its library with `System.load`, which Java 24 and newer warn about, so the plugin adds
+`--enable-native-access=ALL-UNNAMED` to the application's `jvmArgs` unless the app already has it. `run`, the packaged
+launchers and the Linux script below all take it from there.
+
+**Linux system Java packages.** SAGE compiles JVM modules to Java 25 bytecode, so desktop apps need Java 25 or newer
 on Linux. On a Linux host, `packageDeb` and `packageRpm` don't bundle a JVM. They package a prepared copy of
 `createDistributable`'s app image (`prepareSystemJvmAppImage`): the same files without `lib/runtime`,
-`lib/libapplauncher.so` and the jpackage launcher, which is replaced by a POSIX `sh` script. The script runs
-`$JAVA_HOME/bin/java`, `/usr/bin/java` or `java` on `PATH` with the app's cfg Java options, classpath, main class
-(or main jar) and default arguments, then its own arguments; if no Java runtime is found it prints a clear error
-naming the app and suggesting installing Java 17 or newer or setting `JAVA_HOME`. The packages depend on the
-distribution's Java runtime through jpackage's `--linux-package-deps`: `java17-runtime` for deb (the Debian/Ubuntu
-virtual package that resolves to a supported full GUI OpenJDK 17+ JRE, provided by `openjdk-17-jre`,
-`openjdk-21-jre` and others), and `java` for rpm (Fedora's full GUI Java requirement, currently OpenJDK 21/25). The
-packages pass `--linux-shortcut` so jpackage creates the `.desktop` entry, `xdg-desktop-menu` install/uninstall
-scriptlets and an `xdg-utils` dependency. SAGE also wraps jpackage through the task's `javaHome` to keep the app's
-icon (from `linux.iconFile`, or Compose's default icon): the wrapper copies `<launcherName>.png` into Compose's
-otherwise empty `--resource-dir` before running the real jpackage, because Compose appends that `--resource-dir` after
-free arguments and jpackage ignores `--icon` when given an app image.
+`lib/libapplauncher.so` and the jpackage launcher, which is replaced by a POSIX `sh` script. The script runs the app's cfg
+Java options, classpath, main class (or main jar) and default arguments, then its own arguments, on the first Java that
+is 25 or newer of:
 
-Override the package dependency names in `sageDesktopApp` when the app needs different packages; a blank value omits
-the flag:
+1. `$JAVA_HOME/bin/java`
+2. `/usr/bin/java`
+3. the first `java` on `PATH`
+4. the distribution's installations, `/usr/lib/jvm/*/bin/java`, for a machine whose default Java is older
+
+It reads a Java's version from the `release` file in its home, and runs `java -version` only when that file doesn't say.
+If none fits it prints a clear error naming the app and suggesting installing Java 25 or newer or setting `JAVA_HOME`.
+
+The packages depend on the distribution's Java runtime through jpackage's `--linux-package-deps`:
+
+| Package | Default | Why |
+|---------|---------|-----|
+| deb | `openjdk-25-jre \| java-runtime (>= 25)` | apt installs `openjdk-25-jre` (in Debian 13, and in Ubuntu's updates from 22.04 on) unless something already provides `java-runtime` 25 or newer, as their later `openjdk-<N>-jre` packages do. Their Java 25 no longer provides an unversioned `java25-runtime`. |
+| rpm | `(java >= 1:25 or java-25-openjdk)` | Fedora's `java-<N>-openjdk` packages provide `java` with epoch 1. The name covers a distribution that numbers `java` otherwise. |
+
+The packages pass `--linux-shortcut` so jpackage creates the `.desktop` entry,
+`xdg-desktop-menu` install/uninstall scriptlets and an `xdg-utils` dependency. SAGE also wraps jpackage through the task's
+`javaHome` to keep the app's icon (from `linux.iconFile`, or Compose's default icon): the wrapper copies
+`<launcherName>.png` into Compose's otherwise empty `--resource-dir` before running the real jpackage, because Compose
+appends that `--resource-dir` after free arguments and jpackage ignores `--icon` when given an app image.
+
+Override the package dependencies in `sageDesktopApp` when the app needs different ones, in the package format's own
+syntax; a blank value omits the flag:
 
 ```kotlin
 sageDesktopApp {
     buildInfoPackage.set("com.example.desktop")
-    linuxDebDepends.set("openjdk-21-jre") // default: java17-runtime
-    linuxRpmRequires.set("java-21-openjdk") // default: java
+    linuxDebDepends.set("openjdk-26-jre | java-runtime (>= 26)")
+    linuxRpmRequires.set("java >= 1:26")
 }
 ```
 
-macOS and Windows packages and `createDistributable` itself are unchanged and still bundle their runtime; no JVM is
+macOS and Windows packages and `createDistributable` itself bundle their runtime; no JVM is
 bundled in deb or rpm.
 
 Nothing here runs git while the build configures, and it all works with the configuration cache;
