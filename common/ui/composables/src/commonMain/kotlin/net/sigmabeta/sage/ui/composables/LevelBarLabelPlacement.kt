@@ -53,3 +53,29 @@ internal fun levelBarEndX(
         .toFloat()
         .coerceIn(minInset, (barWidth - minInset).coerceAtLeast(minInset))
 }
+
+/**
+ * Whether the start label should be shown at this [gap], given whether it is [shown] now. It hides
+ * when the gap falls below [hideBelow] and returns once the gap reaches [showFrom], so a gap that
+ * hovers between the two does not make it flicker. The labels always fit on a scale that is not
+ * [extended].
+ */
+internal fun levelBarStartLabelShown(
+    shown: Boolean,
+    gap: Float,
+    hideBelow: Float,
+    showFrom: Float,
+    extended: Boolean,
+): Boolean = when {
+    !extended -> true
+    gap < hideBelow -> false
+    gap >= showFrom -> true
+    else -> shown
+}
+
+/**
+ * The start label's opacity while its [fade] runs: never more than the [gap] allows, so the end
+ * label does not reach it before it has gone.
+ */
+internal fun levelBarStartLabelOpacity(fade: Float, gap: Float, hideBelow: Float): Float =
+    if (hideBelow > 0f) minOf(fade, (gap / hideBelow).coerceIn(0f, 1f)) else fade

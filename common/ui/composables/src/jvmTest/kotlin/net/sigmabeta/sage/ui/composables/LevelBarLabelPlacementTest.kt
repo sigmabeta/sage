@@ -99,4 +99,36 @@ class LevelBarLabelPlacementTest {
         assertEquals(15.875f, under.gap)
         assertFalse(under.startLabelVisible)
     }
+
+    private fun startLabelShown(shown: Boolean, gap: Float, extended: Boolean = true): Boolean =
+        levelBarStartLabelShown(shown, gap, hideBelow = 16f, showFrom = 24f, extended = extended)
+
+    @Test
+    fun `the start label hides below 16 and returns at 24`() {
+        assertTrue(startLabelShown(shown = true, gap = 16f))
+        assertFalse(startLabelShown(shown = true, gap = 15.9f))
+        assertFalse(startLabelShown(shown = false, gap = 23.9f))
+        assertTrue(startLabelShown(shown = false, gap = 24f))
+    }
+
+    @Test
+    fun `between 16 and 24 the start label keeps its state`() {
+        assertTrue(startLabelShown(shown = true, gap = 20f))
+        assertFalse(startLabelShown(shown = false, gap = 20f))
+    }
+
+    @Test
+    fun `a scale that is not extended always shows the start label`() {
+        assertTrue(startLabelShown(shown = false, gap = 16f, extended = false))
+    }
+
+    @Test
+    fun `the start label opacity is capped by the gap`() {
+        fun opacity(fade: Float, gap: Float) = levelBarStartLabelOpacity(fade, gap, hideBelow = 16f)
+        assertEquals(1f, opacity(fade = 1f, gap = 16f))
+        assertEquals(1f, opacity(fade = 1f, gap = 300f))
+        assertEquals(0.5f, opacity(fade = 1f, gap = 8f))
+        assertEquals(0.25f, opacity(fade = 0.25f, gap = 8f))
+        assertEquals(0f, opacity(fade = 1f, gap = -4f))
+    }
 }
