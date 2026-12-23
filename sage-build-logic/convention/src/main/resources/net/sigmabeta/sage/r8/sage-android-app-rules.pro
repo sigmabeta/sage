@@ -7,7 +7,8 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# Without these a nested class's simpleName includes its outer class.
+# What a nested class's simpleName is read from. These keep attributes, not names: a class no keep rule matches is still
+# renamed, and simpleName leaves out the outer class only when a plain -keep matches both the outer and the nested class.
 -keepattributes InnerClasses,EnclosingMethod
 
 # Crash reports and Telemetry's crash Events name the exception.

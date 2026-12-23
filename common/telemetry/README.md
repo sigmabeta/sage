@@ -340,18 +340,23 @@ classes that log, so an Android app, whose release `sage.android.app` minifies b
 must keep those names in its `proguard-rules.pro`:
 
 ```proguard
-# Route keys passed to recordScreenView and recordSearch, and every class that logs errors.
+# Every class that logs errors, and route keys that are top-level classes.
 -keepnames class com.example.myapp.**
+
+# Route keys nested in another class, as in MyScreen above.
+-keep class com.example.myapp.MyScreen
+-keep class com.example.myapp.MyScreen$*
 ```
 
-Without it those Events carry obfuscated names that change with every release. Action and detail
-names need no rule.
+Without the first rule those Events carry obfuscated names that change with every release. A nested route key needs the
+other two as well: with `-keepnames` alone R8 can drop the link to the outer class, and `Home` is sent as
+`MyScreen$Home`. Action and detail names need no rule.
 
 A `crash` Event is sent as the minified app sees it:
 
 - `exception_class` is readable for every exception, a library's included:
   [`sage.android.app`'s shared rules](../../docs/convention-plugins.md#minified-releases) keep their names.
-- In `stack`, exceptions, SAGE's classes and, with the rule above, the app's are readable, but `-keepnames class` keeps
+- In `stack`, exceptions, SAGE's classes and, with the rules above, the app's are readable, but `-keepnames class` keeps
   no method names. The shared rules keep line numbers and replace every file name with `SourceFile`. Inlined frames are
   missing.
 

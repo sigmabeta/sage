@@ -146,7 +146,9 @@ Named at the root, `androidApiCheck` runs in every project that has it and is ig
 ## What the app and benchmark plugins configure
 
 `sage.android.app`, `sage.compose.android.app` and `sage.android.benchmark` set what an application and its
-macrobenchmark module repeat. They set it when applied, so the module's own `android {}` block overrides any of it.
+macrobenchmark module repeat. They set these defaults when applied, so the module's own `android {}` block overrides them.
+Two parts of `sage.android.app`'s [minified releases](#minified-releases) come after that block instead: resource
+shrinking is switched off for unminified build types, and SAGE's shared R8 rules are added to every minified variant.
 
 | Plugin | Sets |
 |--------|------|
@@ -168,7 +170,8 @@ with `initWith(getByName("release"))` inherits both. The app declares nothing in
 - AGP's `proguard-android-optimize.txt`;
 - the module's `proguard-rules.pro`, when it exists;
 - SAGE's shared rules, in every minified variant. They keep line numbers in stack traces (with file names replaced by
-  `SourceFile`), nested classes' simple names, and the class names of exceptions and Voyager screens;
+  `SourceFile`), the class names of exceptions and Voyager screens, and the attributes a nested class's simple name is
+  read from. The attributes keep no name: a class that no keep rule matches is still renamed;
 - the rules libraries ship.
 
 An app's `proguard-rules.pro` holds only what is specific to the app. One that sends Telemetry
@@ -183,6 +186,9 @@ android {
     }
 }
 ```
+
+Do it in the `android {}` block: a module that turns minification off later, in its own `finalizeDsl` or `beforeVariants`,
+is not covered.
 
 `isShrinkResources = false` alone keeps R8. Because of the opt-out, `isShrinkResources = true` on an unminified build
 type is ignored, where AGP by itself would fail the build.
