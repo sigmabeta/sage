@@ -407,35 +407,58 @@ class LevelBarListItemUiTest {
         val barMiddleY = barBodyTop + barHeight / 2f
         val pixels = onNodeWithTag("row").captureToImage().toPixelMap()
         val minInset = 1f * densityValue
-        val endX = kotlin.math.round(0.8 * barWidth.toDouble()).toFloat().coerceIn(
-            minInset,
-            (barWidth - minInset).coerceAtLeast(minInset),
-        )
+        val endX = kotlin.math.round(0.8 * barWidth.toDouble()).toFloat()
+            .coerceIn(minInset, (barWidth - minInset).coerceAtLeast(minInset))
         val dividerX = barLeft + endX
-        fun pixelAt(x: Float, y: Float): Color = pixels[
-            x.roundToInt().coerceIn(0, pixels.width - 1),
-            y.roundToInt().coerceIn(0, pixels.height - 1),
-        ]
-        val above = pixelAt(dividerX, barBodyTop - 2f * densityValue)
+        assertDividerOverhangAndGap(scheme, pixels, densityValue, dividerX, barBodyTop, barHeight, barMiddleY)
+        assertStripedPastDivider(scheme, pixels, densityValue, barLeft, barWidth, barMiddleY, dividerX)
+    }
+
+    private fun PixelMap.colorAtPixel(x: Float, y: Float): Color = this[
+        x.roundToInt().coerceIn(0, width - 1),
+        y.roundToInt().coerceIn(0, height - 1),
+    ]
+
+    private fun assertDividerOverhangAndGap(
+        scheme: ColorScheme,
+        pixels: PixelMap,
+        densityValue: Float,
+        dividerX: Float,
+        barBodyTop: Float,
+        barHeight: Float,
+        barMiddleY: Float,
+    ) {
+        val above = pixels.colorAtPixel(dividerX, barBodyTop - 2f * densityValue)
         assertTrue(
             channelsNearlyEqual(scheme.onBackground, above, tolerance = 8),
             "divider should extend above the bar: expected ${scheme.onBackground} got $above",
         )
-        val below = pixelAt(dividerX, barBodyTop + barHeight + 2f * densityValue)
+        val below = pixels.colorAtPixel(dividerX, barBodyTop + barHeight + 2f * densityValue)
         assertTrue(
             channelsNearlyEqual(scheme.onBackground, below, tolerance = 8),
             "divider should extend below the bar: expected ${scheme.onBackground} got $below",
         )
-        val leftGap = pixelAt(dividerX - 2f * densityValue, barMiddleY)
+        val leftGap = pixels.colorAtPixel(dividerX - 2f * densityValue, barMiddleY)
         assertTrue(
             channelsNearlyEqual(scheme.background, leftGap, tolerance = 4),
             "clear gap left of divider: expected ${scheme.background} got $leftGap",
         )
-        val rightGap = pixelAt(dividerX + 2f * densityValue, barMiddleY)
+        val rightGap = pixels.colorAtPixel(dividerX + 2f * densityValue, barMiddleY)
         assertTrue(
             channelsNearlyEqual(scheme.background, rightGap, tolerance = 4),
             "clear gap right of divider: expected ${scheme.background} got $rightGap",
         )
+    }
+
+    private fun assertStripedPastDivider(
+        scheme: ColorScheme,
+        pixels: PixelMap,
+        densityValue: Float,
+        barLeft: Float,
+        barWidth: Float,
+        barMiddleY: Float,
+        dividerX: Float,
+    ) {
         val yIndex = barMiddleY.toInt()
         val gapEdge = round(dividerX + 3f * densityValue).toInt() + 1
         val rightEdge = round(barLeft + barWidth - 2f * densityValue).toInt()
