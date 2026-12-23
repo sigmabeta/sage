@@ -9,7 +9,7 @@ name: Web
 #     web:
 #       permissions:
 #         contents: read
-#       uses: <owner>/sage/.github/workflows/web.yml@v5
+#       uses: <owner>/sage/.github/workflows/web.yml@v15
 #       with:
 #         cache-url: ${{ vars.GRADLE_CACHE_URL }}
 #       secrets:
