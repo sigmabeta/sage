@@ -3,8 +3,8 @@
 > Write a file so a reader sees the old content or the new content, never half of it.
 
 A plain-JVM module with no SAGE and no third-party dependencies. Desktop, CLI and
-server code use it directly; a multiplatform module depends on it from its JVM
-source set only (it is not a `commonMain` dependency).
+server code use it directly; a multiplatform module depends on it from `jvmMain`,
+or from `jvmSharedMain` if Android needs it too (it is not a `commonMain` dependency).
 
 ## Contents
 
@@ -37,6 +37,6 @@ AtomicFiles.replace(staged, target)
 
 - **Plugin:** `sage.jvm`
 - **Targets:** JVM only, so desktop, CLI and server code can use it directly; a KMP module depends on it from
-  its JVM source set
+  `jvmMain` or `jvmSharedMain`
 - **Source sets:** `main`, `test`
 - **Dependencies:** none (leaf); tests use JUnit 4

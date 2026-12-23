@@ -23,6 +23,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `connectivity` | `net.sigmabeta.sage:connectivity` | Network connectivity state |
 | `coroutines` | `net.sigmabeta.sage:coroutines` | Dispatcher sets, app-scope factory with a `SupervisorJob` |
 | `coroutines-bindings` | `net.sigmabeta.sage:coroutines-bindings` | Opt-in Metro binding containers for dispatchers and the app scope |
+| `crash` | `net.sigmabeta.sage:crash` | Crash reports kept on disk by an uncaught-exception handler on Android, desktop and server, and sent as Telemetry at the next launch (KMP; the handler and the files are JVM-family) |
 | `debug` | `net.sigmabeta.sage:debug` | Debug-only utilities |
 | `di` | `net.sigmabeta.sage:di` | DI marker / scope types |
 | `events` | `net.sigmabeta.sage:events` | Event dispatcher |
@@ -47,7 +48,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `settings/general` | `net.sigmabeta.sage:general` | General settings model |
 | `settings/environment` | `net.sigmabeta.sage:environment` | Environment/server settings |
 | `storage/common` | `net.sigmabeta.sage:common` | Storage interface; desktop file, browser and DataStore backends |
-| `telemetry` | `net.sigmabeta.sage:telemetry` | An app's Telemetry over `analytics-http`: Install id, Session, consent, a typed Event facade with app-supplied actions, the per-launch reporter, error-forwarding loggers and Metro bindings for Android, desktop, browser and server (KMP) |
+| `telemetry` | `net.sigmabeta.sage:telemetry` | An app's Telemetry over `analytics-http`: Install id, Session, consent, a typed Event facade with app-supplied actions, the per-launch reporter, browser crashes, error-forwarding loggers and Metro bindings for Android, desktop, browser and server (KMP) |
 | `time` | `net.sigmabeta.sage:time` | Injectable clock, duration and timestamp formatting (kotlinx-datetime) |
 | `tui` | `net.sigmabeta.sage:tui` | Shared terminal UI: pure list/page/filter state and key mapping, menu/table/status screen builders, a raw-frame ANSI painter over Mordant, terminal string vocabulary and a picker helper (plain JVM) |
 | `viewmodel-factory` | `net.sigmabeta.sage:viewmodel-factory` | Opt-in Metro binding container for the `MetroViewModelFactory` with plain, assisted and manually-assisted provider maps |

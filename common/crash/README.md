@@ -1,0 +1,111 @@
+# `:common:crash`
+
+> Keeps every uncaught exception in a file on the device, and sends it as a `crash` **Event** at the next launch.
+
+A dying process can't be trusted to send anything, so the handler only writes a file, on the crashing
+thread. The next launch reads the files and records what is new in the app's **Telemetry**
+([`:common:telemetry`](../telemetry/README.md)). The file has the whole exception, messages included, for a
+crash-log screen; the Event has only the structural fields. A browser app sends its crashes as they happen
+and needs only `:common:telemetry`.
+
+## Contents
+
+| File | What it is |
+| --- | --- |
+| `CrashReporter.kt`, `CrashReportStore.kt` | The contracts: `install()` the handler; `list()` the reports newest first, and `clear()` them. |
+| `CrashReport.kt` | One report, as stored: everything the exception says, and `structuralStack`, the part that may be sent. |
+| `CrashTelemetryDrain.kt` | `run()` sends the crashes of earlier runs, then follows the consent. |
+| `CrashSource.kt` | Where the drain finds crashes: a list of `DatedCrash`es and the key of the source's own marker. The seam for crashes that don't come from the files. |
+| `StoredCrashes.kt` | The `CrashSource` over a `CrashReportStore`; reduces each report with `TelemetryCrashFields`. |
+| `FileCrashReporter.kt`, `FileCrashReportStore.kt` | *JVM-family.* The handler that writes `crash-<epoch ms>.json`, and the reader. |
+| `CrashBindings.kt` | *JVM-family.* Opt-in Metro container for all of the above, and `CrashDirectory`, which the graph provides. |
+| `CrashReportFiles.kt`, `StructuralStack.kt` | *internal, JVM-family.* The file naming; an exception's types and frames, taken from the exception and not from its printed text. |
+
+## Integrating it
+
+First integrate `:common:telemetry`. Then, on Android, desktop and server:
+
+1. List `CrashBindings` in the graph's `bindingContainers`.
+2. Provide a `CrashDirectory`: a directory of the app's own that holds nothing else.
+3. At launch, install the handler before anything else, and run the drain once the reporter has started.
+   It goes on until its scope is cancelled, so launch it in the app's.
+
+```kotlin
+@Provides
+fun provideCrashDirectory(context: Context): CrashDirectory = CrashDirectory(context.filesDir.resolve("crashes"))
+
+graph.crashReporter.install()
+graph.telemetryReporter.start()
+errorForwarder.attach(graph.telemetryReporter.telemetry)
+scope.launch(dispatchers.disk) { graph.crashTelemetryDrain.run() }
+```
+
+| | Android | Desktop | Server | Browser |
+| --- | --- | --- | --- | --- |
+| Directory | `filesDir/crashes` | `<app data>/crashes` | `<data dir>/crashes`, kept across restarts | none |
+| Start it in | `Application.onCreate` | `main` | `main` | see [Browser crashes](../telemetry/README.md#browser-crashes) |
+
+- **Server and desktop.** An uncaught exception on a thread other than `main` doesn't end a JVM. Its
+  report is written at once but sent at the next start.
+- **Server.** Its `Storage` must outlive a restart too. With a new one each start, every launch is the
+  first and nothing is ever sent.
+- **Another source.** Contribute a `CrashSource` to the graph's set (`@Provides @IntoSet`) with a marker
+  key of its own.
+
+## Rules to know
+
+- **What is sent:** `exception_class`, `thread`, `stack` and `recent_errors` (the tags of the last errors
+  logged), with the crash's own time. No exception message, no logged text and no message inside a stack.
+- **The stack is built from the exception**, never from its printed text: a message can hold a line that looks
+  like a frame or a cause. A file from before `structuralStack` has only the text, so less of it is sent: the
+  exception's type and the lines shaped like a frame of named code. The types of its causes and suppressed
+  exceptions are lost, and so are frames with unusual names. A perfect stack frame in a cause's message can't
+  be told from a real one there, nor can one in the exception's own message if its `toString()` or
+  `getLocalizedMessage()` is overridden.
+- **If the stack can't be built, none is sent.** The report is still written, with an empty `structuralStack`, so the
+  printed text is never used for it.
+- **The first launch sends nothing.** It sets the marker (`telemetry.crash.reported_through_ms`), so crashes
+  from before the app had Telemetry stay on the device.
+- **A crash with consent off is not sent.** The marker moves to the current time when a launch finds consent off
+  and whenever consent is turned on. If storage refuses, that is tried again every minute until it works or
+  the app ends. A crash from earlier in the same run that was not sent yet goes with it. Two gaps remain,
+  where a later launch that finds consent on would send such a crash:
+  - the app ended after consent was turned on and before the marker was saved;
+  - consent was switched off and on so fast that `TelemetryConsent.enabled` never reported the "off".
+- **Call `run()` once per launch.** A second call on the same drain does nothing but log a warning.
+- **Only crashes from before the launch read the consent are sent.** A later one, in a process that lives on,
+  waits for the next launch.
+- **At most once.** A crash is recorded only after storage holds the new marker. So some are not sent at all,
+  though their files are still there:
+  - the app died between the saved marker and the reporter writing the Event to its queue;
+  - the marker was saved, but took longer than 5 seconds. If it was never saved, a later launch sends the crash;
+  - the file was written after the drain had listed the files, with an earlier time than one of those.
+- **Clock changes.** A crash stamped later than now is never sent; its time is kept under
+  `telemetry.crash.reported_through_ms.skipped`. If the marker itself is later than now, it goes back to now,
+  that launch sends nothing, and the crashes it no longer covers are kept there too.
+- **The handler never replaces the platform's own.** The handler installed before it always runs after it,
+  even if the report, the logger or memory fails. With none installed it prints the exception, as the JVM would have.
+- **A logger used here must not block in `recentErrors`.** The handler reads it on the crashing thread.
+  SAGE's loggers read it without a lock.
+- **The files belong to the crash-log screen.** The drain never changes or deletes one; the reporter keeps
+  the newest 20. Those dated in the future go first, and the one just written always stays.
+- **The time names the file.** A second crash in one millisecond is stamped with the next free one.
+- **The file format and the marker key are fixed.** Installed apps already have them, and an older build must
+  still read a newer file: only add fields, with a default. The tests pin both.
+
+What a minified Android app sends for `exception_class` and `stack` is described in
+[Class names in a minified app](../telemetry/README.md#class-names-in-a-minified-app).
+
+## Module facts
+
+- **Plugins:** `sage.kmp`, `sage.kmp.js`, `kotlin.serialization`, Metro
+- **Targets:** Android + JVM; JS when built with `-Psage.js`, for a shared crash-log screen (the contracts
+  and the drain only)
+- **Source sets:** `commonMain`; `jvmSharedMain` (`src/main/java`) for the handler and the files
+- **SAGE dependencies:** `:common:telemetry` (`api`, in public signatures); `:common:atomic-files` and
+  `:common:di` in `jvmSharedMain`
+- **Tests:** `commonTest` pins the drain, clock and consent changes included; `src/test/java` pins the handler, the structural stack, the stored format against a
+  literal report, and the whole encoded `crash` record from a thrown exception to the request. Run them with
+  `./gradlew :common:crash:check`, and with `-Psage.js=true :common:crash:jsTest` for JS.
+- **Split:** the contracts and the implementation share this module, for the reason `:common:telemetry` is
+  one module (ADR 0001): what a crash may say must not vary by app.

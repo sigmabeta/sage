@@ -22,7 +22,7 @@ import kotlin.time.TimeSource
  * Every queue access and all backoff state run on [dispatcher], which must run one coroutine at a
  * time (`limitedParallelism(1)`), so nothing here takes a lock. [start] flushes once, then every
  * [AnalyticsHttpConfig.flushInterval] and whenever [networkStatusProvider] turns
- * [NetworkStatus.ONLINE]. Flushes never overlap; a trigger during a flush is dropped.
+ * [NetworkStatus.ONLINE], and [flushSoon] asks for one. Flushes never overlap; a trigger during a flush is dropped.
  *
  * A flush sends batches of up to [AnalyticsHttpConfig.maxBatchSize] until the queue is empty or a send
  * fails. A [SendResult.Retry] backs off ([AnalyticsHttpConfig.initialBackoff], doubling up to
@@ -67,6 +67,11 @@ internal class TelemetryBatcher(
             networkStatusProvider?.let { provider -> launch { flushWhenOnline(provider) } }
             flush()
         }
+    }
+
+    /** One flush, after what was enqueued before this call; nothing before [start]. Returns at once. */
+    fun flushSoon() {
+        scope.launch(dispatcher) { if (started) flush() }
     }
 
     /** One flush, subject to consent, backoff, connectivity and overlap. Call on [dispatcher]. */

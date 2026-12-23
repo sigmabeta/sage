@@ -4,22 +4,32 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 private val testDispatchers = SageDispatchers(
     computation = Dispatchers.Default,
@@ -68,6 +78,49 @@ class DataStoreStorageTest {
     @AfterTest
     fun cleanUp() {
         dir.deleteRecursively()
+    }
+
+    @Test
+    fun aSaveThatFailsIsLoggedAndNeverReachesTheUncaughtExceptionHandler() = runBlocking {
+        val uncaught = mutableListOf<Throwable>()
+        val scope = CoroutineScope(Job() + CoroutineExceptionHandler { _, failure -> uncaught += failure })
+        val lines = ConcurrentLinkedQueue<String>()
+        val dataStore = FailingDataStore(IOException("disk full"))
+        val storage = DataStoreStorage(dataStore, scope, testDispatchers) { lines += it }
+
+        storage.saveString("theme", "dark")
+        storage.saveInt("count", 1)
+        scope.coroutineContext[Job]!!.children.toList().joinAll()
+
+        assertEquals(emptyList(), uncaught)
+        assertTrue(scope.isActive, "a failed save must not cancel the app's scope")
+        assertEquals(
+            setOf(
+                "Could not save theme to storage: java.io.IOException: disk full",
+                "Could not save count to storage: java.io.IOException: disk full",
+            ),
+            lines.filter { it.startsWith("Could not") }.toSet(),
+        )
+    }
+
+    @Test
+    fun aCancelledSaveIsNotLoggedAsAFailure() = runBlocking {
+        val scope = CoroutineScope(Job())
+        val lines = ConcurrentLinkedQueue<String>()
+        val dataStore = FailingDataStore(CancellationException("closed"))
+        val storage = DataStoreStorage(dataStore, scope, testDispatchers) { lines += it }
+
+        storage.saveString("theme", "dark")
+        scope.coroutineContext[Job]!!.children.toList().joinAll()
+
+        assertTrue(lines.none { it.startsWith("Could not") }, lines.toString())
+    }
+
+    /** A DataStore whose every write fails with [failure]. */
+    private class FailingDataStore(private val failure: Exception) : DataStore<Preferences> {
+        override val data: Flow<Preferences> = flowOf(emptyPreferences())
+
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = throw failure
     }
 
     @Test

@@ -8,11 +8,12 @@ import net.sigmabeta.sage.analytics.http.TelemetryValue
 /**
  * Maps the shared **Events** onto [sink] (the reporter's). Every path goes through [recorded],
  * which checks [consent], so nothing is even handed to the sink while it is off; the reporter checks again
- * when it records.
+ * when it records. [onCrash] runs after each crash that was recorded.
  */
 internal class SinkTelemetry(
     private val sink: TelemetrySink,
     private val consent: TelemetryConsent,
+    private val onCrash: () -> Unit = {},
 ) : Telemetry {
     private val lastScreen = MutableStateFlow<String?>(null)
 
@@ -29,6 +30,17 @@ internal class SinkTelemetry(
     override fun recordError(operation: String): Boolean {
         val attributes = mapOf(ATTRIBUTE_OPERATION to TelemetryValue.Text(operation))
         return recorded(TelemetryEvent(EVENT_ERROR, attributes = attributes))
+    }
+
+    override fun recordCrash(crash: TelemetryCrash): Boolean {
+        val attributes = mapOf(
+            ATTRIBUTE_EXCEPTION_CLASS to TelemetryValue.Text(crash.exceptionClass),
+            ATTRIBUTE_THREAD to TelemetryValue.Text(crash.thread),
+            ATTRIBUTE_STACK to TelemetryValue.Text(crash.stack),
+            ATTRIBUTE_RECENT_ERRORS to TelemetryValue.Text(crash.recentErrors.joinToString("\n")),
+        )
+        return recorded(TelemetryEvent(EVENT_CRASH, attributes = attributes, timestamp = crash.timestamp))
+            .also { if (it) onCrash() }
     }
 
     override fun recordSearch(resultCount: Int, destination: Any) {
@@ -66,10 +78,15 @@ internal class SinkTelemetry(
         const val EVENT_APP_OPEN = "app_open"
         const val EVENT_SCREEN_VIEW = "screen_view"
         const val EVENT_ERROR = "error"
+        const val EVENT_CRASH = "crash"
         const val EVENT_SEARCH_PERFORMED = "search_performed"
         const val EVENT_ACTION = "action"
         const val ATTRIBUTE_SCREEN = "screen"
         const val ATTRIBUTE_OPERATION = "operation"
+        const val ATTRIBUTE_EXCEPTION_CLASS = "exception_class"
+        const val ATTRIBUTE_THREAD = "thread"
+        const val ATTRIBUTE_STACK = "stack"
+        const val ATTRIBUTE_RECENT_ERRORS = "recent_errors"
         const val ATTRIBUTE_RESULT_COUNT = "result_count"
         const val ATTRIBUTE_ACTION = "action"
         const val ATTRIBUTE_DETAIL = "detail"

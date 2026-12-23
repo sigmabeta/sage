@@ -6,6 +6,7 @@ import net.sigmabeta.sage.testing.FakeTelemetryConsent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 /** The shared Events' names and attributes, which installed apps and dashboards already rely on. */
 class TelemetryEventsTest {
@@ -56,6 +57,37 @@ class TelemetryEventsTest {
 
         assertEquals(
             listOf(TelemetryEvent("error", attributes = mapOf("operation" to TelemetryValue.Text("Importer")))),
+            sink.events,
+        )
+    }
+
+    @Test
+    fun `crash carries its four fields, the recent error tags joined by newlines, and its own time`() {
+        telemetry().recordCrash(
+            TelemetryCrash(
+                exceptionClass = "java.lang.IllegalStateException",
+                thread = "main",
+                stack = "java.lang.IllegalStateException\n\tat com.example.app.Main.run(Main.kt:12)",
+                recentErrors = listOf("Scanner", "Importer"),
+                timestamp = Instant.fromEpochMilliseconds(123_456_789L),
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                TelemetryEvent(
+                    "crash",
+                    attributes = mapOf(
+                        "exception_class" to TelemetryValue.Text("java.lang.IllegalStateException"),
+                        "thread" to TelemetryValue.Text("main"),
+                        "stack" to TelemetryValue.Text(
+                            "java.lang.IllegalStateException\n\tat com.example.app.Main.run(Main.kt:12)",
+                        ),
+                        "recent_errors" to TelemetryValue.Text("Scanner\nImporter"),
+                    ),
+                    timestamp = Instant.fromEpochMilliseconds(123_456_789L),
+                ),
+            ),
             sink.events,
         )
     }
@@ -114,6 +146,7 @@ class TelemetryEventsTest {
         telemetry.recordAppOpen()
         telemetry.recordScreenView(Settings)
         telemetry.recordError(operation = "Importer")
+        telemetry.recordCrash(TelemetryCrash("Type", "main", "stack", emptyList()))
         telemetry.recordSearch(resultCount = 3, destination = Settings)
         telemetry.recordAction(SampleAction.FOLDER_ADDED)
         telemetry.recordImportFinished(files = 1)
