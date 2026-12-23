@@ -150,15 +150,42 @@ macrobenchmark module repeat. They set it when applied, so the module's own `and
 
 | Plugin | Sets |
 |--------|------|
-| `sage.android.app` | `com.android.application`; compileSdk 37, minSdk 26, targetSdk 36; [standard versioning](app-versioning.md) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 25; detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
+| `sage.android.app` | `com.android.application`; compileSdk 37, minSdk 26, targetSdk 36; [standard versioning](app-versioning.md) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 25; a `release` that is [minified and resource-shrunk](#minified-releases); detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
 | `sage.compose.android.app` | `sage.android.app`, the Compose compiler plugin and `buildFeatures.compose` |
 | `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 25, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release` |
 
 Unlike the library plugins they leave the NDK version and the test fork count to the module, and
 `sage.compose.android.app` adds no dependencies and no stability configuration. Like them, they apply the
 [`warningsAsErrors`](warnings-as-errors.md) switch and SAGE's lint configuration. The module keeps its `namespace`,
-application id, signing, build config fields, proguard files, `targetProjectPath` (benchmark), and the
+application id, signing, build config fields, its own R8 rules, `targetProjectPath` (benchmark), and the
 app's own `benchmark` build type (which inherits the release type's settings, so it is declared after them).
+
+### Minified releases
+
+`sage.android.app` minifies `release` with R8 and shrinks its resources; `debug` gets neither. A `benchmark` type made
+with `initWith(getByName("release"))` inherits both. The app declares nothing in `build.gradle.kts`. R8 reads:
+
+- AGP's `proguard-android-optimize.txt`;
+- the module's `proguard-rules.pro`, when it exists;
+- SAGE's shared rules, in every minified variant. They keep line numbers in stack traces (with file names replaced by
+  `SourceFile`), nested classes' simple names, and the class names of exceptions and Voyager screens;
+- the rules libraries ship.
+
+An app's `proguard-rules.pro` holds only what is specific to the app. One that sends Telemetry
+[keeps the class names in its own package](../common/telemetry/README.md#class-names-in-a-minified-app).
+
+To opt out, turn minification off. Resource shrinking needs R8, so it goes off too:
+
+```kotlin
+android {
+    buildTypes {
+        release { isMinifyEnabled = false }
+    }
+}
+```
+
+`isShrinkResources = false` alone keeps R8. Because of the opt-out, `isShrinkResources = true` on an unminified build
+type is ignored, where AGP by itself would fail the build.
 
 ### Android build info
 
