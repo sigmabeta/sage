@@ -17,6 +17,13 @@ internal fun tombstone(
     signal: String = "SIGABRT",
     threadName: String = HOST_TAIL,
     tid: Long = 4242,
+): ByteArray = tombstoneThroughCrashingThread(signal, threadName, tid) + restOfTombstone()
+
+/** The part of [tombstone] that ends with the crashing thread: nothing after it is used. */
+internal fun tombstoneThroughCrashingThread(
+    signal: String = "SIGABRT",
+    threadName: String = HOST_TAIL,
+    tid: Long = 4242,
 ): ByteArray = proto {
     number(1, 1) // arch: ARM64
     text(2, "example/$CANARY:16/user/release-keys") // build_fingerprint
@@ -50,6 +57,9 @@ internal fun tombstone(
         number(1, tid)
         message(2) { crashingThread(threadName) }
     }
+}
+
+private fun restOfTombstone(): ByteArray = proto {
     // memory_mappings
     message(17) {
         number(1, 0x7000)

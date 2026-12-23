@@ -207,6 +207,18 @@ class ExitTraceTest {
     }
 
     @Test
+    fun `a main thread faked by a window title is not taken for one that is missing`() {
+        val frame = "  at com.example.Secret.title(Secret.kt:1)"
+        val title = listOf("Subject: Input dispatching timed out (", MAIN_THREAD, frame, "", ")", "").joinToString("\n")
+        val beforeMain = ANR_TRACE.substringBefore("\"main\" prio")
+
+        // The trace was cut before the real one, has none, or isn't ART's at all.
+        assertEquals("", anr(title + beforeMain).stack)
+        assertEquals("", anr(title + beforeMain + ANR_TRACE.substringAfter("(Handler.java:110)\n")).stack)
+        assertEquals("", anr(title).stack)
+    }
+
+    @Test
     fun `the main thread is found by its id whatever the app calls it`() {
         val renamed = mainThread(listOf("  at a.B.c(B.kt:1)")).replace(""""main" prio""", """"$CANARY" prio""")
 
@@ -223,25 +235,45 @@ class ExitTraceTest {
     }
 
     @Test
-    fun `a trace cut anywhere loses fields and gains none`() {
-        val whole = tombstone()
-        for (length in whole.indices) {
-            val crash = nativeCrash(whole.copyOf(length))
+    fun `a tombstone cut anywhere loses fields and gains none`() {
+        val trace = tombstone(threadName = "RenderThread")
+        val whole = TelemetryCrash("SIGABRT", "RenderThread", TOMBSTONE_STACK, emptyList())
+        val crashes = trace.indices.map { nativeCrash(trace.copyOf(it)) }
+
+        crashes.forEachIndexed { length, crash ->
             assertTrue(crash.exceptionClass in setOf("SIGABRT", "NativeCrash"), "$length: $crash")
-            assertTrue(crash.thread in setOf("unknown"), "$length: $crash")
+            assertTrue(crash.thread in setOf("RenderThread", "unknown"), "$length: $crash")
             assertStartOf(TOMBSTONE_STACK, crash.stack)
         }
-        for (length in ANR_TRACE.indices) assertStartOf(ANR_STACK, anr(ANR_TRACE.take(length)).stack)
+        assertStartsEmptyAndNeverShrinks(crashes.map { it.stack })
+        val end = tombstoneThroughCrashingThread(threadName = "RenderThread").size
+        assertEquals(setOf(whole), crashes.drop(end).toSet())
+    }
+
+    @Test
+    fun `an ANR trace cut anywhere loses frames and gains none`() {
+        val stacks = ANR_TRACE.indices.map { anr(ANR_TRACE.take(it)).stack }
+
+        stacks.forEach { assertStartOf(ANR_STACK, it) }
+        assertStartsEmptyAndNeverShrinks(stacks)
+        val end = ANR_TRACE.indexOf("(Handler.java:110)\n") + "(Handler.java:110)\n".length
+        assertEquals(setOf(ANR_STACK), stacks.drop(end).toSet())
     }
 
     @Test
     fun `a corrupt trace never fails`() {
         val random = Random(195)
+        fun damaged(bytes: ByteArray) = bytes.copyOf().also { copy ->
+            repeat(random.nextInt(1, 6)) { copy[random.nextInt(copy.size)] = random.nextInt().toByte() }
+        }
+        val tombstone = tombstone()
+        val anrTrace = ANR_TRACE.encodeToByteArray()
+
+        // The readers themselves: ExitInfoCrashes would hide that they fail.
         repeat(20_000) {
-            val bytes = tombstone()
-            repeat(random.nextInt(1, 6)) { bytes[random.nextInt(bytes.size)] = random.nextInt().toByte() }
-            nativeCrash(bytes)
-            nativeCrash(random.nextBytes(64))
+            Tombstone.read(damaged(tombstone))
+            Tombstone.read(random.nextBytes(64))
+            AnrTrace.mainThreadFrames(damaged(anrTrace).decodeToString())
         }
     }
 
@@ -334,7 +366,14 @@ class ExitTraceTest {
     private fun String.library(): String? = LIBRARY.find(this)?.groupValues?.get(1)
 
     private fun mainThread(frames: List<String>) =
-        frames.joinToString("\n", prefix = "\n${MAIN_THREAD}\n", postfix = "\n\n")
+        (listOf("", "DALVIK THREADS (1):", MAIN_THREAD) + frames + listOf("", "")).joinToString("\n")
+
+    private fun assertStartsEmptyAndNeverShrinks(stacks: List<String>) {
+        assertEquals("", stacks.first())
+        stacks.zipWithNext().forEach { (shorter, longer) ->
+            assertTrue(longer.startsWith(shorter), "$shorter\nthen\n$longer")
+        }
+    }
 
     private fun assertStartOf(whole: String, stack: String) {
         val lines = stack.lines().filter(String::isNotEmpty)

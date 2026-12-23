@@ -12,9 +12,12 @@ internal object AnrTrace {
     fun mainThreadFrames(trace: String): List<String> {
         // A trace cut short ends inside a line, which could then read as a different one.
         val lines = trace.substringBeforeLast('\n', "").lines()
-        // Android gives an app the trace of its own process only, so there is one main thread. But the first
-        // line has text from the app, which could look like another; which one is real can't be told then.
-        val start = lines.indices.singleOrNull { MAIN_THREAD.matches(lines[it]) } ?: return emptyList()
+        // Android gives an app the trace of its own process only, so there is one main thread, in one list. But
+        // the text before the list has a window's title, which could look like either. So a thread outside the
+        // list doesn't count, and if there are two of anything, which one is real can't be told.
+        val list = lines.indices.singleOrNull { THREAD_LIST.matches(lines[it]) }
+        val start = lines.indices.singleOrNull { MAIN_THREAD.matches(lines[it]) }
+        if (list == null || start == null || start < list) return emptyList()
         return lines.asSequence().drop(start + 1).takeWhile(String::isNotEmpty)
             .filter { it.length <= MAX_LINE }
             .mapNotNull { javaFrame(it) ?: nativeFrame(it) }
@@ -37,6 +40,9 @@ internal object AnrTrace {
 
     private const val HEX = 16
     private const val MAX_LINE = 2_048
+
+    // What `ThreadList::Dump` (`runtime/thread_list.cc`) prints before the first thread.
+    private val THREAD_LIST = Regex("""DALVIK THREADS \(\d+\):""")
 
     // ART gives the main thread the id 1, whatever its name.
     private val MAIN_THREAD = Regex("""".*" prio=\d+ tid=1 .*""")

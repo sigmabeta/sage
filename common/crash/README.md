@@ -98,7 +98,9 @@ name, the function if known, and the offset in it.
   or other such character is sent, and a few every app has, such as `DefaultDispatch`; `main` is always known. To see your
   own thread, give it a name of up to 14 characters.
 - **A Java frame needs a class, a method and a source file** as compilers name them. An ANR trace that seems to have two
-  main threads has no stack: a window's title is in the trace and could be made to look like one.
+  main threads, or one outside the list of threads, has no stack: a window's title comes first in the trace and could
+  be made to look like one. A title that fakes the list too, in a trace that has lost the real one, can't be told.
+- **Only an ANR that ended the process is recorded.** One the user waits out is not sent.
 - **Their own marker**, `telemetry.exit_info.reported_through_ms`. An app that adds this later sends none of the crashes
   from before. The rules below hold for these crashes too.
 - **All processes of the app count**: the one named after the package and those named `<package>:…`. Any other

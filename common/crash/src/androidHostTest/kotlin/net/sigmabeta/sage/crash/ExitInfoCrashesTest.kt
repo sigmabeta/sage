@@ -63,9 +63,19 @@ class ExitInfoCrashesTest {
 
     @Test
     fun `listing the crashes opens no trace`() {
-        val crashes = source(ProcessExit(NATIVE, 200L, PACKAGE) { error("opened") }, exit(ANR, 300L)).crashes()
+        var opened = 0
+        val exits = listOf(NATIVE, ANR).map { reason ->
+            ProcessExit(reason, 200L, PACKAGE) {
+                opened++
+                null
+            }
+        }
 
-        assertEquals(listOf(200L, 300L), crashes.map { it.timestampMs })
+        val crashes = source(*exits.toTypedArray()).crashes()
+        assertEquals(0, opened)
+
+        assertEquals(listOf("NativeCrash", "ANR"), crashes.map { it.read().exceptionClass })
+        assertEquals(2, opened)
     }
 
     @Test
