@@ -32,10 +32,6 @@ import net.sigmabeta.sage.ui.composables.subs.TintedText
  * @param animationScale When supplied (normally `LocalAnimationScale.current`), the change uses
  *   SAGE's shared fades and slide spring at that scale, and only the current text is in the
  *   semantics tree while the outgoing one fades.
- * @param clipToSize Whether the scaled transition cuts the texts off at the animating size. Without
- *   it, a text that is still wider than that size is drawn past it. No effect on the default.
- * @param animatedColor When supplied, replaces [color] and is read only while drawing, so a colour
- *   animation does not recompose the text.
  */
 @Composable
 fun CrossfadeText(
@@ -53,8 +49,76 @@ fun CrossfadeText(
     // which makes centered text render flush-left mid-animation when the two strings differ in width.
     contentAlignment: Alignment = Alignment.TopStart,
     animationScale: Float? = null,
-    clipToSize: Boolean = true,
-    animatedColor: State<Color>? = null,
+) {
+    CrossfadingContent(
+        text = text,
+        modifier = modifier,
+        textModifier = textModifier,
+        contentAlignment = contentAlignment,
+        animationScale = animationScale,
+        clipToSize = true,
+    ) { current, currentModifier ->
+        Text(
+            text = current,
+            color = color,
+            style = style,
+            fontWeight = fontWeight,
+            maxLines = maxLines,
+            overflow = overflow,
+            textAlign = textAlign,
+            modifier = currentModifier,
+        )
+    }
+}
+
+/**
+ * [CrossfadeText] with a scaled transition, in a colour that can animate too.
+ *
+ * @param animatedColor Read only while drawing, so a colour animation does not recompose the text.
+ * @param clipToSize Whether the texts are cut off at the animating size. Without it, a text that is
+ *   still wider than that size is drawn past it.
+ */
+@Composable
+internal fun CrossfadeText(
+    text: String,
+    animatedColor: State<Color>,
+    animationScale: Float,
+    clipToSize: Boolean,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+    contentAlignment: Alignment = Alignment.TopStart,
+) {
+    CrossfadingContent(
+        text = text,
+        modifier = modifier,
+        textModifier = Modifier,
+        contentAlignment = contentAlignment,
+        animationScale = animationScale,
+        clipToSize = clipToSize,
+    ) { current, currentModifier ->
+        TintedText(
+            text = current,
+            color = animatedColor,
+            style = style,
+            maxLines = maxLines,
+            overflow = overflow,
+            modifier = currentModifier,
+        )
+    }
+}
+
+/** The transition both overloads share; [content] draws one text with the modifier it is given. */
+@Composable
+private fun CrossfadingContent(
+    text: String,
+    modifier: Modifier,
+    textModifier: Modifier,
+    contentAlignment: Alignment,
+    animationScale: Float?,
+    clipToSize: Boolean,
+    content: @Composable (current: String, modifier: Modifier) -> Unit,
 ) {
     AnimatedContent(
         targetState = text,
@@ -70,29 +134,7 @@ fun CrossfadeText(
         } else {
             textModifier
         }
-        if (animatedColor == null) {
-            Text(
-                text = current,
-                color = color,
-                style = style,
-                fontWeight = fontWeight,
-                maxLines = maxLines,
-                overflow = overflow,
-                textAlign = textAlign,
-                modifier = currentModifier,
-            )
-        } else {
-            TintedText(
-                text = current,
-                color = animatedColor,
-                style = style,
-                fontWeight = fontWeight,
-                maxLines = maxLines,
-                overflow = overflow,
-                textAlign = textAlign,
-                modifier = currentModifier,
-            )
-        }
+        content(current, currentModifier)
     }
 }
 
