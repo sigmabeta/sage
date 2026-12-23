@@ -70,7 +70,25 @@ class SageAndroidAppTelemetryEndpointBuildTest {
             $sageAndroidApp
             """,
         )
-        build.write("app/src/main/AndroidManifest.xml", "<manifest />")
+        // An Activity, which R8 keeps: a bundle needs code, and a minified app without an entry point has none.
+        build.write(
+            "app/src/main/AndroidManifest.xml",
+            """
+            <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                <application>
+                    <activity android:name=".MainActivity" android:exported="false" />
+                </application>
+            </manifest>
+            """,
+        )
+        build.write(
+            "app/src/main/kotlin/com/example/reporting/MainActivity.kt",
+            """
+            package com.example.reporting
+
+            class MainActivity : android.app.Activity()
+            """,
+        )
     }
 
     /** The asset in [variant]'s APK, or null when it packages none. */

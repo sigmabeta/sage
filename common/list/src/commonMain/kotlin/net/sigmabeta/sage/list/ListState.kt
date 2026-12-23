@@ -27,6 +27,19 @@ abstract class ListState : SageState {
      */
     open val paginationType: PaginationType = PaginationType.None
 
+    /**
+     * Whether a non-paginated list or regular-grid screen that is scrolled exactly to the bottom
+     * stays at the bottom when its rows change. Suits screens whose newest content is last, such
+     * as a live log or a message thread. Default false keeps the scroll position anchored to the
+     * existing rows. Content that fits the viewport counts as at the top, so a screen neither
+     * opens at the bottom nor starts following it until the user scrolls there.
+     *
+     * Only item changes are followed: if the viewport shrinks or a row resizes without an item
+     * change, the screen is no longer at the bottom until the user scrolls back. Paginated
+     * screens, staggered grids and `ReorderableScreen` ignore it.
+     */
+    open val staysAtBottom: Boolean = false
+
     @Suppress("TooGenericExceptionCaught", "SwallowedException")
     fun toActual(stringProvider: StringProvider): ListStateActual {
         val title = try {
@@ -73,6 +86,7 @@ abstract class ListState : SageState {
             title = title,
             listItems = listItems,
             paginationType = paginationType,
+            staysAtBottom = staysAtBottom,
         )
     }
 

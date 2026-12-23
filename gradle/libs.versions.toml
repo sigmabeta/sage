@@ -138,7 +138,6 @@ androidx-activity-compose = { group = "androidx.activity", name = "activity-comp
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "androidxAppCompat" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "androidxComposeBom" }
 androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation", version.ref = "androidXComposeAnimationAlpha" }
-androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-compose-material3-adaptive-navigation = { group = "androidx.compose.material3.adaptive", name = "adaptive-navigation", version.ref = "adaptive" }
 androidx-compose-material3-adaptive-navigation-suite = { group = "androidx.compose.material3", name = "material3-adaptive-navigation-suite", version.ref = "adaptiveNavigation" }
@@ -188,12 +187,15 @@ jetbrains-compose-material3  = { module = "org.jetbrains.compose.material3:mater
 jetbrains-compose-material3-adaptive-navigation-suite = { module = "org.jetbrains.compose.material3:material3-adaptive-navigation-suite", version.ref = "composeMultiplatformMaterial3" }
 jetbrains-compose-ui         = { module = "org.jetbrains.compose.ui:ui",                           version.ref = "composeMultiplatform" }
 jetbrains-compose-ui-test    = { module = "org.jetbrains.compose.ui:ui-test",                      version.ref = "composeMultiplatform" }
-# Material icons — `Icons.Default.X` + `Icons.AutoMirrored.Default.X`. The JetBrains fork mirrors
-# androidx.compose.material:material-icons-extended and builds for both Android and JVM/desktop.
-# JetBrains stopped publishing this artifact after 1.7.3 (same status as androidx — last released
-# 1.7.8); the older ABI stays binary-compatible with composeMultiplatform 1.9 since these icon
-# files only depend on Compose UI vector primitives, which haven't changed. Core is a subset of
-# extended (extended includes Shuffle, Memory, Computer, MusicNote, … that core lacks).
+# Material icons — `Icons.Default.X` + `Icons.AutoMirrored.Default.X`. In SAGE this is a
+# `jvmTest`-only dependency of `:common:ui:icons-real`, used to assert its copied vectors match the
+# library; an icon should be copied into `:common:ui:icons-real` rather than depending on this
+# library at runtime. The JetBrains fork mirrors androidx.compose.material:material-icons-extended
+# and builds for both Android and JVM/desktop. JetBrains stopped publishing this artifact after
+# 1.7.3 (same status as androidx — last released 1.7.8); the older ABI stays binary-compatible with
+# composeMultiplatform 1.9 since these icon files only depend on Compose UI vector primitives,
+# which haven't changed. Core is a subset of extended (extended includes Shuffle, Memory, Computer,
+# MusicNote, … that core lacks).
 jetbrains-compose-material-icons-extended = { module = "org.jetbrains.compose.material:material-icons-extended", version = "1.7.3" }
 # Compose Multiplatform resources — the `Res.font.*` / `Res.drawable.*` codegen surface. Needs
 # the `org.jetbrains.compose` Gradle plugin applied for the generated `Res` object to appear.

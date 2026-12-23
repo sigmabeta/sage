@@ -19,14 +19,14 @@ import kotlin.test.assertTrue
 class SageAndroidAppReleaseApksTest {
     private fun app(
         dir: File,
-        minify: Boolean = false,
+        minify: Boolean = true,
     ): Pair<Project, Map<String, ApplicationVariant>> {
         File(dir, "local.properties").writeText("sdk.dir=${androidSdk().path}\n")
         File(dir, "src/main").mkdirs()
         val project = sageTestProjectIn(dir, gitInit = false, "sage.android.app")
         project.extensions.getByType(ApplicationExtension::class.java).apply {
             namespace = "com.example.releaseapks"
-            if (minify) buildTypes.getByName("release").isMinifyEnabled = true
+            if (!minify) buildTypes.getByName("release").isMinifyEnabled = false
         }
         val variants = mutableMapOf<String, ApplicationVariant>()
         project.extensions.getByType(ApplicationAndroidComponentsExtension::class.java).onVariants { variants[it.name] = it }
@@ -58,7 +58,14 @@ class SageAndroidAppReleaseApksTest {
         )
         assertFalse(task.syntheticVersionName.isPresent)
         assertEquals(project.rootProject.name, task.prefix.get())
-        assertFalse(task.mappingFile.isPresent, "an unminified release has no R8 mapping")
+    }
+
+    @Test
+    fun `an unminified release has no R8 mapping`() {
+        val (project, _) = app(tempDir(), minify = false)
+        val task = project.tasks.getByName("collectReleaseApks") as CollectReleaseApks
+
+        assertFalse(task.mappingFile.isPresent)
     }
 
     @Test
@@ -78,8 +85,8 @@ class SageAndroidAppReleaseApksTest {
     }
 
     @Test
-    fun `a minified release wires the R8 mapping in`() {
-        val (project, _) = app(tempDir(), minify = true)
+    fun `a release is minified by default, which wires the R8 mapping in`() {
+        val (project, _) = app(tempDir())
         val task = project.tasks.getByName("collectReleaseApks") as CollectReleaseApks
 
         assertTrue(task.mappingFile.isPresent)

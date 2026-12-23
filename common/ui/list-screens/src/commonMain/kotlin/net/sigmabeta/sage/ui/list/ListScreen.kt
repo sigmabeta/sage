@@ -44,6 +44,10 @@ fun ListScreen(
     } else {
         val topPrependState = remember(listState) { listState.asTopPrependState() }
         KeepTopOnPrepend(topPrependState, keys)
+        if (state.staysAtBottom) {
+            val stayAtBottomState = remember(listState) { listState.asStayAtBottomState() }
+            StayAtBottom(stayAtBottomState, keys)
+        }
     }
 
     val consumedInsets = rememberConsumedWindowInsets()
