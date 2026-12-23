@@ -93,11 +93,10 @@ name, the function if known, and the offset in it.
   library is a file in a directory only the system or the installer writes to, or one named `lib….so`; its
   directory is never sent. A function is sent by its qualified name, without parameter and template types. One word
   is a valid name, so don't build function names from the user's text.
-- **Most long thread names are `unknown`, and so are most with a space.** Android has only 15 characters of a native
-  crash's thread name, often its last 15, so a piece of a server's address or of a file's path can look like a name.
-  Only one word of up to 13 characters is sent, without a dot, slash, colon or other such character, and a few names every
-  app has, such as `DefaultDispatch` and `AsyncTask #1`; `main` is always known. To see your own thread, give it such a
-  name. A bare one-word host, such as `musicbox`, can't be told from a name, so don't name a thread after one.
+- **An app's own thread names never appear in a native crash.** Android has only 15 characters of the name, often its
+  last 15, so a piece of a server's address or of a file's path can look like a name. Only `main` and a few names every app
+  has are sent, such as `RenderThread`, `DefaultDispatch` and `AsyncTask #1`; every OkHttp thread is `OkHttp`, and any other
+  is `unknown`. The frames say which code it ran.
 - **A Java frame needs a class, a method and a source file** as compilers name them. An ANR trace that seems to have two
   main threads, or one outside the list of threads, has no stack: a window's title comes first in the trace and could
   be made to look like one. A title that fakes the list too, in a trace that has lost the real one, can't be told.

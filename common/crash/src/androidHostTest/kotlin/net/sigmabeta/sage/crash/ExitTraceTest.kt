@@ -22,15 +22,15 @@ class ExitTraceTest {
 
     @Test
     fun `a tombstone is read as the protobuf wire format has it`() {
-        // tid 7; signal 11, SIGSEGV; thread 7 is worker-1, at abort+20, pc 0x1010 in /system/lib64/libc.so.
+        // tid 7; signal 11, SIGSEGV; thread 7 is RenderThread, at abort+20, pc 0x1010 in /system/lib64/libc.so.
         val bytes = """
-            30 07 52 0b 08 0b 12 07 53 49 47 53 45 47 56 82 01 35 08 07 12 31 08 07 12 08 77 6f 72 6b 65 72 2d 31
-            22 23 08 90 20 22 05 61 62 6f 72 74 28 14 32 15 2f 73 79 73 74 65 6d 2f 6c 69 62 36 34 2f 6c 69 62 63
+            30 07 52 0b 08 0b 12 07 53 49 47 53 45 47 56 82 01 39 08 07 12 35 08 07 12 0c 52 65 6e 64 65 72 54 68
+            72 65 61 64 22 23 08 90 20 22 05 61 62 6f 72 74 28 14 32 15 2f 73 79 73 74 65 6d 2f 6c 69 62 36 34 2f 6c 69 62 63
             2e 73 6f
         """.trim().split(Regex("""\s+""")).map { it.toInt(16).toByte() }.toByteArray()
 
         assertEquals(
-            TelemetryCrash("SIGSEGV", "worker-1", "\t#00 pc 0000000000001010  libc.so (abort+20)", emptyList()),
+            TelemetryCrash("SIGSEGV", "RenderThread", "\t#00 pc 0000000000001010  libc.so (abort+20)", emptyList()),
             nativeCrash(bytes),
         )
     }
@@ -63,21 +63,22 @@ class ExitTraceTest {
     }
 
     @Test
-    fun `a crashing thread's name is sent if it is one whole word or one every app has`() {
+    fun `a crashing thread's name is sent only if it is one every app has`() {
         val sent = listOf(
-            "RenderThread", "AsyncTask #1", "Thread-12", "decoder(2)", "binder:4200_3", "binder:12345_1A",
-            // 15 characters, so these may be cut, as some are.
-            "DefaultDispatch", "DefaultExecutor", "pool-2-thread-1", "pool-12-thread-", "FinalizerDaemon",
-            "FinalizerWatchd", "ReferenceQueueD", "HeapTaskDaemon", "Jit thread pool",
+            "RenderThread", "HeapTaskDaemon", "FinalizerDaemon", "FinalizerWatchd", "ReferenceQueueD",
+            "Jit thread pool", "DefaultDispatch", "DefaultExecutor", "AsyncTask #1", "AsyncTask #123",
+            "pool-2-thread-1", "pool-12-thread-", "binder:4200_3", "binder:12345_1A",
         )
         val reduced = mapOf("OkHttp TaskRunn" to "OkHttp", "OkHttp musicbox" to "OkHttp")
         val unknown = listOf(
-            // 15 characters, and 14, which a cut name has once the space at its cut is trimmed.
-            "SampleDecoder-1", "SampleDecoder1",
-            // More than one word: it can be the end of a path.
-            "Secret Title 1", "Title 1", "My Decoder",
-            "musicbox:8096", "nas.example.org", "10.0.0.2", "alice@nas", "//musicbox", "a\\b",
-            "fe80::1", "音楽サーバー", "", " ",
+            // An app's own, whole or cut.
+            "decoder", "worker-1", "Thread-12", "SampleDecoder-1", "My Decoder",
+            // A host, an address or the end of a path.
+            "musicbox", "musicbox:8096", "nas.example.org", "10.0.0.2", "alice@nas", "//musicbox", "a\\b", "fe80::1",
+            "Secret Title 1", "SecretTitle13",
+            // Not quite a known name.
+            "My RenderThread", "RenderThread 2", "AsyncTask #One", "binder:musicbox", "pool-party", "Jit",
+            "音楽サーバー", "", " ",
         )
         val expected = sent.associateWith { it } + reduced + unknown.associateWith { "unknown" }
 
@@ -97,6 +98,7 @@ class ExitTraceTest {
             "Reader /home/alice/Secret/Title.txt",
             "Reader /mnt/a.b/My Secret Title 1",
             "Reader /mnt/a.b/My SecretTitle-14",
+            "Reader /mnt/a.b/My  SecretTitle13",
         )
 
         // What ART keeps, and what is left of it once debuggerd has trimmed it.
