@@ -18,9 +18,9 @@ class AndroidTelemetryEndpointTest {
 
     @Test
     fun `escaped characters are read back`() {
-        val written = "a\"b\\\\c\$d\${e}=:#!\\u2028\\u000a</script>\\u00e9"
+        val written = """a"b\\c${'$'}d${'$'}{e}=:#!\u2028\u000a</script>\u00e9"""
+        val awkward = """a"b\c${'$'}d${'$'}{e}=:#!""" + "\u2028\n</script>é"
 
-        val awkward = "a\"b\\c\$d\${e}=:#!\u2028\n</script>\u00e9"
         assertEquals(awkward to awkward, read("url=$written\ntoken=$written\n"))
     }
 
@@ -33,6 +33,6 @@ class AndroidTelemetryEndpointTest {
 
     @Test
     fun `an asset with a broken escape is unreadable, not a crash`() {
-        assertEquals("" to "", read("url=https://c.example.com/v1/logs\ntoken=\\u12\n"))
+        assertEquals("" to "", read("url=https://c.example.com/v1/logs\n" + """token=\u12"""))
     }
 }
