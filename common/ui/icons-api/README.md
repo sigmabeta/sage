@@ -5,7 +5,7 @@
 A single sealed interface enumerating the app's semantic icons (`Android`, `Play`, `Pause`,
 `Search`, `Settings`, `Shuffle`, …). It carries **no** vector assets — those live in
 `:common:ui:icons-real`. This api/real split keeps the lightweight icon
-*identifiers* free of the heavy Compose `material-icons-extended` dependency.
+*identifiers* free of Compose and the vector data the rendering layer needs.
 
 ## Contents
 

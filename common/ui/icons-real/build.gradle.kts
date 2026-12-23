@@ -13,14 +13,14 @@ kotlin {
         named("commonMain") {
             dependencies {
                 implementation(projects.common.ui.iconsApi)
-
-                api(libs.jetbrains.compose.material.icons.extended)
             }
         }
 
         named("jvmTest") {
             dependencies {
                 implementation(kotlin("test"))
+                implementation(libs.jetbrains.compose.material.icons.extended)
+                implementation(libs.kotlin.reflect)
             }
         }
     }
