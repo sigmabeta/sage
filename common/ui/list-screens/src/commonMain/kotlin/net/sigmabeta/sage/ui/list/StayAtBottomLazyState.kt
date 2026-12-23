@@ -2,11 +2,11 @@ package net.sigmabeta.sage.ui.list
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 
 /**
  * The slice of a lazy-scroll state that [StayAtBottom] needs, so one effect drives
- * [LazyListState], [LazyGridState] and [LazyStaggeredGridState].
+ * [LazyListState] and [LazyGridState]. Only non-paginated list and regular-grid screens use it;
+ * paginated screens, staggered grids and `ReorderableScreen` ignore `staysAtBottom`.
  */
 internal interface StayAtBottomLazyState {
     /**
@@ -15,12 +15,16 @@ internal interface StayAtBottomLazyState {
      */
     val isAtBottom: Boolean
 
-    /** Puts [lastIndex] at the bottom of the viewport on the next measure. */
+    /**
+     * Brings the end of the content, less its bottom padding, to the bottom of the viewport on
+     * the next measure. The end of the content is not always the end of [lastIndex]: in a grid a
+     * taller cell in the same row can end lower.
+     */
     fun requestScrollToBottom(lastIndex: Int)
 }
 
 /**
- * Offset into the last item requested to reach the bottom. A last row can be taller than the
+ * Offset into the last item requested to reach the bottom. The last row can be taller than the
  * viewport, so the offset has to be at least as tall as any row; the lazy layouts clamp an
  * overscroll to the end of their content, including bottom content padding. One million pixels is
  * far taller than any realistic row and leaves enough headroom below `Int.MAX_VALUE` that layout
@@ -43,12 +47,3 @@ internal fun LazyGridState.asStayAtBottomState(): StayAtBottomLazyState = object
     override fun requestScrollToBottom(lastIndex: Int) =
         requestScrollToItem(lastIndex, BOTTOM_SCROLL_OFFSET)
 }
-
-internal fun LazyStaggeredGridState.asStayAtBottomState(): StayAtBottomLazyState =
-    object : StayAtBottomLazyState {
-        override val isAtBottom
-            get() = !canScrollForward && canScrollBackward
-
-        override fun requestScrollToBottom(lastIndex: Int) =
-            requestScrollToItem(lastIndex, BOTTOM_SCROLL_OFFSET)
-    }

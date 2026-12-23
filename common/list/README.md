@@ -27,8 +27,10 @@ classes, no `:real`/`:di` split of its own) — consumers subclass `ListState` a
   / `loading` / `error` helpers that turn an `LCE` into `ListModel`s).
   `ListStateActual.kt` is the rendered, immutable snapshot (`columnType`,
   `title`, `listItems`, `paginationType`, `staysAtBottom`) the UI consumes.
-  `ListState.staysAtBottom` (default `false`) opts a non-paginated screen into staying at the
-  bottom when its rows change, and `toActual()` carries it through; paginated screens ignore it.
+  `ListState.staysAtBottom` (default `false`) opts a non-paginated list or regular-grid screen
+  into staying at the bottom when its rows change, and `toActual()` carries it through; only
+  item changes are followed, and paginated screens, staggered grids and `ReorderableScreen`
+  ignore it.
 - **Screen view models** — `ListViewModel.kt`, the base a screen extends. It holds
   the typed `state`, renders it into `uiStateActual` off the main thread, coalesces
   `Resume`/`Pause`, sends one-shot `SageEvent`s through `uiEvents` with no replay, and

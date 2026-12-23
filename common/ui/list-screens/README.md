@@ -74,15 +74,16 @@ gives you the state and model types).
   `PaginationEffects` (pre-existing), so a paginated staggered grid gets neither
   behavior.
 - **Stay at bottom** — `StayAtBottomLazyState.kt` and `StayAtBottomEffect.kt` (`StayAtBottom`,
-  with `asStayAtBottomState()` adapters for the list, grid and staggered-grid states). On a
-  non-paginated screen whose state sets `staysAtBottom`, a viewport scrolled exactly to the
+  with `asStayAtBottomState()` adapters for the list and grid states). On a non-paginated list
+  or regular-grid screen whose state sets `staysAtBottom`, a viewport scrolled exactly to the
   bottom (off the top and unable to scroll further down) stays at the bottom when its rows
-  change, so appended rows come into view and the last row's bottom edge — including a row
-  taller than the viewport — stays at the viewport's bottom edge. Content that fits the viewport
-  is treated as at the top, so the top rule wins; a wholesale key replacement is left alone.
-  Scrolled anywhere else, the visible rows stay in place. Paginated screens ignore the flag, and
-  the effect cannot fire together with `KeepTopOnPrepend` because being at the bottom requires
-  being scrolled off the top.
+  change: the end of the content, less bottom padding, stays at the viewport's bottom edge, so
+  in a grid a taller cell can end lower than the last item. Content that fits the viewport is
+  treated as at the top, so the top rule wins; a replacement is ignored only when no key
+  survives. Scrolled anywhere else, the visible rows stay in place. Paginated screens, staggered
+  grids and `ReorderableScreen` ignore the flag; going to the end of a staggered grid can move
+  visible items to another column. The effect cannot fire together with `KeepTopOnPrepend`
+  because being at the bottom requires being scrolled off the top.
 - **Row placement** — `ListScreen` and `GridScreen` give each row `animatedRowModifier` from
   `:common:ui:composables`, so a focused row does not slide over the others when it scrolls out of
   view.
@@ -194,9 +195,11 @@ another way (for example a pushed screen) while the layout keeps showing only th
   `TopPrependTest` drives `ListScreen` and `GridScreen` (regular and staggered)
   through prepends at the top, partly scrolled and scrolled away, and checks a
   paginated list and regular grid keep pagination's anchoring.
-  `StayAtBottomTest` drives the three screens at the bottom through appends, inserts,
-  growing and taller-than-viewport last rows, off-bottom scrolls, content that grows past the
-  viewport, wholesale replacement, prepends at the top and pagination, plus the pure key check.
+  `StayAtBottomTest` drives `ListScreen` through appends, inserts, growing and removed last
+  rows, taller-than-viewport rows, drag-in-progress appends, off-bottom scrolls, content that
+  grows past the viewport, replacement, prepends at the top and pagination; drives the regular
+  grid through appends including incomplete and mixed-height rows, off-bottom scrolls, padding
+  and pagination; checks that the staggered grid ignores the flag; and checks the pure key rule.
   `PinnedRowScrollTest` focuses a row of each screen, takes it out of view and back by wheel,
   trackpad and scroll-to-index, and checks on every frame that it never shows where it should be
   off-screen. It also checks that a change of order still animates, that a row removed while

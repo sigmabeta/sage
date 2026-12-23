@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -37,10 +39,11 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
- * A non-paginated screen whose state sets `staysAtBottom`, scrolled exactly to the bottom, stays
- * at the bottom when its rows change. Anywhere else its visible rows stay in place. Rows are 40dp
- * in a 400x800dp window with 16dp of padding above the first and below the last; the regular grid
- * adds 8dp of spacing and the staggered grid 32dp.
+ * A non-paginated list or regular-grid screen whose state sets `staysAtBottom`, scrolled exactly
+ * to the bottom, stays at the bottom when its rows change. Anywhere else its visible rows stay in
+ * place, and screens that ignore the flag keep their visible rows in place at the bottom too.
+ * Rows are 40dp in a 400x800dp window with 16dp of padding above the first and below the last;
+ * the regular grid adds 8dp of spacing, and the staggered grid's 32dp is horizontal spacing only.
  */
 @OptIn(ExperimentalTestApi::class)
 class StayAtBottomTest {
@@ -94,21 +97,16 @@ class StayAtBottomTest {
         }
     }
 
-    private fun ComposeUiTest.renderStaggeredGrid(
-        staysAtBottom: Boolean = true,
-        bottomInset: Dp = 0.dp,
-    ) = setContent {
-        CompositionLocalProvider(LocalListBottomInset provides bottomInset) {
-            Box(Modifier.width(400.dp).height(800.dp)) {
-                val gridState = state(
-                    ColumnType.Staggered(200, allowHorizScroller = false),
-                    staysAtBottom = staysAtBottom,
-                )
-                GridScreen(
-                    gridState,
-                    NoSink, false, 2, true, false, 0.dp, Modifier.testTag(SCREEN), Cell,
-                )
-            }
+    private fun ComposeUiTest.renderStaggeredGrid(staysAtBottom: Boolean = true) = setContent {
+        Box(Modifier.width(400.dp).height(800.dp)) {
+            val gridState = state(
+                ColumnType.Staggered(200, allowHorizScroller = false),
+                staysAtBottom = staysAtBottom,
+            )
+            GridScreen(
+                gridState,
+                NoSink, false, 2, true, false, 0.dp, Modifier.testTag(SCREEN), Cell,
+            )
         }
     }
 
@@ -118,6 +116,15 @@ class StayAtBottomTest {
 
     private fun ComposeUiTest.scrollToBottom() {
         onNodeWithTag(SCREEN).performScrollToIndex(items.lastIndex)
+        waitForIdle()
+    }
+
+    /** Scrolls past the index-scroll clamping to the true content end, including bottom padding. */
+    private fun ComposeUiTest.scrollToEnd() {
+        scrollToBottom()
+        onNodeWithTag(SCREEN).performTouchInput {
+            swipeUp(startY = centerY, endY = centerY - 80f, durationMillis = 2_000)
+        }
         waitForIdle()
     }
 
@@ -174,18 +181,105 @@ class StayAtBottomTest {
     }
 
     @Test
-    fun `a staggered grid at the bottom stays at the bottom when a row is appended`() = runComposeUiTest {
-        renderStaggeredGrid()
+    fun `a grid at the bottom stays at the bottom when a single cell fills an incomplete row`() =
+        runComposeUiTest {
+            renderGrid()
+            waitForIdle()
+            scrollToBottom()
+            val restingBottom = bottom(49)
+
+            append(50)
+
+            onNodeWithTag("row-50").assertIsDisplayed()
+            assertEquals(restingBottom, bottom(50), "the new cell's bottom edge stays at the viewport bottom")
+            assertEquals(restingBottom - 40.dp, top(50), "the new cell takes the first column of the new row")
+        }
+
+    @Test
+    fun `a grid at the bottom ends its taller new cell at the resting bottom edge`() = runComposeUiTest {
+        renderGrid()
         waitForIdle()
         scrollToBottom()
         val restingBottom = bottom(49)
 
-        append(50, 51)
+        appendRows(listOf(Row(50, height = 120.dp), Row(51, height = 40.dp)))
 
-        onNodeWithTag("row-51").assertIsDisplayed()
-        assertEquals(restingBottom, bottom(51), "the new last row ends at the viewport bottom")
-        assertEquals(restingBottom, bottom(50), "both new cells share the last row")
-        assertEquals(restingBottom - 40.dp, top(51), "the new row takes the last row slot")
+        onNodeWithTag("row-50").assertIsDisplayed()
+        assertEquals(restingBottom, bottom(50), "the taller cell of the new row ends at the viewport bottom")
+        assertEquals(restingBottom - 120.dp, top(50))
+    }
+
+    @Test
+    fun `a list at the bottom stays at the bottom when a row is appended during a drag`() = runComposeUiTest {
+        renderList()
+        waitForIdle()
+        scrollToBottom()
+        val restingBottom = bottom(49)
+        mainClock.autoAdvance = false
+
+        onNodeWithTag(SCREEN).performTouchInput { down(center) }
+        mainClock.advanceTimeByFrame()
+        items = items + Row(50)
+        mainClock.advanceTimeByFrame()
+        mainClock.advanceTimeByFrame()
+
+        onNodeWithTag("row-50").assertIsDisplayed()
+        assertEquals(restingBottom, bottom(50), "the appended row ends at the viewport bottom")
+        val topBefore = top(49)
+
+        onNodeWithTag(SCREEN).performTouchInput {
+            moveBy(Offset(0f, 40f))
+            moveBy(Offset(0f, 40f))
+            up()
+        }
+        mainClock.autoAdvance = true
+        waitForIdle()
+
+        assertTrue(top(49) > topBefore, "the gesture continues to scroll after the append")
+    }
+
+    @Test
+    fun `a list scrolled off the bottom during a drag does not follow an appended row`() = runComposeUiTest {
+        renderList()
+        waitForIdle()
+        scrollToBottom()
+        val restingTop = top(40)
+        mainClock.autoAdvance = false
+
+        onNodeWithTag(SCREEN).performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 60f))
+            moveBy(Offset(0f, 60f))
+        }
+        mainClock.advanceTimeByFrame()
+        mainClock.advanceTimeByFrame()
+        val draggedTop = top(40)
+        assertNotEquals(restingTop, draggedTop, "the drag moved the list off the bottom")
+
+        items = items + Row(50)
+        mainClock.advanceTimeByFrame()
+        mainClock.advanceTimeByFrame()
+
+        assertEquals(draggedTop, top(40), "the visible row is not pulled down")
+        onNodeWithTag(SCREEN).performTouchInput { up() }
+        mainClock.autoAdvance = true
+        waitForIdle()
+    }
+
+    @Test
+    fun `a list at the bottom stays at the bottom when the last row is removed`() = runComposeUiTest {
+        renderList()
+        waitForIdle()
+        scrollToBottom()
+        val restingBottom = bottom(49)
+
+        items = items.dropLast(1)
+        waitForIdle()
+
+        onNodeWithTag("row-49").assertDoesNotExist()
+        onNodeWithTag("row-48").assertIsDisplayed()
+        assertEquals(restingBottom, bottom(48), "the new last row ends at the viewport bottom")
+        assertEquals(restingBottom - 40.dp, top(48))
     }
 
     @Test
@@ -295,24 +389,6 @@ class StayAtBottomTest {
         }
 
     @Test
-    fun `a staggered grid scrolled slightly off the bottom keeps its visible cells in place when a row is appended`() =
-        runComposeUiTest {
-            renderStaggeredGrid()
-            waitForIdle()
-            scrollToBottom()
-            val restingTop = top(49)
-            scrollSlightlyOffBottom()
-            val offBottomTop = top(49)
-            assertNotEquals(restingTop, offBottomTop, "the swipe moved the staggered grid off the bottom")
-            val visibleTop = top(48)
-
-            append(50, 51)
-
-            assertEquals(visibleTop, top(48), "the visible cell does not move")
-            assertEquals(offBottomTop, top(49), "the old last cell does not move")
-        }
-
-    @Test
     fun `a list whose content fits the viewport stays at the top when it grows past the viewport`() =
         runComposeUiTest {
             items = rows(0, 10)
@@ -382,6 +458,21 @@ class StayAtBottomTest {
         }
 
     @Test
+    fun `a staggered grid with staysAtBottom keeps its visible cells in place when a cell is appended`() =
+        runComposeUiTest {
+            renderStaggeredGrid()
+            waitForIdle()
+            scrollToEnd()
+            val restingTop48 = top(48)
+            val restingTop49 = top(49)
+
+            append(50)
+
+            assertEquals(restingTop48, top(48), "the staggered grid ignores the flag and keeps row 48 in place")
+            assertEquals(restingTop49, top(49), "the staggered grid ignores the flag and keeps row 49 in place")
+        }
+
+    @Test
     fun `a list without staysAtBottom keeps its visible rows in place when a row is appended at the bottom`() =
         runComposeUiTest {
             renderList(staysAtBottom = false)
@@ -412,20 +503,6 @@ class StayAtBottomTest {
     fun `a grid at the bottom with bottom content padding clamps the overscroll to the padded end`() =
         runComposeUiTest {
             renderGrid(bottomInset = 80.dp)
-            waitForIdle()
-            scrollToBottom()
-            val restingBottom = bottom(49)
-
-            appendRows(listOf(Row(50, height = 1_200.dp), Row(51, height = 1_200.dp)))
-
-            onNodeWithTag("row-51").assertIsDisplayed()
-            assertEquals(restingBottom, bottom(51), "the tall row ends above the bottom content padding")
-        }
-
-    @Test
-    fun `a staggered grid at the bottom with bottom content padding clamps the overscroll to the padded end`() =
-        runComposeUiTest {
-            renderStaggeredGrid(bottomInset = 80.dp)
             waitForIdle()
             scrollToBottom()
             val restingBottom = bottom(49)

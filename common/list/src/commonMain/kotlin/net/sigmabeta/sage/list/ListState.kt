@@ -28,10 +28,14 @@ abstract class ListState : SageState {
     open val paginationType: PaginationType = PaginationType.None
 
     /**
-     * Whether a non-paginated screen that is scrolled exactly to the bottom stays at the bottom
-     * when its rows change. Suits screens whose newest content is last, such as a live log or a
-     * message thread. Default false keeps the scroll position anchored to the existing rows.
-     * Paginated screens ignore it.
+     * Whether a non-paginated list or regular-grid screen that is scrolled exactly to the bottom
+     * stays at the bottom when its rows change. Suits screens whose newest content is last, such
+     * as a live log or a message thread. Default false keeps the scroll position anchored to the
+     * existing rows.
+     *
+     * Only item changes are followed: if the viewport shrinks or a row resizes without an item
+     * change, the screen is no longer at the bottom until the user scrolls back. Paginated
+     * screens, staggered grids and `ReorderableScreen` ignore it.
      */
     open val staysAtBottom: Boolean = false
 
