@@ -8,7 +8,8 @@
 -renamesourcefileattribute SourceFile
 
 # What a nested class's simpleName is read from. These keep attributes, not names: a class no keep rule matches is still
-# renamed, and simpleName leaves out the outer class only when a plain -keep matches both the outer and the nested class.
+# renamed. simpleName also includes the outer class once R8 has removed that one, as it can with a sealed interface; a
+# plain -keep on both the outer and the nested class prevents it.
 -keepattributes InnerClasses,EnclosingMethod
 
 # Crash reports and Telemetry's crash Events name the exception.

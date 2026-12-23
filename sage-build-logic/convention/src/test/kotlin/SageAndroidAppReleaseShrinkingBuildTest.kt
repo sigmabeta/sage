@@ -1,3 +1,4 @@
+import net.sigmabeta.sage.plugins.components.SageAndroidSdk
 import org.gradle.testkit.runner.GradleRunner
 import java.io.File
 import java.nio.file.Files
@@ -23,11 +24,16 @@ class SageAndroidAppReleaseShrinkingBuildTest {
         File(dir, path).apply { parentFile.mkdirs() }.writeText(text.trimIndent() + "\n")
     }
 
-    /** An app module; [voyager] gives it a stand-in for Voyager's `Screen` and a screen that implements it. */
-    private fun project(voyager: Boolean) {
-        val sdk = requireNotNull(System.getProperty("sage.test.androidSdk")?.takeIf { it.isNotBlank() }) {
+    private val sdk: String
+        get() = requireNotNull(System.getProperty("sage.test.androidSdk")?.takeIf { it.isNotBlank() }) {
             "The Android SDK location is unknown: set ANDROID_HOME, or sdk.dir in SAGE's local.properties"
         }
+
+    /**
+     * An app module with [appRules] as its `proguard-rules.pro`. Its Activity hands [shows] to the platform, so R8 can't
+     * remove those objects.
+     */
+    private fun project(shows: String = "null", appRules: String = ORDINARY_RULE) {
         write("local.properties", "sdk.dir=$sdk")
         write(
             "gradle.properties",
@@ -78,8 +84,7 @@ class SageAndroidAppReleaseShrinkingBuildTest {
             }
             """,
         )
-        // Nothing uses Ordinary, so it is in the mapping only if R8 read this file.
-        write("app/proguard-rules.pro", "-keep,allowobfuscation class com.example.shrunk.Ordinary")
+        write("app/proguard-rules.pro", appRules)
         write(
             "app/src/main/AndroidManifest.xml",
             """
@@ -101,7 +106,7 @@ class SageAndroidAppReleaseShrinkingBuildTest {
             class MainActivity : Activity() {
                 override fun onCreate(savedInstanceState: Bundle?) {
                     super.onCreate(savedInstanceState)
-                    ${if (voyager) "window.decorView.tag = HomeScreen()" else ""}
+                    window.decorView.tag = $shows
                     if (intent.action == null) throw ReachableException("no action")
                 }
             }
@@ -111,24 +116,26 @@ class SageAndroidAppReleaseShrinkingBuildTest {
             class Ordinary
             """,
         )
-        if (voyager) {
-            write(
-                "app/src/main/kotlin/cafe/adriel/voyager/core/screen/Screen.kt",
-                """
-                package cafe.adriel.voyager.core.screen
+    }
 
-                interface Screen : java.io.Serializable
-                """,
-            )
-            write(
-                "app/src/main/kotlin/com/example/shrunk/HomeScreen.kt",
-                """
-                package com.example.shrunk
+    /** A stand-in for Voyager's `Screen`, and a `HomeScreen` that implements it. */
+    private fun voyagerScreen() {
+        write(
+            "app/src/main/kotlin/cafe/adriel/voyager/core/screen/Screen.kt",
+            """
+            package cafe.adriel.voyager.core.screen
 
-                class HomeScreen : cafe.adriel.voyager.core.screen.Screen
-                """,
-            )
-        }
+            interface Screen : java.io.Serializable
+            """,
+        )
+        write(
+            "app/src/main/kotlin/com/example/shrunk/HomeScreen.kt",
+            """
+            package com.example.shrunk
+
+            class HomeScreen : cafe.adriel.voyager.core.screen.Screen
+            """,
+        )
     }
 
     /** Runs R8 on [variants] and checks that it had nothing to say about the shared rules. */
@@ -137,6 +144,7 @@ class SageAndroidAppReleaseShrinkingBuildTest {
         val output = GradleRunner.create()
             .withProjectDir(dir)
             .withPluginClasspath()
+            .withEnvironment(System.getenv() - VERSIONING_VARIABLES)
             .withArguments(tasks + listOf("--configuration-cache", "--stacktrace", *mavenMirrorArguments()))
             .build()
             .output
@@ -166,9 +174,29 @@ class SageAndroidAppReleaseShrinkingBuildTest {
         File(dir, "app/build/intermediates/dex/$variant").walk().filter { it.extension == "dex" }
             .joinToString("") { it.readText(Charsets.ISO_8859_1) }
 
+    /**
+     * The nested classes in [variant]'s dex, each with the outer class and the simple name recorded for it. Without that
+     * record `simpleName` is everything after the package: `MyScreen$Home` and not `Home`.
+     */
+    private fun nestedClasses(variant: String): Map<String, Pair<String, String>> {
+        val dexFiles = File(dir, "app/build/intermediates/dex/$variant").walk().filter { it.extension == "dex" }.map { it.path }
+        val dexdump = File(sdk, "build-tools/${SageAndroidSdk.BUILD_TOOLS}/dexdump").path
+        val process = ProcessBuilder(listOf(dexdump, "-a") + dexFiles).redirectErrorStream(true).start()
+        val dump = process.inputStream.bufferedReader().readText()
+        check(process.waitFor() == 0) { "dexdump failed: $dump" }
+        // dexdump prints a class's annotations just before its descriptor.
+        return Regex("""EnclosingClass; value=L(\S+);\n.*InnerClass; .*name="(\w+)"\n(?:.*\n){0,9}?  Class descriptor  : 'L(\S+);'""")
+            .findAll(dump)
+            .associate { match ->
+                val (outer, simpleName, nested) = match.destructured
+                nested.replace('/', '.') to (outer.replace('/', '.') to simpleName)
+            }
+    }
+
     @Test
     fun `every shared rule reaches R8 in release and in a benchmark made from it, and an ordinary class is renamed`() {
-        project(voyager = true)
+        project(shows = "HomeScreen()")
+        voyagerScreen()
 
         minify("release", "benchmark")
 
@@ -190,14 +218,51 @@ class SageAndroidAppReleaseShrinkingBuildTest {
 
     @Test
     fun `an app without Voyager builds without a complaint about the rule for its screens`() {
-        project(voyager = false)
+        project()
 
         minify("release")
 
         assertEquals(EXCEPTION, mappedName("release", EXCEPTION))
     }
 
+    @Test
+    fun `the rules Telemetry's README gives for a nested route key keep its simple name`() {
+        project(shows = "if (intent.flags == 0) MyScreen.Home else MyScreen.Detail(1)", appRules = ROUTE_KEY_RULES)
+        write(
+            "app/src/main/kotlin/com/example/shrunk/MyScreen.kt",
+            """
+            package com.example.shrunk
+
+            sealed interface MyScreen {
+                data object Home : MyScreen
+                data class Detail(val id: Long) : MyScreen
+            }
+            """,
+        )
+
+        minify("release")
+
+        val nested = nestedClasses("release")
+        assertEquals(ROUTE_KEY to "Home", nested["$ROUTE_KEY\$Home"], nested.toString())
+        assertEquals(ROUTE_KEY to "Detail", nested["$ROUTE_KEY\$Detail"], nested.toString())
+    }
+
     private companion object {
+        /** What the versioning reads, so the test's own CI can't leak in. */
+        val VERSIONING_VARIABLES =
+            setOf("SAGE_RELEASE", "SAGE_NIGHTLY_DATE", "GITHUB_REF_TYPE", "GITHUB_REF_NAME", "SAGE_BRANCH")
+
+        /** Nothing uses `Ordinary`, so it is in the mapping only if R8 read the module's own rules. */
+        const val ORDINARY_RULE = "-keep,allowobfuscation class com.example.shrunk.Ordinary"
+
+        /** The rules in "Class names in a minified app" of `common/telemetry/README.md`, for this app's package. */
+        val ROUTE_KEY_RULES = """
+            -keepnames class com.example.shrunk.**
+            -keep class com.example.shrunk.MyScreen
+            -keep class com.example.shrunk.MyScreen$*
+        """.trimIndent()
+
+        const val ROUTE_KEY = "com.example.shrunk.MyScreen"
         const val SHARED_RULES = "sage-android-app-rules.pro"
         const val EXCEPTION = "com.example.shrunk.ReachableException"
         const val SCREEN = "com.example.shrunk.HomeScreen"

@@ -349,7 +349,7 @@ must keep those names in its `proguard-rules.pro`:
 ```
 
 Without the first rule those Events carry obfuscated names that change with every release. A nested route key needs the
-other two as well: with `-keepnames` alone R8 can drop the link to the outer class, and `Home` is sent as
+other two as well: with `-keepnames` alone R8 can remove the outer class and the link to it, and `Home` is sent as
 `MyScreen$Home`. Action and detail names need no rule.
 
 A `crash` Event is sent as the minified app sees it:
@@ -361,8 +361,9 @@ A `crash` Event is sent as the minified app sees it:
   missing.
 
 To read such a stack, run it through R8's `retrace` with the `mapping.txt` of the release that sent it, which
-the Event's `service.version` and `sage.version_code` name. Nothing in SAGE stores that file, so keep it with
-each release.
+the Event's `service.version` and `sage.version_code` name. `collectReleaseApks` puts that file, gzipped, beside the
+release's APKs (see [Release APKs](../../docs/app-versioning.md#release-apks)), so publish it with them. An app shipped
+another way must keep the file of each release itself.
 
 ## Module facts
 
