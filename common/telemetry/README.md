@@ -125,7 +125,7 @@ consent, so launch it rather than hold up the start.
 Nothing is read from a thrown value that isn't an `Error`. From an `Error`, `name` is sent if it is shaped like a
 type name, so code that sets `name` to a single word of user text still sends that word: don't. The stack is
 kept only if its message can be found and taken off, so an app that changes an error's `message` after creating
-it normally gets no stack in Chromium browsers. Don't cut a message short at a line break: the stack still has the
+it normally gets no stack in Chromium browsers; setting one on an error made without any is fine. Don't cut a message short at a line break: the stack still has the
 lines it lost, and any that looks exactly like a frame is sent.
 
 ## Rules to know

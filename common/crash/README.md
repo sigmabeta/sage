@@ -62,6 +62,8 @@ scope.launch(dispatchers.disk) { graph.crashTelemetryDrain.run() }
   exceptions are lost, and so are frames with unusual names. A perfect stack frame in a cause's message can't
   be told from a real one there, nor can one in the exception's own message if its `toString()` or
   `getLocalizedMessage()` is overridden.
+- **If the stack can't be built, none is sent.** The report is still written, with an empty `structuralStack`, so the
+  printed text is never used for it.
 - **The first launch sends nothing.** It sets the marker (`telemetry.crash.reported_through_ms`), so crashes
   from before the app had Telemetry stay on the device.
 - **A crash with consent off is not sent.** The marker moves to the current time when a launch finds consent off

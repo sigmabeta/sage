@@ -12,7 +12,7 @@ import net.sigmabeta.sage.analytics.http.redactPaths
  *
  * A message can hold any text, a line that looks like a frame included. So a stack is best built from the
  * exception itself ([stack]); [printedStack] and [browserStack], which only have text, first take the
- * known message off the front and keep nothing they can't tell from one.
+ * known message off the front and drop what doesn't look like a frame; each says what can still get through.
  */
 object TelemetryCrashFields {
     /** The longest stack sent: about a hundred frames, a few KiB in the bounded queue and the request. */
@@ -85,6 +85,14 @@ object TelemetryCrashFields {
      *   lost are still in the stack, and any that is a perfect frame is sent.
      * - Firefox and Safari print frames only, so there is no first line. Every one has an `@`, one without a
      *   name too; Safari left it out there until 2021, and a stack that starts so is not kept.
+     *
+     * If an error got its message only after it was created, V8 has printed the type alone. So the error's own
+     * [name], or a built-in type, right above V8's first frame is a header too.
+     *
+     * Two kinds of message can still pass for something else, both only if the error had no name when V8
+     * printed it and its message has changed since. Lines of it that are perfect frames are then sent:
+     * - its first line is such a type and the next starts with `    at `;
+     * - it starts like a Firefox frame, and V8 printed no frame of its own.
      */
     internal fun browserStack(type: String, name: String?, message: String?, stack: String): String {
         val frames = afterMessage(name.orEmpty(), message.orEmpty(), stack)
@@ -103,12 +111,24 @@ object TelemetryCrashFields {
         return headers.filter(stack::startsWith)
             .map { stack.substring(it.length) }
             .firstOrNull { it.isEmpty() || it.startsWith('\n') }
+            ?: afterBareType(name, stack)
     }
 
-    // Firefox and Safari start with a frame. So can V8, if the message looks like one, but only V8 prints
-    // `    at`.
-    private fun isFramesOnly(stack: String): Boolean =
-        FIRST_FRAME.containsMatchIn(stack) && CHROME_AT !in stack
+    /** What follows a header that is only a type, printed before the error had its message. */
+    private fun afterBareType(name: String, stack: String): String? =
+        (BUILT_IN_ERRORS + name).filter(String::isNotEmpty)
+            .firstOrNull { stack.startsWith(it + CHROME_AT) }
+            ?.let(stack::removePrefix)
+
+    // Firefox and Safari start with a frame: a function, which can have any name, then `@` and where it is.
+    // V8 can too, if the message looks like one, but only V8 prints `    at`. A `: ` before the `@` is
+    // V8's `name: message`.
+    private fun isFramesOnly(stack: String): Boolean {
+        val firstLine = stack.substringBefore('\n')
+        val at = firstLine.indexOf('@')
+        return at >= 0 && ": " !in firstLine.take(at) && FRAME_SOURCE.matchesAt(firstLine, at + 1) &&
+            CHROME_AT !in stack
+    }
 
     // Only a bounded part is scanned, so a huge stack costs bounded time.
     private fun linesOf(text: String): List<String> = text.take(MAX_STACK_LENGTH * WINDOW_FACTOR).lines()
@@ -170,10 +190,14 @@ object TelemetryCrashFields {
 
     private val FIREFOX_FRAME = Regex("""^(\s*$FIREFOX_FUNCTION)$URL()\s*$""")
 
-    // JavaScriptCore's frames outside any script: `map@[native code]`, `<?>.wasm-function[12]@[wasm code]`,
-    // `render@wasm-function[12]`, `render@skiko:wasm-function[12]`.
-    private const val NO_SCRIPT = """[^\s@]*@(?:\[(?:native|wasm) code\]|(?:[^\s@]*:)?wasm-function\[\d+\])"""
+    // Where a Firefox or Safari frame is: a URL, `[native code]`, `[wasm code]`, `wasm-function[12]`,
+    // `skiko:wasm-function[12]` or nothing.
+    private val FRAME_SOURCE =
+        Regex("""\[(?:native|wasm) code\]|wasm-function\[|[A-Za-z][A-Za-z0-9+.-]*:|$""")
 
-    // A first line that is a frame.
-    private val FIRST_FRAME = Regex("""^(?:$FIREFOX_FUNCTION[A-Za-z][A-Za-z0-9+.-]*://|$NO_SCRIPT)""")
+    // The types V8 itself throws.
+    private val BUILT_IN_ERRORS = listOf(
+        "Error", "AggregateError", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError",
+        "URIError", "CompileError", "LinkError", "RuntimeError",
+    )
 }

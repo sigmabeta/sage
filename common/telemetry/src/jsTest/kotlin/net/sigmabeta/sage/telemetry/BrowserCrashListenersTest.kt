@@ -77,6 +77,19 @@ class BrowserCrashListenersTest {
         assertTrue("Secret" !in crash.toString(), crash.toString())
     }
 
+    @Test
+    fun anErrorWhoseMessageWasSetAfterItWasMadeKeepsItsFrames() = runTest {
+        listen()
+        val error: dynamic = js("new Error()")
+        // As Chrome prints it when the error is made. The test runner formats stacks itself, so its own won't do.
+        error.stack = "Error\n    at open (https://app.example.org/app.js:1:2)"
+        error.message = "Secret Title"
+
+        dispatch("error", "error", error)
+
+        assertEquals(listOf(crash("Error", "Error$FRAME")), telemetry.crashes)
+    }
+
     private fun newPage() = js("new EventTarget()").unsafeCast<EventTarget>()
 
     private suspend fun listen() {

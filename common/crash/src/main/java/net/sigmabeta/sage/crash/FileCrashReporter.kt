@@ -19,12 +19,20 @@ import java.util.concurrent.atomic.AtomicBoolean
  * ends. Nothing that fails in the handler, the logger or running out of memory included, keeps the previous
  * handler from running.
  */
-class FileCrashReporter(
+class FileCrashReporter internal constructor(
     private val crashDir: File,
     private val appInfo: AppInfo,
     hatchet: Hatchet,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long,
+    private val buildStack: (Throwable) -> String,
 ) : CrashReporter {
+    constructor(
+        crashDir: File,
+        appInfo: AppInfo,
+        hatchet: Hatchet,
+        now: () -> Long = System::currentTimeMillis,
+    ) : this(crashDir, appInfo, hatchet, now, ::structuralStack)
+
     private val hatchet = hatchet.withoutTelemetry()
     private val installed = AtomicBoolean(false)
     private val json = Json { prettyPrint = true }
@@ -49,7 +57,8 @@ class FileCrashReporter(
     }
 
     private fun reportOf(thread: Thread, throwable: Throwable): CrashReport {
-        val structuralStack = structuralStack(throwable)
+        // Empty, not null, if it can't be built: null means an older file, whose printed stack is sent.
+        val structuralStack = runCatching { buildStack(throwable) }.getOrDefault("")
         return CrashReport(
             timestampMs = now(),
             threadName = thread.name,

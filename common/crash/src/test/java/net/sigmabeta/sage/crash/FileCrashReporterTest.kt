@@ -117,6 +117,20 @@ class FileCrashReporterTest {
         assertTrue(report.stackTrace.startsWith(UnreadableException::class.java.name + "\n\tat "), report.stackTrace)
     }
 
+    @Test
+    fun `a stack that can't be built costs neither the report nor the previous handler`() {
+        reporter(now = { 5L }, buildStack = { throw OutOfMemoryError("no memory left") }).install()
+
+        val crash = crash("Zelda")
+
+        val report = FileCrashReportStore(crashDir, RecordingHatchet()).list().single()
+        assertEquals("Zelda", report.message)
+        assertEquals(crash.stackTraceToString(), report.stackTrace)
+        // Not null, which would mean an older file, whose printed stack is sent.
+        assertEquals("", report.structuralStack)
+        assertSame<Throwable>(crash, delegated.single())
+    }
+
     private class UnreadableException : RuntimeException() {
         override val message: String get() = error("lazy message failed")
     }
@@ -203,7 +217,11 @@ class FileCrashReporterTest {
         assertEquals(listOf("crash-5.json"), crashDir.list().orEmpty().toList())
     }
 
-    private fun reporter(hatchet: Hatchet = RecordingHatchet(), now: () -> Long = { 0L }) = FileCrashReporter(
+    private fun reporter(
+        hatchet: Hatchet = RecordingHatchet(),
+        now: () -> Long = { 0L },
+        buildStack: (Throwable) -> String = ::structuralStack,
+    ) = FileCrashReporter(
         crashDir = crashDir,
         appInfo = AppInfo(
             isDebug = true,
@@ -214,6 +232,7 @@ class FileCrashReporterTest {
         ),
         hatchet = hatchet,
         now = now,
+        buildStack = buildStack,
     )
 
     private fun crash(message: String = "boom"): Throwable =

@@ -484,6 +484,16 @@ class CrashTelemetryDrainTest {
         )
     }
 
+    @Test
+    fun `a report whose stack could not be built is sent without one`() = runTest {
+        val printed = "java.io.IOException: boom\n\tat com.example.app.Reader.read(Reader.kt:42)"
+        val report = report(200L).copy(stackTrace = printed, structuralStack = "")
+
+        launchApp(markedAt(100L), Reports(listOf(report)), FakeTelemetryConsent())
+
+        assertEquals("", telemetry.crashes.single().stack)
+    }
+
     private fun source(key: String, times: () -> List<Long>) = object : CrashSource {
         override val markerKey = key
 
