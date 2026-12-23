@@ -2,8 +2,11 @@
 
 package net.sigmabeta.sage.ui.composables
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -36,7 +40,6 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -69,7 +72,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.Level
@@ -419,23 +421,27 @@ private fun LevelBarLegendItem(
                 onValueChange = { onToggle() },
             ),
     ) {
-        LevelBarLegendItemContent(level, motion, swatchColor, maxValueWidth)
-        // The state layer is clipped on its own, over the content: a clip on the whole item would
-        // cut off a text that is wider than the item while the item's size catches up with it.
+        LevelBarLegendTexts(level, motion, maxValueWidth)
+        // Clips the swatch and the state layer over the whole item, but not the texts: one that
+        // grows is wider than the item until the item's size has caught up with it.
         Box(
+            contentAlignment = Alignment.CenterStart,
             modifier = Modifier
                 .matchParentSize()
                 .clip(FocusAreaShape)
-                .indication(interactionSource, LocalIndication.current),
-        )
+                .indication(interactionSource, LocalIndication.current)
+                .padding(horizontal = LEGEND_ITEM_HORIZONTAL_PADDING, vertical = LEGEND_ITEM_VERTICAL_PADDING),
+        ) {
+            LevelBarSwatch(swatchColor, motion)
+        }
     }
 }
 
+/** The label and value of a legend item, after the space its swatch takes. */
 @Composable
-private fun LevelBarLegendItemContent(
+private fun LevelBarLegendTexts(
     level: Level,
     motion: LevelBarLevelMotion,
-    swatchColor: Color,
     maxValueWidth: Dp,
 ) {
     val hiddenTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -446,8 +452,7 @@ private fun LevelBarLegendItemContent(
             vertical = LEGEND_ITEM_VERTICAL_PADDING,
         ),
     ) {
-        Box(modifier = Modifier.size(SWATCH_SIZE).drawBehind { drawSwatch(swatchColor, motion.shownAmount) })
-        Spacer(modifier = Modifier.width(SWATCH_LABEL_SPACING))
+        Spacer(modifier = Modifier.width(SWATCH_SIZE + SWATCH_LABEL_SPACING))
         LevelBarLegendText(
             text = level.label,
             style = MaterialTheme.typography.bodySmall,
@@ -498,21 +503,26 @@ private data class ShownColor(
         }
 }
 
-/** A swatch that is filled when its Level shows and hollow when it is hidden. */
-private fun DrawScope.drawSwatch(color: Color, shown: Float) {
-    val radius = SWATCH_CORNER_RADIUS.toPx()
-    if (shown < 1f) {
-        val border = ceil(SWATCH_BORDER_WIDTH.toPx())
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(border / 2f, border / 2f),
-            size = Size(size.width - border, size.height - border),
-            cornerRadius = CornerRadius(radius - border / 2f),
-            style = Stroke(border),
+/**
+ * A swatch that is filled when its Level shows and hollow when it is hidden. In between, the fill
+ * fades over the border.
+ */
+@Composable
+private fun LevelBarSwatch(color: Color, motion: LevelBarLevelMotion) {
+    val shape = RoundedCornerShape(SWATCH_CORNER_RADIUS)
+    Box(modifier = Modifier.size(SWATCH_SIZE)) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = if (motion.shownAmount < 1f) 1f else 0f }
+                .border(BorderStroke(SWATCH_BORDER_WIDTH, color), shape),
         )
-    }
-    if (shown > 0f) {
-        drawRoundRect(color = color, cornerRadius = CornerRadius(radius), alpha = shown)
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = motion.shownAmount }
+                .background(color, shape),
+        )
     }
 }
 
@@ -646,7 +656,7 @@ private fun DrawScope.drawDividerGap(
         topLeft = Offset(endX - gapHalf, barTop),
         size = Size(gapHalf * 2f, barHeight),
         alpha = opacity,
-        blendMode = BlendMode.DstOut,
+        blendMode = clearing(opacity),
     )
 }
 
@@ -694,7 +704,7 @@ private fun DrawScope.drawLevels(
             startRadius = barRadius,
             endRadius = endRadius + gap,
         )
-        drawPath(path = clearPath, color = Color.Black, alpha = level.shown, blendMode = BlendMode.DstOut)
+        drawPath(path = clearPath, color = Color.Black, alpha = level.shown, blendMode = clearing(level.shown))
         val shape = levelPath(
             width = endWidth,
             barTop = barTop,
@@ -711,6 +721,9 @@ private fun DrawScope.drawLevels(
         }
     }
 }
+
+/** Clears what is drawn below, wholly at full [opacity] and otherwise in proportion to it. */
+private fun clearing(opacity: Float): BlendMode = if (opacity >= 1f) BlendMode.Clear else BlendMode.DstOut
 
 /** Draws [block] as one picture at [opacity], so what overlaps inside it does not show through. */
 private inline fun DrawScope.withOpacity(opacity: Float, block: DrawScope.() -> Unit) {
