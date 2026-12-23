@@ -3,6 +3,9 @@
 package net.sigmabeta.sage.ui.composables
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -25,6 +28,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -59,6 +63,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -399,48 +404,84 @@ private fun LevelBarLegendItem(
     onToggle: () -> Unit,
     maxValueWidth: Dp,
 ) {
-    val hiddenTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        propagateMinConstraints = true,
         modifier = Modifier
             .heightIn(min = MIN_TOUCH_TARGET)
             .widthIn(min = MIN_TOUCH_TARGET)
             .testTag(LEVEL_BAR_LEGEND_ITEM_TAG_PREFIX + level.id)
-            .clip(FocusAreaShape)
             .toggleable(
                 value = shown,
+                interactionSource = interactionSource,
+                indication = null,
                 role = Role.Switch,
                 onValueChange = { onToggle() },
-            )
-            .padding(
-                horizontal = LEGEND_ITEM_HORIZONTAL_PADDING,
-                vertical = LEGEND_ITEM_VERTICAL_PADDING,
             ),
+    ) {
+        LevelBarLegendItemContent(level, motion, swatchColor, maxValueWidth)
+        // The state layer is clipped on its own, over the content: a clip on the whole item would
+        // cut off a text that is wider than the item while the item's size catches up with it.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(FocusAreaShape)
+                .indication(interactionSource, LocalIndication.current),
+        )
+    }
+}
+
+@Composable
+private fun LevelBarLegendItemContent(
+    level: Level,
+    motion: LevelBarLevelMotion,
+    swatchColor: Color,
+    maxValueWidth: Dp,
+) {
+    val hiddenTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(
+            horizontal = LEGEND_ITEM_HORIZONTAL_PADDING,
+            vertical = LEGEND_ITEM_VERTICAL_PADDING,
+        ),
     ) {
         Box(modifier = Modifier.size(SWATCH_SIZE).drawBehind { drawSwatch(swatchColor, motion.shownAmount) })
         Spacer(modifier = Modifier.width(SWATCH_LABEL_SPACING))
-        CrossfadeText(
+        LevelBarLegendText(
             text = level.label,
             style = MaterialTheme.typography.bodySmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            contentAlignment = startAlignment(),
-            animationScale = LocalAnimationScale.current,
-            animatedColor = ShownColor(motion, MaterialTheme.colorScheme.onBackground, hiddenTextColor),
+            color = ShownColor(motion, MaterialTheme.colorScheme.onBackground, hiddenTextColor),
             modifier = Modifier.weight(1f, fill = false),
         )
         Spacer(modifier = Modifier.width(LABEL_VALUE_SPACING))
-        CrossfadeText(
+        LevelBarLegendText(
             text = level.valueText,
             style = MaterialTheme.typography.labelMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            contentAlignment = startAlignment(),
-            animationScale = LocalAnimationScale.current,
-            animatedColor = ShownColor(motion, MaterialTheme.colorScheme.onTertiaryContainer, hiddenTextColor),
+            color = ShownColor(motion, MaterialTheme.colorScheme.onTertiaryContainer, hiddenTextColor),
             modifier = Modifier.widthIn(max = maxValueWidth),
         )
     }
+}
+
+@Composable
+private fun LevelBarLegendText(
+    text: String,
+    style: TextStyle,
+    color: State<Color>,
+    modifier: Modifier,
+) {
+    CrossfadeText(
+        text = text,
+        style = style,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        contentAlignment = startAlignment(),
+        animationScale = LocalAnimationScale.current,
+        clipToSize = false,
+        animatedColor = color,
+        modifier = modifier,
+    )
 }
 
 /** A legend text's colour, between [hidden] and [shown] as its Level fades. Read while drawing. */

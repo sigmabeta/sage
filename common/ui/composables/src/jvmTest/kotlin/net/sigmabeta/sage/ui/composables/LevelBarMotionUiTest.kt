@@ -544,6 +544,56 @@ class LevelBarMotionUiTest {
     }
 
     @Test
+    fun `a growing legend text shows whole while its size catches up`() {
+        fun item(label: String, value: String) = bar("used" to 8.0).let {
+            it.copy(levels = listOf(Level("used", label, 8.0, value)).toImmutableList())
+        }
+        val growing = listOf(
+            item("Used", "6 GB") to item("Used", "1,064 GB in total"),
+            item("Used", "") to item("Used by applications", ""),
+        )
+        growing.forEach { (from, to) ->
+            runComposeUiTest {
+                render(from)
+                change(to, millis = 96)
+                val partway = legendInkEnd()
+                val width = bounds(LEGEND_ITEM).width
+                settle()
+                assertTrue(width < bounds(LEGEND_ITEM).width - 8, "the item is still growing")
+                assertEquals(legendInkEnd(), partway, "the end of the incoming text")
+            }
+        }
+    }
+
+    @Test
+    fun `a growing end label draws nothing past the bar`() = runComposeUiTest {
+        render(bar("used" to 8.0))
+        change(bar("used" to 8.0, endLabel = "32 GB installed in total"))
+        repeat(20) {
+            mainClock.advanceTimeByFrame()
+            val pixels = row()
+            val bar = bounds(LEVEL_BAR_BAR_TAG)
+            val outside = (bar.right.toInt() until pixels.width).any { x ->
+                (bounds(LEVEL_BAR_END_LABEL_TAG).top.toInt() until bar.bottom.toInt()).any { y ->
+                    distance(pixels[x, y], colors.background) > 0.02f
+                }
+            }
+            assertFalse(outside, "frame $it")
+        }
+    }
+
+    /** The last column of the row with anything drawn on the legend's line. */
+    private fun ComposeUiTest.legendInkEnd(): Int {
+        val pixels = row()
+        val item = bounds(LEGEND_ITEM)
+        return (0 until pixels.width).last { x ->
+            (item.top.toInt() until item.bottom.toInt()).any { y ->
+                distance(pixels[x, y], colors.background) > 0.1f
+            }
+        }
+    }
+
+    @Test
     fun `right-to-left moves the end label the other way`() = runComposeUiTest {
         direction = LayoutDirection.Rtl
         render(bar("used" to 24.0))
@@ -559,5 +609,6 @@ class LevelBarMotionUiTest {
 
     private companion object {
         const val ROW = "row"
+        const val LEGEND_ITEM = LEVEL_BAR_LEGEND_ITEM_TAG_PREFIX + "used"
     }
 }

@@ -32,6 +32,8 @@ import net.sigmabeta.sage.ui.composables.subs.TintedText
  * @param animationScale When supplied (normally `LocalAnimationScale.current`), the change uses
  *   SAGE's shared fades and slide spring at that scale, and only the current text is in the
  *   semantics tree while the outgoing one fades.
+ * @param clipToSize Whether the scaled transition cuts the texts off at the animating size. Without
+ *   it, a text that is still wider than that size is drawn past it. No effect on the default.
  * @param animatedColor When supplied, replaces [color] and is read only while drawing, so a colour
  *   animation does not recompose the text.
  */
@@ -51,13 +53,14 @@ fun CrossfadeText(
     // which makes centered text render flush-left mid-animation when the two strings differ in width.
     contentAlignment: Alignment = Alignment.TopStart,
     animationScale: Float? = null,
+    clipToSize: Boolean = true,
     animatedColor: State<Color>? = null,
 ) {
     AnimatedContent(
         targetState = text,
         modifier = modifier,
         transitionSpec = {
-            if (animationScale == null) fadeIn() togetherWith fadeOut() else scaledCrossfade(animationScale)
+            if (animationScale == null) fadeIn() togetherWith fadeOut() else scaledCrossfade(animationScale, clipToSize)
         },
         contentAlignment = contentAlignment,
         label = "CrossfadeText",
@@ -93,13 +96,13 @@ fun CrossfadeText(
     }
 }
 
-private fun scaledCrossfade(animationScale: Float): ContentTransform {
+private fun scaledCrossfade(animationScale: Float, clipToSize: Boolean): ContentTransform {
     val fades = fadeIn(tween(scaledMillis(BASE_FADE_IN_MILLIS, animationScale))) togetherWith
         fadeOut(tween(scaledMillis(BASE_FADE_OUT_MILLIS, animationScale)))
     return ContentTransform(
         targetContentEnter = fades.targetContentEnter,
         initialContentExit = fades.initialContentExit,
-        sizeTransform = SizeTransform { _, _ ->
+        sizeTransform = SizeTransform(clip = clipToSize) { _, _ ->
             spring(
                 stiffness = scaledStiffness(BASE_SLIDE_STIFFNESS, animationScale),
                 visibilityThreshold = IntSize.VisibilityThreshold,
