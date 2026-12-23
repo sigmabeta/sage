@@ -4,6 +4,16 @@ Every base plugin (`sage.android`, `sage.jvm`, `sage.kmp`) reads the app's `dete
 directory. A build that sets nothing keeps exactly that: the file alone, with detekt's built-in defaults off, so
 bumping SAGE changes no findings. A file that lists only a few rules therefore runs only those.
 
+Detekt's SARIF report is off by default in every SAGE convention plugin, because it writes about 125 KiB per
+module per run, mostly rule descriptions, and nothing reads it. The checkstyle (XML), HTML and Markdown reports
+stay on. A module can turn SARIF back on in its own build file:
+
+```kotlin
+tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
+    reports.sarif.required.set(true)
+}
+```
+
 SAGE also ships a rule set (`sage-build-logic/convention/src/main/resources/net/sigmabeta/sage/detekt/sage-detekt-config.yml`,
 the one that includes the `ForbiddenImport` list of platform APIs newer than minSdk 26, such as `java.util.HexFormat`).
 A build opts in with one line in its root `gradle.properties`:

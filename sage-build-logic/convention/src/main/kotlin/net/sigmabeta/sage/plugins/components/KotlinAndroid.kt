@@ -141,6 +141,8 @@ internal fun Project.configureDetekt() {
         exclude { it.file.path.contains("/build/") }
     }
 
+    configureDetektReports()
+
     // Detekt's default source is src/main, which leaves every multiplatform source set (commonMain,
     // jvmMain, androidMain, jsMain, jvmSharedMain) and every test source set unchecked: the task
     // reports NO-SOURCE. When the build asks for it (SAGE's own does, in gradle.properties),
@@ -150,6 +152,16 @@ internal fun Project.configureDetekt() {
         val allKotlin = layout.projectDirectory.dir("src").asFileTree.matching { include("**/*.kt") }
         tasks.withType<Detekt>().configureEach { setSource(allKotlin) }
         tasks.withType<DetektCreateBaselineTask>().configureEach { setSource(allKotlin) }
+    }
+}
+
+/**
+ * Leaves SARIF off unless a module turns it back on: it writes about 125 KiB per module per run, mostly rule
+ * descriptions, and nothing reads it. A module's own `configureEach` runs after this and wins.
+ */
+internal fun Project.configureDetektReports() {
+    tasks.withType<Detekt>().configureEach {
+        reports.sarif.required.set(false)
     }
 }
 
