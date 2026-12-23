@@ -587,9 +587,8 @@ class LevelBarMotionUiTest {
         val pixels = row()
         val item = bounds(LEGEND_ITEM)
         return (0 until pixels.width).last { x ->
-            (item.top.toInt() until item.bottom.toInt()).any { y ->
-                distance(pixels[x, y], colors.background) > 0.1f
-            }
+            // Any ink counts: the edge of a text that is still fading in is faint.
+            (item.top.toInt() until item.bottom.toInt()).any { y -> pixels[x, y] != colors.background }
         }
     }
 

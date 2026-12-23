@@ -79,6 +79,7 @@ class LevelBarLegendUiTest {
     private val rowPadding = PaddingValues(horizontal = 16.dp)
     private val sent = mutableListOf<SageAction>()
     private var colorScheme: ColorScheme? = null
+    private var focusManager: FocusManager? = null
 
     private fun legendTag(levelId: String): String = "LevelBarListItem.legend.$levelId"
 
@@ -289,10 +290,8 @@ class LevelBarLegendUiTest {
         assertShown("used", false)
     }
 
-    @Test
-    fun `row-owned hidden id survives disposal in a lazy list`() = runComposeUiTest {
-        val bar = memoryModel()
-        var focusManager: FocusManager? = null
+    /** Renders the row at the top of a lazy list that is too short to keep it when scrolled away. */
+    private fun ComposeUiTest.renderInList(model: () -> LevelBarListModel) {
         setContent {
             focusManager = LocalFocusManager.current
             MaterialTheme {
@@ -306,8 +305,8 @@ class LevelBarLegendUiTest {
                             .background(MaterialTheme.colorScheme.background),
                     ) {
                         LazyColumn(modifier = Modifier.fillMaxSize().testTag("list")) {
-                            item(key = bar.dataId) {
-                                LevelBarListItem(bar, ActionSink { sent += it }, Modifier, rowPadding)
+                            item(key = "bar") {
+                                LevelBarListItem(model(), ActionSink { sent += it }, Modifier, rowPadding)
                             }
                             items((1L..12L).toList(), key = { it }) { id ->
                                 Box(Modifier.fillMaxWidth().height(80.dp).testTag("filler-$id"))
@@ -317,18 +316,51 @@ class LevelBarLegendUiTest {
                 }
             }
         }
-        onNodeWithTag(legendTag("used")).performClick()
-        waitForIdle()
-        assertShown("used", false)
+    }
+
+    private fun ComposeUiTest.scrollAway() {
+        // A focused row would stay composed.
         runOnIdle { focusManager?.clearFocus() }
         waitForIdle()
         onNodeWithTag("list").performScrollToIndex(12)
         waitForIdle()
         onNodeWithTag("filler-12").assertIsDisplayed()
         onNodeWithTag(legendTag("used")).assertDoesNotExist()
+    }
+
+    private fun ComposeUiTest.scrollBack() {
         onNodeWithTag("list").performScrollToIndex(0)
         waitForIdle()
+    }
+
+    @Test
+    fun `row-owned hidden id survives disposal in a lazy list`() = runComposeUiTest {
+        renderInList { memoryModel() }
+        onNodeWithTag(legendTag("used")).performClick()
+        waitForIdle()
         assertShown("used", false)
+        scrollAway()
+        scrollBack()
+        assertShown("used", false)
+    }
+
+    @Test
+    fun `a ViewModel-owned row forgets the ids it hid before it was disposed`() = runComposeUiTest {
+        var model by mutableStateOf(memoryModel())
+        renderInList { model }
+        onNodeWithTag(legendTag("used")).performClick()
+        waitForIdle()
+        assertShown("used", false)
+        scrollAway()
+        model = memoryModel(hiddenLevelIds = persistentSetOf("budget"), onToggleLevel = toggleLevelAction)
+        scrollBack()
+        assertShown("used", true)
+        assertShown("budget", false)
+        scrollAway()
+        model = memoryModel()
+        scrollBack()
+        assertShown("used", true)
+        assertShown("budget", true)
     }
 
     @Test

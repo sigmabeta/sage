@@ -28,6 +28,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -40,6 +41,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -198,18 +200,22 @@ private class HiddenLevelsState(
     val onToggleLevel: (String) -> Unit,
 )
 
+/**
+ * The hidden Levels and what a tap on a legend item does. The row keeps its own hidden ids only
+ * while it owns them: composing it as ViewModel-owned clears them, so it starts with every Level
+ * shown when the ViewModel lets go. A row that is out of view for the whole time the ViewModel owns
+ * the hidden Levels cannot notice, and comes back with the ids it had.
+ */
 @Composable
 private fun rememberHiddenLevelsState(
     model: LevelBarListModel,
     actionSink: ActionSink,
 ): HiddenLevelsState {
     val viewModelOwned = model.hiddenLevelIds != null
-    var rowHiddenIds by rememberSaveable(
-        model.levelBarId,
-        viewModelOwned,
-        stateSaver = HiddenLevelIdsSaver,
-    ) {
-        mutableStateOf(emptySet())
+    var rowHiddenIds by rememberSaveable(stateSaver = HiddenLevelIdsSaver) { mutableStateOf(emptySet()) }
+    if (viewModelOwned) {
+        // Nothing composed here reads the row's ids in this mode, so clearing them recomposes nothing.
+        SideEffect { if (rowHiddenIds.isNotEmpty()) rowHiddenIds = emptySet() }
     }
     val onToggleLevel: (String) -> Unit = { levelId ->
         if (viewModelOwned) {
@@ -379,7 +385,8 @@ private fun LevelBarLegend(
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalOutset(LEGEND_OUTSET),
+                .horizontalOutset(LEGEND_OUTSET)
+                .clipSides(),
         ) {
             levels.forEachIndexed { index, level ->
                 key(level.id) {
@@ -524,6 +531,17 @@ private fun LevelBarSwatch(color: Color, motion: LevelBarLevelMotion) {
                 .background(color, shape),
         )
     }
+}
+
+/**
+ * Cuts off what is drawn past the start and end edges, but not above or below. A legend text that
+ * grows is drawn whole before its item has the size for it: in the last item of a line it would
+ * leave the row until the item wraps, and one that grows to a second line may be taller than the
+ * legend. Between items it may briefly run under the next item's swatch.
+ */
+private fun Modifier.clipSides(): Modifier = drawWithContent {
+    // Skia ignores a clip with infinite edges, so this leaves the legend's own height free on each side.
+    clipRect(top = -size.height, bottom = size.height * 2) { this@drawWithContent.drawContent() }
 }
 
 /** Lays this child out 8 dp wider on each side than the width it reports to its parent. */
