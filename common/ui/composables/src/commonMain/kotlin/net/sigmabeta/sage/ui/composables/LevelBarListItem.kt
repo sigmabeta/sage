@@ -231,8 +231,8 @@ private fun LevelBarLabels(
         modifier = Modifier.fillMaxWidth(),
     ) { measurables, constraints ->
         val barWidth = constraints.maxWidth.toFloat()
-        val maxLabelWidth = ((constraints.maxWidth - LABELS_HORIZONTAL_GAP.roundToPx()) / 2)
-            .coerceAtLeast(0)
+        val horizontalGap = LABELS_HORIZONTAL_GAP.roundToPx()
+        val maxLabelWidth = ((constraints.maxWidth - horizontalGap) / 2).coerceAtLeast(0)
         val labelConstraints = constraints.copy(minWidth = 0, maxWidth = maxLabelWidth)
         val startPlaceable = measurables[0].measure(labelConstraints)
         val endPlaceable = measurables[1].measure(labelConstraints)
@@ -246,7 +246,7 @@ private fun LevelBarLabels(
             ),
             startLabelWidth = startPlaceable.width.toFloat(),
             endLabelWidth = endPlaceable.width.toFloat(),
-            minGap = LABELS_HORIZONTAL_GAP.toPx(),
+            minGap = horizontalGap.toFloat(),
         )
         val rtl = layoutDirection == LayoutDirection.Rtl
         val height = maxOf(startPlaceable.height, endPlaceable.height)

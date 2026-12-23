@@ -11,18 +11,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -363,6 +366,49 @@ class LevelBarListItemUiTest {
             startBounds.right,
             absoluteTolerance = density.density,
         )
+    }
+
+    @Test
+    fun `start label stays visible when the rounded gap is the minimum`() = runComposeUiTest {
+        val densityValue = 2.3375f
+        setContent {
+            MaterialTheme {
+                colorScheme = MaterialTheme.colorScheme
+                ProvideSageRenderers(
+                    stringProvider = MapStringProvider(SageComponentStrings.english) { it.toString() },
+                ) {
+                    CompositionLocalProvider(
+                        LocalLayoutDirection provides LayoutDirection.Ltr,
+                        LocalDensity provides Density(density = densityValue),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(with(LocalDensity.current) { 853.toDp() })
+                                .testTag("row"),
+                        ) {
+                            LevelBarListItem(
+                                model = LevelBarListModel(
+                                    levelBarId = "density-gap",
+                                    title = "Memory",
+                                    levels = persistentListOf(
+                                        Level(id = "used", label = "Used", value = 12.0, valueText = "12 GB"),
+                                    ),
+                                    end = 32.0,
+                                    startLabel = "0 GB available at the start of the scale",
+                                    endLabel = "32 GB total available at the end",
+                                ),
+                                actionSink = ActionSink { sent += it },
+                                modifier = Modifier,
+                                padding = rowPadding,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals(777, barBounds.width.roundToInt(), "bar should be 777 px wide: $barBounds")
+        onNodeWithTag(LEVEL_BAR_START_LABEL_TAG).assertIsDisplayed()
     }
 
     private companion object {
