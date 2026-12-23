@@ -51,12 +51,17 @@ assert_order() { # assert_order <label> <file> <first> <second>
   b="$(grep -nF -- "$4" "$2" | head -n 1 | cut -d: -f1)"
   if [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; then ok; else bad "$1: expected '$3' before '$4' in $2"; fi
 }
+assert_env_absent() { # assert_env_absent <label> <log> <name>
+  if grep -q "^ENV:$3=" "$2"; then bad "$1: expected no ENV:$3 in $2"; else ok; fi
+}
 
 TOKEN="test-token-123"
 HOST="https://apps.example.org"
 APPNAME="example-app"
 DATE="2026-12-17"
 YYMMDD="261217"
+TELEM_URL="https://telemetry.example.net/v1/logs"
+TELEM_TOKEN="telemetry-write-token-9f3a7c"
 
 fatal() { echo "FATAL: $*" >&2; exit 1; }
 [ -f "$ONEOFF" ] || fatal "script not found: $ONEOFF"
@@ -231,6 +236,7 @@ log="${GRADLE_LOG:?}"
   printf 'PWD=%s\n' "$(pwd)"
   printf 'DATE=%s\n' "${SAGE_NIGHTLY_DATE-.__unset__}"
   printf 'ARG=%s\n' "$*"
+  env | sed 's/^/ENV:/' | sort
   if [ -f sage/marker ]; then printf 'SAGE_MARKER=%s\n' "$(cat sage/marker)"; fi
   if [ -f local.properties ]; then printf 'LOCAL_PROPS=%s\n' "$(cat local.properties)"; fi
   if [ -e sage/.git ]; then
@@ -279,6 +285,7 @@ set -u
   printf 'PWD=%s\n' "$(pwd)"
   printf 'DATE=%s\n' "${SAGE_NIGHTLY_DATE-.__unset__}"
   printf 'ARG=%s\n' "$*"
+  env | sed 's/^/ENV:/' | sort
   if [ -f sage/marker ]; then printf 'SAGE_MARKER=%s\n' "$(cat sage/marker)"; fi
 } >>"${GATE_LOG:?}"
 printf 'gate\n' >>"${ORDER_LOG:?}"
@@ -307,6 +314,7 @@ reset_env() {
   export CURL_UPLOAD_BODY='{"ok":true}'
   export ORDER_LOG="$TMP/order.log"
   unset CURL_UPLOAD_FAIL FAKE_GATE_FAIL FAKE_GRADLE_FAIL FAKE_APK_COUNT FAKE_RPM_COUNT FAKE_APK_NAME SAGE_NIGHTLY_DATE
+  unset NIGHTLY_TELEMETRY_URL NIGHTLY_TELEMETRY_TOKEN SAGE_TELEMETRY_BUILD_URL SAGE_TELEMETRY_BUILD_TOKEN
   : >"$CURL_LOG"; : >"$CURL_AUTH_LOG"; : >"$GRADLE_LOG"; : >"$GATE_LOG"; : >"$ORDER_LOG"
 }
 
@@ -322,6 +330,17 @@ run_oneoff() {
 assert_no_token_output() { # assert_no_token_output <label>
   assert_not_contains "$1: token not on stdout" "$OUT" "$TOKEN"
   assert_not_contains "$1: token not on stderr" "$ERR" "$TOKEN"
+}
+
+assert_no_telemetry_token_output() { # assert_no_telemetry_token_output <label>
+  assert_not_contains "$1: telemetry token not on stdout" "$OUT" "$TELEM_TOKEN"
+  assert_not_contains "$1: telemetry token not on stderr" "$ERR" "$TELEM_TOKEN"
+}
+
+assert_no_stub_arg_token() { # assert_no_stub_arg_token <label> <log>
+  local args=""
+  args="$(grep '^ARG=' "$2" 2>/dev/null || true)"
+  assert_not_contains "$1: telemetry token not in stub arguments" "$args" "$TELEM_TOKEN"
 }
 
 assert_temp_clean() {
@@ -476,6 +495,18 @@ assert_not_contains "config token-quote: token not printed" "$ERR" 'test"token'
 bad_config "token-space" "$(conf_apk | sed 's|^NIGHTLY_TOKEN=.*|NIGHTLY_TOKEN=test token|')" "NIGHTLY_TOKEN" "nightly.conf"
 assert_not_contains "config token-space: token not printed" "$ERR" "test token"
 bad_config "no-module" "$(conf_apk | sed 's/^NIGHTLY_APK_TASK=.*/NIGHTLY_APK_TASK=collectReleaseApks/')" "NIGHTLY_APK_TASK" "nightly.conf"
+bad_config "telemetry-url-only" "$(conf_apk)
+NIGHTLY_TELEMETRY_URL=$TELEM_URL" "NIGHTLY_TELEMETRY_TOKEN" "nightly.conf"
+assert_not_contains "config telemetry-url-only: url value not printed" "$ERR" "$TELEM_URL"
+bad_config "telemetry-bad-url" "$(conf_apk)
+NIGHTLY_TELEMETRY_URL=ftp://telemetry.example.net/v1/logs
+NIGHTLY_TELEMETRY_TOKEN=$TELEM_TOKEN" "NIGHTLY_TELEMETRY_URL" "nightly.conf"
+assert_not_contains "config telemetry-bad-url: url value not printed" "$ERR" "ftp://telemetry.example.net/v1/logs"
+assert_not_contains "config telemetry-bad-url: token value not printed" "$ERR" "$TELEM_TOKEN"
+bad_config "telemetry-bad-token" "$(conf_apk)
+NIGHTLY_TELEMETRY_URL=$TELEM_URL
+NIGHTLY_TELEMETRY_TOKEN=bad telemetry token" "NIGHTLY_TELEMETRY_TOKEN" "nightly.conf"
+assert_not_contains "config telemetry-bad-token: token value not printed" "$ERR" "bad telemetry token"
 
 APP="$TMP/no-conf"
 make_app "$APP" "$(conf_apk)"
@@ -515,7 +546,7 @@ assert_contains "full run: built the requested commit's pinned sage submodule" "
 assert_contains "full run: local.properties copied from main checkout" "$G" "LOCAL_PROPS=sdk.dir=/somewhere"
 assert_contains "full run: sage borrows the main checkout's objects" "$G" "$APP/.git/modules/sage/objects"
 assert_contains "full run: gradle ran in temp worktree" "$G" "PWD=$TMPDIR/sage-oneoff."
-assert_not_contains "full run: gradle did not run in caller checkout" "$G" "PWD=$APP"$'\n'
+if printf '%s\n' "$G" | grep -qxF "PWD=$APP"; then bad "full run: gradle did not run in caller checkout"; else ok; fi
 
 C="$(cat "$CURL_LOG")"
 assert_contains "full run: upload URL" "$C" "URL:$HOST/api/apps/$APPNAME/one-off-builds"
@@ -833,6 +864,53 @@ assert_empty_log "uninitialised main sage/: no gate" "$GATE_LOG"
 assert_empty_log "uninitialised main sage/: no gradle" "$GRADLE_LOG"
 assert_temp_clean "uninitialised main sage/"
 assert_eq "uninitialised main sage/: temp worktree removed" "$SNAP_WTS" "$(wt_count "$APP")"
+
+# ============================================================================
+# 12. Telemetry keys are accepted, and builds and Gate run with the build variables unset
+# ============================================================================
+APP="$TMP/telemetry"
+make_app "$APP" "$(conf_apk)
+NIGHTLY_TELEMETRY_URL=$TELEM_URL
+NIGHTLY_TELEMETRY_TOKEN=$TELEM_TOKEN"
+B_SHA="$(g -C "$APP" rev-parse HEAD)"
+snap "$APP"
+reset_env
+export NIGHTLY_TELEMETRY_URL="https://caller.example.net/v1/logs"
+export NIGHTLY_TELEMETRY_TOKEN="caller-nightly-telemetry-token"
+export SAGE_TELEMETRY_BUILD_URL="https://caller.example.net/build"
+export SAGE_TELEMETRY_BUILD_TOKEN="caller-build-telemetry-token"
+run_oneoff "$APP" scripts/oneoff.sh --gate "$B_SHA"
+assert_rc "telemetry one-off with keys and caller vars" 0
+assert_env_absent "telemetry one-off: gate has no build URL" "$GATE_LOG" SAGE_TELEMETRY_BUILD_URL
+assert_env_absent "telemetry one-off: gate has no build token" "$GATE_LOG" SAGE_TELEMETRY_BUILD_TOKEN
+assert_env_absent "telemetry one-off: build has no build URL" "$GRADLE_LOG" SAGE_TELEMETRY_BUILD_URL
+assert_env_absent "telemetry one-off: build has no build token" "$GRADLE_LOG" SAGE_TELEMETRY_BUILD_TOKEN
+assert_env_absent "telemetry one-off: gate has no NIGHTLY_TELEMETRY_URL" "$GATE_LOG" NIGHTLY_TELEMETRY_URL
+assert_env_absent "telemetry one-off: gate has no NIGHTLY_TELEMETRY_TOKEN" "$GATE_LOG" NIGHTLY_TELEMETRY_TOKEN
+assert_env_absent "telemetry one-off: build has no NIGHTLY_TELEMETRY_URL" "$GRADLE_LOG" NIGHTLY_TELEMETRY_URL
+assert_env_absent "telemetry one-off: build has no NIGHTLY_TELEMETRY_TOKEN" "$GRADLE_LOG" NIGHTLY_TELEMETRY_TOKEN
+assert_not_contains "telemetry one-off: config token not in gate" "$(cat "$GATE_LOG")" "$TELEM_TOKEN"
+assert_not_contains "telemetry one-off: config token not in build" "$(cat "$GRADLE_LOG")" "$TELEM_TOKEN"
+assert_not_contains "telemetry one-off: caller nightly token not in gate" "$(cat "$GATE_LOG")" "caller-nightly-telemetry-token"
+assert_not_contains "telemetry one-off: caller build token not in build" "$(cat "$GRADLE_LOG")" "caller-build-telemetry-token"
+assert_no_telemetry_token_output "telemetry one-off"
+assert_no_stub_arg_token "telemetry one-off: gate" "$GATE_LOG"
+assert_no_stub_arg_token "telemetry one-off: build" "$GRADLE_LOG"
+assert_untouched "telemetry one-off" "$APP"
+assert_temp_clean "telemetry one-off"
+
+reset_env
+export NIGHTLY_TELEMETRY_URL="https://caller.example.net/v1/logs"
+export NIGHTLY_TELEMETRY_TOKEN="caller-nightly-telemetry-token"
+export SAGE_TELEMETRY_BUILD_URL="https://caller.example.net/build"
+export SAGE_TELEMETRY_BUILD_TOKEN="caller-build-telemetry-token"
+export FAKE_GATE_FAIL=1
+run_oneoff "$APP" scripts/oneoff.sh --gate "$B_SHA"
+assert_rc "telemetry one-off gate failure" 1
+assert_no_telemetry_token_output "telemetry one-off gate failure"
+assert_no_stub_arg_token "telemetry one-off gate failure: gate" "$GATE_LOG"
+assert_not_contains "telemetry one-off gate failure: caller token not in gate" "$(cat "$GATE_LOG")" "caller-build-telemetry-token"
+assert_temp_clean "telemetry one-off gate failure"
 
 echo "bash ${BASH_VERSION}: $PASSED passed, $FAILED failed"
 [ "$FAILED" -eq 0 ]

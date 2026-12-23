@@ -20,6 +20,7 @@ kotlin {
                 api(projects.common.coroutines)
                 api(projects.common.logging)
                 api(projects.common.storage.common)
+                api(projects.common.telemetry)
                 api(projects.common.ui.strings)
                 api(libs.kotlinx.coroutines.test)
             }
@@ -27,6 +28,12 @@ kotlin {
         named("commonTest") {
             dependencies {
                 implementation(kotlin("test"))
+            }
+        }
+        named("jvmSharedTest") {
+            dependencies {
+                // The engine apps send Telemetry with, against TestCollector.
+                implementation(libs.ktor.client.okhttp)
             }
         }
     }

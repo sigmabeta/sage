@@ -35,7 +35,8 @@ fun renderBuildInfoAsset(identity: BuildIdentity): String = buildString {
     identity.commitTimeMs?.let { append("commitTimeMs=").append(it).append('\n') }
 }
 
-private fun propertyValue(value: String): String = buildString {
+/** [value] escaped for a `java.util.Properties` file, in plain ASCII. */
+internal fun propertyValue(value: String): String = buildString {
     value.forEach { char ->
         when {
             char == '\\' -> append("\\\\")

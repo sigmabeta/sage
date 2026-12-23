@@ -27,6 +27,7 @@ class AnalyticsHttpReporter private constructor(
     /** Records app-specific [TelemetryEvent]s into the same queue as [analytics]. */
     val sink: TelemetrySink,
     private val onStart: () -> Unit,
+    private val onFlush: () -> Unit,
 ) {
     /**
      * Starts sending: one flush now, then one every [AnalyticsHttpConfig.flushInterval] and whenever
@@ -34,6 +35,13 @@ class AnalyticsHttpReporter private constructor(
      * does nothing.
      */
     fun start(): Unit = onStart()
+
+    /**
+     * Sends what is queued now instead of at the next interval, for an event that may not wait, such as a
+     * crash in a page the user is about to close. Returns at once. It is one more trigger: consent, the
+     * backoff and connectivity still apply, and before [start] it does nothing.
+     */
+    fun flush(): Unit = onFlush()
 
     companion object {
         /**
@@ -66,7 +74,7 @@ class AnalyticsHttpReporter private constructor(
             timeSource: TimeSource = TimeSource.Monotonic,
         ): AnalyticsHttpReporter {
             if (config.isDisabled) {
-                return AnalyticsHttpReporter(NoopAnalytics(hatchet), DiscardingSink, onStart = {})
+                return AnalyticsHttpReporter(NoopAnalytics(hatchet), DiscardingSink, onStart = {}, onFlush = {})
             }
             val encoder = OtlpJsonEncoder(
                 serviceName = config.serviceName,
@@ -101,7 +109,12 @@ class AnalyticsHttpReporter private constructor(
                 hatchet = hatchet,
             )
             val sink = QueueingSink(encoder, batcher, consent, hatchet)
-            return AnalyticsHttpReporter(HttpAnalytics(sink, hatchet, config.consent), sink, batcher::start)
+            return AnalyticsHttpReporter(
+                analytics = HttpAnalytics(sink, hatchet, config.consent),
+                sink = sink,
+                onStart = batcher::start,
+                onFlush = batcher::flushSoon,
+            )
         }
     }
 }

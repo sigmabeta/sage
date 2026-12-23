@@ -166,6 +166,8 @@ NIGHTLY_INSTALLABLES=APK,RPM
 NIGHTLY_APK_TASK=:apps:android:collectReleaseApks
 NIGHTLY_RPM_TASK=:apps:jvm:packageRpm
 NIGHTLY_GATE=scripts/ci/verify.sh
+# NIGHTLY_TELEMETRY_URL=https://telemetry.example.org/v1/logs
+# NIGHTLY_TELEMETRY_TOKEN=...
 ```
 
 | Key | Required | Means | Default |
@@ -177,17 +179,27 @@ NIGHTLY_GATE=scripts/ci/verify.sh
 | `NIGHTLY_APK_TASK` | when `APK` is listed | Gradle task that builds the release APK set. It must produce exactly one APK directly under `<module>/build/outputs/release-apks/`: the plain release variant, with no flavour subdirectory such as `<variant>/` and no ABI splits producing several APKs. | none |
 | `NIGHTLY_RPM_TASK` | when `RPM` is listed | Gradle task that builds the RPM | none |
 | `NIGHTLY_GATE` | no | Gate script relative to the app root | `scripts/ci/verify.sh` |
+| `NIGHTLY_TELEMETRY_URL` | no, with `NIGHTLY_TELEMETRY_TOKEN` | Full `http://` or `https://` Telemetry URL passed to the Installable builds as `SAGE_TELEMETRY_BUILD_URL`, exactly as written | none |
+| `NIGHTLY_TELEMETRY_TOKEN` | no, with `NIGHTLY_TELEMETRY_URL` | Write token passed to the Installable builds as `SAGE_TELEMETRY_BUILD_TOKEN`, never printed or put in a process argument | none |
 
 The file is read, not sourced, with the same syntax as `.sage/scripts.conf`: `KEY=value` lines, a
 value optionally in `'...'` or `"..."`, blank lines and `#` comments (a `#` preceded by whitespace
 and outside quotes starts a comment). Nothing is expanded or run. Unlike `.sage/scripts.conf`, an
 unknown key is an error: a missing required key, an unknown key, a bad `NIGHTLY_INSTALLABLES`
-entry, a malformed line (with its line number) or a bad `NIGHTLY_APP`/`NIGHTLY_HOST` shape stops the
-script with exit 2, naming the file, before anything runs or is posted. The upload contract and the
-flow are in [Releasing](../docs/releasing.md#nightlies-for-apps-hosted-outside-github).
+entry, a malformed line (with its line number), a bad `NIGHTLY_APP`/`NIGHTLY_HOST` shape, a
+`NIGHTLY_TOKEN` containing a backslash, double quote or whitespace, or a Telemetry pair that is
+only half set, a URL that is not a full `http://`/`https://` URL without whitespace, quotes or
+backslash, or a token with those characters stops the script with exit 2, naming the file and key
+but never the value, before anything runs or is posted. The Telemetry URL and token are passed
+only to the Installable builds, never to the Gate; without both keys the builds run with the
+Telemetry build variables unset whatever the caller's environment holds. The upload contract and
+the flow are in
+[Releasing](../docs/releasing.md#nightlies-for-apps-hosted-outside-github).
 
 One-off builds (`scripts/oneoff.sh`) reuse this same `.sage/nightly.conf`, read from the caller's
-app checkout, with no new keys; see [Releasing](../docs/releasing.md#one-off-builds).
+app checkout, with no new keys; see [Releasing](../docs/releasing.md#one-off-builds). It accepts
+`NIGHTLY_TELEMETRY_URL` and `NIGHTLY_TELEMETRY_TOKEN`, but its Gate and builds always run with both
+Telemetry build variables unset, so a One-off Build never reports Telemetry.
 
 ## Adopting this in an app
 

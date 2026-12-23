@@ -11,6 +11,7 @@ with no dependencies at all.
 | File | What it is |
 | --- | --- |
 | `AppInfo.kt` | `data class AppInfo(isDebug, versionName, versionCode, buildTimeMs, buildBranch)`. |
+| `DevelopmentBuild.kt` | `isDevelopmentBuild(versionName)`: whether that is the version of a build that is neither a release nor a nightly. |
 | `AndroidAppInfo.kt` | Android only: `readAppInfo(context, isDebug)`, the running app's `AppInfo`. The version comes from `PackageManager`; the branch and commit time from the `build-info.properties` asset. |
 | `BuildInfoAsset.kt` | *internal*. Parses that asset's text. |
 
@@ -50,11 +51,29 @@ fun provideAppInfo(context: Context): AppInfo = readAppInfo(context, isDebug = B
 A missing or malformed asset or value reads as branch `unknown` or a null
 `buildTimeMs`, so an app that does not turn the asset on still gets its version.
 
+A desktop or browser app has no build type to ask, so its version says whether it is a development build:
+
+```kotlin
+@Provides
+@SingleIn(AppScope::class)
+fun provideAppInfo(): AppInfo = AppInfo(
+    isDebug = isDevelopmentBuild(DesktopBuildInfo.VERSION_NAME), // WebBuildInfo in the browser
+    versionName = DesktopBuildInfo.VERSION_NAME,
+    versionCode = DesktopBuildInfo.VERSION_CODE,
+    buildTimeMs = DesktopBuildInfo.BUILD_TIME_MS,
+    buildBranch = DesktopBuildInfo.BUILD_BRANCH,
+)
+```
+
+A nightly is not a development build. An app that sets its own `fallbackVersionName` must compare with that name
+instead. Telemetry sends `isDebug` as the environment, `debug` or `release`.
+
 ## Module facts
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
-- **Source sets:** `commonMain` (`AppInfo`), `src/main/java` (the asset parser), `androidMain` (`readAppInfo`)
+- **Source sets:** `commonMain` (`AppInfo`, `isDevelopmentBuild`), `src/main/java` (the asset parser), `androidMain` (`readAppInfo`)
 - **Tests:** `BuildInfoAssetTest` pins the asset's parsing, malformed input included, on the JVM and Android host.
+  `DevelopmentBuildTest`, on every target, pins the development version as the build logic's tests do.
   `readAppInfo` itself needs a device and has no test here.
 - **SAGE dependencies:** none (leaf)

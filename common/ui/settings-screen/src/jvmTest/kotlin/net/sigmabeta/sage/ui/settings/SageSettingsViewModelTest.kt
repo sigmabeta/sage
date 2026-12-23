@@ -16,28 +16,38 @@ import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.components.ListModel
+import net.sigmabeta.sage.components.NameCaptionCheckboxListModel
+import net.sigmabeta.sage.components.SectionHeaderListModel
 import net.sigmabeta.sage.components.SingleTextListModel
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.settings.DebugSettingsManager
 import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.ThemeMode
 import net.sigmabeta.sage.testing.FakeStorage
+import net.sigmabeta.sage.testing.FakeTelemetryConsent
 import net.sigmabeta.sage.testing.single
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.SageComponentStrings
 import net.sigmabeta.sage.ui.SageSettingsStrings
+import net.sigmabeta.sage.ui.SageStringId
 import net.sigmabeta.sage.ui.StringProvider
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SageSettingsViewModelTest {
+    private object TelemetryCaptionId : SageStringId
+
     private val dispatcher = StandardTestDispatcher()
-    private val strings = MapStringProvider(SageComponentStrings.english + SageSettingsStrings.english)
+    private val strings = MapStringProvider(
+        SageComponentStrings.english + SageSettingsStrings.english +
+            mapOf<SageStringId, String>(TelemetryCaptionId to "Screens and crashes; never names you look up"),
+    )
     private val appInfo = AppInfo(
         isDebug = false,
         versionName = "1.2.3",
@@ -77,6 +87,7 @@ class SageSettingsViewModelTest {
         contributionOf: (SageSettingsContext, AppState) -> SageSettingsContribution,
         initialAppState: AppState,
         appInfo: AppInfo,
+        telemetrySetting: SageTelemetrySetting? = null,
     ) : SageSettingsViewModel<AppState>(
         stringProvider = stringProvider,
         dispatchers = dispatchers,
@@ -85,6 +96,7 @@ class SageSettingsViewModelTest {
         appInfo = appInfo,
         contributionOf = contributionOf,
         initialAppState = initialAppState,
+        telemetrySetting = telemetrySetting,
     ) {
         val appActions = mutableListOf<SageAction>()
 
@@ -111,6 +123,7 @@ class SageSettingsViewModelTest {
         contributionOf: (SageSettingsContext, AppState) -> SageSettingsContribution =
             { _, _ -> SageSettingsContribution() },
         initialAppState: AppState = AppState(),
+        telemetrySetting: SageTelemetrySetting? = null,
     ): TestSettingsViewModel {
         val viewModel = TestSettingsViewModel(
             stringProvider = strings,
@@ -119,6 +132,7 @@ class SageSettingsViewModelTest {
             contributionOf = contributionOf,
             initialAppState = initialAppState,
             appInfo = appInfo,
+            telemetrySetting = telemetrySetting,
         )
         created += viewModel
         return viewModel
@@ -352,5 +366,81 @@ class SageSettingsViewModelTest {
         advanceUntilIdle()
         viewModel.state.value.toListItems(strings)
         assertTrue(!contexts.last().isDeveloperVisible)
+    }
+
+    @Test
+    fun `telemetry consent seeds the state and changes elsewhere show up`() = runTest(dispatcher) {
+        val consent = FakeTelemetryConsent(initial = true)
+        val viewModel = createViewModel(
+            telemetrySetting = SageTelemetrySetting(consent, TelemetryCaptionId),
+        )
+        advanceUntilIdle()
+
+        assertEquals(TelemetryCaptionId, viewModel.state.value.telemetryCaptionId)
+        assertEquals(true, viewModel.state.value.telemetryEnabled)
+
+        consent.setEnabled(false)
+        advanceUntilIdle()
+
+        assertEquals(false, viewModel.state.value.telemetryEnabled)
+
+        consent.setEnabled(true)
+        advanceUntilIdle()
+
+        assertEquals(true, viewModel.state.value.telemetryEnabled)
+    }
+
+    @Test
+    fun `telemetry tap turns it off and on reaching consent and state at once`() = runTest(dispatcher) {
+        val consent = FakeTelemetryConsent(initial = true)
+        val viewModel = createViewModel(
+            telemetrySetting = SageTelemetrySetting(consent, TelemetryCaptionId),
+        )
+        advanceUntilIdle()
+
+        viewModel.handleNow(SageSettingsAction.TelemetryToggled)
+
+        assertEquals(false, viewModel.state.value.telemetryEnabled)
+        assertEquals(false, consent.stored)
+        assertEquals(listOf(false), consent.setEnabledCalls)
+
+        viewModel.handleNow(SageSettingsAction.TelemetryToggled)
+
+        assertEquals(true, viewModel.state.value.telemetryEnabled)
+        assertEquals(true, consent.stored)
+        assertEquals(listOf(false, true), consent.setEnabledCalls)
+        advanceUntilIdle()
+        assertEquals(true, viewModel.state.value.telemetryEnabled)
+    }
+
+    @Test
+    fun `telemetry tap while loading is ignored`() = runTest(dispatcher) {
+        val consent = FakeTelemetryConsent(loaded = false)
+        val viewModel = createViewModel(
+            telemetrySetting = SageTelemetrySetting(consent, TelemetryCaptionId),
+        )
+        advanceUntilIdle()
+
+        assertNull(viewModel.state.value.telemetryEnabled)
+        viewModel.handleNow(SageSettingsAction.TelemetryToggled)
+
+        assertNull(viewModel.state.value.telemetryEnabled)
+        assertTrue(consent.setEnabledCalls.isEmpty())
+    }
+
+    @Test
+    fun `without a telemetry setting there is no caption enabled value or Privacy section`() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertNull(viewModel.state.value.telemetryCaptionId)
+        assertNull(viewModel.state.value.telemetryEnabled)
+        val items = viewModel.state.value.toListItems(strings)
+        assertFalse(items.any { it is SectionHeaderListModel && it.title == "Privacy" })
+        assertFalse(
+            items.any {
+                it is NameCaptionCheckboxListModel && it.settingId == "sage.settings.telemetry"
+            },
+        )
     }
 }

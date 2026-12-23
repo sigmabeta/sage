@@ -73,7 +73,8 @@ capabilities and checks them):
 Do not rely on the rows where they differ; a key should have one type and be read after the
 DataStore has had time to write it (collect the flow rather than reading once).
 
-`log` receives one line per save and per read on the DataStore backend, with the value.
+`log` receives one line per save and per read on the DataStore backend, with the value. A save that
+fails there (a full disk) is also only logged: the flow keeps the old value and nothing is thrown.
 
 ## Typed settings
 

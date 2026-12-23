@@ -43,12 +43,20 @@ assert_order() { # assert_order <label> <file> <first> <second>
   b="$(grep -nF -- "$4" "$2" | head -n 1 | cut -d: -f1)"
   if [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; then ok; else bad "$1: expected '$3' before '$4' in $2"; fi
 }
+assert_env_has() { # assert_env_has <label> <log> <name> <value>
+  if grep -qxF -- "ENV:$3=$4" "$2"; then ok; else bad "$1: expected ENV:$3=$4 in $2"; fi
+}
+assert_env_absent() { # assert_env_absent <label> <log> <name>
+  if grep -q "^ENV:$3=" "$2"; then bad "$1: expected no ENV:$3 in $2"; else ok; fi
+}
 
 TOKEN="test-token-123"
 HOST="https://apps.example.org"
 APPNAME="example-app"
 DATE="2026-12-17"
 YYMMDD="261217"
+TELEM_URL="https://telemetry.example.net/v1/logs"
+TELEM_TOKEN="telemetry-write-token-9f3a7c"
 
 fatal() { echo "FATAL: $*" >&2; exit 1; }
 [ -f "$NIGHTLY" ] || fatal "script not found: $NIGHTLY"
@@ -183,6 +191,10 @@ NIGHTLY_APK_TASK=:apps:android:collectReleaseApks
 NIGHTLY_RPM_TASK=:apps:jvm:packageRpm
 EOF
 }
+conf_telemetry_apk_rpm() {
+  conf_apk_rpm
+  printf 'NIGHTLY_TELEMETRY_URL=%s\nNIGHTLY_TELEMETRY_TOKEN=%s\n' "$TELEM_URL" "$TELEM_TOKEN"
+}
 
 # make_app <dir> <conf text>: a clean git app with sage/ holding the shared script, the entry
 # point template at scripts/nightly.sh, and three commits whose newest is HEAD.
@@ -206,6 +218,7 @@ log="${GRADLE_LOG:?}"
   printf 'PWD=%s\n' "$(pwd)"
   printf 'DATE=%s\n' "${SAGE_NIGHTLY_DATE-.__unset__}"
   printf 'ARG=%s\n' "$*"
+  env | sed 's/^/ENV:/' | sort
 } >>"$log"
 if [ "${FAKE_GRADLE_FAIL:-0}" = 1 ]; then echo "fake gradle failed" >&2; exit 1; fi
 task="${1:-}"
@@ -247,6 +260,7 @@ set -u
   printf 'PWD=%s\n' "$(pwd)"
   printf 'DATE=%s\n' "${SAGE_NIGHTLY_DATE-.__unset__}"
   printf 'ARG=%s\n' "$*"
+  env | sed 's/^/ENV:/' | sort
 } >>"${GATE_LOG:?}"
 echo "fake gate ran"
 if [ "${FAKE_GATE_FAIL:-0}" = 1 ]; then echo "fake gate failed" >&2; exit 1; fi
@@ -272,6 +286,7 @@ reset_env() {
   export CURL_FAILED_STATUS=201
   export CURL_FAILED_BODY='{"ok":true}'
   unset CURL_LAST_FAIL CURL_UPLOAD_FAIL CURL_FAILED_FAIL FAKE_GATE_FAIL FAKE_GRADLE_FAIL FAKE_APK_COUNT FAKE_RPM_COUNT FAKE_APK_NAME SAGE_NIGHTLY_DATE
+  unset NIGHTLY_TELEMETRY_URL NIGHTLY_TELEMETRY_TOKEN SAGE_TELEMETRY_BUILD_URL SAGE_TELEMETRY_BUILD_TOKEN
   : >"$CURL_LOG"; : >"$CURL_AUTH_LOG"; : >"$GRADLE_LOG"; : >"$GATE_LOG"
 }
 
@@ -287,6 +302,17 @@ run_nightly() {
 assert_no_token_output() { # assert_no_token_output <label>
   assert_not_contains "$1: token not on stdout" "$OUT" "$TOKEN"
   assert_not_contains "$1: token not on stderr" "$ERR" "$TOKEN"
+}
+
+assert_no_telemetry_token_output() { # assert_no_telemetry_token_output <label>
+  assert_not_contains "$1: telemetry token not on stdout" "$OUT" "$TELEM_TOKEN"
+  assert_not_contains "$1: telemetry token not on stderr" "$ERR" "$TELEM_TOKEN"
+}
+
+assert_no_stub_arg_token() { # assert_no_stub_arg_token <label> <log>
+  local args=""
+  args="$(grep '^ARG=' "$2" 2>/dev/null || true)"
+  assert_not_contains "$1: telemetry token not in stub arguments" "$args" "$TELEM_TOKEN"
 }
 
 # ============================================================================
@@ -326,6 +352,29 @@ bad_config "token-quote" "$(conf_apk | sed 's|^NIGHTLY_TOKEN=.*|NIGHTLY_TOKEN=te
 assert_not_contains "config token-quote: token not printed" "$ERR" 'test"token'
 bad_config "token-space" "$(conf_apk | sed 's|^NIGHTLY_TOKEN=.*|NIGHTLY_TOKEN=test token|')" "NIGHTLY_TOKEN" "nightly.conf"
 assert_not_contains "config token-space: token not printed" "$ERR" "test token"
+
+bad_config "telemetry-url-only" "$(conf_apk)
+NIGHTLY_TELEMETRY_URL=$TELEM_URL" "NIGHTLY_TELEMETRY_TOKEN" "nightly.conf"
+assert_not_contains "config telemetry-url-only: url value not printed" "$ERR" "$TELEM_URL"
+bad_config "telemetry-token-only" "$(conf_apk)
+NIGHTLY_TELEMETRY_TOKEN=$TELEM_TOKEN" "NIGHTLY_TELEMETRY_URL" "nightly.conf"
+assert_not_contains "config telemetry-token-only: token value not printed" "$ERR" "$TELEM_TOKEN"
+bad_config "telemetry-blank-url" "$(conf_apk)
+NIGHTLY_TELEMETRY_URL=
+NIGHTLY_TELEMETRY_TOKEN=$TELEM_TOKEN" "NIGHTLY_TELEMETRY_URL" "nightly.conf"
+assert_not_contains "config telemetry-blank-url: token value not printed" "$ERR" "$TELEM_TOKEN"
+bad_config "telemetry-bad-url" "$(conf_apk)
+NIGHTLY_TELEMETRY_URL=ftp://telemetry.example.net/v1/logs
+NIGHTLY_TELEMETRY_TOKEN=$TELEM_TOKEN" "NIGHTLY_TELEMETRY_URL" "nightly.conf"
+assert_not_contains "config telemetry-bad-url: url value not printed" "$ERR" "ftp://telemetry.example.net/v1/logs"
+assert_not_contains "config telemetry-bad-url: token value not printed" "$ERR" "$TELEM_TOKEN"
+bad_config "telemetry-url-quote" "$(conf_apk)
+NIGHTLY_TELEMETRY_URL='https://telemetry.example.net/v1/logs\"'
+NIGHTLY_TELEMETRY_TOKEN=$TELEM_TOKEN" "NIGHTLY_TELEMETRY_URL" "nightly.conf"
+bad_config "telemetry-bad-token" "$(conf_apk)
+NIGHTLY_TELEMETRY_URL=$TELEM_URL
+NIGHTLY_TELEMETRY_TOKEN=bad telemetry token" "NIGHTLY_TELEMETRY_TOKEN" "nightly.conf"
+assert_not_contains "config telemetry-bad-token: token value not printed" "$ERR" "bad telemetry token"
 
 # ============================================================================
 # 2. Dirty tree
@@ -735,6 +784,73 @@ literal_auth='header = "Authorization: Bearer test-token-#123-$HOME"'
 assert_contains "config syntax: quoted # kept and no expansion" "$(cat "$CURL_AUTH_LOG")" "$literal_auth"
 assert_not_contains "config syntax: token not on stdout" "$OUT" 'test-token-#123-$HOME'
 assert_not_contains "config syntax: token not on stderr" "$ERR" 'test-token-#123-$HOME'
+
+# ============================================================================
+# 15. Telemetry endpoint: Installable builds only, Gate always without it
+# ============================================================================
+APP="$TMP/telemetry-set"
+make_app "$APP" "$(conf_telemetry_apk_rpm)"
+reset_env
+run_nightly "$APP" scripts/nightly.sh
+assert_rc "telemetry set" 0
+assert_env_has "telemetry set: build sees URL" "$GRADLE_LOG" SAGE_TELEMETRY_BUILD_URL "$TELEM_URL"
+assert_env_has "telemetry set: build sees token" "$GRADLE_LOG" SAGE_TELEMETRY_BUILD_TOKEN "$TELEM_TOKEN"
+assert_eq "telemetry set: URL in every Installable build" "2" "$(grep -cxF -- "ENV:SAGE_TELEMETRY_BUILD_URL=$TELEM_URL" "$GRADLE_LOG")"
+assert_eq "telemetry set: token in every Installable build" "2" "$(grep -cxF -- "ENV:SAGE_TELEMETRY_BUILD_TOKEN=$TELEM_TOKEN" "$GRADLE_LOG")"
+assert_env_absent "telemetry set: build has no NIGHTLY_TELEMETRY_URL" "$GRADLE_LOG" NIGHTLY_TELEMETRY_URL
+assert_env_absent "telemetry set: build has no NIGHTLY_TELEMETRY_TOKEN" "$GRADLE_LOG" NIGHTLY_TELEMETRY_TOKEN
+assert_env_absent "telemetry set: gate has no build URL" "$GATE_LOG" SAGE_TELEMETRY_BUILD_URL
+assert_env_absent "telemetry set: gate has no build token" "$GATE_LOG" SAGE_TELEMETRY_BUILD_TOKEN
+assert_env_absent "telemetry set: gate has no NIGHTLY_TELEMETRY_URL" "$GATE_LOG" NIGHTLY_TELEMETRY_URL
+assert_env_absent "telemetry set: gate has no NIGHTLY_TELEMETRY_TOKEN" "$GATE_LOG" NIGHTLY_TELEMETRY_TOKEN
+assert_not_contains "telemetry set: gate sees no URL" "$(cat "$GATE_LOG")" "$TELEM_URL"
+assert_not_contains "telemetry set: gate sees no token" "$(cat "$GATE_LOG")" "$TELEM_TOKEN"
+assert_no_telemetry_token_output "telemetry set"
+assert_no_stub_arg_token "telemetry set: gradle" "$GRADLE_LOG"
+assert_no_stub_arg_token "telemetry set: gate" "$GATE_LOG"
+
+APP="$TMP/telemetry-absent"
+make_app "$APP" "$(conf_apk)"
+reset_env
+export NIGHTLY_TELEMETRY_URL="https://caller.example.net/v1/logs"
+export NIGHTLY_TELEMETRY_TOKEN="caller-nightly-telemetry-token"
+export SAGE_TELEMETRY_BUILD_URL="https://caller.example.net/build"
+export SAGE_TELEMETRY_BUILD_TOKEN="caller-build-telemetry-token"
+run_nightly "$APP" scripts/nightly.sh
+assert_rc "telemetry absent with caller env" 0
+assert_env_absent "telemetry absent: build has no build URL" "$GRADLE_LOG" SAGE_TELEMETRY_BUILD_URL
+assert_env_absent "telemetry absent: build has no build token" "$GRADLE_LOG" SAGE_TELEMETRY_BUILD_TOKEN
+assert_env_absent "telemetry absent: gate has no build URL" "$GATE_LOG" SAGE_TELEMETRY_BUILD_URL
+assert_env_absent "telemetry absent: gate has no build token" "$GATE_LOG" SAGE_TELEMETRY_BUILD_TOKEN
+assert_env_absent "telemetry absent: build has no NIGHTLY_TELEMETRY_URL" "$GRADLE_LOG" NIGHTLY_TELEMETRY_URL
+assert_env_absent "telemetry absent: build has no NIGHTLY_TELEMETRY_TOKEN" "$GRADLE_LOG" NIGHTLY_TELEMETRY_TOKEN
+assert_env_absent "telemetry absent: gate has no NIGHTLY_TELEMETRY_URL" "$GATE_LOG" NIGHTLY_TELEMETRY_URL
+assert_env_absent "telemetry absent: gate has no NIGHTLY_TELEMETRY_TOKEN" "$GATE_LOG" NIGHTLY_TELEMETRY_TOKEN
+assert_not_contains "telemetry absent: caller nightly token not in build" "$(cat "$GRADLE_LOG")" "caller-nightly-telemetry-token"
+assert_not_contains "telemetry absent: caller build token not in build" "$(cat "$GRADLE_LOG")" "caller-build-telemetry-token"
+assert_not_contains "telemetry absent: caller nightly token not in gate" "$(cat "$GATE_LOG")" "caller-nightly-telemetry-token"
+assert_not_contains "telemetry absent: caller build token not in gate" "$(cat "$GATE_LOG")" "caller-build-telemetry-token"
+assert_not_contains "telemetry absent: caller build token not on stdout" "$OUT" "caller-build-telemetry-token"
+assert_not_contains "telemetry absent: caller build token not on stderr" "$ERR" "caller-build-telemetry-token"
+
+APP="$TMP/telemetry-buildfail"
+make_app "$APP" "$(conf_telemetry_apk_rpm)"
+reset_env
+export FAKE_GRADLE_FAIL=1
+run_nightly "$APP" scripts/nightly.sh
+assert_rc "telemetry build failure" 1
+assert_no_telemetry_token_output "telemetry build failure"
+assert_no_stub_arg_token "telemetry build failure: gradle" "$GRADLE_LOG"
+assert_no_stub_arg_token "telemetry build failure: gate" "$GATE_LOG"
+
+APP="$TMP/telemetry-gatefail"
+make_app "$APP" "$(conf_telemetry_apk_rpm)"
+reset_env
+export FAKE_GATE_FAIL=1
+run_nightly "$APP" scripts/nightly.sh
+assert_rc "telemetry gate failure" 1
+assert_no_telemetry_token_output "telemetry gate failure"
+assert_no_stub_arg_token "telemetry gate failure: gate" "$GATE_LOG"
 
 echo "bash ${BASH_VERSION}: $PASSED passed, $FAILED failed"
 [ "$FAILED" -eq 0 ]

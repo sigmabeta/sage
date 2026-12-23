@@ -15,21 +15,26 @@ import net.sigmabeta.sage.list.ListState
 import net.sigmabeta.sage.settings.ThemeMode
 import net.sigmabeta.sage.time.formatBuildDate
 import net.sigmabeta.sage.ui.SageSettingsStringId
+import net.sigmabeta.sage.ui.SageStringId
 import net.sigmabeta.sage.ui.StringProvider
 
 /**
  * The shared settings screen as a single-column [ListState].
  *
- * SAGE always emits Appearance (Theme first), the app's sections in order, and About (Version and
- * Build date first), then Developer only when [developerVisible] is true. The app's rows come from
- * [contributionOf], rebuilt on each render with the current [SageSettingsContext].
+ * SAGE always emits Appearance (Theme first), the app's sections in order, Privacy (only when
+ * [telemetryCaptionId] is non-null), and About (Version and Build date first), then Developer only
+ * when [developerVisible] is true. The app's rows come from [contributionOf], rebuilt on each
+ * render with the current [SageSettingsContext].
+ *
+ * [telemetryEnabled] is the Telemetry consent row's checked state; null means the stored value has
+ * not loaded yet and the row shows a progress indicator.
  *
  * Apps must not reuse the `sage.settings.` setting-id prefix, and app rows and section titles must
- * not repeat any of SAGE's visible titles or labels (`Appearance`, `About`, `Developer`, `Version`,
- * `Build date`): SAGE's section headers and Version/Build date [LabelValueListModel] rows hash
- * their visible (localized) text, so a duplicate `dataId` makes [toActual] render its standard
- * error row instead of the list. Put rows into SAGE's sections through the contribution slots, and
- * provide your own `dataId`s for app rows.
+ * not repeat any of SAGE's visible titles or labels (`Appearance`, `Privacy`, `Share usage and
+ * crash data`, `About`, `Developer`, `Version`, `Build date`): SAGE's section headers and
+ * Version/Build date [LabelValueListModel] rows hash their visible (localized) text, so a duplicate
+ * `dataId` makes [toActual] render its standard error row instead of the list. Put rows into SAGE's
+ * sections through the contribution slots, and provide your own `dataId`s for app rows.
  *
  * [contributionOf] is compared by reference (the state is a data class): keep one instance in a
  * property and pass it every time so `copy` preserves it.
@@ -43,6 +48,8 @@ data class SageSettingsState<A>(
     val buildDateTaps: Int = 0,
     val expandedDropdownId: String? = null,
     val appInfo: AppInfo? = null,
+    val telemetryCaptionId: SageStringId? = null,
+    val telemetryEnabled: Boolean? = null,
 ) : ListState() {
     override val columnType = ColumnType.One
 
@@ -66,6 +73,7 @@ data class SageSettingsState<A>(
                 add(SectionHeaderListModel(section.title))
                 addAll(section.rows)
             }
+            telemetryCaptionId?.let { addAll(privacyItems(stringProvider, it)) }
             addAll(aboutItems(stringProvider, contribution.aboutRows))
             if (developerVisible == true) {
                 addAll(developerItems(stringProvider, contribution))
@@ -93,6 +101,20 @@ data class SageSettingsState<A>(
             expanded = expandedDropdownId == THEME_SETTING_ID,
             onExpandClicked = SageSettingsAction.DropdownExpandClicked(THEME_SETTING_ID),
         )
+
+    private fun privacyItems(
+        stringProvider: StringProvider,
+        captionId: SageStringId,
+    ): List<ListModel> = listOf(
+        SectionHeaderListModel(stringProvider.getString(SageSettingsStringId.SECTION_PRIVACY)),
+        NameCaptionCheckboxListModel(
+            settingId = TELEMETRY_SETTING_ID,
+            name = stringProvider.getString(SageSettingsStringId.LABEL_SHARE_TELEMETRY),
+            caption = stringProvider.getString(captionId),
+            checked = telemetryEnabled,
+            clickAction = SageSettingsAction.TelemetryToggled,
+        ),
+    )
 
     private fun aboutItems(
         stringProvider: StringProvider,
@@ -168,6 +190,7 @@ data class SageSettingsState<A>(
 
     private companion object {
         const val THEME_SETTING_ID = "sage.settings.theme"
+        const val TELEMETRY_SETTING_ID = "sage.settings.telemetry"
         const val OVERLAY_SETTING_ID = "sage.settings.debug.list_item_overlay"
         const val COMPONENT_LIBRARY_ID = "sage.settings.component_library"
 

@@ -325,10 +325,12 @@ sage-common-server-support = { group = "net.sigmabeta.sage", name = "server-supp
 sage-common-storage-common = { group = "net.sigmabeta.sage", name = "common" }
 sage-common-coroutines = { group = "net.sigmabeta.sage", name = "coroutines" }
 sage-common-coroutines-bindings = { group = "net.sigmabeta.sage", name = "coroutines-bindings" }
+sage-common-crash = { group = "net.sigmabeta.sage", name = "crash" }
 sage-common-logging = { group = "net.sigmabeta.sage", name = "logging" }
 sage-common-nav = { group = "net.sigmabeta.sage", name = "nav" }
 sage-common-notif = { group = "net.sigmabeta.sage", name = "notif" }
 sage-common-route-url = { group = "net.sigmabeta.sage", name = "route-url" }
+sage-common-telemetry = { group = "net.sigmabeta.sage", name = "telemetry" }
 sage-common-time = { group = "net.sigmabeta.sage", name = "time" }
 sage-common-tui = { group = "net.sigmabeta.sage", name = "tui" }
 sage-common-viewmodel-factory = { group = "net.sigmabeta.sage", name = "viewmodel-factory" }

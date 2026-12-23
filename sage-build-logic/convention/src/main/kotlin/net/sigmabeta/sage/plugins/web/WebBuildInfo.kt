@@ -100,7 +100,8 @@ fun renderWebBuildInfoScript(generatedBy: String, info: BuildInfo): String = bui
     appendLine("});")
 }
 
-private fun jsonString(value: String): String = buildString {
+/** [value] as a JSON string, quotes included. */
+internal fun jsonString(value: String): String = buildString {
     append('"')
     for (c in value) {
         when {
@@ -133,25 +134,32 @@ abstract class GenerateWebBuildInfo : GenerateBuildInfo() {
     }
 }
 
+/** A generated script the page must load before the app bundle: its [fileName], and what [reader] reads from it. */
+enum class WebPageScript(val fileName: String, val reader: String, val reads: String) {
+    BuildInfo(WEB_BUILD_INFO_SCRIPT, reader = "WebBuildInfo", reads = "the build identity"),
+    Telemetry(WEB_TELEMETRY_SCRIPT, reader = "the app", reads = "its Telemetry endpoint"),
+}
+
 /**
- * What is wrong with how [html] loads [WEB_BUILD_INFO_SCRIPT], or null when nothing is. The page must load it with a
+ * What is wrong with how [html] loads [script], or null when nothing is. The page must load it with a
  * plain, synchronous classic `<script src="build-info.js">`: no `async`, `defer` or `nomodule` attribute, and a `type`
  * that is absent, empty, `text/javascript` or `application/javascript`. It must come before the `<script>` that loads
  * [bundleFileName] when the page has one. A `src` matches after a leading `./` or `/`, the query and the fragment are
  * stripped; any other folder does not. Script tags inside HTML comments do not count.
  */
-fun webIndexHtmlProblem(html: String, bundleFileName: String): String? {
+fun webIndexHtmlProblem(html: String, bundleFileName: String, script: WebPageScript = WebPageScript.BuildInfo): String? {
+    val name = script.fileName
     val scripts = SCRIPT_TAG.findAll(html.replace(HTML_COMMENT, "")).map { scriptAttributes(it.groupValues[1]) }.toList()
-    val buildInfo = scripts.indexOfFirst { scriptPath(it) == WEB_BUILD_INFO_SCRIPT }
+    val generated = scripts.indexOfFirst { scriptPath(it) == name }
     val bundle = scripts.indexOfFirst { scriptPath(it) == bundleFileName }
-    val fix = "Add <script src=\"$WEB_BUILD_INFO_SCRIPT\"></script> before <script src=\"$bundleFileName\"></script>."
-    val notPlain = if (buildInfo < 0) null else notPlainScript(scripts[buildInfo])
+    val fix = "Add <script src=\"$name\"></script> before <script src=\"$bundleFileName\"></script>."
+    val notPlain = if (generated < 0) null else notPlainScript(scripts[generated])
     return when {
-        buildInfo < 0 -> "It does not load $WEB_BUILD_INFO_SCRIPT, which WebBuildInfo reads the build identity from. $fix"
+        generated < 0 -> "It does not load $name, which ${script.reader} reads ${script.reads} from. $fix"
         notPlain != null ->
-            "It loads $WEB_BUILD_INFO_SCRIPT with $notPlain; WebBuildInfo needs a plain, synchronous script that runs " +
+            "It loads $name with $notPlain; ${script.reader} needs a plain, synchronous script that runs " +
                 "before the app bundle. $fix"
-        bundle in 0..<buildInfo -> "It loads $WEB_BUILD_INFO_SCRIPT after the app bundle. $fix"
+        bundle in 0..<generated -> "It loads $name after the app bundle. $fix"
         else -> null
     }
 }
@@ -186,7 +194,8 @@ private fun notPlainScript(attributes: Map<String, String>): String? {
 /**
  * Fails the build when the browser app's `index.html` does not load [WEB_BUILD_INFO_SCRIPT] as
  * [webIndexHtmlProblem] requires, or when the app's own resources hold a [WEB_BUILD_INFO_SCRIPT] that would collide
- * with the generated one. A page without it would start, then fail on the first read of `WebBuildInfo`.
+ * with the generated one. A page without it would start, then fail on the first read of `WebBuildInfo`. With
+ * [telemetryEndpoint] the same holds for [WEB_TELEMETRY_SCRIPT], without which the app would silently send nothing.
  */
 @CacheableTask
 abstract class CheckWebIndexHtml : DefaultTask() {
@@ -200,6 +209,15 @@ abstract class CheckWebIndexHtml : DefaultTask() {
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
     abstract val appBuildInfoScript: ConfigurableFileCollection
 
+    /** Whether the app carries a Telemetry endpoint, so the page must load [WEB_TELEMETRY_SCRIPT] too. */
+    @get:Input
+    abstract val telemetryEndpoint: Property<Boolean>
+
+    /** [WEB_TELEMETRY_SCRIPT] at the root of the processed resources, which must not exist with [telemetryEndpoint]. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val appTelemetryScript: ConfigurableFileCollection
+
     /** The bundle's file name, e.g. `app.js`. */
     @get:Input
     abstract val bundleFileName: Property<String>
@@ -210,18 +228,27 @@ abstract class CheckWebIndexHtml : DefaultTask() {
 
     @TaskAction
     fun check() {
-        appBuildInfoScript.files.firstOrNull(File::isFile)?.let { script ->
-            error(
-                "$script: the browser app's resources must not contain $WEB_BUILD_INFO_SCRIPT; generateWebBuildInfo " +
-                    "writes it into the distribution. Remove or rename it.",
-            )
-        }
+        val telemetry = telemetryEndpoint.get()
+        refuseAppsOwn(appBuildInfoScript, WEB_BUILD_INFO_SCRIPT, "generateWebBuildInfo")
+        if (telemetry) refuseAppsOwn(appTelemetryScript, WEB_TELEMETRY_SCRIPT, "generateTelemetryConfig")
         val index = indexHtml.files.firstOrNull(File::isFile)
             ?: error(
                 "The browser app has no index.html in its jsMain resources. It must load " +
                     "$WEB_BUILD_INFO_SCRIPT before ${bundleFileName.get()}: <script src=\"$WEB_BUILD_INFO_SCRIPT\"></script>.",
             )
-        webIndexHtmlProblem(index.readText(), bundleFileName.get())?.let { problem -> error("$index: $problem") }
+        val html = index.readText()
+        WebPageScript.entries.filter { it != WebPageScript.Telemetry || telemetry }.forEach { script ->
+            webIndexHtmlProblem(html, bundleFileName.get(), script)?.let { problem -> error("$index: $problem") }
+        }
         marker.get().asFile.apply { parentFile.mkdirs() }.writeText("")
+    }
+
+    private fun refuseAppsOwn(script: ConfigurableFileCollection, name: String, writer: String) {
+        script.files.firstOrNull(File::isFile)?.let { file ->
+            error(
+                "$file: the browser app's resources must not contain $name; $writer writes it into the distribution. " +
+                    "Remove or rename it.",
+            )
+        }
     }
 }

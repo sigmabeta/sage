@@ -10,7 +10,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android library targets |
 | `sage.kmp.js` | `sage.kmp` modules the browser app consumes (opt-in JS/Node target) | none; when `-Psage.js=true`, adds a `js { nodejs() }` target and uses the system Node, otherwise a no-op |
 | `sage.compose.android` | Android library modules with Compose (alongside `sage.android`) | Compose compiler plugin, Compose BOM + `material3`/`foundation`/`runtime-tracing`/`ui-tooling-preview`, debug `ui-tooling`, `kotlinx-collections-immutable` |
-| `sage.android.app` | Android application modules | none; on request a [`build-info.properties` asset](#android-build-info) per variant |
+| `sage.android.app` | Android application modules | none; on request a [`build-info.properties` asset](#android-build-info) per variant, and a [Telemetry endpoint](#telemetry-endpoint) |
 | `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin + `buildFeatures.compose` |
 | `sage.android.benchmark` | Macrobenchmark (`com.android.test`) modules | none |
 | `sage.android.native` | Android library modules with C/C++ code built by CMake | same as `sage.android`; the [NDK, CMake and prefab](#what-sageandroidnative-configures) |
@@ -215,6 +215,64 @@ To adopt it, in the app module:
    name and code, which change with every release and nightly; an app that needs only per-build-type constants can
    turn `buildFeatures.buildConfig` off and keep them in `src/<buildType>`.
 
+## Telemetry endpoint
+
+An app sends Telemetry only from a build that was told where to send it (see
+[the decision](adr/0001-telemetry-is-shared-and-silent-by-default.md)). `sage.android.app`, `sage.desktop.app` and
+`sage.js.app` can put that endpoint into the app, off by default:
+
+```kotlin
+sageAndroidApp { telemetryEndpoint = true }
+sageDesktopApp { telemetryEndpoint = true }
+sageJsApp { telemetryEndpoint = true }
+```
+
+The values come from two environment variables, and from nowhere else:
+
+| Variable | Holds |
+|---|---|
+| `SAGE_TELEMETRY_BUILD_URL` | The collector's OTLP/HTTP logs URL |
+| `SAGE_TELEMETRY_BUILD_TOKEN` | The app's write token |
+
+There is no Gradle property on purpose: one line in a user-level `gradle.properties` would make every local build
+report. Unset and blank mean the same, and surrounding whitespace is dropped. With neither variable the build works and
+the endpoint is blank, which the app must treat as "send nothing". With only one, the task fails and names the missing
+variable.
+
+| Plugin | Generates | Format |
+|---|---|---|
+| `sage.android.app` | the asset `telemetry.properties`, in every variant (`generate<Variant>TelemetryConfig`) | `url=…` and `token=…` lines, for `java.util.Properties` |
+| `sage.desktop.app` | `TelemetryBuildConfig.kt` in the main source set (`generateTelemetryConfig`) | `internal object TelemetryBuildConfig` in `buildInfoPackage`, with `val URL: String` and `val TOKEN: String` |
+| `sage.js.app` | `telemetry-config.js`, next to `index.html` in both distributions and the dev server (`generateTelemetryConfig`) | `globalThis.sageTelemetry = Object.freeze({"url": "…", "token": "…"});` |
+
+**Reading it.** `:common:telemetry` turns each into a `TelemetryEndpoint`: `androidTelemetryEndpoint(context)`,
+`browserTelemetryEndpoint()`, and on desktop `TelemetryEndpoint(TelemetryBuildConfig.URL, TelemetryBuildConfig.TOKEN)`. An
+app needs no parser of its own; see [Integrating it](../common/telemetry/README.md#integrating-it). The URL is used as
+written, with its path (`https://collector.example.com/v1/logs`).
+
+**Android: the `release` build type only.** Every other build type gets a blank asset even when both variables are set.
+The build type's exact name decides, so a `benchmark` type made with `initWith(release)` is blank too, and so are the
+types a baseline profile plugin adds. Product flavours of `release` do get the values. Desktop and browser apps have no
+build types: whatever is built with the variables set carries them, so set them only for a build that people install.
+
+**The browser page** must load the script the way it loads `build-info.js`, and `checkWebIndexHtml` checks it the same
+way:
+
+```html
+<script src="build-info.js"></script>
+<script src="telemetry-config.js"></script>
+<script src="app.js"></script>
+```
+
+**The token is a secret of the build, not of the app.** Anyone can read it out of an installed app or a served page, so
+it must only allow writing, and each app has its own. During the build it stays out of the log, the build cache and
+Gradle's record of the task's inputs, which holds a hash of it. To keep it out of the cache, `compressReleaseAssets`
+and a desktop module's Kotlin compile are not cached in a build that has a token; other builds cache them as usual. The
+app's own build must follow suit: a cacheable task of its own that copies the generated file would store the token. The
+values are read when the task runs, so a new one reruns the task and keeps the configuration cache.
+
+[Releasing a SAGE app](releasing.md#passing-the-telemetry-endpoint) shows how a GitHub workflow passes the variables.
+
 ## What `sage.compose.resources` configures
 
 Apply it next to `sage.kmp` in a module whose `src/commonMain/composeResources` holds strings or fonts, and name the
@@ -315,6 +373,9 @@ and the message names the line to add. The `src` must be `build-info.js` at the 
 `/build-info.js` and a query or fragment are fine; `js/build-info.js` is not). It also fails when the app's own
 `jsMain` resources hold a `build-info.js`, which would collide with the generated one. SAGE does not rewrite the page
 itself: the dev server serves the app's `index.html` as it is, so the tag has to be in the source.
+
+With `telemetryEndpoint = true` the page must load `telemetry-config.js` as well; see
+[Telemetry endpoint](#telemetry-endpoint).
 
 **Why.** A Kotlin/JS app's compile and webpack tasks are slow and, with the identity in their inputs, every commit,
 branch or build time would make them miss the build cache. `build-info.js` is not a `jsMain` resource on purpose:
@@ -484,7 +545,8 @@ internal object DesktopBuildInfo {
 }
 ```
 
-Read it like any object, e.g. `AppInfo(versionName = DesktopBuildInfo.VERSION_NAME, ...)`. The fields and their
+Read it like any object, e.g. `AppInfo(versionName = DesktopBuildInfo.VERSION_NAME, ...)`; its `isDebug` is
+[`isDevelopmentBuild(…)`](../common/appinfo/README.md#using-it) of the same name. The fields and their
 resolution are `WebBuildInfo`'s: each value comes from its override (`<prefix>_VERSION`, `_VERSION_CODE`, `_BRANCH`,
 `_COMMIT`, `_TIME_MS` in the environment, else the `<prefix>.version`, `.versionCode`, `.branch`, `.commit`, `.timeMs`
 Gradle properties), else from the build, else from the fallback. The version is the build mode's with the desktop

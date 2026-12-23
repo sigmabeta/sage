@@ -21,6 +21,7 @@ kotlin {
                 api(projects.common.settings.general)
                 api(projects.common.appinfo)
                 api(projects.common.ui.strings)
+                api(projects.common.telemetry)
 
                 // Build-date formatting and the content host's list/composable plumbing.
                 implementation(projects.common.time)

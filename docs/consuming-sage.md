@@ -41,6 +41,14 @@ An app last updated before SAGE moved to Java 25 must, in the same commit:
   package installs and the app then finds no Java it can run on;
 - in a desktop app, drop `includeAllModules = true`, which is [the default now](convention-plugins.md#desktop-runtime).
 
+An app with the shared settings screen, last updated before SAGE had the Privacy section, must in the same commit:
+
+- add `section_privacy` and `label_share_telemetry` to its string resources if it loads
+  [SAGE's string ids from them](../common/ui/string-resources/README.md#key-convention), which fails on a missing key. That holds even for an
+  app that doesn't show the section. An app that merges `SageSettingsStrings.english` gets both
+  (`SageSettingsStringId.SECTION_PRIVACY` and `LABEL_SHARE_TELEMETRY`);
+- add those two ids, and `SageSettingsAction.TelemetryToggled`, to any `when` of its own that lists every id or action.
+
 Anyone cloning the consumer repo needs to initialize the submodule:
 
 ```bash

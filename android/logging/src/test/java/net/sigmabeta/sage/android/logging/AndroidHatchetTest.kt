@@ -10,6 +10,7 @@ class AndroidHatchetTest {
 
     private fun hatchet(enabled: Boolean) = AndroidHatchet(
         enabled = enabled,
+        fallbackTag = "Sample",
         output = { _, _, line -> lines += line },
         stackOf = {
             stackWalks++
@@ -25,6 +26,15 @@ class AndroidHatchetTest {
 
         assertEquals(listOf("boom"), hatchet.recentErrors.map { it.message })
         assertEquals("AndroidHatchetTest", hatchet.recentErrors.single().tag)
+    }
+
+    @Test
+    fun `an error with no caller frame is recorded under the fallback tag`() {
+        val hatchet = AndroidHatchet(enabled = false, "Sample", output = { _, _, _ -> }, stackOf = { emptyArray() })
+
+        hatchet.e("boom")
+
+        assertEquals("Sample", hatchet.recentErrors.single().tag)
     }
 
     @Test

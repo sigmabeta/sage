@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -34,6 +35,7 @@ import net.sigmabeta.sage.settings.ThemeMode
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.SageComponentStrings
 import net.sigmabeta.sage.ui.SageSettingsStrings
+import net.sigmabeta.sage.ui.SageStringId
 import net.sigmabeta.sage.ui.composables.ListModelContent
 import net.sigmabeta.sage.ui.composables.ProvideSageRenderers
 import net.sigmabeta.sage.ui.composables.SageRenderers
@@ -43,7 +45,12 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class SageSettingsContentTest {
-    private val strings = MapStringProvider(SageComponentStrings.english + SageSettingsStrings.english)
+    private object TelemetryCaptionId : SageStringId
+
+    private val strings = MapStringProvider(
+        SageComponentStrings.english + SageSettingsStrings.english +
+            mapOf<SageStringId, String>(TelemetryCaptionId to "Screens and crashes; never names you look up"),
+    )
     private val info = AppInfo(
         isDebug = false,
         versionName = "1.2.3",
@@ -87,6 +94,8 @@ class SageSettingsContentTest {
         expandedDropdownId: String? = null,
         developerVisible: Boolean? = false,
         listItemOverlay: Boolean? = false,
+        telemetryCaptionId: SageStringId? = null,
+        telemetryEnabled: Boolean? = null,
     ) = SageSettingsState(
         appState = Unit,
         contributionOf = { _, _ -> contribution },
@@ -95,6 +104,8 @@ class SageSettingsContentTest {
         developerVisible = developerVisible,
         expandedDropdownId = expandedDropdownId,
         appInfo = info,
+        telemetryCaptionId = telemetryCaptionId,
+        telemetryEnabled = telemetryEnabled,
     )
 
     @Composable
@@ -196,6 +207,71 @@ class SageSettingsContentTest {
         onNodeWithTag("NameCaptionCheckboxListModel").performClick()
 
         assertEquals(listOf<SageAction>(SageSettingsAction.ListItemOverlayToggled), sent)
+    }
+
+    @Test
+    fun `Privacy row renders loading checked and unchecked`() = runComposeUiTest {
+        var current by mutableStateOf(
+            state(
+                contribution = SageSettingsContribution(),
+                telemetryCaptionId = TelemetryCaptionId,
+                telemetryEnabled = null,
+            ),
+        )
+        setContent {
+            TestHost {
+                Box(Modifier.width(360.dp).height(1000.dp)) {
+                    SageSettingsContent(
+                        state = remember(current) { current.toActual(strings) },
+                        actionSink = ActionSink {},
+                        widthClass = WidthClass.COMPACT,
+                    )
+                }
+            }
+        }
+        waitForIdle()
+
+        onNodeWithText("Privacy").assertExists()
+        onNodeWithText("Share usage and crash data").assertExists()
+        onNodeWithText("Screens and crashes; never names you look up").assertExists()
+        assertEquals(
+            "Loading",
+            onNodeWithText("Share usage and crash data").fetchSemanticsNode()
+                .config[SemanticsProperties.StateDescription],
+        )
+
+        runOnIdle { current = current.copy(telemetryEnabled = true) }
+        waitForIdle()
+        assertEquals(
+            "Checked",
+            onNodeWithText("Share usage and crash data").fetchSemanticsNode()
+                .config[SemanticsProperties.StateDescription],
+        )
+
+        runOnIdle { current = current.copy(telemetryEnabled = false) }
+        waitForIdle()
+        assertEquals(
+            "Unchecked",
+            onNodeWithText("Share usage and crash data").fetchSemanticsNode()
+                .config[SemanticsProperties.StateDescription],
+        )
+    }
+
+    @Test
+    fun `clicking the Privacy row dispatches TelemetryToggled`() = runComposeUiTest {
+        val sent = mutableListOf<SageAction>()
+        render(
+            state(
+                contribution = SageSettingsContribution(),
+                telemetryCaptionId = TelemetryCaptionId,
+                telemetryEnabled = true,
+            ),
+            sent = sent,
+        )
+
+        onNodeWithText("Share usage and crash data").performClick()
+
+        assertEquals(listOf<SageAction>(SageSettingsAction.TelemetryToggled), sent)
     }
 
     @Test

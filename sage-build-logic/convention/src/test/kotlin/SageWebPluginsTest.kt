@@ -3,6 +3,7 @@ import net.sigmabeta.sage.plugins.components.JS_TEST_LINK_LIMIT_SERVICE
 import net.sigmabeta.sage.plugins.components.JS_TEST_LINK_PARALLELISM_PROPERTY
 import net.sigmabeta.sage.plugins.components.jsTestLinkParallelism
 import net.sigmabeta.sage.plugins.web.CheckWebIndexHtml
+import net.sigmabeta.sage.plugins.web.GenerateTelemetryScript
 import net.sigmabeta.sage.plugins.web.GenerateWebBuildInfo
 import net.sigmabeta.sage.plugins.web.SageWebBundle
 import net.sigmabeta.sage.plugins.web.StageWebpackConfig
@@ -38,6 +39,7 @@ class SageWebPluginsTest {
         jsApplied: Boolean = true,
         taskNames: List<String> = emptyList(),
         projectProperties: Map<String, String> = emptyMap(),
+        configureJs: SageJsAppExtension.() -> Unit = {},
         configureServer: SageServerWebExtension.() -> Unit = {},
     ): Builds {
         val dir = Files.createTempDirectory("web-plugins").toFile().also { it.deleteOnExit() }
@@ -52,6 +54,7 @@ class SageWebPluginsTest {
             js.extensions.getByType(SageJsAppExtension::class.java).apply {
                 outputFileName.set("app.js")
                 buildInfoPackage.set("com.example.js")
+                configureJs()
             }
         }
         server.pluginManager.apply("java")
@@ -273,6 +276,85 @@ class SageWebPluginsTest {
 
         val failure = assertFailsWith<IllegalStateException> { run.runFirstActions() }
         assertEquals("jsBrowserDevelopmentRun has no devServer configuration, so build-info.js would not be served.", failure.message)
+    }
+
+    private fun reportingJs(): Project = builds(configureJs = { telemetryEndpoint.set(true) }).js.evaluated()
+
+    @Test
+    fun `an app that does not turn on the Telemetry endpoint gets no task and no script`() {
+        val js = builds().js.evaluated()
+
+        assertEquals(emptyList(), js.tasks.names.filter { "Telemetry" in it })
+        SageWebBundle.FLAVOURS.map(SageWebBundle::distributionTask).forEach { name ->
+            assertFalse((js.taskNamed(name) as Sync).source.files.any { it.name == "telemetry-config.js" }, name)
+        }
+    }
+
+    @Test
+    fun `the Telemetry script joins both distributions, and nothing that is compiled or bundled reads it`() {
+        val js = reportingJs()
+        val generate = js.taskNamed("generateTelemetryConfig") as GenerateTelemetryScript
+        val directory = generate.outputDirectory.get().asFile
+        generate.url.set("https://collector.example.com/v1/logs")
+        generate.token.set("abc")
+
+        generate.generate()
+
+        val script = File(directory, "telemetry-config.js")
+        assertTrue("{\"url\": \"https://collector.example.com/v1/logs\", \"token\": \"abc\"}" in script.readText(), script.readText())
+        SageWebBundle.FLAVOURS.map(SageWebBundle::distributionTask).forEach { name ->
+            assertTrue(script in (js.taskNamed(name) as Sync).source.files, "$name copies telemetry-config.js")
+            assertTrue(":apps:js:generateTelemetryConfig" in js.taskNamed(name).dependencyPaths(), name)
+        }
+        val jsMain = js.extensions.getByType(KotlinMultiplatformExtension::class.java).sourceSets.getByName("jsMain")
+        assertFalse(directory in jsMain.kotlin.srcDirs || directory in jsMain.resources.srcDirs)
+        listOf("jsBrowserProductionWebpack", "jsBrowserDevelopmentWebpack").forEach { name ->
+            assertFalse(":apps:js:generateTelemetryConfig" in js.taskNamed(name).dependencyPaths(), name)
+        }
+    }
+
+    @Test
+    fun `the dev server tasks serve the Telemetry script too`() {
+        val js = reportingJs()
+        val directory = (js.taskNamed("generateTelemetryConfig") as GenerateTelemetryScript).outputDirectory.get().asFile
+
+        listOf("jsBrowserDevelopmentRun", "jsBrowserProductionRun").forEach { name ->
+            val run = js.taskNamed(name) as KotlinWebpack
+            assertTrue(":apps:js:generateTelemetryConfig" in run.dependencyPaths(), name)
+
+            run.devServerProperty.set(KotlinWebpackConfig.DevServer())
+            // The two doFirst actions, build info's and Telemetry's, ahead of the one that starts webpack.
+            run.actions.take(2).forEach { it.execute(run) }
+            assertTrue(directory.absolutePath in run.devServerProperty.get().statics.map { it.directory }, name)
+        }
+    }
+
+    @Test
+    fun `with the Telemetry endpoint on, the index check wants its script too, and refuses an app's own`() {
+        val resources = Files.createTempDirectory("resources").toFile()
+        val index = File(resources, "index.html")
+        fun Project.check(): CheckWebIndexHtml = (taskNamed("checkWebIndexHtml") as CheckWebIndexHtml).also {
+            it.indexHtml.setFrom(index)
+            it.appBuildInfoScript.setFrom(File(resources, "build-info.js"))
+            it.appTelemetryScript.setFrom(File(resources, "telemetry-config.js"))
+        }
+        val reporting = reportingJs().check()
+
+        index.writeText("<script src=\"build-info.js\"></script><script src=\"app.js\"></script>")
+        builds().js.evaluated().check().check()
+        val unloaded = assertFailsWith<IllegalStateException> { reporting.check() }
+        assertTrue(
+            "It does not load telemetry-config.js, which the app reads its Telemetry endpoint from. " +
+                "Add <script src=\"telemetry-config.js\"></script> before <script src=\"app.js\"></script>." in unloaded.message!!,
+            unloaded.message,
+        )
+
+        index.writeText("<script src=\"build-info.js\"></script><script src=\"telemetry-config.js\"></script><script src=\"app.js\"></script>")
+        reporting.check()
+
+        File(resources, "telemetry-config.js").writeText("")
+        val collision = assertFailsWith<IllegalStateException> { reporting.check() }
+        assertTrue("must not contain telemetry-config.js; generateTelemetryConfig writes it" in collision.message!!, collision.message)
     }
 
     @Test

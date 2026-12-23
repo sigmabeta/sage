@@ -5,13 +5,16 @@ import net.sigmabeta.sage.plugins.buildinfo.registerGenerateBuildInfo
 import net.sigmabeta.sage.plugins.components.configureKotlinWarningsAsErrors
 import net.sigmabeta.sage.plugins.components.configureKtlint
 import net.sigmabeta.sage.plugins.components.useSystemNode
+import net.sigmabeta.sage.plugins.telemetry.TelemetryEndpointSettings
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import net.sigmabeta.sage.plugins.web.CheckWebIndexHtml
 import net.sigmabeta.sage.plugins.web.GenerateWebBuildInfo
 import net.sigmabeta.sage.plugins.web.SageWebBundle
 import net.sigmabeta.sage.plugins.web.StageWebpackConfig
 import net.sigmabeta.sage.plugins.web.WEB_BUILD_INFO_SCRIPT
+import net.sigmabeta.sage.plugins.web.WEB_TELEMETRY_SCRIPT
 import net.sigmabeta.sage.plugins.web.WEBPACK_MINIFIER_SNIPPET
+import net.sigmabeta.sage.plugins.web.configureTelemetryScript
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.provider.Property
@@ -26,9 +29,12 @@ import java.io.File
 
 /**
  * What `sage.js.app` needs to know about the browser app. Set it in the `sageJsApp` block. The build info settings
- * ([BuildInfoSettings]) default to the override prefixes `SAGE_WEB_BUILD` and `sage.web.build`.
+ * ([BuildInfoSettings]) default to the override prefixes `SAGE_WEB_BUILD` and `sage.web.build`. With
+ * `telemetryEndpoint` the bundle carries a `telemetry-config.js` ([TelemetryEndpointSettings]).
  */
-abstract class SageJsAppExtension : BuildInfoSettings {
+abstract class SageJsAppExtension :
+    BuildInfoSettings,
+    TelemetryEndpointSettings {
     /** The bundle's file name, e.g. `app.js`. */
     abstract val outputFileName: Property<String>
 }
@@ -42,7 +48,8 @@ abstract class SageJsAppExtension : BuildInfoSettings {
  * `WebBuildInfo` holds no build identity: it reads it at runtime from `build-info.js`, which joins
  * the distributions (and the dev server) after the bundle is built, so the compile and webpack tasks
  * stay cacheable across commits. The app's `index.html` must load `build-info.js` before the
- * bundle; `checkWebIndexHtml` fails the distribution and `check` when it does not.
+ * bundle; `checkWebIndexHtml` fails the distribution and `check` when it does not. With
+ * `sageJsApp { telemetryEndpoint = true }` the same goes for `telemetry-config.js`.
  *
  * The raw multiplatform plugin is applied, not `sage.kmp`: that convention adds JVM and Android
  * targets a single-target executable does not want. Compose, DI and serialization plugins stay in
@@ -56,6 +63,7 @@ class SageJsAppPlugin : Plugin<Project> {
         with(target) {
             val app = extensions.create<SageJsAppExtension>("sageJsApp")
             app.defaults(environmentPrefix = "SAGE_WEB_BUILD", propertyPrefix = "sage.web.build")
+            app.telemetryEndpoint.convention(false)
 
             useSystemNode()
             pluginManager.apply("org.jetbrains.kotlin.multiplatform")
@@ -110,6 +118,7 @@ class SageJsAppPlugin : Plugin<Project> {
             tasks.named { it in WEBPACK_TASKS }.configureEach { dependsOn(checkIndexHtml) }
 
             configureWebpackProductionMinifier()
+            configureTelemetryScript(app.telemetryEndpoint)
 
             exposeBundle(SageWebBundle.PRODUCTION)
             exposeBundle(SageWebBundle.DEVELOPMENT)
@@ -126,10 +135,12 @@ class SageJsAppPlugin : Plugin<Project> {
     private fun Project.registerCheckWebIndexHtml(app: SageJsAppExtension): TaskProvider<CheckWebIndexHtml> =
         tasks.register("checkWebIndexHtml", CheckWebIndexHtml::class.java) {
             group = "verification"
-            description = "Checks that index.html loads $WEB_BUILD_INFO_SCRIPT before the app bundle."
+            description = "Checks that index.html loads the generated scripts before the app bundle."
             val processedResources = tasks.named("jsProcessResources", Copy::class.java).map { it.destinationDir }
             indexHtml.from(processedResources.map { File(it, "index.html") })
             appBuildInfoScript.from(processedResources.map { File(it, WEB_BUILD_INFO_SCRIPT) })
+            telemetryEndpoint.set(app.telemetryEndpoint)
+            appTelemetryScript.from(processedResources.map { File(it, WEB_TELEMETRY_SCRIPT) })
             bundleFileName.set(app.outputFileName)
             marker.set(layout.buildDirectory.file("checkWebIndexHtml/ok"))
         }
