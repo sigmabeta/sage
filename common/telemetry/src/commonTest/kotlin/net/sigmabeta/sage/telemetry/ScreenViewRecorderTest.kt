@@ -3,6 +3,7 @@
 package net.sigmabeta.sage.telemetry
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -29,11 +30,11 @@ class ScreenViewRecorderTest {
     }
 
     @Test
-    fun `a screen counts after half a second`() = runTest {
+    fun `a screen is recorded after 600 ms`() = runTest {
         follow()
 
         show(Screen.Home)
-        advanceTimeBy(500)
+        advanceTimeBy(600)
         assertEquals(emptyList(), telemetry.screenViews)
 
         runCurrent()
@@ -54,6 +55,39 @@ class ScreenViewRecorderTest {
         assertEquals(listOf<Any>(Screen.Detail(id = 42)), telemetry.screenViews)
     }
 
+    /**
+     * Building a deep link's target can block the main thread past the settle time. What fell due meanwhile then runs
+     * in the order it was queued: here the recorder's wait first, and only then the effect that shows the target.
+     */
+    @Test
+    fun `a screen passed through during a blocked frame is not recorded`() = runTest {
+        follow()
+
+        show(Screen.Home)
+        backgroundScope.launch {
+            delay(ScreenViewRecorder.SETTLE_TIME) // due with the recorder's own, and queued after it
+            shown.value = Screen.Detail(id = 42)
+        }
+        advanceTimeBy(10_000)
+
+        assertEquals(listOf<Any>(Screen.Detail(id = 42)), telemetry.screenViews)
+    }
+
+    @Test
+    fun `a screen replaced just as it would be recorded is not`() = runTest {
+        // Queued before the recorder's wait, so it runs first, but the recorder has yet to hear of the new screen.
+        backgroundScope.launch {
+            delay(600)
+            shown.value = Screen.Browse
+        }
+        follow()
+
+        show(Screen.Home)
+        advanceTimeBy(10_000)
+
+        assertEquals(listOf<Any>(Screen.Browse), telemetry.screenViews)
+    }
+
     @Test
     fun `a screen shown before the stored consent has loaded is not lost`() = runTest {
         val consent = FakeTelemetryConsent(loaded = false)
@@ -64,7 +98,7 @@ class ScreenViewRecorderTest {
         assertEquals(emptyList(), telemetry.screenViews)
 
         consent.finishLoading()
-        runCurrent()
+        advanceTimeBy(1_000)
         assertEquals(listOf<Any>(Screen.Home), telemetry.screenViews)
     }
 

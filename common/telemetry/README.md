@@ -315,7 +315,7 @@ LaunchedEffect(screenViewRecorder) { screenViewRecorder.follow(shown) }
 
 Calling `recordScreenView` on every route change instead goes wrong in two ways. A deep link or a restored route passes
 through the first tab on its way, and each step would count; the recorder counts a screen only once it has stayed for half a
-second. And the first screen is shown before the stored consent has loaded, so it would be dropped; the recorder waits.
+second, and allows for a first frame that blocks the main thread longer than that. And the first screen is shown before the stored consent has loaded, so it would be dropped; the recorder waits.
 
 What is sent is the destination's simple class name, so give each screen its own object or class. **Don't use an enum:**
 every entry sends the enum's own name, and as one screen in a row is sent once, only the first is sent at all.
