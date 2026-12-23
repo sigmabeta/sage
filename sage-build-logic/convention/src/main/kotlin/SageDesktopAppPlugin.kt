@@ -1,7 +1,9 @@
 import net.sigmabeta.sage.plugins.buildinfo.BuildInfoSettings
 import net.sigmabeta.sage.plugins.buildinfo.defaults
 import net.sigmabeta.sage.plugins.buildinfo.registerGenerateBuildInfo
+import net.sigmabeta.sage.plugins.components.SageJava
 import net.sigmabeta.sage.plugins.desktop.GenerateDesktopBuildInfo
+import net.sigmabeta.sage.plugins.desktop.configureDesktopRuntime
 import net.sigmabeta.sage.plugins.desktop.configureTelemetryObject
 import net.sigmabeta.sage.plugins.desktop.packageVersionFrom
 import net.sigmabeta.sage.plugins.telemetry.TelemetryEndpointSettings
@@ -25,10 +27,16 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 abstract class SageDesktopAppExtension :
     BuildInfoSettings,
     TelemetryEndpointSettings {
-    /** The Java runtime package a Linux deb depends on; blank omits the dependency. */
+    /**
+     * What a Linux deb's `Depends` field says about Java; blank omits it. The default names Debian's and Ubuntu's
+     * package, or any other that provides the versioned `java-runtime` they give each Java.
+     */
     abstract val linuxDebDepends: Property<String>
 
-    /** The Java runtime capability a Linux rpm requires; blank omits the requirement. */
+    /**
+     * What a Linux rpm's `Requires` tag says about Java; blank omits it. The default takes any package that provides
+     * a new enough `java`, whose epoch is 1 on Fedora, or the package by name where a distribution numbers it otherwise.
+     */
     abstract val linuxRpmRequires: Property<String>
 }
 
@@ -42,6 +50,8 @@ abstract class SageDesktopAppExtension :
  * - With `sageDesktopApp { telemetryEndpoint = true }`, generates a `TelemetryBuildConfig` object there too.
  * - When `org.jetbrains.compose` is applied, versions the jpackage tasks from the desktop version, unless the
  *   app's `nativeDistributions` block sets a version itself.
+ * - Then also puts every module the building JDK can link into the runtime image, unless the app lists its own, and
+ *   allows native access in the app's JVM arguments.
  *
  * It applies no Kotlin, Compose or packaging plugin: the module keeps `sage.jvm` (or its own base), the Compose
  * plugins and its `compose.desktop.application {}` block, if it packages at all. Only a release reads git for the
@@ -55,8 +65,9 @@ class SageDesktopAppPlugin : Plugin<Project> {
             val app = extensions.create<SageDesktopAppExtension>("sageDesktopApp")
             app.defaults(environmentPrefix = "SAGE_DESKTOP_BUILD", propertyPrefix = "sage.desktop.build")
             app.telemetryEndpoint.convention(false)
-            app.linuxDebDepends.convention("java17-runtime")
-            app.linuxRpmRequires.convention("java")
+            val java = SageJava.VERSION.majorVersion
+            app.linuxDebDepends.convention("openjdk-$java-jre | java-runtime (>= $java)")
+            app.linuxRpmRequires.convention("(java >= 1:$java or java-$java-openjdk)")
 
             val generateDesktopBuildInfo = registerGenerateDesktopBuildInfo(app)
             pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
@@ -75,6 +86,7 @@ class SageDesktopAppPlugin : Plugin<Project> {
             val desktopVersion = extensions.getByType<SageAppVersionExtension>().desktop
             pluginManager.withPlugin("org.jetbrains.compose") {
                 packageVersionFrom(desktopVersion.map { it.packageVersion })
+                configureDesktopRuntime()
                 configureLinuxSystemJvmPackages(app)
             }
         }

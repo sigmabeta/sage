@@ -63,13 +63,13 @@ class SageJvmAndroidApiCheckTest {
                 id("org.jetbrains.kotlin.jvm")
             }
 
-            // JVM 17, as sage.jvm targets, so :app can depend on it.
+            // JVM 25, as sage.jvm targets, so :app can depend on it.
             java {
-                sourceCompatibility = JavaVersion.VERSION_17
-                targetCompatibility = JavaVersion.VERSION_17
+                sourceCompatibility = JavaVersion.VERSION_25
+                targetCompatibility = JavaVersion.VERSION_25
             }
             kotlin {
-                compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+                compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25
             }
             """,
         )

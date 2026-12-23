@@ -4,7 +4,6 @@ import com.android.build.api.dsl.CommonExtension
 import dev.detekt.gradle.Detekt
 import dev.detekt.gradle.DetektCreateBaselineTask
 import dev.detekt.gradle.extensions.DetektExtension
-import org.gradle.api.JavaVersion
 import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.plugins.JavaPluginExtension
@@ -17,7 +16,6 @@ import org.gradle.kotlin.dsl.withType
 import org.jlleitschuh.gradle.ktlint.KtlintExtension
 import org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask
 import org.jetbrains.kotlin.gradle.dsl.HasConfigurableKotlinCompilerOptions
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinBaseExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmCompilerOptions
@@ -31,8 +29,8 @@ internal fun Project.configureKotlinAndroid(
 }
 
 /**
- * The Kotlin and Android defaults of an application or benchmark module: SDK levels, Java 17, JVM
- * target 17, detekt, ktlint, lint and the warnings-as-errors switch. Unlike [configureKotlinAndroid]
+ * The Kotlin and Android defaults of an application or benchmark module: SDK levels, the Java
+ * level ([SageJava]), detekt, ktlint, lint and the warnings-as-errors switch. Unlike [configureKotlinAndroid]
  * it leaves the NDK version and the test fork count to the module, because the apps differ on them.
  * Everything is set when the plugin is applied, so the module's own script overrides it by
  * assigning afterwards.
@@ -46,7 +44,7 @@ internal fun Project.configureKotlinAndroidApp(
 
 /**
  * Android DSL defaults shared by the library, application and benchmark conventions: SDK levels,
- * NDK, Java 17 source/target and lint (see [configureLint]).
+ * NDK, the Java level ([SageJava]) and lint (see [configureLint]).
  */
 internal fun Project.configureAndroidLibraryDefaults(
     commonExtension: CommonExtension,
@@ -62,8 +60,8 @@ internal fun Project.configureAndroidLibraryDefaults(
         defaultConfig.minSdk = SageAndroidSdk.MIN_SDK
 
         compileOptions.apply {
-            sourceCompatibility = JavaVersion.VERSION_17
-            targetCompatibility = JavaVersion.VERSION_17
+            sourceCompatibility = SageJava.VERSION
+            targetCompatibility = SageJava.VERSION
         }
 
         configureLint(lint)
@@ -72,8 +70,8 @@ internal fun Project.configureAndroidLibraryDefaults(
 
 internal fun Project.configureKotlinJvm() {
     extensions.configure<JavaPluginExtension> {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = SageJava.VERSION
+        targetCompatibility = SageJava.VERSION
     }
 
     configureKotlin<KotlinJvmProjectExtension>(libraryOptions = true)
@@ -90,7 +88,7 @@ private inline fun <reified T : KotlinBaseExtension> Project.configureKotlin(
         is KotlinJvmProjectExtension -> this
         else -> TODO("Unsupported project extension $this ${T::class}")
     }
-    kotlin.compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+    kotlin.compilerOptions.jvmTarget.set(SageJava.JVM_TARGET)
     configureKotlinWarningsAsErrors(kotlin)
 
     if (libraryOptions) {

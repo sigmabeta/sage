@@ -17,7 +17,7 @@ name: Delete a closed pull request's caches
 #     caches:
 #       permissions:
 #         actions: write
-#       uses: sigmabeta/sage/.github/workflows/pr-cache-cleanup.yml@v8
+#       uses: sigmabeta/sage/.github/workflows/pr-cache-cleanup.yml@v15
 #
 # Nothing is checked out and no third-party action is used: gh ships with the runner. The pull-request
 # number reaches the script through env:, so no expression becomes shell. A fork's pull request gets a

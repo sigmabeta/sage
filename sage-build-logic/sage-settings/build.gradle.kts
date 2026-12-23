@@ -7,13 +7,13 @@ plugins {
 group = "net.sigmabeta.sage.buildlogic"
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget = JvmTarget.JVM_21
+        jvmTarget = JvmTarget.JVM_25
         // Always, not behind the `warningsAsErrors` property the conventions read: the build logic is
         // SAGE's own code, and a warning here reaches every app's configuration.
         allWarningsAsErrors = true

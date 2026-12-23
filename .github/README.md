@@ -15,7 +15,7 @@ SAGE's own `ci.yml` uses the setup action by local path, so every CI run here ex
 
 ## Who checks out
 
-The setup action does, by default. A remote reference (`uses: <owner>/sage/.github/actions/setup@v4`)
+The setup action does, by default. A remote reference (`uses: <owner>/sage/.github/actions/setup@v15`)
 is downloaded by the runner before any step of the job runs, so it does not need the caller's
 checkout, and so does not need the caller's SAGE submodule, which is not there until checkout has
 initialised it. The action therefore owns checkout, with `submodules`, `fetch-depth`, `lfs` and
@@ -43,7 +43,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: <owner>/sage/.github/actions/setup@v4
+      - uses: <owner>/sage/.github/actions/setup@v15
         with:
           cache-url: ${{ vars.GRADLE_CACHE_URL }}
           cache-user: ${{ secrets.GRADLE_CACHE_USER }}
@@ -59,7 +59,7 @@ jobs:
   static-analysis:
     permissions:
       contents: read
-    uses: <owner>/sage/.github/workflows/static-analysis.yml@v4
+    uses: <owner>/sage/.github/workflows/static-analysis.yml@v15
     with:
       cache-url: ${{ vars.GRADLE_CACHE_URL }}
     secrets:
@@ -83,7 +83,7 @@ Both take the same settings. The setup action's names are the workflow's with th
 | `submodules` | `recursive` | `false`, `true` or `recursive`. A no-op in a repository without submodules. |
 | `fetch-depth` | `0` | Full history and tags (version codes and names from `git describe`). |
 | `lfs` | `true` | Fetches Git LFS objects. |
-| `java-version`, `java-distribution` | `21`, `temurin` | |
+| `java-version`, `java-distribution` | `25`, `temurin` | SAGE's build logic needs 25 or newer. An app pinned to an older SAGE can still pass `'21'`. |
 | `android-packages` | `sage` | `sage` reads SAGE's SDK spec (below). Otherwise a space-separated package list, installed as given with no native packages. `''` skips the SDK steps. The packages are always passed explicitly, because sdkmanager's own default asks for a package Google removed. |
 | `android-native` | `auto` | With `android-packages: sage`, whether the spec's native packages (NDK, CMake) are installed, and only those the runner image lacks: `auto` when the repository tracks a `CMakeLists.txt` outside `sage/`, `true` always, `false` never (the spec's `packages` still are). Any other value fails. Jobs that never build native code (lint, static analysis) can set `android-native: 'false'`. |
 | `cache-url` | empty | `https://` URL of the remote build cache, exported as `GRADLE_CACHE_URL` and masked. Pass `${{ vars.GRADLE_CACHE_URL }}`. Empty leaves it unset. |
@@ -172,7 +172,7 @@ jobs:
     needs: static-analysis
     permissions:
       contents: read
-    uses: <owner>/sage/.github/workflows/web.yml@v5
+    uses: <owner>/sage/.github/workflows/web.yml@v15
     with:
       node-version-file: docker/node-version
       yarn-version-file: docker/yarn-version
@@ -280,7 +280,7 @@ jobs:
   caches:
     permissions:
       actions: write
-    uses: sigmabeta/sage/.github/workflows/pr-cache-cleanup.yml@v8
+    uses: sigmabeta/sage/.github/workflows/pr-cache-cleanup.yml@v15
 ```
 
 The job checks nothing out and uses the runner's own `gh`: it lists the caches under the pull
@@ -366,7 +366,14 @@ reaches an app only when the app takes the bump.
   `v` or a `<path>/v` prefix. `ci-v1` matches neither, so Dependabot would never propose `ci-v2`.
 - `ci-v1` stays published, at the same commit as `v1`, for references made before the switch.
 
-**v14** (not yet tagged) is compatible. It adds the `adopt-existing-release` input to
+**v15** (not yet tagged) is a breaking change: `java-version` defaults to 25 instead of 21 in the setup action,
+`static-analysis.yml` and `web.yml`, because SAGE's build logic and modules now need Java 25. An app takes it in the same
+commit as the SAGE bump that needs it: an older tag's Java 21 cannot run the new build logic. An app staying on
+an older SAGE stays on v14, or passes `java-version: '21'`. An app that passes `java-version` itself removes it or raises
+it to 25, and one with a copy of `templates/Dockerfile.web` moves its two base images to 25. What else changes in the app is in
+[Consuming SAGE](../docs/consuming-sage.md#1-add-sage-as-a-submodule).
+
+**v14** is published (annotated, on `0986139`) and compatible. It adds the `adopt-existing-release` input to
 `release-cut.yml`, so an app whose `release` branch predates `cut-release.sh` can cut its first
 release from its own Cut a release workflow, with the deploy key, instead of a local run that needs a
 temporary bypass on the `release` ruleset. It passes `--adopt-existing-release` to the script and

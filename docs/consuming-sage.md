@@ -2,6 +2,11 @@
 
 **Developer scripts:** every app exposes SAGE's scripts at the same paths (`scripts/dev/<name>.sh`, `scripts/ci/verify.sh`, `scripts/benchmark/device-<axis>.sh`) with its defaults in `.sage/scripts.conf`; see [`scripts/README.md`](../scripts/README.md).
 
+**Java:** Gradle must run on JDK 25 or newer, on the command line, in CI and in the IDE (its Gradle JDK setting), and
+whatever runs a JVM module's classes needs Java 25 too: a server image's base, a service's `JAVA_HOME`. On an older JDK
+the build stops with "Dependency requires at least JVM runtime version 25". SAGE's shared CI installs Java 25 from tag
+`v15` on.
+
 ## 1. Add SAGE as a submodule
 
 ```bash
@@ -24,6 +29,17 @@ git commit -m "Bump SAGE"
 Some updates also need a change in the app; make it in the same commit. An app last updated before `sage.settings`
 brought the Android and Kotlin plugins must add the `repositories` block shown below to `pluginManagement`, or the
 build fails.
+
+An app last updated before SAGE moved to Java 25 must, in the same commit:
+
+- take the shared CI at `v15` or newer (the setup action and every workflow it calls); older tags install Java 21. A
+  workflow or image that sets its own `java-version` or base image moves to 25 too;
+- drop its own `jvmTarget`, `sourceCompatibility`/`targetCompatibility` (`compileOptions` in Android modules) and
+  `jvmToolchain` settings, which the convention plugins set, or raise them to 25. A module left lower
+  cannot use the ones compiled to 25;
+- check any `linuxDebDepends` and `linuxRpmRequires` of its own: a package they name must be Java 25 or newer, or the
+  package installs and the app then finds no Java it can run on;
+- in a desktop app, drop `includeAllModules = true`, which is [the default now](convention-plugins.md#desktop-runtime).
 
 Anyone cloning the consumer repo needs to initialize the submodule:
 
@@ -158,7 +174,7 @@ After `checkout`, initialize the submodule before running Gradle:
 git submodule sync && git submodule update --init --recursive
 ```
 
-Or call the shared setup action and static-analysis workflow at a pinned tag, which check out with
+Or call the shared setup action and static-analysis workflow at a pinned tag (`v15` or newer, for Java 25), which check out with
 submodules and set up Java, the Android SDK and Gradle for you: see [.github/README.md](../.github/README.md).
 An app with a browser app calls the web workflow there too: it builds the bundle and the server distribution
 once and, with a Dockerfile following [the two-target template](../.github/templates/Dockerfile.web), smokes the
