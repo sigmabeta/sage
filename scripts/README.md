@@ -166,7 +166,7 @@ NIGHTLY_INSTALLABLES=APK,RPM
 NIGHTLY_APK_TASK=:apps:android:collectReleaseApks
 NIGHTLY_RPM_TASK=:apps:jvm:packageRpm
 NIGHTLY_GATE=scripts/ci/verify.sh
-# NIGHTLY_TELEMETRY_URL=https://telemetry.example.org/v1/logs/
+# NIGHTLY_TELEMETRY_URL=https://telemetry.example.org/v1/logs
 # NIGHTLY_TELEMETRY_TOKEN=...
 ```
 

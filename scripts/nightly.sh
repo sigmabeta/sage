@@ -17,7 +17,7 @@
 #                                                      # <module>/build/outputs/release-apks/
 #   NIGHTLY_RPM_TASK=:apps:jvm:packageRpm           # when RPM is listed
 #   NIGHTLY_GATE=scripts/ci/verify.sh               # optional, default scripts/ci/verify.sh
-#   NIGHTLY_TELEMETRY_URL=https://telemetry.example.org/v1/logs/  # optional, with NIGHTLY_TELEMETRY_TOKEN
+#   NIGHTLY_TELEMETRY_URL=https://telemetry.example.org/v1/logs  # optional, with NIGHTLY_TELEMETRY_TOKEN
 #   NIGHTLY_TELEMETRY_TOKEN=...                     # optional, with NIGHTLY_TELEMETRY_URL, never printed
 #
 # The flow: check the tree is clean, ask the host for the last Nightly's commit (skipping when

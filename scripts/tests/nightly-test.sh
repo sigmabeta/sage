@@ -55,7 +55,7 @@ HOST="https://apps.example.org"
 APPNAME="example-app"
 DATE="2026-12-17"
 YYMMDD="261217"
-TELEM_URL="https://telemetry.example.net/v1/logs/"
+TELEM_URL="https://telemetry.example.net/v1/logs"
 TELEM_TOKEN="telemetry-write-token-9f3a7c"
 
 fatal() { echo "FATAL: $*" >&2; exit 1; }
