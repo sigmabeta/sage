@@ -118,31 +118,10 @@ fun LevelBarListItem(
     modifier: Modifier,
     padding: PaddingValues,
 ) {
-    val viewModelOwned = model.hiddenLevelIds != null
-    var rowHiddenIds by rememberSaveable(
-        model.levelBarId,
-        viewModelOwned,
-        stateSaver = HiddenLevelIdsSaver,
-    ) {
-        mutableStateOf(emptySet())
-    }
-    val hiddenLevelIds = model.hiddenLevelIds ?: rowHiddenIds
-    val onToggleLevel: (String) -> Unit = { levelId ->
-        if (viewModelOwned) {
-            model.onToggleLevel?.let { buildAction ->
-                actionSink.sendAction(buildAction(levelId))
-            }
-        } else {
-            rowHiddenIds = if (levelId in rowHiddenIds) {
-                rowHiddenIds - levelId
-            } else {
-                rowHiddenIds + levelId
-            }
-        }
-    }
+    val hiddenLevels = rememberHiddenLevelsState(model, actionSink)
     val geometry = levelBarGeometry(
         visibleLevels = model.levels.mapIndexedNotNull { index, level ->
-            if (level.id in hiddenLevelIds) {
+            if (level.id in hiddenLevels.hiddenLevelIds) {
                 null
             } else {
                 LevelBarGeometryInput(position = index, value = level.value)
@@ -183,12 +162,46 @@ fun LevelBarListItem(
         LevelBarLegend(
             levels = model.levels,
             levelColors = levelColors,
-            hiddenLevelIds = hiddenLevelIds,
-            onToggleLevel = onToggleLevel,
+            hiddenLevelIds = hiddenLevels.hiddenLevelIds,
+            onToggleLevel = hiddenLevels.onToggleLevel,
             textColor = MaterialTheme.colorScheme.onBackground,
             valueColor = MaterialTheme.colorScheme.onTertiaryContainer,
         )
     }
+}
+
+private class HiddenLevelsState(
+    val hiddenLevelIds: Set<String>,
+    val onToggleLevel: (String) -> Unit,
+)
+
+@Composable
+private fun rememberHiddenLevelsState(
+    model: LevelBarListModel,
+    actionSink: ActionSink,
+): HiddenLevelsState {
+    val viewModelOwned = model.hiddenLevelIds != null
+    var rowHiddenIds by rememberSaveable(
+        model.levelBarId,
+        viewModelOwned,
+        stateSaver = HiddenLevelIdsSaver,
+    ) {
+        mutableStateOf(emptySet())
+    }
+    val onToggleLevel: (String) -> Unit = { levelId ->
+        if (viewModelOwned) {
+            model.onToggleLevel?.let { buildAction ->
+                actionSink.sendAction(buildAction(levelId))
+            }
+        } else {
+            rowHiddenIds = if (levelId in rowHiddenIds) {
+                rowHiddenIds - levelId
+            } else {
+                rowHiddenIds + levelId
+            }
+        }
+    }
+    return HiddenLevelsState(model.hiddenLevelIds ?: rowHiddenIds, onToggleLevel)
 }
 
 @Composable
