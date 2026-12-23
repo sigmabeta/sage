@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// Modified for SAGE: copied from the Compose material-icons 1.7.3 library; now a SageMaterialVectors extension.
 
 package net.sigmabeta.sage.ui.icons
 

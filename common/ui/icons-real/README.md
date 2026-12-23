@@ -8,14 +8,17 @@ and this module supplies the actual `ImageVector` for each via the `Icon.vector(
 extension. Every icon resolves to a lazily-built vector under `SageMaterialVectors`:
 copies of the Material icons this module uses (from Compose Multiplatform's
 `material-icons-core`/`material-icons-extended` 1.7.3, for example `Settings` and
-`Android`) and the handful of hand-built vectors with no Material counterpart.
+`Android`) and the handful of custom vectors that are not compared with the library.
 
 The module does **not** depend on `material-icons-extended` at runtime: the vectors
 it uses are copied into `icons/Ic*24dp.kt` with their upstream path data, name,
 viewport, size, fill and `autoMirror` unchanged. Each copied Material vector keeps
-its upstream Android Open Source Project copyright and Apache License 2.0 header.
-The library is a `jvmTest`-only dependency, where a test asserts every
-Material-backed icon still equals the library vector it was copied from.
+its upstream Android Open Source Project copyright and Apache License 2.0 header,
+and each is marked as modified for SAGE. The full licence text is in
+[LICENSE-APACHE-2.0.txt](LICENSE-APACHE-2.0.txt); it covers only the vectors copied
+from Material icons, not the rest of SAGE. The library is a `jvmTest`-only
+dependency, where a test asserts every Material-backed icon still equals the
+library vector it was copied from.
 
 ## Contents
 
@@ -35,7 +38,7 @@ Material-backed icon still equals the library vector it was copied from.
 2. Add its lazily-built `SageMaterialVectors.Ic<Name>24dp` vector under
    `src/commonMain/kotlin/net/sigmabeta/sage/ui/icons/`. For a Material icon, copy
    the exact vector from `material-icons-core`/`material-icons-extended` 1.7.3 and
-   keep its copyright and Apache-2.0 header; otherwise hand-build it like the
+   keep its copyright and Apache-2.0 header; otherwise add a custom vector like the
    existing custom vectors.
 3. Map the new `Icon` subtype to its vector in `Icon.kt`.
 4. Add it to `expectedLibraryVector()` in `IconVectorTest.kt` — returning the

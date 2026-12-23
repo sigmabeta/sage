@@ -44,18 +44,26 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class IconVectorTest {
     @Test
     fun everyLibraryIconMatchesTheLibraryVector() {
-        var checked = 0
-        allIcons().forEach { icon ->
+        val icons = allIcons()
+        val exempt = icons.filter { it.expectedLibraryVector() == null }
+        assertEquals(customIcons, exempt.toSet(), "only the known custom icons may skip the library comparison")
+        exempt.forEach { icon ->
+            val name = icon.vector().name
+            assertFalse(
+                name.startsWith("Filled.") || name.startsWith("AutoMirrored."),
+                "$icon is exempt from comparison but has a Material vector name: $name",
+            )
+        }
+        icons.forEach { icon ->
             val expected = icon.expectedLibraryVector() ?: return@forEach
             assertEquals(expected, icon.vector(), "$icon differs from the Material icon vector")
-            checked++
         }
-        assertTrue(checked > 0, "no Material-backed icons were checked")
     }
 
     @Test
@@ -72,6 +80,22 @@ class IconVectorTest {
     private fun allIcons(): List<Icon> = Icon::class.sealedSubclasses.map { subclass ->
         requireNotNull(subclass.objectInstance) { "${subclass.qualifiedName} is not an object" }
     }
+
+    private val customIcons: Set<Icon> = setOf(
+        Icon.Album,
+        Icon.CrossOut,
+        Icon.CrossOutError,
+        Icon.CrossOutMenu,
+        Icon.Description,
+        Icon.Difficulty,
+        Icon.FavoriteEmpty,
+        Icon.FavoriteFilled,
+        Icon.Minus,
+        Icon.OfflineFilled,
+        Icon.OfflineOutline,
+        Icon.SearchYoutube,
+        Icon.Tag,
+    )
 
     private fun Icon.expectedLibraryVector(): ImageVector? = when (this) {
         is Icon.Album -> null
