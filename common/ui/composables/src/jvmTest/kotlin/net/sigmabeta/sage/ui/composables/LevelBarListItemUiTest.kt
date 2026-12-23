@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -130,11 +131,10 @@ class LevelBarListItemUiTest {
         this[(xDp * density).roundToInt().coerceIn(0, width - 1), (yDp * density).roundToInt().coerceIn(0, height - 1)]
 
     @Test
-    fun `row has no click action and its legend items are read-only`() = runComposeUiTest {
+    fun `row has no click action and its legend items toggle`() = runComposeUiTest {
         render(memoryModel())
         onNodeWithTag("LevelBarListModel").assertHasNoClickAction()
-        onNodeWithText("Used").assertHasNoClickAction()
-        onNodeWithText("25 GB").assertHasNoClickAction()
+        onNodeWithTag("LevelBarListItem.legend.used").assertHasClickAction()
         assertTrue(sent.isEmpty())
     }
 

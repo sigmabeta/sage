@@ -299,20 +299,32 @@ slider and enabled step buttons send actions to the `ActionSink`.
 
 `LevelBarListItem` renders `LevelBarListModel` from the built-in dispatch in
 `ListModel.Content`. The row shows an optional title, a bar with one to three overlapping Levels
-in declared priority order, start and end labels, and a read-only legend of the Levels. Excess
-past a visible lower-priority Level or the end value continues in diagonal stripes of the
-Level's colour, and a value past the end extends the bar with a divider and a moved end label.
+in declared priority order, start and end labels, and a legend of the Levels. Each legend item
+toggles its Level: a shown item has a filled swatch, and a hidden item has a hollow swatch with
+quieter text. Hidden Levels count towards neither Excess nor the scale, while every visible Level
+keeps its declared colour. Excess past a visible lower-priority Level or the end value continues
+in diagonal stripes of the Level's colour, and a value past the end extends the bar with a
+divider and a moved end label.
 
 The app supplies the model: the Levels and their display texts and values, the start and end
-values and labels, and the optional title and spoken bar description. The row has no click
-action, ripple or focus of its own, and its legend items are read-only. The bar's drawing and
-labels share one semantics node whose description is `barDescription` if supplied, then the
-start label, then the end label, separated by commas; the drawing and label composables carry no
-semantics of their own, so a hidden start label is still announced. Right-to-left mirrors the
-bar drawing, including stripe direction, puts the start label on the right, and runs the legend
-from right to left. The geometry (scale, crossings, parts and tint), end position and label
-placement are pure functions beside the renderer (`LevelBarGeometry.kt`,
-`LevelBarLabelPlacement.kt`) with JVM tests.
+values and labels, and the optional title and spoken bar description. Use the row-owned mode
+(leave `hiddenLevelIds` and `onToggleLevel` null) when the choice belongs to the row: the row
+starts with every Level shown, keeps its hidden ids across lazy-list disposal and saved-state
+restore, and resets when the screen leaves. Use the ViewModel-owned mode (supply both
+`hiddenLevelIds` and `onToggleLevel`) when the screen's state must own the choice: a tap only
+sends the action, nothing changes until a new model arrives, and switching back to row-owned
+starts with every Level shown. A row-owned hidden id survives its Level leaving the model and
+coming back.
+
+The row itself has no click action, ripple or focus. Each legend item is a toggleable switch
+with the Level's label and value in its one node, at least 48 dp in each direction, toggled by
+a tap, Space or Enter. The bar's drawing and labels share one semantics node whose description
+is `barDescription` if supplied, then the start label, then the end label, separated by commas;
+the drawing and label composables carry no semantics of their own, so a hidden start label is
+still announced. Right-to-left mirrors the bar drawing, including stripe direction, puts the
+start label on the right, and runs the legend from right to left. The geometry (scale, crossings,
+parts and tint), end position and label placement are pure functions beside the renderer
+(`LevelBarGeometry.kt`, `LevelBarLabelPlacement.kt`) with JVM tests.
 
 ## Form rows
 

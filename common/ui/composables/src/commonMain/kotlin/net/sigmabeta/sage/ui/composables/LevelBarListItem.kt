@@ -2,8 +2,10 @@
 
 package net.sigmabeta.sage.ui.composables
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -19,10 +21,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +53,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -63,6 +72,7 @@ import kotlin.math.roundToInt
 internal const val LEVEL_BAR_BAR_TAG = "LevelBarListItem.bar"
 internal const val LEVEL_BAR_START_LABEL_TAG = "LevelBarListItem.startLabel"
 internal const val LEVEL_BAR_END_LABEL_TAG = "LevelBarListItem.endLabel"
+internal const val LEVEL_BAR_LEGEND_ITEM_TAG_PREFIX = "LevelBarListItem.legend."
 
 private val BAR_HEIGHT = 16.dp
 private val BAR_VERTICAL_OVERHANG = 4.dp
@@ -87,25 +97,56 @@ private val LEGEND_ITEM_HORIZONTAL_PADDING = 8.dp
 private val LEGEND_ITEM_VERTICAL_PADDING = 4.dp
 private val SWATCH_SIZE = 12.dp
 private val SWATCH_CORNER_RADIUS = 4.dp
+private val SWATCH_BORDER_WIDTH = 2.dp
 private val SWATCH_LABEL_SPACING = 8.dp
 private val LABEL_VALUE_SPACING = 4.dp
 
+private val HiddenLevelIdsSaver = listSaver<Set<String>, String>(
+    save = { it.toList() },
+    restore = { it.toSet() },
+)
+
 /**
  * The renderer for a [LevelBarListModel]: an optional title, a bar with the visible Levels against
- * a shared start and end, start and end labels, and a read-only legend. The row itself is not
- * clickable.
+ * a shared start and end, start and end labels, and a legend whose items hide or show their Level.
+ * The row itself is not clickable.
  */
 @Composable
-@Suppress("UNUSED_PARAMETER")
 fun LevelBarListItem(
     model: LevelBarListModel,
     actionSink: ActionSink,
     modifier: Modifier,
     padding: PaddingValues,
 ) {
+    val viewModelOwned = model.hiddenLevelIds != null
+    var rowHiddenIds by rememberSaveable(
+        model.levelBarId,
+        viewModelOwned,
+        stateSaver = HiddenLevelIdsSaver,
+    ) {
+        mutableStateOf(emptySet())
+    }
+    val hiddenLevelIds = model.hiddenLevelIds ?: rowHiddenIds
+    val onToggleLevel: (String) -> Unit = { levelId ->
+        if (viewModelOwned) {
+            model.onToggleLevel?.let { buildAction ->
+                actionSink.sendAction(buildAction(levelId))
+            }
+        } else {
+            rowHiddenIds = if (levelId in rowHiddenIds) {
+                rowHiddenIds - levelId
+            } else {
+                rowHiddenIds + levelId
+            }
+        }
+    }
     val geometry = levelBarGeometry(
-        visibleLevels = model.levels.mapIndexed { index, level ->
-            LevelBarGeometryInput(position = index, value = level.value)
+        visibleLevels = model.levels.mapIndexedNotNull { index, level ->
+            if (level.id in hiddenLevelIds) {
+                null
+            } else {
+                LevelBarGeometryInput(position = index, value = level.value)
+            }
         },
         start = model.start,
         end = model.end,
@@ -142,6 +183,8 @@ fun LevelBarListItem(
         LevelBarLegend(
             levels = model.levels,
             levelColors = levelColors,
+            hiddenLevelIds = hiddenLevelIds,
+            onToggleLevel = onToggleLevel,
             textColor = MaterialTheme.colorScheme.onBackground,
             valueColor = MaterialTheme.colorScheme.onTertiaryContainer,
         )
@@ -290,9 +333,12 @@ private fun LevelBarLabelText(
 private fun LevelBarLegend(
     levels: List<Level>,
     levelColors: List<Color>,
+    hiddenLevelIds: Set<String>,
+    onToggleLevel: (String) -> Unit,
     textColor: Color,
     valueColor: Color,
 ) {
+    val hiddenTextColor = MaterialTheme.colorScheme.onSurfaceVariant
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val maxValueWidth = maxWidth * ROW_VALUE_MAX_WIDTH_FRACTION
         FlowRow(
@@ -301,13 +347,17 @@ private fun LevelBarLegend(
                 .horizontalOutset(LEGEND_OUTSET),
         ) {
             levels.forEachIndexed { index, level ->
+                val shown = level.id !in hiddenLevelIds
                 LevelBarLegendItem(
+                    levelId = level.id,
                     label = level.label,
                     value = level.valueText,
                     swatchColor = levelColors[index],
+                    shown = shown,
+                    onToggle = { onToggleLevel(level.id) },
                     maxValueWidth = maxValueWidth,
-                    textColor = textColor,
-                    valueColor = valueColor,
+                    textColor = if (shown) textColor else hiddenTextColor,
+                    valueColor = if (shown) valueColor else hiddenTextColor,
                 )
             }
         }
@@ -316,9 +366,12 @@ private fun LevelBarLegend(
 
 @Composable
 private fun LevelBarLegendItem(
+    levelId: String,
     label: String,
     value: String,
     swatchColor: Color,
+    shown: Boolean,
+    onToggle: () -> Unit,
     maxValueWidth: Dp,
     textColor: Color,
     valueColor: Color,
@@ -328,17 +381,19 @@ private fun LevelBarLegendItem(
         modifier = Modifier
             .heightIn(min = MIN_TOUCH_TARGET)
             .widthIn(min = MIN_TOUCH_TARGET)
+            .testTag(LEVEL_BAR_LEGEND_ITEM_TAG_PREFIX + levelId)
             .clip(FocusAreaShape)
+            .toggleable(
+                value = shown,
+                role = Role.Switch,
+                onValueChange = { onToggle() },
+            )
             .padding(
                 horizontal = LEGEND_ITEM_HORIZONTAL_PADDING,
                 vertical = LEGEND_ITEM_VERTICAL_PADDING,
             ),
     ) {
-        Box(
-            modifier = Modifier
-                .size(SWATCH_SIZE)
-                .background(swatchColor, RoundedCornerShape(SWATCH_CORNER_RADIUS)),
-        )
+        LevelBarSwatch(color = swatchColor, shown = shown)
         Spacer(modifier = Modifier.width(SWATCH_LABEL_SPACING))
         Text(
             text = label,
@@ -358,6 +413,17 @@ private fun LevelBarLegendItem(
             modifier = Modifier.widthIn(max = maxValueWidth),
         )
     }
+}
+
+@Composable
+private fun LevelBarSwatch(color: Color, shown: Boolean) {
+    val shape = RoundedCornerShape(SWATCH_CORNER_RADIUS)
+    val appearance = if (shown) {
+        Modifier.background(color, shape)
+    } else {
+        Modifier.border(BorderStroke(SWATCH_BORDER_WIDTH, color), shape)
+    }
+    Box(modifier = Modifier.size(SWATCH_SIZE).then(appearance))
 }
 
 /** Lays this child out 8 dp wider on each side than the width it reports to its parent. */
