@@ -171,7 +171,7 @@ class LevelBarListItemUiTest {
         onNodeWithTag(LEVEL_BAR_START_LABEL_TAG).assertExists()
         onNodeWithTag(LEVEL_BAR_END_LABEL_TAG).assertExists()
         onNodeWithContentDescription("0 GB, 32 GB").assertExists()
-        val barNode = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode()
+        val barNode = onNodeWithTag(LEVEL_BAR_GRAPHIC_TAG).fetchSemanticsNode()
         assertEquals(
             listOf("0 GB, 32 GB"),
             barNode.config[SemanticsProperties.ContentDescription],
@@ -239,7 +239,7 @@ class LevelBarListItemUiTest {
         render(memoryModel(levels = stripeModel()))
         val primary = checkNotNull(colorScheme).primary
         val densityValue = density.density
-        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val barBounds = onNodeWithTag(LEVEL_BAR_GRAPHIC_TAG).fetchSemanticsNode().boundsInRoot
         val barLeft = barBounds.left
         val barWidth = barBounds.width
         val barMiddleY = barBounds.top + 12f * densityValue
@@ -287,7 +287,7 @@ class LevelBarListItemUiTest {
         render(memoryModel(levels = stripeModel()), layoutDirection = LayoutDirection.Rtl)
         val primary = checkNotNull(colorScheme).primary
         val densityValue = density.density
-        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val barBounds = onNodeWithTag(LEVEL_BAR_GRAPHIC_TAG).fetchSemanticsNode().boundsInRoot
         val barLeft = barBounds.left
         val barWidth = barBounds.width
         val barMiddleY = barBounds.top + 12f * densityValue
@@ -328,7 +328,7 @@ class LevelBarListItemUiTest {
         render(memoryModel(levels = pastEnd))
         val scheme = checkNotNull(colorScheme)
         val densityValue = density.density
-        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val barBounds = onNodeWithTag(LEVEL_BAR_GRAPHIC_TAG).fetchSemanticsNode().boundsInRoot
         val barLeft = barBounds.left
         val barWidth = barBounds.width
         val barMiddleY = (barBounds.top + 12f * densityValue).roundToInt()
@@ -375,7 +375,7 @@ class LevelBarListItemUiTest {
             Level(id = "used", label = "Used", value = 40.0, valueText = "40 GB"),
         )
         render(memoryModel(levels = pastEnd), layoutDirection = LayoutDirection.Rtl)
-        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val barBounds = onNodeWithTag(LEVEL_BAR_GRAPHIC_TAG).fetchSemanticsNode().boundsInRoot
         val startBounds = onNodeWithTag(LEVEL_BAR_START_LABEL_TAG).fetchSemanticsNode().boundsInRoot
         val endBounds = onNodeWithTag(LEVEL_BAR_END_LABEL_TAG).fetchSemanticsNode().boundsInRoot
         val endX = kotlin.math.round(0.8 * barBounds.width.toDouble()).toFloat()
@@ -399,7 +399,7 @@ class LevelBarListItemUiTest {
         render(memoryModel(levels = pastEnd), background = true)
         val scheme = checkNotNull(colorScheme)
         val densityValue = density.density
-        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val barBounds = onNodeWithTag(LEVEL_BAR_GRAPHIC_TAG).fetchSemanticsNode().boundsInRoot
         val barLeft = barBounds.left
         val barWidth = barBounds.width
         val barBodyTop = barBounds.top + 4f * densityValue
@@ -490,7 +490,7 @@ class LevelBarListItemUiTest {
         render(memoryModel())
         val scheme = checkNotNull(colorScheme)
         val densityValue = density.density
-        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val barBounds = onNodeWithTag(LEVEL_BAR_GRAPHIC_TAG).fetchSemanticsNode().boundsInRoot
         val barLeft = barBounds.left
         val barWidth = barBounds.width
         val barMiddleY = barBounds.top + 12f * densityValue
@@ -571,7 +571,7 @@ class LevelBarListItemUiTest {
                 }
             }
         }
-        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val barBounds = onNodeWithTag(LEVEL_BAR_GRAPHIC_TAG).fetchSemanticsNode().boundsInRoot
         assertEquals(777, barBounds.width.roundToInt(), "bar should be 777 px wide: $barBounds")
         onNodeWithTag(LEVEL_BAR_START_LABEL_TAG).assertIsDisplayed()
     }

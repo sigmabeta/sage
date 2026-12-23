@@ -123,14 +123,14 @@ class LevelBarMotionUiTest {
 
     /** The colour at [fraction] of the bar, on its middle line. */
     private fun ComposeUiTest.barColor(fraction: Double, pixels: PixelMap = row()): Color {
-        val bar = bounds(LEVEL_BAR_BAR_TAG)
+        val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
         return pixels[(bar.left + fraction * bar.width).toInt(), (bar.top + 12 * density.density).toInt()]
     }
 
     /** Where the primary Level ends, as a fraction of the bar. */
     private fun ComposeUiTest.primaryEnd(): Double {
         val pixels = row()
-        val bar = bounds(LEVEL_BAR_BAR_TAG)
+        val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
         val y = (bar.top + 12 * density.density).toInt()
         val last = (bar.left.toInt() until bar.right.toInt()).last { distance(pixels[it, y], colors.primary) < 0.02f }
         return (last + 1 - bar.left) / bar.width.toDouble()
@@ -291,7 +291,7 @@ class LevelBarMotionUiTest {
     private fun ComposeUiTest.dividerColor(): Color {
         val x = bounds(LEVEL_BAR_END_LABEL_TAG).center.x.toInt()
         val pixels = row()
-        val y = (bounds(LEVEL_BAR_BAR_TAG).top + 2 * density.density).toInt()
+        val y = (bounds(LEVEL_BAR_GRAPHIC_TAG).top + 2 * density.density).toInt()
         return (x - 1..x + 1).map { pixels[it, y] }.maxBy { distance(it, colors.background) }
     }
 
@@ -334,7 +334,7 @@ class LevelBarMotionUiTest {
 
     /** The strongest contrast with the background in the first pixels under the bar's start. */
     private fun ComposeUiTest.startLabelContrast(): Float {
-        val bar = bounds(LEVEL_BAR_BAR_TAG)
+        val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
         val pixels = row()
         val top = (bar.top + 26 * density.density).toInt()
         return (top until bar.bottom.toInt()).maxOf { y ->
@@ -435,7 +435,7 @@ class LevelBarMotionUiTest {
         val pixels = row()
         val level = barColor(0.1, pixels)
         if (level == colors.surfaceContainerHighest) return null
-        val bar = bounds(LEVEL_BAR_BAR_TAG)
+        val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
         val y = (bar.top + 12 * density.density).toInt()
         val last = (bar.left.toInt() until bar.right.toInt()).last { pixels[it, y] == level }
         return (last + 1 - bar.left) / bar.width.toDouble()
@@ -530,11 +530,11 @@ class LevelBarMotionUiTest {
             mainClock.advanceTimeByFrame()
             val label = bounds(LEVEL_BAR_END_LABEL_TAG)
             assertEquals(end, label.center.x, 1.5f, "the end label keeps its centre")
-            assertTrue(label.right <= bounds(LEVEL_BAR_BAR_TAG).right, "the end label stays inside the bar")
+            assertTrue(label.right <= bounds(LEVEL_BAR_GRAPHIC_TAG).right, "the end label stays inside the bar")
             assertEquals(height, bounds(ROW).height)
             val item = onNodeWithTag(LEVEL_BAR_LEGEND_ITEM_TAG_PREFIX + "used").fetchSemanticsNode()
             assertEquals(listOf("used", "40 GB"), item.config[SemanticsProperties.Text].map { it.text })
-            val node = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode()
+            val node = onNodeWithTag(LEVEL_BAR_GRAPHIC_TAG).fetchSemanticsNode()
             assertEquals(listOf("0 GB, 32 GB installed"), node.config[SemanticsProperties.ContentDescription])
             label.width
         }
@@ -572,7 +572,7 @@ class LevelBarMotionUiTest {
         repeat(20) {
             mainClock.advanceTimeByFrame()
             val pixels = row()
-            val bar = bounds(LEVEL_BAR_BAR_TAG)
+            val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
             val outside = (bar.right.toInt() until pixels.width).any { x ->
                 (bounds(LEVEL_BAR_END_LABEL_TAG).top.toInt() until bar.bottom.toInt()).any { y ->
                     distance(pixels[x, y], colors.background) > 0.02f
@@ -602,7 +602,7 @@ class LevelBarMotionUiTest {
         settle()
         val settled = bounds(LEVEL_BAR_END_LABEL_TAG).left
         assertTrue(moving > farLabel + 2 && moving < settled - 2, "$farLabel, $moving, $settled")
-        val bar = bounds(LEVEL_BAR_BAR_TAG)
+        val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
         assertEquals(bar.right - 0.8f * bar.width, bounds(LEVEL_BAR_END_LABEL_TAG).center.x, 1.5f)
     }
 

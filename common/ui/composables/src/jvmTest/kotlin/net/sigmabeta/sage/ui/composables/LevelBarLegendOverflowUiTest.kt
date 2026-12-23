@@ -98,7 +98,7 @@ class LevelBarLegendOverflowUiTest {
 
     private fun ComposeUiTest.assertInsideWhileGrowing(to: LevelBarListModel) {
         model = to
-        val bar = bounds(LEVEL_BAR_BAR_TAG)
+        val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
         val outset = 8 * density.density
         repeat(30) { frame ->
             mainClock.advanceTimeByFrame()

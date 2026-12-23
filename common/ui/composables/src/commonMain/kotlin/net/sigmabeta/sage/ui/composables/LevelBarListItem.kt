@@ -1,5 +1,3 @@
-@file:Suppress("MagicNumber")
-
 package net.sigmabeta.sage.ui.composables
 
 import androidx.compose.foundation.BorderStroke
@@ -67,7 +65,7 @@ import net.sigmabeta.sage.ui.composables.subs.labeledRowPadding
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.ui.composables.utils.focusAreaOutset
 
-internal const val LEVEL_BAR_BAR_TAG = "LevelBarListItem.bar"
+internal const val LEVEL_BAR_GRAPHIC_TAG = "LevelBarListItem.graphic"
 internal const val LEVEL_BAR_START_LABEL_TAG = "LevelBarListItem.startLabel"
 internal const val LEVEL_BAR_END_LABEL_TAG = "LevelBarListItem.endLabel"
 internal const val LEVEL_BAR_LEGEND_ITEM_TAG_PREFIX = "LevelBarListItem.legend."
@@ -254,7 +252,7 @@ private fun LevelBarGraphic(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag(LEVEL_BAR_BAR_TAG)
+            .testTag(LEVEL_BAR_GRAPHIC_TAG)
             .semantics { contentDescription = barDescription },
     ) {
         Canvas(

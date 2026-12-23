@@ -148,7 +148,7 @@ class LevelBarLegendUiTest {
 
     private fun ComposeUiTest.barHasColor(color: Color): Boolean {
         val densityValue = density.density
-        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val barBounds = onNodeWithTag(LEVEL_BAR_GRAPHIC_TAG).fetchSemanticsNode().boundsInRoot
         val pixels = onNodeWithTag("row").captureToImage().toPixelMap()
         val y = (barBounds.top + 12f * densityValue).roundToInt().coerceIn(0, pixels.height - 1)
         val left = (barBounds.left + 2f * densityValue).roundToInt().coerceIn(0, pixels.width - 1)
