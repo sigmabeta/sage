@@ -73,6 +73,9 @@ interface TelemetryGraph {
     val reporter: TelemetryReporter
     val analytics: Analytics
     val telemetry: Telemetry
+
+    // No test of its own: the graphs only compile if it is bound.
+    val screenViewRecorder: ScreenViewRecorder
 }
 
 @SingleIn(AppScope::class)

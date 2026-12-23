@@ -11,9 +11,10 @@ import net.sigmabeta.sage.storage.common.Storage
 
 /**
  * The platform-independent half of an app graph's Telemetry: this launch's [TelemetrySession], the
- * [InstallIdStore] over the app's [Storage], and the [Analytics] and [Telemetry] of the
- * [TelemetryReporter] the graph provides. A graph lists it in `bindingContainers` together with
- * [StoredTelemetryConsentBindings] or, for a server, [AlwaysOnTelemetryConsentBindings].
+ * [InstallIdStore] over the app's [Storage], the [Analytics] and [Telemetry] of the
+ * [TelemetryReporter] the graph provides, and a [ScreenViewRecorder] for the app's shell. A graph lists
+ * it in `bindingContainers` together with [StoredTelemetryConsentBindings] or, for a server,
+ * [AlwaysOnTelemetryConsentBindings].
  */
 @BindingContainer
 object TelemetryBindings {
@@ -30,6 +31,10 @@ object TelemetryBindings {
 
     @Provides
     fun provideTelemetry(reporter: TelemetryReporter): Telemetry = reporter.telemetry
+
+    @Provides
+    fun provideScreenViewRecorder(telemetry: Telemetry, consent: TelemetryConsent): ScreenViewRecorder =
+        ScreenViewRecorder(telemetry, consent)
 }
 
 /** Binds the user's stored choice as the [TelemetryConsent], for every app with a UI. */
