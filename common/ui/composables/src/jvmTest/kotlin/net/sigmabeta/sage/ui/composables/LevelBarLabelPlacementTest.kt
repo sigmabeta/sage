@@ -60,6 +60,34 @@ class LevelBarLabelPlacementTest {
     }
 
     @Test
+    fun `end position is the far edge when the scale is not extended`() {
+        assertEquals(
+            328f,
+            levelBarEndX(barWidth = 328f, endFraction = 0.4, extended = false, minInset = 1f),
+        )
+    }
+
+    @Test
+    fun `end position rounds the end value on an extended bar`() {
+        assertEquals(
+            262f,
+            levelBarEndX(barWidth = 328f, endFraction = 0.8, extended = true, minInset = 1f),
+        )
+    }
+
+    @Test
+    fun `end position clamps the divider one unit inside each edge`() {
+        assertEquals(
+            1f,
+            levelBarEndX(barWidth = 328f, endFraction = 0.001, extended = true, minInset = 1f),
+        )
+        assertEquals(
+            327f,
+            levelBarEndX(barWidth = 328f, endFraction = 0.999, extended = true, minInset = 1f),
+        )
+    }
+
+    @Test
     fun `a gap of exactly 16 keeps the start label and just under hides it`() {
         val exact = placement(endX = 96f)
         assertEquals(76f, exact.endLabelStart)

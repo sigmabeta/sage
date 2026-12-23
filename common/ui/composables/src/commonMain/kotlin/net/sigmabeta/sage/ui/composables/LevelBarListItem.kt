@@ -370,19 +370,6 @@ private fun Modifier.horizontalOutset(outset: Dp): Modifier = layout { measurabl
     }
 }
 
-private fun levelBarEndX(
-    barWidth: Float,
-    endFraction: Double,
-    extended: Boolean,
-    minInset: Float,
-): Float = if (!extended) {
-    barWidth
-} else {
-    kotlin.math.round(endFraction * barWidth.toDouble())
-        .toFloat()
-        .coerceIn(minInset, (barWidth - minInset).coerceAtLeast(minInset))
-}
-
 private fun DrawScope.drawLevelBar(
     geometry: LevelBarGeometry,
     levelColors: List<Color>,

@@ -35,3 +35,21 @@ internal fun levelBarLabelPlacement(
         startLabelVisible = gap >= minGap,
     )
 }
+
+/**
+ * The drawn position of the end value on the bar, from the bar's start edge. Not extended, it is
+ * the bar's far edge; extended, it is the rounded divider centre, kept at least [minInset] inside
+ * each edge.
+ */
+internal fun levelBarEndX(
+    barWidth: Float,
+    endFraction: Double,
+    extended: Boolean,
+    minInset: Float,
+): Float = if (!extended) {
+    barWidth
+} else {
+    kotlin.math.round(endFraction * barWidth.toDouble())
+        .toFloat()
+        .coerceIn(minInset, (barWidth - minInset).coerceAtLeast(minInset))
+}
