@@ -32,9 +32,9 @@ interface Telemetry {
     fun recordError(operation: String): Boolean
 
     /**
-     * `crash`: an uncaught exception. Every field of [crash] must have been reduced by
-     * [TelemetryCrashFields]. An app doesn't call this: `:common:crash` sends the crashes it kept on disk,
-     * and [PendingCrashes] the browser's.
+     * `crash`: an uncaught exception, a native crash or an ANR. Every field of [crash] must have been
+     * reduced by [TelemetryCrashFields] or hold no free text to begin with. An app doesn't call this:
+     * `:common:crash` sends the crashes of earlier runs, and [PendingCrashes] the browser's.
      *
      * Returns whether the Event was recorded, as [recordError] does.
      */

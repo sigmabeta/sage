@@ -10,6 +10,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.storage.common.Storage
 import net.sigmabeta.sage.telemetry.Telemetry
+import net.sigmabeta.sage.telemetry.TelemetryCrash
 import net.sigmabeta.sage.telemetry.TelemetryConsent
 import net.sigmabeta.sage.telemetry.containFailure
 import net.sigmabeta.sage.telemetry.containNonSuspending
@@ -42,6 +43,7 @@ import kotlin.time.Instant
  * - the app dies after the marker was saved and before the reporter has written the Event to its queue;
  * - the marker is saved, but later than [LANDING_TIMEOUT]. If it is never saved, the crash is sent by a later
  *   launch;
+ * - the source can't read it. The marker passes it all the same, or every launch would fail on it again;
  * - its file is written after a drain listed the files, with an earlier time than one of those.
  *
  * A crash from a time with consent off can still be sent, by a later launch that finds consent on, if the
@@ -129,6 +131,9 @@ class CrashTelemetryDrain(
                         val listed = containNonSuspending(hatchet, "crash source ($markerKey)") {
                             crashes = source.crashes()
                         }
+                        // Before the first read: if that fails, the clock may have passed them at the next try.
+                        val now = now()
+                        aside = aside + crashes.map { it.timestampMs }.filter { it > now }
                         done = listed && pass(crashes)
                     }
                 }
@@ -146,20 +151,30 @@ class CrashTelemetryDrain(
         private suspend fun sendBetween(marker: Long, at: Long, crashes: List<DatedCrash>): Boolean {
             val new = crashes.filter { it.timestampMs in marker + 1..at && it.timestampMs !in aside }
                 .sortedBy { it.timestampMs }
+            // Before the marker is saved, so that the app has less time to end in between.
+            val read = new.mapNotNull(::read)
             val saved = new.isEmpty() || save(markerKey, new.last().timestampMs.toString())
-            if (saved) new.forEach(::record)
+            if (saved) read.forEach(telemetry::recordCrash)
             return saved
+        }
+
+        /** The crash with its own time, or null if it can't be read; a failure was logged. */
+        private fun read(dated: DatedCrash): TelemetryCrash? {
+            var crash: TelemetryCrash? = null
+            containNonSuspending(hatchet, "crash read ($markerKey)") {
+                crash = dated.read().copy(timestamp = Instant.fromEpochMilliseconds(dated.timestampMs))
+            }
+            return crash
         }
 
         /** Moves the marker to [at] without sending, back too. */
         private suspend fun skipThrough(crashes: List<DatedCrash>, at: Long): Boolean =
             setAside(crashes, at, marker()) && save(markerKey, at.toString())
 
-        /** Sets aside those of [crashes] later than now, and those [marker] covers but [at] will not. */
+        /** Sets aside those of [crashes] that [marker] covers and [at] will not, and saves all that are aside. */
         private suspend fun setAside(crashes: List<DatedCrash>, at: Long, marker: Long?): Boolean {
-            val now = now()
-            val times = crashes.map { it.timestampMs }
-            aside = aside + storedAside() + times.filter { it > now || (marker != null && it in at + 1..marker) }
+            val uncovered = crashes.map { it.timestampMs }.filter { marker != null && it in at + 1..marker }
+            aside = aside + storedAside() + uncovered
             return aside.isEmpty() || save(markerKey + SKIPPED_SUFFIX, aside.joinToString(","))
         }
 
@@ -189,10 +204,6 @@ class CrashTelemetryDrain(
             }
             return landed != null
         }
-    }
-
-    private fun record(dated: DatedCrash) {
-        telemetry.recordCrash(dated.crash.copy(timestamp = Instant.fromEpochMilliseconds(dated.timestampMs)))
     }
 
     private fun now(): Long = clock.now().toEpochMilliseconds()

@@ -93,6 +93,9 @@ object TelemetryCrashFields {
      * printed it and its message has changed since. Lines of it that are perfect frames are then sent:
      * - its first line is such a type and the next starts with `    at `;
      * - it starts like a Firefox frame, and V8 printed no frame of its own.
+     *
+     * If the message is now empty, the first of these is wider: the message's first line can then be any
+     * single word, not only a type, and the next needs no `    at `.
      */
     internal fun browserStack(type: String, name: String?, message: String?, stack: String): String {
         val frames = afterMessage(name.orEmpty(), message.orEmpty(), stack)
