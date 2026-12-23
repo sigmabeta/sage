@@ -24,7 +24,7 @@ text leaves the device. See
 | `androidTelemetryDevice()`, `jvmTelemetryDevice(platform)`, `browserTelemetryDevice()` | The device facts, one function per platform source set. |
 | `TelemetryReporter.kt` | One launch's reporter. `telemetry` and `analytics` are usable at once; `start()` waits for the Install id and the stored consent, records `app_open` (never on a `SERVER`) and starts sending. |
 | `TelemetryErrorForwarder.kt` | Turns errors a logger records into `error` Events that carry only the logger's tag: once per tag, at most 20 per Session (an error dropped for consent counts for neither), and nothing for an error logged while another is being recorded. |
-| `TelemetryCrash.kt` | What a `crash` Event says: exception type, thread, stack, recent errors' tags, and when it happened. |
+| `TelemetryCrash.kt` | What a `crash` Event says: exception type (or signal, or `ANR`), thread, stack, recent errors' tags, and when it happened. |
 | `TelemetryCrashFields.kt` | Reduces a crash to those fields: a stack has frames and types only, and what can't be told from a message is dropped. Script URLs keep only the file name; server names are taken out of thread names. |
 | `BrowserCrash.kt`, `BrowserCrashListeners.kt`, `PendingCrashes.kt` | The browser's crashes: `installBrowserCrashListeners` (in `jsMain`) listens for `error` and `unhandledrejection`, `browserCrash` reduces them, and `PendingCrashes` holds the first five until Telemetry and the stored consent are up, then sends each once and at most 20 a Session. |
 | `TelemetryHatchet.kt` | `TelemetryHatchet` decorates a fixed-tag logger (the browser's); `withoutTelemetry()` is a logger's view that forwards nothing. |
@@ -99,7 +99,8 @@ fun provideTelemetryReporter(/* the graph's bindings */): TelemetryReporter = Te
 
 - **Browser.** The queue lives in memory, so unsent Events are lost with the tab. The Install id and
   the consent persist in the app's `Storage`.
-- **Crashes.** Android, desktop and server add [`:common:crash`](../crash/README.md). The browser needs
+- **Crashes.** Android, desktop and server add [`:common:crash`](../crash/README.md), which on Android can also
+  send [native crashes and ANRs](../crash/README.md#native-crashes-and-anrs). The browser needs
   nothing more than the listeners below.
 - **Server.** It sends errors and crashes and never `app_open`: the reporter doesn't record it, and the server's own
   code must not call `recordAppOpen()`. It has no consent switch. It still needs a `Storage` that

@@ -23,7 +23,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `connectivity` | `net.sigmabeta.sage:connectivity` | Network connectivity state |
 | `coroutines` | `net.sigmabeta.sage:coroutines` | Dispatcher sets, app-scope factory with a `SupervisorJob` |
 | `coroutines-bindings` | `net.sigmabeta.sage:coroutines-bindings` | Opt-in Metro binding containers for dispatchers and the app scope |
-| `crash` | `net.sigmabeta.sage:crash` | Crash reports kept on disk by an uncaught-exception handler on Android, desktop and server, and sent as Telemetry at the next launch (KMP; the handler and the files are JVM-family) |
+| `crash` | `net.sigmabeta.sage:crash` | Crash reports kept on disk by an uncaught-exception handler on Android, desktop and server, and sent as Telemetry at the next launch; on Android 11+ native crashes and ANRs too (KMP; the handler and the files are JVM-family) |
 | `debug` | `net.sigmabeta.sage:debug` | Debug-only utilities |
 | `di` | `net.sigmabeta.sage:di` | DI marker / scope types |
 | `events` | `net.sigmabeta.sage:events` | Event dispatcher |
