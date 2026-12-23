@@ -1,6 +1,8 @@
 package net.sigmabeta.sage.components
 
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
+import net.sigmabeta.sage.appcomm.SageAction
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -41,6 +43,35 @@ class LevelBarModelsTest {
         assertEquals("used", model.levels[0].label)
         assertEquals(12.0, model.levels[0].value)
         assertEquals("12.0 GB", model.levels[0].valueText)
+        assertNull(model.hiddenLevelIds)
+        assertNull(model.onToggleLevel)
+    }
+
+    @Test
+    fun `level bar rejects hidden Levels without a toggle`() {
+        val error = assertFailsWith<IllegalArgumentException> {
+            model().copy(hiddenLevelIds = persistentSetOf("used"))
+        }
+        assertTrue(error.message.orEmpty().contains("hiddenLevelIds"), error.message)
+    }
+
+    @Test
+    fun `level bar rejects a toggle without hidden Levels`() {
+        val error = assertFailsWith<IllegalArgumentException> {
+            model().copy(onToggleLevel = { SageAction.Noop })
+        }
+        assertTrue(error.message.orEmpty().contains("onToggleLevel"), error.message)
+    }
+
+    @Test
+    fun `level bar accepts an empty hidden set and unknown ids`() {
+        val empty = model().copy(
+            hiddenLevelIds = persistentSetOf(),
+            onToggleLevel = { SageAction.Noop },
+        )
+        assertEquals(emptySet(), empty.hiddenLevelIds?.toSet())
+        val unknown = empty.copy(hiddenLevelIds = persistentSetOf("missing"))
+        assertEquals(setOf("missing"), unknown.hiddenLevelIds?.toSet())
     }
 
     @Test

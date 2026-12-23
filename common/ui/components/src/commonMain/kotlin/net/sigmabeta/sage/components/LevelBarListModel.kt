@@ -1,6 +1,8 @@
 package net.sigmabeta.sage.components
 
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
+import net.sigmabeta.sage.appcomm.SageAction
 
 /**
  * One named value on a [LevelBarListModel], measured from the bar's start.
@@ -37,6 +39,12 @@ data class Level(
  * @property title Optional display text for the row's title.
  * @property barDescription Optional spoken description of the bar, never shown. Read before the
  *   start and end labels.
+ * @property hiddenLevelIds The hidden Level ids when the screen's ViewModel owns the hidden
+ *   Levels. `null` lets the row own them, starting with every Level shown. Supplied together with
+ *   [onToggleLevel]; ids that match no Level are ignored.
+ * @property onToggleLevel Builds the action sent when a legend item is tapped while the
+ *   ViewModel owns the hidden Levels. Supplied together with [hiddenLevelIds]. Like
+ *   [SliderListModel.onValueChange], keep one stable instance so model equality holds.
  */
 data class LevelBarListModel(
     val levelBarId: String,
@@ -47,6 +55,8 @@ data class LevelBarListModel(
     val start: Double = 0.0,
     val title: String? = null,
     val barDescription: String? = null,
+    val hiddenLevelIds: ImmutableSet<String>? = null,
+    val onToggleLevel: ((levelId: String) -> SageAction)? = null,
 ) : ListModel() {
     init {
         require(levels.isNotEmpty() && levels.size <= MAX_LEVELS) {
@@ -62,6 +72,9 @@ data class LevelBarListModel(
             require(level.value.isFinite()) {
                 "level ${level.id} value must be finite: ${level.value}"
             }
+        }
+        require((hiddenLevelIds == null) == (onToggleLevel == null)) {
+            "hiddenLevelIds and onToggleLevel must be supplied together"
         }
     }
 
