@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,11 +28,16 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestResult
+import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.list.ListStateActual
+import net.sigmabeta.sage.testing.withMainDispatcher
 import java.awt.Canvas
 import java.awt.event.MouseEvent
 import java.awt.event.MouseWheelEvent
@@ -81,6 +87,20 @@ class PinnedRowScrollTest {
             )
             if (rowHasSibling && model.dataId == 0L) Box(modifier.height(0.dp))
         }
+
+    /**
+     * Runs [block] with timeouts on the test clock, not only frames and delays. After each notch the list waits up to
+     * 50ms for the next one, by default in real time: a notch sent just as that wait ends is lost, and every row ends
+     * up a notch away from where it belongs. The main dispatcher controls those timeouts because this module's build
+     * sets `kotlinx.coroutines.main.delay`. It is set inside the test body so that the time limit of the test itself
+     * stays in real time.
+     */
+    private fun runOnTestClock(block: suspend ComposeUiTest.() -> Unit): TestResult {
+        val dispatcher = StandardTestDispatcher()
+        return runComposeUiTest(effectContext = dispatcher) {
+            withMainDispatcher(dispatcher) { block() }
+        }
+    }
 
     private fun ComposeUiTest.render(screen: Screen) = setContent {
         val modifier = Modifier.testTag(SCREEN)
@@ -180,7 +200,7 @@ class PinnedRowScrollTest {
         id: Int = 0,
         startLine: Int = 0,
         afterFocus: () -> Unit = {},
-    ) = runComposeUiTest {
+    ) = runOnTestClock {
         render(screen)
         onNodeWithTag(SCREEN).performScrollToIndex(startLine * screen.lanes)
         waitForIdle()
@@ -200,7 +220,7 @@ class PinnedRowScrollTest {
     }
 
     /** Takes row 4 out of view in one step, and back again [framesBetween] frames later. */
-    private fun jumpAndReverse(screen: Screen, framesBetween: Int) = runComposeUiTest {
+    private fun jumpAndReverse(screen: Screen, framesBetween: Int) = runOnTestClock {
         render(screen)
         waitForIdle()
         focusRow(4)
@@ -215,7 +235,7 @@ class PinnedRowScrollTest {
         assertEquals(0, framesAfter, "$screen $step the row came back")
     }
 
-    private fun scrollToIndexAndBack(screen: Screen) = runComposeUiTest {
+    private fun scrollToIndexAndBack(screen: Screen) = runOnTestClock {
         render(screen)
         waitForIdle()
         focusRow(0)
@@ -230,7 +250,7 @@ class PinnedRowScrollTest {
     }
 
     /** Removes row 0 while it is focused out of view, then checks a new row with its key slides. */
-    private fun removedRowLeavesNoState(screen: Screen) = runComposeUiTest {
+    private fun removedRowLeavesNoState(screen: Screen) = runOnTestClock {
         render(screen)
         waitForIdle()
         focusRow(0)
@@ -248,7 +268,7 @@ class PinnedRowScrollTest {
         assertSwappedRowSlides(screen)
     }
 
-    private fun reorderAnimates(screen: Screen) = runComposeUiTest {
+    private fun reorderAnimates(screen: Screen) = runOnTestClock {
         render(screen)
         waitForIdle()
         focusRow(2)
@@ -277,7 +297,7 @@ class PinnedRowScrollTest {
     }
 
     /** With [focus], row 0 has focus and leaves the view during the counted frames. */
-    private fun scrollFramesDoNotRecomposeRows(screen: Screen, focus: Boolean = false) = runComposeUiTest {
+    private fun scrollFramesDoNotRecomposeRows(screen: Screen, focus: Boolean = false) = runOnTestClock {
         compositions.clear()
         render(screen)
         waitForIdle()
@@ -298,6 +318,21 @@ class PinnedRowScrollTest {
         assertTrue(checkNotNull(topOrNull(6)) < topBefore, "$screen: the screen scrolled")
         assertEquals(before, compositions.filterKeys { it in before }, "$screen: compositions per row")
         if (focus) assertTrue(checkFocusedRow(screen, 0, "at the end"), "$screen: the focused row left the view")
+    }
+
+    @Test
+    fun `timeouts run on the test clock`() = runOnTestClock {
+        var timedOut = false
+        setContent {
+            LaunchedEffect(Unit) {
+                withTimeoutOrNull(TIMEOUT_MS) { awaitCancellation() }
+                timedOut = true
+            }
+        }
+
+        mainClock.advanceTimeBy(TIMEOUT_MS)
+
+        assertTrue(timedOut, "the timeout ended with the test clock, without waiting in real time")
     }
 
     @Test
@@ -386,5 +421,6 @@ class PinnedRowScrollTest {
         const val JUMP = 60f
         const val NOTCHES = 12
         const val SETTLE_FRAMES = 40
+        const val TIMEOUT_MS = 10_000L
     }
 }
