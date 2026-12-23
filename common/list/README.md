@@ -26,7 +26,12 @@ classes, no `:real`/`:di` split of its own) — consumers subclass `ListState` a
   provides the `withStandardErrorAndLoading` / `sectionWithStandardErrorAndLoading`
   / `loading` / `error` helpers that turn an `LCE` into `ListModel`s).
   `ListStateActual.kt` is the rendered, immutable snapshot (`columnType`,
-  `title`, `listItems`, `paginationType`) the UI consumes.
+  `title`, `listItems`, `paginationType`, `staysAtBottom`) the UI consumes.
+  `ListState.staysAtBottom` (default `false`) opts a non-paginated list or regular-grid screen
+  into staying at the bottom when its rows change, and `toActual()` carries it through; content
+  that fits the viewport counts as at the top, so a screen neither opens at the bottom nor starts
+  following it until the user scrolls there. Only item changes are followed, and paginated
+  screens, staggered grids and `ReorderableScreen` ignore it.
 - **Screen view models** — `ListViewModel.kt`, the base a screen extends. It holds
   the typed `state`, renders it into `uiStateActual` off the main thread, coalesces
   `Resume`/`Pause`, sends one-shot `SageEvent`s through `uiEvents` with no replay, and
@@ -286,6 +291,7 @@ or a failed page, is retried when the user leaves that edge and returns.
   androidx utilities and coroutines; no Compose) and published for every target this module has, JS included.
 - **Tests:** rendering, updates, foreground coalescing, analytics, events, background loads and
   clearing of `ListViewModel`, in virtual time (`commonTest`) and on real threads (`jvmSharedTest`).
+  `ListStateTest` pins that `toActual()` carries `staysAtBottom` and that it defaults to false.
 - **What is re-exported:** the `api` dependencies above are on your compile
   classpath transitively — including `LCE`/`SageAction`/`ActionSink` from
   `:common:appcomm` and `StringProvider` from `:common:ui:strings`.
