@@ -91,7 +91,9 @@ internal fun Project.configureLinuxSystemJvmPackages(
                 freeArgs.addAll(
                     dependency.map { value: String ->
                         val trimmed = value.trim()
-                        if (trimmed.isEmpty()) emptyList<String>() else listOf("--linux-package-deps", trimmed)
+                        // Quoted, because Compose writes free arguments as they are into jpackage's argument file,
+                        // which splits them at spaces.
+                        if (trimmed.isEmpty()) emptyList<String>() else listOf("--linux-package-deps", "\"$trimmed\"")
                     },
                 )
                 freeArgs.add("--linux-shortcut")

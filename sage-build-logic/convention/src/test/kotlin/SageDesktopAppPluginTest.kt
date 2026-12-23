@@ -109,8 +109,8 @@ class SageDesktopAppPluginTest {
         assertEquals(1, app.fallbackVersionCode.get())
         assertEquals("unknown", app.fallbackBranch.get())
         assertEquals("unknown", app.fallbackCommit.get())
-        assertEquals("openjdk-25-jre", app.linuxDebDepends.get())
-        assertEquals("java-25-openjdk", app.linuxRpmRequires.get())
+        assertEquals("openjdk-25-jre | java-runtime (>= 25)", app.linuxDebDepends.get())
+        assertEquals("(java >= 1:25 or java-25-openjdk)", app.linuxRpmRequires.get())
     }
 
     @Test
@@ -147,8 +147,8 @@ class SageDesktopAppPluginTest {
                 assertFalse("--resource-dir" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
                 assertFalse("--icon" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
             }
-            assertOption(deb.freeArgs.get(), "--linux-package-deps", "openjdk-25-jre")
-            assertOption(rpm.freeArgs.get(), "--linux-package-deps", "java-25-openjdk")
+            assertOption(deb.freeArgs.get(), "--linux-package-deps", "\"openjdk-25-jre | java-runtime (>= 25)\"")
+            assertOption(rpm.freeArgs.get(), "--linux-package-deps", "\"(java >= 1:25 or java-25-openjdk)\"")
             val composeTmp = File(project.layout.buildDirectory.get().asFile, "compose/tmp")
             assertFalse(prepare.outputDirectory.get().asFile.path.startsWith(composeTmp.path))
             assertFalse(wrapper.wrapperDirectory.get().asFile.path.startsWith(composeTmp.path))
@@ -212,8 +212,8 @@ class SageDesktopAppPluginTest {
         val project = packagedApp(
             tempDir(),
             sageDesktopApp = {
-                linuxDebDepends.set("openjdk-21-jre")
-                linuxRpmRequires.set("java-21-openjdk")
+                linuxDebDepends.set("openjdk-26-jre")
+                linuxRpmRequires.set("java-26-openjdk")
             },
         ) {
             packageName = "demo"
@@ -228,11 +228,11 @@ class SageDesktopAppPluginTest {
             val wrapperDir = wrapper.wrapperDirectory.get().asFile.absolutePath
             assertEquals(wrapperDir, deb.javaHome.get())
             assertEquals(wrapperDir, rpm.javaHome.get())
-            assertOption(deb.freeArgs.get(), "--linux-package-deps", "openjdk-21-jre")
+            assertOption(deb.freeArgs.get(), "--linux-package-deps", "\"openjdk-26-jre\"")
             assertTrue("--linux-shortcut" in deb.freeArgs.get(), deb.freeArgs.get().toString())
             assertFalse("--resource-dir" in deb.freeArgs.get(), deb.freeArgs.get().toString())
             assertFalse("--icon" in deb.freeArgs.get(), deb.freeArgs.get().toString())
-            assertOption(rpm.freeArgs.get(), "--linux-package-deps", "java-21-openjdk")
+            assertOption(rpm.freeArgs.get(), "--linux-package-deps", "\"java-26-openjdk\"")
             assertTrue("--linux-shortcut" in rpm.freeArgs.get(), rpm.freeArgs.get().toString())
             assertFalse("--resource-dir" in rpm.freeArgs.get(), rpm.freeArgs.get().toString())
             assertFalse("--icon" in rpm.freeArgs.get(), rpm.freeArgs.get().toString())

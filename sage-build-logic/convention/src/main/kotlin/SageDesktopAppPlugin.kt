@@ -1,6 +1,7 @@
 import net.sigmabeta.sage.plugins.buildinfo.BuildInfoSettings
 import net.sigmabeta.sage.plugins.buildinfo.defaults
 import net.sigmabeta.sage.plugins.buildinfo.registerGenerateBuildInfo
+import net.sigmabeta.sage.plugins.components.SageJava
 import net.sigmabeta.sage.plugins.desktop.GenerateDesktopBuildInfo
 import net.sigmabeta.sage.plugins.desktop.packageVersionFrom
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
@@ -20,10 +21,16 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  * `SAGE_DESKTOP_BUILD` and `sage.desktop.build`.
  */
 abstract class SageDesktopAppExtension : BuildInfoSettings {
-    /** The Java runtime package a Linux deb depends on; blank omits the dependency. */
+    /**
+     * What a Linux deb's `Depends` field says about Java; blank omits it. The default names Debian's and Ubuntu's
+     * package, or any other that provides the versioned `java-runtime` they give each Java.
+     */
     abstract val linuxDebDepends: Property<String>
 
-    /** The Java runtime capability a Linux rpm requires; blank omits the requirement. */
+    /**
+     * What a Linux rpm's `Requires` tag says about Java; blank omits it. The default takes any package that provides
+     * a new enough `java`, whose epoch is 1 on Fedora, or the package by name where a distribution numbers it otherwise.
+     */
     abstract val linuxRpmRequires: Property<String>
 }
 
@@ -48,8 +55,9 @@ class SageDesktopAppPlugin : Plugin<Project> {
             pluginManager.apply(SageAppVersioningPlugin::class.java)
             val app = extensions.create<SageDesktopAppExtension>("sageDesktopApp")
             app.defaults(environmentPrefix = "SAGE_DESKTOP_BUILD", propertyPrefix = "sage.desktop.build")
-            app.linuxDebDepends.convention("openjdk-25-jre")
-            app.linuxRpmRequires.convention("java-25-openjdk")
+            val java = SageJava.VERSION.majorVersion
+            app.linuxDebDepends.convention("openjdk-$java-jre | java-runtime (>= $java)")
+            app.linuxRpmRequires.convention("(java >= 1:$java or java-$java-openjdk)")
 
             val generateDesktopBuildInfo = registerGenerateDesktopBuildInfo(app)
             pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
