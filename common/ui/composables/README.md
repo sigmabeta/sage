@@ -310,8 +310,9 @@ labels share one semantics node whose description is `barDescription` if supplie
 start label, then the end label, separated by commas; the drawing and label composables carry no
 semantics of their own, so a hidden start label is still announced. Right-to-left mirrors the
 bar drawing, including stripe direction, puts the start label on the right, and runs the legend
-from right to left. The geometry and label placement are pure functions beside the renderer
-(`LevelBarGeometry.kt`, `LevelBarLabelPlacement.kt`) with JVM tests.
+from right to left. The geometry (scale, crossings, parts and tint), end position and label
+placement are pure functions beside the renderer (`LevelBarGeometry.kt`,
+`LevelBarLabelPlacement.kt`) with JVM tests.
 
 ## Form rows
 
@@ -470,7 +471,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
 | `IconNameValueListItem.kt` | The status-first row: leading glyph, name, optional trailing value text and toned value icon (see above). |
 | `SliderListItem.kt`, `StepperListItem.kt` | Numeric setting rows: a label line above a full-width slider, and a single-row stepper. Only the slider and the enabled step buttons take input; the row itself is not clickable, and the label line uses the same padding handling as the other labelled rows. |
-| `LevelBarListItem.kt`, `LevelBarGeometry.kt`, `LevelBarLabelPlacement.kt` | The Level Bar row (see above), the pure Excess, scale and stripe geometry for its visible Levels, and the pure label placement and collision rule. |
+| `LevelBarListItem.kt`, `LevelBarGeometry.kt`, `LevelBarLabelPlacement.kt` | The Level Bar row (see above); the pure geometry for its visible Levels (scale, crossings, solid and striped parts and tint choice); and the pure end position, label placement and collision rule. |
 | `TextFieldListItem.kt`, `ButtonListItem.kt`, `FormMessageListItem.kt`, `CodeBlockListItem.kt` | Shared form rows: a labelled text field with optional placeholder, supporting text and error state; a full-width filled or outlined button; an info, heading or error message; and a selectable monospace code block with an optional label (see above). |
 | `NameCaptionValueListItem.kt`, `NameCaptionValueActionListItem.kt` | The clickable name/caption/value row, and the one with a trailing outlined button and optional error line (see above). |
 | `NameCaptionValueLayout.kt`, `RowMetrics.kt` | The internal layout those two rows share, and the sizes, paddings and value width cap the renderers have in common. |
