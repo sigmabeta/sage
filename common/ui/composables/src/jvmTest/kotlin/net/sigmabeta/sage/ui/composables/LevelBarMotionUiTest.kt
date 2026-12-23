@@ -264,6 +264,38 @@ class LevelBarMotionUiTest {
     }
 
     @Test
+    fun `the divider fades in as soon as the scale extends`() = runComposeUiTest {
+        render(bar("used" to 24.0))
+        change(bar("used" to 64.0), millis = 48)
+        assertBetween(colors.background, colors.onBackground, dividerColor(), "the divider above the bar")
+        settle()
+        assertEquals(colors.onBackground, dividerColor())
+    }
+
+    @Test
+    fun `an extension taken back at once leaves no divider`() {
+        val inside = bar("used" to 24.0)
+        val expected = freshPixels(inside)
+        (0L..3L).forEach { frames ->
+            runComposeUiTest {
+                render(inside)
+                change(bar("used" to 64.0), millis = 16 * frames)
+                change(inside)
+                settle()
+                assertContentEquals(expected, row().buffer, "taken back after $frames frames")
+            }
+        }
+    }
+
+    /** The colour just above the bar, where only the divider draws, over the end label's centre. */
+    private fun ComposeUiTest.dividerColor(): Color {
+        val x = bounds(LEVEL_BAR_END_LABEL_TAG).center.x.toInt()
+        val pixels = row()
+        val y = (bounds(LEVEL_BAR_BAR_TAG).top + 2 * density.density).toInt()
+        return (x - 1..x + 1).map { pixels[it, y] }.maxBy { distance(it, colors.background) }
+    }
+
+    @Test
     fun `showing a Level past the end moves the scale smoothly`() = runComposeUiTest {
         val levels = arrayOf("used" to 64.0, "budget" to 16.0)
         render(bar(*levels, hidden = setOf("used")))

@@ -146,6 +146,9 @@ internal fun rememberLevelBarMotion(
     SideEffect {
         levels.forEachIndexed { index, level -> level.retarget(scope, targets.levels[index], specs) }
         scale.moveTo(scope, targets.scale, specs)
+        // Starts together with a scale that is about to extend. One that shrinks keeps its divider
+        // until the end value is back at the bar's end, which the effect below waits for.
+        divider.fadeTo(scope, if (targets.scale > 1f || scale.value > 1f) 1f else 0f, specs)
     }
     LaunchedEffect(scale, divider) {
         snapshotFlow { scale.value > 1f }.collect { extended ->
