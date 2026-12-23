@@ -4,9 +4,6 @@ package net.sigmabeta.sage.crash
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -275,13 +272,13 @@ class CrashTelemetryDrainTest {
     @Test
     fun `a crash from before the consent has loaded is sent once it turns out to be on`() = runTest {
         val storage = markedAt(100L)
-        val consent = LoadingConsent()
+        val consent = FakeTelemetryConsent(loaded = false)
         launchApp(storage, Reports(200L), consent)
         advanceTimeBy(5.minutes)
         assertTrue(telemetry.calls.isEmpty())
         assertEquals("100", storage.raw(MARKER))
 
-        consent.stored.value = true
+        consent.finishLoading()
         runCurrent()
 
         assertEquals(listOf(200L), sentTimes())
@@ -715,16 +712,6 @@ class CrashTelemetryDrainTest {
         }
 
         fun afterRestart() = FakeStorage(written)
-    }
-
-    /** Reads as off, and emits nothing, until [stored] is set. */
-    private class LoadingConsent : TelemetryConsent {
-        val stored = MutableStateFlow<Boolean?>(null)
-        override val enabled: Flow<Boolean> = stored.filterNotNull()
-
-        override fun isEnabled(): Boolean = stored.value == true
-
-        override fun setEnabled(enabled: Boolean) = error("unused")
     }
 
     private companion object {

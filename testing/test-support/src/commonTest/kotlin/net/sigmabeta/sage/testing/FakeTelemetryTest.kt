@@ -2,6 +2,7 @@ package net.sigmabeta.sage.testing
 
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.sage.analytics.http.TelemetryEvent
 import net.sigmabeta.sage.telemetry.TelemetryAction
 import net.sigmabeta.sage.telemetry.TelemetryCrash
@@ -10,6 +11,8 @@ import net.sigmabeta.sage.testing.FakeTelemetry.Call
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.minutes
 
 class FakeTelemetryTest {
     @Test
@@ -65,6 +68,20 @@ class FakeTelemetryTest {
         assertFalse(consent.stored)
         assertFalse(consent.enabled.first())
         assertEquals(listOf(true, false), consent.setEnabledCalls)
+    }
+
+    @Test
+    fun consentIsOffAndSilentUntilItHasLoaded() = runTest {
+        listOf(true, false).forEach { initial ->
+            val consent = FakeTelemetryConsent(initial, loaded = false)
+            assertFalse(consent.isEnabled())
+            assertNull(withTimeoutOrNull(1.minutes) { consent.enabled.first() })
+
+            consent.finishLoading()
+
+            assertEquals(initial, consent.isEnabled())
+            assertEquals(initial, consent.enabled.first())
+        }
     }
 
     private data object Home

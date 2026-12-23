@@ -3,8 +3,6 @@ package net.sigmabeta.sage.ui.settings
 import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -25,7 +23,6 @@ import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.settings.DebugSettingsManager
 import net.sigmabeta.sage.settings.GeneralSettingsManager
 import net.sigmabeta.sage.settings.ThemeMode
-import net.sigmabeta.sage.telemetry.TelemetryConsent
 import net.sigmabeta.sage.testing.FakeStorage
 import net.sigmabeta.sage.testing.FakeTelemetryConsent
 import net.sigmabeta.sage.testing.single
@@ -418,7 +415,7 @@ class SageSettingsViewModelTest {
 
     @Test
     fun `telemetry tap while loading is ignored`() = runTest(dispatcher) {
-        val consent = LoadingTelemetryConsent()
+        val consent = FakeTelemetryConsent(loaded = false)
         val viewModel = createViewModel(
             telemetrySetting = SageTelemetrySetting(consent, TelemetryCaptionId),
         )
@@ -445,14 +442,5 @@ class SageSettingsViewModelTest {
                 it is NameCaptionCheckboxListModel && it.settingId == "sage.settings.telemetry"
             },
         )
-    }
-
-    private class LoadingTelemetryConsent : TelemetryConsent {
-        val setEnabledCalls = mutableListOf<Boolean>()
-        override val enabled: Flow<Boolean> = MutableSharedFlow()
-        override fun isEnabled(): Boolean = true
-        override fun setEnabled(enabled: Boolean) {
-            setEnabledCalls += enabled
-        }
     }
 }

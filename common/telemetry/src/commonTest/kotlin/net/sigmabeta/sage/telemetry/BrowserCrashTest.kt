@@ -2,9 +2,6 @@
 
 package net.sigmabeta.sage.telemetry
 
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -69,7 +66,7 @@ class BrowserCrashTest {
 
     @Test
     fun `crashes are held until the stored consent has loaded`() = runTest {
-        val consent = LoadingConsent()
+        val consent = FakeTelemetryConsent(loaded = false)
         val sink = RecordingSink()
         val pending = PendingCrashes()
         pending.record(crash("Early"))
@@ -78,7 +75,7 @@ class BrowserCrashTest {
         pending.record(crash("Loading"))
         assertTrue(sink.events.isEmpty())
 
-        consent.stored.value = true
+        consent.finishLoading()
         runCurrent()
 
         assertEquals(2, sink.events.size)
@@ -138,16 +135,4 @@ class BrowserCrashTest {
         TelemetryCrash(type, "main", "$type\n$frame\n    at run (https://…/app.js:9:$caller)", emptyList())
 
     private fun crash(type: String) = TelemetryCrash(type, "main", "", emptyList())
-
-    /** Reads as off, and emits nothing, until [stored] is set. */
-    private class LoadingConsent : TelemetryConsent {
-        val stored = MutableStateFlow<Boolean?>(null)
-        override val enabled: Flow<Boolean> = stored.filterNotNull()
-
-        override fun isEnabled(): Boolean = stored.value == true
-
-        override fun setEnabled(enabled: Boolean) {
-            stored.value = enabled
-        }
-    }
 }
