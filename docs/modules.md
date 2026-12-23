@@ -48,7 +48,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `settings/general` | `net.sigmabeta.sage:general` | General settings model |
 | `settings/environment` | `net.sigmabeta.sage:environment` | Environment/server settings |
 | `storage/common` | `net.sigmabeta.sage:common` | Storage interface; desktop file, browser and DataStore backends |
-| `telemetry` | `net.sigmabeta.sage:telemetry` | An app's Telemetry over `analytics-http`: Install id, Session, consent, a typed Event facade with app-supplied actions, the per-launch reporter, browser crashes, error-forwarding loggers and Metro bindings for Android, desktop, browser and server (KMP) |
+| `telemetry` | `net.sigmabeta.sage:telemetry` | An app's Telemetry over `analytics-http`: Install id, Session, consent, a typed Event facade with app-supplied actions, the per-launch reporter, the readers of the build's endpoint, browser crashes, error-forwarding loggers and Metro bindings for Android, desktop, browser and server (KMP) |
 | `time` | `net.sigmabeta.sage:time` | Injectable clock, duration and timestamp formatting (kotlinx-datetime) |
 | `tui` | `net.sigmabeta.sage:tui` | Shared terminal UI: pure list/page/filter state and key mapping, menu/table/status screen builders, a raw-frame ANSI painter over Mordant, terminal string vocabulary and a picker helper (plain JVM) |
 | `viewmodel-factory` | `net.sigmabeta.sage:viewmodel-factory` | Opt-in Metro binding container for the `MetroViewModelFactory` with plain, assisted and manually-assisted provider maps |
@@ -65,7 +65,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `ui/page-strip` | `net.sigmabeta.sage:page-strip` | Horizontal page-strip viewer and pure layout/policy rules for where a Turn lands and which Page is focused |
 | `ui/perf-compose` | `net.sigmabeta.sage:perf-compose` | Compose performance instrumentation |
 | `ui/search-screen` | `net.sigmabeta.sage:search-screen` | Shared Compose search screen and field: adaptive grid, pill field, theme-aware status-bar scrim |
-| `ui/settings-screen` | `net.sigmabeta.sage:settings-screen` | Shared settings screen: standard theme, version, developer rows and app-contributed sections with a 640 dp row cap |
+| `ui/settings-screen` | `net.sigmabeta.sage:settings-screen` | Shared settings screen: standard theme, version and developer rows, an opt-in Privacy section with the Telemetry consent switch, and app-contributed sections, with a 640 dp row cap |
 | `ui/string-resources` | `net.sigmabeta.sage:string-resources` | Compose Multiplatform resources loader for string tables: `loadStringTable` and `rememberStringProvider` |
 | `ui/strings` | `net.sigmabeta.sage:strings` | String resource abstractions: `StringProvider`/`SageStringId`, map-backed provider, pure string-table loader and resource-key convention (Compose-free) |
 | `ui/tab-shell` | `net.sigmabeta.sage:tab-shell` | Voyager tab shell on the navigation scaffold: per-tab stacks, tab-switch animation, tab re-entry, tabless screens, route reporting and browser-history/deep-link integration |
