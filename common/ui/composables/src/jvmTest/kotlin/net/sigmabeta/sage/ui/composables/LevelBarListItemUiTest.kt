@@ -188,6 +188,141 @@ class LevelBarListItemUiTest {
         )
     }
 
+    private fun stripeAt(u: Float, y: Float, period: Float, edgeMargin: Float): Boolean? {
+        val value = mod(u + y, period)
+        val half = period / 2f
+        val distanceToEdge = if (value < half) {
+            minOf(value, half - value)
+        } else {
+            minOf(value - half, period - value)
+        }
+        return if (distanceToEdge < edgeMargin) null else value < half
+    }
+
+    private fun mod(value: Float, period: Float): Float = ((value % period) + period) % period
+
+    private fun stripeModel() = persistentListOf(
+        Level(id = "used", label = "Used", value = 24.0, valueText = "24 GB"),
+        Level(id = "reserved", label = "Reserved", value = 10.0, valueText = "10 GB"),
+        Level(id = "budget", label = "Budget", value = 16.0, valueText = "16 GB"),
+    )
+
+    @Test
+    fun `two stripe directions differ in the bar`() = runComposeUiTest {
+        render(memoryModel(levels = stripeModel()))
+        val primary = checkNotNull(colorScheme).primary
+        val densityValue = density.density
+        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val barLeft = barBounds.left
+        val barWidth = barBounds.width
+        val barMiddleY = barBounds.top + 12f * densityValue
+        val pixels = onNodeWithTag("row").captureToImage().toPixelMap()
+        val period = 8f * densityValue
+        val edgeMargin = 0.75f * densityValue
+        val xFirstCrossing = kotlin.math.round((10.0 / 32.0) * barWidth).toFloat()
+        val xSecondCrossing = kotlin.math.round((16.0 / 32.0) * barWidth).toFloat()
+        val xLevelEnd = kotlin.math.round((24.0 / 32.0) * barWidth).toFloat()
+        val yIndex = barMiddleY.toInt()
+        val y = yIndex + 0.5f - barMiddleY
+        val barLeftIndex = barLeft.toInt()
+        var forwardChecked = 0
+        var backwardChecked = 0
+        var directionsDiffer = 0
+        val startIndex = barLeftIndex + xFirstCrossing.toInt() + 1
+        val endIndex = barLeftIndex + xLevelEnd.toInt() - 1
+        for (xIndex in startIndex until endIndex) {
+            val x = xIndex + 0.5f - barLeft
+            val actual = pixels[xIndex, yIndex]
+            val actualIsStripe = channelsNearlyEqual(primary, actual, tolerance = 16)
+            if (x < xSecondCrossing) {
+                val expected = stripeAt(x, y, period, edgeMargin) ?: continue
+                assertEquals(expected, actualIsStripe, "first striped part at x=$x")
+                forwardChecked++
+            } else if (x < xLevelEnd) {
+                val expectedBackward = stripeAt(2f * xSecondCrossing - x, y, period, edgeMargin)
+                if (expectedBackward != null) {
+                    assertEquals(expectedBackward, actualIsStripe, "second striped part at x=$x")
+                    backwardChecked++
+                    val expectedForward = stripeAt(x, y, period, edgeMargin)
+                    if (expectedForward != null && expectedForward != expectedBackward) {
+                        directionsDiffer++
+                    }
+                }
+            }
+        }
+        assertTrue(forwardChecked > 0, "checked pixels in the forward part")
+        assertTrue(backwardChecked > 0, "checked pixels in the backward part")
+        assertTrue(directionsDiffer > 0, "the two directions differ")
+    }
+
+    @Test
+    fun `right-to-left mirrors the stripes`() = runComposeUiTest {
+        render(memoryModel(levels = stripeModel()), layoutDirection = LayoutDirection.Rtl)
+        val primary = checkNotNull(colorScheme).primary
+        val densityValue = density.density
+        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val barLeft = barBounds.left
+        val barWidth = barBounds.width
+        val barMiddleY = barBounds.top + 12f * densityValue
+        val pixels = onNodeWithTag("row").captureToImage().toPixelMap()
+        val period = 8f * densityValue
+        val edgeMargin = 0.75f * densityValue
+        val xSecondCrossing = kotlin.math.round((16.0 / 32.0) * barWidth).toFloat()
+        val xFirstCrossing = kotlin.math.round((10.0 / 32.0) * barWidth).toFloat()
+        val xEnd = kotlin.math.round((24.0 / 32.0) * barWidth).toFloat()
+        val yIndex = barMiddleY.toInt()
+        val y = yIndex + 0.5f - barMiddleY
+        val barLeftIndex = barLeft.toInt()
+        var checked = 0
+        val startIndex = barLeftIndex + (barWidth - xEnd).toInt() + 1
+        val endIndex = barLeftIndex + (barWidth - xFirstCrossing).toInt() - 1
+        for (xIndex in startIndex until endIndex) {
+            val screenX = xIndex + 0.5f - barLeft
+            val logicalX = barWidth - screenX
+            val u = if (logicalX < xSecondCrossing) {
+                logicalX
+            } else {
+                2f * xSecondCrossing - logicalX
+            }
+            val expected = stripeAt(u, y, period, edgeMargin) ?: continue
+            val actual = pixels[xIndex, yIndex]
+            val actualIsStripe = channelsNearlyEqual(primary, actual, tolerance = 16)
+            assertEquals(expected, actualIsStripe, "mirrored stripes at x=$logicalX")
+            checked++
+        }
+        assertTrue(checked > 0, "checked mirrored stripe pixels")
+    }
+
+    @Test
+    fun `a Level past the end extends the bar and draws a divider`() = runComposeUiTest {
+        val pastEnd = persistentListOf(
+            Level(id = "used", label = "Used", value = 40.0, valueText = "40 GB"),
+        )
+        render(memoryModel(levels = pastEnd))
+        val scheme = checkNotNull(colorScheme)
+        val densityValue = density.density
+        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val barLeft = barBounds.left
+        val barWidth = barBounds.width
+        val barMiddleY = (barBounds.top + 12f * densityValue).roundToInt()
+        val pixels = onNodeWithTag("row").captureToImage().toPixelMap()
+        val endX = kotlin.math.round(0.8 * barWidth.toDouble())
+        val dividerPixel = pixels[
+            (barLeft + endX).roundToInt().coerceIn(0, pixels.width - 1),
+            barMiddleY.coerceIn(0, pixels.height - 1),
+        ]
+        assertTrue(
+            channelsNearlyEqual(scheme.onBackground, dividerPixel),
+            "divider should be onBackground: expected ${scheme.onBackground} got $dividerPixel",
+        )
+        val rightStart = (barLeft + endX + 4f * densityValue).roundToInt().coerceIn(0, pixels.width - 1)
+        val rightEnd = (barLeft + barWidth - 2f * densityValue).roundToInt().coerceIn(0, pixels.width - 1)
+        val filled = (rightStart..rightEnd).any { x ->
+            channelsNearlyEqual(scheme.primary, pixels[x, barMiddleY.coerceIn(0, pixels.height - 1)], tolerance = 16)
+        }
+        assertTrue(filled, "largest Level stripes fill the extended scale to the bar end")
+    }
+
     private companion object {
         const val BAR_CENTER_Y_DP = 56f
     }

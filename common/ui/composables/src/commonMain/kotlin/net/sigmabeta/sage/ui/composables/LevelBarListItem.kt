@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -68,6 +70,13 @@ private val BAR_CORNER_RADIUS = 4.dp
 private val LEVEL_END_CORNER_RADIUS = 4.dp
 private val LEVEL_GAP = 2.dp
 private val BAR_BORDER_WIDTH = 1.dp
+private val DIVIDER_WIDTH = 2.dp
+private val DIVIDER_HEIGHT = 24.dp
+private val DIVIDER_CORNER_RADIUS = 1.dp
+private val DIVIDER_GAP = 2.dp
+private val DIVIDER_MIN_INSET = 1.dp
+private val STRIPE_PERIOD = 8.dp
+private const val TINT_ALPHA = 0.30f
 private val TITLE_BOTTOM_SPACING = 8.dp
 private val TITLE_TO_BAR_SPACING = TITLE_BOTTOM_SPACING - BAR_VERTICAL_OVERHANG
 private val NO_TITLE_TO_BAR_SPACING = ROW_TEXT_VERTICAL_PADDING - BAR_VERTICAL_OVERHANG
@@ -168,6 +177,7 @@ private fun LevelBarGraphic(
 ) {
     val emptyColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val borderColor = MaterialTheme.colorScheme.outline
+    val dividerColor = MaterialTheme.colorScheme.onBackground
     val labelsColor = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         modifier = Modifier
@@ -186,6 +196,7 @@ private fun LevelBarGraphic(
                 levelColors = levelColors,
                 emptyColor = emptyColor,
                 borderColor = borderColor,
+                dividerColor = dividerColor,
                 rtl = rtl,
             )
         }
@@ -330,17 +341,65 @@ private fun Modifier.horizontalOutset(outset: Dp): Modifier = layout { measurabl
     }
 }
 
+private fun levelBarEndX(
+    barWidth: Float,
+    endFraction: Double,
+    extended: Boolean,
+    minInset: Float,
+): Float = if (!extended) {
+    barWidth
+} else {
+    kotlin.math.round(endFraction * barWidth.toDouble())
+        .toFloat()
+        .coerceIn(minInset, (barWidth - minInset).coerceAtLeast(minInset))
+}
+
 private fun DrawScope.drawLevelBar(
     geometry: LevelBarGeometry,
     levelColors: List<Color>,
     emptyColor: Color,
     borderColor: Color,
+    dividerColor: Color,
     rtl: Boolean,
 ) {
     val barWidth = size.width
-    val barTop = BAR_VERTICAL_OVERHANG.toPx()
     val barHeight = BAR_HEIGHT.toPx()
     if (barWidth <= 0f || barHeight <= 0f) return
+    if (rtl) {
+        scale(scaleX = -1f, scaleY = 1f, pivot = Offset(barWidth / 2f, 0f)) {
+            drawLevelBarContent(
+                geometry = geometry,
+                levelColors = levelColors,
+                emptyColor = emptyColor,
+                borderColor = borderColor,
+                dividerColor = dividerColor,
+                barWidth = barWidth,
+                barHeight = barHeight,
+            )
+        }
+    } else {
+        drawLevelBarContent(
+            geometry = geometry,
+            levelColors = levelColors,
+            emptyColor = emptyColor,
+            borderColor = borderColor,
+            dividerColor = dividerColor,
+            barWidth = barWidth,
+            barHeight = barHeight,
+        )
+    }
+}
+
+private fun DrawScope.drawLevelBarContent(
+    geometry: LevelBarGeometry,
+    levelColors: List<Color>,
+    emptyColor: Color,
+    borderColor: Color,
+    dividerColor: Color,
+    barWidth: Float,
+    barHeight: Float,
+) {
+    val barTop = BAR_VERTICAL_OVERHANG.toPx()
     val barRadius = BAR_CORNER_RADIUS.toPx()
     val barPath = Path().apply {
         addRoundRect(
@@ -350,6 +409,13 @@ private fun DrawScope.drawLevelBar(
             ),
         )
     }
+    val endX = levelBarEndX(
+        barWidth = barWidth,
+        endFraction = geometry.endFraction,
+        extended = geometry.extended,
+        minInset = DIVIDER_MIN_INSET.toPx(),
+    )
+    val dividerWidth = DIVIDER_WIDTH.toPx()
 
     clipPath(barPath) {
         drawRoundRect(
@@ -368,14 +434,36 @@ private fun DrawScope.drawLevelBar(
             cornerRadius = CornerRadius(innerRadius, innerRadius),
             style = Stroke(width = borderWidth),
         )
-        drawLevels(geometry, levelColors, rtl, barWidth, barTop, barHeight, barRadius)
+        drawLevels(geometry, levelColors, emptyColor, barWidth, barTop, barHeight, barRadius)
+        if (geometry.extended) {
+            val gapHalf = dividerWidth / 2f + DIVIDER_GAP.toPx()
+            drawRect(
+                color = Color.Black,
+                topLeft = Offset(endX - gapHalf, barTop),
+                size = Size(gapHalf * 2f, barHeight),
+                blendMode = BlendMode.Clear,
+            )
+        }
+    }
+    if (geometry.extended) {
+        val dividerHeight = DIVIDER_HEIGHT.toPx()
+        val dividerRadius = DIVIDER_CORNER_RADIUS.toPx()
+        drawRoundRect(
+            color = dividerColor,
+            topLeft = Offset(
+                x = endX - dividerWidth / 2f,
+                y = barTop + (barHeight - dividerHeight) / 2f,
+            ),
+            size = Size(dividerWidth, dividerHeight),
+            cornerRadius = CornerRadius(dividerRadius, dividerRadius),
+        )
     }
 }
 
 private fun DrawScope.drawLevels(
     geometry: LevelBarGeometry,
     levelColors: List<Color>,
-    rtl: Boolean,
+    emptyColor: Color,
     barWidth: Float,
     barTop: Float,
     barHeight: Float,
@@ -391,8 +479,6 @@ private fun DrawScope.drawLevels(
         if (endWidth <= 0f) return@forEach
         val endRadius = minOf(maxEndRadius, endWidth / 2f)
         val clearPath = levelPath(
-            rtl = rtl,
-            barWidth = barWidth,
             width = endWidth + gap,
             barTop = barTop,
             barHeight = barHeight,
@@ -401,53 +487,137 @@ private fun DrawScope.drawLevels(
         )
         drawPath(path = clearPath, color = Color.Black, blendMode = BlendMode.Clear)
         val shape = levelPath(
-            rtl = rtl,
-            barWidth = barWidth,
             width = endWidth,
             barTop = barTop,
             barHeight = barHeight,
             startRadius = barRadius,
             endRadius = endRadius,
         )
-        drawPath(path = shape, color = levelColors[level.position])
+        clipPath(shape) {
+            drawLevelParts(
+                level = level,
+                levelColors = levelColors,
+                emptyColor = emptyColor,
+                barWidth = barWidth,
+                barTop = barTop,
+                barHeight = barHeight,
+                endWidth = endWidth,
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawLevelParts(
+    level: LevelBarLevelGeometry,
+    levelColors: List<Color>,
+    emptyColor: Color,
+    barWidth: Float,
+    barTop: Float,
+    barHeight: Float,
+    endWidth: Float,
+) {
+    val color = levelColors[level.position]
+    var phaseAtEnd: Float? = null
+    level.parts.forEachIndexed { index, part ->
+        val startPx = kotlin.math.round(part.startFraction * barWidth.toDouble())
+            .toFloat()
+            .coerceIn(0f, barWidth)
+        val endPx = if (index == level.parts.lastIndex) {
+            endWidth
+        } else {
+            kotlin.math.round(part.endFraction * barWidth.toDouble())
+                .toFloat()
+                .coerceIn(0f, barWidth)
+        }
+        if (endPx <= startPx) return@forEachIndexed
+        val direction = part.stripeDirection
+        if (direction == null) {
+            drawRect(
+                color = color,
+                topLeft = Offset(startPx, barTop),
+                size = Size(endPx - startPx, barHeight),
+            )
+            phaseAtEnd = endPx
+        } else {
+            drawRect(
+                color = emptyColor,
+                topLeft = Offset(startPx, barTop),
+                size = Size(endPx - startPx, barHeight),
+            )
+            part.tintPosition?.let { tintPosition ->
+                drawRect(
+                    color = levelColors[tintPosition].copy(alpha = TINT_ALPHA),
+                    topLeft = Offset(startPx, barTop),
+                    size = Size(endPx - startPx, barHeight),
+                )
+            }
+            val phaseAtStart = phaseAtEnd ?: startPx
+            val sign = if (direction == LevelBarStripeDirection.Forward) 1f else -1f
+            drawStripes(
+                color = color,
+                sign = sign,
+                startX = startPx,
+                endX = endPx,
+                phaseAtStart = phaseAtStart,
+                barTop = barTop,
+                barHeight = barHeight,
+            )
+            phaseAtEnd = phaseAtStart + sign * (endPx - startPx)
+        }
+    }
+}
+
+private fun DrawScope.drawStripes(
+    color: Color,
+    sign: Float,
+    startX: Float,
+    endX: Float,
+    phaseAtStart: Float,
+    barTop: Float,
+    barHeight: Float,
+) {
+    val period = STRIPE_PERIOD.toPx()
+    val halfPeriod = period / 2f
+    val phaseAtEnd = phaseAtStart + sign * (endX - startX)
+    val centerY = barTop + barHeight / 2f
+    val halfHeight = barHeight / 2f
+    val minS = minOf(phaseAtStart, phaseAtEnd) - halfHeight
+    val maxS = maxOf(phaseAtStart, phaseAtEnd) + halfHeight
+    val firstK = kotlin.math.floor((minS / period).toDouble()).toInt() - 1
+    val lastK = kotlin.math.ceil((maxS / period).toDouble()).toInt() + 1
+    val stripes = Path()
+    for (k in firstK..lastK) {
+        val s0 = k * period
+        val s1 = s0 + halfPeriod
+        stripes.moveTo(startX, centerY + s0 - phaseAtStart)
+        stripes.lineTo(endX, centerY + s0 - phaseAtEnd)
+        stripes.lineTo(endX, centerY + s1 - phaseAtEnd)
+        stripes.lineTo(startX, centerY + s1 - phaseAtStart)
+        stripes.close()
+    }
+    clipRect(left = startX, top = barTop, right = endX, bottom = barTop + barHeight) {
+        drawPath(path = stripes, color = color)
     }
 }
 
 private fun levelPath(
-    rtl: Boolean,
-    barWidth: Float,
     width: Float,
     barTop: Float,
     barHeight: Float,
     startRadius: Float,
     endRadius: Float,
 ): Path {
-    val left = if (rtl) barWidth - width else 0f
-    val right = left + width
     val startCorner = CornerRadius(startRadius, startRadius)
     val endCorner = CornerRadius(endRadius, endRadius)
-    val roundRect = if (rtl) {
-        RoundRect(
-            left = left,
-            top = barTop,
-            right = right,
-            bottom = barTop + barHeight,
-            topLeftCornerRadius = endCorner,
-            topRightCornerRadius = startCorner,
-            bottomRightCornerRadius = startCorner,
-            bottomLeftCornerRadius = endCorner,
-        )
-    } else {
-        RoundRect(
-            left = left,
-            top = barTop,
-            right = right,
-            bottom = barTop + barHeight,
-            topLeftCornerRadius = startCorner,
-            topRightCornerRadius = endCorner,
-            bottomRightCornerRadius = endCorner,
-            bottomLeftCornerRadius = startCorner,
-        )
-    }
+    val roundRect = RoundRect(
+        left = 0f,
+        top = barTop,
+        right = width,
+        bottom = barTop + barHeight,
+        topLeftCornerRadius = startCorner,
+        topRightCornerRadius = endCorner,
+        bottomRightCornerRadius = endCorner,
+        bottomLeftCornerRadius = startCorner,
+    )
     return Path().apply { addRoundRect(roundRect) }
 }
