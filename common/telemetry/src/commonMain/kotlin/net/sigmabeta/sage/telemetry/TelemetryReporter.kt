@@ -62,11 +62,11 @@ class TelemetryReporter(
     val telemetry: Telemetry =
         if (endpoint.isBlank) InertTelemetry else SinkTelemetry(deferredSink, consent, onCrash = ::sendCrashSoon)
 
-    private val noopAnalytics = NoopAnalytics(this.hatchet)
-    private val contentFreeAnalytics = ContentFreeAnalytics(noopAnalytics, telemetry)
-
-    /** The app's [Analytics]: a no-op when unconfigured, else the reporter's once started. */
-    val analytics: Analytics = if (endpoint.isBlank) noopAnalytics else contentFreeAnalytics
+    /**
+     * The app's [Analytics]. It sends errors, as `error` Events with the operation only, and drops screens, actions
+     * and the rest: those are recorded on [telemetry]. When unconfigured it only logs.
+     */
+    val analytics: Analytics = if (endpoint.isBlank) NoopAnalytics(this.hatchet) else ErrorAnalytics(telemetry)
 
     /**
      * Starts reporting: reads the Install id and the stored consent, hands the reporter whatever was
@@ -87,7 +87,6 @@ class TelemetryReporter(
                 consent.enabled.first()
                 val reporter = reporter(installId)
                 running.value = reporter
-                contentFreeAnalytics.attach(reporter.analytics)
                 deferredSink.attach(reporter.sink)
                 if (device.platform != TelemetryPlatform.SERVER) telemetry.recordAppOpen()
                 reporter.start()

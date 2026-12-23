@@ -20,9 +20,9 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.analytics.Analytics
 import net.sigmabeta.sage.analytics.AnalyticsScreen
-import net.sigmabeta.sage.analytics.AnalyticsScreenId
 import net.sigmabeta.sage.analytics.NoopAnalytics
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.Hatchet
@@ -109,6 +109,7 @@ class TelemetryReporterTest {
             advanceTimeBy(5.minutes)
 
             assertIs<NoopAnalytics>(reporter.analytics)
+            assertFalse(reporter.telemetry.isReporting)
             assertTrue(fileSystem.allPaths.isEmpty(), fileSystem.allPaths.toString())
         }
         assertEquals(0, clientsMade)
@@ -117,7 +118,9 @@ class TelemetryReporterTest {
 
     @Test
     fun `app_open goes out in the pinned wire format`() = runTest {
-        reporter().start()
+        val reporter = reporter()
+        assertTrue(reporter.telemetry.isReporting)
+        reporter.start()
         val (authorization, body) = received.receive()
 
         assertEquals("Bearer write-token", authorization)
@@ -247,7 +250,7 @@ class TelemetryReporterTest {
         reporter.start()
         advanceTimeBy(1.minutes)
 
-        reporter.analytics.logScreenView(SageAction.InitNoArgs, AnalyticsScreen.SEARCH)
+        reporter.analytics.logError("loadSongs", "offline", IllegalStateException())
         advanceTimeBy(1.seconds)
         // Turned on again before the next flush, which would otherwise clear a wrongly recorded event.
         consent.setEnabled(true)
@@ -353,47 +356,12 @@ class TelemetryReporterTest {
     }
 
     @Test
-    fun `a screen opened with an id is sent without it`() = assertScreenView(SageAction.InitWithId(4242), "InitWithId")
-
-    @Test
-    fun `a screen opened with a string is sent without it`() =
-        assertScreenView(SageAction.InitWithString("Secret query"), "InitWithString")
-
-    @Test
-    fun `a screen opened at a page is sent without the id or page`() =
-        assertScreenView(SageAction.InitWithPageNumber(id = 4242, pageNumber = 17), "InitWithPageNumber")
-
-    @Test
-    fun `a screen opened without an argument is sent as before`() =
-        assertScreenView(SageAction.InitNoArgs, "InitNoArgs")
-
-    @Test
-    fun `a screen id that is not an enum is sent as its type on both calls`() = runTest {
+    fun `analytics sends no Event but an error`() = runTest {
         val sent = analyticsRecords {
-            it.logScreenView(SageAction.InitNoArgs, TitledScreen("Secret Title"))
-            it.logAction(SageAction.Resume, TitledScreen("Secret Title"))
-        }
-
-        assertEquals(
-            listOf(
-                mapOf(
-                    "event.name" to "sage.screen_view",
-                    "sage.screen" to "TitledScreen",
-                    "sage.action.type" to "InitNoArgs",
-                ),
-                mapOf(
-                    "event.name" to "sage.action",
-                    "sage.screen" to "TitledScreen",
-                    "sage.action.type" to "Resume",
-                ),
-            ),
-            sent,
-        )
-    }
-
-    @Test
-    fun `logError sends an error Event with the operation and no message`() = runTest {
-        val sent = analyticsRecords {
+            it.logScreenView(SageAction.InitWithString("Secret query"), AnalyticsScreen.SEARCH)
+            it.logAction(SageAction.Resume, AnalyticsScreen.SEARCH)
+            it.logEvent(SageEvent.NavigateBack(""))
+            it.logAutoRefresh()
             it.logError("loadSongs", "Could not open Secret Title", IllegalStateException("Secret Title"))
         }
 
@@ -409,17 +377,6 @@ class TelemetryReporterTest {
 
         assertEquals(1, sent.count { it["operation"] == "loadImage" })
         assertEquals(20, sent.size)
-    }
-
-    private fun assertScreenView(action: SageAction, type: String) = runTest {
-        val sent = analyticsRecords { it.logScreenView(action, AnalyticsScreen.SEARCH) }
-
-        assertEquals(
-            listOf(
-                mapOf("event.name" to "sage.screen_view", "sage.screen" to "SEARCH", "sage.action.type" to type),
-            ),
-            sent,
-        )
     }
 
     /** Every attribute of every record that [log] makes a started reporter's analytics send. */
@@ -455,8 +412,6 @@ class TelemetryReporterTest {
     }
 
     private data object Home
-
-    private data class TitledScreen(val title: String) : AnalyticsScreenId
 
     private companion object {
         val CONFIGURED = TelemetryEndpoint(url = "https://collector.example.com/v1/logs", token = "write-token")
