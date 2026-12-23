@@ -37,7 +37,17 @@ kotlin {
         named("jvmTest") {
             dependencies {
                 implementation(kotlin("test"))
+                implementation(projects.testing.testSupport)
+
+                // The main dispatcher that timeouts use in a test that doesn't set its own (see below).
+                runtimeOnly(libs.kotlinx.coroutines.swing)
             }
         }
     }
+}
+
+// Makes coroutine timeouts follow the main dispatcher by default, so that a test that sets it also
+// controls the timeouts inside Compose's mouse wheel scrolling. Otherwise those run in real time.
+tasks.named<Test>("jvmTest") {
+    systemProperty("kotlinx.coroutines.main.delay", "true")
 }
