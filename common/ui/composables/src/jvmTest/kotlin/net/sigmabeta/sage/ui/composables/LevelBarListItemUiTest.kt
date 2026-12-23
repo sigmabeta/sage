@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -321,6 +322,47 @@ class LevelBarListItemUiTest {
             channelsNearlyEqual(scheme.primary, pixels[x, barMiddleY.coerceIn(0, pixels.height - 1)], tolerance = 16)
         }
         assertTrue(filled, "largest Level stripes fill the extended scale to the bar end")
+    }
+
+    @Test
+    fun `start label is hidden on collision and still announced with the bar description`() = runComposeUiTest {
+        val overEnd = persistentListOf(
+            Level(id = "used", label = "Used", value = 400.0, valueText = "400 GB"),
+        )
+        render(
+            memoryModel(
+                levels = overEnd,
+                barDescription = "Used is 396 GB over the end",
+            ).copy(
+                end = 4.0,
+                startLabel = "0 GB",
+                endLabel = "4 GB",
+            ),
+        )
+        onNodeWithTag(LEVEL_BAR_START_LABEL_TAG).assertIsNotDisplayed()
+        onNodeWithContentDescription("Used is 396 GB over the end, 0 GB, 4 GB").assertExists()
+    }
+
+    @Test
+    fun `right-to-left places the end label under the extended divider`() = runComposeUiTest {
+        val pastEnd = persistentListOf(
+            Level(id = "used", label = "Used", value = 40.0, valueText = "40 GB"),
+        )
+        render(memoryModel(levels = pastEnd), layoutDirection = LayoutDirection.Rtl)
+        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val startBounds = onNodeWithTag(LEVEL_BAR_START_LABEL_TAG).fetchSemanticsNode().boundsInRoot
+        val endBounds = onNodeWithTag(LEVEL_BAR_END_LABEL_TAG).fetchSemanticsNode().boundsInRoot
+        val endX = kotlin.math.round(0.8 * barBounds.width.toDouble()).toFloat()
+        assertEquals(
+            barBounds.right - endX,
+            endBounds.center.x,
+            absoluteTolerance = 1.5f * density.density,
+        )
+        assertEquals(
+            barBounds.right,
+            startBounds.right,
+            absoluteTolerance = density.density,
+        )
     }
 
     private companion object {

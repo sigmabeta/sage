@@ -4,7 +4,6 @@ package net.sigmabeta.sage.ui.composables
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -42,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -58,6 +58,7 @@ import net.sigmabeta.sage.components.Level
 import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.ui.composables.subs.labeledRowPadding
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
+import kotlin.math.roundToInt
 
 internal const val LEVEL_BAR_BAR_TAG = "LevelBarListItem.bar"
 internal const val LEVEL_BAR_START_LABEL_TAG = "LevelBarListItem.startLabel"
@@ -204,6 +205,8 @@ private fun LevelBarGraphic(
             startLabel = startLabel,
             endLabel = endLabel,
             color = labelsColor,
+            endFraction = geometry.endFraction,
+            extended = geometry.extended,
         )
     }
 }
@@ -213,26 +216,55 @@ private fun LevelBarLabels(
     startLabel: String,
     endLabel: String,
     color: Color,
+    endFraction: Double,
+    extended: Boolean,
 ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val maxLabelWidth = ((maxWidth - LABELS_HORIZONTAL_GAP) / 2).coerceAtLeast(0.dp)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+    Layout(
+        content = {
             Box(modifier = Modifier.testTag(LEVEL_BAR_START_LABEL_TAG)) {
-                LevelBarLabelText(
-                    text = startLabel,
-                    color = color,
-                    maxWidth = maxLabelWidth,
-                )
+                LevelBarLabelText(text = startLabel, color = color)
             }
             Box(modifier = Modifier.testTag(LEVEL_BAR_END_LABEL_TAG)) {
-                LevelBarLabelText(
-                    text = endLabel,
-                    color = color,
-                    maxWidth = maxLabelWidth,
-                )
+                LevelBarLabelText(text = endLabel, color = color)
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { measurables, constraints ->
+        val barWidth = constraints.maxWidth.toFloat()
+        val maxLabelWidth = ((constraints.maxWidth - LABELS_HORIZONTAL_GAP.roundToPx()) / 2)
+            .coerceAtLeast(0)
+        val labelConstraints = constraints.copy(minWidth = 0, maxWidth = maxLabelWidth)
+        val startPlaceable = measurables[0].measure(labelConstraints)
+        val endPlaceable = measurables[1].measure(labelConstraints)
+        val placement = levelBarLabelPlacement(
+            barWidth = barWidth,
+            endX = levelBarEndX(
+                barWidth = barWidth,
+                endFraction = endFraction,
+                extended = extended,
+                minInset = DIVIDER_MIN_INSET.toPx(),
+            ),
+            startLabelWidth = startPlaceable.width.toFloat(),
+            endLabelWidth = endPlaceable.width.toFloat(),
+            minGap = LABELS_HORIZONTAL_GAP.toPx(),
+        )
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        val height = maxOf(startPlaceable.height, endPlaceable.height)
+        layout(constraints.maxWidth, height) {
+            val endLabelStart = placement.endLabelStart.roundToInt()
+            val endX = if (rtl) {
+                constraints.maxWidth - endLabelStart - endPlaceable.width
+            } else {
+                endLabelStart
+            }
+            endPlaceable.place(endX, 0)
+            if (placement.startLabelVisible) {
+                val startX = if (rtl) {
+                    constraints.maxWidth - startPlaceable.width
+                } else {
+                    0
+                }
+                startPlaceable.place(startX, 0)
             }
         }
     }
@@ -242,7 +274,6 @@ private fun LevelBarLabels(
 private fun LevelBarLabelText(
     text: String,
     color: Color,
-    maxWidth: Dp,
 ) {
     Text(
         text = text,
@@ -250,9 +281,7 @@ private fun LevelBarLabelText(
         color = color,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .widthIn(max = maxWidth)
-            .clearAndSetSemantics { },
+        modifier = Modifier.clearAndSetSemantics { },
     )
 }
 
