@@ -430,14 +430,6 @@ private fun DrawScope.drawLevelBarContent(
 ) {
     val barTop = BAR_VERTICAL_OVERHANG.toPx()
     val barRadius = BAR_CORNER_RADIUS.toPx()
-    val barPath = Path().apply {
-        addRoundRect(
-            RoundRect(
-                rect = Rect(0f, barTop, barWidth, barTop + barHeight),
-                cornerRadius = CornerRadius(barRadius, barRadius),
-            ),
-        )
-    }
     val endX = levelBarEndX(
         barWidth = barWidth,
         endFraction = geometry.endFraction,
@@ -446,47 +438,91 @@ private fun DrawScope.drawLevelBarContent(
     )
     val dividerWidth = DIVIDER_WIDTH.toPx()
 
-    clipPath(barPath) {
-        drawRoundRect(
-            color = emptyColor,
-            topLeft = Offset(0f, barTop),
-            size = Size(barWidth, barHeight),
-            cornerRadius = CornerRadius(barRadius, barRadius),
-        )
-        val borderWidth = BAR_BORDER_WIDTH.toPx()
-        val inset = borderWidth / 2f
-        val innerRadius = (barRadius - inset).coerceAtLeast(0f)
-        drawRoundRect(
-            color = borderColor,
-            topLeft = Offset(inset, barTop + inset),
-            size = Size(barWidth - borderWidth, barHeight - borderWidth),
-            cornerRadius = CornerRadius(innerRadius, innerRadius),
-            style = Stroke(width = borderWidth),
-        )
+    clipPath(barPath(barWidth, barTop, barHeight, barRadius)) {
+        drawBarTrack(emptyColor, borderColor, barWidth, barTop, barHeight, barRadius)
         drawLevels(geometry, levelColors, emptyColor, barWidth, barTop, barHeight, barRadius)
         if (geometry.extended) {
-            val gapHalf = dividerWidth / 2f + DIVIDER_GAP.toPx()
-            drawRect(
-                color = Color.Black,
-                topLeft = Offset(endX - gapHalf, barTop),
-                size = Size(gapHalf * 2f, barHeight),
-                blendMode = BlendMode.Clear,
-            )
+            drawDividerGap(endX, dividerWidth, barTop, barHeight)
         }
     }
     if (geometry.extended) {
-        val dividerHeight = DIVIDER_HEIGHT.toPx()
-        val dividerRadius = DIVIDER_CORNER_RADIUS.toPx()
-        drawRoundRect(
-            color = dividerColor,
-            topLeft = Offset(
-                x = endX - dividerWidth / 2f,
-                y = barTop + (barHeight - dividerHeight) / 2f,
-            ),
-            size = Size(dividerWidth, dividerHeight),
-            cornerRadius = CornerRadius(dividerRadius, dividerRadius),
-        )
+        drawDivider(dividerColor, endX, barTop, barHeight, dividerWidth)
     }
+}
+
+private fun barPath(
+    barWidth: Float,
+    barTop: Float,
+    barHeight: Float,
+    barRadius: Float,
+): Path = Path().apply {
+    addRoundRect(
+        RoundRect(
+            rect = Rect(0f, barTop, barWidth, barTop + barHeight),
+            cornerRadius = CornerRadius(barRadius, barRadius),
+        ),
+    )
+}
+
+private fun DrawScope.drawBarTrack(
+    emptyColor: Color,
+    borderColor: Color,
+    barWidth: Float,
+    barTop: Float,
+    barHeight: Float,
+    barRadius: Float,
+) {
+    drawRoundRect(
+        color = emptyColor,
+        topLeft = Offset(0f, barTop),
+        size = Size(barWidth, barHeight),
+        cornerRadius = CornerRadius(barRadius, barRadius),
+    )
+    val borderWidth = BAR_BORDER_WIDTH.toPx()
+    val inset = borderWidth / 2f
+    val innerRadius = (barRadius - inset).coerceAtLeast(0f)
+    drawRoundRect(
+        color = borderColor,
+        topLeft = Offset(inset, barTop + inset),
+        size = Size(barWidth - borderWidth, barHeight - borderWidth),
+        cornerRadius = CornerRadius(innerRadius, innerRadius),
+        style = Stroke(width = borderWidth),
+    )
+}
+
+private fun DrawScope.drawDividerGap(
+    endX: Float,
+    dividerWidth: Float,
+    barTop: Float,
+    barHeight: Float,
+) {
+    val gapHalf = dividerWidth / 2f + DIVIDER_GAP.toPx()
+    drawRect(
+        color = Color.Black,
+        topLeft = Offset(endX - gapHalf, barTop),
+        size = Size(gapHalf * 2f, barHeight),
+        blendMode = BlendMode.Clear,
+    )
+}
+
+private fun DrawScope.drawDivider(
+    dividerColor: Color,
+    endX: Float,
+    barTop: Float,
+    barHeight: Float,
+    dividerWidth: Float,
+) {
+    val dividerHeight = DIVIDER_HEIGHT.toPx()
+    val dividerRadius = DIVIDER_CORNER_RADIUS.toPx()
+    drawRoundRect(
+        color = dividerColor,
+        topLeft = Offset(
+            x = endX - dividerWidth / 2f,
+            y = barTop + (barHeight - dividerHeight) / 2f,
+        ),
+        size = Size(dividerWidth, dividerHeight),
+        cornerRadius = CornerRadius(dividerRadius, dividerRadius),
+    )
 }
 
 private fun DrawScope.drawLevels(
