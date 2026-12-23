@@ -13,3 +13,6 @@ class TelemetryEndpoint(val url: String, val token: String) {
     override fun toString(): String =
         "TelemetryEndpoint(url=${url.ifBlank { "<blank>" }}, token=${if (token.isBlank()) "<blank>" else "***"})"
 }
+
+/** The endpoint a platform's reader found, blank where a value is missing. Surrounding whitespace is dropped. */
+internal fun endpointOf(url: String?, token: String?) = TelemetryEndpoint(url.orEmpty().trim(), token.orEmpty().trim())

@@ -10,7 +10,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** The text of each generated Telemetry file. An app reads these by name, so the keys and names are pinned literally. */
+/**
+ * The text of each generated Telemetry file. An app reads these by name, so the keys and names are pinned literally.
+ * `:common:telemetry`'s endpoint readers are another build and can't share them, so their tests read these same literals.
+ */
 class TelemetryConfigRenderingTest {
     private val endpoint = TelemetryEndpoint("https://c.example.com/v1/logs", "abc")
 
@@ -27,6 +30,7 @@ class TelemetryConfigRenderingTest {
     fun `the Android asset reads back as the values it was given`() {
         val text = renderTelemetryAsset(TelemetryEndpoint(awkward, awkward))
 
+        assertTrue("url=a\"b\\\\c\$d\${e}=:#!\\u2028\\u000a</script>\\u00e9\n" in text, text)
         val properties = Properties().apply { load(StringReader(text)) }
         assertEquals(listOf(awkward, awkward), listOf("url", "token").map(properties::getProperty))
         assertTrue(text.all { it.code < 128 }, text)
