@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.ui.composables
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.width
@@ -71,6 +72,7 @@ class LevelBarListItemUiTest {
         model: LevelBarListModel,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         width: Dp = 360.dp,
+        background: Boolean = false,
     ) {
         setContent {
             MaterialTheme {
@@ -79,7 +81,15 @@ class LevelBarListItemUiTest {
                     stringProvider = MapStringProvider(SageComponentStrings.english) { it.toString() },
                 ) {
                     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                        Box(Modifier.width(width).testTag("row")) {
+                        val rowModifier = if (background) {
+                            Modifier
+                                .width(width)
+                                .background(MaterialTheme.colorScheme.background)
+                                .testTag("row")
+                        } else {
+                            Modifier.width(width).testTag("row")
+                        }
+                        Box(rowModifier) {
                             model.Content(
                                 sink = ActionSink { sent += it },
                                 debug = false,
@@ -91,6 +101,18 @@ class LevelBarListItemUiTest {
                 }
             }
         }
+    }
+
+    private fun blendOver(background: Color, foreground: Color, alpha: Float): Color {
+        val bg = background.toArgb()
+        val fg = foreground.toArgb()
+        fun channel(argb: Int, shift: Int) = (argb shr shift) and 0xFF
+        fun mix(shift: Int): Int {
+            val base = channel(bg, shift)
+            val top = channel(fg, shift)
+            return (base * (1f - alpha) + top * alpha).roundToInt().coerceIn(0, 255)
+        }
+        return Color(mix(16), mix(8), mix(0), 255)
     }
 
     private fun channelsNearlyEqual(expected: Color, actual: Color, tolerance: Int = 4): Boolean {
@@ -366,6 +388,54 @@ class LevelBarListItemUiTest {
             startBounds.right,
             absoluteTolerance = density.density,
         )
+    }
+
+    @Test
+    fun `stripes show the lower Level tint then the empty colour`() = runComposeUiTest {
+        render(memoryModel())
+        val scheme = checkNotNull(colorScheme)
+        val densityValue = density.density
+        val barBounds = onNodeWithTag(LEVEL_BAR_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val barLeft = barBounds.left
+        val barWidth = barBounds.width
+        val barMiddleY = barBounds.top + 12f * densityValue
+        val pixels = onNodeWithTag("row").captureToImage().toPixelMap()
+        val period = 8f * densityValue
+        val edgeMargin = 1.5f * densityValue
+        val xFirstCrossing = kotlin.math.round((10.0 / 32.0) * barWidth).toFloat()
+        val xSecondCrossing = kotlin.math.round((20.0 / 32.0) * barWidth).toFloat()
+        val xEnd = kotlin.math.round((25.0 / 32.0) * barWidth).toFloat()
+        val yIndex = barMiddleY.toInt()
+        val y = yIndex + 0.5f - barMiddleY
+        val barLeftIndex = barLeft.toInt()
+        val expectedTint = blendOver(scheme.surfaceContainerHighest, scheme.tertiary, 0.30f)
+        var tintSamples = 0
+        var emptySamples = 0
+        for (xIndex in (barLeftIndex + xFirstCrossing.toInt() + 1) until (barLeftIndex + xSecondCrossing.toInt() - 1)) {
+            val x = xIndex + 0.5f - barLeft
+            if (stripeAt(x, y, period, edgeMargin) == false) {
+                val actual = pixels[xIndex, yIndex]
+                assertTrue(
+                    channelsNearlyEqual(expectedTint, actual, tolerance = 4),
+                    "10 to 20 should show tertiary at 0.30 over empty: expected $expectedTint got $actual",
+                )
+                tintSamples++
+            }
+        }
+        for (xIndex in (barLeftIndex + xSecondCrossing.toInt() + 1) until (barLeftIndex + xEnd.toInt() - 1)) {
+            val x = xIndex + 0.5f - barLeft
+            val u = 2f * xSecondCrossing - x
+            if (stripeAt(u, y, period, edgeMargin) == false) {
+                val actual = pixels[xIndex, yIndex]
+                assertTrue(
+                    channelsNearlyEqual(scheme.surfaceContainerHighest, actual, tolerance = 4),
+                    "20 to 25 should show the empty colour: expected ${scheme.surfaceContainerHighest} got $actual",
+                )
+                emptySamples++
+            }
+        }
+        assertTrue(tintSamples > 0, "sampled between stripes from 10 to 20")
+        assertTrue(emptySamples > 0, "sampled between stripes from 20 to 25")
     }
 
     @Test
