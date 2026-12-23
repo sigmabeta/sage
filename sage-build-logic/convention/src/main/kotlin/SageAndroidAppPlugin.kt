@@ -1,6 +1,7 @@
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import net.sigmabeta.sage.plugins.android.configureBuildInfoAsset
+import net.sigmabeta.sage.plugins.android.configureReleaseShrinking
 import net.sigmabeta.sage.plugins.android.configureTelemetryAsset
 import net.sigmabeta.sage.plugins.buildinfo.BuildInfoOverrideSettings
 import net.sigmabeta.sage.plugins.buildinfo.overrideDefaults
@@ -33,9 +34,14 @@ abstract class SageAndroidAppExtension :
 }
 
 /**
- * `sage.android.app`: the defaults an Android application module repeats. Everything is set when
- * the plugin is applied, so the module's own `android {}` block overrides it. The application id,
- * signing, build config fields and proguard files stay in the module.
+ * `sage.android.app`: the defaults an Android application module repeats. The defaults are set when
+ * the plugin is applied, so the module's own `android {}` block overrides them. Two things happen after that block:
+ * resource shrinking is switched off for unminified build types, and SAGE's shared R8 rules are added to every minified
+ * variant, so the block can't remove them. The application id,
+ * signing, build config fields and the app's own R8 rules stay in the module.
+ *
+ * `release` is minified by R8 and its resources are shrunk, with SAGE's shared rules and the module's
+ * `proguard-rules.pro` when it has one. `isMinifyEnabled = false` turns both off ([configureReleaseShrinking]).
  *
  * Versioning is SAGE's standard ([configureStandardAppVersioning]): a release's release variants are versioned
  * from the `X.Y.Z` tag HEAD is on by the app-versioning plugin, which this applies; a nightly's by its date; and
@@ -61,6 +67,8 @@ class SageAndroidAppPlugin : Plugin<Project> {
                 configureKotlinAndroidApp(this)
                 defaultConfig.targetSdk = APP_TARGET_SDK
             }
+
+            configureReleaseShrinking()
 
             extensions.configure<ApplicationAndroidComponentsExtension> {
                 configurePrintApksTask(this)

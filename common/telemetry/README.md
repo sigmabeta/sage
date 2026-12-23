@@ -336,26 +336,34 @@ sealed interface MyScreen {
 
 `screen` is a class's simple name, and `operation` is usually the name of the class that logged the
 error. This module's `consumer-rules.pro` keeps the names of SAGE's own classes. Nothing marks an app's route keys or the
-classes that log, so an Android app that uses R8 must keep those names itself:
+classes that log, so an Android app, whose release `sage.android.app` minifies by default,
+must keep those names in its `proguard-rules.pro`:
 
 ```proguard
-# Route keys passed to recordScreenView and recordSearch, and every class that logs errors.
+# Every class that logs errors, and route keys that are top-level classes.
 -keepnames class com.example.myapp.**
+
+# Route keys nested in another class, as in MyScreen above.
+-keep class com.example.myapp.MyScreen
+-keep class com.example.myapp.MyScreen$*
 ```
 
-Without it those Events carry obfuscated names that change with every release. Action and detail
-names need no rule.
+Without the first rule those Events carry obfuscated names that change with every release. A nested route key needs the
+other two as well: with `-keepnames` alone R8 can remove the outer class and the link to it, and `Home` is sent as
+`MyScreen$Home`. Action and detail names need no rule.
 
 A `crash` Event is sent as the minified app sees it:
 
-- `exception_class` is readable for the platform's exceptions, SAGE's, and the app's own with the rule
-  above. A library's exception is obfuscated unless the library keeps its name.
-- In `stack`, those same classes are readable, but `-keepnames class` keeps no method names, and the file and line
-  depend on the app's `SourceFile` and `LineNumberTable` attributes. Inlined frames are missing.
+- `exception_class` is readable for every exception, a library's included:
+  [`sage.android.app`'s shared rules](../../docs/convention-plugins.md#minified-releases) keep their names.
+- In `stack`, exceptions, SAGE's classes and, with the rules above, the app's are readable, but `-keepnames class` keeps
+  no method names. The shared rules keep line numbers and replace every file name with `SourceFile`. Inlined frames are
+  missing.
 
 To read such a stack, run it through R8's `retrace` with the `mapping.txt` of the release that sent it, which
-the Event's `service.version` and `sage.version_code` name. Nothing in SAGE stores that file, so keep it with
-each release.
+the Event's `service.version` and `sage.version_code` name. `collectReleaseApks` puts that file, gzipped, beside the
+release's APKs (see [Release APKs](../../docs/app-versioning.md#release-apks)), so publish it with them. An app shipped
+another way must keep the file of each release itself.
 
 ## Module facts
 

@@ -22,7 +22,7 @@ class SageAndroidAppBuildInfoAssetBuildTest {
         File(dir, path).apply { parentFile.mkdirs() }.writeText(text.trimIndent() + "\n")
     }
 
-    /** An app module with a minified release and a third build type, in a repository with one commit on `main`. */
+    /** An app module with a third build type made from `release`, in a repository with one commit on `main`. */
     private fun project(sageAndroidApp: String = "sageAndroidApp { buildInfoAsset = true }") {
         val sdk = requireNotNull(System.getProperty("sage.test.androidSdk")?.takeIf { it.isNotBlank() }) {
             "The Android SDK location is unknown: set ANDROID_HOME, or sdk.dir in SAGE's local.properties"
@@ -72,10 +72,6 @@ class SageAndroidAppBuildInfoAssetBuildTest {
             android {
                 namespace = "com.example.identified"
                 buildTypes {
-                    release {
-                        isMinifyEnabled = true
-                        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-                    }
                     create("benchmark") { initWith(getByName("release")) }
                 }
             }
