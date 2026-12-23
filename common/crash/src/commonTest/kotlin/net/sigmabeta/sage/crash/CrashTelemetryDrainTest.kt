@@ -405,6 +405,21 @@ class CrashTelemetryDrainTest {
     }
 
     @Test
+    fun `a crash once later than now is not sent though storage could only be read after its time`() = runTest {
+        val storage = markedAt(100L).apply { failReads = true }
+        val reports = Reports(1_500L)
+        val app = launchApp(storage, reports, FakeTelemetryConsent(initial = false))
+        now = 2_000L
+        storage.failReads = false
+        advanceTimeBy(2.minutes)
+        app.cancel()
+
+        launchApp(storage, reports, FakeTelemetryConsent())
+
+        assertTrue(telemetry.calls.isEmpty())
+    }
+
+    @Test
     fun `a marker is not reset while the crashes it covers can't be set aside`() = runTest {
         val storage = FakeStorage(mapOf(MARKER to "4000"), saveVisibility = SaveVisibility.DEFERRED)
 

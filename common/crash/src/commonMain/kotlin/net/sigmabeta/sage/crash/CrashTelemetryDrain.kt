@@ -129,6 +129,9 @@ class CrashTelemetryDrain(
                         val listed = containNonSuspending(hatchet, "crash source ($markerKey)") {
                             crashes = source.crashes()
                         }
+                        // Before the first read: if that fails, the clock may have passed them at the next try.
+                        val now = now()
+                        aside = aside + crashes.map { it.timestampMs }.filter { it > now }
                         done = listed && pass(crashes)
                     }
                 }
@@ -155,11 +158,10 @@ class CrashTelemetryDrain(
         private suspend fun skipThrough(crashes: List<DatedCrash>, at: Long): Boolean =
             setAside(crashes, at, marker()) && save(markerKey, at.toString())
 
-        /** Sets aside those of [crashes] later than now, and those [marker] covers but [at] will not. */
+        /** Sets aside those of [crashes] that [marker] covers and [at] will not, and saves all that are aside. */
         private suspend fun setAside(crashes: List<DatedCrash>, at: Long, marker: Long?): Boolean {
-            val now = now()
-            val times = crashes.map { it.timestampMs }
-            aside = aside + storedAside() + times.filter { it > now || (marker != null && it in at + 1..marker) }
+            val uncovered = crashes.map { it.timestampMs }.filter { marker != null && it in at + 1..marker }
+            aside = aside + storedAside() + uncovered
             return aside.isEmpty() || save(markerKey + SKIPPED_SUFFIX, aside.joinToString(","))
         }
 

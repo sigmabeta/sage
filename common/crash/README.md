@@ -88,7 +88,8 @@ scope.launch(dispatchers.disk) { graph.crashTelemetryDrain.run() }
 - **A logger used here must not block in `recentErrors`.** The handler reads it on the crashing thread.
   SAGE's loggers read it without a lock.
 - **The files belong to the crash-log screen.** The drain never changes or deletes one; the reporter keeps
-  the newest 20. Those dated in the future go first, and the one just written always stays.
+  the newest 20. Those dated in the future go first, and the one just written always stays. So after crashes
+  with the clock set far in the past, the real reports count as dated in the future and go first.
 - **The time names the file.** A second crash in one millisecond is stamped with the next free one.
 - **The file format and the marker key are fixed.** Installed apps already have them, and an older build must
   still read a newer file: only add fields, with a default. The tests pin both.
