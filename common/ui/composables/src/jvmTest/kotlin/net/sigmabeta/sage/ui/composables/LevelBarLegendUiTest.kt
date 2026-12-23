@@ -11,17 +11,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
-import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.key.Key
@@ -57,7 +53,6 @@ import net.sigmabeta.sage.components.Level
 import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.SageComponentStrings
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -136,16 +131,6 @@ class LevelBarLegendUiTest {
         assertEquals(expected, config[SemanticsProperties.ToggleableState])
     }
 
-    private fun channelsNearlyEqual(expected: Color, actual: Color, tolerance: Int = 4): Boolean {
-        val expectedArgb = expected.toArgb()
-        val actualArgb = actual.toArgb()
-        fun channel(argb: Int, shift: Int) = (argb shr shift) and 0xFF
-        return abs(channel(expectedArgb, 16) - channel(actualArgb, 16)) <= tolerance &&
-            abs(channel(expectedArgb, 8) - channel(actualArgb, 8)) <= tolerance &&
-            abs(channel(expectedArgb, 0) - channel(actualArgb, 0)) <= tolerance &&
-            abs(channel(expectedArgb, 24) - channel(actualArgb, 24)) <= tolerance
-    }
-
     private fun ComposeUiTest.barHasColor(color: Color): Boolean {
         val densityValue = density.density
         val barBounds = onNodeWithTag(LEVEL_BAR_GRAPHIC_TAG).fetchSemanticsNode().boundsInRoot
@@ -156,26 +141,28 @@ class LevelBarLegendUiTest {
         return (left..right).any { x -> channelsNearlyEqual(color, pixels[x, y], tolerance = 16) }
     }
 
-    private class SaveableHost {
-        private var saved: Map<String, List<Any?>>? = null
-        private var registry: SaveableStateRegistry? = null
-        private var shown by mutableStateOf(true)
-
-        @Composable
-        fun Host(content: @Composable () -> Unit) {
-            if (!shown) return
-            val restored = remember { SaveableStateRegistry(saved) { true } }
-            registry = restored
-            CompositionLocalProvider(LocalSaveableStateRegistry provides restored, content)
+    @Test
+    fun `legend items run from the start in declared order`() {
+        LayoutDirection.entries.forEach { direction ->
+            runComposeUiTest {
+                render({ memoryModel() }, layoutDirection = direction, width = 412.dp)
+                val items = memoryLevels.map { onNodeWithTag(legendTag(it.id)).fetchSemanticsNode().boundsInRoot }
+                assertEquals(1, items.map { it.top }.distinct().size, "$direction: one line")
+                val expected = if (direction == LayoutDirection.Rtl) items.reversed() else items
+                assertEquals(expected, items.sortedBy { it.left }, "$direction")
+                assertEquals(direction == LayoutDirection.Rtl, swatchOnTheRight(items.first()), "$direction: swatch")
+            }
         }
+    }
 
-        fun saveAndRestore(test: ComposeUiTest) {
-            test.runOnIdle { saved = checkNotNull(registry).performSave() }
-            shown = false
-            test.waitForIdle()
-            shown = true
-            test.waitForIdle()
-        }
+    private fun ComposeUiTest.swatchOnTheRight(item: Rect): Boolean {
+        val inset = 14f * density.density
+        val pixels = onNodeWithTag("row").captureToImage().toPixelMap()
+        val primary = checkNotNull(colorScheme).primary
+        val (left, right) = listOf(item.left + inset, item.right - inset)
+            .map { pixels[it.roundToInt(), item.center.y.roundToInt()] == primary }
+        assertTrue(left != right, "the swatch is at one end")
+        return right
     }
 
     @Test
@@ -365,7 +352,7 @@ class LevelBarLegendUiTest {
 
     @Test
     fun `row-owned hidden id survives save and restore`() = runComposeUiTest {
-        val host = SaveableHost()
+        val host = SaveAndRestoreHost()
         setContent {
             host.Host {
                 MaterialTheme {

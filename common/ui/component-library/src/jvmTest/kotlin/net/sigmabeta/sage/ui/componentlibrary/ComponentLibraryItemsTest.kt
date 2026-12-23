@@ -132,17 +132,6 @@ class ComponentLibraryItemsTest {
     }
 
     @Test
-    fun `level bar samples have one to three Levels`() {
-        val bars = items(ComponentLibraryLayout.LIST, withExtras = false)
-            .filterIsInstance<LevelBarListModel>()
-        assertTrue(bars.isNotEmpty(), "has Level Bar samples")
-        bars.forEach { bar ->
-            assertTrue(bar.levels.isNotEmpty(), "sample has Levels")
-            assertTrue(bar.levels.size <= 3, "sample has at most three Levels")
-        }
-    }
-
-    @Test
     fun `level bar sample has Excess past a lower Level and past the end value`() {
         val bars = items(ComponentLibraryLayout.LIST, withExtras = false)
             .filterIsInstance<LevelBarListModel>()

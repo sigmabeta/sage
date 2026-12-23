@@ -26,6 +26,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -39,7 +40,6 @@ import net.sigmabeta.sage.components.Level
 import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.SageComponentStrings
-import kotlin.math.abs
 import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.test.Test
@@ -117,16 +117,6 @@ class LevelBarListItemUiTest {
         return Color(mix(16), mix(8), mix(0), 255)
     }
 
-    private fun channelsNearlyEqual(expected: Color, actual: Color, tolerance: Int = 4): Boolean {
-        val expectedArgb = expected.toArgb()
-        val actualArgb = actual.toArgb()
-        fun channel(argb: Int, shift: Int) = (argb shr shift) and 0xFF
-        return abs(channel(expectedArgb, 16) - channel(actualArgb, 16)) <= tolerance &&
-            abs(channel(expectedArgb, 8) - channel(actualArgb, 8)) <= tolerance &&
-            abs(channel(expectedArgb, 0) - channel(actualArgb, 0)) <= tolerance &&
-            abs(channel(expectedArgb, 24) - channel(actualArgb, 24)) <= tolerance
-    }
-
     private fun PixelMap.colorAt(xDp: Float, yDp: Float, density: Float): Color =
         this[(xDp * density).roundToInt().coerceIn(0, width - 1), (yDp * density).roundToInt().coerceIn(0, height - 1)]
 
@@ -135,6 +125,8 @@ class LevelBarListItemUiTest {
         render(memoryModel())
         onNodeWithTag("LevelBarListModel").assertHasNoClickAction()
         onNodeWithTag("LevelBarListItem.legend.used").assertHasClickAction()
+        onNodeWithTag(LEVEL_BAR_GRAPHIC_TAG).performClick()
+        waitForIdle()
         assertTrue(sent.isEmpty())
     }
 
@@ -321,36 +313,6 @@ class LevelBarListItemUiTest {
     }
 
     @Test
-    fun `a Level past the end extends the bar and draws a divider`() = runComposeUiTest {
-        val pastEnd = persistentListOf(
-            Level(id = "used", label = "Used", value = 40.0, valueText = "40 GB"),
-        )
-        render(memoryModel(levels = pastEnd))
-        val scheme = checkNotNull(colorScheme)
-        val densityValue = density.density
-        val barBounds = onNodeWithTag(LEVEL_BAR_GRAPHIC_TAG).fetchSemanticsNode().boundsInRoot
-        val barLeft = barBounds.left
-        val barWidth = barBounds.width
-        val barMiddleY = (barBounds.top + 12f * densityValue).roundToInt()
-        val pixels = onNodeWithTag("row").captureToImage().toPixelMap()
-        val endX = kotlin.math.round(0.8 * barWidth.toDouble())
-        val dividerPixel = pixels[
-            (barLeft + endX).roundToInt().coerceIn(0, pixels.width - 1),
-            barMiddleY.coerceIn(0, pixels.height - 1),
-        ]
-        assertTrue(
-            channelsNearlyEqual(scheme.onBackground, dividerPixel),
-            "divider should be onBackground: expected ${scheme.onBackground} got $dividerPixel",
-        )
-        val rightStart = (barLeft + endX + 4f * densityValue).roundToInt().coerceIn(0, pixels.width - 1)
-        val rightEnd = (barLeft + barWidth - 2f * densityValue).roundToInt().coerceIn(0, pixels.width - 1)
-        val filled = (rightStart..rightEnd).any { x ->
-            channelsNearlyEqual(scheme.primary, pixels[x, barMiddleY.coerceIn(0, pixels.height - 1)], tolerance = 16)
-        }
-        assertTrue(filled, "largest Level stripes fill the extended scale to the bar end")
-    }
-
-    @Test
     fun `start label is hidden on collision and still announced with the bar description`() = runComposeUiTest {
         val overEnd = persistentListOf(
             Level(id = "used", label = "Used", value = 400.0, valueText = "400 GB"),
@@ -392,7 +354,7 @@ class LevelBarListItemUiTest {
     }
 
     @Test
-    fun `past the end shows stripes and gaps around the divider`() = runComposeUiTest {
+    fun `a Level past the end extends the bar with stripes around a divider`() = runComposeUiTest {
         val pastEnd = persistentListOf(
             Level(id = "used", label = "Used", value = 40.0, valueText = "40 GB"),
         )
@@ -428,6 +390,11 @@ class LevelBarListItemUiTest {
         barHeight: Float,
         barMiddleY: Float,
     ) {
+        val middle = pixels.colorAtPixel(dividerX, barMiddleY)
+        assertTrue(
+            channelsNearlyEqual(scheme.onBackground, middle),
+            "divider should cross the bar: expected ${scheme.onBackground} got $middle",
+        )
         val above = pixels.colorAtPixel(dividerX, barBodyTop - 2f * densityValue)
         assertTrue(
             channelsNearlyEqual(scheme.onBackground, above, tolerance = 8),
