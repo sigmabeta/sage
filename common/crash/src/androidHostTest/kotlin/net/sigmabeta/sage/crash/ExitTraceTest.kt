@@ -63,16 +63,20 @@ class ExitTraceTest {
     }
 
     @Test
-    fun `a crashing thread's name is sent if it is whole or one every app has`() {
+    fun `a crashing thread's name is sent if it is one whole word or one every app has`() {
         val sent = listOf(
             "RenderThread", "AsyncTask #1", "Thread-12", "decoder(2)", "binder:4200_3", "binder:12345_1A",
             // 15 characters, so these may be cut, as some are.
             "DefaultDispatch", "DefaultExecutor", "pool-2-thread-1", "pool-12-thread-", "FinalizerDaemon",
-            "FinalizerWatchd", "ReferenceQueueD", "Jit thread pool",
+            "FinalizerWatchd", "ReferenceQueueD", "HeapTaskDaemon", "Jit thread pool",
         )
         val reduced = mapOf("OkHttp TaskRunn" to "OkHttp", "OkHttp musicbox" to "OkHttp")
         val unknown = listOf(
-            "SampleDecoder-1", "musicbox:8096", "nas.example.org", "10.0.0.2", "alice@nas", "//musicbox", "a\\b",
+            // 15 characters, and 14, which a cut name has once the space at its cut is trimmed.
+            "SampleDecoder-1", "SampleDecoder1",
+            // More than one word: it can be the end of a path.
+            "Secret Title 1", "Title 1", "My Decoder",
+            "musicbox:8096", "nas.example.org", "10.0.0.2", "alice@nas", "//musicbox", "a\\b",
             "fe80::1", "音楽サーバー", "", " ",
         )
         val expected = sent.associateWith { it } + reduced + unknown.associateWith { "unknown" }
@@ -91,6 +95,8 @@ class ExitTraceTest {
             "OkHttp https://10.20.30.40:8096/...",
             "Fetch nas.zelda-server-in-the-attic",
             "Reader /home/alice/Secret/Title.txt",
+            "Reader /mnt/a.b/My Secret Title 1",
+            "Reader /mnt/a.b/My SecretTitle-14",
         )
 
         // What ART keeps, and what is left of it once debuggerd has trimmed it.
