@@ -39,6 +39,7 @@ internal val LIST_ITEM_DEBUG_OVERLAY_NAMES: List<String> = listOf(
     "LabelNoThingyItem",
     "LabelRatingListItem",
     "LabelValueListItem",
+    "LevelBarListItem",
     "LoadingCtaItem",
     "LoadingItem",
     "LoadingLabelValueItem",

@@ -70,6 +70,7 @@ class ListItemDebugOverlayUiTest {
             "LabelNoThingyItem",
             "LabelRatingListItem",
             "LabelValueListItem",
+            "LevelBarListItem",
             "LoadingCtaItem",
             "LoadingItem",
             "LoadingLabelValueItem",
