@@ -77,10 +77,8 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 
 | Module | Coordinates | Description |
 |--------|-------------|-------------|
-| `analytics` | `net.sigmabeta.sage.android:analytics` | Firebase/analytics implementation |
 | `connectivity` | `net.sigmabeta.sage.android:connectivity` | Android connectivity implementation |
 | `coroutines` | `net.sigmabeta.sage.android:coroutines` | Android coroutine dispatcher impl |
-| `firebase` | `net.sigmabeta.sage.android:firebase` | Firebase setup |
 | `first-content` | `net.sigmabeta.sage.android:first-content` | Once-only `reportFullyDrawn` reporter for a `ComponentActivity`, behind an enabled flag |
 | `logging` | `net.sigmabeta.sage.android:logging` | `AndroidHatchet` implementation |
 | `resources` | `net.sigmabeta.sage.android:resources` | Android resource utilities |

@@ -30,7 +30,7 @@ buildCache {
 }
 
 // Per-module Maven `group`. The Android platform-split modules share a project.name with their
-// common API counterpart (e.g. :android:analytics vs :common:analytics), so the `:android:` tree
+// common API counterpart (e.g. :android:coroutines vs :common:coroutines), so the `:android:` tree
 // gets a distinct group to avoid colliding during Gradle's module-identity unification. Done via
 // beforeProject (runs lazily per project) rather than a root `subprojects {}` block, which would
 // force every project to configure and defeat configuration-on-demand.
@@ -125,10 +125,8 @@ include(
     ":testing:screenshot-harness",
     ":testing:test-support",
     ":testing:uitest-harness",
-    ":android:analytics",
     ":android:connectivity",
     ":android:coroutines",
-    ":android:firebase",
     ":android:first-content",
     ":android:logging",
     ":android:resources",

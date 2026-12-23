@@ -56,12 +56,8 @@ ktlintGradle = "14.2.0"
 # Pins the ktlint engine used by the Gradle plugin to the version the old ktlint-check.sh
 # downloaded, so switching to Gradle doesn't change the active ruleset.
 ktlintTool = "1.8.0"
-firebaseBom = "35.2.0"
-firebaseCrashlyticsPlugin = "3.0.8"
-firebasePerfPlugin = "2.0.2"
 gitVersion = "1.6.0"
 gradlePublisher = "4.1.2"
-gmsPlugin = "4.6.0"
 # Animal-sniffer signatures of the Android API, including what D8 desugars. sage.jvm checks against
 # `gummy-bears-api-<min SDK>`, classifier `coreLib2`: the default `desugar_jdk_libs` 2.x flavour
 # (`androidDesugarJdkLibs`), which needs 2.1.5 or later.
@@ -175,10 +171,6 @@ coil-kt-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", ver
 coil-kt-ktor3 = { group = "io.coil-kt.coil3", name = "coil-network-ktor3", version.ref = "coil" }
 coil-kt-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 checker-qual = { group = "org.checkerframework", name = "checker-qual", version.ref = "checkerQual" }
-firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
-firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
-firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
-firebase-performance = { group = "com.google.firebase", name = "firebase-perf" }
 # D-Bus bindings for desktop JVM apps — core plus the native unixsocket transport.
 dbus-java-core = { group = "com.github.hypfvieh", name = "dbus-java-core", version.ref = "dbusJava" }
 dbus-java-transport-native-unixsocket = { group = "com.github.hypfvieh", name = "dbus-java-transport-native-unixsocket", version.ref = "dbusJava" }
@@ -373,10 +365,8 @@ sage-common-ui-components = { group = "net.sigmabeta.sage", name = "components" 
 sage-common-ui-voyager = { group = "net.sigmabeta.sage", name = "voyager" }
 sage-common-ui-theme = { group = "net.sigmabeta.sage", name = "theme" }
 sage-common-ui-typography = { group = "net.sigmabeta.sage", name = "typography" }
-sage-android-analytics = { group = "net.sigmabeta.sage.android", name = "analytics" }
 sage-android-connectivity = { group = "net.sigmabeta.sage.android", name = "connectivity" }
 sage-android-coroutines = { group = "net.sigmabeta.sage.android", name = "coroutines" }
-sage-android-firebase = { group = "net.sigmabeta.sage.android", name = "firebase" }
 sage-android-first-content = { group = "net.sigmabeta.sage.android", name = "first-content" }
 sage-android-logging = { group = "net.sigmabeta.sage.android", name = "logging" }
 sage-android-resources = { group = "net.sigmabeta.sage.android", name = "resources" }
@@ -394,8 +384,6 @@ detekt-gradlePlugin = { group = "dev.detekt", name = "detekt-gradle-plugin", ver
 # On the build-logic classpath so sage.android.app can apply io.github.reactivecircus.app-versioning itself.
 appVersioning-gradlePlugin = { group = "io.github.reactivecircus.appversioning", name = "app-versioning-gradle-plugin", version.ref = "gitVersion" }
 develocity-gradlePlugin = { group = "com.gradle", name = "develocity-gradle-plugin", version.ref = "develocity" }
-firebase-crashlytics-gradlePlugin = { group = "com.google.firebase", name = "firebase-crashlytics-gradle", version.ref = "firebaseCrashlyticsPlugin" }
-firebase-performance-gradlePlugin = { group = "com.google.firebase", name = "perf-plugin", version.ref = "firebasePerfPlugin" }
 kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
 kotlin-compose-compiler-gradlePlugin = { module = "org.jetbrains.kotlin:compose-compiler-gradle-plugin", version.ref = "kotlin" }
 # The JetBrains Compose Gradle plugin jar, on the build-logic classpath so a convention plugin can
@@ -422,11 +410,8 @@ android-test = { id = "com.android.test" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatformPlugin" }
 detekt = { id = "dev.detekt", version.ref = "detekt" }
-firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "firebaseCrashlyticsPlugin" }
-firebase-perf = { id = "com.google.firebase.firebase-perf", version.ref = "firebasePerfPlugin" }
 git-version = { id = "io.github.reactivecircus.app-versioning", version.ref = "gitVersion" }
 gradle-publisher = { id = "com.github.triplet.play", version.ref = "gradlePublisher" }
-gms = { id = "com.google.gms.google-services", version.ref = "gmsPlugin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
