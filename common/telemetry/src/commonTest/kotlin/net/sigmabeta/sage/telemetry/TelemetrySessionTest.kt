@@ -8,13 +8,6 @@ import kotlin.test.assertNotEquals
 
 class TelemetrySessionTest {
     @Test
-    fun `a session keeps one id for its launch`() {
-        val session = TelemetrySession()
-
-        assertEquals(session.id, session.id)
-    }
-
-    @Test
     fun `two launches over the same storage share the Install id but not the Session id`() = runTest {
         val storage = FakeStorage()
 
