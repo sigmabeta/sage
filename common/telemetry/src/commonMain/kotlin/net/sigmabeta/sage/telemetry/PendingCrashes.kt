@@ -12,7 +12,8 @@ import kotlinx.coroutines.flow.updateAndGet
  *
  * A page lives on after an uncaught error, so one that fails on every frame would fill the queue: a crash
  * with the same exception class and top frame as an earlier one is not sent again, and at most
- * [MAX_PER_SESSION] are sent in a Session. One refused because consent is off doesn't count.
+ * [MAX_PER_SESSION] are sent in a Session. A crash without a stack has only its class to go by, so of those
+ * one per class is sent, even if the errors differ. One refused because consent is off doesn't count.
  */
 class PendingCrashes(private val capacity: Int = DEFAULT_CAPACITY) {
     private sealed interface State {

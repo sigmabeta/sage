@@ -1,9 +1,10 @@
 package net.sigmabeta.sage.crash
 
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import net.sigmabeta.sage.logging.Hatchet
@@ -14,7 +15,6 @@ import net.sigmabeta.sage.telemetry.containFailure
 import net.sigmabeta.sage.telemetry.containNonSuspending
 import net.sigmabeta.sage.telemetry.withoutTelemetry
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -22,19 +22,20 @@ import kotlin.time.Instant
 /**
  * Sends the crashes of earlier runs as `crash` **Events**: a dying process can't send its own.
  *
- * Each of [sources] has a marker in [storage]: crashes up to that time are dealt with. [run] moves it to the
- * source's newest crash and records every crash after the old marker, oldest first, with its own time.
+ * Each of [sources] has a marker in [storage]: crashes up to that time are dealt with. When [run] finds
+ * [consent] on, it moves the marker to the newest crash from before that moment and records every crash
+ * after the old marker, oldest first, with its own time. A later crash waits for the next launch.
  *
  * Nothing is sent, and the marker moves to the current time, when:
  * - there is no marker yet, so crashes from before the app had Telemetry are never sent;
  * - [consent] is off, or is turned on again: a JVM can outlive a crash, so one from the time in between
- *   may be there;
+ *   may be there. This is tried again every minute until storage accepts it or the app ends;
  * - the marker is later than now, because the clock was moved back. Without this nothing would be sent until
  *   the old time came round again.
  *
- * A crash stamped later than now is never sent, not even once its time has come: it may have been sent
- * before the clock moved, or be from a time with consent off. Its time is kept under the marker's key with
- * [SKIPPED_SUFFIX].
+ * Two kinds of crash are never sent, not even once the clock has passed their time: one stamped later than
+ * now, and one the marker no longer covers after it moved back. Either may have been sent before, or be from
+ * a time with consent off. Their times are kept under the marker's key with [SKIPPED_SUFFIX].
  *
  * A crash is sent at most once: nothing is recorded until storage holds the new marker. The price is that
  * a crash is lost, though its file is not, if
@@ -42,6 +43,10 @@ import kotlin.time.Instant
  * - the marker is saved, but later than [LANDING_TIMEOUT]. If it is never saved, the crash is sent by a later
  *   launch;
  * - its file is written after a drain listed the files, with an earlier time than one of those.
+ *
+ * A crash from a time with consent off can still be sent, by a later launch that finds consent on, if the
+ * app ended after consent was turned on and before the marker was saved, or if consent was switched off
+ * and on so fast that [TelemetryConsent.enabled], which may drop values, never reported the "off".
  *
  * Sources are only read, never changed. A failure in one is logged and leaves the others alone.
  */
@@ -54,95 +59,136 @@ class CrashTelemetryDrain(
     private val clock: Clock = Clock.System,
 ) {
     private val hatchet = hatchet.withoutTelemetry()
+    private val started = MutableStateFlow(false)
 
     /**
      * Waits for the stored consent, sends what is new, then follows the consent for as long as it can
-     * change, so it normally runs until cancelled. Launch it once a launch, off the main thread.
+     * change, so it normally runs until cancelled. Launch it once a launch, off the main thread; a second
+     * call only logs a warning.
      */
     suspend fun run() = containFailure(hatchet, "crash drain") {
+        check(started.compareAndSet(expect = false, update = true)) { "run() was already called" }
         coroutineScope {
+            val skips = MutableStateFlow(Skip(at = null))
             var previous: Boolean? = null
-            var work: Job? = null
-            // Never suspends here, so no change of consent is missed while an earlier one is worked on.
+            // Never suspends here, so each value [TelemetryConsent.enabled] emits is seen at once.
             consent.enabled.collect { enabled ->
                 val at = now()
-                val earlier = work
                 if (previous == null) {
-                    work = launch { forEachSource { settle(it, at, send = enabled) } }
+                    if (!enabled) skips.value = Skip(at)
+                    sources.forEach { launch { SourceDrain(it).run(sendAt = at.takeIf { enabled }, skips) } }
                 } else if (enabled && previous == false) {
-                    work = launch {
-                        earlier?.join()
-                        forEachSource { skipThrough(it, at) }
-                    }
+                    skips.value = Skip(at)
                 }
                 previous = enabled
             }
+            skips.update { it.copy(last = true) }
         }
     }
 
-    // Each in a coroutine of its own, so a CancellationException from one source's work ends only that.
-    private suspend fun forEachSource(work: suspend (CrashSource) -> Unit) = coroutineScope {
-        sources.forEach { source -> launch { work(source) }.join() }
-    }
+    /** Crashes up to [at], if there is one, are not to be sent. [last] once consent can't change any more. */
+    private data class Skip(val at: Long?, val last: Boolean = false)
 
-    /** Settles [source] without sending, however long storage takes to accept it. */
-    private suspend fun skipThrough(source: CrashSource, at: Long) {
-        var wait = FIRST_RETRY
-        while (!settle(source, at, send = false)) {
-            delay(wait)
-            wait = minOf(wait * 2, LAST_RETRY)
-        }
-    }
+    /** One launch's work on [source], one pass at a time. */
+    private inner class SourceDrain(private val source: CrashSource) {
+        private val markerKey = source.markerKey
 
-    /** Returns whether it is done; if not, storage or the source failed, which was logged. */
-    private suspend fun settle(source: CrashSource, at: Long, send: Boolean): Boolean {
-        var done = false
-        containFailure(hatchet, "crash drain (${source.markerKey})") {
-            var crashes = emptyList<DatedCrash>()
-            // Not a suspending call, so a CancellationException from it is the source's own failure.
-            val listed = containNonSuspending(hatchet, "crash source (${source.markerKey})") {
-                crashes = source.crashes()
+        /** The times of crashes that are never sent. Kept here too, since saving them may fail. */
+        private var aside = emptySet<Long>()
+
+        /** Keys whose last save failed. Storage may show the new value although it was not written. */
+        private val unsaved = mutableSetOf<String>()
+
+        /** Sends once if [sendAt] is set, then makes every one of [skips] stick; a newer one replaces it. */
+        suspend fun run(sendAt: Long?, skips: StateFlow<Skip>) {
+            if (sendAt != null) attempt { send(it, sendAt) }
+            var settled: Long? = null
+            while (true) {
+                val skip = skips.first { it.at != settled || it.last }
+                val at = skip.at
+                if (at == null || at == settled) return
+                if (attempt { skipThrough(it, at) }) {
+                    settled = at
+                } else {
+                    withTimeoutOrNull(RETRY) { skips.first { it.at != at } }
+                }
             }
-            done = listed && settle(source.markerKey, crashes, at, send)
         }
-        return done
-    }
 
-    private suspend fun settle(key: String, crashes: List<DatedCrash>, at: Long, send: Boolean): Boolean {
-        val now = now()
-        val marker = storage.savedStringFlow(key).first()?.toLongOrNull()
-        val skipped = skipped(key)
-        val allSkipped = skipped + crashes.map { it.timestampMs }.filter { it > now }
-        if (allSkipped != skipped && !save(key + SKIPPED_SUFFIX, allSkipped.joinToString(","))) return false
-
-        val new = if (send && marker != null && marker <= now) {
-            crashes.filter { it.timestampMs > marker && it.timestampMs !in allSkipped }.sortedBy { it.timestampMs }
-        } else {
-            null
+        /**
+         * Whether [pass] succeeded with the source's crashes; a failure was logged. It gets a coroutine of its
+         * own, so that a CancellationException from the storage ends only this attempt.
+         */
+        private suspend fun attempt(pass: suspend (List<DatedCrash>) -> Boolean): Boolean {
+            var done = false
+            coroutineScope {
+                launch {
+                    containFailure(hatchet, "crash drain ($markerKey)") {
+                        var crashes = emptyList<DatedCrash>()
+                        // Not a suspending call, so a CancellationException from it is the source's own failure.
+                        val listed = containNonSuspending(hatchet, "crash source ($markerKey)") {
+                            crashes = source.crashes()
+                        }
+                        done = listed && pass(crashes)
+                    }
+                }
+            }
+            return done
         }
-        val through = if (new == null) {
-            maxOf(at, marker?.takeIf { it <= now } ?: 0L)
-        } else {
-            new.lastOrNull()?.timestampMs ?: marker
+
+        /** Sends the crashes after the marker, up to [at]: later ones may be from a time with consent off. */
+        private suspend fun send(crashes: List<DatedCrash>, at: Long): Boolean {
+            val marker = marker()
+            if (marker == null || marker > at) return skipThrough(crashes, at)
+            return setAside(crashes, at, marker) && sendBetween(marker, at, crashes)
         }
-        val saved = through == marker || save(key, through.toString())
-        if (saved) new?.forEach(::record)
-        return saved
-    }
 
-    private suspend fun skipped(key: String): Set<Long> =
-        storage.savedStringFlow(key + SKIPPED_SUFFIX).first().orEmpty()
-            .split(',').mapNotNull(String::toLongOrNull).toSet()
+        private suspend fun sendBetween(marker: Long, at: Long, crashes: List<DatedCrash>): Boolean {
+            val new = crashes.filter { it.timestampMs in marker + 1..at && it.timestampMs !in aside }
+                .sortedBy { it.timestampMs }
+            val saved = new.isEmpty() || save(markerKey, new.last().timestampMs.toString())
+            if (saved) new.forEach(::record)
+            return saved
+        }
 
-    /**
-     * Saves [value] and waits until storage holds it, since a save returns before it is stored (DataStore)
-     * and a backend may only log that it failed. Returns whether it does.
-     */
-    private suspend fun save(key: String, value: String): Boolean {
-        if (!containNonSuspending(hatchet, "crash marker save") { storage.saveString(key, value) }) return false
-        val landed = withTimeoutOrNull(LANDING_TIMEOUT) { storage.savedStringFlow(key).first { it == value } } != null
-        if (!landed) hatchet.w("Telemetry crash marker $key was not saved in time; its crashes are not sent now.")
-        return landed
+        /** Moves the marker to [at] without sending, back too. */
+        private suspend fun skipThrough(crashes: List<DatedCrash>, at: Long): Boolean =
+            setAside(crashes, at, marker()) && save(markerKey, at.toString())
+
+        /** Sets aside those of [crashes] later than now, and those [marker] covers but [at] will not. */
+        private suspend fun setAside(crashes: List<DatedCrash>, at: Long, marker: Long?): Boolean {
+            val now = now()
+            val times = crashes.map { it.timestampMs }
+            aside = aside + storedAside() + times.filter { it > now || (marker != null && it in at + 1..marker) }
+            return aside.isEmpty() || save(markerKey + SKIPPED_SUFFIX, aside.joinToString(","))
+        }
+
+        private suspend fun marker(): Long? = storage.savedStringFlow(markerKey).first()?.toLongOrNull()
+
+        private suspend fun storedAside(): List<Long> =
+            storage.savedStringFlow(markerKey + SKIPPED_SUFFIX).first().orEmpty()
+                .split(',').mapNotNull(String::toLongOrNull)
+
+        /**
+         * Saves [value] and waits until storage holds it, since a save returns before it is stored (DataStore)
+         * and a backend may only log that it failed. Returns whether it does.
+         */
+        private suspend fun save(key: String, value: String): Boolean {
+            if (key !in unsaved && storage.savedStringFlow(key).first() == value) return true
+            unsaved += key
+            val landed = containNonSuspending(hatchet, "crash marker save") { storage.saveString(key, value) } &&
+                hasLanded(key, value)
+            if (landed) unsaved -= key
+            return landed
+        }
+
+        private suspend fun hasLanded(key: String, value: String): Boolean {
+            val landed = withTimeoutOrNull(LANDING_TIMEOUT) { storage.savedStringFlow(key).first { it == value } }
+            if (landed == null) {
+                hatchet.w("Telemetry crash marker $key was not saved in time; its crashes are not sent now.")
+            }
+            return landed != null
+        }
     }
 
     private fun record(dated: DatedCrash) {
@@ -156,7 +202,6 @@ class CrashTelemetryDrain(
         const val SKIPPED_SUFFIX = ".skipped"
 
         private val LANDING_TIMEOUT = 5.seconds
-        private val FIRST_RETRY = 1.minutes
-        private val LAST_RETRY = 1.hours
+        private val RETRY = 1.minutes
     }
 }

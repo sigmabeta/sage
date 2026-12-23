@@ -59,27 +59,34 @@ scope.launch(dispatchers.disk) { graph.crashTelemetryDrain.run() }
 - **The stack is built from the exception**, never from its printed text: a message can hold a line that looks
   like a frame or a cause. A file from before `structuralStack` has only the text, so less of it is sent: the
   exception's type and the lines shaped like a frame of named code. The types of its causes and suppressed
-  exceptions are lost, and so are frames with unusual names. A cause's message that contains a perfect
-  stack frame can't be told from a real one there.
+  exceptions are lost, and so are frames with unusual names. A perfect stack frame in a cause's message can't
+  be told from a real one there, nor can one in the exception's own message if its `toString()` or
+  `getLocalizedMessage()` is overridden.
 - **The first launch sends nothing.** It sets the marker (`telemetry.crash.reported_through_ms`), so crashes
   from before the app had Telemetry stay on the device.
-- **A crash with consent off is never sent.** The marker moves to the current time when a launch finds consent off
-  and whenever consent is turned on. If storage refuses, that is tried again until it works or the app ends.
-  A crash from earlier in the same run that was not sent yet goes with it.
+- **A crash with consent off is not sent.** The marker moves to the current time when a launch finds consent off
+  and whenever consent is turned on. If storage refuses, that is tried again every minute until it works or
+  the app ends. A crash from earlier in the same run that was not sent yet goes with it. Two gaps remain,
+  where a later launch that finds consent on would send such a crash:
+  - the app ended after consent was turned on and before the marker was saved;
+  - consent was switched off and on so fast that `TelemetryConsent.enabled` never reported the "off".
+- **Call `run()` once per launch.** A second call on the same drain does nothing but log a warning.
+- **Only crashes from before the launch read the consent are sent.** A later one, in a process that lives on,
+  waits for the next launch.
 - **At most once.** A crash is recorded only after storage holds the new marker. So some are not sent at all,
   though their files are still there:
   - the app died between the saved marker and the reporter writing the Event to its queue;
   - the marker was saved, but took longer than 5 seconds. If it was never saved, a later launch sends the crash;
   - the file was written after the drain had listed the files, with an earlier time than one of those.
 - **Clock changes.** A crash stamped later than now is never sent; its time is kept under
-  `telemetry.crash.reported_through_ms.skipped`. If the marker itself is later than now, it goes back to now
-  and that launch sends nothing.
+  `telemetry.crash.reported_through_ms.skipped`. If the marker itself is later than now, it goes back to now,
+  that launch sends nothing, and the crashes it no longer covers are kept there too.
 - **The handler never replaces the platform's own.** The handler installed before it always runs after it,
   even if the report, the logger or memory fails. With none installed it prints the exception, as the JVM would have.
 - **A logger used here must not block in `recentErrors`.** The handler reads it on the crashing thread.
   SAGE's loggers read it without a lock.
 - **The files belong to the crash-log screen.** The drain never changes or deletes one; the reporter keeps
-  the newest 20.
+  the newest 20. Those dated in the future go first, and the one just written always stays.
 - **The time names the file.** A second crash in one millisecond is stamped with the next free one.
 - **The file format and the marker key are fixed.** Installed apps already have them, and an older build must
   still read a newer file: only add fields, with a default. The tests pin both.

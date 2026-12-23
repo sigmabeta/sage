@@ -65,7 +65,9 @@ object TelemetryCrashFields {
     /**
      * The stack of a JVM exception of which only the printed [text] is left: [exceptionClass], then the
      * lines shaped like a frame of named code in a source file. The types of its causes and suppressed
-     * exceptions are lost, because a message can hold a line that looks just like theirs.
+     * exceptions are lost, because a message can hold a line that looks just like theirs. A perfect frame in
+     * a cause's message can't be told from a real one, nor can one in the exception's own message if its
+     * `toString()` or `getLocalizedMessage()` is overridden, so that [text] doesn't start with [message].
      */
     fun printedStack(exceptionClass: String, message: String?, text: String): String {
         val type = exceptionClass(exceptionClass)
@@ -79,7 +81,10 @@ object TelemetryCrashFields {
      *
      * - V8 prints `name: message` first. That is taken off, and [type] is the first line instead. If the
      *   stack doesn't start with the error's [message], where the message ends is unknown and nothing is kept.
-     * - Firefox and Safari print frames only, so there is no first line.
+     *   One case can't be seen: a message cut short at a line break after the error was created. The lines it
+     *   lost are still in the stack, and any that is a perfect frame is sent.
+     * - Firefox and Safari print frames only, so there is no first line. Every one has an `@`, one without a
+     *   name too; Safari left it out there until 2021, and a stack that starts so is not kept.
      */
     internal fun browserStack(type: String, name: String?, message: String?, stack: String): String {
         val frames = afterMessage(name.orEmpty(), message.orEmpty(), stack)
@@ -159,5 +164,5 @@ object TelemetryCrashFields {
     private val FIREFOX_FRAME = Regex("""^(\s*$FIREFOX_FUNCTION)$URL()\s*$""")
 
     // A stack whose first line is a frame, a native one included, has no message in it.
-    private val FRAMES_ONLY = Regex("^$FIREFOX_FUNCTION(?:[A-Za-z][A-Za-z0-9+.-]*://|\\[native code])")
+    private val FRAMES_ONLY = Regex("^$FIREFOX_FUNCTION(?:[A-Za-z][A-Za-z0-9+.-]*://|\\[native code\\])")
 }

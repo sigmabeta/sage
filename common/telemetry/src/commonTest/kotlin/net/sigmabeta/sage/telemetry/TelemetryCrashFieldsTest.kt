@@ -106,6 +106,8 @@ class TelemetryCrashFieldsTest {
             "open@https://…/app.js:12:345\n@https://…/app.js:7:8\nglobal code@https://…/app.js:9:1",
             browserStack("TypeError", "Secret Title", stack),
         )
+        // An anonymous function on top.
+        assertEquals("@https://…/app.js:7:8", browserStack("Error", "x", "@https://app.example.org/app.js:7:8"))
     }
 
     @Test

@@ -177,6 +177,22 @@ class FileCrashReporterTest {
     }
 
     @Test
+    fun `reports dated in the future make room for new ones`() {
+        crashDir.mkdirs()
+        (1_001..1_020).forEach { File(crashDir, "crash-$it.json").writeText("{}") }
+        var clock = 0L
+        reporter(now = { clock }).install()
+
+        repeat(2) {
+            clock = 5L + it
+            crash()
+        }
+
+        val expected = (1_003..1_020).map { "crash-$it.json" } + "crash-5.json" + "crash-6.json"
+        assertEquals(expected.toSet(), crashDir.list().orEmpty().toSet())
+    }
+
+    @Test
     fun `a failed write leaves no temporary file behind`() {
         // A non-empty directory with the report's name makes the final move fail.
         File(crashDir, "crash-5.json/occupied").mkdirs()

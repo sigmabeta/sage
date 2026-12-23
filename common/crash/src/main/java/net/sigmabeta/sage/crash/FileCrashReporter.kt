@@ -11,7 +11,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The [CrashReporter] for Android, desktop and server: each uncaught exception becomes a file
- * `crash-<epoch ms>.json` in [crashDir], and the newest [MAX_REPORTS] are kept.
+ * `crash-<epoch ms>.json` in [crashDir], and the newest [MAX_REPORTS] are kept, those
+ * dated in the future going first.
  *
  * The process may be dying, so the handler writes on the crashing thread and is done before the handler
  * installed before it runs. `Storage` can't be used here: its saves may still be pending when the process
@@ -79,8 +80,17 @@ class FileCrashReporter(
         // The time names the file, so a second crash in one millisecond is stamped with the next free one.
         val timestampMs = generateSequence(report.timestampMs) { it + 1 }.first { !fileFor(it).isFile }
         val stamped = json.encodeToString(CrashReport.serializer(), report.copy(timestampMs = timestampMs))
-        AtomicFiles.write(fileFor(timestampMs).toPath(), stamped.encodeToByteArray())
-        CrashReportFiles.reportsIn(crashDir).drop(MAX_REPORTS).forEach { it.delete() }
+        val written = fileFor(timestampMs)
+        AtomicFiles.write(written.toPath(), stamped.encodeToByteArray())
+        prune(keep = written)
+    }
+
+    // A file dated in the future is from before the clock was moved back, so it is no newer than the others.
+    private fun prune(keep: File) {
+        val now = now()
+        val (future, past) = CrashReportFiles.reportsIn(crashDir).filter { it != keep }
+            .partition { CrashReportFiles.timestampOf(it) > now }
+        (past + future).drop(MAX_REPORTS - 1).forEach { it.delete() }
     }
 
     private fun fileFor(timestampMs: Long) = File(crashDir, CrashReportFiles.fileName(timestampMs))

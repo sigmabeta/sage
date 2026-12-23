@@ -119,13 +119,14 @@ fun main() {
 
 A page has no next launch to wait for, so its crashes are sent as they happen, without waiting for the next
 batch. A page also lives on after one: a crash with the same class and top frame is sent once, and at most 20
-are sent in a Session. `attach` waits for the stored
+are sent in a Session. Without a stack the class is all there is, so then one per class is sent. `attach` waits for the stored
 consent, so launch it rather than hold up the start.
 
 Nothing is read from a thrown value that isn't an `Error`. From an `Error`, `name` is sent if it is shaped like a
 type name, so code that sets `name` to a single word of user text still sends that word: don't. The stack is
-kept only if its message can be found and taken off. An app that changes an error's `message` after creating
-it gets no stack in Chromium browsers.
+kept only if its message can be found and taken off, so an app that changes an error's `message` after creating
+it normally gets no stack in Chromium browsers. Don't cut a message short at a line break: the stack still has the
+lines it lost, and any that looks exactly like a frame is sent.
 
 ## Rules to know
 

@@ -12,6 +12,6 @@ internal object CrashReportFiles {
     fun reportsIn(dir: File): List<File> =
         dir.listFiles { file -> file.isFile && NAME.matches(file.name) }.orEmpty().sortedByDescending(::timestampOf)
 
-    private fun timestampOf(file: File): Long =
+    fun timestampOf(file: File): Long =
         NAME.matchEntire(file.name)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
 }
