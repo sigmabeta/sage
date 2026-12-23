@@ -30,5 +30,11 @@ kotlin {
                 implementation(kotlin("test"))
             }
         }
+        named("jvmSharedTest") {
+            dependencies {
+                // The engine apps send Telemetry with, against TestCollector.
+                implementation(libs.ktor.client.okhttp)
+            }
+        }
     }
 }
