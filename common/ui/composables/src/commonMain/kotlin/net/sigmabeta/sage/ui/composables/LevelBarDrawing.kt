@@ -174,17 +174,20 @@ private fun DrawScope.drawLevels(
         val endWidth = levelBarPixel(level.endFraction, bar.width)
         if (endWidth <= 0f) return@forEach
         val endRadius = minOf(maxEndRadius, endWidth / 2f)
+        // A path too narrow for its corners shrinks all of them, so a narrow Level leaves its start
+        // corners to the bar's clip and keeps its end corners whole.
+        val startRadius = if (endWidth < bar.radius + maxEndRadius) 0f else bar.radius
         val clearPath = levelPath(
             width = endWidth + gap,
             bar = bar,
-            startRadius = bar.radius,
+            startRadius = startRadius,
             endRadius = endRadius + gap,
         )
         drawPath(path = clearPath, color = Color.Black, alpha = level.shown, blendMode = clearing(level.shown))
         val shape = levelPath(
             width = endWidth,
             bar = bar,
-            startRadius = bar.radius,
+            startRadius = startRadius,
             endRadius = endRadius,
         )
         withOpacity(level.shown) {

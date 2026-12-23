@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
@@ -33,6 +34,7 @@ import net.sigmabeta.sage.components.Level
 import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.SageComponentStrings
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -58,15 +60,15 @@ class LevelBarAppearanceUiTest {
         onToggleLevel = { SageAction.Noop },
     )
 
-    private fun ComposeUiTest.render(initial: LevelBarListModel) {
+    private fun ComposeUiTest.render(initial: LevelBarListModel, width: Dp = 412.dp, density: Float = DENSITY) {
         model = initial
         mainClock.autoAdvance = false
         setContent {
             MaterialTheme {
                 colors = MaterialTheme.colorScheme
                 ProvideSageRenderers(MapStringProvider(SageComponentStrings.english) { it.toString() }) {
-                    CompositionLocalProvider(LocalDensity provides Density(DENSITY)) {
-                        Box(Modifier.width(412.dp).background(colors.background).testTag(ROW)) {
+                    CompositionLocalProvider(LocalDensity provides Density(density)) {
+                        Box(Modifier.width(width).background(colors.background).testTag(ROW)) {
                             LevelBarListItem(model, ActionSink { }, Modifier, PaddingValues(horizontal = 16.dp))
                         }
                     }
@@ -122,6 +124,24 @@ class LevelBarAppearanceUiTest {
             (end..end + gap).map { pixels[it, middle] },
             "the gap, then Budget",
         )
+    }
+
+    @Test
+    fun `a narrow Level's end is rounded by half its width`() = runComposeUiTest {
+        val narrow = Level(id = "used", label = "Used", value = 4.0, valueText = "4 GB")
+        render(bar().copy(levels = persistentListOf(narrow)), width = 64.dp, density = 8f)
+        val graphic = bounds(LEVEL_BAR_GRAPHIC_TAG)
+        assertEquals(32 * 8f, graphic.width, "the Level is 4 dp wide")
+        val pixels = row()
+        val radius = 2 * 8f
+        (2..12).forEach { line ->
+            val y = (graphic.top + 4 * 8f).toInt() + line
+            // The bar's own corner hides the first columns, and the gap clears what is past the end.
+            val end = (20..40).first { !channelsNearlyEqual(colors.primary, pixels[graphic.left.toInt() + it, y], 85) }
+            val fromCentre = radius - line - 0.5f
+            val arc = radius + sqrt(radius * radius - fromCentre * fromCentre)
+            assertEquals(arc, end.toFloat(), 1f, "the end of line $line")
+        }
     }
 
     @Test
