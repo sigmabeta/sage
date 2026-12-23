@@ -5,15 +5,19 @@ import net.sigmabeta.sage.plugins.desktop.PrepareSystemJvmJpackage
 import net.sigmabeta.sage.plugins.desktop.explicitPackageBuildVersion
 import net.sigmabeta.sage.plugins.desktop.explicitPackageVersion
 import net.sigmabeta.sage.plugins.desktop.hostPackageOs
+import net.sigmabeta.sage.plugins.desktop.runtimeImageModules
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import net.sigmabeta.sage.plugins.versioning.releaseAppVersion
 import org.gradle.api.Project
 import org.gradle.api.internal.project.ProjectInternal
+import org.gradle.api.tasks.JavaExec
 import org.gradle.testfixtures.ProjectBuilder
 import org.jetbrains.compose.ComposeExtension
 import org.jetbrains.compose.desktop.DesktopExtension
+import org.jetbrains.compose.desktop.application.dsl.JvmApplication
 import org.jetbrains.compose.desktop.application.dsl.JvmApplicationDistributions
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import java.io.File
@@ -58,18 +62,20 @@ class SageDesktopAppPluginTest {
         }
 
     /**
-     * A Compose desktop application in [dir], configured by [sageDesktopApp] and [distributions], with its
-     * afterEvaluate run.
+     * A Compose desktop application in [dir], configured by [sageDesktopApp], [application] and [distributions], with
+     * its afterEvaluate run.
      */
     private fun packagedApp(
         dir: File,
         sageDesktopApp: SageDesktopAppExtension.() -> Unit = {},
+        application: JvmApplication.() -> Unit = {},
         distributions: JvmApplicationDistributions.() -> Unit = {},
     ): Project =
         desktopApp(dir, "org.jetbrains.kotlin.jvm", "org.jetbrains.kotlin.plugin.compose", "org.jetbrains.compose").also { project ->
             sageDesktopApp(project.extensions.getByType(SageDesktopAppExtension::class.java))
             project.extensions.getByType(ComposeExtension::class.java).extensions.getByType(DesktopExtension::class.java).application {
                 mainClass = "com.example.desktop.MainKt"
+                application(this)
                 nativeDistributions {
                     targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Dmg, TargetFormat.Msi)
                     distributions()
@@ -265,6 +271,71 @@ class SageDesktopAppPluginTest {
                 assertFalse("--icon" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
             }
         }
+    }
+
+    private fun Project.jlink(): AbstractJLinkTask = tasks.getByName("createRuntimeImage") as AbstractJLinkTask
+
+    @Test
+    fun `the runtime image gets every module of a listing but the image tools and incubators`() {
+        val listing = "java.base@25.0.5.1\njava.desktop@25.0.5.1\r\njdk.incubator.vector@25.0.5.1\njdk.jlink@25.0.5.1\n" +
+            "jdk.jpackage@25.0.5.1\njdk.unsupported\n\n"
+
+        assertEquals(listOf("java.base", "java.desktop", "jdk.unsupported"), runtimeImageModules(listing))
+    }
+
+    @Test
+    fun `the runtime image holds the building JDK's modules by default and with includeAllModules`() {
+        listOf<JvmApplicationDistributions.() -> Unit>(
+            {},
+            { includeAllModules = true },
+            {
+                includeAllModules = true
+                modules("java.sql")
+            },
+        ).forEach { distributions ->
+            val jlink = packagedApp(tempDir(), distributions = distributions).jlink()
+
+            assertFalse(jlink.includeAllModules.get())
+            val modules = jlink.modules.get()
+            assertTrue(modules.containsAll(listOf("java.base", "java.desktop", "java.sql", "java.naming", "jdk.unsupported")), modules.toString())
+            assertTrue(modules.none { it == "jdk.jlink" || it == "jdk.jpackage" || it.startsWith("jdk.incubator.") }, modules.toString())
+        }
+    }
+
+    @Test
+    fun `an app that lists modules gets those, as Compose adds them up`() {
+        val added = packagedApp(tempDir()) { modules("java.sql") }.jlink()
+        assertFalse(added.includeAllModules.get())
+        assertEquals(listOf("java.base", "java.desktop", "java.logging", "jdk.crypto.ec", "java.sql"), added.modules.get())
+
+        val replaced = packagedApp(tempDir()) { modules = arrayListOf("java.base", "java.desktop") }.jlink()
+        assertEquals(listOf("java.base", "java.desktop"), replaced.modules.get())
+    }
+
+    @Test
+    fun `the app's own run and its packaged launchers allow native access, once`() {
+        val option = "--enable-native-access=ALL-UNNAMED"
+        fun Project.assertAllowsNativeAccess(expected: List<String>) {
+            listOf("createDistributable", "createReleaseDistributable").forEach { name ->
+                assertEquals(expected, jpackage(name).launcherJvmArgs.get().filter { "native-access" in it }, name)
+            }
+            assertEquals(expected, (tasks.getByName("run") as JavaExec).jvmArgs.orEmpty().filter { "native-access" in it })
+        }
+
+        packagedApp(tempDir()).assertAllowsNativeAccess(listOf(option))
+        packagedApp(tempDir(), application = { jvmArgs(option) }).assertAllowsNativeAccess(listOf(option))
+        packagedApp(tempDir(), application = { jvmArgs("--enable-native-access=demo") })
+            .assertAllowsNativeAccess(listOf("--enable-native-access=demo", option))
+        packagedApp(tempDir(), application = { jvmArgs("--enable-native-access=demo,ALL-UNNAMED") })
+            .assertAllowsNativeAccess(listOf("--enable-native-access=demo,ALL-UNNAMED"))
+    }
+
+    @Test
+    fun `Compose without a desktop application gets none from the plugin`() {
+        val project = desktopApp(tempDir(), "org.jetbrains.kotlin.jvm", "org.jetbrains.kotlin.plugin.compose", "org.jetbrains.compose")
+        (project as ProjectInternal).evaluate()
+
+        assertTrue(project.tasks.withType(AbstractJPackageTask::class.java).isEmpty())
     }
 
     @Test

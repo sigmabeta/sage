@@ -229,6 +229,21 @@ class SageDesktopAppBuildTest {
     }
 
     @Test
+    fun `the runtime image's modules are listed when a task needs them, from a cached configuration too`() {
+        project(DESKTOP_APP + PRINT_RUNTIME_MODULES)
+
+        val first = run("printRuntimeModules")
+        val second = run("printRuntimeModules")
+
+        assertTrue("Reusing configuration cache." in second.output, second.output)
+        listOf(first, second).forEach { result ->
+            val modules = result.output.lines().single { it.startsWith("modules=") }.substringAfter('=').split(' ')
+            assertTrue("java.base" in modules && "java.desktop" in modules && "java.sql" in modules, modules.toString())
+            assertTrue("jdk.jlink" !in modules && "jdk.jpackage" !in modules, modules.toString())
+        }
+    }
+
+    @Test
     fun `an app without packaging, or without Compose, still builds its version`() {
         project(
             """
@@ -285,6 +300,19 @@ class SageDesktopAppBuildTest {
                 tasks.register("printPackageVersion") {
                     inputs.property("packageVersion", packageVersion)
                     doLast { println("packageVersion=" + packageVersion.get()) }
+                }
+            }
+        """
+
+        /** A task that prints `createRuntimeImage`'s modules when it runs, without the jars scheduling that task needs. */
+        val PRINT_RUNTIME_MODULES = """
+
+            afterEvaluate {
+                val runtimeModules = tasks.named<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask>("createRuntimeImage")
+                    .flatMap { it.modules }
+                tasks.register("printRuntimeModules") {
+                    inputs.property("runtimeModules", runtimeModules)
+                    doLast { println("modules=" + runtimeModules.get().joinToString(" ")) }
                 }
             }
         """

@@ -3,6 +3,7 @@ import net.sigmabeta.sage.plugins.buildinfo.defaults
 import net.sigmabeta.sage.plugins.buildinfo.registerGenerateBuildInfo
 import net.sigmabeta.sage.plugins.components.SageJava
 import net.sigmabeta.sage.plugins.desktop.GenerateDesktopBuildInfo
+import net.sigmabeta.sage.plugins.desktop.configureDesktopRuntime
 import net.sigmabeta.sage.plugins.desktop.packageVersionFrom
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import org.gradle.api.Plugin
@@ -43,6 +44,8 @@ abstract class SageDesktopAppExtension : BuildInfoSettings {
  *   `org.jetbrains.kotlin.multiplatform`.
  * - When `org.jetbrains.compose` is applied, versions the jpackage tasks from the desktop version, unless the
  *   app's `nativeDistributions` block sets a version itself.
+ * - Then also puts every module the building JDK can link into the runtime image, unless the app lists its own, and
+ *   allows native access in the app's JVM arguments.
  *
  * It applies no Kotlin, Compose or packaging plugin: the module keeps `sage.jvm` (or its own base), the Compose
  * plugins and its `compose.desktop.application {}` block, if it packages at all. Only a release reads git for the
@@ -74,6 +77,7 @@ class SageDesktopAppPlugin : Plugin<Project> {
             val desktopVersion = extensions.getByType<SageAppVersionExtension>().desktop
             pluginManager.withPlugin("org.jetbrains.compose") {
                 packageVersionFrom(desktopVersion.map { it.packageVersion })
+                configureDesktopRuntime()
                 configureLinuxSystemJvmPackages(app)
             }
         }
