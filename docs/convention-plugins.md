@@ -245,6 +245,11 @@ variable.
 | `sage.desktop.app` | `TelemetryBuildConfig.kt` in the main source set (`generateTelemetryConfig`) | `internal object TelemetryBuildConfig` in `buildInfoPackage`, with `val URL: String` and `val TOKEN: String` |
 | `sage.js.app` | `telemetry-config.js`, next to `index.html` in both distributions and the dev server (`generateTelemetryConfig`) | `globalThis.sageTelemetry = Object.freeze({"url": "…", "token": "…"});` |
 
+**Reading it.** `:common:telemetry` turns each into a `TelemetryEndpoint`: `androidTelemetryEndpoint(context)`,
+`browserTelemetryEndpoint()`, and on desktop `TelemetryEndpoint(TelemetryBuildConfig.URL, TelemetryBuildConfig.TOKEN)`. An
+app needs no parser of its own; see [Integrating it](../common/telemetry/README.md#integrating-it). The URL is used as
+written, with its path (`https://collector.example.com/v1/logs`).
+
 **Android: the `release` build type only.** Every other build type gets a blank asset even when both variables are set.
 The build type's exact name decides, so a `benchmark` type made with `initWith(release)` is blank too, and so are the
 types a baseline profile plugin adds. Product flavours of `release` do get the values. Desktop and browser apps have no

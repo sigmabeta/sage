@@ -12,7 +12,7 @@ text leaves the device. See
 
 | File | What it is |
 | --- | --- |
-| `Telemetry.kt` | `interface Telemetry`: `recordAppOpen`, `recordScreenView(destination)`, `recordError(operation)`, `recordCrash(crash)`, `recordSearch(resultCount, destination)`, `recordAction(action, detail)` and `record(event)` for the app's own Events. Every path checks consent, returns at once and never throws. `recordError` and `recordCrash` return whether consent let the Event through. A destination is sent as its simple class name only. |
+| `Telemetry.kt` | `interface Telemetry`: `recordAppOpen`, `recordScreenView(destination)`, `recordError(operation)`, `recordCrash(crash)`, `recordSearch(resultCount, destination)`, `recordAction(action, detail)` and `record(event)` for the app's own Events. Every path checks consent, returns at once and never throws. `recordError` and `recordCrash` return whether the Event was recorded: not with consent off or in a silent build. `isReporting` says whether this is a Reporting build. A destination is sent as its simple class name only. |
 | `TelemetryAction.kt` | `interface TelemetryAction`, implemented by the app's enum of allowed actions. `recordAction` accepts only enum entries. |
 | `TelemetryDetail.kt` | An action's detail. `TelemetryDetail.of(…)` takes enums and booleans and nothing else: `album`, `on`, `kind=album`, `large_font=on`. |
 | `TelemetryConsent.kt` | `interface TelemetryConsent` (`enabled`, `isEnabled()`, `setEnabled()`) and `AlwaysOnTelemetryConsent` for servers. |
@@ -20,6 +20,7 @@ text leaves the device. See
 | `InstallIdStore.kt` | The Install id: a random UUID made on first read and kept under `telemetry.install_id`. |
 | `TelemetrySession.kt` | This launch's Session id, in memory only. |
 | `TelemetryEndpoint.kt` | The collector's URL and write token. A blank URL turns reporting off; `toString()` hides the token. |
+| `androidTelemetryEndpoint(context)`, `browserTelemetryEndpoint()`, `serverTelemetryEndpoint(environment)` | Read the endpoint the build or the server was given; blank when it was given none. They never throw and log nothing. |
 | `TelemetryResourceAttributes.kt` | `TelemetryPlatform` (`android`, `desktop`, `web`, `server`) and `TelemetryDevice`. They are sent with every Event as `session.id`, `app.platform`, `os.version`, `device.model.identifier`, `device.abi` and `telemetry.schema_version`; a blank fact is sent as `unknown`. |
 | `androidTelemetryDevice()`, `jvmTelemetryDevice(platform)`, `browserTelemetryDevice()` | The device facts, one function per platform source set. |
 | `TelemetryReporter.kt` | One launch's reporter. `telemetry` and `analytics` are usable at once; `start()` waits for the Install id and the stored consent, records `app_open` (never on a `SERVER`) and starts sending. |
@@ -30,7 +31,7 @@ text leaves the device. See
 | `TelemetryHatchet.kt` | `TelemetryHatchet` decorates a fixed-tag logger (the browser's); `withoutTelemetry()` is a logger's view that forwards nothing. |
 | `TelemetryJvmHatchet.kt`, `TelemetryAndroidHatchet.kt` | The desktop/server and Android loggers. They subclass SAGE's so each line keeps its caller's tag. |
 | `TelemetryBindings.kt` | Opt-in Metro containers: `TelemetryBindings`, plus `StoredTelemetryConsentBindings` (apps with a UI) or `AlwaysOnTelemetryConsentBindings` (servers). |
-| `SinkTelemetry.kt`, `DeferredTelemetrySink.kt`, `ContentFreeAnalytics.kt`, `ErrorEvents.kt`, `OncePerSession.kt`, `UnforwardedHatchet.kt` | *internal*. The facade over the reporter's sink; the holder for Events recorded with consent on before the reporter is up (the first 64); the `Analytics` that sends type names only; the loggers' unforwarded view. `ErrorEvents` is the once-per-operation rule and cap, shared by the forwarder and `Analytics.logError`; each has its own count. `OncePerSession` is the limit under it, and under `PendingCrashes`. |
+| `SinkTelemetry.kt`, `DeferredTelemetrySink.kt`, `ErrorAnalytics.kt`, `ErrorEvents.kt`, `OncePerSession.kt`, `UnforwardedHatchet.kt` | *internal*. The facade over the reporter's sink; the holder for Events recorded with consent on before the reporter is up (the first 64); the `Analytics` that sends errors only; the loggers' unforwarded view. `ErrorEvents` is the once-per-operation rule and cap, shared by the forwarder and `Analytics.logError`; each has its own count. `OncePerSession` is the limit under it, and under `PendingCrashes`. |
 | `ContainedFailure.kt` | `containFailure` and `containNonSuspending`: run code that must not take the app down. For SAGE modules that feed Telemetry, not for apps. |
 | `consumer-rules.pro` | Keeps the class names Telemetry sends, in consumers' R8 builds. |
 
@@ -58,65 +59,203 @@ fun Telemetry.recordImportFinished(files: Long) =
 
 ## Integrating it
 
-Every app does the same four things:
+### 1. Dependencies
 
-1. List `TelemetryBindings` and one consent container in the graph's `bindingContainers`. The graph
-   must already bind `Storage`; the stored-consent container also needs the app's `CoroutineScope` and
-   `Hatchet`.
-2. Provide one `TelemetryReporter`, `@SingleIn(AppScope::class)`, with the platform's row below.
-3. Make one `TelemetryErrorForwarder` and give it to the app's logger.
-4. At launch, call `reporter.start()` and `errorForwarder.attach(reporter.telemetry)`.
+In the app module, which applies the Metro plugin (`alias(libs.plugins.metro)`) for its graph:
 
 ```kotlin
-@Provides
-@SingleIn(AppScope::class)
-fun provideTelemetryReporter(/* the graph's bindings */): TelemetryReporter = TelemetryReporter(
-    serviceName = "sage-sample",
-    endpoint = TelemetryEndpoint(url = endpointUrl, token = endpointToken), // blank unless a Reporting build
-    device = jvmTelemetryDevice(TelemetryPlatform.DESKTOP),
-    session = session,
-    installIdStore = installIdStore,
-    consent = consent,
-    appInfo = appInfo,
-    httpClient = { HttpClient(OkHttp) },
-    fileSystem = FileSystem.SYSTEM,
-    queuePath = File(appDataDir, "telemetry/queue.jsonl").toOkioPath(),
-    scope = scope,
-    dispatchers = dispatchers,
-    hatchet = hatchet,
-)
+implementation(libs.sage.common.telemetry)
+implementation(libs.sage.common.di)                   // AppScope
+implementation(libs.sage.common.crash)                // Android, desktop, server
+implementation(libs.sage.common.coroutines.bindings)  // unless the graph has its own SageDispatchers and CoroutineScope
+implementation(libs.ktor.client.okhttp)               // Android, desktop, server; the browser uses libs.ktor.client.js
 ```
+
+The browser needs [two more](#browser).
+
+### 2. The endpoint
+
+Turn on `telemetryEndpoint` in the app module, as [Telemetry endpoint](../../docs/convention-plugins.md#telemetry-endpoint)
+describes. An app that already has a task writing its own `telemetry.properties` must delete that task, and its use of any
+Gradle property for the endpoint, first: the app must have one such asset, and the plugin's is blank in every build type
+but `release`. Then read it with the platform's function:
+
+| | Setting | Endpoint |
+| --- | --- | --- |
+| Android | `sageAndroidApp { telemetryEndpoint = true }` | `androidTelemetryEndpoint(context)` |
+| Desktop | `sageDesktopApp { telemetryEndpoint = true }` | `TelemetryEndpoint(TelemetryBuildConfig.URL, TelemetryBuildConfig.TOKEN)` |
+| Browser | `sageJsApp { telemetryEndpoint = true }`, and the script tag in `index.html` | `browserTelemetryEndpoint()` |
+| Server | none: `SAGE_TELEMETRY_URL` and `SAGE_TELEMETRY_TOKEN` where it runs | `serverTelemetryEndpoint(System::getenv)` |
+
+All four are blank, and the app silent, when nothing was given. The URL is used as written, so give the whole path, without
+a slash at the end: `https://collector.example.com/v1/logs`.
+
+### 3. The graph
+
+List `TelemetryBindings`, one consent container, and `CrashBindings` where there is one. They need these bindings
+from the graph:
+
+| Binding | Where it comes from |
+| --- | --- |
+| `Storage` | `:common:storage:common`; it must outlive a restart |
+| `SageDispatchers`, `CoroutineScope` | [`:common:coroutines-bindings`](../coroutines-bindings/README.md): `JvmDispatcherBindings` (the browser: `AllDefaultDispatcherBindings`) and `AppScopeBindings` |
+| `AppInfo` | the build's version and branch, sent with every Event: Android `readAppInfo` ([`:common:appinfo`](../appinfo/README.md)), desktop `DesktopBuildInfo`, browser `WebBuildInfo`, server its jar's [`Implementation-Version`](../../docs/app-versioning.md) |
+| `Hatchet` | the platform's Telemetry logger, below |
+
+**Remove the app's own `Analytics` provider.** `TelemetryBindings` binds one, and Metro refuses two.
+
+A desktop app's bindings:
+
+```kotlin
+@SingleIn(AppScope::class)
+@DependencyGraph(
+    AppScope::class,
+    bindingContainers = [
+        JvmDispatcherBindings::class,
+        AppScopeBindings::class,
+        TelemetryBindings::class,
+        StoredTelemetryConsentBindings::class,
+        CrashBindings::class,
+        MyTelemetryBindings::class,
+        MyPlatformBindings::class, // Storage, AppInfo, CrashDirectory
+    ],
+)
+interface MyGraph {
+    val crashReporter: CrashReporter
+    val crashTelemetryDrain: CrashTelemetryDrain
+    val telemetryReporter: TelemetryReporter
+    val errorForwarder: TelemetryErrorForwarder
+    val scope: CoroutineScope
+    val dispatchers: SageDispatchers
+}
+
+@BindingContainer
+object MyTelemetryBindings {
+    // One for the app: it counts what it has sent, and the logger and the launch code must share it.
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideErrorForwarder(): TelemetryErrorForwarder = TelemetryErrorForwarder()
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideHatchet(errorForwarder: TelemetryErrorForwarder): Hatchet = TelemetryJvmHatchet("MyApp", errorForwarder)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideTelemetryReporter(
+        session: TelemetrySession,
+        installIdStore: InstallIdStore,
+        consent: TelemetryConsent,
+        appInfo: AppInfo,
+        scope: CoroutineScope,
+        dispatchers: SageDispatchers,
+        hatchet: Hatchet,
+    ): TelemetryReporter = TelemetryReporter(
+        serviceName = "my-app",
+        endpoint = TelemetryEndpoint(TelemetryBuildConfig.URL, TelemetryBuildConfig.TOKEN),
+        device = jvmTelemetryDevice(TelemetryPlatform.DESKTOP),
+        session = session,
+        installIdStore = installIdStore,
+        consent = consent,
+        appInfo = appInfo,
+        httpClient = { HttpClient(OkHttp) },
+        fileSystem = FileSystem.SYSTEM,
+        queuePath = File(appDataDir, "telemetry/queue.jsonl").toOkioPath(),
+        scope = scope,
+        dispatchers = dispatchers,
+        hatchet = hatchet,
+    )
+}
+```
+
+What differs by platform:
 
 | | Android | Desktop | Browser | Server |
 | --- | --- | --- | --- | --- |
 | `device` | `androidTelemetryDevice()` | `jvmTelemetryDevice(DESKTOP)` | `browserTelemetryDevice()` | `jvmTelemetryDevice(SERVER)` |
-| Logger | `TelemetryAndroidHatchet(enabled, "MyApp", forwarder)` | `TelemetryJvmHatchet("MyApp", forwarder)` | `TelemetryHatchet(ConsoleHatchet("MyApp"), forwarder)` | `TelemetryJvmHatchet("my-server", forwarder)` |
-| Engine | OkHttp | OkHttp | `Js` | any JVM engine |
-| File system | `FileSystem.SYSTEM` | `FileSystem.SYSTEM` | an in-memory one | `FileSystem.SYSTEM` |
+| Logger | `TelemetryAndroidHatchet(enabled, "MyApp", errorForwarder)` | `TelemetryJvmHatchet("MyApp", errorForwarder)` | `TelemetryHatchet(ConsoleHatchet("MyApp"), errorForwarder)` | `TelemetryJvmHatchet("my-server", errorForwarder)` |
+| Engine | `OkHttp` | `OkHttp` | `Js` | `OkHttp`, or any JVM engine |
+| File system | `FileSystem.SYSTEM` | `FileSystem.SYSTEM` | `FakeFileSystem()` | `FileSystem.SYSTEM` |
 | Queue | `filesDir/telemetry/queue.jsonl` | `<app data>/telemetry/queue.jsonl` | `/telemetry/queue.jsonl` | `<data dir>/telemetry/queue.jsonl` |
 | Consent container | stored | stored | stored | always on |
 | Start it in | `Application.onCreate` | `main` | `main`, once the graph exists | `main` |
 
-- **Browser.** The queue lives in memory, so unsent Events are lost with the tab. The Install id and
-  the consent persist in the app's `Storage`.
-- **Crashes.** Android, desktop and server add [`:common:crash`](../crash/README.md), which on Android can also
-  send [native crashes and ANRs](../crash/README.md#native-crashes-and-anrs). The browser needs
-  nothing more than the listeners below.
-- **Server.** It sends errors and crashes and never `app_open`: the reporter doesn't record it, and the server's own
-  code must not call `recordAppOpen()`. It has no consent switch. It still needs a `Storage` that
-  outlives a restart (`PropertiesFileStorage`), or each start gets a new Install id. Its endpoint comes
-  from its own running configuration, never from the build.
+### 4. At launch
 
-### Browser crashes
+```kotlin
+graph.crashReporter.install() // first, so a failing start is seen
+graph.telemetryReporter.start()
+graph.errorForwarder.attach(graph.telemetryReporter.telemetry)
+graph.scope.launch(graph.dispatchers.disk) { graph.crashTelemetryDrain.run() }
+```
+
+Do this in every build, a silent one too; see [`:common:crash`](../crash/README.md), which also says where the crash files
+go and how Android sends [native crashes and ANRs](../crash/README.md#native-crashes-and-anrs). An app with a UI then adds the
+switch: [Privacy and Telemetry consent](../ui/settings-screen/README.md#privacy-and-telemetry-consent).
+
+### Server
+
+It sends errors and crashes and never `app_open`: the reporter doesn't record it, and the server's own code must not call
+`recordAppOpen()`. It lists `AlwaysOnTelemetryConsentBindings` and has no switch. It still needs a `Storage` that outlives a
+restart (`PropertiesFileStorage`), or each start gets a new Install id. Its endpoint comes from where it runs, never from
+the build. A server that starts builds itself must read it from its configuration file and make its own
+`TelemetryEndpoint`, so that no build inherits the variables.
+
+### Browser
+
+okio has no file system for the browser, so the queue lives in memory, in okio's `FakeFileSystem`, and unsent Events are
+lost with the tab. The Install id and the consent persist in the app's `Storage`. In `jsMain`:
+
+```kotlin
+implementation(libs.okio.fakefilesystem)
+npm("os-browserify", "0.3.0")
+```
+
+okio's bundle asks for three Node modules that webpack doesn't supply, so add `webpack.config.d/okio-node-polyfills.js`:
+
+```js
+config.resolve = config.resolve || {};
+config.resolve.fallback = config.resolve.fallback || {};
+config.resolve.fallback.path = false;
+config.resolve.fallback.fs = false;
+// okio calls os.tmpdir() while it loads, so this one must exist.
+config.resolve.fallback.os = require.resolve('os-browserify/browser');
+```
+
+The crash listeners must be there before the graph, and they need the logger. So `main` makes the logger and passes it in,
+and the graph has no provider for it:
+
+```kotlin
+@DependencyGraph.Factory
+fun interface Factory {
+    fun create(@Provides hatchet: Hatchet): MyWebGraph
+}
+```
 
 ```kotlin
 fun main() {
+    val errorForwarder = TelemetryErrorForwarder()
+    val hatchet = TelemetryHatchet(ConsoleHatchet("MyApp"), errorForwarder)
     val crashes = PendingCrashes()
-    installBrowserCrashListeners(crashes, hatchet) // before anything else, so a failing start is seen
-    // … build the graph and start the reporter, then:
-    scope.launch { crashes.attach(graph.telemetryReporter.telemetry, graph.telemetryConsent) }
+    installBrowserCrashListeners(crashes, hatchet) // before the graph, so a failing start is seen
+
+    val graph = createGraphFactory<MyWebGraph.Factory>().create(hatchet)
+    val telemetry = graph.telemetryReporter.telemetry
+    graph.telemetryReporter.start()
+    errorForwarder.attach(telemetry)
+    graph.scope.launch { crashes.attach(telemetry, graph.telemetryConsent) }
+    // … show the app
 }
 ```
+
+The reporter takes `browserTelemetryEndpoint()`, `HttpClient(Js)`, `FakeFileSystem()` and
+`"/telemetry/queue.jsonl".toPath()`.
+
+`ConsoleHatchet` has one fixed tag, which is the `operation` of every error it logs. An operation is sent once a
+Session, so in a browser all logged errors together make one `error` Event. `recordError` and `Analytics.logError` name
+their own operation and are not affected.
+
+### Browser crashes
 
 A page has no next launch to wait for, so its crashes are sent as they happen, without waiting for the next
 batch. A page also lives on after one: a crash with the same class and top frame is sent once, and at most 20
@@ -134,11 +273,12 @@ lines it lost, and any that looks exactly like a frame is sent.
 - **Before consent has loaded, consent is off.** What is recorded in that moment is dropped, not held.
   A stored opt-out therefore never sends anything, `app_open` included.
 - **Turning consent off** stops recording at once; the reporter deletes its queue on the next flush.
-- **No free text.** `recordError` takes a tag, never a message, and a crash keeps no message either. The bound `Analytics` sends type
-  names: no argument of the action that opened a screen, and the simple class name of a screen id that
-  is not an enum. Its `logError` sends an `error` Event with only the operation, under the same
-  once-per-operation rule and cap as logged errors. `:common:analytics-http` on its own is different: it
-  sends `sage.error` with both messages redacted, and `sage.action.details`.
+- **No free text.** `recordError` takes a tag, never a message, and a crash keeps no message either.
+- **The bound `Analytics` sends errors only.** `logError` sends an `error` Event with only the operation, under the same
+  once-per-operation rule and cap as logged errors. The screen views, actions, events and refreshes that SAGE's
+  ViewModels report to it are dropped: every tap would fill the queue and push out crashes. Record screens with
+  `recordScreenView` and the actions you chose with `recordAction`. `:common:analytics-http` on its own is different: it
+  sends all five as `sage.*` events, `sage.error` with both messages redacted.
 - **Failing storage** never reaches the app: it is logged, and consent or the whole launch stays off.
 - **The reporter's own failures** are logged through `withoutTelemetry()` and never become Events.
 - **Stored keys and wire names are fixed.** Installed apps already use them. The tests pin the literals.
@@ -146,8 +286,7 @@ lines it lost, and any that looks exactly like a frame is sent.
 ## Class names in a minified app
 
 `screen` is a class's simple name, and `operation` is usually the name of the class that logged the
-error. This module's `consumer-rules.pro` keeps the names of `SageAction`, `SageEvent` and
-`AnalyticsScreenId` subtypes and of SAGE's own classes. Nothing marks an app's route keys or the
+error. This module's `consumer-rules.pro` keeps the names of SAGE's own classes. Nothing marks an app's route keys or the
 classes that log, so an Android app that uses R8 must keep those names itself:
 
 ```proguard
@@ -155,8 +294,8 @@ classes that log, so an Android app that uses R8 must keep those names itself:
 -keepnames class com.example.myapp.**
 ```
 
-Without it those Events carry obfuscated names that change with every release. Action, detail and enum
-screen names need no rule.
+Without it those Events carry obfuscated names that change with every release. Action and detail
+names need no rule.
 
 A `crash` Event is sent as the minified app sees it:
 
@@ -174,13 +313,14 @@ each release.
 - **Plugins:** `sage.kmp`, `sage.kmp.js`, Metro
 - **Targets:** Android + JVM; JS when built with `-Psage.js`
 - **Source sets:** `commonMain`; `jvmMain`, `androidMain` and `jsMain` for the
-  stack-tagged loggers, the device facts and the browser's crash listeners
+  stack-tagged loggers, the device facts, the endpoint readers and the browser's crash listeners
 - **SAGE dependencies:** `:common:analytics-http`, `:common:logging`, `:common:storage:common` (all
   `api`, in public signatures), `:common:di`; on Android `:android:logging` (`api`), whose
   `AndroidHatchet` the Android logger extends
 - **Tests:** `commonTest` pins the Events, the whole `app_open` request, the storage keys, consent
   loading, server behaviour, error forwarding, crashes and the graph bindings, using Ktor's mock engine and
-  okio's `FakeFileSystem`; `jvmTest` and `androidHostTest` pin the loggers' tags, and `jsTest` the browser listeners. Run them with
+  okio's `FakeFileSystem`; `jvmTest` and `androidHostTest` pin the loggers' tags, `jsTest` the browser listeners, and all three their platform's endpoint reader, on
+  the text the plugins write. Reading the Android asset itself needs a device and has no test. Run them with
   `./gradlew :common:telemetry:check`, and with `-Psage.js=true :common:telemetry:jsTest` for JS.
 - **Split:** the contract and the implementation share this module, an exception to the
   `:api`/`:real` split recorded in ADR 0001: consent and redaction must not vary by app.

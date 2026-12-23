@@ -30,7 +30,7 @@ next launch reads the records. They are in no file here, so a crash-log screen d
 
 ## Integrating it
 
-First integrate `:common:telemetry`. Then, on Android, desktop and server:
+First [integrate `:common:telemetry`](../telemetry/README.md#integrating-it). Then, on Android, desktop and server:
 
 1. List `CrashBindings` in the graph's `bindingContainers`.
 2. Provide a `CrashDirectory`: a directory of the app's own that holds nothing else.
@@ -43,14 +43,14 @@ fun provideCrashDirectory(context: Context): CrashDirectory = CrashDirectory(con
 
 graph.crashReporter.install()
 graph.telemetryReporter.start()
-errorForwarder.attach(graph.telemetryReporter.telemetry)
-scope.launch(dispatchers.disk) { graph.crashTelemetryDrain.run() }
+graph.errorForwarder.attach(graph.telemetryReporter.telemetry)
+graph.scope.launch(graph.dispatchers.disk) { graph.crashTelemetryDrain.run() }
 ```
 
 | | Android | Desktop | Server | Browser |
 | --- | --- | --- | --- | --- |
 | Directory | `filesDir/crashes` | `<app data>/crashes` | `<data dir>/crashes`, kept across restarts | none |
-| Start it in | `Application.onCreate` | `main` | `main` | see [Browser crashes](../telemetry/README.md#browser-crashes) |
+| Start it in | `Application.onCreate` | `main` | `main` | see [Browser](../telemetry/README.md#browser) |
 
 - **Server and desktop.** An uncaught exception on a thread other than `main` doesn't end a JVM. Its
   report is written at once but sent at the next start.
