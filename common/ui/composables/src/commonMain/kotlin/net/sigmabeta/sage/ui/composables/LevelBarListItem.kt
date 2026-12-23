@@ -61,7 +61,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -73,13 +72,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
 import kotlin.math.roundToInt
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.Level
 import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.ui.composables.subs.labeledRowPadding
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
+import net.sigmabeta.sage.ui.composables.utils.focusAreaOutset
 
 internal const val LEVEL_BAR_BAR_TAG = "LevelBarListItem.bar"
 internal const val LEVEL_BAR_START_LABEL_TAG = "LevelBarListItem.startLabel"
@@ -385,7 +384,7 @@ private fun LevelBarLegend(
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalOutset(LEGEND_OUTSET)
+                .focusAreaOutset(start = LEGEND_OUTSET, end = LEGEND_OUTSET)
                 .clipSides(),
         ) {
             levels.forEachIndexed { index, level ->
@@ -542,16 +541,6 @@ private fun LevelBarSwatch(color: Color, motion: LevelBarLevelMotion) {
 private fun Modifier.clipSides(): Modifier = drawWithContent {
     // Skia ignores a clip with infinite edges, so this leaves the legend's own height free on each side.
     clipRect(top = -size.height, bottom = size.height * 2) { this@drawWithContent.drawContent() }
-}
-
-/** Lays this child out 8 dp wider on each side than the width it reports to its parent. */
-private fun Modifier.horizontalOutset(outset: Dp): Modifier = layout { measurable, constraints ->
-    val outsetPx = outset.roundToPx()
-    val extra = outsetPx * 2
-    val placeable = measurable.measure(constraints.offset(horizontal = extra))
-    layout((placeable.width - extra).coerceAtLeast(0), placeable.height) {
-        placeable.place(-outsetPx, 0)
-    }
 }
 
 private fun DrawScope.drawLevelBar(

@@ -70,7 +70,7 @@ private fun PaddingValues.focusAreaShortfall(): Dp =
     (MIN_INNER_PADDING - calculateEndPadding(LocalLayoutDirection.current) / 2).coerceAtLeast(0.dp)
 
 /** Measures and draws the content wider than the space it reports, by [start] and [end]. */
-private fun Modifier.focusAreaOutset(start: Dp, end: Dp): Modifier =
+internal fun Modifier.focusAreaOutset(start: Dp, end: Dp): Modifier =
     if (start == 0.dp && end == 0.dp) {
         this
     } else {
