@@ -13,6 +13,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.navigator.Navigator
 import kotlin.test.Test
+import cafe.adriel.voyager.navigator.NavigatorDisposeBehavior
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
@@ -223,3 +224,33 @@ class PerScreenViewModelStoreTest {
         assertEquals(listOf(1, 1), cleared(1))
     }
 }
+
+    @Test
+    fun `a navigator that does not dispose what it replaces keeps the ViewModel of a hidden screen`() =
+        runComposeUiTest {
+            val log = Log()
+            val a = Destination("a", log)
+            val b = Destination("b", log)
+            var shown by mutableStateOf(true)
+            lateinit var navigator: Navigator
+            setContent {
+                // As Voyager's own TabNavigator does.
+                val behavior = NavigatorDisposeBehavior(disposeSteps = false)
+                if (shown) {
+                    Navigator(screens = listOf(a), disposeBehavior = behavior) {
+                        navigator = it
+                        CurrentScreen()
+                    }
+                }
+            }
+            waitForIdle()
+            listOf(b, a).forEach {
+                navigator.replaceAll(it)
+                waitForIdle()
+            }
+            assertEquals(0, log.distinct("a").single().clearedCount, "one view model across both visits")
+
+            shown = false
+            waitForIdle()
+            listOf("a", "b").forEach { assertEquals(1, log.distinct(it).single().clearedCount, it) }
+        }

@@ -45,7 +45,8 @@ internal fun rememberNavigatorScreenStore(
  *
  * - once its screen is no longer in its navigator's stack and has left composition. Whenever a screen
  *   shows or hides, its navigator's stores are checked, so this covers screens that were popped
- *   while covered, and a tab that was restored at its root;
+ *   while covered, and a tab that was restored at its root. A navigator that does not dispose what it
+ *   replaces, as Voyager's `TabNavigator`, keeps those stores instead;
  * - when Voyager disposes its navigator for good;
  * - when the store of the screen around its navigator is released. Voyager does not dispose every nested
  *   navigator: not those inside a tab navigator that is itself nested.
@@ -80,6 +81,8 @@ internal object NavigatorScreenStores : NavigatorDisposable {
     }
 
     private fun releaseLeftStack(navigator: Navigator) {
+        // Voyager's TabNavigator replaces its hidden tabs and does not dispose them.
+        if (!navigator.disposeBehavior.disposeSteps) return
         val id = navigator.id
         val stack = navigator.items.mapTo(mutableSetOf()) { it.key }
         release { it.navigator == id && it.screenKey !in stack && stores.getValue(it).shownCount == 0 }
