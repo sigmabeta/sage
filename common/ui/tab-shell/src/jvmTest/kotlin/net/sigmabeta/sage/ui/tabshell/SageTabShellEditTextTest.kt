@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
@@ -17,6 +19,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cafe.adriel.voyager.core.screen.Screen
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.awaitCancellation
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.EditTextListModel
@@ -65,17 +68,27 @@ class SageTabShellEditTextTest {
             root = root,
         )
 
+    /**
+     * Lets a field take focus and text, but never starts the platform's input session, so no keyboard opens.
+     * On a device one would push the nav bar away from under a tap, in real time and not on the test clock.
+     */
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Composable
+    private fun WithoutSoftKeyboard(content: @Composable () -> Unit) =
+        InterceptPlatformTextInput(interceptor = { _, _ -> awaitCancellation() }, content = content)
+
     @Test
     fun `typed text survives leaving the tab and coming back`() = runComposeUiTest {
         val tabs = listOf(TestTab("Card", CardScreen), TestTab("Other", OtherScreen))
         val topBar = ShellTopBarOptions(menuDescription = "Menu", backDescription = "Back", onMenu = null)
         setContent {
-            MaterialTheme { SageTabShell(tabs = tabs, widthClass = WidthClass.COMPACT, topBar = topBar) }
+            WithoutSoftKeyboard {
+                MaterialTheme { SageTabShell(tabs = tabs, widthClass = WidthClass.COMPACT, topBar = topBar) }
+            }
         }
         settle()
         onNode(hasSetTextAction()).performTextReplacement("Typed text")
         settle()
-        waitForKeyboard()
 
         navItem("Other").performClick()
         settle()

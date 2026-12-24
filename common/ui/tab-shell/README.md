@@ -453,8 +453,9 @@ it, in the harness's `PreviewChrome` shape.
 screen store, and adds `SageTabShellActivityTest`, which recreates its Activity. Run them on a connected
 device with `./gradlew :common:ui:tab-shell:connectedAndroidDeviceTest`; the gate does not. A spec that
 needs the desktop (`SageTabShellDesktopTest`: the window's back keys and keyboard focus) lives in
-`src/jvmTest/desktopOnly`. A shared spec that types and then taps the nav bar calls `waitForKeyboard()`
-first: on a device the soft keyboard pushes the bar up in real time, not on the test clock.
+`src/jvmTest/desktopOnly`. A shared spec that types and then taps the nav bar keeps the soft keyboard
+closed, as `SageTabShellEditTextTest` does with `InterceptPlatformTextInput`: on a device it may push the
+bar up, in real time and not on the test clock.
 
 ## Module facts
 
