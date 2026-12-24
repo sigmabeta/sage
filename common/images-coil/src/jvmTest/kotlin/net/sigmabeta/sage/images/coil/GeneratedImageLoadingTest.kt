@@ -5,6 +5,8 @@ import coil3.decode.DataSource
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import kotlinx.coroutines.test.runTest
+import net.sigmabeta.sage.testing.setUpSkiko
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -13,6 +15,9 @@ import kotlin.test.assertNotNull
 
 class GeneratedImageLoadingTest {
     private val context = PlatformContext.INSTANCE
+
+    @BeforeTest
+    fun setUp() = setUpSkiko()
 
     private suspend fun load(loader: coil3.ImageLoader, url: String): SuccessResult {
         val result = loader.execute(ImageRequest.Builder(context).data(url).build())

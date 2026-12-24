@@ -50,7 +50,9 @@ class SageKmpModulePlugin : Plugin<Project> {
                 (this as ExtensionAware).extensions.configure(
                     KotlinMultiplatformAndroidLibraryExtension::class.java,
                 ) {
-                    compileSdk = SageAndroidSdk.COMPILE_SDK
+                    compileSdk {
+                        version = release(SageAndroidSdk.COMPILE_SDK) { minorApiLevel = SageAndroidSdk.COMPILE_SDK_MINOR }
+                    }
                     buildToolsVersion = SageAndroidSdk.BUILD_TOOLS
                     minSdk = SageAndroidSdk.MIN_SDK
                     // Enable the JVM-host (not on-device) test component for the Android target.

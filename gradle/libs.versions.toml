@@ -7,8 +7,8 @@ androidGradlePlugin = "9.5.3"
 animalSniffer = "1.29.2"
 androidxActivity = "1.13.0"
 androidxAppCompat = "1.8.0"
-androidXComposeAnimationAlpha = "1.12.1"
-androidxComposeBom = "2026.09.00"
+androidXComposeAnimationAlpha = "1.13.1"
+androidxComposeBom = "2026.12.00"
 androidxComposeCompiler = "1.5.15"
 androidxCore = "1.19.1"
 androidxConstraint = "2.2.2"
@@ -23,29 +23,29 @@ androidxTracing = "2.0.5"
 androidxUiautomator = "2.4.1"
 androidxWindowManager = "1.5.1"
 androidxWorkManager = "2.12.0"
-coil = "3.6.3"
+coil = "3.7.0"
 # checker-qual — compileOnly annotations paired with tomlj 1.1.1; keep on the version tomlj's
 # signatures expect rather than bumping independently.
 checkerQual = "3.21.2"
 # Compose Multiplatform lib jars (runtime / foundation / ui / animation / components-resources).
-# Pinned to stable 1.12.2 so these wrap androidx compose 1.12.x — the same version
+# Pinned to stable 1.13.0 so these wrap androidx compose 1.13.x — the same version
 # `androidXComposeAnimationAlpha` forces onto the androidx classpath. The lockstep matters for
 # Modifier.sharedElement: at 1.9.0 the libs compiled against an androidx ~1.8 `sharedElement`
 # signature while the runtime resolved a newer androidx, so Paparazzi screenshot tests of
-# shared-element screens died with NoSuchMethodError. androidx compose 1.12.x declares
-# minCompileSdk=37, which is why build-logic compiles against SDK 37.
+# shared-element screens died with NoSuchMethodError. androidx compose 1.13.x declares
+# minCompileSdk 37 with minor version 1, which is why build-logic compiles against SDK 37.1.
 # After any Compose update, androidx or multiplatform, run :common:ui:tab-shell's
 # ServiceClickDeviceTest on a device (its README says how): the shell relies on a semantics key that
 # Compose marks for internal use, and the gate runs no device tests.
-composeMultiplatform = "1.12.2"
+composeMultiplatform = "1.13.0"
 # JetBrains Compose Gradle plugin — kept in lockstep with the libs above. The 1.9.x plugin breaks
 # against AGP 9's `KotlinMultiplatformAndroidComponentsExtension.onVariant`; 1.11.x+ fixes it.
-composeMultiplatformPlugin = "1.12.2"
-# CMP material3 has no stable release in the 1.12 line either (it is alpha-only), so it is pinned
-# separately to the latest 1.12 alpha that matches the CMP libs above.
-composeMultiplatformMaterial3 = "1.12.0-alpha03"
+composeMultiplatformPlugin = "1.13.0"
+# CMP material3 is versioned on its own: some lines, 1.12 among them, only ever got alphas. Keep it on the
+# release that matches the CMP libs above; 1.13.0 wraps androidx material3 1.5.0, the one the BOM brings.
+composeMultiplatformMaterial3 = "1.13.0"
 # Compose Hot Reload, which the Compose Multiplatform Gradle plugin applies with it. The plugin only
-# prefers its bundled 1.2.0, so this newer one on the build-logic classpath wins; 1.3.0 is the first
+# prefers the version it bundles (1.3.0 since plugin 1.13.0), so a newer one here wins; 1.3.0 is the first
 # without Gradle 9.8+ deprecations (Configuration.setVisible, a non-Named attribute value).
 composeHotReload = "1.3.0"
 # 2.0 alpha on purpose: the 1.x plugin calls ReportingExtension.file(String), which Gradle deprecates
@@ -101,7 +101,7 @@ moshi = "1.15.2"
 oboe = "1.11.2"
 okhttp = "5.5.1"
 okio = "3.18.2"
-paparazzi = "2.0.0-alpha05.1"
+paparazzi = "2.0.0-alpha06"
 pdfbox = "3.0.8"
 # Calvin-LL/Reorderable — drag-and-drop reorder for Lazy lists/grids on Compose Multiplatform
 # (android/jvm/js/wasm/ios). Used by sage list-screens' ReorderableScreen. Built on
@@ -178,9 +178,8 @@ dbus-java-core = { group = "com.github.hypfvieh", name = "dbus-java-core", versi
 dbus-java-transport-native-unixsocket = { group = "com.github.hypfvieh", name = "dbus-java-transport-native-unixsocket", version.ref = "dbusJava" }
 
 # JetBrains Compose Multiplatform — platform-agnostic UI libs that build for both Android
-# (alongside androidx-compose-*) and JVM/desktop. The per-OS Skia native artifact is pulled
-# via `compose.desktop.currentOs` from the JetBrains Compose Gradle plugin extension (only
-# applied in apps/jvm, not in the sage.compose.kmp convention).
+# (alongside androidx-compose-*) and JVM/desktop. On the JVM, `ui` brings the Skia natives of
+# every desktop OS, and packaging an app removes those of the other ones.
 jetbrains-compose-runtime    = { module = "org.jetbrains.compose.runtime:runtime",                 version.ref = "composeMultiplatform" }
 jetbrains-compose-foundation = { module = "org.jetbrains.compose.foundation:foundation",           version.ref = "composeMultiplatform" }
 jetbrains-compose-material3  = { module = "org.jetbrains.compose.material3:material3",             version.ref = "composeMultiplatformMaterial3" }
@@ -392,7 +391,7 @@ develocity-gradlePlugin = { group = "com.gradle", name = "develocity-gradle-plug
 kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
 kotlin-compose-compiler-gradlePlugin = { module = "org.jetbrains.kotlin:compose-compiler-gradle-plugin", version.ref = "kotlin" }
 # The JetBrains Compose Gradle plugin jar, on the build-logic classpath so a convention plugin can
-# apply `org.jetbrains.compose` and read its `compose.desktop.currentOs` dependency.
+# apply `org.jetbrains.compose` and read its desktop DSL.
 compose-multiplatform-gradlePlugin = { module = "org.jetbrains.compose:compose-gradle-plugin", version.ref = "composeMultiplatformPlugin" }
 compose-hotReload-gradlePlugin = { module = "org.jetbrains.compose.hot-reload:hot-reload-gradle-plugin", version.ref = "composeHotReload" }
 kotlin-serialization-gradlePlugin = { group = "org.jetbrains.kotlin.plugin.serialization", name = "org.jetbrains.kotlin.plugin.serialization.gradle.plugin", version.ref = "kotlin" }

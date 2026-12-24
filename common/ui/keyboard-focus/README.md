@@ -14,8 +14,10 @@ Apply it once, high in the tree, to the container that holds the UI:
 Box(Modifier.fillMaxSize().arrowKeyFocus()) { AppUi() }
 ```
 
-- It listens in the bubble phase. The focused element sees each key first, so a text field keeps
-  Left and Right for its caret; only unconsumed keys reach the modifier.
+- It listens in the bubble phase. The focused element sees each key first, and only unconsumed keys reach the
+  modifier. SAGE's own text fields keep Left and Right for their caret. An app's state-based `BasicTextField` or
+  `TextField` keeps them only until the caret is at the end of the text; `keepLeftAndRightKeys()` in
+  `:common:ui:composables` keeps them there too.
 - Only key-down is handled. Up, Down, Left and Right move focus in that direction.
 - A press that moves focus is consumed. A press at the edge, where focus cannot move, is **not**
   consumed, so it is not swallowed and a lazy list can compose the next row before focus steps onto it.

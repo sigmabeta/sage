@@ -15,6 +15,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
@@ -84,6 +85,9 @@ class TopPrependTest {
     }
 
     private fun ComposeUiTest.top(id: Long): Dp = onNodeWithTag("row-$id").getBoundsInRoot().top
+
+    private fun ComposeUiTest.isPlaced(id: Long): Boolean =
+        onAllNodesWithTag("row-$id").fetchSemanticsNodes().any { it.layoutInfo.isPlaced }
 
     private fun ComposeUiTest.prepend(vararg ids: Long) {
         items = ids.map { Row(it) } + items
@@ -234,7 +238,15 @@ class TopPrependTest {
         prepend(100, 101, 102)
 
         assertEquals(firstTop, top(0), "pagination keeps the anchored row at the top")
-        onNodeWithTag("row-100").assertDoesNotExist()
+        // The list may compose the rows above ahead of time. Without a place they are neither drawn nor given to
+        // accessibility services.
+        assertFalse(isPlaced(100), "the prepended row is out of view")
+
+        onNodeWithTag(SCREEN).performScrollToIndex(0)
+        waitForIdle()
+        listOf(100L, 101L, 102L, 0L).forEachIndexed { index, id ->
+            assertEquals(firstTop + 40.dp * index, top(id), "row $id after scrolling back up")
+        }
     }
 
     @Test

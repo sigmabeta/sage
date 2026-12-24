@@ -8,11 +8,16 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.pdf.DocumentRegionDecoder
+import net.sigmabeta.sage.testing.setUpSkiko
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TileCacheTest {
+    @BeforeTest
+    fun setUp() = setUpSkiko()
+
     /** Counts its decodes, and holds each one until [release] completes. */
     private class GatedDecoder : DocumentRegionDecoder {
         val release = CompletableDeferred<Unit>()

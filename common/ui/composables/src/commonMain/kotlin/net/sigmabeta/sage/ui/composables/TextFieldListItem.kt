@@ -3,30 +3,37 @@ package net.sigmabeta.sage.ui.composables
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.VisualTransformation
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.TextFieldListModel
+import net.sigmabeta.sage.ui.composables.utils.keepLeftAndRightKeys
 
 /**
  * Renderer for a [TextFieldListModel]: a full-width outlined field with a floating label and
@@ -48,9 +55,18 @@ fun TextFieldListItem(
     modifier: Modifier,
     padding: PaddingValues,
 ) {
-    // TextFieldValue (not a bare String) so a seeded value puts the cursor at its end.
-    var fieldValue by remember(model.id, model.resetKey) {
-        mutableStateOf(TextFieldValue(model.text, TextRange(model.text.length)))
+    val state = remember(model.id, model.resetKey) { TextFieldState(model.text) }
+    val reporter = remember(model.id) { TypedTextReporter() }
+    SideEffect {
+        reporter.follow(state)
+        reporter.onTyped = { text -> actionSink.sendAction(SageAction.TextFieldChanged(model.id, text)) }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { reporter.reportField() }
+    }
+    DisposableEffect(reporter) {
+        // An undo in the frame the row leaves in: the collector above is cancelled before it hears of it.
+        onDispose { reporter.reportField() }
     }
     val focusManager = LocalFocusManager.current
     val placeholderContent: (@Composable () -> Unit)? = if (model.placeholder.isNotBlank()) {
@@ -73,29 +89,21 @@ fun TextFieldListItem(
         null
     }
 
-    OutlinedTextField(
-        value = fieldValue,
-        onValueChange = { value ->
-            val changed = value.text != fieldValue.text
-            fieldValue = value
-            if (changed) actionSink.sendAction(SageAction.TextFieldChanged(model.id, value.text))
-        },
-        label = { Text(text = model.label) },
+    FormField(
+        model = model,
+        state = state,
+        inputTransformation = reporter,
         placeholder = placeholderContent,
         supportingText = supportingTextContent,
-        isError = model.isError,
-        enabled = model.enabled,
-        singleLine = true,
-        visualTransformation = if (model.masked) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = if (model.masked) KeyboardType.Password else KeyboardType.Text,
-            autoCorrectEnabled = false,
-            imeAction = if (model.submitOnDone) ImeAction.Done else ImeAction.Next,
-        ),
-        keyboardActions = KeyboardActions(
-            onDone = { actionSink.sendAction(SageAction.TextFieldDone(model.id)) },
-            onNext = { focusManager.moveFocus(FocusDirection.Down) },
-        ),
+        onKeyboardAction = {
+            if (model.submitOnDone) {
+                // An undo just before Done may not have been reported yet.
+                reporter.reportField()
+                actionSink.sendAction(SageAction.TextFieldDone(model.id))
+            } else {
+                focusManager.moveFocus(FocusDirection.Down)
+            }
+        },
         modifier = modifier
             .listItemDebugOverlay("TextFieldListItem")
             .fillMaxWidth()
@@ -103,3 +111,67 @@ fun TextFieldListItem(
             .padding(vertical = FORM_ROW_VERTICAL_PADDING),
     )
 }
+
+/** The plain or the masked field of [model]'s row. The focus follows when the row changes from one to the other. */
+@Composable
+@Suppress("LongParameterList")
+private fun FormField(
+    model: TextFieldListModel,
+    state: TextFieldState,
+    inputTransformation: InputTransformation,
+    placeholder: (@Composable () -> Unit)?,
+    supportingText: (@Composable () -> Unit)?,
+    onKeyboardAction: () -> Unit,
+    modifier: Modifier,
+) {
+    val focusRequester = remember { FocusRequester() }
+    val focused = remember { booleanArrayOf(false) }
+    val focusedBeforeSwitch = remember(model.masked) { focused[0] }
+    LaunchedEffect(model.masked) {
+        if (focusedBeforeSwitch) focusRequester.requestFocus()
+    }
+    val fieldModifier = modifier
+        .focusRequester(focusRequester)
+        .onFocusChanged { focused[0] = it.isFocused }
+        .keepLeftAndRightKeys()
+    val keyboardOptions = KeyboardOptions(
+        keyboardType = if (model.masked) KeyboardType.Password else KeyboardType.Text,
+        autoCorrectEnabled = false,
+        imeAction = if (model.submitOnDone) ImeAction.Done else ImeAction.Next,
+    )
+
+    if (model.masked) {
+        OutlinedSecureTextField(
+            state = state,
+            // The field itself gives accessibility services the plain text, along with a note that it is hidden.
+            modifier = fieldModifier.semantics { editableText = AnnotatedString(MASK.repeat(state.text.length)) },
+            enabled = model.enabled,
+            label = { Text(text = model.label) },
+            placeholder = placeholder,
+            supportingText = supportingText,
+            isError = model.isError,
+            inputTransformation = inputTransformation,
+            // The default shows the last typed character for a moment.
+            textObfuscationMode = TextObfuscationMode.Hidden,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = { onKeyboardAction() },
+        )
+    } else {
+        OutlinedTextField(
+            state = state,
+            modifier = fieldModifier,
+            enabled = model.enabled,
+            label = { Text(text = model.label) },
+            placeholder = placeholder,
+            supportingText = supportingText,
+            isError = model.isError,
+            inputTransformation = inputTransformation,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = { onKeyboardAction() },
+            lineLimits = TextFieldLineLimits.SingleLine,
+        )
+    }
+}
+
+/** The character Material draws for each hidden one. */
+private const val MASK = "•"

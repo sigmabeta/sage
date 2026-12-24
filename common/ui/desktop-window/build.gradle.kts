@@ -2,8 +2,6 @@ plugins {
     // Plain JVM on purpose: every API here is Compose Desktop or AWT, and nothing else needs it.
     alias(libs.plugins.sage.jvm)
     alias(libs.plugins.compose.compiler)
-    // Supplies `compose.desktop.currentOs` for the tests.
-    alias(libs.plugins.compose.multiplatform)
 }
 
 sageJvm {
@@ -24,7 +22,7 @@ dependencies {
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.jetbrains.compose.ui.test)
-    testImplementation(compose.desktop.currentOs)
+    testImplementation(libs.jetbrains.compose.foundation)
 }
 
 // The unit tests must pass on a machine with no display: no test opens a window.

@@ -17,9 +17,9 @@ import androidx.compose.ui.platform.LocalFocusManager
  * focus never moves with the arrow keys. Apply it once, high in the tree, to the container that
  * holds the whole UI.
  *
- * It listens in the bubble phase, so the focused element sees each key first: a text field keeps
- * Left and Right for its caret, and a focused item that handles arrows keeps them. Only keys nobody
- * consumed reach this modifier.
+ * It listens in the bubble phase, so the focused element sees each key first: a text field uses
+ * Left and Right for its caret while that can move, and a focused item that handles arrows keeps them.
+ * Only keys nobody consumed reach this modifier.
  *
  * The result of the move is returned as the result of the key event. A press that moves focus is
  * consumed; a press at the edge, where focus cannot move, is not, so it is not swallowed and a

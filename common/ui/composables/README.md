@@ -526,7 +526,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `CrossfadeText.kt`, `StackFrameSummary.kt` | Text that crossfades when it changes: with Compose's own animation by default, or with SAGE's shared fades and size spring when given an `animationScale`, which also keeps the outgoing text out of semantics. Also the one-line summary of a stack frame. |
 | `SharedElements.kt`, `ImageLabelChoreography.kt`, `AnimationScale.kt` | Shared-element / label-choreography plumbing; the animation-scale local and the duration and spring scaling. |
 | `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect`, `MenuActionIcon`, `FakeImage`, `TraceSection`, `LocalFirstContentReporter`, `LocalForceFakeImages`, and the platform `expect`/`actual` gates. |
-| `utils/` | `FocusAreaShape`, `ImageSize`, and small layout helpers. |
+| `utils/` | `FocusAreaShape`, `ImageSize`, small layout helpers, and `keepLeftAndRightKeys()`, which keeps the arrow keys in a text field at the ends of its text. |
 | `previews/` | Constants the renderers share with their Android `@Preview` fixtures. |
 
 ## Using `CollageLayout`

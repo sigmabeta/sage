@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.ui.composables
 
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -9,8 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -62,8 +61,7 @@ internal fun rememberEditTextDraft(model: EditTextListModel): EditTextDraft {
         draft.fieldCount++
         onDispose {
             draft.fieldCount--
-            // The keyboard's unfinished word belongs to the field that is going away.
-            if (draft.fieldCount == 0) draft.value = draft.value.copy(composition = null)
+            if (draft.fieldCount == 0) draft.detachFromField()
         }
     }
     return draft
@@ -75,11 +73,16 @@ private val LocalEditTextList = staticCompositionLocalOf<EditTextList?> { null }
 /** What is typed in one edit row. */
 @Stable
 internal class EditTextDraft(initialText: String) {
-    // TextFieldValue (not a bare String) so the cursor can start at the end of the prefilled text.
-    var value by mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length)))
+    var state by mutableStateOf(TextFieldState(initialText))
+        private set
 
     /** How many composed fields show this text now. */
     var fieldCount = 0
+
+    /** Keeps the text and the cursor; the keyboard's unfinished word and the undo history go with the field. */
+    fun detachFromField() {
+        state = TextFieldState(state.text.toString(), state.selection)
+    }
 }
 
 /**

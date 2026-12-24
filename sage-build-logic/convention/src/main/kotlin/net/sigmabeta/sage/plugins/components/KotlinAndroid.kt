@@ -52,7 +52,9 @@ internal fun Project.configureAndroidLibraryDefaults(
     ndkVersion: String? = SageAndroidSdk.NDK,
 ) {
     commonExtension.apply {
-        compileSdk = SageAndroidSdk.COMPILE_SDK
+        compileSdk {
+            version = release(SageAndroidSdk.COMPILE_SDK) { minorApiLevel = SageAndroidSdk.COMPILE_SDK_MINOR }
+        }
         buildToolsVersion = SageAndroidSdk.BUILD_TOOLS
         if (ndkVersion != null) {
             this.ndkVersion = ndkVersion

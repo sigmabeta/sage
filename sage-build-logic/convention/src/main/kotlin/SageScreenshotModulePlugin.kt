@@ -3,11 +3,9 @@ import net.sigmabeta.sage.plugins.components.namespaceFromPath
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.dsl.DependencyHandler
-import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.create
 import org.gradle.kotlin.dsl.dependencies
-import org.gradle.kotlin.dsl.withType
 
 /**
  * What a screenshot module says about itself, as `sageScreenshot { }`.
@@ -51,9 +49,9 @@ abstract class SageScreenshotExtension(private val project: Project) {
  * Convention for a Paparazzi screenshot module: an Android library whose tests render screens
  * through the real list pipeline with fixed fake data and snapshot them.
  *
- * It contributes the namespace (from the module path), Paparazzi, SAGE's `appcomm` and `list`, and
- * the Paparazzi report workaround. A module adds its previews module, the modules whose resources
- * the previews read, and whatever else it needs:
+ * It contributes the namespace (from the module path), Paparazzi, and SAGE's `appcomm` and
+ * `list`. A module adds its previews module, the modules whose resources the previews read, and
+ * whatever else it needs:
  *
  * ```
  * plugins { id("sage.screenshot") }
@@ -84,35 +82,6 @@ class SageScreenshotModulePlugin : Plugin<Project> {
                 add("implementation", sageModule(":common:appcomm"))
                 add("implementation", sageModule(":common:list"))
             }
-
-            disablePaparazziTestReports()
-        }
-    }
-
-    /**
-     * Turns off the test report that crashes on Gradle 9.
-     *
-     * Paparazzi's HTML reporter calls Gradle internals that Gradle 9.x changed or removed, for
-     * example `TestResultsProvider.hasOutput(...)`, so the task fails after the snapshots have
-     * already been recorded or verified. Tracked in cashapp/paparazzi#2111 (Gradle 9.1), #2182 and
-     * #2227 (Gradle 9.3), with the fix targeted at Paparazzi 2.0.0-alpha05.x. The JUnit XML report
-     * is switched off with it, as in the modules this convention replaced.
-     *
-     * To remove: once the Paparazzi version in the catalog is one that ships that fix, delete this
-     * function and its call, then run `verifyPaparazziDebug` on a screenshot module with a
-     * failing golden (change a fixture) on the Gradle version in use. If the task fails with the
-     * golden's diff and no `NoSuchMethodError` or `NoClassDefFoundError` from
-     * `app.cash.paparazzi.gradle.reporting`, the workaround is no longer needed. The failing run
-     * matters: a run with only passing goldens also succeeds with the bug present.
-     *
-     * Checked on 2026-12-01 with Paparazzi 2.0.0-alpha05.1 on Gradle 9.6.0: with this function off, a
-     * module with one wrong golden failed with that golden's assertion and the HTML report was written,
-     * so the workaround looks removable; it stays until a consumer's CI confirms.
-     */
-    private fun Project.disablePaparazziTestReports() {
-        tasks.withType<Test>().configureEach {
-            reports.html.required.set(false)
-            reports.junitXml.required.set(false)
         }
     }
 }

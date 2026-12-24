@@ -1,16 +1,17 @@
 import net.sigmabeta.sage.plugins.desktop.GenerateDesktopBuildInfo
 import net.sigmabeta.sage.plugins.desktop.PackageOs
 import net.sigmabeta.sage.plugins.desktop.PrepareSystemJvmAppImage
-import net.sigmabeta.sage.plugins.desktop.PrepareSystemJvmJpackage
 import net.sigmabeta.sage.plugins.desktop.explicitPackageBuildVersion
 import net.sigmabeta.sage.plugins.desktop.explicitPackageVersion
 import net.sigmabeta.sage.plugins.desktop.hostPackageOs
 import net.sigmabeta.sage.plugins.desktop.runtimeImageModules
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import net.sigmabeta.sage.plugins.versioning.releaseAppVersion
+import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.internal.project.ProjectInternal
 import org.gradle.api.tasks.JavaExec
+import org.gradle.api.tasks.Sync
 import org.gradle.testfixtures.ProjectBuilder
 import org.jetbrains.compose.ComposeExtension
 import org.jetbrains.compose.desktop.DesktopExtension
@@ -24,6 +25,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -122,7 +124,8 @@ class SageDesktopAppPluginTest {
     @Test
     fun `Linux deb and rpm packages use one shared prepared system-JVM app image`() {
         val project = packagedApp(tempDir()) { packageName = "demo" }
-        val create = project.jpackage("createDistributable")
+        val create = project.jpackage("createDistributableImpl")
+        val composeImage = create.destinationDir.get().asFile
         val deb = project.jpackage("packageDeb")
         val rpm = project.jpackage("packageRpm")
         val dmg = project.jpackage("packageDmg")
@@ -130,46 +133,37 @@ class SageDesktopAppPluginTest {
 
         assertFalse(create.appImage.isPresent)
         if (hostPackageOs() == PackageOs.Linux) {
-            assertFalse(dmg.appImage.isPresent)
-            assertFalse(msi.appImage.isPresent)
-            assertTrue("prepareSystemJvmAppImage" in project.tasks.names)
-            assertTrue("prepareSystemJvmJpackage" in project.tasks.names)
+            assertEquals(composeImage, dmg.appImage.get().asFile)
+            assertEquals(composeImage, msi.appImage.get().asFile)
             val prepare = project.tasks.getByName("prepareSystemJvmAppImage") as PrepareSystemJvmAppImage
-            val wrapper = project.tasks.getByName("prepareSystemJvmJpackage") as PrepareSystemJvmJpackage
-            assertEquals(File(create.destinationDir.get().asFile, "demo"), prepare.appImageDir.get().asFile)
+            val resources = project.tasks.getByName("prepareLinuxPackageResources") as Sync
+            assertEquals(File(composeImage, "demo"), prepare.appImageDir.get().asFile)
             assertEquals("demo", prepare.launcherName.get())
-            assertEquals("demo", wrapper.launcherName.get())
-            assertEquals(create.iconFile.get().asFile, wrapper.iconFile.get().asFile)
-            assertTrue(
-                create in wrapper.taskDependencies.getDependencies(wrapper),
-                "wrapper depends on ${wrapper.taskDependencies.getDependencies(wrapper)}",
-            )
+            val defaultIcon = create.iconFile.get().asFile.apply {
+                parentFile.mkdirs()
+                writeText("icon")
+            }
+            assertEquals(setOf(defaultIcon), resources.source.files)
+            val prepareDependencies = prepare.taskDependencies.getDependencies(prepare)
+            assertTrue(project.tasks.getByName("createDistributable") in prepareDependencies, "$prepareDependencies")
             assertEquals(prepare.outputDirectory.get().asFile, deb.appImage.get().asFile)
             assertEquals(prepare.outputDirectory.get().asFile, rpm.appImage.get().asFile)
-            val wrapperDir = wrapper.wrapperDirectory.get().asFile.absolutePath
             listOf(deb, rpm).forEach { packageTask ->
-                assertEquals(wrapperDir, packageTask.javaHome.get())
+                assertEquals(create.javaHome.get(), packageTask.javaHome.get())
+                assertTrue(resources in packageTask.taskDependencies.getDependencies(packageTask))
                 assertTrue("--linux-shortcut" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
-                assertFalse("--resource-dir" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
+                assertOption(packageTask.freeArgs.get(), "--resource-dir", "\"${resources.destinationDir.absolutePath}\"")
                 assertFalse("--icon" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
             }
             assertOption(deb.freeArgs.get(), "--linux-package-deps", "\"openjdk-25-jre | java-runtime (>= 25)\"")
             assertOption(rpm.freeArgs.get(), "--linux-package-deps", "\"(java >= 1:25 or java-25-openjdk)\"")
             val composeTmp = File(project.layout.buildDirectory.get().asFile, "compose/tmp")
             assertFalse(prepare.outputDirectory.get().asFile.path.startsWith(composeTmp.path))
-            assertFalse(wrapper.wrapperDirectory.get().asFile.path.startsWith(composeTmp.path))
+            assertFalse(resources.destinationDir.path.startsWith(composeTmp.path))
         } else {
             assertFalse("prepareSystemJvmAppImage" in project.tasks.names)
-            assertFalse("prepareSystemJvmJpackage" in project.tasks.names)
-            // Compose itself sets appImage to createDistributable on macOS; elsewhere it leaves it unset. SAGE
-            // must not change either.
-            if (hostPackageOs() == PackageOs.MacOs) {
-                assertEquals(create.destinationDir.get().asFile, deb.appImage.get().asFile)
-                assertEquals(create.destinationDir.get().asFile, rpm.appImage.get().asFile)
-            } else {
-                assertFalse(deb.appImage.isPresent)
-                assertFalse(rpm.appImage.isPresent)
-            }
+            assertFalse("prepareLinuxPackageResources" in project.tasks.names)
+            listOf(deb, rpm, dmg, msi).forEach { assertEquals(composeImage, it.appImage.get().asFile, it.name) }
             assertEquals(emptyList(), deb.freeArgs.orNull.orEmpty())
             assertEquals(emptyList(), rpm.freeArgs.orNull.orEmpty())
         }
@@ -182,21 +176,22 @@ class SageDesktopAppPluginTest {
 
         val defaultImage = project.tasks.getByName("prepareSystemJvmAppImage") as PrepareSystemJvmAppImage
         val releaseImage = project.tasks.getByName("prepareSystemJvmAppImageRelease") as PrepareSystemJvmAppImage
-        val defaultWrapper = project.tasks.getByName("prepareSystemJvmJpackage") as PrepareSystemJvmJpackage
-        val releaseWrapper = project.tasks.getByName("prepareSystemJvmJpackageRelease") as PrepareSystemJvmJpackage
-        assertTrue(
-            project.jpackage("createDistributable") in defaultWrapper.taskDependencies.getDependencies(defaultWrapper),
-            "default wrapper depends on ${defaultWrapper.taskDependencies.getDependencies(defaultWrapper)}",
-        )
-        assertTrue(
-            project.jpackage("createReleaseDistributable") in releaseWrapper.taskDependencies.getDependencies(releaseWrapper),
-            "release wrapper depends on ${releaseWrapper.taskDependencies.getDependencies(releaseWrapper)}",
-        )
+        val defaultResources = project.tasks.getByName("prepareLinuxPackageResources") as Sync
+        val releaseResources = project.tasks.getByName("prepareLinuxPackageResourcesRelease") as Sync
+        listOf("createDistributable" to defaultImage, "createReleaseDistributable" to releaseImage).forEach { (create, prepare) ->
+            val dependencies = prepare.taskDependencies.getDependencies(prepare)
+            assertTrue(project.tasks.getByName(create) in dependencies, "${prepare.name} depends on $dependencies")
+        }
+        // Compose unpacks its default icon for the app image, so only after that is there one to copy.
+        listOf("createDistributable" to defaultResources, "createReleaseDistributable" to releaseResources).forEach { (create, resources) ->
+            val dependencies = resources.taskDependencies.getDependencies(resources)
+            assertTrue(project.tasks.getByName(create) in dependencies, "${resources.name} depends on $dependencies")
+        }
         val dirs = listOf(
             "default output" to defaultImage.outputDirectory.get().asFile.canonicalFile,
             "release output" to releaseImage.outputDirectory.get().asFile.canonicalFile,
-            "default wrapper" to defaultWrapper.wrapperDirectory.get().asFile.canonicalFile,
-            "release wrapper" to releaseWrapper.wrapperDirectory.get().asFile.canonicalFile,
+            "default resources" to defaultResources.destinationDir.canonicalFile,
+            "release resources" to releaseResources.destinationDir.canonicalFile,
         )
 
         assertEquals(dirs.size, dirs.map { it.second }.toSet().size, dirs.toString())
@@ -214,7 +209,7 @@ class SageDesktopAppPluginTest {
 
     @Test
     fun `Linux package dependencies and desktop integration follow the extension and the linux icon`() {
-        val icon = File(tempDir(), "icon.png")
+        val icon = File(tempDir(), "icon.png").apply { writeText("icon") }
         val project = packagedApp(
             tempDir(),
             sageDesktopApp = {
@@ -229,18 +224,12 @@ class SageDesktopAppPluginTest {
         val rpm = project.jpackage("packageRpm")
 
         if (hostPackageOs() == PackageOs.Linux) {
-            val wrapper = project.tasks.getByName("prepareSystemJvmJpackage") as PrepareSystemJvmJpackage
-            assertEquals(icon, wrapper.iconFile.get().asFile)
-            val wrapperDir = wrapper.wrapperDirectory.get().asFile.absolutePath
-            assertEquals(wrapperDir, deb.javaHome.get())
-            assertEquals(wrapperDir, rpm.javaHome.get())
+            assertEquals(setOf(icon), (project.tasks.getByName("prepareLinuxPackageResources") as Sync).source.files)
             assertOption(deb.freeArgs.get(), "--linux-package-deps", "\"openjdk-26-jre\"")
             assertTrue("--linux-shortcut" in deb.freeArgs.get(), deb.freeArgs.get().toString())
-            assertFalse("--resource-dir" in deb.freeArgs.get(), deb.freeArgs.get().toString())
             assertFalse("--icon" in deb.freeArgs.get(), deb.freeArgs.get().toString())
             assertOption(rpm.freeArgs.get(), "--linux-package-deps", "\"java-26-openjdk\"")
             assertTrue("--linux-shortcut" in rpm.freeArgs.get(), rpm.freeArgs.get().toString())
-            assertFalse("--resource-dir" in rpm.freeArgs.get(), rpm.freeArgs.get().toString())
             assertFalse("--icon" in rpm.freeArgs.get(), rpm.freeArgs.get().toString())
         } else {
             assertEquals(emptyList(), deb.freeArgs.orNull.orEmpty())
@@ -261,16 +250,25 @@ class SageDesktopAppPluginTest {
         val rpm = project.jpackage("packageRpm")
 
         if (hostPackageOs() == PackageOs.Linux) {
-            val wrapper = project.tasks.getByName("prepareSystemJvmJpackage") as PrepareSystemJvmJpackage
-            val wrapperDir = wrapper.wrapperDirectory.get().asFile.absolutePath
             listOf(deb, rpm).forEach { packageTask ->
-                assertEquals(wrapperDir, packageTask.javaHome.get())
                 assertFalse("--linux-package-deps" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
                 assertTrue("--linux-shortcut" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
-                assertFalse("--resource-dir" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
                 assertFalse("--icon" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
             }
         }
+    }
+
+    @Test
+    fun `a Linux package with a resource folder of the app's own fails instead of dropping one`() {
+        if (hostPackageOs() != PackageOs.Linux) return
+        val project = packagedApp(tempDir()) { packageName = "demo" }
+        val deb = project.jpackage("packageDeb")
+        val rpm = project.jpackage("packageRpm")
+        deb.freeArgs.addAll("--resource-dir", "mine")
+
+        val failure = assertFailsWith<GradleException> { deb.actions.first().execute(deb) }
+        assertTrue("'packageDeb' was given a --resource-dir" in failure.message.orEmpty(), failure.message)
+        rpm.actions.first().execute(rpm)
     }
 
     private fun Project.jlink(): AbstractJLinkTask = tasks.getByName("createRuntimeImage") as AbstractJLinkTask
@@ -316,7 +314,7 @@ class SageDesktopAppPluginTest {
     fun `the app's own run and its packaged launchers allow native access, once`() {
         val option = "--enable-native-access=ALL-UNNAMED"
         fun Project.assertAllowsNativeAccess(expected: List<String>) {
-            listOf("createDistributable", "createReleaseDistributable").forEach { name ->
+            listOf("createDistributableImpl", "createReleaseDistributableImpl").forEach { name ->
                 assertEquals(expected, jpackage(name).launcherJvmArgs.get().filter { "native-access" in it }, name)
             }
             assertEquals(expected, (tasks.getByName("run") as JavaExec).jvmArgs.orEmpty().filter { "native-access" in it })
@@ -402,7 +400,7 @@ class SageDesktopAppPluginTest {
         assertTrue(nightly.extensions.getByType(SageAppVersionExtension::class.java).nightly.get())
 
         val dev = packagedApp(tempDir())
-        assertEquals("1.0.0", dev.jpackage("createDistributable").packageVersion.get())
+        assertEquals("1.0.0", dev.jpackage("createDistributableImpl").packageVersion.get())
         assertFalse(dev.extensions.getByType(SageAppVersionExtension::class.java).nightly.get())
     }
 
@@ -435,7 +433,7 @@ class SageDesktopAppPluginTest {
             assertFalse(project.jpackage("packageDmg").packageBuildVersion.isPresent)
             assertFalse(project.jpackage("packageDeb").packageBuildVersion.isPresent)
         }
-        assertEquals("2.4.0", project.jpackage("createDistributable").packageVersion.get())
+        assertEquals("2.4.0", project.jpackage("createDistributableImpl").packageVersion.get())
     }
 
     @Test
@@ -444,7 +442,7 @@ class SageDesktopAppPluginTest {
             packageVersion = "9.8.7"
         }
 
-        listOf("packageDeb", "packageRpm", "packageDmg", "packageMsi", "createDistributable").forEach {
+        listOf("packageDeb", "packageRpm", "packageDmg", "packageMsi", "createDistributableImpl").forEach {
             assertEquals("9.8.7", project.jpackage(it).packageVersion.get(), it)
         }
     }

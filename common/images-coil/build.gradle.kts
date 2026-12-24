@@ -4,9 +4,6 @@ plugins {
     alias(libs.plugins.sage.kmp)
     alias(libs.plugins.sage.kmp.js)
     alias(libs.plugins.sage.compose.kmp)
-    // Only for `compose.desktop.currentOs`: the generator's tests draw real pixels on the JVM and
-    // need the per-OS Skia native library.
-    alias(libs.plugins.compose.multiplatform)
 }
 
 kotlin {
@@ -35,7 +32,6 @@ kotlin {
         named("jvmTest") {
             dependencies {
                 implementation(libs.kotlinx.coroutines.test)
-                implementation(compose.desktop.currentOs)
             }
         }
     }

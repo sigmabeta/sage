@@ -68,7 +68,7 @@ level to the matching `Severity`.
 
 ## Module facts
 
-- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + Compose Multiplatform (for the tests' per-OS Skia only)
+- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp`
 - **Source sets:** `commonMain`, `androidMain`, `jvmMain`, `jsMain`; `jvmSharedTest`, `jvmTest`
 - **Targets:** Android, JVM, JS (with `-Psage.js`)
 - **SAGE dependencies:** `:common:logging`, `:common:analytics` (both `api`)

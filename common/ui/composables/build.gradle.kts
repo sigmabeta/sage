@@ -48,6 +48,14 @@ kotlin {
                 implementation(libs.kotlinx.coroutines.test)
             }
         }
+        // The device tests compile jvmTest's sources too.
+        listOf("jvmTest", "androidDeviceTest").forEach { tests ->
+            named(tests) {
+                dependencies {
+                    implementation(projects.common.ui.keyboardFocus)
+                }
+            }
+        }
     }
 }
 

@@ -7,17 +7,28 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -33,9 +44,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,6 +75,12 @@ class FormListItemsUiTest {
     private val sent = mutableListOf<SageAction>()
     private var models by mutableStateOf(emptyList<ListModel>())
 
+    /** While set, takes the next press of Z instead of the field. */
+    private var takeUndo: ((KeyEvent) -> Unit)? = null
+
+    /** Runs once, in the next frame. */
+    private var inFrame by mutableStateOf<(() -> Unit)?>(null)
+
     private data object Continue : SageAction()
     private data object UseAnotherAccount : SageAction()
 
@@ -69,8 +90,18 @@ class FormListItemsUiTest {
             ProvideSageRenderers(
                 stringProvider = MapStringProvider(SageComponentStrings.english) { it.toString() },
                 renderers = renderers,
-                content = content,
-            )
+            ) {
+                LaunchedEffect(inFrame) { inFrame?.let { work -> withFrameNanos { work() } } }
+                Box(
+                    Modifier.onPreviewKeyEvent { event ->
+                        val take = takeUndo.takeIf { event.type == KeyEventType.KeyDown && event.key == Key.Z }
+                        take?.invoke(event)
+                        take != null
+                    },
+                ) {
+                    content()
+                }
+            }
         }
     }
 
@@ -172,6 +203,177 @@ class FormListItemsUiTest {
     }
 
     @Test
+    fun `resetting a focused field reports nothing and keeps the focus`() = runComposeUiTest {
+        val initial = TextFieldListModel(id = 1L, label = "Username", text = "seed")
+        show(initial)
+        onNode(hasSetTextAction()).performTextInput("X")
+        waitForIdle()
+        sent.clear()
+        models = listOf(initial.copy(text = "replaced", resetKey = 1))
+        waitForIdle()
+        assertTrue(sent.isEmpty(), "Sent actions: $sent")
+        onNode(hasSetTextAction()).assertIsFocused()
+        onNode(hasSetTextAction()).performTextInput("!")
+        waitForIdle()
+        assertEquals(listOf<SageAction>(SageAction.TextFieldChanged(1L, "replaced!")), sent)
+    }
+
+    @Test
+    fun `a row that becomes another field shows and reports that one's text`() = runComposeUiTest {
+        show(TextFieldListModel(id = 1L, label = "Username", text = "first"))
+        onNode(hasSetTextAction()).performTextInput("X")
+        waitForIdle()
+        sent.clear()
+        models = listOf(TextFieldListModel(id = 2L, label = "Server", text = "second"))
+        waitForIdle()
+        assertEquals("second", editableText())
+        onNode(hasSetTextAction()).performTextInput("!")
+        waitForIdle()
+        assertEquals(listOf<SageAction>(SageAction.TextFieldChanged(2L, "second!")), sent)
+    }
+
+    @Test
+    fun `text typed just before done is reported before it`() = runComposeUiTest {
+        show(TextFieldListModel(id = 3L, label = "Username", text = "", submitOnDone = true))
+        onNode(hasSetTextAction()).requestFocus()
+        // Without the waits, no coroutine or recomposition runs between the two.
+        runWithoutImplicitWait {
+            onNode(hasSetTextAction()).performTextInput("demo")
+            onNode(hasSetTextAction()).performImeAction()
+        }
+        assertEquals(
+            listOf<SageAction>(SageAction.TextFieldChanged(3L, "demo"), SageAction.TextFieldDone(3L)),
+            sent,
+        )
+    }
+
+    /**
+     * Undoes and calls [next] in one block on the UI thread, so no coroutine runs between them. The test API's key
+     * input lets some run, so this takes the key event it makes before the field sees it, and sends that itself.
+     */
+    private fun ComposeUiTest.undoAnd(next: () -> Unit) {
+        val undo = takeUndo()
+        runOnUiThread {
+            undo()
+            next()
+        }
+    }
+
+    /** As [undoAnd], in a frame callback. The same frame goes on to recompose before any coroutine runs. */
+    private fun ComposeUiTest.undoInFrameAnd(next: () -> Unit) {
+        val undo = takeUndo()
+        inFrame = {
+            undo()
+            next()
+        }
+    }
+
+    /** Has the test API make an undo key event, takes it before the field sees it, and returns how to send it. */
+    private fun ComposeUiTest.takeUndo(): () -> Unit {
+        val root = onNode(hasSetTextAction()).fetchSemanticsNode().root!!
+        val undo = mutableListOf<KeyEvent>()
+        takeUndo = { undo += it }
+        onNode(hasSetTextAction()).performKeyInput { withKeyDown(UNDO_MODIFIER) { pressKey(Key.Z) } }
+        waitForIdle()
+        takeUndo = null
+        return { assertTrue(root.sendKeyEvent(undo.single())) }
+    }
+
+    private fun ComposeUiTest.assertUndoIsReportedForTheOldField(
+        key: ((ListModel) -> Any)?,
+        undoWith: ComposeUiTest.(() -> Unit) -> Unit = { undoAnd(it) },
+    ) {
+        models = listOf(TextFieldListModel(id = 1L, label = "Username", text = "first"))
+        setContent {
+            TestTheme {
+                LazyColumn {
+                    items(models, key) { model ->
+                        model.Content(ActionSink { sent += it }, debug = false, mod = Modifier, pad = rowPadding)
+                    }
+                }
+            }
+        }
+        onNode(hasSetTextAction()).performTextInput("X")
+        waitForIdle()
+        sent.clear()
+        undoWith { models = listOf(TextFieldListModel(id = 2L, label = "Server", text = "second")) }
+        waitForIdle()
+        assertEquals("second", editableText())
+        assertEquals(listOf<SageAction>(SageAction.TextFieldChanged(1L, "first")), sent)
+
+        onNode(hasSetTextAction()).performTextInput("!")
+        waitForIdle()
+        assertEquals(SageAction.TextFieldChanged(2L, "second!"), sent.last())
+    }
+
+    @Test
+    fun `an undo just before a list row becomes another field is reported for the old one`() = runComposeUiTest {
+        assertUndoIsReportedForTheOldField(key = null)
+    }
+
+    @Test
+    fun `an undo just before a list row is replaced by another is reported for the old one`() = runComposeUiTest {
+        assertUndoIsReportedForTheOldField(key = { it.dataId })
+    }
+
+    @Test
+    fun `an undo in the frame where a list row becomes another field is reported`() = runComposeUiTest {
+        assertUndoIsReportedForTheOldField(key = null) { undoInFrameAnd(it) }
+    }
+
+    @Test
+    fun `an undo in the frame where a list row is replaced by another is reported`() = runComposeUiTest {
+        assertUndoIsReportedForTheOldField(key = { it.dataId }) { undoInFrameAnd(it) }
+    }
+
+    @Test
+    fun `an undo in the frame where the app resets the text is not reported`() = runComposeUiTest {
+        val initial = TextFieldListModel(id = 1L, label = "Username", text = "seed")
+        show(initial)
+        onNode(hasSetTextAction()).performTextInput("X")
+        waitForIdle()
+        sent.clear()
+        undoInFrameAnd { models = listOf(initial.copy(text = "replaced", resetKey = 1)) }
+        waitForIdle()
+        assertEquals("replaced", editableText())
+        assertTrue(sent.isEmpty(), "Sent actions: $sent")
+
+        onNode(hasSetTextAction()).performTextInput("!")
+        waitForIdle()
+        undoInFrameAnd { models = emptyList() }
+        waitForIdle()
+        assertEquals(
+            listOf<SageAction>(
+                SageAction.TextFieldChanged(1L, "replaced!"),
+                SageAction.TextFieldChanged(1L, "replaced"),
+            ),
+            sent,
+        )
+    }
+
+    @Test
+    fun `an undo is reported, and before done`() = runComposeUiTest {
+        show(TextFieldListModel(id = 3L, label = "Username", text = "seed", submitOnDone = true))
+        onNode(hasSetTextAction()).performTextInput("X")
+        waitForIdle()
+        sent.clear()
+        onNode(hasSetTextAction()).performKeyInput { withKeyDown(UNDO_MODIFIER) { pressKey(Key.Z) } }
+        waitForIdle()
+        assertEquals("seed", editableText())
+        assertEquals(listOf<SageAction>(SageAction.TextFieldChanged(3L, "seed")), sent)
+
+        onNode(hasSetTextAction()).performTextInput("Y")
+        waitForIdle()
+        sent.clear()
+        val done = onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsActions.OnImeAction].action!!
+        undoAnd { assertTrue(done()) }
+        assertEquals(
+            listOf<SageAction>(SageAction.TextFieldChanged(3L, "seed"), SageAction.TextFieldDone(3L)),
+            sent,
+        )
+    }
+
+    @Test
     fun `done field sends text field done on the ime action`() = runComposeUiTest {
         show(TextFieldListModel(id = 3L, label = "Username", text = "", submitOnDone = true))
         onNode(hasSetTextAction()).performTextInput("demo")
@@ -207,6 +409,39 @@ class FormListItemsUiTest {
         val shown = editableText()
         assertEquals("••••••", shown)
         assertTrue(!shown.contains("secret"))
+    }
+
+    @Test
+    fun `typing in a masked field reports the text and shows no character of it`() = runComposeUiTest {
+        show(TextFieldListModel(id = 1L, label = "Password", text = "", masked = true))
+        onNode(hasSetTextAction()).performTextInput("s")
+        waitForIdle()
+        assertEquals("•", editableText())
+        onNode(hasSetTextAction()).performTextInput("e")
+        waitForIdle()
+        assertEquals("••", editableText())
+        assertEquals(
+            listOf<SageAction>(SageAction.TextFieldChanged(1L, "s"), SageAction.TextFieldChanged(1L, "se")),
+            sent,
+        )
+    }
+
+    @Test
+    fun `showing and masking the text keeps it, the cursor and the focus`() = runComposeUiTest {
+        val masked = TextFieldListModel(id = 1L, label = "Password", text = "", masked = true)
+        show(masked)
+        onNode(hasSetTextAction()).performTextInput("secret")
+        onNode(hasSetTextAction()).performTextInputSelection(TextRange(2))
+        waitForIdle()
+        sent.clear()
+        listOf(false to "secret", true to "••••••").forEach { (isMasked, shown) ->
+            models = listOf(masked.copy(masked = isMasked))
+            waitForIdle()
+            assertEquals(shown, editableText())
+            assertEquals(TextRange(2), selection())
+            onNode(hasSetTextAction()).assertIsFocused()
+        }
+        assertTrue(sent.isEmpty(), "Sent actions: $sent")
     }
 
     @Test
@@ -487,5 +722,10 @@ class FormListItemsUiTest {
         show(TextFieldListModel(id = 1L, label = "Username", text = ""), renderer = renderers)
         onNodeWithText("Replaced row").assertExists()
         onNodeWithText("Username").assertDoesNotExist()
+    }
+
+    private companion object {
+        val IS_MAC = System.getProperty("os.name").orEmpty().startsWith("Mac")
+        val UNDO_MODIFIER = if (IS_MAC) Key.MetaLeft else Key.CtrlLeft
     }
 }

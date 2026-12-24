@@ -48,9 +48,8 @@ cache entries. The default hook adds nothing.
 
 ## Module facts
 
-- **Plugin:** `sage.kmp` + `sage.kmp.js`, and `sage.compose.kmp` + the Compose plugin. There are no
-  composables, but `DocumentRegionDecoder` speaks Compose UI types (`ImageBitmap`, `IntRect`, `IntSize`),
-  and the JVM tests need Skia's native library.
+- **Plugin:** `sage.kmp` + `sage.kmp.js`, and `sage.compose.kmp`. There are no
+  composables, but `DocumentRegionDecoder` speaks Compose UI types (`ImageBitmap`, `IntRect`, `IntSize`).
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`. The JS target gets the common code only.
 - **SAGE/module dependencies:** `:common:images` (`PdfSize`), `:common:logging`
 - **Libraries:** okio and coroutines (common), Coil core (android + jvm), PDFBox (jvm), core-ktx (android)

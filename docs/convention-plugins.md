@@ -6,7 +6,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | Plugin ID | Use for | Auto-deps |
 |-----------|---------|-----------|
 | `sage.android` | Android library modules | `kotlin-stdlib`, `logging` |
-| `sage.jvm` | Pure Kotlin/JVM modules | `kotlin-stdlib`, the [Android API check](#what-sagejvm-configures) |
+| `sage.jvm` | Pure Kotlin/JVM modules | `kotlin-stdlib`, the [Android API check](#what-sagejvm-configures), distinct [installed jar names](#jars-with-the-same-name) |
 | `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android library targets |
 | `sage.kmp.js` | `sage.kmp` modules the browser app consumes (opt-in JS/Node target) | none; when `-Psage.js=true`, adds a `js { nodejs() }` target, uses the system Node and gives its Mocha tests a 30 s timeout, otherwise a no-op |
 | `sage.compose.android` | Android library modules with Compose (alongside `sage.android`) | Compose compiler plugin, Compose BOM + `material3`/`foundation`/`runtime-tracing`/`ui-tooling-preview`, debug `ui-tooling`, `kotlinx-collections-immutable` |
@@ -42,7 +42,7 @@ name contains a `:`. Windows refuses that as a file name, so a JVM compile on Wi
 ## What `sage.android` configures
 
 - `com.android.library` + `org.jetbrains.kotlin.android` + `dev.detekt` (detekt 2)
-- compileSdk 37, build tools 36.0.0, NDK 29.0.14206865, minSdk 26 (see [Android SDK packages](consuming-sage.md#android-sdk-packages))
+- compileSdk 37.1, build tools 36.0.0, NDK 29.0.14206865, minSdk 26 (see [Android SDK packages](consuming-sage.md#android-sdk-packages))
 - Java 25 source/target compatibility
 - `detekt-config.yml` from repo root
 
@@ -100,6 +100,7 @@ an NDK at least as new as the others need.
 - `org.jetbrains.kotlin.jvm` + `dev.detekt` (detekt 2) and ktlint
 - Java 25 source/target compatibility
 - `androidApiCheck`, which `check` runs: the module's main classes against the Android API at minSdk 26
+- With Gradle's `application` plugin, [distinct names](#jars-with-the-same-name) for installed jars with the same name
 
 A plain JVM module can end up on an Android app's classpath, and nothing else catches a `java.*` call Android
 lacks: Android lint's NewApi check reads Android modules' sources, never the bytecode of a JVM library they
@@ -143,6 +144,26 @@ that has `sage.jvm` or `sage.kmp` modules must:
 Named at the root, `androidApiCheck` runs in every project that has it and is ignored by the rest. A build with no
 `sage.jvm` or `sage.kmp` module has no such task, and Gradle fails on the name: such an app leaves it out of both lists.
 
+### Jars with the same name
+
+`installDist`, `distZip` and `distTar` put every jar of the runtime class path in one `lib/` folder, and Gradle fails
+on two with the same file name. Compose Multiplatform has such pairs: its `runtime-desktop` jar holds no classes and
+depends on AndroidX's `runtime-desktop`, which does. A `sage.jvm` module that applies `application` handles them, and
+needs no `duplicatesStrategy`: `EXCLUDE` keeps whichever jar comes first, which can be the empty one.
+
+- A library's jar with a clashing name is installed as `<group>-<file name>`, and a project's as
+  `<project path>-<file name>`, with dashes in the path. A project of an included build has that build's name first.
+  The start script uses the same names. The program's own jar and every jar without a clash keep their names.
+- Only files in a folder named `lib` are renamed, so a copy the app puts in another folder keeps its name.
+- The build fails, naming the jars, when names still clash: jars added as plain files (`files("tool.jar")`) can't be
+  told apart. It does so whatever the `duplicatesStrategy`.
+- When there is a clash, the build also fails if the start script lacks one of the new names. That happens with
+  `application.mainModule` set, which isn't supported together with clashing jars, and when the module replaces
+  `startScripts.classpath`; add to it instead.
+
+Not covered: files the app itself adds to `lib/`, a class path edited in the script after `startScripts` has written it,
+and distributions other than `main`. A module without a clash installs as it does with Gradle alone.
+
 ## What the app and benchmark plugins configure
 
 `sage.android.app`, `sage.compose.android.app` and `sage.android.benchmark` set what an application and its
@@ -152,7 +173,7 @@ shrinking is switched off for unminified build types, and SAGE's shared R8 rules
 
 | Plugin | Sets |
 |--------|------|
-| `sage.android.app` | `com.android.application`; compileSdk 37, minSdk 26, targetSdk 36; [standard versioning](app-versioning.md) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 25; a `release` that is [minified and resource-shrunk](#minified-releases); detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
+| `sage.android.app` | `com.android.application`; compileSdk 37.1, minSdk 26, targetSdk 36; [standard versioning](app-versioning.md) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 25; a `release` that is [minified and resource-shrunk](#minified-releases); detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
 | `sage.compose.android.app` | `sage.android.app`, the Compose compiler plugin and `buildFeatures.compose` |
 | `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 25, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release` |
 
@@ -593,7 +614,7 @@ inlined into every file that reads it, so each new commit would recompile all of
 generated file to recompile. Unlike `WebBuildInfo`, the identity is still in the compiled source, so the JVM compile
 and the jar change with each commit; that recompile is one small file, not a bundle.
 
-**The package version.** When `org.jetbrains.compose` is applied, every jpackage task (`createDistributable`,
+**The package version.** When `org.jetbrains.compose` is applied, every jpackage task (the one behind `createDistributable`,
 `package<Format>`, and the release ones) gets `packageVersion`, and on macOS `packageBuildVersion`, from
 `sageAppVersion.desktop`'s `packageVersion`: a release's `X.Y.Z`, a nightly's `YY.M.D` (`26.1.5`), or `1.0.0` in a
 dev build. The DSL's `nativeDistributions.packageVersion` is a plain String, which would run git while a release
@@ -636,6 +657,10 @@ same on a JDK that has `jmods`, so the image doesn't depend on which one built i
 `--enable-native-access=ALL-UNNAMED` to the application's `jvmArgs` unless the app already has it. `run`, the packaged
 launchers and the Linux script below all take it from there.
 
+**The runtime's fonts.** Compose leaves the fonts of a JDK that brings its own, such as the JetBrains Runtime, out of the
+runtime image. Compose draws text with Skia and PDFBox with the system's fonts or its own, so neither misses them. An app
+that draws text with AWT or Swing on such a JDK can keep them with `nativeDistributions { stripJreFonts = false }`.
+
 **Linux system Java packages.** SAGE compiles JVM modules to Java 25 bytecode, so desktop apps need Java 25 or newer
 on Linux. On a Linux host, `packageDeb` and `packageRpm` don't bundle a JVM. They package a prepared copy of
 `createDistributable`'s app image (`prepareSystemJvmAppImage`): the same files without `lib/runtime`,
@@ -659,10 +684,10 @@ The packages depend on the distribution's Java runtime through jpackage's `--lin
 | rpm | `(java >= 1:25 or java-25-openjdk)` | Fedora's `java-<N>-openjdk` packages provide `java` with epoch 1. The name covers a distribution that numbers `java` otherwise. |
 
 The packages pass `--linux-shortcut` so jpackage creates the `.desktop` entry,
-`xdg-desktop-menu` install/uninstall scriptlets and an `xdg-utils` dependency. SAGE also wraps jpackage through the task's
-`javaHome` to keep the app's icon (from `linux.iconFile`, or Compose's default icon): the wrapper copies
-`<launcherName>.png` into Compose's otherwise empty `--resource-dir` before running the real jpackage, because Compose
-appends that `--resource-dir` after free arguments and jpackage ignores `--icon` when given an app image.
+`xdg-desktop-menu` install/uninstall scriptlets and an `xdg-utils` dependency. jpackage ignores `--icon` when given an app
+image, so `prepareLinuxPackageResources` puts the app's icon (from `linux.iconFile`, or Compose's default icon) into a
+folder as `<packageName>.png`, and the packages pass that folder as jpackage's `--resource-dir`. An app can't pass a
+`--resource-dir` of its own: the package task fails if it does.
 
 Override the package dependencies in `sageDesktopApp` when the app needs different ones, in the package format's own
 syntax; a blank value omits the flag:
@@ -808,8 +833,8 @@ Spec names cannot hold spaces while `minSdk` is below 30: they compile, but the 
 ## What `sage.screenshot` configures
 
 The namespace (from the module path), Paparazzi, SAGE's `appcomm` and `list` (the project in SAGE's own build, the
-`net.sigmabeta.sage:<module>` coordinate in a build that includes SAGE), and the Paparazzi report workaround. The
-module says the rest through an extension:
+`net.sigmabeta.sage:<module>` coordinate in a build that includes SAGE). The module says the rest through
+an extension:
 
 ```kotlin
 plugins { alias(libs.plugins.sage.screenshot) }
@@ -823,5 +848,3 @@ sageScreenshot {
 
 A resource module exposes `composeResourcesElements`, a jar of its `composeResources`, because Compose
 Multiplatform keeps an Android module's resources off the unit-test classpath and Paparazzi would render keys.
-The plugin turns off the Gradle test HTML and JUnit XML reports, which crash under Gradle 9 (cashapp/paparazzi#2111);
-`SageScreenshotModulePlugin.disablePaparazziTestReports` says when to remove that and how to check.

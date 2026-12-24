@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -54,8 +56,13 @@ fun SliderListItem(
                 }
             },
         )
+        val sliderState = remember(model.steps, model.valueRange) {
+            SliderState(model.value, model.steps, model.valueRange)
+        }
+        // The app owns the value: the slider only moves once the model does.
+        sliderState.value = model.value
         Slider(
-            value = model.value,
+            state = sliderState,
             onValueChange = { value -> actionSink.sendAction(model.onValueChange(value)) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -63,8 +70,6 @@ fun SliderListItem(
                     contentDescription = model.sliderContentDescription
                     model.valueText?.let { stateDescription = it }
                 },
-            valueRange = model.valueRange,
-            steps = model.steps,
             onValueChangeFinished = { actionSink.sendAction(model.onValueChangeFinished) },
         )
     }

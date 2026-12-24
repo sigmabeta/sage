@@ -1,10 +1,8 @@
 plugins {
     alias(libs.plugins.sage.kmp)
     alias(libs.plugins.sage.kmp.js)
-    // The region decoder's API uses Compose UI types (ImageBitmap, IntRect, IntSize), and the decoder
-    // tests need the per-OS Skia native library (`compose.desktop.currentOs`). There are no composables.
+    // The region decoder's API uses Compose UI types (ImageBitmap, IntRect, IntSize). There are no composables.
     alias(libs.plugins.sage.compose.kmp)
-    alias(libs.plugins.compose.multiplatform)
 }
 
 kotlin {
@@ -43,7 +41,6 @@ kotlin {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)
                 implementation(libs.pdfbox)
-                implementation(compose.desktop.currentOs)
             }
         }
     }

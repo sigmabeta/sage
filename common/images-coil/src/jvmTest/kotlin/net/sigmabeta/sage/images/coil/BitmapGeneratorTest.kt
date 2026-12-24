@@ -1,7 +1,9 @@
 package net.sigmabeta.sage.images.coil
 
 import androidx.compose.ui.graphics.ImageBitmap
+import net.sigmabeta.sage.testing.setUpSkiko
 import kotlin.math.abs
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -11,6 +13,9 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class BitmapGeneratorTest {
+    @BeforeTest
+    fun setUp() = setUpSkiko()
+
     private fun ImageBitmap.pixels(): IntArray {
         val buffer = IntArray(width * height)
         readPixels(buffer)

@@ -3,10 +3,7 @@ package net.sigmabeta.sage.ui.desktopwindow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -172,11 +169,9 @@ class BackKeyHandlerInContentTest {
         val handler = BackKeyHandler { backs++ }
         val focus = FocusRequester()
         setContent {
-            var value by remember { mutableStateOf(text) }
             Box(Modifier.onKeyEvent(handler::onKeyEvent)) {
                 BasicTextField(
-                    value = value,
-                    onValueChange = { value = it },
+                    state = rememberTextFieldState(text),
                     modifier = Modifier.size(100.dp).focusRequester(focus),
                 )
             }
