@@ -37,8 +37,11 @@ import kotlin.coroutines.resume
  *   straight on when nothing is waiting.
  * - What waited for the same frame resumes as one batch, before anything that those coroutines resume.
  *
+ * An effect that only yields also holds back what another thread resumed, which waits in the main looper.
+ *
  * Compose takes its clock from the scene's dispatcher, so it accepts only a [TestDispatcher], whose
- * constructor is internal to kotlinx.coroutines.
+ * constructor is internal to kotlinx.coroutines. The README lists all this relies on in kotlinx.coroutines,
+ * and what to run after updating it.
  */
 @OptIn(ExperimentalCoroutinesApi::class, InternalCoroutinesApi::class)
 @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE") // TestDispatcher's constructor
@@ -70,6 +73,7 @@ internal class MainThreadTestDispatcher : TestDispatcher() {
         waiting++
         val turn = Continuation<Unit>(EmptyCoroutineContext) {
             waiting--
+            drainLaterIfWaiting()
             try {
                 block.run()
             } catch (thrown: Throwable) {
@@ -77,12 +81,18 @@ internal class MainThreadTestDispatcher : TestDispatcher() {
             }
         }
         Dispatchers.Unconfined.interceptContinuation(turn).resume(Unit)
+        drainLaterIfWaiting()
+    }
 
-        // The running block normally gets to it first. If that runs a looper of its own, this message does.
-        if (waiting > 0 && !drainPosted) {
-            drainPosted = true
-            mainHandler.post(::drain)
-        }
+    /**
+     * Has the main looper run what waits, if the running block does not get to it first. It only does so for a
+     * block that runs a looper of its own, so each block needs this message pending before it starts as well as
+     * after it queues another. One is enough, however many wait.
+     */
+    private fun drainLaterIfWaiting() {
+        if (waiting == 0 || drainPosted) return
+        drainPosted = true
+        mainHandler.post(::drain)
     }
 
     private fun drain() {
