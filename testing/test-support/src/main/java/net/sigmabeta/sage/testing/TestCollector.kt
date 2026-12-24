@@ -39,9 +39,9 @@ class TestCollector : AutoCloseable {
 
     /**
      * Blocks until each of [texts] is in some body, and returns all bodies, one per line. With [queue], the app's
-     * queue file, a text found there counts too: an Event recorded after `app_open` stays in it until the next
-     * flush, so a test can end that launch and see the Event sent by the next. Fails after [timeout], naming what
-     * is missing.
+     * queue file, a text found there counts too. A launch's first flush keeps sending until the queue is empty, so
+     * an Event recorded after `app_open` can still go out in that flush; wait with [awaitQueueEmpty] before
+     * recording one that must wait for the next launch. Fails after [timeout], naming what is missing.
      */
     fun await(vararg texts: String, queue: File? = null, timeout: Duration = 30.seconds): String {
         val started = TimeSource.Monotonic.markNow()
@@ -53,6 +53,23 @@ class TestCollector : AutoCloseable {
             if (missing.isEmpty()) return sent
             if (started.elapsedNow() >= timeout) {
                 val lines = listOf("No $missing after $timeout. Sent:", sent, "Queued:", queued)
+                throw AssertionError(lines.joinToString("\n"))
+            }
+            Thread.sleep(POLL_MS)
+        }
+    }
+
+    /**
+     * Blocks until [queue] holds no records, for example once a launch's first flush has removed `app_open`. A
+     * missing file counts as empty. Fails after [timeout], naming what is still queued.
+     */
+    fun awaitQueueEmpty(queue: File, timeout: Duration = 30.seconds) {
+        val started = TimeSource.Monotonic.markNow()
+        while (true) {
+            val queued = queue.readTextOrEmpty()
+            if (queued.isBlank()) return
+            if (started.elapsedNow() >= timeout) {
+                val lines = listOf("Queue $queue is not empty after $timeout:", queued)
                 throw AssertionError(lines.joinToString("\n"))
             }
             Thread.sleep(POLL_MS)
@@ -77,20 +94,22 @@ class TestCollector : AutoCloseable {
         val headers = generateSequence { input.readHeaderLine().ifEmpty { null } }.toList()
         val length = headers.firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }
             ?.substringAfter(':')?.trim()?.toIntOrNull()
+        var body: String? = null
         val status = when {
             !headers.firstOrNull().orEmpty().startsWith("POST $PATH ") -> "404 Not Found"
 
             length == null -> "411 Length Required"
 
             else -> {
-                val body = ByteArray(length)
-                DataInputStream(input).readFully(body)
-                received += body.decodeToString()
+                val bytes = ByteArray(length)
+                DataInputStream(input).readFully(bytes)
+                body = bytes.decodeToString()
                 "200 OK"
             }
         }
         val response = listOf("HTTP/1.1 $status", "Content-Length: 0", "Connection: close")
         client.getOutputStream().write(response.joinToString("\r\n", postfix = "\r\n\r\n").encodeToByteArray())
+        body?.let { received += it }
     }
 
     /** One line without its CRLF. */

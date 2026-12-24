@@ -45,6 +45,7 @@ class TestCollectorTest {
     fun `an Event left in the queue by one launch arrives with the next`() {
         launch {
             collector.await("app_open")
+            collector.awaitQueueEmpty(queue)
             recordError("Importer")
             collector.await("Importer", queue = queue)
         }
