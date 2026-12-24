@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.ui.voyager
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -881,6 +882,120 @@ class HostScopedScreenStoreTest {
         assertEquals(listOf(a.key), navigator.items.map { it.key })
         assertEquals(1, log.single("host", "b").clearedCount, "the popped screen")
         assertEquals(0, log.single("host", "a").clearedCount, "the root carries on")
+    }
+
+    @Test
+    fun `a destroyed host instance is let go of before the next one shows anything`() = runComposeUiTest {
+        val log = Log()
+        val a = Destination("a", log)
+        val b = Destination("b", log)
+        val before = FakeHost("host")
+        val after = FakeHost("host", before.storeOwner)
+        var current by mutableStateOf<FakeHost?>(before)
+        lateinit var navigator: Navigator
+        setContent { current?.let { Host(it, a) { shown -> navigator = shown } } }
+        runOnIdle { navigator.push(b) }
+        waitForIdle()
+        val stores = runOnIdle { storesOf(before) }
+        val old = navigator
+        assertTrue(stores.holdsNavigator(old))
+
+        runOnIdle {
+            before.isChangingConfigurations = true
+            before.moveTo(Lifecycle.State.DESTROYED)
+            // The composition is still there, and Voyager's signals are still to come.
+            assertNull(stores.host, "the destroyed Activity")
+            assertFalse(stores.holdsNavigator(old), "a navigator of its composition")
+            assertTrue(stores.isRecreating)
+            assertFalse(stores.isFinishing)
+            current = null
+        }
+        waitForIdle()
+        assertNull(stores.host)
+        assertTrue(stores.isRecreating)
+        listOf("a", "b").forEach { assertEquals(0, log.single("host", it).clearedCount, "$it carries on") }
+
+        runOnIdle { current = after }
+        waitForIdle()
+        assertTrue(stores.holdsNavigator(navigator))
+        assertFalse(stores.isRecreating)
+        assertFalse(stores.isFinishing)
+    }
+
+    @Test
+    fun `a host that is destroyed for good releases every tab when its composition goes`() = runComposeUiTest {
+        val log = Log()
+        // A Fragment's view: its store is not cleared with it, so only the composition's end tells.
+        val host = FakeHost("host")
+        val left = ExitingHost(host, "left", Destination("a", log))
+        val right = ExitingHost(host, "right", Destination("b", log))
+        var shown by mutableStateOf<List<ExitingHost>?>(listOf(left))
+        setContent { shown?.let { Tabs(it) } }
+        waitForIdle()
+        runOnIdle { left.navigator.push(Destination("c", log)) }
+        waitForIdle()
+        runOnIdle { shown = listOf(right) }
+        waitForIdle()
+        val stores = runOnIdle { storesOf(host) }
+
+        runOnIdle {
+            host.moveTo(Lifecycle.State.DESTROYED)
+            assertNull(stores.host)
+            assertTrue(stores.isFinishing)
+            assertFalse(stores.isRecreating)
+            shown = null
+        }
+        waitForIdle()
+        assertEquals(1, log.single("left", "a").clearedCount, "covered, in the hidden tab")
+        assertEquals(1, log.single("left", "c").clearedCount, "in the hidden tab")
+        assertEquals(1, log.single("right", "b").clearedCount, "shown")
+    }
+
+    @Test
+    fun `two navigators with one key in one host keep their covered screens apart`() = runComposeUiTest {
+        val log = Log()
+        val host = FakeHost("host")
+        val a = Destination("a", log)
+        val b = Destination("b", log)
+        val c = Destination("c", log)
+        lateinit var first: Navigator
+        lateinit var second: Navigator
+        var secondShown by mutableStateOf(false)
+        setContent {
+            Column {
+                // Each is measured, and so composed, on its own, as two ComposeViews in one Activity are.
+                BoxWithConstraints { Host(host, a, label = "first") { first = it } }
+                if (secondShown) BoxWithConstraints { Host(host, a, label = "second") { second = it } }
+            }
+        }
+        waitForIdle()
+        runOnIdle { first.push(b) }
+        waitForIdle()
+
+        runOnIdle { secondShown = true }
+        waitForIdle()
+        assertEquals(first.key, second.key)
+        assertEquals(0, log.single("first", "a").clearedCount, "covered by b in the first navigator")
+        runOnIdle { second.push(c) }
+        waitForIdle()
+        runOnIdle { first.push(c) }
+        waitForIdle()
+        runOnIdle { first.pop() }
+        waitForIdle()
+        assertEquals(1, log.single("first", "c").clearedCount)
+        assertEquals(0, log.single("second", "c").clearedCount)
+        listOf("first/a", "first/b", "second/a").map { it.split("/") }.forEach { (label, screen) ->
+            assertEquals(0, log.single(label, screen).clearedCount, "$screen in the $label navigator")
+        }
+
+        runOnIdle { secondShown = false }
+        waitForIdle()
+        listOf("a", "c").forEach { assertEquals(1, log.single("second", it).clearedCount, it) }
+        listOf("a", "b").forEach { assertEquals(0, log.single("first", it).clearedCount, it) }
+        runOnIdle { first.pop() }
+        waitForIdle()
+        assertEquals(1, log.single("first", "b").clearedCount)
+        assertEquals(0, log.single("first", "a").clearedCount)
     }
 
     @Test

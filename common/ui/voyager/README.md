@@ -116,7 +116,8 @@ previews.
 `jvmTest` drives the real Voyager `Navigator` and the effect through Compose UI tests
 (`runComposeUiTest`) on the desktop host. `HostScopedScreenStoreTest` runs the Android store with
 stand-in hosts: two hosts alive at once where one finishes, host recreation, a Fragment-style view
-coming back, one key in two navigators, saving covered screens, pops, a screen pushed again during its
+coming back, a destroyed host that must not be retained, one key in two navigators, two navigators with
+one key, saving covered screens, pops, a screen pushed again during its
 exit, a tab reset while another tab's pop slides, nested navigators, and a root's screen-scope
 store set up beside its own one. The specs also compile into
 `androidDeviceTest`, which adds `ActivityRelaunchTest`: two real Activities, a `CLEAR_TASK`
