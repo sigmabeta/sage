@@ -812,8 +812,8 @@ Spec names cannot hold spaces while `minSdk` is below 30: they compile, but the 
 ## What `sage.screenshot` configures
 
 The namespace (from the module path), Paparazzi, SAGE's `appcomm` and `list` (the project in SAGE's own build, the
-`net.sigmabeta.sage:<module>` coordinate in a build that includes SAGE), and the Paparazzi report workaround. The
-module says the rest through an extension:
+`net.sigmabeta.sage:<module>` coordinate in a build that includes SAGE). The module says the rest through
+an extension:
 
 ```kotlin
 plugins { alias(libs.plugins.sage.screenshot) }
@@ -827,5 +827,3 @@ sageScreenshot {
 
 A resource module exposes `composeResourcesElements`, a jar of its `composeResources`, because Compose
 Multiplatform keeps an Android module's resources off the unit-test classpath and Paparazzi would render keys.
-The plugin turns off the Gradle test HTML and JUnit XML reports, which crash under Gradle 9 (cashapp/paparazzi#2111);
-`SageScreenshotModulePlugin.disablePaparazziTestReports` says when to remove that and how to check.
