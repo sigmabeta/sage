@@ -53,6 +53,16 @@ builds a fresh view model.
   two keys, or they share a store. The same key in two navigators (say one detail screen pushed in
   two tabs, or shown in two desktop windows) gets a store in each, like each tab's own saved UI state.
 
+**Two `ComposeView`s in one Activity can give their navigators the same key**, since Voyager derives it from
+the position in the composition. On Android their stores stay apart while both are shown, but not across
+an Activity recreation: the first navigator restored takes the other's covered screens for its own and
+clears those not in its stack. Give each `Navigator` a `key` of its own there.
+
+**Removing a tab from `SageTabShell` does not dispose the Voyager `ScreenModel`s in it.** Its view models
+and saved state are released, but a model an app made with `rememberScreenModel` lives on, and the tab
+finds it again if it comes back. Voyager can only dispose one by screen key, which another tab or
+window may be using.
+
 What this does not cover, because it is Voyager's and still process-wide by key: an app calling
 Voyager's `rememberScreenModel` or `LifecycleEffectOnce` directly, navigator-scoped screen models,
 and anything that reads `LocalLifecycleOwner` between the navigator and this wrapper (it sees
