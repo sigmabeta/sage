@@ -39,6 +39,12 @@ abstract class SageDesktopAppExtension :
      * a new enough `java`, whose epoch is 1 on Fedora, or the package by name where a distribution numbers it otherwise.
      */
     abstract val linuxRpmRequires: Property<String>
+
+    /**
+     * Whether ProGuard also optimizes the release packages it shrinks; false by default. It makes them a little smaller,
+     * and can break bytecode that a library's rules don't protect and put wrong line numbers in stack traces.
+     */
+    abstract val optimizeRelease: Property<Boolean>
 }
 
 /**
@@ -68,6 +74,7 @@ class SageDesktopAppPlugin : Plugin<Project> {
             val app = extensions.create<SageDesktopAppExtension>("sageDesktopApp")
             app.defaults(environmentPrefix = "SAGE_DESKTOP_BUILD", propertyPrefix = "sage.desktop.build")
             app.telemetryEndpoint.convention(false)
+            app.optimizeRelease.convention(false)
             val java = SageJava.VERSION.majorVersion
             app.linuxDebDepends.convention("openjdk-$java-jre | java-runtime (>= $java)")
             app.linuxRpmRequires.convention("(java >= 1:$java or java-$java-openjdk)")
@@ -90,7 +97,7 @@ class SageDesktopAppPlugin : Plugin<Project> {
             pluginManager.withPlugin("org.jetbrains.compose") {
                 packageVersionFrom(desktopVersion.map { it.packageVersion })
                 configureDesktopRuntime()
-                configureDesktopReleaseShrinking()
+                configureDesktopReleaseShrinking(app.optimizeRelease)
                 configureLinuxSystemJvmPackages(app)
             }
         }

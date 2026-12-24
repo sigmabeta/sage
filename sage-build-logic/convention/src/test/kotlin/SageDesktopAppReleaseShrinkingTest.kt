@@ -22,8 +22,8 @@ import kotlin.test.assertTrue
 class SageDesktopAppReleaseShrinkingTest {
     private val dir: File = Files.createTempDirectory("sage-desktop-shrinking").toFile().also { it.deleteOnExit() }
 
-    /** An evaluated desktop app module that does [proguard] to its release build type. */
-    private fun app(proguard: ProguardSettings.() -> Unit = {}): Project =
+    /** An evaluated desktop app module that sets [optimize] and does [proguard] to its release build type. */
+    private fun app(optimize: Boolean? = null, proguard: ProguardSettings.() -> Unit = {}): Project =
         ProjectBuilder.builder().withProjectDir(dir).withName("app").build().also { project ->
             listOf(
                 "org.jetbrains.kotlin.jvm",
@@ -31,6 +31,7 @@ class SageDesktopAppReleaseShrinkingTest {
                 "org.jetbrains.compose",
                 "sage.desktop.app",
             ).forEach { project.pluginManager.apply(it) }
+            optimize?.let { project.extensions.getByType(SageDesktopAppExtension::class.java).optimizeRelease.set(it) }
             project.extensions.getByType(ComposeExtension::class.java).extensions.getByType(DesktopExtension::class.java).application {
                 mainClass = "com.example.desktop.MainKt"
                 proguard(buildTypes.release.proguard)
@@ -55,6 +56,13 @@ class SageDesktopAppReleaseShrinkingTest {
     @Test
     fun `names stay readable`() {
         assertTrue(app().proguard().dontobfuscate.get())
+    }
+
+    @Test
+    fun `the optimizer runs only when the app asks for it and Compose's block doesn't refuse it`() {
+        assertTrue(app().proguard().dontoptimize.get())
+        assertFalse(app(optimize = true).proguard().dontoptimize.get())
+        assertTrue(app(optimize = true) { optimize.set(false) }.proguard().dontoptimize.get())
     }
 
     @Test

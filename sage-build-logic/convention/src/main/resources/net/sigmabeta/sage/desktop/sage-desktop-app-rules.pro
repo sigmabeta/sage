@@ -23,7 +23,3 @@
 -dontwarn jakarta.servlet.**
 # This adapter inherits a method from the absent Log4j API, so the lookup in the adapter itself fails.
 -dontwarn org.apache.commons.logging.impl.Log4jApiLogFactory$LogAdapter
-
-# ProGuard's optimizer narrows the return types in Okio's multi-file class, and the result fails verification
-# (https://github.com/Guardsquare/proguard/issues/533). Compose's rule for it matches only *Kt__* names.
--keep,allowshrinking,allowobfuscation class okio.Okio__* { *; }

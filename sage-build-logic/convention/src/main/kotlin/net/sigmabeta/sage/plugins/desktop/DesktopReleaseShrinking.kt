@@ -6,6 +6,7 @@ import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
@@ -157,9 +158,13 @@ internal fun exportJdkClasses(javaHome: File, jar: File) {
  * The rules go to the ProGuard task and not into `buildTypes.release.proguard`, so whatever the app sets there wins or
  * adds to them. With `isEnabled = false` there is no such task and nothing is registered here.
  *
+ * ProGuard's optimizer is off unless [optimize] is true. It saves little, breaks some libraries' bytecode and puts wrong
+ * line numbers in stack traces. Compose's own `optimize` can't turn it on: it is true to begin with, so an app that sets
+ * it to true looks like one that says nothing. Setting it to false still turns the optimizer off.
+ *
  * Call it once the Compose plugin is applied: its `afterEvaluate` then runs after Compose has registered its tasks.
  */
-internal fun Project.configureDesktopReleaseShrinking() {
+internal fun Project.configureDesktopReleaseShrinking(optimize: Provider<Boolean>) {
     afterEvaluate {
         val name = tasks.withType(AbstractProguardTask::class.java).names.singleOrNull() ?: return@afterEvaluate
         val proguard = tasks.named(name, AbstractProguardTask::class.java)
@@ -184,6 +189,7 @@ internal fun Project.configureDesktopReleaseShrinking() {
 
         proguard.configure {
             val jdk = javaHome
+            if (!optimize.get()) dontoptimize.set(true)
             configurationFiles.from(sharedRules.flatMap { it.outputFile }, libraryRules.flatMap { it.outputFile })
             if (appRules.exists()) configurationFiles.from(appRules)
             configurationFiles.from(
