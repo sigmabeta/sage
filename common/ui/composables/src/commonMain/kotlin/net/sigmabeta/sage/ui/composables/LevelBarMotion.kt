@@ -84,24 +84,31 @@ internal class LevelBarAnimatedValue(initial: Float) {
 @Stable
 internal class LevelBarLevelMotion(initial: LevelBarLevelValues) {
     private val end = LevelBarAnimatedValue(initial.end)
+    private val crossing = LevelBarAnimatedValue(initial.crossing)
     private val shown = LevelBarAnimatedValue(initial.shown)
     private val turn = LevelBarAnimatedValue(initial.turn)
 
     /** How far the Level shows, for its legend item. Read it only while drawing. */
     val shownAmount: Float get() = shown.value
 
-    fun current() = LevelBarLevelValues(end = end.value, shown = shown.value, turn = turn.value)
+    fun current() = LevelBarLevelValues(
+        end = end.value,
+        crossing = crossing.value,
+        shown = shown.value,
+        turn = turn.value,
+    )
 
     /**
-     * Moves towards [target]; the end of a Level that is fully hidden goes there at once. Nothing
-     * recomposes when a fade-out finishes, so an end still moving then is stopped here when the
-     * Level is shown again, before its fade-in draws anything.
+     * Moves towards [target]; the crossing of a Level that is fully hidden goes there at once.
+     * Nothing recomposes when a fade-out finishes, so a crossing still moving then is stopped
+     * here when the Level is shown again, before its fade-in draws anything.
      */
     fun retarget(scope: CoroutineScope, target: LevelBarLevelValues, specs: LevelBarMotionSpecs) {
+        end.moveTo(scope, target.end, specs)
         if (shown.value == 0f) {
-            end.snapTo(scope, target.end)
+            crossing.snapTo(scope, target.crossing)
         } else {
-            end.moveTo(scope, target.end, specs)
+            crossing.moveTo(scope, target.crossing, specs)
         }
         shown.fadeTo(scope, target.shown, specs)
         turn.fadeTo(scope, target.turn, specs)

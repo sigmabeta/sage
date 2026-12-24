@@ -7,7 +7,6 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -168,11 +167,11 @@ private fun DrawScope.drawLevels(
     colors: LevelBarColors,
     bar: BarMetrics,
 ) {
-    val gap = LEVEL_GAP.toPx()
     val maxEndRadius = LEVEL_END_CORNER_RADIUS.toPx()
     frame.levels.asReversed().forEach { level ->
         val endWidth = levelBarPixel(level.endFraction, bar.width)
         if (endWidth <= 0f) return@forEach
+        val gap = minOf(LEVEL_GAP.toPx(), endWidth)
         val endRadius = minOf(maxEndRadius, endWidth / 2f)
         // A path too narrow for its corners shrinks all of them, so a narrow Level leaves its start
         // corners to the bar's clip and keeps its end corners whole.
@@ -183,18 +182,16 @@ private fun DrawScope.drawLevels(
             startRadius = startRadius,
             endRadius = endRadius + gap,
         )
-        drawPath(path = clearPath, color = Color.Black, alpha = level.shown, blendMode = clearing(level.shown))
+        drawPath(path = clearPath, color = Color.Black, blendMode = BlendMode.Clear)
         val shape = levelPath(
             width = endWidth,
             bar = bar,
             startRadius = startRadius,
             endRadius = endRadius,
         )
-        withOpacity(level.shown) {
-            clipPath(shape) {
-                levelBarPartSpans(level, bar.width).forEach { span ->
-                    drawLevelPart(span, colors.levels[level.position], colors, bar)
-                }
+        clipPath(shape) {
+            levelBarPartSpans(level, bar.width).forEach { span ->
+                drawLevelPart(span, colors.levels[level.position], colors, bar)
             }
         }
     }
@@ -202,18 +199,6 @@ private fun DrawScope.drawLevels(
 
 /** Clears what is drawn below, wholly at full [opacity] and otherwise in proportion to it. */
 private fun clearing(opacity: Float): BlendMode = if (opacity >= 1f) BlendMode.Clear else BlendMode.DstOut
-
-/** Draws [block] as one picture at [opacity], so what overlaps inside it does not show through. */
-private inline fun DrawScope.withOpacity(opacity: Float, block: DrawScope.() -> Unit) {
-    if (opacity >= 1f) {
-        block()
-        return
-    }
-    val canvas = drawContext.canvas
-    canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { alpha = opacity })
-    block()
-    canvas.restore()
-}
 
 /**
  * Draws one part of a Level: its [color], or stripes of it over the tinted empty colour. While the
