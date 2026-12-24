@@ -351,6 +351,54 @@ class SageTabShellSharedScreenTest {
         runOnIdle { assertEquals(listOf(1, 1), listOf(onA.clearedCount, onB.clearedCount)) }
     }
 
+    @Test
+    fun `popping a screen keeps the state and view model of one whose key begins with its key`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 3)
+        val viewModel = runOnIdle { harness.shown.getValue("a").viewModel }
+        // "share" is a prefix of "shared".
+        runOnIdle { harness.navigator.push(TextScreen("share")) }
+        settle()
+        runOnIdle { harness.navigator.back() }
+        settle()
+
+        onNodeWithText("Shared in a: 3").assertIsDisplayed()
+        runOnIdle {
+            assertSame(viewModel, harness.shown.getValue("a").viewModel)
+            assertEquals(0, viewModel.clearedCount)
+        }
+    }
+
+    @Test
+    fun `a covered screen's saved state is restored after the host is recreated`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 4)
+        runOnIdle { harness.navigator.push(TextScreen("cover")) }
+        settle()
+
+        recreateHost(harness)
+        onNodeWithText("Screen cover").assertIsDisplayed()
+        runOnIdle { harness.navigator.back() }
+        settle()
+
+        onNodeWithText("Shared in a: 4").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a covered screen popped unseen after the host is recreated drops its saved state`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 4)
+        runOnIdle { harness.navigator.push(TextScreen("cover")) }
+        settle()
+
+        recreateHost(harness)
+        // A tap on the selected tab pops both at once, so the shared screen is never shown again.
+        select(harness, "a")
+        onNodeWithText("Root a: 0").assertIsDisplayed()
+
+        pushSharedOnA(harness, count = 0)
+    }
+
     /**
      * The registry hands out live maps, which tearing the shell down would empty; a real host
      * writes them out first.

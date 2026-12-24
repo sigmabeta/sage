@@ -8,8 +8,10 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
 import cafe.adriel.voyager.core.annotation.ExperimentalVoyagerApi
 import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
@@ -116,8 +118,10 @@ internal val DefaultNavigatorSaver: NavigatorSaver<Any> = defaultNavigatorSaver(
 internal fun ShellTabContent(tab: ShellTab) {
     val activeTabNavigator = LocalShellActiveTabNavigator.current
     val navigation = LocalShellNavigator.current
-    val tabSaver = remember(tab, activeTabNavigator) {
-        shellTabNavigatorSaver(activeTabNavigator, tab.key)
+    // Saved with the tab, like its stack.
+    val screenStates = rememberSaveableStateHolder()
+    val tabSaver = remember(tab, activeTabNavigator, screenStates) {
+        shellTabNavigatorSaver(activeTabNavigator, tab.key, screenStates)
     }
     // Clear the reset only after this composition succeeded: if it is retried, the saver has
     // already restored the tab at its root and the mark must still be there for the retry.
@@ -149,7 +153,7 @@ internal fun ShellTabContent(tab: ShellTab) {
                 LocalNavigatorSaver provides DefaultNavigatorSaver,
                 LocalShellTabViewModelStoreOwner provides tabStoreOwner,
             ) {
-                ShellScreenTransition(tab.key, navigator) { screen ->
+                ShellScreenTransition(tab.key, navigator, screenStates) { screen ->
                     WithPerScreenViewModelStore(screen) {
                         CompositionLocalProvider(
                             LocalShellRequestKey provides ShellRequestKey(tab.key, screen.key),
@@ -176,6 +180,7 @@ internal fun ShellTabContent(tab: ShellTab) {
 internal fun shellTabNavigatorSaver(
     activeTabNavigator: ShellActiveTabNavigator,
     tabKey: String,
+    screenStates: SaveableStateHolder,
 ): NavigatorSaver<Any> =
     NavigatorSaver { initialScreens, key, stateHolder, disposeBehavior, parent ->
         listSaver(
@@ -186,9 +191,10 @@ internal fun shellTabNavigatorSaver(
                     val kept = initialScreens.mapTo(mutableSetOf()) { it.key }
                     items.filterNot { it.key in kept }.forEach { screen ->
                         navigator.dispose(screen)
-                        // This navigator is new and has not seen the screen's saved-state keys, so
-                        // its dispose leaves them in the holder; a later push would restore them.
-                        shellScreenStateKeys(tabKey, screen.key).forEach(stateHolder::removeState)
+                        screenStates.removeState(screen.key)
+                        // This navigator is new and has not seen the keys Voyager saved the screen
+                        // under, so its dispose leaves them in Voyager's holder.
+                        voyagerScreenStateKeys(tabKey, screen.key).forEach(stateHolder::removeState)
                     }
                     navigator
                 } else {

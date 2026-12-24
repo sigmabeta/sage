@@ -215,10 +215,11 @@ screens' 16 dp side margin is `SCREEN_SIDE_MARGIN` in `:common:ui:nav-scaffold`.
 - `ShellTarget` compares by `Screen` equality, and `route` reports a tab's root as `screen = null`.
 - The same screen (same key) may be pushed on several tabs. A tab switch composes both tabs for the
   length of its animation, so the shell keys each screen's saved state by its tab as well: every tab's
-  copy has its own. Two limits remain. On JVM and JS the copies share one per-screen `ViewModelStore`
-  (see `:common:ui:voyager`; Android gives each its own), so a tab reset that removes one copy also
-  clears the store the other tab's copy is using. A Voyager `Navigator` nested inside such a
-  screen still saves by its own screens' keys, so those must differ between the tabs.
+  copy has its own, and its own per-screen `ViewModelStore`. One limit remains: a Voyager `Navigator`
+  nested inside such a screen still saves by its own screens' keys, so those must differ between the
+  tabs.
+- One screen's key may begin with another's (`item/1` and `item/10`): the shell keeps its screens' saved
+  state in a holder of its own and matches whole keys, where Voyager would drop both on a pop.
 
 Screen push/pop slides horizontally, with the motion of Voyager's `SlideTransition`. A screen that
 implements Voyager's `ScreenTransition` is not honoured: it slides like any other. Tab changes play
@@ -424,7 +425,8 @@ real `BrowserHistoryBridge` over a fake `BrowserHistory`: startup URL, history e
 navigation, in-app Back, popstate and Forward). `SageTabShellTabListTest` changes the `tabs` list
 under the shell (a new label, other tab keys, a removed selected tab, a navigation still waiting). `SageTabShellSharedScreenTest` puts one
 screen on two tabs and switches with the clock paused mid-animation, back and forth, and checks
-saved state across covering, popping, a tab reset and a recreated host. `ShellTabViewModelStoreTest` drives the
+saved state and view models across covering, popping, a tab reset and a recreated host.
+`SageTabShellEditTextTest` leaves a tab with an open edit row and comes back. `ShellTabViewModelStoreTest` drives the
 real shell to check that a pushed screen resolves its root's shared view model, that it survives
 pops, recomposition and a tab switch, that each screen keeps its own per-screen view model and that
 two tabs get two shared stores. `StateRestorationTester` is not implemented on the JVM host, so the
