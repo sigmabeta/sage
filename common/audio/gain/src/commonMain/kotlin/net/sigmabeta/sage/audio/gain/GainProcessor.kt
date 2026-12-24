@@ -1,6 +1,9 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package net.sigmabeta.sage.audio.gain
 
-import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.math.roundToInt
 
 /**
@@ -26,8 +29,9 @@ fun interface FrameEnvelope {
  * falling, so a stage change fades instead of clicking, and clamp every output sample to the
  * sample range ([MIN_SAMPLE]..[MAX_SAMPLE] for float, the signed 16-bit range for PCM).
  *
- * The registry is copy-on-write and published through a volatile field, so [setStage] and
- * [clearStage] may run on any thread while the audio thread calls a process method without a lock.
+ * The registry is copy-on-write and swapped atomically, so [setStage] and [clearStage] may run on
+ * any threads at once without losing a change, while the audio thread calls a process method
+ * without a lock.
  * [targetGain] is safe to read from any thread. The applied gain ([appliedGain]) is owned by the
  * audio thread: exactly one thread may call a process method or [resetGain], and the ramp carries
  * over between calls.
@@ -59,8 +63,7 @@ class GainProcessor(
         }
     }
 
-    @Volatile
-    private var published = Published(emptyMap(), UNITY)
+    private val published = AtomicReference(Published(emptyMap(), UNITY))
 
     // Written only by the audio thread inside a process method or resetGain(); the ramp carries
     // over between calls.
@@ -68,7 +71,7 @@ class GainProcessor(
 
     /** The product of every registered stage scale; unity when the registry is empty. */
     val targetGain: Double
-        get() = published.targetGain
+        get() = published.load().targetGain
 
     /** The gain applied to the next frame. Audio thread only. */
     val appliedGain: Double
@@ -76,13 +79,13 @@ class GainProcessor(
 
     /** Registers [key] at [scale], clamped to `0.0..maxGain`. Safe from any thread. */
     fun setStage(key: String, scale: Double) {
-        publish(published.stages + (key to scale.coerceIn(0.0, maxGain)))
+        val stage = key to scale.coerceIn(0.0, maxGain)
+        updateStages { it + stage }
     }
 
     /** Removes [key]; other stages keep their scales. Safe from any thread. */
     fun clearStage(key: String) {
-        if (key !in published.stages) return
-        publish(published.stages - key)
+        updateStages { it - key }
     }
 
     /**
@@ -117,7 +120,7 @@ class GainProcessor(
         require(offset >= 0 && count >= 0 && offset + count <= buffer.size) {
             "offset $offset and count $count do not fit a buffer of ${buffer.size} frames."
         }
-        val target = published.targetGain
+        val target = published.load().targetGain
         val wholeBuffer = offset == 0 && count == buffer.size
         if (canSkip(wholeBuffer, target, envelope)) return
         processFloatFrames(buffer, channels = 1, firstSample = offset, frames = count, target, envelope)
@@ -140,7 +143,7 @@ class GainProcessor(
         envelope: FrameEnvelope? = null,
     ) {
         val totalFrames = validateLayout(buffer.size, channels, offsetFrames, frameCount)
-        val target = published.targetGain
+        val target = published.load().targetGain
         val wholeBuffer = offsetFrames == 0 && frameCount == totalFrames
         if (canSkip(wholeBuffer, target, envelope)) return
         processFloatFrames(
@@ -173,7 +176,7 @@ class GainProcessor(
         envelope: FrameEnvelope? = null,
     ) {
         val totalFrames = validateLayout(buffer.size, channels, offsetFrames, frameCount)
-        val target = published.targetGain
+        val target = published.load().targetGain
         val wholeBuffer = offsetFrames == 0 && frameCount == totalFrames
         if (canSkip(wholeBuffer, target, envelope)) return
         var sampleIndex = offsetFrames * channels
@@ -242,10 +245,19 @@ class GainProcessor(
             .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             .toShort()
 
-    private fun publish(stages: Map<String, Double>) {
-        var target = UNITY
-        for (scale in stages.values) target *= scale
-        published = Published(stages, target)
+    /** Applies [change] to the latest stages, again if another thread published some meanwhile. */
+    private inline fun updateStages(change: (Map<String, Double>) -> Map<String, Double>) {
+        while (true) {
+            val current = published.load()
+            val stages = change(current.stages)
+            if (published.compareAndSet(current, Published(stages, productOf(stages)))) return
+        }
+    }
+
+    private fun productOf(stages: Map<String, Double>): Double {
+        var product = UNITY
+        for (scale in stages.values) product *= scale
+        return product
     }
 
     private class Published(val stages: Map<String, Double>, val targetGain: Double)
