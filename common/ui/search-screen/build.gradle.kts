@@ -22,6 +22,8 @@ kotlin {
 
                 implementation(projects.common.ui.composables)
                 implementation(projects.common.ui.iconsReal)
+                // The shared screen side margin the grid pads its sides with.
+                implementation(projects.common.ui.navScaffold)
             }
         }
 

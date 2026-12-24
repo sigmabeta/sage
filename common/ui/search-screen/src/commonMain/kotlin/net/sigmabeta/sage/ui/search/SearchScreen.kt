@@ -39,6 +39,7 @@ import net.sigmabeta.sage.ui.list.LocalListBottomInset
 import net.sigmabeta.sage.ui.list.LocalListSideInsets
 import net.sigmabeta.sage.ui.list.navigationBarBottomInset
 import net.sigmabeta.sage.ui.list.rememberConsumedWindowInsets
+import net.sigmabeta.sage.ui.navscaffold.SCREEN_SIDE_MARGIN
 
 internal const val SEARCH_GRID_TAG = "search-grid"
 internal const val SEARCH_SCRIM_TAG = "search-scrim"
@@ -86,7 +87,7 @@ fun SearchScreen(
 
         val contentPadding = WindowInsets(top = belowSearchBar)
             .add(topInsets)
-            .add(WindowInsets(left = 16.dp, right = 16.dp))
+            .add(WindowInsets(left = SCREEN_SIDE_MARGIN, right = SCREEN_SIDE_MARGIN))
             .add(sideInsets)
             .add(
                 WindowInsets(
