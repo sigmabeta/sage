@@ -39,7 +39,7 @@ and the reference for how an app is put together.
    ```
 
 2. Apply SAGE's settings plugin and include its builds in `settings.gradle.kts`. The plugin sets up
-   the repositories, the `libs` version catalog and the Android SDK path:
+   the library repositories, the `libs` version catalog and the Android SDK path:
 
    ```kotlin
    pluginManagement {
