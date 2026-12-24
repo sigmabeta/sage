@@ -250,12 +250,14 @@ internal fun Project.configureDesktopReleaseShrinking(optimize: Provider<Boolean
         }
         val libraryRules = tasks.register<CollectLibraryProguardRules>(LIBRARY_PROGUARD_RULES_TASK) {
             description = "Collects the ProGuard rules the app's libraries ship."
-            jars.convention(proguard.get().inputFiles)
+            // An app that lists its files itself may name a main jar that isn't one of them, and the tasks that build them.
+            jars.convention(proguard.get().inputFiles, proguard.get().mainJar)
+            dependsOn(proguard.get().dependsOn)
             outputFile.set(generated.map { it.file("library-rules.pro") })
         }
         val serviceProviderRules = tasks.register<ServiceProviderRulesTask>(SERVICE_PROVIDER_RULES_TASK) {
             description = "Writes ProGuard rules that keep the classes named in the runtime classpath's service files."
-            // An app that lists its files itself may name a main jar that isn't one of them, and the tasks that build them.
+            // The same jars and tasks as for the libraries' rules, whatever the app sets there.
             jars.from(proguard.get().inputFiles, proguard.get().mainJar)
             dependsOn(proguard.get().dependsOn)
             outputFile.set(generated.map { it.file("service-provider-rules.pro") })

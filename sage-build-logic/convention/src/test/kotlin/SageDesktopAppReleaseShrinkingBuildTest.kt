@@ -201,16 +201,26 @@ class SageDesktopAppReleaseShrinkingBuildTest {
     }
 
     @Test
-    fun `providers are found in a main jar that the app sets apart from its other jars`() {
+    fun `rules and providers are found in jars that the app lists itself, with the tasks that build them`() {
         projectWithProviders()
+        listOf("KeptByMainJar", "KeptByBuiltJar").forEach {
+            write("src/main/java/com/example/desktop/$it.java", "package com.example.desktop;\n\nclass $it {}")
+        }
+        write("src/main/resources/META-INF/proguard/main.pro", "-keep class com.example.desktop.KeptByMainJar")
+        write("built/META-INF/proguard/built.pro", "-keep class com.example.desktop.KeptByBuiltJar")
         File(dir, "build.gradle.kts").appendText(
             """
 
+            tasks.register<Jar>("builtJar") {
+                archiveFileName = "built.jar"
+                from("built")
+            }
+
             compose.desktop.application {
                 disableDefaultConfiguration()
-                fromFiles("library.jar")
+                fromFiles("library.jar", "build/libs/built.jar")
                 mainJar.set(layout.buildDirectory.file("libs/app.jar"))
-                dependsOn("jar")
+                dependsOn("jar", "builtJar")
             }
             """.trimIndent(),
         )
@@ -218,10 +228,15 @@ class SageDesktopAppReleaseShrinkingBuildTest {
         shrink(JDK)
 
         assertEquals(setOf("the app's provider", "the library's provider"), run().trim().lines().toSet())
+        val kept = shrunkClasses().filter { it.startsWith("KeptBy") }.toSet()
+        assertEquals(setOf("KeptByApp", "KeptByLibrary", "KeptByMainJar", "KeptByBuiltJar"), kept)
     }
 
-    /** What the shrunk app prints for an error it logs with Commons Logging, in the version PDFBox brings, and [libraries]. */
-    private fun loggedWith(vararg libraries: String): String {
+    /**
+     * What the shrunk app prints for an error it logs with Commons Logging, in the version PDFBox brings, and [libraries],
+     * with [rules] of its own.
+     */
+    private fun loggedWith(vararg libraries: String, rules: String = ""): String {
         project()
         val dependencies = (libraries.toList() + "commons-logging:commons-logging:1.4.0").joinToString("; ") { "implementation(\"$it\")" }
         File(dir, "build.gradle.kts").appendText("\ndependencies { $dependencies }\n")
@@ -237,8 +252,7 @@ class SageDesktopAppReleaseShrinkingBuildTest {
             }
             """,
         )
-        // Annotations and OSGi classes that Log4j's API mentions.
-        File(dir, "proguard-rules.pro").appendText("-dontwarn org.osgi.**,aQute.**,edu.umd.**,org.jspecify.**,com.google.errorprone.**\n")
+        File(dir, "proguard-rules.pro").appendText(rules)
         shrink(JDK)
         return run()
     }
@@ -267,7 +281,11 @@ class SageDesktopAppReleaseShrinkingBuildTest {
 
     @Test
     fun `Commons Logging logs to Log4j in a shrunk app that has its API`() {
-        val output = loggedWith("org.apache.logging.log4j:log4j-api:2.24.2")
+        val output = loggedWith(
+            "org.apache.logging.log4j:log4j-api:2.24.2",
+            // Annotations and OSGi classes that Log4j's API mentions.
+            rules = "-dontwarn org.osgi.**,aQute.**,edu.umd.**,org.jspecify.**,com.google.errorprone.**\n",
+        )
 
         assertTrue("ERROR Main a message" in output, output)
         assertEquals(setOf("LogFactoryImpl", "Log4jApiLogFactory"), logFactories())
