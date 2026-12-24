@@ -9,7 +9,7 @@ object SageAndroidSdk {
     const val COMPILE_SDK = 37
 
     /**
-     * AGP 9.5.1's own default and minimum (`ToolsRevisionUtils.DEFAULT_BUILD_TOOLS_REVISION`, equal to
+     * AGP 9.5.3's own default and minimum (`ToolsRevisionUtils.DEFAULT_BUILD_TOOLS_REVISION`, equal to
      * `MIN_BUILD_TOOLS_REV`). Pinning it to AGP's choice changes nothing in the build; it only makes the
      * version CI installs explicit. Raise it with AGP.
      */

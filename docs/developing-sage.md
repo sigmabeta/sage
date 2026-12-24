@@ -6,7 +6,7 @@
 |------|---------|
 | JDK | 25 or newer |
 | Gradle | 9.9.4 |
-| Android Gradle Plugin | 9.5.1 |
+| Android Gradle Plugin | 9.5.3 |
 | Kotlin | 2.5.0 |
 | compileSdk | 37 |
 | minSdk | 26 |
