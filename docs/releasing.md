@@ -607,7 +607,9 @@ The flow, in order:
    environment holds; the Gate never sees them. The module directory is derived from the task:
    `:apps:android:collectReleaseApks` is module `apps/android`. An APK is discovered as
    `<module>/build/outputs/release-apks/*.apk` and an RPM as
-   `<module>/build/compose/binaries/main/rpm/*.rpm`; each must match exactly one file.
+   `<module>/build/compose/binaries/main/rpm/*.rpm`, or `main-release/rpm/*.rpm` when the task is a
+   release one such as `packageReleaseRpm`; each must match exactly one file. Files already there are
+   deleted just before the build, so an older package is never uploaded.
    The APK task therefore has to produce one plain release APK directly in
    `<module>/build/outputs/release-apks/`, not in a flavour subdirectory such as `<variant>/` and not
    split per ABI into several APKs. A build or discovery failure reports a Failed Attempt and exits 1.

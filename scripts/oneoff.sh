@@ -175,9 +175,12 @@ while :; do
       artdir="$WT_DIR/$module/build/outputs/release-apks"; artglob="*.apk" ;;
     RPM)
       task="$NIGHTLY_RPM_TASK"; kind=rpm; module="$RPM_MODULE"
-      artdir="$WT_DIR/$module/build/compose/binaries/main/rpm"; artglob="*.rpm" ;;
+      artdir="$WT_DIR/$module/$(nightly_rpm_dir "$task")"; artglob="*.rpm" ;;
   esac
   echo "one-off: building $kind with $task"
+  # Only what this build writes may be uploaded, not an earlier night's file or one from the Gate.
+  # Gradle runs the task again when its file is gone.
+  rm -f "$artdir"/$artglob || { echo "error: cannot remove an older $kind from $artdir" >&2; exit 1; }
   ( cd "$WT_DIR" && unset SAGE_TELEMETRY_BUILD_URL SAGE_TELEMETRY_BUILD_TOKEN && SAGE_NIGHTLY_DATE="$yymmdd" ./gradlew "$task" )
   rc=$?
   if [ "$rc" -ne 0 ]; then

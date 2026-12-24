@@ -181,6 +181,9 @@ NIGHTLY_INSTALLABLES=RPM
 NIGHTLY_RPM_TASK=:apps:jvm:packageRpm
 EOF
 }
+conf_release_rpm() {
+  conf_rpm | sed 's/:packageRpm$/:packageReleaseRpm/'
+}
 conf_apk_rpm() {
   cat <<'EOF'
 NIGHTLY_APP=example-app
@@ -236,7 +239,10 @@ case "$name" in
   *) kind=apk ;;
 esac
 if [ "$kind" = rpm ]; then
-  outdir="$modpath/build/compose/binaries/main/rpm"
+  case "$name" in
+    packageRelease*) outdir="$modpath/build/compose/binaries/main-release/rpm" ;;
+    *) outdir="$modpath/build/compose/binaries/main/rpm" ;;
+  esac
   count="${FAKE_RPM_COUNT:-1}"
   mkdir -p "$outdir"
   if [ "$count" -ge 1 ]; then : >"$outdir/example-app-nightly-${SAGE_NIGHTLY_DATE}.rpm"; fi
@@ -263,6 +269,7 @@ set -u
   env | sed 's/^/ENV:/' | sort
 } >>"${GATE_LOG:?}"
 echo "fake gate ran"
+if [ -n "${FAKE_GATE_LEAVES:-}" ]; then mkdir -p "$(dirname "$FAKE_GATE_LEAVES")"; : >"$FAKE_GATE_LEAVES"; fi
 if [ "${FAKE_GATE_FAIL:-0}" = 1 ]; then echo "fake gate failed" >&2; exit 1; fi
 exit 0
 GATE
@@ -285,7 +292,7 @@ reset_env() {
   export CURL_UPLOAD_BODY='{"ok":true}'
   export CURL_FAILED_STATUS=201
   export CURL_FAILED_BODY='{"ok":true}'
-  unset CURL_LAST_FAIL CURL_UPLOAD_FAIL CURL_FAILED_FAIL FAKE_GATE_FAIL FAKE_GRADLE_FAIL FAKE_APK_COUNT FAKE_RPM_COUNT FAKE_APK_NAME SAGE_NIGHTLY_DATE
+  unset CURL_LAST_FAIL CURL_UPLOAD_FAIL CURL_FAILED_FAIL FAKE_GATE_FAIL FAKE_GATE_LEAVES FAKE_GRADLE_FAIL FAKE_APK_COUNT FAKE_RPM_COUNT FAKE_APK_NAME SAGE_NIGHTLY_DATE
   unset NIGHTLY_TELEMETRY_URL NIGHTLY_TELEMETRY_TOKEN SAGE_TELEMETRY_BUILD_URL SAGE_TELEMETRY_BUILD_TOKEN
   : >"$CURL_LOG"; : >"$CURL_AUTH_LOG"; : >"$GRADLE_LOG"; : >"$GATE_LOG"
 }
@@ -547,6 +554,25 @@ assert_contains "APK path with double quote: clear message" "$ERR" "artifact pat
 run_artifact_failure "rpm-zero" "$(conf_rpm)" "zero RPMs" FAKE_RPM_COUNT=0
 run_artifact_failure "rpm-two" "$(conf_rpm)" "two RPMs in module path wildcard" FAKE_RPM_COUNT=2
 assert_eq "two RPMs: discovered in derived apps/jvm module dir" "2" "$(find "$TMP/rpm-two/apps/jvm/build/compose/binaries/main/rpm" -name '*.rpm' | wc -l | tr -d ' ')"
+
+# Each RPM task has its own folder, and a file this run did not build is never uploaded: neither one
+# from an earlier night nor one the Gate built.
+stale_rpm() { # stale_rpm <label> <conf> <folder>
+  local label="$1" conf="$2" dir="apps/jvm/build/compose/binaries/$3/rpm"
+  APP="$TMP/stale-$3"
+  make_app "$APP" "$conf"
+  mkdir -p "$APP/$dir"
+  : >"$APP/$dir/last-night.rpm"
+  reset_env
+  export FAKE_GATE_LEAVES="$dir/from-the-gate.rpm"
+  run_nightly "$APP" scripts/nightly.sh
+  assert_rc "$label, stale files" 0
+  assert_eq "$label, stale files: only this run's is uploaded" "FORM:rpm=@$APP/$dir/example-app-nightly-${YYMMDD}.rpm" "$(grep 'FORM:rpm' "$CURL_LOG")"
+  run_artifact_failure "stale-only-$3" "$conf" "$label, only a stale file" FAKE_RPM_COUNT=0 "FAKE_GATE_LEAVES=$dir/from-the-gate.rpm"
+  assert_contains "$label, only a stale file: found none" "$ERR" "$dir, found 0"
+}
+stale_rpm "packageRpm" "$(conf_rpm)" main
+stale_rpm "packageReleaseRpm" "$(conf_release_rpm)" main-release
 
 # A task with no module is a configuration error before anything runs.
 APP="$TMP/no-module"

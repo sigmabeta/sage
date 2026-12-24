@@ -178,7 +178,7 @@ NIGHTLY_GATE=scripts/ci/verify.sh
 | `NIGHTLY_TOKEN` | yes | Bearer token for the host's write routes; never printed or put in a process argument | none |
 | `NIGHTLY_INSTALLABLES` | yes | Comma-separated list of `APK` and `RPM`; built and uploaded in that order | none |
 | `NIGHTLY_APK_TASK` | when `APK` is listed | Gradle task that builds the release APK set. It must produce exactly one APK directly under `<module>/build/outputs/release-apks/`: the plain release variant, with no flavour subdirectory such as `<variant>/` and no ABI splits producing several APKs. | none |
-| `NIGHTLY_RPM_TASK` | when `RPM` is listed | Gradle task that builds the RPM | none |
+| `NIGHTLY_RPM_TASK` | when `RPM` is listed | Compose's Gradle task that builds the RPM: `packageRpm`, or `packageReleaseRpm` for a shrunk one. The script looks in that task's own folder | none |
 | `NIGHTLY_GATE` | no | Gate script relative to the app root | `scripts/ci/verify.sh` |
 | `NIGHTLY_TELEMETRY_URL` | no, with `NIGHTLY_TELEMETRY_TOKEN` | Full `http://` or `https://` Telemetry URL passed to the Installable builds as `SAGE_TELEMETRY_BUILD_URL`, exactly as written | none |
 | `NIGHTLY_TELEMETRY_TOKEN` | no, with `NIGHTLY_TELEMETRY_URL` | Write token passed to the Installable builds as `SAGE_TELEMETRY_BUILD_TOKEN`, never printed or put in a process argument | none |

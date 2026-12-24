@@ -47,7 +47,8 @@ Keys in .sage/nightly.conf (read, never sourced):
                          must produce exactly one APK directly under
                          <module>/build/outputs/release-apks/ (plain release variant, no flavour
                          subdirectory such as <variant>/, and no ABI splits producing several APKs)
-  NIGHTLY_RPM_TASK       Gradle task that builds the RPM (when RPM is listed)
+  NIGHTLY_RPM_TASK       Gradle task that builds the RPM, such as :apps:jvm:packageRpm or, for a
+                         shrunk one, :apps:jvm:packageReleaseRpm (when RPM is listed)
   NIGHTLY_GATE           Gate script relative to the app root (default scripts/ci/verify.sh)
   NIGHTLY_TELEMETRY_URL  Full http:// or https:// Telemetry URL for the Installable builds
                          (optional; set together with NIGHTLY_TELEMETRY_TOKEN)
@@ -205,9 +206,12 @@ while :; do
       artdir="$app/$module/build/outputs/release-apks"; artglob="*.apk" ;;
     RPM)
       task="$NIGHTLY_RPM_TASK"; kind=rpm; module="$RPM_MODULE"
-      artdir="$app/$module/build/compose/binaries/main/rpm"; artglob="*.rpm" ;;
+      artdir="$app/$module/$(nightly_rpm_dir "$task")"; artglob="*.rpm" ;;
   esac
   echo "nightly: building $kind with $task"
+  # Only what this build writes may be uploaded, not an earlier night's file or one from the Gate.
+  # Gradle runs the task again when its file is gone.
+  rm -f "$artdir"/$artglob || fail_run "cannot remove an older $kind from $artdir"
   if [ -n "${NIGHTLY_TELEMETRY_URL:-}" ]; then
     ( cd "$app" && SAGE_NIGHTLY_DATE="$yymmdd" SAGE_TELEMETRY_BUILD_URL="$NIGHTLY_TELEMETRY_URL" SAGE_TELEMETRY_BUILD_TOKEN="$NIGHTLY_TELEMETRY_TOKEN" ./gradlew "$task" )
   else
