@@ -273,7 +273,8 @@ reset set is saved with `rememberSaveable`, so a process restore or recreation k
 A tab that the host takes out of `tabs` is released once it is off screen: its screens' view models, its
 shared store and its saved state. If it comes back it starts fresh. On Android, a tab last shown before
 the Activity was recreated loses its saved state the same way, but its view models are only cleared
-when the tab is next opened or the Activity finishes. A shell on a screen of another navigator is
+when the tab is next opened or the Activity finishes. The same goes for a screen popped just before its
+tab was left, if the Activity is recreated while that switch still animates. A shell on a screen of another navigator is
 released with that screen, if the screen is wrapped in `WithPerScreenViewModelStore`.
 
 ### Tabless screens

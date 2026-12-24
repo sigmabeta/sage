@@ -54,9 +54,10 @@ builds a fresh view model.
   two tabs, or shown in two desktop windows) gets a store in each, like each tab's own saved UI state.
 
 **Two `ComposeView`s in one Activity can give their navigators the same key**, since Voyager derives it from
-the position in the composition. On Android their stores stay apart while both are shown, but not across
-an Activity recreation: the first navigator restored takes the other's covered screens for its own and
-clears those not in its stack. Give each `Navigator` a `key` of its own there.
+the position in the composition. On Android their stores stay apart only while both navigators are already
+showing a screen. When both first appear in the same frame, while one is on a hidden tab, and after an
+Activity recreation, one can take the other's stores for its own and clear those not in its stack. Give
+each `Navigator` a `key` of its own there.
 
 **Removing a tab from `SageTabShell` does not dispose the Voyager `ScreenModel`s in it.** Its view models
 and saved state are released, but a model an app made with `rememberScreenModel` lives on, and the tab
