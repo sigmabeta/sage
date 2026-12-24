@@ -226,9 +226,16 @@ screens' 16 dp side margin is `SCREEN_SIDE_MARGIN` in `:common:ui:nav-scaffold`.
 Screen push/pop slides horizontally, with the motion of Voyager's `SlideTransition`. A screen that
 implements Voyager's `ScreenTransition` is not honoured: it slides like any other. Tab changes play
 SAGE's `tabSwitchTransition` with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is
-wrapped in `WithPerScreenViewModelStore`. A screen that is sliding out, or on a tab that is being left, takes no taps and no Enter or
-Space, so a second quick press on its own back button cannot pop another screen or leave the app. A
-click from an accessibility service is not blocked.
+wrapped in `WithPerScreenViewModelStore`.
+
+A screen that is sliding out, or on a tab that is being left, takes no taps, no Enter or Space and no
+clicks from an accessibility service, so a second quick press on its own back button cannot pop another
+screen or leave the app. Services do not find its controls at all, while test finders still do. Two
+service clicks are not blocked:
+
+- **Windows and Linux:** a screen reader can still click a control that it already held.
+- **Web:** a control stays clickable until Compose next updates the page's accessibility elements after
+  the screen is gone.
 
 ### A tab's shared view model
 
@@ -439,7 +446,9 @@ screen on two tabs and switches with the clock paused mid-animation, back and fo
 saved state and view models across covering, popping, a push during a pop's slide, a tab reset and a
 recreated host. `SageTabShellReleaseTest` removes hidden and selected tabs and brings them back, and
 pops a shell that sits on another navigator's screen. `SageTabShellExitingInputTest` taps a screen
-again while it slides out or its tab is being left, and the nav bar meanwhile.
+again while it slides out or its tab is being left, and the nav bar meanwhile. `ServiceClickSpec` does
+the same as an accessibility service would, through each platform's own entry points:
+`ServiceClickDesktopTest` and `ServiceClickDeviceTest`.
 `SageTabShellEditTextTest` leaves a tab with an open edit row and comes back. `ShellTabViewModelStoreTest` drives the
 real shell to check that a pushed screen resolves its root's shared view model, that it survives
 pops, recomposition and a tab switch, that each screen keeps its own per-screen view model and that
@@ -450,9 +459,12 @@ first frame and after a tab switch. `SageTabShellChromeTest` renders the chrome 
 it, in the harness's `PreviewChrome` shape.
 
 `androidDeviceTest` compiles the same specs, where they run in a real Activity and so on the Android
-screen store, and adds `SageTabShellActivityTest`, which recreates its Activity. Run them on a connected
+screen store, and adds `SageTabShellActivityTest`, which recreates its Activity, and
+`ServiceClickDeviceTest`, which must also run after every Compose update: what it checks rests on a
+semantics key that Compose marks for internal use. Run them on a connected
 device with `./gradlew :common:ui:tab-shell:connectedAndroidDeviceTest`; the gate does not. A spec that
-needs the desktop (`SageTabShellDesktopTest`: the window's back keys and keyboard focus) lives in
+needs the desktop (`SageTabShellDesktopTest`: the window's back keys and keyboard focus;
+`ServiceClickDesktopTest`: AWT's accessible objects) lives in
 `src/jvmTest/desktopOnly`. A shared spec that types and then taps the nav bar keeps the soft keyboard
 closed, as `SageTabShellEditTextTest` does with `InterceptPlatformTextInput`: on a device it may push the
 bar up, in real time and not on the test clock.
