@@ -10,7 +10,7 @@ internal data class LevelBarMotionInput(
  * The animated values of one Level, or their targets.
  *
  * @property end The Level's value as a fraction from the bar's start to its end value, not below 0
- *   and above 1 when the Level passes the end value.
+ *   and above 1 when the Level passes the end value. Its target is `0` while the Level is hidden.
  * @property shown `1` when the Level is visible and `0` when it is hidden.
  * @property turn How far this Level, as a crossing, turns the stripes of the Levels that pass it.
  */
@@ -41,7 +41,7 @@ internal data class LevelBarMotionTargets(
  * Everything one frame of the bar draws, measured from `0` at the start to `1` at the drawn
  * scale's end.
  *
- * @property levels The Levels that are at least partly shown, in declared priority order.
+ * @property levels The Levels that draw, in declared priority order.
  * @property endFraction Where the bar's end value is on the drawn scale.
  * @property divider The divider's opacity.
  */
@@ -75,7 +75,7 @@ internal fun levelBarMotionTargets(
             val turns = level.visible &&
                 levelBarTurnsStripes(LevelBarGeometryInput(position, level.value), visible, start, end)
             LevelBarLevelValues(
-                end = fraction(level.value),
+                end = if (level.visible) fraction(level.value) else 0f,
                 shown = if (level.visible) 1f else 0f,
                 turn = if (turns) 1f else 0f,
             )
@@ -95,8 +95,9 @@ internal fun levelBarFrame(targets: LevelBarMotionTargets): LevelBarFrame = Leve
 /**
  * The frame of a bar whose animated values are [levels], [scale] and [divider] right now.
  *
- * A Level that lies past the drawn scale, such as one fading in while the scale still extends to
- * it, stops at the bar's end.
+ * A Level that lies past the drawn scale, such as one growing while the scale still extends to
+ * it, stops at the bar's end. A hidden Level keeps drawing while its end shrinks to the start,
+ * even after it has faded out.
  */
 internal fun levelBarFrame(
     levels: List<LevelBarLevelValues>,
@@ -106,7 +107,7 @@ internal fun levelBarFrame(
     // Fractions of the bar's end value, so the bar runs from 0 to 1 and the scale ends at or past 1.
     val drawnScale = scale.toDouble().coerceAtLeast(1.0)
     val drawn = levels.mapIndexedNotNull { position, level ->
-        if (level.shown > 0f) {
+        if (level.shown > 0f || level.end > 0f) {
             LevelBarDrawnLevel(position, level.end.toDouble(), level.shown, level.turn)
         } else {
             null

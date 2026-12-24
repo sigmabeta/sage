@@ -107,7 +107,6 @@ class LevelBarFrameTest {
         assertEquals(settled.levels.map { it.position }, moving.levels.map { it.position }, case)
         settled.levels.zip(moving.levels).forEach { (expected, actual) ->
             assertEquals(expected.endFraction, actual.endFraction, ABSOLUTE_DOUBLE, case)
-            assertEquals(expected.shown, actual.shown, case)
             assertEquals(expected.parts.size, actual.parts.size, "$case: ${expected.parts} ${actual.parts}")
             expected.parts.zip(actual.parts).forEach { (wanted, part) ->
                 assertEquals(wanted.startFraction, part.startFraction, ABSOLUTE_DOUBLE, case)
@@ -152,11 +151,25 @@ class LevelBarFrameTest {
     }
 
     @Test
-    fun `a hidden Level is absent and a fading one keeps its place`() {
-        assertEquals(listOf(1), frame(level(0.5f, shown = 0f), level(0.25f)).levels.map { it.position })
-        val fading = frame(level(0.5f, shown = 0.2f), level(0.25f)).levels.first()
-        assertEquals(0.5, fading.endFraction)
-        assertEquals(0.2f, fading.shown)
+    fun `a hidden Level is drawn while it shrinks and a visible one at the start still crosses`() {
+        val absent = frame(level(0f, shown = 0f, turn = 0f), level(0.25f))
+        assertEquals(listOf(1), absent.levels.map { it.position }, "hidden with end 0 is absent")
+
+        val shrinking = frame(level(0.5f, shown = 0f, turn = 0f), level(0.25f))
+        assertEquals(listOf(0, 1), shrinking.levels.map { it.position }, "hidden with end above 0 is still drawn")
+        assertEquals(0.5, shrinking.levels.first().endFraction)
+
+        val crossing = frame(level(0.75f), level(0f, shown = 1f, turn = 1f)).levels.first()
+        assertEquals(0.0 to 0.75, crossing.parts.single().startFraction to crossing.parts.single().endFraction)
+        assertEquals(1f, crossing.parts.single().striped)
+
+        val hiddenCrossing = frame(level(0.75f), level(0.25f, shown = 0f, turn = 0f)).levels.first()
+        val alone = frame(level(0.75f)).levels.first()
+        assertEquals(
+            alone.parts.single(),
+            hiddenCrossing.parts.single(),
+            "a crossing that is fully hidden has no effect",
+        )
     }
 
     @Test
@@ -192,7 +205,6 @@ class LevelBarFrameTest {
         val level = LevelBarLevelGeometry(
             position = 0,
             endFraction = 1.0,
-            shown = 1f,
             parts = listOf(
                 LevelBarPartGeometry(0.0, 0.5, striped = 1f, lean = 0.5f, tints = emptyList()),
                 LevelBarPartGeometry(0.5, 1.0, striped = 1f, lean = -1f, tints = emptyList()),

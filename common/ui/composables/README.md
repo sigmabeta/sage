@@ -349,10 +349,11 @@ start label on the right, and runs the legend from right to left.
 
 The row first appears in its final state, also when it scrolls back into view or is restored with
 hidden Levels. Later changes to values, visible Levels, Excess, scale and end label position
-animate, and changed texts crossfade, all at `LocalAnimationScale`. An interrupted change goes on
-from where it is. Animated values belong to a Level's id, so keep ids stable when the Levels
-change; a new `levelBarId` is a new bar and does not animate. The values are read only while
-drawing and placing, so motion does not recompose the row.
+animate, and changed texts crossfade, all at `LocalAnimationScale`. A hidden Level shrinks to the
+start and a shown one grows from it, at full opacity. An interrupted change goes on from where it
+is. Animated values belong to a Level's id, so keep ids stable when the Levels change; a new
+`levelBarId` is a new bar and does not animate. The values are read only while drawing and
+placing, so motion does not recompose the row.
 
 The geometry (scale, crossings, parts, stripe direction and tint), the frame drawn for a set of
 animated values, and the end position and label placement are pure functions beside the renderer

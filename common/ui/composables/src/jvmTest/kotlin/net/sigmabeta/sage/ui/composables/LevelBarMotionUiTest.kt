@@ -121,20 +121,33 @@ class LevelBarMotionUiTest {
 
     private fun ComposeUiTest.row(): PixelMap = onNodeWithTag(ROW).captureToImage().toPixelMap()
 
-    /** The colour at [fraction] of the bar, on its middle line. */
+    /** The colour at [fraction] of the bar from its start, on its middle line. */
     private fun ComposeUiTest.barColor(fraction: Double, pixels: PixelMap = row()): Color {
         val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
-        return pixels[(bar.left + fraction * bar.width).toInt(), (bar.top + 12 * density.density).toInt()]
+        val x = if (direction == LayoutDirection.Rtl) {
+            (bar.right - fraction * bar.width).toInt().coerceIn(bar.left.toInt(), bar.right.toInt() - 1)
+        } else {
+            (bar.left + fraction * bar.width).toInt()
+        }
+        return pixels[x, (bar.top + 12 * density.density).toInt()]
     }
 
-    /** Where the primary Level ends, as a fraction of the bar. */
-    private fun ComposeUiTest.primaryEnd(): Double {
+    /** Where the Level in [color] ends, as a fraction of the bar from its start, or null when absent. */
+    private fun ComposeUiTest.levelEnd(color: Color): Double? {
         val pixels = row()
         val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
         val y = (bar.top + 12 * density.density).toInt()
-        val last = (bar.left.toInt() until bar.right.toInt()).last { distance(pixels[it, y], colors.primary) < 0.02f }
-        return (last + 1 - bar.left) / bar.width.toDouble()
+        val shown = (bar.left.toInt() until bar.right.toInt()).filter { distance(pixels[it, y], color) < 0.02f }
+        if (shown.isEmpty()) return null
+        return if (direction == LayoutDirection.Rtl) {
+            (bar.right - shown.first()) / bar.width.toDouble()
+        } else {
+            (shown.last() + 1 - bar.left) / bar.width.toDouble()
+        }
     }
+
+    /** Where the primary Level ends, as a fraction of the bar from its start. */
+    private fun ComposeUiTest.primaryEnd(): Double = levelEnd(colors.primary) ?: error("primary Level not drawn")
 
     private fun distance(first: Color, second: Color): Float =
         abs(first.red - second.red) + abs(first.green - second.green) + abs(first.blue - second.blue)
@@ -189,18 +202,46 @@ class LevelBarMotionUiTest {
     }
 
     @Test
-    fun `hiding a Level fades it in place`() = runComposeUiTest {
+    fun `hiding a Level shrinks it to the start and showing grows it`() = runComposeUiTest {
         render(bar("used" to 16.0))
+        assertEquals(0.5, primaryEnd(), 0.01)
+        val hideStart = mainClock.currentTime
         change(bar("used" to 16.0, hidden = setOf("used")), millis = 60)
-        assertBetween(colors.primary, colors.surfaceContainerHighest, barColor(0.1), "the start of Used")
-        assertBetween(colors.primary, colors.surfaceContainerHighest, barColor(0.48), "the end of Used")
-        assertEquals(colors.surfaceContainerHighest, barColor(0.52), "the end has not moved")
+        assertEquals(colors.primary, barColor(0.02), "the start of Used at full opacity")
+        val partway = primaryEnd()
+        assertTrue(partway > 0.02 && partway < 0.48, "partway: $partway")
+        assertEquals(colors.surfaceContainerHighest, barColor(0.48), "the end has moved in")
+
+        var last = partway
+        var visibleAfter200 = false
+        while (true) {
+            mainClock.advanceTimeByFrame()
+            val now = levelEnd(colors.primary) ?: 0.0
+            assertTrue(now <= last, "the end moves one way only: $last then $now")
+            last = now
+            val elapsed = mainClock.currentTime - hideStart
+            if (elapsed >= 200 && now > 0.0) visibleAfter200 = true
+            if (now == 0.0) break
+            assertTrue(elapsed < 1_000, "still shrinking after a second: $now")
+        }
+        assertTrue(visibleAfter200, "still visible after 200 ms")
         settle()
-        assertEquals(colors.surfaceContainerHighest, barColor(0.1))
+        assertEquals(colors.surfaceContainerHighest, barColor(0.02))
+
         change(bar("used" to 16.0), millis = 60)
-        assertBetween(colors.surfaceContainerHighest, colors.primary, barColor(0.48), "the end of Used coming back")
+        assertEquals(colors.primary, barColor(0.02), "the start of Used grows at full opacity")
+        val growing = primaryEnd()
+        assertTrue(growing > 0.0 && growing < 0.48, "growing from the start: $growing")
+        assertEquals(colors.surfaceContainerHighest, barColor(0.48), "the end has not arrived")
+        var previous = growing
+        while (previous < 0.48) {
+            mainClock.advanceTimeByFrame()
+            val now = primaryEnd()
+            assertTrue(now >= previous, "the end grows one way only: $previous then $now")
+            previous = now
+        }
         settle()
-        assertEquals(colors.primary, barColor(0.48))
+        assertEquals(0.5, primaryEnd(), 0.01)
     }
 
     @Test
@@ -403,42 +444,151 @@ class LevelBarMotionUiTest {
     }
 
     @Test
-    fun `values of a fully hidden Level snap`() = runComposeUiTest {
+    fun `a value changed while hidden draws nothing and showing grows to the new value`() = runComposeUiTest {
         render(bar("used" to 4.0, hidden = setOf("used")))
         change(bar("used" to 16.0, hidden = setOf("used")))
+        repeat(20) {
+            mainClock.advanceTimeByFrame()
+            assertEquals(colors.surfaceContainerHighest, barColor(0.02), "hidden draws nothing")
+            assertEquals(colors.surfaceContainerHighest, barColor(0.12), "hidden draws nothing")
+        }
         change(bar("used" to 16.0), millis = 60)
-        assertBetween(colors.surfaceContainerHighest, colors.primary, barColor(0.48), "the end fades in place")
-        assertEquals(colors.surfaceContainerHighest, barColor(0.52))
+        assertEquals(colors.primary, barColor(0.02), "the start of Used at full opacity")
+        val partway = primaryEnd()
+        assertTrue(partway > 0.02 && partway < 0.48, "growing from the start: $partway")
+        assertEquals(colors.surfaceContainerHighest, barColor(0.52), "not yet at the new value")
+        settle()
+        assertEquals(0.5, primaryEnd(), 0.01)
     }
 
     @Test
-    fun `a Level hidden while it moves is at its value when shown again`() = runComposeUiTest {
+    fun `a Level hidden and shown again midway turns around without a jump`() = runComposeUiTest {
+        val target = bar("used" to 24.0)
+        val expected = freshPixels(target)
         render(bar("used" to 8.0))
-        change(bar("used" to 24.0, hidden = setOf("used")))
-        var hiddenFrames = 0
-        while (barColor(0.1) != colors.surfaceContainerHighest) {
-            mainClock.advanceTimeByFrame()
-            hiddenFrames++
-        }
-        assertTrue(hiddenFrames in 5..12, "just faded out, while its end would still move: $hiddenFrames")
+        assertEquals(0.25, primaryEnd(), 0.01)
+        change(bar("used" to 24.0, hidden = setOf("used")), millis = 64)
+        val shrinking = primaryEnd()
+        assertTrue(shrinking > 0.05 && shrinking < 0.25, "shrinking toward the start: $shrinking")
         change(bar("used" to 24.0))
-        val ends = (1..12).mapNotNull {
+        val turned = primaryEnd()
+        assertEquals(shrinking, turned, 0.03, "no jump")
+        val frames = (1..12).map {
             mainClock.advanceTimeByFrame()
-            fadingEnd()
+            primaryEnd()
         }
-        assertTrue(ends.size > 8, "the Level is fading in: $ends")
-        ends.forEach { assertEquals(0.75, it, 0.01, "every frame of the fade: $ends") }
+        assertTrue(frames.last() > turned + 0.01, "turned around from $turned: $frames")
+        assertTrue(frames.all { it < 0.75 - 0.01 }, "still growing toward its value: $frames")
+        settle()
+        assertEquals(0.75, primaryEnd(), 0.01)
+        assertContentEquals(expected, row().buffer)
     }
 
-    /** Where a Level of any opacity ends on an otherwise empty bar, or null when none shows. */
-    private fun ComposeUiTest.fadingEnd(): Double? {
-        val pixels = row()
-        val level = barColor(0.1, pixels)
-        if (level == colors.surfaceContainerHighest) return null
-        val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
-        val y = (bar.top + 12 * density.density).toInt()
-        val last = (bar.left.toInt() until bar.right.toInt()).last { pixels[it, y] == level }
-        return (last + 1 - bar.left) / bar.width.toDouble()
+    /** The largest colour change between neighbouring frames at [fraction] while [from] changes to [to]. */
+    private fun largestFrameStep(from: LevelBarListModel, to: LevelBarListModel, fraction: Double): Float {
+        var largest = 0f
+        runComposeUiTest {
+            render(from)
+            var previous = barColor(fraction)
+            change(to)
+            repeat(48) {
+                mainClock.advanceTimeByFrame()
+                val current = barColor(fraction)
+                largest = maxOf(largest, distance(previous, current))
+                previous = current
+            }
+            settle()
+            largest = maxOf(largest, distance(previous, barColor(fraction)))
+        }
+        return largest
+    }
+
+    @Test
+    fun `hiding a middle Level or the only cause of Excess never jumps between stripes`() {
+        val hideMiddle = bar("used" to 28.0, "reserved" to 4.0, "budget" to 12.0)
+        val middleHidden = bar("used" to 28.0, "reserved" to 4.0, "budget" to 12.0, hidden = setOf("reserved"))
+        val excess = bar("used" to 28.0, "budget" to 8.0)
+        val excessHidden = bar("used" to 28.0, "budget" to 8.0, hidden = setOf("budget"))
+        var excessGap = 0.0
+        runComposeUiTest {
+            render(excess)
+            excessGap = (30..80).map { it / 100.0 }.first { barColor(it) == colors.surfaceContainerHighest }
+        }
+        val cases = listOf(
+            Triple(hideMiddle, middleHidden, 0.05),
+            Triple(hideMiddle, middleHidden, 0.2),
+            Triple(excess, excessHidden, 0.05),
+            Triple(excess, excessHidden, excessGap),
+        )
+        val steps = cases.map { (from, to, fraction) -> largestFrameStep(from, to, fraction) }
+        val limit = 0.35f * distance(colors.primary, colors.surfaceContainerHighest)
+        steps.forEachIndexed { index, step ->
+            assertTrue(step < limit, "case $index jumps between neighbouring frames by $step: $steps")
+        }
+    }
+
+    @Test
+    fun `hiding a Level past the end shrinks it and showing never draws past the bar`() {
+        val past = bar("used" to 40.0)
+        val hidden = bar("used" to 40.0, hidden = setOf("used"))
+        val expectedPast = freshPixels(past)
+        val expectedHidden = freshPixels(hidden)
+        runComposeUiTest {
+            render(past)
+            val initialLabel = bounds(LEVEL_BAR_END_LABEL_TAG).left
+            change(hidden, millis = 60)
+            assertEquals(colors.primary, barColor(0.02), "the start of Used at full opacity")
+            val shrinking = primaryEnd()
+            assertTrue(shrinking > 0.05 && shrinking < 0.95, "shrinking while the scale returns: $shrinking")
+            val movingLabel = bounds(LEVEL_BAR_END_LABEL_TAG).left
+            assertTrue(movingLabel > initialLabel + 2, "the scale is returning: $initialLabel, $movingLabel")
+            settle()
+            assertEquals(colors.surfaceContainerHighest, barColor(0.02), "Used has shrunk to nothing")
+            assertTrue(levelEnd(colors.primary) == null, "Used is gone")
+            val settledLabel = bounds(LEVEL_BAR_END_LABEL_TAG).left
+            assertTrue(settledLabel > movingLabel + 2, "the scale has returned: $movingLabel, $settledLabel")
+            assertContentEquals(expectedHidden, row().buffer)
+
+            change(past, millis = 60)
+            assertEquals(colors.primary, barColor(0.02), "growing from the start at full opacity")
+            val growing = primaryEnd()
+            assertTrue(growing > 0.02 && growing < 0.95, "growing from the start: $growing")
+            repeat(40) {
+                mainClock.advanceTimeByFrame()
+                val pixels = row()
+                val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
+                val y = (bar.top + 12 * density.density).toInt()
+                val outside = (0 until bar.left.toInt()).any { x ->
+                    distance(pixels[x, y], colors.background) > 0.02f
+                } || (bar.right.toInt() until pixels.width).any { x ->
+                    distance(pixels[x, y], colors.background) > 0.02f
+                }
+                assertFalse(outside, "frame $it draws past the bar")
+            }
+            settle()
+            assertContentEquals(expectedPast, row().buffer)
+        }
+    }
+
+    @Test
+    fun `right-to-left hiding shrinks and showing grows from the right`() = runComposeUiTest {
+        direction = LayoutDirection.Rtl
+        render(bar("used" to 16.0))
+        assertEquals(0.5, primaryEnd(), 0.01)
+        change(bar("used" to 16.0, hidden = setOf("used")), millis = 60)
+        assertEquals(colors.primary, barColor(0.02), "near the start at full opacity")
+        val shrinking = primaryEnd()
+        assertTrue(shrinking > 0.02 && shrinking < 0.48, "partway: $shrinking")
+        assertEquals(colors.surfaceContainerHighest, barColor(0.48), "the end has moved in")
+        settle()
+        assertEquals(colors.surfaceContainerHighest, barColor(0.02))
+        change(bar("used" to 16.0), millis = 60)
+        assertEquals(colors.primary, barColor(0.02), "near the start at full opacity")
+        val growing = primaryEnd()
+        assertTrue(growing > 0.02 && growing < 0.48, "growing from the start: $growing")
+        assertEquals(colors.surfaceContainerHighest, barColor(0.48), "the end has not arrived")
+        settle()
+        assertEquals(0.5, primaryEnd(), 0.01)
     }
 
     @Test

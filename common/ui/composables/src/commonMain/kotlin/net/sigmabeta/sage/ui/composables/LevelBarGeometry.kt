@@ -62,14 +62,12 @@ internal data class LevelBarTint(
  * @property position The Level's declared position in the row.
  * @property endFraction The Level's end as a fraction of the scaled bar, clamped to `0..1`: a
  *   value at or below the start ends at `0`, and the largest visible Level ends at `1`.
- * @property shown How far the Level shows, from `0` to `1`.
  * @property parts The Level's solid and striped parts in ascending order; empty when the Level
  *   draws nothing.
  */
 internal data class LevelBarLevelGeometry(
     val position: Int,
     val endFraction: Double,
-    val shown: Float,
     val parts: List<LevelBarPartGeometry>,
 )
 
@@ -78,7 +76,8 @@ internal data class LevelBarLevelGeometry(
  *
  * @property position The Level's declared position in the row.
  * @property value The Level's value, or where it is on its way there.
- * @property shown How far the Level shows, above `0` and up to `1`.
+ * @property shown How far the Level shows, from `0` to `1`. A hidden Level can still show at `0`
+ *   while its end shrinks to the start.
  * @property turn How far this Level, as a crossing, turns the stripes of the Levels that pass it.
  */
 internal data class LevelBarDrawnLevel(
@@ -156,7 +155,9 @@ internal fun levelBarLevelGeometry(
     val lowerLevels = levels.filter { it.position > level.position }
     val crossings = buildList {
         lowerLevels.forEach { lower ->
-            if (lower.value < level.value) add(Crossing(maxOf(lower.value, start), lower.shown, lower.turn))
+            if (lower.value < level.value && (lower.shown > 0f || lower.turn > 0f)) {
+                add(Crossing(maxOf(lower.value, start), lower.shown, lower.turn))
+            }
         }
         if (level.value > end) add(Crossing(end, shown = 1f, turn = 1f))
     }.sortedBy { it.value }
@@ -181,14 +182,15 @@ internal fun levelBarLevelGeometry(
     return LevelBarLevelGeometry(
         position = level.position,
         endFraction = fraction(level.value),
-        shown = level.shown,
         parts = parts.filter { it.endFraction > it.startFraction },
     )
 }
 
 /** Those of [lowerLevels] that reach [partEnd], down to the first one that covers the rest. */
 private fun partTints(lowerLevels: List<LevelBarDrawnLevel>, partEnd: Double): List<LevelBarTint> {
-    val reaching = lowerLevels.filter { it.value >= partEnd }.map { LevelBarTint(it.position, it.shown) }
+    val reaching = lowerLevels
+        .filter { it.value >= partEnd && it.shown > 0f }
+        .map { LevelBarTint(it.position, it.shown) }
     val covering = reaching.indexOfFirst { it.amount >= 1f }
     return (if (covering < 0) reaching else reaching.take(covering + 1)).asReversed()
 }
