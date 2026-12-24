@@ -30,7 +30,8 @@ import net.sigmabeta.sage.components.SectionListModel
  * `ViewModelStoreOwner`, where all lists with such a sink share it. With neither, it lasts as long as this composable.
  *
  * A row that leaves [items] or appears in them starts again from its model's initial text, so nothing
- * is left over from the last time it was open. A row inside a wrapper SAGE does not know (its own
+ * is left over from the last time it was open. Lists shown at the same time share a row's text, and
+ * it stays while any of them has the row. A row inside a wrapper SAGE does not know (its own
  * sections, drag and swipe wrappers are followed) keeps its text only while it is composed.
  */
 @Composable
@@ -45,6 +46,10 @@ fun KeepEditTextDrafts(
     // While composing, because a row that has just appeared may look for its draft in this same pass.
     // Doing it twice, or for a composition that is thrown away, changes nothing.
     list.update(openIds)
+    DisposableEffect(list) {
+        drafts.addList(list)
+        onDispose { drafts.removeList(list) }
+    }
     CompositionLocalProvider(LocalEditTextList provides list, content = content)
 }
 
@@ -52,12 +57,13 @@ fun KeepEditTextDrafts(
 @Composable
 internal fun rememberEditTextDraft(model: EditTextListModel): EditTextDraft {
     val list = LocalEditTextList.current
-    val draft = remember(model.id) { list?.find(model.id) ?: EditTextDraft(model.initialText) }
+    val draft = remember(list, model.id) { list?.draftFor(model) ?: EditTextDraft(model.initialText) }
     DisposableEffect(draft) {
-        list?.keep(model.id, draft)
+        draft.fieldCount++
         onDispose {
+            draft.fieldCount--
             // The keyboard's unfinished word belongs to the field that is going away.
-            draft.value = draft.value.copy(composition = null)
+            if (draft.fieldCount == 0) draft.value = draft.value.copy(composition = null)
         }
     }
     return draft
@@ -71,20 +77,35 @@ private val LocalEditTextList = staticCompositionLocalOf<EditTextList?> { null }
 internal class EditTextDraft(initialText: String) {
     // TextFieldValue (not a bare String) so the cursor can start at the end of the prefilled text.
     var value by mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length)))
+
+    /** How many composed fields show this text now. */
+    var fieldCount = 0
 }
 
-/** The drafts of one view model's rows, by row id. Main-thread confined, like composition. */
+/**
+ * The drafts of one view model's rows, by row id, shared by every list that shows them. Main-thread confined, like
+ * composition.
+ */
 internal class EditTextDrafts : AutoCloseable {
     private val drafts = mutableMapOf<Long, EditTextDraft>()
 
-    fun find(id: Long): EditTextDraft? = drafts[id]
+    /** The lists that are composed now. */
+    private val lists = mutableSetOf<EditTextList>()
 
-    fun keep(id: Long, draft: EditTextDraft) {
-        drafts[id] = draft
+    fun addList(list: EditTextList) {
+        lists += list
     }
 
-    fun forget(id: Long) {
-        drafts -= id
+    fun removeList(list: EditTextList) {
+        lists -= list
+    }
+
+    fun draftFor(model: EditTextListModel): EditTextDraft =
+        drafts.getOrPut(model.id) { EditTextDraft(model.initialText) }
+
+    /** Forgets the text of a row that came or went in [list], unless another composed list has it open. */
+    fun forget(id: Long, list: EditTextList) {
+        if (lists.none { it !== list && it.hasOpen(id) }) drafts -= id
     }
 
     override fun close() = drafts.clear()
@@ -96,16 +117,16 @@ internal class EditTextList(private val drafts: EditTextDrafts, private var open
     /** Takes the list's current rows, and forgets the text of those that have come or gone. */
     fun update(ids: Set<Long>) {
         if (ids == openIds) return
-        (openIds - ids).forEach(drafts::forget)
-        (ids - openIds).forEach(drafts::forget)
+        (openIds - ids).forEach { drafts.forget(it, this) }
+        (ids - openIds).forEach { drafts.forget(it, this) }
         openIds = ids
     }
 
-    fun find(id: Long): EditTextDraft? = if (id in openIds) drafts.find(id) else null
+    fun hasOpen(id: Long): Boolean = id in openIds
 
-    fun keep(id: Long, draft: EditTextDraft) {
-        if (id in openIds) drafts.keep(id, draft)
-    }
+    /** The draft every list of this view model shares for [model]'s row; null for a row this list lacks. */
+    fun draftFor(model: EditTextListModel): EditTextDraft? =
+        if (hasOpen(model.id)) drafts.draftFor(model) else null
 }
 
 @Composable

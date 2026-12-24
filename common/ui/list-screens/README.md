@@ -205,7 +205,8 @@ another way (for example a pushed screen) while the layout keeps showing only th
   mixed-height rows, off-bottom scrolls, padding, pagination and flag-off appends; checks that
   the staggered grid ignores the flag; and checks the pure key rule.
   `EditTextDraftUiTest` types in an edit row and changes panes, leaves the screen, scrolls and switches
-  between list and grid, then closes and reopens the row. `ReorderableColumnTest` drags rows again
+  between list and grid, then closes and reopens the row. It also swaps a list's view model in place
+  and shows one row in two lists at once. `ReorderableColumnTest` drags rows again
   after a move and across a list change.
   `PinnedRowScrollTest` focuses a row of each screen, takes it out of view and back by wheel,
   trackpad and scroll-to-index, and checks on every frame that it never shows where it should be

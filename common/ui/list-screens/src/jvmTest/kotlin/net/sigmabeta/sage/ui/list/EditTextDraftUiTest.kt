@@ -1,6 +1,9 @@
 package net.sigmabeta.sage.ui.list
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -16,6 +19,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -106,6 +110,11 @@ class EditTextDraftUiTest {
         ) { model, rowSink, _, modifier, padding ->
             when (model) {
                 is EditTextListModel -> EditTextListItem(model, rowSink, modifier, padding)
+
+                is SectionListModel -> Column(modifier) {
+                    model.sectionItems.forEach { EditTextListItem(it as EditTextListModel, rowSink, Modifier, padding) }
+                }
+
                 else -> Box(modifier.fillMaxWidth().height(60.dp))
             }
         }
@@ -336,6 +345,120 @@ class EditTextDraftUiTest {
         viewModel.openId = CARD
         waitForIdle()
         field().assertTextEquals("Initial $CARD")
+    }
+
+    @Test
+    fun `a list that changes view model in place shows each one's own text`() = runComposeUiTest {
+        val first = CardViewModel()
+        val second = CardViewModel()
+        var shown by mutableStateOf(first)
+        show { Cards(stateOf(shown.openId), shown) }
+        type()
+
+        shown = second
+        waitForIdle()
+        field().assertTextEquals("Initial $CARD")
+        field().performTextReplacement("Second text")
+        waitForIdle()
+
+        shown = first
+        waitForIdle()
+        assertDraftKept()
+        shown = second
+        waitForIdle()
+        field().assertTextEquals("Second text")
+        onNodeWithText("Save").performClick()
+        assertEquals(listOf("Second text"), second.submitted)
+        assertEquals(emptyList(), first.submitted)
+    }
+
+    @Test
+    fun `two lists that open one row at the same moment share its text`() = runComposeUiTest {
+        val viewModel = CardViewModel().apply { openId = null }
+        var firstShown by mutableStateOf(true)
+        var secondShown by mutableStateOf(true)
+        show {
+            Row {
+                if (firstShown) Box(Modifier.width(400.dp)) { Cards(stateOf(viewModel.openId), viewModel) }
+                // Measured, and so composed, later than the first.
+                if (secondShown) {
+                    BoxWithConstraints(Modifier.width(400.dp)) { Cards(stateOf(viewModel.openId), viewModel) }
+                }
+            }
+        }
+        viewModel.openId = CARD
+        waitForIdle()
+        onAllNodes(hasSetTextAction()).assertCountEquals(2)
+        onAllNodes(hasSetTextAction())[0].performTextReplacement(TYPED)
+        waitForIdle()
+        onAllNodes(hasSetTextAction())[1].assertTextEquals(TYPED)
+
+        // Either one leaves; the text stays with the other, and with the row when it is shown again.
+        secondShown = false
+        waitForIdle()
+        secondShown = true
+        waitForIdle()
+        firstShown = false
+        waitForIdle()
+        field().assertTextEquals(TYPED)
+
+        reopen(viewModel)
+        field().assertTextEquals("Initial $CARD")
+    }
+
+    @Test
+    fun `two lists whose sections open one row at the same moment share its text`() = runComposeUiTest {
+        val viewModel = CardViewModel().apply { openId = null }
+        var firstShown by mutableStateOf(true)
+        show {
+            // The section is already composed when the row appears in it.
+            val section = SectionListModel(
+                dataId = 50,
+                dontUnroll = true,
+                sectionItems = listOfNotNull(viewModel.openId?.let(::editRow)).toImmutableList(),
+            )
+            val state = ListStateActual(listItems = persistentListOf(section))
+            Row {
+                if (firstShown) Box(Modifier.width(400.dp)) { Cards(state, viewModel) }
+                Box(Modifier.width(400.dp)) { Cards(state, viewModel) }
+            }
+        }
+        viewModel.openId = CARD
+        waitForIdle()
+        onAllNodes(hasSetTextAction())[0].performTextReplacement(TYPED)
+        waitForIdle()
+        onAllNodes(hasSetTextAction())[1].assertTextEquals(TYPED)
+
+        firstShown = false
+        waitForIdle()
+        firstShown = true
+        waitForIdle()
+        onAllNodes(hasSetTextAction())[0].assertTextEquals(TYPED)
+    }
+
+    @Test
+    fun `a list that opens or drops a row leaves the text to another list that shows it`() = runComposeUiTest {
+        val viewModel = CardViewModel()
+        var otherOpen by mutableStateOf<Long?>(null)
+        var firstShown by mutableStateOf(true)
+        show {
+            Row {
+                if (firstShown) Box(Modifier.width(400.dp)) { Cards(stateOf(viewModel.openId), viewModel) }
+                Box(Modifier.width(400.dp)) { Cards(stateOf(otherOpen), viewModel) }
+            }
+        }
+        type()
+
+        otherOpen = CARD
+        waitForIdle()
+        onAllNodes(hasSetTextAction())[1].assertTextEquals(TYPED)
+        otherOpen = null
+        waitForIdle()
+        firstShown = false
+        waitForIdle()
+        firstShown = true
+        waitForIdle()
+        field().assertTextEquals(TYPED)
     }
 
     private fun ComposeUiTest.reopen(viewModel: CardViewModel) {
