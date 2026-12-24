@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -162,8 +163,10 @@ fun SageTabShell(
             // with no screen leaves the route key unchanged, and its report was suppressed while
             // pending.
             val navigationSettled = navigation.pending == null
-            LaunchedEffect(routeKey, browserNavigation, navigationSettled) {
-                if (navigationSettled) {
+            LaunchedEffect(routeKey, browserNavigation, navigationSettled, navigation.entryRewrites) {
+                // Read again: a loaded URL may have started a navigation since this was composed, and
+                // the bridge would ignore the report but the replace flag would be used up.
+                if (navigationSettled && navigation.pending == null) {
                     val push = !navigation.consumeReplaceReport()
                     browserNavigation?.onRouteChanged(route = route, push = push)
                 }
@@ -277,9 +280,22 @@ private class DefaultShellNavigator(
 
     private val replaceNextReport = ReplaceNextReport()
 
+    /**
+     * Counts the browser entries that must be rewritten although the route may be the same as before.
+     * The route report runs again for each.
+     */
+    var entryRewrites: Int by mutableIntStateOf(0)
+        private set
+
     /** This navigator as the browser bridge sees it; kept off the public [ShellNavigator]. */
     val browserShell: ShellNavigation<ShellTarget> = object : ShellNavigation<ShellTarget> {
-        override fun navigateTo(route: ShellTarget) = this@DefaultShellNavigator.navigateTo(route)
+        override fun navigateTo(route: ShellTarget) {
+            if (tabFor(route.tabKey) == null) {
+                openHomeForRemovedTab()
+            } else {
+                this@DefaultShellNavigator.navigateTo(route)
+            }
+        }
 
         override val isExternalNavigationPending: Boolean
             get() = pending != null
@@ -370,6 +386,16 @@ private class DefaultShellNavigator(
     fun leaveRemovedTab() {
         replaceNextReport.mark()
         selectTab(homeTabKey())
+    }
+
+    /**
+     * Opens the home tab's root for a browser entry that names a tab the host's list no longer has, and
+     * has the entry rewritten to it.
+     */
+    private fun openHomeForRemovedTab() {
+        replaceNextReport.mark()
+        entryRewrites++
+        navigateTo(ShellTarget(homeTabKey()))
     }
 
     override fun navigateTo(target: ShellTarget) {
