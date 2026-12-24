@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.assertIsFocused
@@ -97,7 +98,7 @@ class PinnedRowScrollTest {
      */
     private fun runOnTestClock(block: suspend ComposeUiTest.() -> Unit): TestResult {
         val dispatcher = StandardTestDispatcher()
-        return runComposeUiTest(effectContext = dispatcher) {
+        return runComposeUiTest(ComposeUiTestConfig(effectContext = dispatcher)) {
             withMainDispatcher(dispatcher) { block() }
         }
     }

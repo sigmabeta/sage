@@ -42,7 +42,7 @@ name contains a `:`. Windows refuses that as a file name, so a JVM compile on Wi
 ## What `sage.android` configures
 
 - `com.android.library` + `org.jetbrains.kotlin.android` + `dev.detekt` (detekt 2)
-- compileSdk 37, build tools 36.0.0, NDK 29.0.14206865, minSdk 26 (see [Android SDK packages](consuming-sage.md#android-sdk-packages))
+- compileSdk 37.1, build tools 36.0.0, NDK 29.0.14206865, minSdk 26 (see [Android SDK packages](consuming-sage.md#android-sdk-packages))
 - Java 25 source/target compatibility
 - `detekt-config.yml` from repo root
 
@@ -152,7 +152,7 @@ shrinking is switched off for unminified build types, and SAGE's shared R8 rules
 
 | Plugin | Sets |
 |--------|------|
-| `sage.android.app` | `com.android.application`; compileSdk 37, minSdk 26, targetSdk 36; [standard versioning](app-versioning.md) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 25; a `release` that is [minified and resource-shrunk](#minified-releases); detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
+| `sage.android.app` | `com.android.application`; compileSdk 37.1, minSdk 26, targetSdk 36; [standard versioning](app-versioning.md) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 25; a `release` that is [minified and resource-shrunk](#minified-releases); detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
 | `sage.compose.android.app` | `sage.android.app`, the Compose compiler plugin and `buildFeatures.compose` |
 | `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 25, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release` |
 
@@ -593,7 +593,7 @@ inlined into every file that reads it, so each new commit would recompile all of
 generated file to recompile. Unlike `WebBuildInfo`, the identity is still in the compiled source, so the JVM compile
 and the jar change with each commit; that recompile is one small file, not a bundle.
 
-**The package version.** When `org.jetbrains.compose` is applied, every jpackage task (`createDistributable`,
+**The package version.** When `org.jetbrains.compose` is applied, every jpackage task (the one behind `createDistributable`,
 `package<Format>`, and the release ones) gets `packageVersion`, and on macOS `packageBuildVersion`, from
 `sageAppVersion.desktop`'s `packageVersion`: a release's `X.Y.Z`, a nightly's `YY.M.D` (`26.1.5`), or `1.0.0` in a
 dev build. The DSL's `nativeDistributions.packageVersion` is a plain String, which would run git while a release
@@ -636,6 +636,10 @@ same on a JDK that has `jmods`, so the image doesn't depend on which one built i
 `--enable-native-access=ALL-UNNAMED` to the application's `jvmArgs` unless the app already has it. `run`, the packaged
 launchers and the Linux script below all take it from there.
 
+**The runtime's fonts.** Compose leaves the fonts of a JDK that brings its own, such as the JetBrains Runtime, out of the
+runtime image. Compose draws text with Skia and PDFBox with the system's fonts or its own, so neither misses them. An app
+that draws text with AWT or Swing on such a JDK can keep them with `nativeDistributions { stripJreFonts = false }`.
+
 **Linux system Java packages.** SAGE compiles JVM modules to Java 25 bytecode, so desktop apps need Java 25 or newer
 on Linux. On a Linux host, `packageDeb` and `packageRpm` don't bundle a JVM. They package a prepared copy of
 `createDistributable`'s app image (`prepareSystemJvmAppImage`): the same files without `lib/runtime`,
@@ -659,10 +663,10 @@ The packages depend on the distribution's Java runtime through jpackage's `--lin
 | rpm | `(java >= 1:25 or java-25-openjdk)` | Fedora's `java-<N>-openjdk` packages provide `java` with epoch 1. The name covers a distribution that numbers `java` otherwise. |
 
 The packages pass `--linux-shortcut` so jpackage creates the `.desktop` entry,
-`xdg-desktop-menu` install/uninstall scriptlets and an `xdg-utils` dependency. SAGE also wraps jpackage through the task's
-`javaHome` to keep the app's icon (from `linux.iconFile`, or Compose's default icon): the wrapper copies
-`<launcherName>.png` into Compose's otherwise empty `--resource-dir` before running the real jpackage, because Compose
-appends that `--resource-dir` after free arguments and jpackage ignores `--icon` when given an app image.
+`xdg-desktop-menu` install/uninstall scriptlets and an `xdg-utils` dependency. jpackage ignores `--icon` when given an app
+image, so `prepareLinuxPackageResources` puts the app's icon (from `linux.iconFile`, or Compose's default icon) into a
+folder as `<packageName>.png`, and the packages pass that folder as jpackage's `--resource-dir`. An app can't pass a
+`--resource-dir` of its own.
 
 Override the package dependencies in `sageDesktopApp` when the app needs different ones, in the package format's own
 syntax; a blank value omits the flag:

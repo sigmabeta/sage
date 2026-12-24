@@ -20,6 +20,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -28,12 +29,15 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -257,6 +261,38 @@ class SearchScreenTest {
             text = echo
             waitForIdle()
             assertEquals("x", shown())
+        }
+    }
+
+    @Test
+    fun `a text set from outside, and the clear button, are not reported as typed`() = runComposeUiTest {
+        var text by mutableStateOf("hello")
+        val typed = mutableListOf<String>()
+        setContent { MaterialTheme { TestField(text) { typed += it } } }
+        text = "from history"
+        waitForIdle()
+        onNodeWithContentDescription("Clear").performClick()
+        waitForIdle()
+        assertEquals("", shown())
+        assertEquals(emptyList(), typed.toList())
+    }
+
+    @Test
+    fun `an undo is reported to the host, whose late answer leaves the field alone`() = runComposeUiTest {
+        var text by mutableStateOf("hello")
+        val typed = mutableListOf<String>()
+        setContent { MaterialTheme { TestField(text) { typed += it } } }
+        onNode(hasSetTextAction()).performTextInput("!")
+        waitForIdle()
+        val modifier = if (System.getProperty("os.name").startsWith("Mac")) Key.MetaLeft else Key.CtrlLeft
+        onNode(hasSetTextAction()).performKeyInput { withKeyDown(modifier) { pressKey(Key.Z) } }
+        waitForIdle()
+        assertEquals("hello", shown())
+        assertEquals(listOf("hello!", "hello"), typed.toList())
+        for (echo in typed.toList()) {
+            text = echo
+            waitForIdle()
+            assertEquals("hello", shown())
         }
     }
 

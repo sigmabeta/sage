@@ -21,7 +21,8 @@ import javax.inject.Inject
  * Turns a jpackage app image into one that runs on the system Java runtime: copies the image without its bundled
  * runtime, launcher helper and launcher binary, and writes a POSIX `sh` launcher in their place. The launcher reads
  * `lib/app/<launcherName>.cfg` the way jpackage's launcher does and runs `java` with its Java options, classpath, main
- * class and default arguments, then the caller's arguments. Apps need [SageJava]'s Java or newer, so it runs the first
+ * class and default arguments, then the caller's arguments. The image goes into a folder named [launcherName] in
+ * [outputDirectory], which is where Compose's package tasks look for it. Apps need [SageJava]'s Java or newer, so it runs the first
  * one new enough of `JAVA_HOME`, `/usr/bin/java`, `PATH` and the distribution's own folders in `/usr/lib/jvm`.
  */
 abstract class PrepareSystemJvmAppImage : DefaultTask() {
@@ -58,8 +59,8 @@ abstract class PrepareSystemJvmAppImage : DefaultTask() {
             )
         }
 
-        val output = outputDirectory.get().asFile
-        fileSystemOperations.delete { delete(output) }
+        val output = outputDirectory.get().dir(name).asFile
+        fileSystemOperations.delete { delete(outputDirectory) }
         output.mkdirs()
         fileSystemOperations.copy {
             from(image)

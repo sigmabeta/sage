@@ -4,8 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
@@ -131,6 +135,28 @@ class SettingControlRowsUiTest {
                 check(setProgress(60f))
             }
         assertEquals(listOf<SageAction>(Moved(60f)), sent.filterNot { it == SageAction.Noop })
+    }
+
+    @Test
+    fun `the slider stays at the model's value until the model changes`() = runComposeUiTest {
+        var model by mutableStateOf(slider())
+        setContent {
+            MaterialTheme { SliderListItem(model, ActionSink { sent += it }, Modifier, PaddingValues(0.dp)) }
+        }
+        fun range() = onNodeWithContentDescription("Adjust volume").fetchSemanticsNode()
+            .config[SemanticsProperties.ProgressBarRangeInfo]
+        onNodeWithContentDescription("Adjust volume")
+            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress -> setProgress(60f) }
+        waitForIdle()
+        assertEquals(40f, range().current)
+
+        model = model.copy(value = 60f)
+        waitForIdle()
+        assertEquals(60f, range().current)
+
+        model = model.copy(value = 150f, valueRange = 0f..200f, steps = 3)
+        waitForIdle()
+        assertEquals(ProgressBarRangeInfo(150f, 0f..200f, 3), range())
     }
 
     @Test

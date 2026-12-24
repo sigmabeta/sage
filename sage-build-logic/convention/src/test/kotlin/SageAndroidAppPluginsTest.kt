@@ -31,6 +31,7 @@ class SageAndroidAppPluginsTest {
         val android = project("sage.android.app").extensions.getByType(ApplicationExtension::class.java)
 
         assertEquals(37, android.compileSdk)
+        assertEquals(1, android.compileSdkMinor)
         assertEquals(26, android.defaultConfig.minSdk)
         assertEquals(36, android.defaultConfig.targetSdk)
     }
@@ -95,6 +96,7 @@ class SageAndroidAppPluginsTest {
 
         assertEquals(true, android.buildFeatures.compose)
         assertEquals(37, android.compileSdk)
+        assertEquals(1, android.compileSdkMinor)
     }
 
     @Test
@@ -102,6 +104,7 @@ class SageAndroidAppPluginsTest {
         val android = project("sage.android.benchmark").extensions.getByType(TestExtension::class.java)
 
         assertEquals(37, android.compileSdk)
+        assertEquals(1, android.compileSdkMinor)
         assertEquals(26, android.defaultConfig.minSdk)
         assertEquals(36, android.defaultConfig.targetSdk)
         assertEquals("androidx.test.runner.AndroidJUnitRunner", android.defaultConfig.testInstrumentationRunner)

@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -33,9 +34,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -172,6 +176,72 @@ class FormListItemsUiTest {
     }
 
     @Test
+    fun `resetting a focused field reports nothing and keeps the focus`() = runComposeUiTest {
+        val initial = TextFieldListModel(id = 1L, label = "Username", text = "seed")
+        show(initial)
+        onNode(hasSetTextAction()).performTextInput("X")
+        waitForIdle()
+        sent.clear()
+        models = listOf(initial.copy(text = "replaced", resetKey = 1))
+        waitForIdle()
+        assertTrue(sent.isEmpty(), "Sent actions: $sent")
+        onNode(hasSetTextAction()).assertIsFocused()
+        onNode(hasSetTextAction()).performTextInput("!")
+        waitForIdle()
+        assertEquals(listOf<SageAction>(SageAction.TextFieldChanged(1L, "replaced!")), sent)
+    }
+
+    @Test
+    fun `a row that becomes another field shows and reports that one's text`() = runComposeUiTest {
+        show(TextFieldListModel(id = 1L, label = "Username", text = "first"))
+        onNode(hasSetTextAction()).performTextInput("X")
+        waitForIdle()
+        sent.clear()
+        models = listOf(TextFieldListModel(id = 2L, label = "Server", text = "second"))
+        waitForIdle()
+        assertEquals("second", editableText())
+        onNode(hasSetTextAction()).performTextInput("!")
+        waitForIdle()
+        assertEquals(listOf<SageAction>(SageAction.TextFieldChanged(2L, "second!")), sent)
+    }
+
+    @Test
+    fun `text typed just before done is reported before it`() = runComposeUiTest {
+        show(TextFieldListModel(id = 3L, label = "Username", text = "", submitOnDone = true))
+        mainClock.autoAdvance = false
+        onNode(hasSetTextAction()).performTextInput("demo")
+        onNode(hasSetTextAction()).performImeAction()
+        assertEquals(
+            listOf<SageAction>(SageAction.TextFieldChanged(3L, "demo"), SageAction.TextFieldDone(3L)),
+            sent,
+        )
+    }
+
+    @Test
+    fun `an undo is reported, and before done`() = runComposeUiTest {
+        show(TextFieldListModel(id = 3L, label = "Username", text = "seed", submitOnDone = true))
+        fun undo() = onNode(hasSetTextAction()).performKeyInput { withKeyDown(UNDO_MODIFIER) { pressKey(Key.Z) } }
+        onNode(hasSetTextAction()).performTextInput("X")
+        waitForIdle()
+        sent.clear()
+        undo()
+        waitForIdle()
+        assertEquals("seed", editableText())
+        assertEquals(listOf<SageAction>(SageAction.TextFieldChanged(3L, "seed")), sent)
+
+        onNode(hasSetTextAction()).performTextInput("Y")
+        waitForIdle()
+        sent.clear()
+        mainClock.autoAdvance = false
+        undo()
+        onNode(hasSetTextAction()).performImeAction()
+        assertEquals(
+            listOf<SageAction>(SageAction.TextFieldChanged(3L, "seed"), SageAction.TextFieldDone(3L)),
+            sent,
+        )
+    }
+
+    @Test
     fun `done field sends text field done on the ime action`() = runComposeUiTest {
         show(TextFieldListModel(id = 3L, label = "Username", text = "", submitOnDone = true))
         onNode(hasSetTextAction()).performTextInput("demo")
@@ -207,6 +277,39 @@ class FormListItemsUiTest {
         val shown = editableText()
         assertEquals("••••••", shown)
         assertTrue(!shown.contains("secret"))
+    }
+
+    @Test
+    fun `typing in a masked field reports the text and shows no character of it`() = runComposeUiTest {
+        show(TextFieldListModel(id = 1L, label = "Password", text = "", masked = true))
+        onNode(hasSetTextAction()).performTextInput("s")
+        waitForIdle()
+        assertEquals("•", editableText())
+        onNode(hasSetTextAction()).performTextInput("e")
+        waitForIdle()
+        assertEquals("••", editableText())
+        assertEquals(
+            listOf<SageAction>(SageAction.TextFieldChanged(1L, "s"), SageAction.TextFieldChanged(1L, "se")),
+            sent,
+        )
+    }
+
+    @Test
+    fun `showing and masking the text keeps it, the cursor and the focus`() = runComposeUiTest {
+        val masked = TextFieldListModel(id = 1L, label = "Password", text = "", masked = true)
+        show(masked)
+        onNode(hasSetTextAction()).performTextInput("secret")
+        onNode(hasSetTextAction()).performTextInputSelection(TextRange(2))
+        waitForIdle()
+        sent.clear()
+        listOf(false to "secret", true to "••••••").forEach { (isMasked, shown) ->
+            models = listOf(masked.copy(masked = isMasked))
+            waitForIdle()
+            assertEquals(shown, editableText())
+            assertEquals(TextRange(2), selection())
+            onNode(hasSetTextAction()).assertIsFocused()
+        }
+        assertTrue(sent.isEmpty(), "Sent actions: $sent")
     }
 
     @Test
@@ -487,5 +590,9 @@ class FormListItemsUiTest {
         show(TextFieldListModel(id = 1L, label = "Username", text = ""), renderer = renderers)
         onNodeWithText("Replaced row").assertExists()
         onNodeWithText("Username").assertDoesNotExist()
+    }
+
+    private companion object {
+        val UNDO_MODIFIER = if (System.getProperty("os.name").startsWith("Mac")) Key.MetaLeft else Key.CtrlLeft
     }
 }

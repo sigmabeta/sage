@@ -10,8 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,7 +29,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.appcomm.ActionSink
@@ -62,12 +62,13 @@ fun EditTextListItem(
     modifier: Modifier,
     padding: PaddingValues,
 ) {
-    val draft = rememberEditTextDraft(model)
-    val fieldValue = draft.value
-    val canSubmit = model.allowEmpty || fieldValue.text.isNotBlank()
+    val state = rememberEditTextDraft(model).state
+    val canSubmit = model.allowEmpty || state.text.isNotBlank()
 
     fun submit() {
-        if (canSubmit) actionSink.sendAction(SageAction.EditTextSubmitted(model.id, fieldValue.text))
+        // Read again, since the text may have changed since this row was last composed.
+        val text = state.text.toString()
+        if (model.allowEmpty || text.isNotBlank()) actionSink.sendAction(SageAction.EditTextSubmitted(model.id, text))
     }
 
     Surface(
@@ -94,10 +95,9 @@ fun EditTextListItem(
             }
 
             EditTextField(
-                value = fieldValue,
+                state = state,
                 hint = model.hint,
                 autoFocus = model.autoFocus,
-                onValueChanged = { draft.value = it },
                 onSubmit = ::submit,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -126,10 +126,9 @@ fun EditTextListItem(
 
 @Composable
 private fun EditTextField(
-    value: TextFieldValue,
+    state: TextFieldState,
     hint: String,
     autoFocus: Boolean,
-    onValueChanged: (TextFieldValue) -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -143,21 +142,20 @@ private fun EditTextField(
         }
 
         BasicTextField(
-            value = value,
-            singleLine = true,
-            onValueChange = onValueChanged,
+            state = state,
+            lineLimits = TextFieldLineLimits.SingleLine,
             textStyle = MaterialTheme.typography.bodyLarge.copy(
                 color = MaterialTheme.colorScheme.onSurface,
             ),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+            onKeyboardAction = { onSubmit() },
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(focusRequester),
         )
 
-        if (value.text.isEmpty()) {
+        if (state.text.isEmpty()) {
             Text(
                 text = hint,
                 style = MaterialTheme.typography.bodyLarge.copy(

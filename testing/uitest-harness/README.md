@@ -160,7 +160,7 @@ and `.layoutWidthClass` give the desktop config's value from the config alone.
 
 On Android, `runComposeUiTest` can wrap content in `DeviceConfigurationOverride` to change
 configuration locals in place and assert that the UI recomposes. On the desktop JVM host, Compose
-Multiplatform 1.12.2's skiko implementation of `DeviceConfigurationOverride` throws
+Multiplatform 1.13.0's skiko implementation of `DeviceConfigurationOverride` throws
 `UnsupportedOperationException`, so JVM specs override the relevant locals (`LocalWindowInfo`,
 `LocalDensity`, etc.) with state-backed values, or vary the scene through the viewport. A spec that
 runs on both targets tests recomposition on Android and a state-driven equivalent on the desktop, not

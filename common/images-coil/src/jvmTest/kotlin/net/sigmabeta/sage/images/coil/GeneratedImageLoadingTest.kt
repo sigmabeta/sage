@@ -1,10 +1,13 @@
 package net.sigmabeta.sage.images.coil
 
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.platform.registerSkikoComposeImplementation
 import coil3.PlatformContext
 import coil3.decode.DataSource
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import kotlinx.coroutines.test.runTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -13,6 +16,11 @@ import kotlin.test.assertNotNull
 
 class GeneratedImageLoadingTest {
     private val context = PlatformContext.INSTANCE
+
+    /** Compose does this itself once it shows a window; a test that draws without one has to. */
+    @OptIn(InternalComposeUiApi::class)
+    @BeforeTest
+    fun registerSkiko() = registerSkikoComposeImplementation()
 
     private suspend fun load(loader: coil3.ImageLoader, url: String): SuccessResult {
         val result = loader.execute(ImageRequest.Builder(context).data(url).build())

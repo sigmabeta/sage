@@ -20,8 +20,8 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  *
  * The `org.jetbrains.compose` Gradle plugin is intentionally NOT applied here; it ships a
  * packaging DSL (`compose.desktop { ... }`) only application projects need, and would also
- * override deps we want pinned via the catalog. App targets that need the per-OS Skia native
- * (e.g. `apps/jvm`) apply that plugin themselves and reference `compose.desktop.currentOs`.
+ * override deps we want pinned via the catalog. Desktop app modules apply it themselves. The Skia
+ * natives need no plugin: on the JVM, Compose UI brings those of every desktop OS.
  *
  * Stability-config / reports wiring is shared with the Android path via
  * [configureComposeCompiler] in `components/ComposeCompiler.kt`.

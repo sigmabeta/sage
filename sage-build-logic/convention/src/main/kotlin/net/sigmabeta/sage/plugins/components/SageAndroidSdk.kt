@@ -8,6 +8,9 @@ package net.sigmabeta.sage.plugins.components
 object SageAndroidSdk {
     const val COMPILE_SDK = 37
 
+    /** Compose 1.13's Android libraries need API 37.1. */
+    const val COMPILE_SDK_MINOR = 1
+
     /**
      * AGP 9.5.3's own default and minimum (`ToolsRevisionUtils.DEFAULT_BUILD_TOOLS_REVISION`, equal to
      * `MIN_BUILD_TOOLS_REV`). Pinning it to AGP's choice changes nothing in the build; it only makes the

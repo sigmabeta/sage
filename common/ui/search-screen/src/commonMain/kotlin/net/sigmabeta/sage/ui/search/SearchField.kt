@@ -11,17 +11,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -31,8 +35,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import net.sigmabeta.sage.ui.Icon as SageIcon
@@ -79,8 +81,15 @@ fun SearchField(
             .shadow(elevation = 4.dp, shape = FieldShape),
     ) {
         val state = remember { SearchFieldState(text) }
-        state.onHostText(text)
-        val shown = state.value.text
+        SideEffect {
+            state.onTyped = onValueChange
+            state.onHostText(text)
+        }
+        LaunchedEffect(Unit) {
+            // Undo and redo, which skip input transformations.
+            snapshotFlow { state.field.text.toString() }.collect { state.onEdit(it) }
+        }
+        val shown = state.field.text.toString()
         LaunchedEffect(text, shown) {
             if (text == shown) {
                 delay(ECHO_LIMIT_MILLIS)
@@ -110,9 +119,9 @@ fun SearchField(
                 }
 
                 BasicTextField(
-                    value = state.value,
-                    onValueChange = { newValue -> if (state.onEdit(newValue)) onValueChange(newValue.text) },
-                    singleLine = true,
+                    state = state.field,
+                    inputTransformation = state,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = textStyle,
                     cursorBrush = SolidColor(contentColor),
                     modifier = Modifier
@@ -133,7 +142,7 @@ fun SearchField(
 
             AnimatedVisibility(visible = shown.isNotEmpty()) {
                 ActionIcon(SageIcon.Clear.vector(), clearContentDescription) {
-                    state.onEdit(valueWithCursorAtEnd(""))
+                    state.clear()
                     onClear()
                 }
             }
@@ -142,26 +151,37 @@ fun SearchField(
 }
 
 /**
- * What the field shows. The String overload of BasicTextField starts with its cursor at 0, which is
- * wrong when returning to a screen with a query already entered, and follows the host's text even
- * when that is an older one; this owns the text and the selection instead.
+ * What the field shows, and which of its texts the host still has to send back. It is also the field's input
+ * transformation, so the host hears of each edit within that edit; it changes nothing itself.
  */
-@Stable
-private class SearchFieldState(text: String) {
-    var value by mutableStateOf(valueWithCursorAtEnd(text))
-        private set
+private class SearchFieldState(text: String) : InputTransformation {
+    val field = TextFieldState(text)
 
-    private var hostText by mutableStateOf(text)
+    var onTyped: (String) -> Unit = {}
+
+    private var hostText = text
+
+    /** The field's text as of the last change made in it or adopted from the host. */
+    private var knownText = text
 
     /** Typed values the host hasn't sent back yet, oldest first. */
-    private var echoes by mutableStateOf(emptyList<String>())
+    private var echoes = emptyList<String>()
 
-    /** Takes a change made in the field. True if the text changed, false for a cursor move. */
-    fun onEdit(newValue: TextFieldValue): Boolean {
-        val textChanged = newValue.text != value.text
-        value = newValue
-        if (textChanged) echoes += newValue.text
-        return textChanged
+    override fun TextFieldBuffer.transformInput() = onEdit(asCharSequence().toString())
+
+    /** Takes the text after a change made in the field, and tells the host unless only the cursor moved. */
+    fun onEdit(text: String) {
+        if (text == knownText) return
+        knownText = text
+        echoes += text
+        onTyped(text)
+    }
+
+    /** Empties the field for the clear button, which has a callback of its own. */
+    fun clear() {
+        if (knownText.isNotEmpty()) echoes += ""
+        knownText = ""
+        field.clearText()
     }
 
     /** Takes the host's text: an echo of something typed, or a change made elsewhere. */
@@ -173,7 +193,8 @@ private class SearchFieldState(text: String) {
             echoes = echoes.drop(echo + 1)
         } else {
             echoes = emptyList()
-            if (text != value.text) value = valueWithCursorAtEnd(text)
+            knownText = text
+            if (!field.text.contentEquals(text)) field.setTextAndPlaceCursorAtEnd(text)
         }
     }
 
@@ -182,8 +203,6 @@ private class SearchFieldState(text: String) {
         echoes = emptyList()
     }
 }
-
-private fun valueWithCursorAtEnd(text: String) = TextFieldValue(text = text, selection = TextRange(text.length))
 
 @Composable
 private fun ActionIcon(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {

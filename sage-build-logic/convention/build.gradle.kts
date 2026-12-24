@@ -69,8 +69,8 @@ dependencies {
     // build's settings already bring).
     implementation(libs.paparazzi)
     // implementation, not compileOnly: SageComposeUiTestModulePlugin applies "org.jetbrains.compose"
-    // by id AND reads its ComposePlugin.Dependencies (compose.desktop.currentOs), so the
-    // plugin classes must be on the convention plugin's runtime classpath.
+    // by id and SageDesktopAppPlugin reads its desktop DSL, so the plugin classes must be on the
+    // convention plugin's runtime classpath.
     implementation(libs.compose.multiplatform.gradlePlugin)
     // Overrides the Hot Reload plugin version the Compose plugin bundles (it only prefers its own);
     // see `composeHotReload` in the catalog.

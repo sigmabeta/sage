@@ -30,7 +30,7 @@ class AndroidSdkSpecTest {
 
     @Test
     fun `the spec installs the platform the conventions compile against`() {
-        assertEquals(listOf("${SageAndroidSdk.COMPILE_SDK}.0"), versionsOf("platforms;android-"))
+        assertEquals(listOf("${SageAndroidSdk.COMPILE_SDK}.${SageAndroidSdk.COMPILE_SDK_MINOR}"), versionsOf("platforms;android-"))
     }
 
     @Test
@@ -55,12 +55,14 @@ class AndroidSdkSpecTest {
         val library = libraryProject.extensions.getByType(LibraryExtension::class.java)
         libraryProject.configureAndroidLibraryDefaults(library)
         assertEquals(SageAndroidSdk.COMPILE_SDK, library.compileSdk)
+        assertEquals(SageAndroidSdk.COMPILE_SDK_MINOR, library.compileSdkMinor)
         assertEquals(SageAndroidSdk.BUILD_TOOLS, library.buildToolsVersion)
         assertEquals(SageAndroidSdk.NDK, library.ndkVersion)
 
         val app = sageTestProject("sage.android.app")
             .extensions.getByType(ApplicationExtension::class.java)
         assertEquals(SageAndroidSdk.COMPILE_SDK, app.compileSdk)
+        assertEquals(SageAndroidSdk.COMPILE_SDK_MINOR, app.compileSdkMinor)
         assertEquals(SageAndroidSdk.BUILD_TOOLS, app.buildToolsVersion)
     }
 

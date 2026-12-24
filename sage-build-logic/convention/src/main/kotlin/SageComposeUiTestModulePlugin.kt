@@ -18,7 +18,6 @@ import org.gradle.kotlin.dsl.create
 import org.gradle.kotlin.dsl.named
 import org.gradle.kotlin.dsl.newInstance
 import org.gradle.process.CommandLineArgumentProvider
-import org.jetbrains.compose.ComposePlugin
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 /**
@@ -32,8 +31,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  *     }
  *
  * What it wires:
- *  - The Compose compiler + JetBrains Compose Gradle plugins (the latter is what exposes
- *    `compose.desktop.currentOs`); the Compose test and Material 3 libraries come from the catalog.
+ *  - The Compose compiler + JetBrains Compose Gradle plugins; the Compose libraries come from the catalog.
  *  - The on-device test component (`withDeviceTest`), so the Android half runs instrumented — where
  *    `runComposeUiTest` has a real framework — rather than `androidHostTest` (which lacks one) or
  *    Robolectric.
@@ -68,10 +66,6 @@ class SageComposeUiTestModulePlugin : Plugin<Project> {
             enableAndroidResources()
             dexSafeDeviceTestNames()
 
-            // The compose dependency notations as plugin code sees them (the build-script `compose`
-            // accessor isn't available here). Only the per-OS desktop artifact comes from here: the
-            // plugin deprecated its library accessors in favour of plain coordinates.
-            val compose = ComposePlugin.Dependencies(this)
             val uiTest = libs.findLibrary("jetbrains-compose-ui-test").get()
             val material3 = libs.findLibrary("jetbrains-compose-material3").get()
 
@@ -93,9 +87,10 @@ class SageComposeUiTestModulePlugin : Plugin<Project> {
                     }
 
                     getByName("jvmTest").dependencies {
-                        // Per-OS Skia native — the desktop backend renders onto. The specs live in
-                        // this source set's canonical src/jvmTest/kotlin (no srcDir needed).
-                        implementation(compose.desktop.currentOs)
+                        // Compose UI also brings the Skia natives the desktop backend renders with. The
+                        // specs live in this source set's canonical src/jvmTest/kotlin (no srcDir needed).
+                        implementation(libs.findLibrary("jetbrains-compose-ui").get())
+                        implementation(libs.findLibrary("jetbrains-compose-foundation").get())
                     }
 
                     getByName("androidDeviceTest").apply {

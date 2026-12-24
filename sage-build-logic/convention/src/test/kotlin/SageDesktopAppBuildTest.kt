@@ -291,11 +291,11 @@ class SageDesktopAppBuildTest {
             }
         """
 
-        /** A task that prints `createDistributable`'s package version when it runs. Compose registers that task once the script has run. */
+        /** A task that prints the app image's package version when it runs. Compose registers its task once the script has run. */
         val PRINT_PACKAGE_VERSION = """
 
             afterEvaluate {
-                val packageVersion = tasks.named<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>("createDistributable")
+                val packageVersion = tasks.named<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>("createDistributableImpl")
                     .flatMap { it.packageVersion }
                 tasks.register("printPackageVersion") {
                     inputs.property("packageVersion", packageVersion)

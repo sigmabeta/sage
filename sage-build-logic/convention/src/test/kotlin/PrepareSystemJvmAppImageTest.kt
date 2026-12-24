@@ -183,11 +183,13 @@ class PrepareSystemJvmAppImageTest {
         """.trimIndent() + "\n"
         writeImage(image, cfg)
 
-        val output = File(root, "prepared image's")
-        write(File(output, "stale.txt"), "stale\n")
-        prepareImage(image, output)
+        val outputDirectory = File(root, "prepared image's")
+        write(File(outputDirectory, "stale.txt"), "stale\n")
+        write(File(outputDirectory, "old name/stale.txt"), "stale\n")
+        prepareImage(image, outputDirectory)
 
-        assertFalse(File(output, "stale.txt").exists())
+        assertEquals(listOf("demo"), outputDirectory.list().orEmpty().toList())
+        val output = File(outputDirectory, "demo")
         assertTrue(File(output, ".jpackage.xml").isFile)
         assertTrue(File(output, "lib/app/demo.cfg").isFile)
         assertTrue(File(output, "lib/app/app.jar").isFile)
@@ -257,8 +259,8 @@ class PrepareSystemJvmAppImageTest {
             java-options=-Dhome=${'$'}APPDIR/resources
         """.trimIndent() + "\n"
         writeImage(image, cfg)
-        val output = File(root, "prepared")
-        prepareImage(image, output)
+        prepareImage(image, File(root, "prepared"))
+        val output = File(root, "prepared/demo")
 
         val links = File(root, "links").also { it.mkdirs() }
         val script = File(output, "bin/demo")
