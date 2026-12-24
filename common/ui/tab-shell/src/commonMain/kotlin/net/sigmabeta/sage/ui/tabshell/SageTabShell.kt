@@ -250,7 +250,7 @@ private fun ShellCurrentTab(tabNavigator: TabNavigator, tabKeys: Set<String>) {
     ) { tab ->
         // Back on a tab that is being left would act on the new one, and at its root leave the app.
         val isLeaving = tab.key != tabNavigator.current.key
-        Box(if (isLeaving) Modifier.ignoreInput() else Modifier, propagateMinConstraints = true) {
+        Box(if (isLeaving) Modifier.inert() else Modifier, propagateMinConstraints = true) {
             tabNavigator.saveableState("currentTab", tab) {
                 tabStates.SaveableStateProvider(tab.key) {
                     tab.Content()

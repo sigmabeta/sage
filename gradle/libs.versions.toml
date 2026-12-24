@@ -34,6 +34,9 @@ checkerQual = "3.21.2"
 # signature while the runtime resolved a newer androidx, so Paparazzi screenshot tests of
 # shared-element screens died with NoSuchMethodError. androidx compose 1.12.x declares
 # minCompileSdk=37, which is why build-logic compiles against SDK 37.
+# After any Compose update, androidx or multiplatform, run :common:ui:tab-shell's
+# ServiceClickDeviceTest on a device (its README says how): the shell relies on a semantics key that
+# Compose marks for internal use, and the gate runs no device tests.
 composeMultiplatform = "1.12.2"
 # JetBrains Compose Gradle plugin — kept in lockstep with the libs above. The 1.9.x plugin breaks
 # against AGP 9's `KotlinMultiplatformAndroidComponentsExtension.onVariant`; 1.11.x+ fixes it.
