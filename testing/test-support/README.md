@@ -82,11 +82,11 @@ unnoticed.
 ## Testing what an app graph sends
 
 `TestCollector` receives real HTTP requests, so the graph under test keeps its own engine, dispatchers and queue file. It
-runs in real time: don't use `runTest`. A launch sends `app_open` in its first flush, which keeps sending until the queue
-is empty; an Event recorded while that flush is still going can go out in it. Once the first flush has finished, later
-Events wait for the next flush, 60 seconds on. `collector.awaitQueueEmpty(queue)` waits for the first flush to remove
-`app_open`, so an Event recorded after it stays in the queue file; end the launch once the Event is queued and start a
-second one over the same files:
+runs in real time: don't use `runTest`. A launch's first flush keeps sending until the queue is empty, so an Event
+recorded while it is still going can go out in it. On a collector's first launch, after `app_open` has arrived and with
+no network-status change, `collector.awaitQueueEmpty(queue)` waits for that flush to finish so an Event recorded after it
+stays queued; `await("app_open")` may be satisfied by an earlier launch's body. End the launch once the Event is queued
+and start a second one over the same files:
 
 ```kotlin
 private val collector = TestCollector() // and collector.close() in the tear-down
@@ -115,6 +115,6 @@ The timeout (default 10 s) is measured by the coroutine's own clock. In `runTest
 time, so a timeout costs no real time. Outside `runTest` it is real time, so use the helpers there
 only with a dispatcher you control.
 
-`TestCollector.await` is the exception: always real time, 30 s by default.
+`TestCollector.await` and `TestCollector.awaitQueueEmpty` are the exception: always real time, 30 s by default.
 
 `BluntHatchet` (in `:common:logging`) already covers a Hatchet that does nothing.

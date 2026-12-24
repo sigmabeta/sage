@@ -42,11 +42,13 @@ class ReorderableListState<T : ListModel> internal constructor(
 
     /**
      * Ends the current drag, reporting one net move through `onReorder` if the row ended elsewhere.
-     * A state whose mirror has been replaced does nothing, so a row removed mid-drag cannot report
-     * old positions or clear a newer drag.
+     * A stale state only clears its own drag start, never a newer one.
      */
     internal fun dragStopped() {
-        if (!isCurrent()) return
+        if (!isCurrent()) {
+            if (dragStart.value?.items === items) dragStart.value = null
+            return
+        }
         val start = dragStart.value
         dragStart.value = null
         if (start != null) {

@@ -38,10 +38,8 @@ class TestCollector : AutoCloseable {
     val bodies: List<String> get() = received.toList()
 
     /**
-     * Blocks until each of [texts] is in some body, and returns all bodies, one per line. With [queue], the app's
-     * queue file, a text found there counts too. A launch's first flush keeps sending until the queue is empty, so
-     * an Event recorded after `app_open` can still go out in that flush; wait with [awaitQueueEmpty] before
-     * recording one that must wait for the next launch. Fails after [timeout], naming what is missing.
+     * Blocks until each of [texts] is in some body, and returns all bodies, one per line; with [queue], the app's
+     * queue file, a text found there counts too. Fails after [timeout], naming what is missing.
      */
     fun await(vararg texts: String, queue: File? = null, timeout: Duration = 30.seconds): String {
         val started = TimeSource.Monotonic.markNow()
@@ -60,8 +58,10 @@ class TestCollector : AutoCloseable {
     }
 
     /**
-     * Blocks until [queue] holds no records, for example once a launch's first flush has removed `app_open`. A
-     * missing file counts as empty. Fails after [timeout], naming what is still queued.
+     * Blocks until [queue] holds no records (a missing file counts as empty), failing after [timeout] naming what
+     * is still queued. On a collector's first launch, after `app_open` has arrived and with no network-status
+     * change, this waits for the first flush to finish so a later Event stays queued; [await]'s `app_open` may be
+     * an earlier launch's.
      */
     fun awaitQueueEmpty(queue: File, timeout: Duration = 30.seconds) {
         val started = TimeSource.Monotonic.markNow()
