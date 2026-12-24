@@ -59,6 +59,8 @@ a screen or tab the user left. `KeepEditTextDrafts(items, actionSink) { ... }` d
   state that drops its rows for a moment, to show a loading placeholder say, drops the text too.
 - An edit row's `id` must be unique among all the lists of one view model, not only within one list.
 - Rows inside a `SectionListModel`, `DismissibleListModel` or `DraggableListModel` are found. A row
+  With sinks that are not a `ViewModel` it must be unique across the whole screen: every such list under
+  one `ViewModelStoreOwner` shares one set of texts, even when the lists have different sinks.
   inside an app's own container model, or in a list drawn without these screens or this wrapper,
   keeps its text only while it is composed.
 - Like the view model, the text does not survive process death.

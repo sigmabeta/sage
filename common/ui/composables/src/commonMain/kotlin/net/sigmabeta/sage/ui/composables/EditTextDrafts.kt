@@ -27,7 +27,7 @@ import net.sigmabeta.sage.components.SectionListModel
  *
  * The text lives with the state that keeps the row open: in [actionSink] when that is a [ViewModel],
  * so every screen that shows this view model's rows shares the text, else in the current
- * `ViewModelStoreOwner`. With neither, it lasts as long as this composable.
+ * `ViewModelStoreOwner`, where all lists with such a sink share it. With neither, it lasts as long as this composable.
  *
  * A row that leaves [items] or appears in them starts again from its model's initial text, so nothing
  * is left over from the last time it was open. A row inside a wrapper SAGE does not know (its own
