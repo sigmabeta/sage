@@ -10,6 +10,7 @@ import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.list.ListStateActual
+import net.sigmabeta.sage.ui.composables.KeepEditTextDrafts
 
 /**
  * Single-column sibling of [ListScreen] / [GridScreen] whose rows can be reordered by drag.
@@ -61,21 +62,23 @@ fun ReorderableScreen(
 
     val consumedInsets = rememberConsumedWindowInsets()
 
-    ReorderableColumn(
-        state = reorderState,
-        contentPadding = listContentPadding(consumedWindowInsets = consumedInsets.insets),
-        modifier = modifier
-            .fillMaxSize()
-            .then(consumedInsets.modifier),
-    ) { item, isDragging, dragHandle ->
-        itemContent(
-            item,
-            actionSink,
-            showDebug,
-            isDragging,
-            dragHandle,
-            Modifier,
-            PaddingValues(horizontal = sideMargin),
-        )
+    KeepEditTextDrafts(state.listItems, actionSink) {
+        ReorderableColumn(
+            state = reorderState,
+            contentPadding = listContentPadding(consumedWindowInsets = consumedInsets.insets),
+            modifier = modifier
+                .fillMaxSize()
+                .then(consumedInsets.modifier),
+        ) { item, isDragging, dragHandle ->
+            itemContent(
+                item,
+                actionSink,
+                showDebug,
+                isDragging,
+                dragHandle,
+                Modifier,
+                PaddingValues(horizontal = sideMargin),
+            )
+        }
     }
 }

@@ -27,6 +27,7 @@ import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.SectionListModel
 import net.sigmabeta.sage.list.ListStateActual
 import net.sigmabeta.sage.list.PaginationType
+import net.sigmabeta.sage.ui.composables.KeepEditTextDrafts
 import net.sigmabeta.sage.ui.composables.animatedRowModifier
 
 @Composable
@@ -103,34 +104,36 @@ fun GridScreen(
             KeepTopOnPrepend(topPrependState, keys)
         }
 
-        LazyVerticalStaggeredGrid(
-            state = staggeredState,
-            contentPadding = contentPaddingWithInsets,
-            columns = StaggeredGridCells.Fixed(numberOfColumns),
-            horizontalArrangement = arrangement,
-            modifier = modifier
-                .fillMaxSize()
-                .then(consumedInsets.modifier)
-        ) {
-            items(
-                items = unrolledItems,
-                key = { it.dataId },
-                contentType = { it.layoutId() },
-                span = {
-                    if (it.columns < 1) {
-                        StaggeredGridItemSpan.FullLine
-                    } else {
-                        StaggeredGridItemSpan.SingleLane
-                    }
-                }
+        KeepEditTextDrafts(items, actionSink) {
+            LazyVerticalStaggeredGrid(
+                state = staggeredState,
+                contentPadding = contentPaddingWithInsets,
+                columns = StaggeredGridCells.Fixed(numberOfColumns),
+                horizontalArrangement = arrangement,
+                modifier = modifier
+                    .fillMaxSize()
+                    .then(consumedInsets.modifier)
             ) {
-                itemContent(
-                    it,
-                    actionSink,
-                    showDebug,
-                    animatedRowModifier(staggeredState, it.dataId),
-                    PaddingValues(horizontal = itemPadding),
-                )
+                items(
+                    items = unrolledItems,
+                    key = { it.dataId },
+                    contentType = { it.layoutId() },
+                    span = {
+                        if (it.columns < 1) {
+                            StaggeredGridItemSpan.FullLine
+                        } else {
+                            StaggeredGridItemSpan.SingleLane
+                        }
+                    }
+                ) {
+                    itemContent(
+                        it,
+                        actionSink,
+                        showDebug,
+                        animatedRowModifier(staggeredState, it.dataId),
+                        PaddingValues(horizontal = itemPadding),
+                    )
+                }
             }
         }
     } else {
@@ -153,35 +156,37 @@ fun GridScreen(
             }
         }
 
-        LazyVerticalGrid(
-            state = gridState,
-            contentPadding = contentPaddingWithInsets,
-            columns = GridCells.Fixed(numberOfColumns),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = modifier
-                .fillMaxSize()
-                .then(consumedInsets.modifier)
-        ) {
-            items(
-                items = unrolledItems,
-                key = { it.dataId },
-                contentType = { it.layoutId() },
-                span = {
-                    if (it.columns < 1) {
-                        GridItemSpan(maxLineSpan)
-                    } else {
-                        GridItemSpan(it.columns)
-                    }
-                }
+        KeepEditTextDrafts(items, actionSink) {
+            LazyVerticalGrid(
+                state = gridState,
+                contentPadding = contentPaddingWithInsets,
+                columns = GridCells.Fixed(numberOfColumns),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = modifier
+                    .fillMaxSize()
+                    .then(consumedInsets.modifier)
             ) {
-                itemContent(
-                    it,
-                    actionSink,
-                    showDebug,
-                    animatedRowModifier(gridState, it.dataId),
-                    PaddingValues(),
-                )
+                items(
+                    items = unrolledItems,
+                    key = { it.dataId },
+                    contentType = { it.layoutId() },
+                    span = {
+                        if (it.columns < 1) {
+                            GridItemSpan(maxLineSpan)
+                        } else {
+                            GridItemSpan(it.columns)
+                        }
+                    }
+                ) {
+                    itemContent(
+                        it,
+                        actionSink,
+                        showDebug,
+                        animatedRowModifier(gridState, it.dataId),
+                        PaddingValues(),
+                    )
+                }
             }
         }
     }

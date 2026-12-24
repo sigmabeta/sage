@@ -24,6 +24,10 @@ kotlin {
                 // from the theme module and the renderer only reads the resolved colours.
                 implementation(projects.common.ui.theme)
 
+                // KeepEditTextDrafts keeps typed text in the screen's view model.
+                implementation(libs.androidx.lifecycle.viewmodel)
+                implementation(libs.androidx.lifecycle.viewModelCompose)
+
                 implementation(projects.common.ui.iconsReal)
                 implementation(projects.common.ui.perfCompose)
 

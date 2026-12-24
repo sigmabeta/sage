@@ -371,10 +371,10 @@ With a bridge provided, `SageTabShell`:
   suppressed while a navigation is pending (a `navigateTo`, `popstate` or startup URL switching
   tabs waits one frame for the target tab's navigator), so no duplicate entry is pushed; the report
   runs again once the navigation settles, so a `navigateTo` another tab's root still adds its entry;
-- lets the browser own Back first: `ShellNavigator.back()` (the top bar's Back arrow, platform Back
 - opens the home tab's root for an entry whose tab is not in `tabs` (any more) and rewrites that entry,
   whether it is the loaded URL or one reached with Back or Forward. An app's own
   `navigateTo` with an unknown tab key does nothing;
+- lets the browser own Back first: `ShellNavigator.back()` (the top bar's Back arrow, platform Back
   and screen/view-model `back()` all run it) asks `onBackRequested()` while no external target is
   pending. When the browser has an app entry behind the current one it calls `history.back()` and
   the resulting `popstate` drives the shell; otherwise the shell's pop policy runs and marks the

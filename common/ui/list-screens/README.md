@@ -87,6 +87,9 @@ gives you the state and model types).
 - **Row placement** — `ListScreen` and `GridScreen` give each row `animatedRowModifier` from
   `:common:ui:composables`, so a focused row does not slide over the others when it scrolls out of
   view.
+- **Edit rows** — `ListScreen`, `GridScreen` and `ReorderableScreen` wrap their rows in
+  `KeepEditTextDrafts` from `:common:ui:composables`, so typed text in an `EditTextListModel` row
+  lasts until the row leaves the list.
 - **Insets** — `ListInsets.kt` (`LocalListBottomInset`, the own height of a floating
   bottom overlay such as a mini-player that scrollable content reserves; the system
   navigation bar is added separately, `SageNavScaffold` provides the overlay height,
@@ -201,6 +204,9 @@ another way (for example a pushed screen) while the layout keeps showing only th
   drives the regular grid through appends including a row filled one cell at a time and
   mixed-height rows, off-bottom scrolls, padding, pagination and flag-off appends; checks that
   the staggered grid ignores the flag; and checks the pure key rule.
+  `EditTextDraftUiTest` types in an edit row and changes panes, leaves the screen, scrolls and switches
+  between list and grid, then closes and reopens the row. `ReorderableColumnTest` drags rows again
+  after a move and across a list change.
   `PinnedRowScrollTest` focuses a row of each screen, takes it out of view and back by wheel,
   trackpad and scroll-to-index, and checks on every frame that it never shows where it should be
   off-screen. It also checks that a change of order still animates, that a row removed while

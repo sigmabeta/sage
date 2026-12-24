@@ -19,10 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -30,7 +27,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -50,7 +46,10 @@ private const val HINT_ALPHA = 0.5f
  * [ExpandingDropdownListItem]) with two rows — an editable single-line text field on top, and a
  * cancel/submit button pair below.
  *
- * The typed text is local to this composable. Submitting (the confirm button, or the keyboard's
+ * The typed text is not part of the app's state. In a list wrapped in [KeepEditTextDrafts], as SAGE's
+ * list screens are, it lasts until the row leaves the list; elsewhere, while the row is composed.
+ *
+ * Submitting (the confirm button, or the keyboard's
  * Done/enter action) dispatches [SageAction.EditTextSubmitted] with the text and the model's id;
  * cancelling dispatches [SageAction.EditTextCancelled] with the id. When
  * [EditTextListModel.allowEmpty] is false, both submit paths are blocked while the field is blank
@@ -63,10 +62,8 @@ fun EditTextListItem(
     modifier: Modifier,
     padding: PaddingValues,
 ) {
-    // TextFieldValue (not a bare String) so the cursor can start at the end of the prefilled text.
-    var fieldValue by remember(model.id) {
-        mutableStateOf(TextFieldValue(model.initialText, TextRange(model.initialText.length)))
-    }
+    val draft = rememberEditTextDraft(model)
+    val fieldValue = draft.value
     val canSubmit = model.allowEmpty || fieldValue.text.isNotBlank()
 
     fun submit() {
@@ -100,7 +97,7 @@ fun EditTextListItem(
                 value = fieldValue,
                 hint = model.hint,
                 autoFocus = model.autoFocus,
-                onValueChanged = { fieldValue = it },
+                onValueChanged = { draft.value = it },
                 onSubmit = ::submit,
                 modifier = Modifier
                     .fillMaxWidth()
