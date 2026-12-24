@@ -47,7 +47,13 @@ if (!response.status.isSuccess()) throw ServiceResponseError(decodeErrorBody(res
 ```kotlin
 HttpEventStream.open(
     endpoint,
-    EventStreamRequest("/v1/events", contract, headers = mapOf("User-Agent" to "my-app/1.0"), readTimeout = 30.seconds.toJavaDuration()),
+    EventStreamRequest(
+        "/v1/events",
+        contract,
+        headers = mapOf("User-Agent" to "my-app/1.0"),
+        readTimeout = 30.seconds.toJavaDuration(),
+        connectTimeout = 5.seconds.toJavaDuration(),
+    ),
 ).use { stream ->
     while (true) {
         val event = stream.next() ?: break         // null when the service ends the stream
@@ -57,10 +63,12 @@ HttpEventStream.open(
 ```
 
 `HttpEventStream` speaks HTTP/1.1 over a plain socket, so a long-lived stream is read as it arrives (chunked or
-not) and a network stream can time out on silence; `close()` from another thread unblocks `next()`. It checks the
-status (a non-200 becomes `EventStreamRequest.responseError`, `ServiceResponseError` by default) and then the
-version. Unix sockets are Java 16 API, which Android lacks, so it reaches them reflectively; on a runtime without
-them a local dial fails with an `IOException` saying so.
+not) and a network stream can time out on silence; `close()` from another thread unblocks `next()`. A remote dial
+waits at most `EventStreamRequest.connectTimeout` (default `EventStreamRequest.DEFAULT_CONNECT_TIMEOUT`, 10 seconds)
+and its failure goes through the same dial-error mapping as any other, so an unreachable host cannot hold the caller.
+It checks the status (a non-200 becomes `EventStreamRequest.responseError`, `ServiceResponseError` by default) and
+then the version. Unix sockets are Java 16 API, which Android lacks, so it reaches them reflectively; on a runtime
+without them a local dial fails with an `IOException` saying so.
 
 `SseFrameParser` is the frame assembler on its own: `event:` names a frame, `data:` lines join with `\n`, a blank
 line ends it, comments and other fields are skipped, a trailing CR and one leading space are dropped. A frame
@@ -77,5 +85,5 @@ without a name is `message` (the SSE specification's default) unless the parser 
 - **Tests:** frame parsing rules and both default names, frame writing round trips, the version check and its
   wording, Ktor targeting for both endpoints, dial-failure classification, error-document decoding, endpoint
   naming and dialable hosts, and the event stream end to end over a real Unix socket and loopback TCP (plain and
-  chunked bodies, bearer token, read timeout, close from another thread, error statuses, wrong version, nothing
-  listening)
+  chunked bodies, bearer token, connect timeout and its dial-error mapping, read timeout, close from another
+  thread, error statuses, wrong version, nothing listening)

@@ -19,6 +19,8 @@ import java.time.Duration
  * @param headers extra request headers, such as `User-Agent`.
  * @param readTimeout how long a network stream may be silent before [EventStream.next] throws; no effect on a
  *        local stream.
+ * @param connectTimeout how long a remote dial may take before [HttpEventStream.open] fails; no effect on a
+ *        local stream.
  * @param defaultEventName the name of a frame without an `event:` line (see [SseFrameParser]).
  * @param responseError turns a non-200 answer's status and body into the exception [HttpEventStream.open] throws.
  */
@@ -27,11 +29,20 @@ class EventStreamRequest(
     val contract: ApiContract,
     val headers: Map<String, String> = emptyMap(),
     val readTimeout: Duration? = null,
+    val connectTimeout: Duration = DEFAULT_CONNECT_TIMEOUT,
     val defaultEventName: String = SseFrameParser.DEFAULT_EVENT_NAME,
     val responseError: (status: Int, body: String) -> Exception = { status, body ->
         ServiceResponseError(decodeErrorBody(body, status))
     },
-)
+) {
+    companion object {
+        /**
+         * How long a remote dial may take before [HttpEventStream.open] fails, unless [connectTimeout] says
+         * otherwise.
+         */
+        val DEFAULT_CONNECT_TIMEOUT: Duration = Duration.ofSeconds(10)
+    }
+}
 
 /**
  * One open server-sent event stream, read on the calling thread: [next] blocks for the next frame and returns null
@@ -72,8 +83,15 @@ class HttpEventStream private constructor(
          * listening throws [NothingListeningError]; a non-200 answer throws [EventStreamRequest.responseError];
          * a wrong version throws [ApiVersionError].
          */
-        fun open(endpoint: ServiceEndpoint, request: EventStreamRequest): HttpEventStream {
-            val connection = connect(endpoint, request.readTimeout)
+        fun open(endpoint: ServiceEndpoint, request: EventStreamRequest): HttpEventStream =
+            open(endpoint, request) { Socket() }
+
+        internal fun open(
+            endpoint: ServiceEndpoint,
+            request: EventStreamRequest,
+            socketFactory: () -> Socket,
+        ): HttpEventStream {
+            val connection = connect(endpoint, request, socketFactory)
             var opened = false
             try {
                 connection.output.write(requestText(endpoint, request).toByteArray(StandardCharsets.UTF_8))
@@ -101,7 +119,11 @@ class HttpEventStream private constructor(
             val chunked: Boolean get() = headers["transfer-encoding"].equals("chunked", ignoreCase = true)
         }
 
-        private fun connect(endpoint: ServiceEndpoint, readTimeout: Duration?): Connection = try {
+        private fun connect(
+            endpoint: ServiceEndpoint,
+            request: EventStreamRequest,
+            socketFactory: () -> Socket,
+        ): Connection = try {
             when (endpoint) {
                 is ServiceEndpoint.Local -> {
                     val channel = openUnixChannel(endpoint.socket)
@@ -110,9 +132,12 @@ class HttpEventStream private constructor(
 
                 is ServiceEndpoint.Remote -> {
                     val uri = URI(endpoint.url)
-                    val socket = Socket()
-                    socket.connect(InetSocketAddress(uri.host, if (uri.port < 0) DEFAULT_HTTP_PORT else uri.port))
-                    readTimeout?.let { socket.soTimeout = it.toMillis().toInt() }
+                    val socket = socketFactory()
+                    socket.connect(
+                        InetSocketAddress(uri.host, if (uri.port < 0) DEFAULT_HTTP_PORT else uri.port),
+                        request.connectTimeout.toMillis().toInt(),
+                    )
+                    request.readTimeout?.let { socket.soTimeout = it.toMillis().toInt() }
                     Connection(socket.getInputStream(), socket.getOutputStream(), socket)
                 }
             }
