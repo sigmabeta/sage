@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -14,12 +17,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.components.ListModel
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class ReorderableColumnTest {
@@ -84,5 +89,124 @@ class ReorderableColumnTest {
         drag(1, rows = 1f)
 
         assertEquals(listOf(1 to 2), moves)
+    }
+
+    /** A list whose owner applies every reported move to it, as an app's view model does. */
+    private inner class OwnedList(private val test: ComposeUiTest, ids: LongRange) {
+        val moves = mutableListOf<Pair<Int, Int>>()
+        var rows by mutableStateOf(ids.map(::Row))
+        val order get() = rows.map { it.dataId }
+
+        init {
+            test.setContent {
+                val state = rememberReorderableListState(
+                    source = rows,
+                    onReorder = { from, to ->
+                        moves += from to to
+                        rows = rows.toMutableList().apply { add(to, removeAt(from)) }
+                    },
+                )
+                Box(Modifier.width(300.dp).height(600.dp)) {
+                    ReorderableColumn(state = state) { row, _, dragHandle ->
+                        Box(Modifier.fillMaxWidth().height(60.dp)) {
+                            Box(dragHandle.size(40.dp).background(Color.Gray).testTag("handle-${row.dataId}"))
+                        }
+                    }
+                }
+            }
+        }
+
+        /** Drags row [id] by [rows], changing the list to [changeTo] before letting go. */
+        fun dragAcross(id: Long, rows: Float, changeTo: List<Long>) {
+            val distance = with(test.density) { (60f * rows).dp.toPx() }
+            // On the root, whose place does not change while the row moves.
+            val start = test.onNodeWithTag("handle-$id").fetchSemanticsNode().boundsInRoot.center
+            test.onRoot().performTouchInput {
+                down(start)
+                repeat(10) { moveBy(Offset(0f, distance / 10f)) }
+            }
+            test.waitForIdle()
+            this.rows = changeTo.map(::Row)
+            test.waitForIdle()
+            test.onRoot().performTouchInput { up() }
+            test.waitForIdle()
+        }
+    }
+
+    @Test
+    fun `the same row dragged again after its move moves from where it is now`() = runComposeUiTest {
+        val list = OwnedList(this, 0L..3L)
+
+        drag(0, rows = 1f)
+        assertEquals(listOf(1L, 0L, 2L, 3L), list.order)
+        drag(0, rows = 1f)
+
+        assertEquals(listOf(0 to 1, 1 to 2), list.moves)
+        assertEquals(listOf(1L, 2L, 0L, 3L), list.order)
+    }
+
+    @Test
+    fun `another row dragged after a move moves from where it is now`() = runComposeUiTest {
+        val list = OwnedList(this, 0L..3L)
+
+        drag(0, rows = 1f)
+        drag(1, rows = 1f)
+
+        assertEquals(listOf(0 to 1, 0 to 1), list.moves)
+        assertEquals(listOf(0L, 1L, 2L, 3L), list.order)
+    }
+
+    @Test
+    fun `a drag that starts before the owner applied the last move reports the shown position`() = runComposeUiTest {
+        val moves = mutableListOf<Pair<Int, Int>>()
+        render((0L..3L).map(::Row), leading = 0, moves)
+
+        drag(0, rows = 1f)
+        drag(0, rows = 1f)
+
+        assertEquals(listOf(0 to 1, 1 to 2), moves)
+    }
+
+    @Test
+    fun `a drag let go after a list change reports no position of the old list`() = runComposeUiTest {
+        val list = OwnedList(this, 0L..3L)
+
+        // Row 9 arrives above while row 0 is held one place down.
+        list.dragAcross(id = 0, rows = 1f, changeTo = listOf(9L, 0L, 1L, 2L, 3L))
+
+        // The new list replaces the row's own move, so there is at most one, from its new place.
+        assertTrue(list.moves.size <= 1, "at most one net move: ${list.moves}")
+        list.moves.forEach { (from, _) -> assertEquals(1, from, "its place in the new list") }
+
+        // The next drag starts from the list as it is.
+        val shown = list.order
+        list.moves.clear()
+        drag(9, rows = 1f)
+        assertEquals(1, list.moves.size)
+        assertEquals(shown.indexOf(9L), list.moves.single().first)
+    }
+
+    @Test
+    fun `a drag continued after a list change reports the move from the new list`() = runComposeUiTest {
+        val list = OwnedList(this, 0L..3L)
+        val step = with(density) { 6.dp.toPx() }
+        val start = onNodeWithTag("handle-0").fetchSemanticsNode().boundsInRoot.center
+        onRoot().performTouchInput {
+            down(start)
+            repeat(5) { moveBy(Offset(0f, step)) }
+        }
+        waitForIdle()
+        list.rows = listOf(9L, 0L, 1L, 2L, 3L).map(::Row)
+        waitForIdle()
+        onRoot().performTouchInput {
+            repeat(20) { moveBy(Offset(0f, step)) }
+            up()
+        }
+        waitForIdle()
+
+        val (from, to) = list.moves.single()
+        assertEquals(1, from, "row 0's place in the new list")
+        assertTrue(to > 1, "it moved down, to $to")
+        assertEquals(to, list.order.indexOf(0L))
     }
 }

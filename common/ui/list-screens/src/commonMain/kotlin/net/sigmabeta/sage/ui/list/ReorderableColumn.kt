@@ -3,8 +3,10 @@ package net.sigmabeta.sage.ui.list
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -38,21 +40,25 @@ fun <T : ListModel> ReorderableColumn(
         modifier = modifier,
     ) {
         leadingContent()
-        itemsIndexed(
+        items(
             items = state.items,
-            key = { _, item -> item.dataId },
-            contentType = { _, item -> item.layoutId() },
-        ) { index, item ->
+            key = { it.dataId },
+            contentType = { it.layoutId() },
+        ) { item ->
             ReorderableItem(state.reorderState, key = item.dataId) { isDragging ->
+                // The library's handle keeps the first callbacks it is given for as long as the row
+                // stays composed, so these must look up the current state when they are called.
+                val onDragStarted by rememberUpdatedState {
+                    state.dragStarted(item)
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                val onDragStopped by rememberUpdatedState {
+                    state.dragStopped()
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
                 val dragHandle = Modifier.draggableHandle(
-                    onDragStarted = {
-                        state.dragStarted(item, index)
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    },
-                    onDragStopped = {
-                        state.dragStopped()
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    },
+                    onDragStarted = { onDragStarted() },
+                    onDragStopped = { onDragStopped() },
                 )
 
                 itemContent(item, isDragging, dragHandle)
