@@ -2,6 +2,7 @@ package net.sigmabeta.sage.ui.voyager
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -24,6 +25,18 @@ internal expect val voyagerProvidesScreenStore: Boolean
  */
 @Composable
 internal expect fun currentScreenStoreHost(): ScreenStoreHost?
+
+/**
+ * Makes the host to use instead of [currentScreenStoreHost]: tests run the Android store on the desktop
+ * with it. Called once per screen, as each screen looks up a host object of its own on Android.
+ */
+internal val LocalScreenStoreHost = staticCompositionLocalOf<(() -> ScreenStoreHost)?> { null }
+
+@Composable
+private fun screenStoreHost(): ScreenStoreHost? {
+    val testHost = LocalScreenStoreHost.current ?: return currentScreenStoreHost()
+    return remember(testHost) { testHost() }
+}
 
 /**
  * Gives each Voyager [screen] its own [ViewModelStore], so a `viewModel()` call inside [content]
@@ -49,7 +62,7 @@ internal expect fun currentScreenStoreHost(): ScreenStoreHost?
  */
 @Composable
 fun WithPerScreenViewModelStore(screen: Screen, content: @Composable () -> Unit) {
-    val host = currentScreenStoreHost()
+    val host = screenStoreHost()
     when {
         host != null -> HostScopedScreenStore(host, screen, content)
 
@@ -84,7 +97,7 @@ fun WithPerScreenViewModelStore(screen: Screen, content: @Composable () -> Unit)
  */
 @Composable
 fun rememberScreenScopeViewModelStoreOwner(screen: Screen): ViewModelStoreOwner {
-    val host = currentScreenStoreHost()
+    val host = screenStoreHost()
     if (host != null) return rememberHostScopedScreenStoreEntry(host, screen, SCREEN_SCOPE)
     return hostlessStoreOwner(screen, SCREEN_SCOPE)
 }

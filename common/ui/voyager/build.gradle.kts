@@ -31,6 +31,8 @@ kotlin {
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.voyager.navigator)
+                // TabShellHostStoreTest runs the real shell on the Android store.
+                implementation(projects.common.ui.tabShell)
             }
         }
 
@@ -38,6 +40,7 @@ kotlin {
         named("androidDeviceTest") {
             dependencies {
                 implementation(libs.voyager.navigator)
+                implementation(projects.common.ui.tabShell)
                 implementation(libs.androidx.lifecycle.runtimeCompose)
                 // ActivityRelaunchTest hosts the screens in real Activities.
                 implementation(libs.androidx.activity.compose)

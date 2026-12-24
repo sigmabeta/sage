@@ -85,17 +85,15 @@ internal class ShellActiveTabNavigator(
      * Releases every tab that was shown before, is not composed and is not among [keptTabs]: its
      * screens' view models, its pending reset and, through [removeState], its saved state.
      *
-     * Voyager never does this for a tab: a tab navigator does not dispose the navigators inside it.
+     * Voyager never does this for a tab: a tab navigator does not dispose the navigators inside it. The
+     * tab's navigator is reported as gone, not its screens: Voyager identifies a screen by its key
+     * alone, and another tab or window may show the same one.
      */
-    @OptIn(InternalVoyagerApi::class)
     fun releaseTabsExcept(keptTabs: Set<String>, removeState: (tabKey: String) -> Unit) {
         // A tab hidden since before the host was recreated has no navigator here, but has a reset.
         val left = (lastNavigators.keys + rootResetsOnEntry) - keptTabs - navigators.keys
         left.forEach { tabKey ->
-            lastNavigators.remove(tabKey)?.let { navigator ->
-                NavigatorLifecycleStore.remove(navigator)
-                navigator.items.forEach(navigator::dispose)
-            }
+            lastNavigators.remove(tabKey)?.let(NavigatorLifecycleStore::remove)
             rootResetsOnEntry -= tabKey
             removeState(tabKey)
         }

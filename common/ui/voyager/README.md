@@ -110,7 +110,9 @@ coming back, one key in two navigators, saving covered screens, pops, a screen p
 exit, a tab reset while another tab's pop slides, nested navigators, and a root's screen-scope
 store set up beside its own one. The specs also compile into
 `androidDeviceTest`, which adds `ActivityRelaunchTest`: two real Activities, a `CLEAR_TASK`
-relaunch in one process, through the public wrapper. Device tests run instrumented only; the JS
+relaunch in one process, through the public wrapper. `TabShellHostStoreTest` runs the real
+`SageTabShell` on the Android store with a stand-in host per shell: tab resets and removed tabs, with
+the same screens open in another tab or host. Device tests run instrumented only; the JS
 actual is the same code as JVM and has no test here.
 
 ## Module facts
