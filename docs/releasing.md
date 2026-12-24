@@ -319,9 +319,14 @@ app handles the error, and only the comparison with the unshrunk app after signi
 the app's database, network and other libraries that use reflection or native code. Take the positions from the
 `window.png` of a first run without `--input`. In a text to type, write `\;` for `;` and `\\` for `\`.
 
-The last screens must be the same up to 0.01% of the window's pixels, which allows a blinking caret but not one short line
-of text. `difference.png` shows in red what differs. End the steps on a screen that holds still; only for an animation or
-a clock that you can't avoid, raise `--tolerance`, and keep it below the size of an error message.
+**See that the steps work.** Look at `baseline-after-input.png`: it must show the screen the steps were meant to reach. If
+a click misses, both apps stop at the same wrong screen, and the check passes.
+
+The last screens must be the same up to 0.01% of the window's pixels, or 50 pixels in a small window. That allows a
+blinking caret but not one short line of text. `--tolerance 0` allows nothing. A smaller difference, such as one changed
+digit, can pass, so read the printed count, and `difference.png`, which shows in red what differs. End the steps on a screen
+that holds still; only for an animation or a clock that you can't avoid, raise `--tolerance`, and keep it below the size
+of an error message.
 
 An app that needs a server or a test account gets a throwaway one through
 `--env`, `--java-option` or `--arg`, never a real one: typed text can end up in the app's log and the screenshots.

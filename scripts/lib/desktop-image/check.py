@@ -27,7 +27,8 @@ LINKAGE_ERROR = re.compile(
 LINKAGE_NAME = re.compile(r"[\w.$]*" + LINKAGE_ERROR.pattern)
 
 
-ERROR_PLACE = re.compile(r"\s*(at |Location:)")
+# Fewer pixels than this never count, or a caret would fail a small window: it takes 24, a short line of text over 1,000.
+FEW_PIXELS = 50
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 
 
@@ -154,6 +155,11 @@ def run_java(program, arguments, what, seconds, env=None):
     return process.returncode, output
 
 
+def same_in_every_run(text):
+    """`text` without what differs between two healthy runs: object ids, and the hash Compose adds to a jar's name."""
+    return re.sub(r"-[0-9a-f]{20,}(?=\.jar)", "", re.sub(r"@(0x)?[0-9a-f]+", "@", text))
+
+
 # --- Linking -----------------------------------------------------------------------------------------------------
 
 
@@ -181,7 +187,8 @@ def check_links(image, baseline, options):
             return bool(missing)
         # An optional class is one that the unshrunk app lacks too. Any other error must be the very same.
         before_error, before_missing = before.get(name, ("", ""))
-        return bool(before_missing) and missing not in present if missing else error == before_error
+        return bool(before_missing) and missing not in present if missing else \
+            same_in_every_run(error) == same_in_every_run(before_error)
 
     failed = sorted(name for name in broken if not excused(name))
     if failed:
@@ -374,7 +381,7 @@ class AppLog:
     def errors(self):
         """
         {what identifies an error: its line}, for every linkage error. That is the exception with its message, which
-        names the class, and where it happened if the message doesn't. Folders and object ids differ between runs.
+        names the class. Without a message it is the whole line, apart from times and numbers, and where it happened.
         """
         with open(self.path, errors="replace") as log:
             lines = log.read()
@@ -386,13 +393,13 @@ class AppLog:
             match = LINKAGE_ERROR.search(line)
             if not match:
                 continue
-            what = re.sub(r"@[0-9a-f]+", "@", line[match.start():])
-            if ":" not in what or match.group(1) == "VerifyError":
-                following = lines[number + 1:number + 5]
-                place = next((i for i, text in enumerate(following) if ERROR_PLACE.match(text)), None)
-                if place is not None:
-                    what += " " + " ".join(following[place:place + (2 if following[place] == "Location:" else 1)])
-            found.setdefault(what, line)
+            what, following = line[match.start():], lines[number + 1:number + 5]
+            if not line.startswith(":", match.end()):
+                what = re.sub(r"\d+:\d+:\d+([.,]\d+)?|(?<![\w.$])\d+(?![\w$])", "#", line)
+                what += " " + next((text for text in following[:1] if text.startswith("at ")), "")
+            elif match.group(1) == "VerifyError" and "Location:" in following[:3]:
+                what += " " + following[following.index("Location:") + 1]
+            found.setdefault(same_in_every_run(what), line)
         return found
 
     def check(self):
@@ -418,7 +425,7 @@ def compare(screen, expected, options):
         summary += f", all within {x_end - x}x{y_end - y} at {x},{y}"
         screen.marked(pixels).save(os.path.join(options.out, "difference.png"))
     print(f"screens: {summary}", flush=True)
-    if share > options.tolerance:
+    if share > options.tolerance and (len(pixels) > FEW_PIXELS or options.tolerance == 0):
         raise Failure(f"the last screen differs from the baseline's by {share:.3f}% of the window, more than "
                       f"{options.tolerance:g}%: see difference.png in {options.out}")
 

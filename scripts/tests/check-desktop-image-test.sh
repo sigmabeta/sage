@@ -144,6 +144,11 @@ assert_file "the pixels that differ are drawn" "$TMP/out/difference.png"
 check --baseline "$GOOD" --input 'click 1,1' "$(image caret caret)"
 assert_eq "a caret passes" 0 "$RC"
 assert_contains "a difference that passes is printed too" "$OUT" "screens: 48 pixels, 0.006% of the window, differ"
+check --baseline "$GOOD" --input 'click 1,1' --tolerance 0 "$TMP/caret"
+assert_eq "--tolerance 0 allows no difference" 1 "$RC"
+check --baseline "$(image small-good small-good)" --input 'click 1,1' "$(image small-caret small-caret)"
+assert_eq "a caret in a small window passes" 0 "$RC"
+assert_contains "a caret in a small window is a larger share" "$OUT" "screens: 48 pixels, 0.020% of the window, differ"
 check --baseline "$GOOD" --input 'click 1,1' --tolerance 0.2 "$TMP/error-line"
 assert_eq "--tolerance allows more" 0 "$RC"
 check --baseline "$TMP/crash" "$GOOD"
@@ -163,9 +168,17 @@ java.lang.ExceptionInInitializerError
 java.lang.VerifyError: Bad return type
 Exception Details:
   Location:
-    a/B.c()V @1: areturn'
+    a/B.c()V @1: areturn
+2026-12-23 12:00:01.250 [pool-7] could not load optional.Thing (ClassNotFoundException)
+could not start optional.Service (NoClassDefFoundError)
+	at a.Loader.load(Loader.kt:1)
+java.lang.ServiceConfigurationError: a.Service: a.Service@0x1b2c in {image}/lib/app/a-1.0-ee12f7d4c62b70fc37ee34f4e175369.jar'
 BEFORE="$(logs before "$HANDLED")"
-check --baseline "$BEFORE" "$(logs same "${HANDLED/12:00:01/12:00:09}")"
+SAME="${HANDLED//12:00:01/12:00:09}"
+SAME="${SAME/.250 [pool-7]/.7 [pool-12]}"
+SAME="${SAME/0x1b2c/0x3d4e}"
+SAME="${SAME/ee12f7d4c62b70fc37ee34f4e175369/41a5e9a2f2c9affb9d9ab254be5a984f}"
+check --baseline "$BEFORE" "$(logs same "$SAME")"
 assert_eq "errors the unshrunk app logs too pass" 0 "$RC"
 assert_contains "they are noted" "$OUT" "note: the unshrunk app logs this too: java.lang.ClassNotFoundException: optional.Thing"
 check "$TMP/same"
@@ -178,6 +191,9 @@ new_error() { # <label> <from> <to>
 new_error "the same exception about another class" optional.Thing removed.Thing "ClassNotFoundException: removed.Thing"
 new_error "another exception about the same class" ClassNotFoundException NoClassDefFoundError "NoClassDefFoundError: optional.Thing"
 new_error "an exception without a message from another place" 'a.B.<clinit>' 'a.C.<clinit>' "ExceptionInInitializerError"
+new_error "a class named before the exception" 'load optional.Thing (' 'load com.app.Database (' "could not load com.app.Database"
+new_error "a class named before the exception and its place" optional.Service com.app.Service "could not start com.app.Service"
+new_error "the same message about another jar" a-1.0- b-1.0- "ServiceConfigurationError"
 new_error "bad bytecode in another class" 'a/B.c()V' 'a/D.c()V' "VerifyError: Bad return type"
 
 # ---- linking ---------------------------------------------------------------
@@ -223,6 +239,23 @@ assert_contains "that bytecode is named" "$OUT" "UsesHelper: java.lang.ClassForm
 jar_of "$PLAIN" UsesHelper.class UsesMissing.class
 check --baseline "$PLAIN" "$BROKEN"
 assert_eq "a class that is just as invalid in the baseline passes" 0 "$RC"
+
+# The JVM's message holds the id of the class loader, which another jar on the classpath is enough to change.
+mkdir -p "$TMP/access/p" "$TMP/access/q" "$TMP/access-classes"
+echo 'package q; public class Base {}' > "$TMP/access/q/Base.java"
+echo 'package p; public class Sub extends q.Base {}' > "$TMP/access/p/Sub.java"
+"$JDK/javac" -d "$TMP/access-classes" "$TMP"/access/*/*.java || bad "the classes with access compile"
+echo 'package q; class Base {}' > "$TMP/access/q/Base.java"
+"$JDK/javac" -d "$TMP/access-classes" "$TMP/access/q/Base.java" || bad "the class without access compiles"
+"$JDK/jar" cf "$PLAIN/app/lib/app/app.jar" -C "$TMP/access-classes" .
+cp "$PLAIN/app/lib/app/app.jar" "$BROKEN/app/lib/app/app.jar"
+"$JDK/jar" cf "$BROKEN/app/lib/app/other.jar" -C "$TMP/access" p/Sub.java
+check --baseline "$PLAIN" "$BROKEN"
+rm "$BROKEN/app/lib/app/other.jar"
+loader() { sed -n 's/.*URLClassLoader \(@[0-9a-f]*\).*/\1/p' "$TMP/out/$1"; }
+if [ "$(loader links.txt)" != "$(loader baseline-links.txt)" ]; then ok; else bad "the ids differ"; fi
+assert_contains "the message holds an id" "$(cat "$TMP/out/links.txt")" "URLClassLoader @"
+assert_eq "the same linkage error with another id passes: $OUT" 0 "$RC"
 
 # A failure to link counts even when the app can't then be checked.
 jar_of "$BROKEN" Helper.class UsesMissing.class
@@ -272,6 +305,7 @@ assert_cleaned "a check stopped twice"
 # A signal at the worst moments: when the folder or a process exists and the script doesn't know it yet.
 cat > "$TMP/signal_at.py" <<'PY'
 import importlib.util, os, signal, subprocess, sys, tempfile
+sys.dont_write_bytecode = True
 moment, folder, script = sys.argv[1:4]
 spec = importlib.util.spec_from_file_location("check", script)
 check = importlib.util.module_from_spec(spec)

@@ -33,7 +33,8 @@
 #   --timeout <seconds>      how long the first content may take (default 60)
 #   --settle <seconds>       how long the app must then keep running (default 6)
 #   --tolerance <percent>    how much of the app's window may differ from the baseline's (default 0.01, which allows a
-#                            blinking caret and not a line of text). Raise it for a screen with an animation or a clock
+#                            blinking caret and not a line of text). Up to 50 pixels may always differ, so that a caret
+#                            passes in a small window too; 0 allows none. Raise it for an animation or a clock
 #   --tool-timeout <seconds>  how long linking the classes, or sending the input without its waits, may take (default 300)
 #
 # Needs Linux with Xvfb, python3 and a JDK (JAVA_HOME, else java on PATH) at least as new as the app's classes.
