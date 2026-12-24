@@ -40,7 +40,8 @@ if (!response.status.isSuccess()) throw ServiceResponseError(decodeErrorBody(res
   matching `strerror` text anywhere in the cause chain; `mapDialError` turns that into `NothingListeningError(where)`.
 - `decodeErrorBody(body, status)` reads `{"code": …, "message": …}` and keeps the whole object in `fields` for the
   app's extra keys. Anything else is code 1 with the trimmed body as message.
-- `ServiceEndpoint.Remote.dialableHost(url)` accepts only a bare `http://host[:port]`.
+- `ServiceEndpoint.Remote.dialableHost(url)` accepts only a bare `http://host[:port]` with no port or a port
+  from 1 to 65535.
 
 ## Event streams
 

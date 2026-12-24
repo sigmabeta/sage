@@ -33,15 +33,19 @@ sealed class ServiceEndpoint {
         companion object {
             /**
              * The host of [url] when a raw-socket client can dial it, else null: `http://host[:port]`, optionally
-             * with a trailing `/`. Such a client dials only the host and port, so another scheme, or a path, query
-             * or fragment it would silently drop, has no dialable host.
+             * with a trailing `/`, and when a port is written it must be from 1 to 65535. Such a client dials only
+             * the host and port, so another scheme, or a path, query or fragment it would silently drop, has no
+             * dialable host.
              */
             fun dialableHost(url: String): String? {
                 val uri = runCatching { URI(url) }.getOrNull()
                 val bare = uri != null && (uri.path.isNullOrEmpty() || uri.path == "/") &&
                     uri.rawQuery == null && uri.rawFragment == null
-                return uri?.host?.takeIf { bare && uri.scheme == "http" && it.isNotEmpty() }
+                val port = uri?.port?.let { it == -1 || it in 1..MAX_PORT } == true
+                return uri?.host?.takeIf { bare && port && uri.scheme == "http" && it.isNotEmpty() }
             }
+
+            private const val MAX_PORT = 65535
         }
     }
 }
