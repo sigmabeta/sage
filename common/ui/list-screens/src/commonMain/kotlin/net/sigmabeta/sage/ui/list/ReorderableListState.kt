@@ -104,8 +104,6 @@ fun <T : ListModel> rememberReorderableListState(
             source = source,
             dragStart = dragStart,
             isCurrent = { currentItems === items },
-        ) { from, to ->
-            if (currentItems === items) currentOnReorder(from, to)
-        }
+        ) { from, to -> currentOnReorder(from, to) }
     }
 }
