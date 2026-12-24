@@ -75,6 +75,7 @@ class SageTabShellEditTextTest {
         settle()
         onNode(hasSetTextAction()).performTextReplacement("Typed text")
         settle()
+        waitForKeyboard()
 
         navItem("Other").performClick()
         settle()

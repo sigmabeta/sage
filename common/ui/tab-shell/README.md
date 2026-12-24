@@ -438,7 +438,7 @@ screen on two tabs and switches with the clock paused mid-animation, back and fo
 saved state and view models across covering, popping, a push during a pop's slide, a tab reset and a
 recreated host. `SageTabShellReleaseTest` removes hidden and selected tabs and brings them back, and
 pops a shell that sits on another navigator's screen. `SageTabShellExitingInputTest` taps a screen
-again while it slides out or its tab is being left.
+again while it slides out or its tab is being left, and the nav bar meanwhile.
 `SageTabShellEditTextTest` leaves a tab with an open edit row and comes back. `ShellTabViewModelStoreTest` drives the
 real shell to check that a pushed screen resolves its root's shared view model, that it survives
 pops, recomposition and a tab switch, that each screen keeps its own per-screen view model and that
@@ -452,7 +452,8 @@ it, in the harness's `PreviewChrome` shape.
 screen store, and adds `SageTabShellActivityTest`, which recreates its Activity. Run them on a connected
 device with `./gradlew :common:ui:tab-shell:connectedAndroidDeviceTest`; the gate does not. A spec that
 needs the desktop (`SageTabShellDesktopTest`: the window's back keys and keyboard focus) lives in
-`src/jvmTest/desktopOnly`.
+`src/jvmTest/desktopOnly`. A shared spec that types and then taps the nav bar calls `waitForKeyboard()`
+first: on a device the soft keyboard pushes the bar up in real time, not on the test clock.
 
 ## Module facts
 

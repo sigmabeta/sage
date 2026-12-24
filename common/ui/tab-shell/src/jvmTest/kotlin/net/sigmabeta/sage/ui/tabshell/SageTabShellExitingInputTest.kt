@@ -176,6 +176,25 @@ class SageTabShellExitingInputTest {
         assertEquals(0, outerBacks)
     }
 
+    /** The outgoing tab slides down, towards the nav bar, and must not take the bar's taps with it. */
+    @Test
+    fun `the nav bar takes taps for as long as a tab is being left`() {
+        listOf(0L, 50L, 100L, 150L).forEach { later ->
+            runComposeUiTest {
+                leaveDetailMidSwitch()
+                mainClock.advanceTimeBy(later)
+                assertTrue("detail" in composed, "still slides out after $later ms more")
+                navItem("Tab other").performTouchInput { click() }
+                mainClock.autoAdvance = true
+                settle()
+
+                onNodeWithText("Leave detail").assertIsDisplayed()
+                assertEquals(0, outerBacks)
+            }
+            composed.clear()
+        }
+    }
+
     @Test
     fun `a screen pushed again while its pop still slides takes taps`() = runComposeUiTest {
         setupStack()
