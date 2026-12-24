@@ -1,0 +1,13 @@
+#!/bin/sh
+# Stands in for java: the real one (REAL_JAVA) only when LINK asks for it. DriveInput changes a pixel of the window
+# unless INPUT=none. LINK=hang and INPUT=hang never end.
+case "$*" in
+  *LinkClasses.java*)
+    [ "${LINK:-}" = hang ] && { echo $$ >> "$FAKE_PIDS"; exec sleep 120; }
+    if [ -n "${LINK:-}" ]; then exec "$REAL_JAVA" "$@"; fi
+    : > "$3"; echo "linked 0 of 0" ;;
+  *DriveInput.java*)
+    [ "${INPUT:-}" = hang ] && { echo $$ >> "$FAKE_PIDS"; exec sleep 120; }
+    [ "${INPUT:-}" = fail ] && { echo "unknown step: $3"; exit 1; }
+    [ "${INPUT:-}" = none ] || printf '\377\377\377\377' | dd of="$HOME/../frames/Xvfb_screen0" bs=4 seek=76873 conv=notrunc 2>/dev/null ;;
+esac

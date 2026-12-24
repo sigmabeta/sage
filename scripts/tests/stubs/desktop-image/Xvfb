@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Stands in for Xvfb: a black frame buffer in the file and format the real one uses, which the fake app writes to."""
+import os
+import struct
+import sys
+import time
+
+arguments = sys.argv[1:]
+width, height, _ = map(int, arguments[arguments.index("-screen") + 2].split("x"))
+header = [0] * 25
+header[0], header[4], header[5], header[12] = 100, width, height, width * 4
+with open(os.path.join(arguments[arguments.index("-fbdir") + 1], "Xvfb_screen0"), "wb") as f:
+    f.write(struct.pack(">25I", *header) + bytes(width * height * 4))
+with open(os.environ["FAKE_PIDS"], "a") as f:
+    f.write(f"{os.getpid()}\n")
+os.write(int(arguments[arguments.index("-displayfd") + 1]), b"99\n")
+time.sleep(120)

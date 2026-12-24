@@ -55,6 +55,15 @@ nightly_task_module() {
   printf '%s' "$mod" | tr ':' '/'
 }
 
+# nightly_rpm_dir <task>: where Compose puts the RPM of a Gradle task, under the module's directory.
+# Its release tasks, such as packageReleaseRpm, have a folder of their own.
+nightly_rpm_dir() {
+  case "${1##*:}" in
+    packageRelease*) printf 'build/compose/binaries/main-release/rpm' ;;
+    *) printf 'build/compose/binaries/main/rpm' ;;
+  esac
+}
+
 # nightly_conf_load <file> <app_root> [check_gate]: reads and validates .sage/nightly.conf into the
 # NIGHTLY_* variables (plus APK_MODULE and RPM_MODULE). Prints the problem and returns 1 on any
 # error. A third argument of 0 skips checking that NIGHTLY_GATE exists under <app_root>; oneoff.sh

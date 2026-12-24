@@ -286,6 +286,53 @@ and the nightly workflow's `build` job:
   So a web release that reports is built in the app's own job, with both variables on the step that builds the bundle.
 - A reusable build workflow takes the token under `secrets:`, never as an input, which GitHub shows in the log.
 
+### Shrunk desktop packages
+
+Compose's release tasks (`packageReleaseRpm`, `packageReleaseDistributionForCurrentOS`, …) shrink the app with ProGuard;
+the plain ones (`packageRpm`, …) don't. The release ones write to `build/compose/binaries/main-release/` instead of
+`main/`. [Convention plugins](convention-plugins.md#shrunk-release-packages) says which rules apply and how to opt out.
+
+**Reading a stack trace.** Read it as it is. Class and method names and line numbers are the source's own, so there is
+no mapping file to keep. That holds unless the app turns on obfuscation or the optimizer.
+
+A `ClassNotFoundException`, `NoClassDefFoundError`, `NoSuchMethodError` or `UnsatisfiedLinkError` that only the shrunk app
+has means that ProGuard removed something that is looked up by name. Add a `-keep` rule for it to the module's
+`proguard-rules.pro`, or to SAGE's shared rules if other apps have the same library.
+
+#### Checking a shrunk desktop app
+
+[`check-desktop-image.sh`](../scripts/check-desktop-image.sh) starts a built app on a private virtual display with a
+throwaway home, and checks its window, its log and that every class still links. It needs Linux with `Xvfb`, `python3` and
+a JDK. Build both images, then compare them:
+
+```sh
+./gradlew :apps:desktop:createDistributable :apps:desktop:createReleaseDistributable
+sage/scripts/check-desktop-image.sh --out build/desktop-check \
+  --baseline apps/desktop/build/compose/binaries/main/app \
+  --input 'click 548,173; type demo; key TAB; type secret; key ENTER; wait 4' \
+  apps/desktop/build/compose/binaries/main-release/app
+```
+
+**Always give `--input` and `--baseline`.** Without them the check covers only what the first screen uses. In the sample,
+leaving out the bundled SQLite's rule breaks sign-in and nothing before it: the window opens, the log is clean because the
+app handles the error, and only the comparison with the unshrunk app after signing in shows it. Choose steps that reach
+the app's database, network and other libraries that use reflection or native code. Take the positions from the
+`window.png` of a first run without `--input`. In a text to type, write `\;` for `;` and `\\` for `\`.
+
+**See that the steps work.** Look at `baseline-after-input.png`: it must show the screen the steps were meant to reach. If
+a click misses, both apps stop at the same wrong screen, and the check passes.
+
+The last screens must be the same up to 0.01% of the window's pixels, or 50 pixels in a small window. That allows a
+blinking caret but not one short line of text. `--tolerance 0` allows nothing. A smaller difference, such as one changed
+digit, can pass, so read the printed count, and `difference.png`, which shows in red what differs. End the steps on a screen
+that holds still; only for an animation or a clock that you can't avoid, raise `--tolerance`, and keep it below the size
+of an error message.
+
+An app that needs a server or a test account gets a throwaway one through
+`--env`, `--java-option` or `--arg`, never a real one: typed text can end up in the app's log and the screenshots.
+
+`--help` lists the options and the exit codes. Look at the screenshots in the `--out` folder too.
+
 ### Checking a release
 
 A green run says the jobs exited zero. It does not say the release is complete or that the site took
@@ -571,7 +618,9 @@ The flow, in order:
    environment holds; the Gate never sees them. The module directory is derived from the task:
    `:apps:android:collectReleaseApks` is module `apps/android`. An APK is discovered as
    `<module>/build/outputs/release-apks/*.apk` and an RPM as
-   `<module>/build/compose/binaries/main/rpm/*.rpm`; each must match exactly one file.
+   `<module>/build/compose/binaries/main/rpm/*.rpm`, or `main-release/rpm/*.rpm` when the task is a
+   release one such as `packageReleaseRpm`; each must match exactly one file. Files already there are
+   deleted just before the build, so an older package is never uploaded.
    The APK task therefore has to produce one plain release APK directly in
    `<module>/build/outputs/release-apks/`, not in a flavour subdirectory such as `<variant>/` and not
    split per ABI into several APKs. A build or discovery failure reports a Failed Attempt and exits 1.

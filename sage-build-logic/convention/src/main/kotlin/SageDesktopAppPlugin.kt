@@ -3,6 +3,7 @@ import net.sigmabeta.sage.plugins.buildinfo.defaults
 import net.sigmabeta.sage.plugins.buildinfo.registerGenerateBuildInfo
 import net.sigmabeta.sage.plugins.components.SageJava
 import net.sigmabeta.sage.plugins.desktop.GenerateDesktopBuildInfo
+import net.sigmabeta.sage.plugins.desktop.configureDesktopReleaseShrinking
 import net.sigmabeta.sage.plugins.desktop.configureDesktopRuntime
 import net.sigmabeta.sage.plugins.desktop.configureTelemetryObject
 import net.sigmabeta.sage.plugins.desktop.packageVersionFrom
@@ -38,6 +39,12 @@ abstract class SageDesktopAppExtension :
      * a new enough `java`, whose epoch is 1 on Fedora, or the package by name where a distribution numbers it otherwise.
      */
     abstract val linuxRpmRequires: Property<String>
+
+    /**
+     * Whether ProGuard also optimizes the release packages it shrinks; false by default. It makes them a little smaller,
+     * and can break bytecode that a library's rules don't protect and put wrong line numbers in stack traces.
+     */
+    abstract val optimizeRelease: Property<Boolean>
 }
 
 /**
@@ -52,6 +59,8 @@ abstract class SageDesktopAppExtension :
  *   app's `nativeDistributions` block sets a version itself.
  * - Then also puts every module the building JDK can link into the runtime image, unless the app lists its own, and
  *   allows native access in the app's JVM arguments.
+ * - Then also gives ProGuard, which shrinks Compose's release packages, the rules they need
+ *   ([configureDesktopReleaseShrinking]).
  *
  * It applies no Kotlin, Compose or packaging plugin: the module keeps `sage.jvm` (or its own base), the Compose
  * plugins and its `compose.desktop.application {}` block, if it packages at all. Only a release reads git for the
@@ -65,6 +74,7 @@ class SageDesktopAppPlugin : Plugin<Project> {
             val app = extensions.create<SageDesktopAppExtension>("sageDesktopApp")
             app.defaults(environmentPrefix = "SAGE_DESKTOP_BUILD", propertyPrefix = "sage.desktop.build")
             app.telemetryEndpoint.convention(false)
+            app.optimizeRelease.convention(false)
             val java = SageJava.VERSION.majorVersion
             app.linuxDebDepends.convention("openjdk-$java-jre | java-runtime (>= $java)")
             app.linuxRpmRequires.convention("(java >= 1:$java or java-$java-openjdk)")
@@ -87,6 +97,7 @@ class SageDesktopAppPlugin : Plugin<Project> {
             pluginManager.withPlugin("org.jetbrains.compose") {
                 packageVersionFrom(desktopVersion.map { it.packageVersion })
                 configureDesktopRuntime()
+                configureDesktopReleaseShrinking(app.optimizeRelease)
                 configureLinuxSystemJvmPackages(app)
             }
         }

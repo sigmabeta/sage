@@ -76,3 +76,6 @@ ktlint.html
 .kotlin/
 # Kotlin/JS yarn lock written by local -Psage.js=true runs; SAGE does not track it
 /kotlin-js-store/
+
+# Compiled Python
+__pycache__/

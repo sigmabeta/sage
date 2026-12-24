@@ -9,6 +9,7 @@ wrapper around them.
 | Script | What it does |
 |---|---|
 | `check-daemon-args.sh [--sage <dir>] [<root>]` | Fails when the app's daemon JVM args drift from SAGE's `gradle.properties`, or when a tracked build/CI file passes one on the command line. See [Daemon JVM args](../docs/consuming-sage.md#daemon-jvm-args). |
+| `check-desktop-image.sh --out <dir> [--baseline <app image>] [--input <steps>] […] <app image>` | Starts a built desktop app on a private virtual display and fails when it shows no window, logs a linkage error, has classes that no longer link or looks different from the unshrunk app. See [Checking a shrunk desktop app](../docs/releasing.md#checking-a-shrunk-desktop-app). |
 | `check-user-facing-strings.sh` | Fails when a user-facing SAGE event is given a string literal. |
 | `paparazzi-diff.sh [--repo <dir>] [--keep] [--no-record] [--top N] [task]` | Re-renders the Paparazzi goldens, ranks the screenshots that changed by how many pixels differ, writes `golden \| diff \| new` montages to `build/paparazzi-review/`, and restores the goldens. See [Presenting screenshots for review](../docs/ui-guidelines.md#presenting-screenshots-for-review). |
 | `worktree-add.sh <name> [base-ref]` | A build-ready linked worktree: copies `local.properties`, and populates each submodule as a reference clone of the main checkout's. |
@@ -177,7 +178,7 @@ NIGHTLY_GATE=scripts/ci/verify.sh
 | `NIGHTLY_TOKEN` | yes | Bearer token for the host's write routes; never printed or put in a process argument | none |
 | `NIGHTLY_INSTALLABLES` | yes | Comma-separated list of `APK` and `RPM`; built and uploaded in that order | none |
 | `NIGHTLY_APK_TASK` | when `APK` is listed | Gradle task that builds the release APK set. It must produce exactly one APK directly under `<module>/build/outputs/release-apks/`: the plain release variant, with no flavour subdirectory such as `<variant>/` and no ABI splits producing several APKs. | none |
-| `NIGHTLY_RPM_TASK` | when `RPM` is listed | Gradle task that builds the RPM | none |
+| `NIGHTLY_RPM_TASK` | when `RPM` is listed | Compose's Gradle task that builds the RPM: `packageRpm`, or `packageReleaseRpm` for a shrunk one. The script looks in that task's own folder | none |
 | `NIGHTLY_GATE` | no | Gate script relative to the app root | `scripts/ci/verify.sh` |
 | `NIGHTLY_TELEMETRY_URL` | no, with `NIGHTLY_TELEMETRY_TOKEN` | Full `http://` or `https://` Telemetry URL passed to the Installable builds as `SAGE_TELEMETRY_BUILD_URL`, exactly as written | none |
 | `NIGHTLY_TELEMETRY_TOKEN` | no, with `NIGHTLY_TELEMETRY_URL` | Write token passed to the Installable builds as `SAGE_TELEMETRY_BUILD_TOKEN`, never printed or put in a process argument | none |
@@ -228,3 +229,6 @@ throwaway apps with a real `sage/` submodule, fake gate, Gradle, `date` and `cur
 config errors, building a commit other than HEAD with its pinned submodule in a temporary worktree,
 optional Gate, artifact discovery, upload responses, cleanup, and the entry point's
 missing-submodule message.
+`/bin/bash scripts/tests/check-desktop-image-test.sh` covers the desktop app check with a fake launcher and a fake Xvfb:
+every way an app can fail it, the baseline comparison, linking real classes, and that nothing it starts outlives it.
+Where Xvfb is installed it also types into a real window.
