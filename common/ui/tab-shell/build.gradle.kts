@@ -39,9 +39,20 @@ kotlin {
         }
 
         named("jvmTest") {
+            // Specs for the desktop only: src/jvmTest/kotlin is compiled for the device as well.
+            kotlin.srcDir("src/jvmTest/desktopOnly")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.androidx.lifecycle.viewModelCompose)
+            }
+        }
+
+        // The device tree mirrors jvmTest's specs, so it compiles them against the same libraries.
+        named("androidDeviceTest") {
+            dependencies {
+                implementation(libs.androidx.lifecycle.viewModelCompose)
+                // SageTabShellActivityTest hosts the shell in a real Activity.
+                implementation(libs.androidx.activity.compose)
             }
         }
     }

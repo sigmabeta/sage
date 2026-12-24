@@ -447,6 +447,12 @@ recreated host above uses its own `SaveableStateRegistry`. `SageTabShellMenuTest
 first frame and after a tab switch. `SageTabShellChromeTest` renders the chrome with no shell around
 it, in the harness's `PreviewChrome` shape.
 
+`androidDeviceTest` compiles the same specs, where they run in a real Activity and so on the Android
+screen store, and adds `SageTabShellActivityTest`, which recreates its Activity. Run them on a connected
+device with `./gradlew :common:ui:tab-shell:connectedAndroidDeviceTest`; the gate does not. A spec that
+needs the desktop (`SageTabShellDesktopTest`: the window's back keys and keyboard focus) lives in
+`src/jvmTest/desktopOnly`.
+
 ## Module facts
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`

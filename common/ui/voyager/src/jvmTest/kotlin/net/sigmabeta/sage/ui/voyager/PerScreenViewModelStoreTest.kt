@@ -11,9 +11,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.navigator.CurrentScreen
 import cafe.adriel.voyager.navigator.Navigator
-import kotlin.test.Test
 import cafe.adriel.voyager.navigator.NavigatorDisposeBehavior
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
@@ -60,7 +61,7 @@ class PerScreenViewModelStoreTest {
                     navigator = it
                     @Suppress("UNUSED_EXPRESSION")
                     tick
-                    it.lastItem.Content()
+                    CurrentScreen()
                 }
             }
             tick++
@@ -85,7 +86,7 @@ class PerScreenViewModelStoreTest {
             setContent {
             Navigator(Destination("a", log)) {
                 navigator = it
-                it.lastItem.Content()
+                CurrentScreen()
             }
         }
             navigator.push(Destination("b", log))
@@ -119,7 +120,7 @@ class PerScreenViewModelStoreTest {
                         // Read again whichever screen is on top.
                         check(it.lastItem.key.isNotEmpty())
                         scoped += viewModel(viewModelStoreOwner = owner) { TrackedViewModel() }
-                        it.lastItem.Content()
+                        CurrentScreen()
                     }
                 }
             }
@@ -145,7 +146,7 @@ class PerScreenViewModelStoreTest {
         setContent {
             Navigator(Destination("a", log)) {
                 navigator = it
-                it.lastItem.Content()
+                CurrentScreen()
             }
         }
         navigator.push(Destination("b", log))
@@ -162,7 +163,7 @@ class PerScreenViewModelStoreTest {
         setContent {
             Navigator(Destination("10", log)) {
                 navigator = it
-                it.lastItem.Content()
+                CurrentScreen()
             }
         }
         navigator.push(Destination("1", log))
@@ -181,7 +182,7 @@ class PerScreenViewModelStoreTest {
         setContent {
             Navigator(Destination("a", log)) {
                 navigator = it
-                it.lastItem.Content()
+                CurrentScreen()
             }
         }
         listOf("b", "c", "d").forEach {
@@ -205,7 +206,7 @@ class PerScreenViewModelStoreTest {
                 if (shown[window]) {
                     Navigator(Destination("a", logs[window]), key = "main") {
                         navigators[window] = it
-                        it.lastItem.Content()
+                        CurrentScreen()
                     }
                 }
             }
@@ -223,7 +224,6 @@ class PerScreenViewModelStoreTest {
         waitForIdle()
         assertEquals(listOf(1, 1), cleared(1))
     }
-}
 
     @Test
     fun `a navigator that does not dispose what it replaces keeps the ViewModel of a hidden screen`() =
@@ -254,3 +254,4 @@ class PerScreenViewModelStoreTest {
             waitForIdle()
             listOf("a", "b").forEach { assertEquals(1, log.distinct(it).single().clearedCount, it) }
         }
+}
