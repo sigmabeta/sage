@@ -146,7 +146,7 @@ class SettingControlRowsUiTest {
         fun range() = onNodeWithContentDescription("Adjust volume").fetchSemanticsNode()
             .config[SemanticsProperties.ProgressBarRangeInfo]
         onNodeWithContentDescription("Adjust volume")
-            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress -> setProgress(60f) }
+            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress -> assertTrue(setProgress(60f)) }
         waitForIdle()
         assertEquals(40f, range().current)
 

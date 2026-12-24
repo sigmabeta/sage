@@ -23,8 +23,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import net.sigmabeta.sage.appcomm.ActionSink
@@ -133,7 +135,8 @@ private fun FormField(
     if (model.masked) {
         OutlinedSecureTextField(
             state = state,
-            modifier = fieldModifier,
+            // The field itself gives accessibility services the plain text, along with a note that it is hidden.
+            modifier = fieldModifier.semantics { editableText = AnnotatedString(MASK.repeat(state.text.length)) },
             enabled = model.enabled,
             label = { Text(text = model.label) },
             placeholder = placeholder,
@@ -161,3 +164,6 @@ private fun FormField(
         )
     }
 }
+
+/** The character Material draws for each hidden one. */
+private const val MASK = "•"
