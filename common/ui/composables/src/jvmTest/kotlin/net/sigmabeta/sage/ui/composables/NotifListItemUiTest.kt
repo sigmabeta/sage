@@ -1,0 +1,140 @@
+package net.sigmabeta.sage.ui.composables
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import net.sigmabeta.sage.appcomm.ActionSink
+import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.components.NotifListModel
+import net.sigmabeta.sage.ui.MapStringProvider
+import net.sigmabeta.sage.ui.SageComponentStrings
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalTestApi::class)
+class NotifListItemUiTest {
+    private companion object {
+        const val CONTAINER_WIDTH_DP = 500f
+        const val CARD_MAX_WIDTH_DP = 340f
+        const val CARD_HORIZONTAL_CONTENT_PADDING_DP = 24f
+        const val TITLE_END_INSET_DP = 48f + 24f
+    }
+
+    private val sent = mutableListOf<SageAction>()
+    private var padding by mutableStateOf(PaddingValues())
+    private var containerWidth by mutableStateOf(CONTAINER_WIDTH_DP.dp)
+
+    @Composable
+    private fun TestContent(content: @Composable () -> Unit) {
+        MaterialTheme {
+            ProvideSageRenderers(
+                stringProvider = MapStringProvider(SageComponentStrings.english) { it.toString() },
+                renderers = SageRenderers(),
+                content = content,
+            )
+        }
+    }
+
+    private fun ComposeUiTest.show(
+        padding: PaddingValues,
+        containerWidth: Dp = CONTAINER_WIDTH_DP.dp,
+    ) {
+        this@NotifListItemUiTest.padding = padding
+        this@NotifListItemUiTest.containerWidth = containerWidth
+        setContent {
+            TestContent {
+                Column(
+                    modifier = Modifier
+                        .width(this@NotifListItemUiTest.containerWidth)
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    val model = NotifListModel(
+                        dataId = 1L,
+                        title = "This App Is Cool",
+                        description = "Here's what you need to know.",
+                        actionLabel = "Find out more",
+                        action = SageAction.Noop,
+                        isError = false,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("row-${model.dataId}"),
+                    ) {
+                        model.Content(
+                            sink = ActionSink { sent += it },
+                            debug = false,
+                            mod = Modifier,
+                            pad = this@NotifListItemUiTest.padding,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The card's visible left and right edges, derived from the title text: the card's content
+     * column insets the title 24 dp from the card's left edge, and the title row leaves the
+     * 48 dp clear button plus the same 24 dp inset on the right.
+     */
+    private fun ComposeUiTest.cardBounds(): FloatArray {
+        val title = onNodeWithText("This App Is Cool", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val pxPerDp = density.density
+        return floatArrayOf(
+            title.left - CARD_HORIZONTAL_CONTENT_PADDING_DP * pxPerDp,
+            title.right + TITLE_END_INSET_DP * pxPerDp,
+        )
+    }
+
+    @Test
+    fun `horizontal padding sits outside the card`() = runComposeUiTest {
+        show(PaddingValues(horizontal = 16.dp))
+        val pxPerDp = density.density
+        val (left, right) = cardBounds()
+        assertEquals(16f * pxPerDp, left, 1.5f, "card left edge")
+        assertEquals(CARD_MAX_WIDTH_DP * pxPerDp, right - left, 1.5f, "card width")
+    }
+
+    @Test
+    fun `empty padding leaves the card at the edge with the same width`() = runComposeUiTest {
+        show(PaddingValues())
+        val pxPerDp = density.density
+        val (left, right) = cardBounds()
+        assertEquals(0f, left, 1.5f, "card left edge")
+        assertEquals(CARD_MAX_WIDTH_DP * pxPerDp, right - left, 1.5f, "card width")
+    }
+
+    @Test
+    fun `narrow container keeps both side margins`() = runComposeUiTest {
+        val containerWidth = 300.dp
+        show(PaddingValues(horizontal = 16.dp), containerWidth = containerWidth)
+        val pxPerDp = density.density
+        val (left, right) = cardBounds()
+        assertEquals(16f * pxPerDp, left, 1.5f, "left margin")
+        assertEquals(
+            (containerWidth.value - 16f) * pxPerDp,
+            right,
+            1.5f,
+            "right margin",
+        )
+    }
+}

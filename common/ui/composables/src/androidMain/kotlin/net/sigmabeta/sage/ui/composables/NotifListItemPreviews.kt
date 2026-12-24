@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -66,7 +67,8 @@ private fun Sample() {
                 false
             ),
             PreviewActionSink { },
-            modifier = Modifier
+            modifier = Modifier,
+            padding = PaddingValues()
         )
 
         NotifListItem(
@@ -79,7 +81,8 @@ private fun Sample() {
                 false
             ),
             PreviewActionSink { },
-            modifier = Modifier
+            modifier = Modifier,
+            padding = PaddingValues()
         )
 
         NotifListItem(
@@ -92,7 +95,8 @@ private fun Sample() {
                 false
             ),
             PreviewActionSink { },
-            modifier = Modifier
+            modifier = Modifier,
+            padding = PaddingValues()
         )
 
         NotifListItem(
@@ -105,7 +109,8 @@ private fun Sample() {
                 true
             ),
             PreviewActionSink { },
-            modifier = Modifier
+            modifier = Modifier,
+            padding = PaddingValues()
         )
     }
 }
