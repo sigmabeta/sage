@@ -55,16 +55,16 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
-class LevelBarMotionUiTest {
+abstract class LevelBarMotionTestBase {
     private val toggle: (String) -> SageAction = { SageAction.Noop }
-    private var model by mutableStateOf(bar("used" to 8.0))
-    private var animationScale by mutableStateOf(1f)
-    private var direction by mutableStateOf(LayoutDirection.Ltr)
-    private var rowShown by mutableStateOf(true)
-    private lateinit var colors: ColorScheme
+    protected var model by mutableStateOf(bar("used" to 8.0))
+    protected var animationScale by mutableStateOf(1f)
+    protected var direction by mutableStateOf(LayoutDirection.Ltr)
+    protected var rowShown by mutableStateOf(true)
+    protected lateinit var colors: ColorScheme
 
     /** A bar whose value texts stay the same, so only the drawing changes with the values. */
-    private fun bar(
+    protected fun bar(
         vararg levels: Pair<String, Double>,
         hidden: Set<String> = emptySet(),
         end: Double = 32.0,
@@ -83,7 +83,7 @@ class LevelBarMotionUiTest {
     )
 
     @Composable
-    private fun Themed(content: @Composable () -> Unit) {
+    protected fun Themed(content: @Composable () -> Unit) {
         MaterialTheme {
             colors = MaterialTheme.colorScheme
             ProvideSageRenderers(MapStringProvider(SageComponentStrings.english) { it.toString() }) {
@@ -97,32 +97,32 @@ class LevelBarMotionUiTest {
     }
 
     @Composable
-    private fun Row(model: LevelBarListModel) {
+    protected fun Row(model: LevelBarListModel) {
         Box(Modifier.width(332.dp).background(MaterialTheme.colorScheme.background).testTag(ROW)) {
             LevelBarListItem(model, ActionSink { }, Modifier, PaddingValues(horizontal = 16.dp))
         }
     }
 
-    private fun ComposeUiTest.render(initial: LevelBarListModel) {
+    protected fun ComposeUiTest.render(initial: LevelBarListModel) {
         model = initial
         mainClock.autoAdvance = false
         setContent { Themed { if (rowShown) Row(model) } }
     }
 
-    private fun ComposeUiTest.change(to: LevelBarListModel, millis: Long = 0) {
+    protected fun ComposeUiTest.change(to: LevelBarListModel, millis: Long = 0) {
         model = to
         mainClock.advanceTimeByFrame()
         if (millis > 0) mainClock.advanceTimeBy(millis)
     }
 
-    private fun ComposeUiTest.settle() = mainClock.advanceTimeBy(5_000)
+    protected fun ComposeUiTest.settle() = mainClock.advanceTimeBy(5_000)
 
-    private fun ComposeUiTest.bounds(tag: String): Rect = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+    protected fun ComposeUiTest.bounds(tag: String): Rect = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
-    private fun ComposeUiTest.row(): PixelMap = onNodeWithTag(ROW).captureToImage().toPixelMap()
+    protected fun ComposeUiTest.row(): PixelMap = onNodeWithTag(ROW).captureToImage().toPixelMap()
 
     /** The colour at [fraction] of the bar from its start, on its middle line. */
-    private fun ComposeUiTest.barColor(fraction: Double, pixels: PixelMap = row()): Color {
+    protected fun ComposeUiTest.barColor(fraction: Double, pixels: PixelMap = row()): Color {
         val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
         val x = if (direction == LayoutDirection.Rtl) {
             (bar.right - fraction * bar.width).toInt().coerceIn(bar.left.toInt(), bar.right.toInt() - 1)
@@ -133,7 +133,7 @@ class LevelBarMotionUiTest {
     }
 
     /** Where the Level in [color] ends, as a fraction of the bar from its start, or null when absent. */
-    private fun ComposeUiTest.levelEnd(color: Color): Double? {
+    protected fun ComposeUiTest.levelEnd(color: Color): Double? {
         val pixels = row()
         val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
         val y = (bar.top + 12 * density.density).toInt()
@@ -147,17 +147,17 @@ class LevelBarMotionUiTest {
     }
 
     /** Where the primary Level ends, as a fraction of the bar from its start. */
-    private fun ComposeUiTest.primaryEnd(): Double = levelEnd(colors.primary) ?: error("primary Level not drawn")
+    protected fun ComposeUiTest.primaryEnd(): Double = levelEnd(colors.primary) ?: error("primary Level not drawn")
 
-    private fun distance(first: Color, second: Color): Float =
+    protected fun distance(first: Color, second: Color): Float =
         abs(first.red - second.red) + abs(first.green - second.green) + abs(first.blue - second.blue)
 
-    private fun assertBetween(from: Color, to: Color, actual: Color, what: String) {
+    protected fun assertBetween(from: Color, to: Color, actual: Color, what: String) {
         assertTrue(distance(actual, from) > 0.03f, "$what has left $from: $actual")
         assertTrue(distance(actual, to) > 0.03f, "$what has not reached $to: $actual")
     }
 
-    private fun freshPixels(settled: LevelBarListModel): IntArray {
+    protected fun freshPixels(settled: LevelBarListModel): IntArray {
         var pixels = IntArray(0)
         runComposeUiTest {
             render(settled)
@@ -167,6 +167,56 @@ class LevelBarMotionUiTest {
         return pixels
     }
 
+    /** The colour just above the bar, where only the divider draws, over the end label's centre. */
+    protected fun ComposeUiTest.dividerColor(): Color {
+        val x = bounds(LEVEL_BAR_END_LABEL_TAG).center.x.toInt()
+        val pixels = row()
+        val y = (bounds(LEVEL_BAR_GRAPHIC_TAG).top + 2 * density.density).toInt()
+        return (x - 1..x + 1).map { pixels[it, y] }.maxBy { distance(it, colors.background) }
+    }
+
+    /** The strongest contrast with the background in the first pixels under the bar's start. */
+    protected fun ComposeUiTest.startLabelContrast(): Float {
+        val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
+        val pixels = row()
+        val top = (bar.top + 26 * density.density).toInt()
+        return (top until bar.bottom.toInt()).maxOf { y ->
+            (0..6).maxOf { x -> distance(pixels[bar.left.toInt() + x, y], colors.background) }
+        }
+    }
+
+    /** The largest colour change between neighbouring frames at [fraction] while [from] changes to [to]. */
+    protected fun largestFrameStep(from: LevelBarListModel, to: LevelBarListModel, fraction: Double): Float {
+        var largest = 0f
+        runComposeUiTest {
+            render(from)
+            var previous = barColor(fraction)
+            change(to)
+            repeat(48) {
+                mainClock.advanceTimeByFrame()
+                val current = barColor(fraction)
+                largest = maxOf(largest, distance(previous, current))
+                previous = current
+            }
+            settle()
+            largest = maxOf(largest, distance(previous, barColor(fraction)))
+        }
+        return largest
+    }
+
+    /** The last column of the row with anything drawn on the legend's line. */
+    protected fun ComposeUiTest.legendInkEnd(): Int {
+        val pixels = row()
+        val item = bounds(LEGEND_ITEM)
+        return (0 until pixels.width).last { x ->
+            // Any ink counts: the edge of a text that is still fading in is faint.
+            (item.top.toInt() until item.bottom.toInt()).any { y -> pixels[x, y] != colors.background }
+        }
+    }
+}
+
+@OptIn(ExperimentalTestApi::class)
+class LevelBarMotionUiTest : LevelBarMotionTestBase() {
     @Test
     fun `the first frame is already settled`() {
         val models = listOf(
@@ -328,14 +378,6 @@ class LevelBarMotionUiTest {
         }
     }
 
-    /** The colour just above the bar, where only the divider draws, over the end label's centre. */
-    private fun ComposeUiTest.dividerColor(): Color {
-        val x = bounds(LEVEL_BAR_END_LABEL_TAG).center.x.toInt()
-        val pixels = row()
-        val y = (bounds(LEVEL_BAR_GRAPHIC_TAG).top + 2 * density.density).toInt()
-        return (x - 1..x + 1).map { pixels[it, y] }.maxBy { distance(it, colors.background) }
-    }
-
     @Test
     fun `showing a Level past the end moves the scale smoothly`() = runComposeUiTest {
         val levels = arrayOf("used" to 64.0, "budget" to 16.0)
@@ -371,16 +413,6 @@ class LevelBarMotionUiTest {
         settle()
         onNodeWithTag(LEVEL_BAR_START_LABEL_TAG).assertIsDisplayed()
         assertEquals(shown, startLabelContrast())
-    }
-
-    /** The strongest contrast with the background in the first pixels under the bar's start. */
-    private fun ComposeUiTest.startLabelContrast(): Float {
-        val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
-        val pixels = row()
-        val top = (bar.top + 26 * density.density).toInt()
-        return (top until bar.bottom.toInt()).maxOf { y ->
-            (0..6).maxOf { x -> distance(pixels[bar.left.toInt() + x, y], colors.background) }
-        }
     }
 
     @Test
@@ -482,25 +514,6 @@ class LevelBarMotionUiTest {
         settle()
         assertEquals(0.75, primaryEnd(), 0.01)
         assertContentEquals(expected, row().buffer)
-    }
-
-    /** The largest colour change between neighbouring frames at [fraction] while [from] changes to [to]. */
-    private fun largestFrameStep(from: LevelBarListModel, to: LevelBarListModel, fraction: Double): Float {
-        var largest = 0f
-        runComposeUiTest {
-            render(from)
-            var previous = barColor(fraction)
-            change(to)
-            repeat(48) {
-                mainClock.advanceTimeByFrame()
-                val current = barColor(fraction)
-                largest = maxOf(largest, distance(previous, current))
-                previous = current
-            }
-            settle()
-            largest = maxOf(largest, distance(previous, barColor(fraction)))
-        }
-        return largest
     }
 
     @Test
@@ -732,16 +745,6 @@ class LevelBarMotionUiTest {
         }
     }
 
-    /** The last column of the row with anything drawn on the legend's line. */
-    private fun ComposeUiTest.legendInkEnd(): Int {
-        val pixels = row()
-        val item = bounds(LEGEND_ITEM)
-        return (0 until pixels.width).last { x ->
-            // Any ink counts: the edge of a text that is still fading in is faint.
-            (item.top.toInt() until item.bottom.toInt()).any { y -> pixels[x, y] != colors.background }
-        }
-    }
-
     @Test
     fun `right-to-left moves the end label the other way`() = runComposeUiTest {
         direction = LayoutDirection.Rtl
@@ -756,8 +759,7 @@ class LevelBarMotionUiTest {
         assertEquals(bar.right - 0.8f * bar.width, bounds(LEVEL_BAR_END_LABEL_TAG).center.x, 1.5f)
     }
 
-    private companion object {
-        const val ROW = "row"
-        const val LEGEND_ITEM = LEVEL_BAR_LEGEND_ITEM_TAG_PREFIX + "used"
-    }
 }
+
+private const val ROW = "row"
+private const val LEGEND_ITEM = LEVEL_BAR_LEGEND_ITEM_TAG_PREFIX + "used"
