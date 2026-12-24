@@ -166,6 +166,17 @@ use `verify-lib`. If one job needs a larger heap, lower its concurrency instead 
 command-line override. Change the values only in SAGE's root `gradle.properties`; apps copy them on their
 next SAGE bump, and the check fails until they do.
 
+### Parallel IDE sync
+
+An app that sets `org.gradle.parallel=true` also sets this in its root `gradle.properties`:
+
+```properties
+org.gradle.tooling.parallel=true
+```
+
+Gradle deprecates deriving the second property from the first. It warns only when an IDE builds its models, so under
+`org.gradle.warning.mode=fail` command-line builds pass and the Android Studio sync fails.
+
 ### Lint configuration
 
 Copy `sage-sample`'s root `.editorconfig` into the app rather than writing your own. It begins with
