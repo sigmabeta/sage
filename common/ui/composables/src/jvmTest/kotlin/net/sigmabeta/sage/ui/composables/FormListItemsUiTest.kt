@@ -17,11 +17,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
@@ -71,6 +73,9 @@ class FormListItemsUiTest {
     private val sent = mutableListOf<SageAction>()
     private var models by mutableStateOf(emptyList<ListModel>())
 
+    /** While set, takes the next press of Z instead of the field. */
+    private var takeUndo: ((KeyEvent) -> Unit)? = null
+
     private data object Continue : SageAction()
     private data object UseAnotherAccount : SageAction()
 
@@ -80,8 +85,17 @@ class FormListItemsUiTest {
             ProvideSageRenderers(
                 stringProvider = MapStringProvider(SageComponentStrings.english) { it.toString() },
                 renderers = renderers,
-                content = content,
-            )
+            ) {
+                Box(
+                    Modifier.onPreviewKeyEvent { event ->
+                        val take = takeUndo.takeIf { event.type == KeyEventType.KeyDown && event.key == Key.Z }
+                        take?.invoke(event)
+                        take != null
+                    },
+                ) {
+                    content()
+                }
+            }
         }
     }
 
@@ -229,19 +243,17 @@ class FormListItemsUiTest {
 
     /**
      * Undoes and calls [next] in one block on the UI thread, so no coroutine runs between them. The test API's key
-     * input lets some run.
+     * input lets some run, so this takes the key event it makes before the field sees it, and sends that itself.
      */
-    @OptIn(InternalComposeUiApi::class) // to make a key event
     private fun ComposeUiTest.undoAnd(next: () -> Unit) {
         val root = onNode(hasSetTextAction()).fetchSemanticsNode().root!!
-        val undo = KeyEvent(
-            key = Key.Z,
-            type = KeyEventType.KeyDown,
-            isCtrlPressed = UNDO_MODIFIER == Key.CtrlLeft,
-            isMetaPressed = UNDO_MODIFIER == Key.MetaLeft,
-        )
+        val undo = mutableListOf<KeyEvent>()
+        takeUndo = { undo += it }
+        onNode(hasSetTextAction()).performKeyInput { withKeyDown(UNDO_MODIFIER) { pressKey(Key.Z) } }
+        waitForIdle()
+        takeUndo = null
         runOnUiThread {
-            assertTrue(root.sendKeyEvent(undo))
+            assertTrue(root.sendKeyEvent(undo.single()))
             next()
         }
     }
@@ -654,6 +666,7 @@ class FormListItemsUiTest {
     }
 
     private companion object {
-        val UNDO_MODIFIER = if (System.getProperty("os.name").startsWith("Mac")) Key.MetaLeft else Key.CtrlLeft
+        val IS_MAC = System.getProperty("os.name").orEmpty().startsWith("Mac")
+        val UNDO_MODIFIER = if (IS_MAC) Key.MetaLeft else Key.CtrlLeft
     }
 }

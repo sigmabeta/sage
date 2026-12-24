@@ -30,7 +30,14 @@ kotlin {
         named("jvmTest") {
             dependencies {
                 implementation(kotlin("test"))
-                implementation(projects.common.ui.keyboardFocus)
+            }
+        }
+        // The device tests compile jvmTest's sources too.
+        listOf("jvmTest", "androidDeviceTest").forEach { tests ->
+            named(tests) {
+                dependencies {
+                    implementation(projects.common.ui.keyboardFocus)
+                }
             }
         }
     }

@@ -284,7 +284,7 @@ class SearchScreenTest {
         setContent { MaterialTheme { TestField(text) { typed += it } } }
         onNode(hasSetTextAction()).performTextInput("!")
         waitForIdle()
-        val modifier = if (System.getProperty("os.name").startsWith("Mac")) Key.MetaLeft else Key.CtrlLeft
+        val modifier = if (System.getProperty("os.name").orEmpty().startsWith("Mac")) Key.MetaLeft else Key.CtrlLeft
         onNode(hasSetTextAction()).performKeyInput { withKeyDown(modifier) { pressKey(Key.Z) } }
         waitForIdle()
         assertEquals("hello", shown())

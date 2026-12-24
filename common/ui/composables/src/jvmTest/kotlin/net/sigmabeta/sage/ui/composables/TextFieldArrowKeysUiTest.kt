@@ -146,7 +146,7 @@ class TextFieldArrowKeysUiTest {
     @Test
     fun `selecting and moving by word stay in the field at its edges`() = runComposeUiTest {
         show { FormRow() }
-        val wordKey = if (System.getProperty("os.name").startsWith("Mac")) Key.AltLeft else Key.CtrlLeft
+        val wordKey = if (System.getProperty("os.name").orEmpty().startsWith("Mac")) Key.AltLeft else Key.CtrlLeft
         listOf(0 to Key.DirectionLeft, 4 to Key.DirectionRight).forEach { (edge, key) ->
             listOf(Key.ShiftLeft, wordKey).forEach { modifier ->
                 field().performTextInputSelection(TextRange(edge))
