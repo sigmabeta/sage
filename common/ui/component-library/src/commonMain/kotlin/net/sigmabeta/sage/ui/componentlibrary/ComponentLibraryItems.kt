@@ -10,6 +10,7 @@ import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ButtonEmphasis
 import net.sigmabeta.sage.components.ButtonListModel
 import net.sigmabeta.sage.components.CheckableListModel
+import net.sigmabeta.sage.components.CodeBlockListModel
 import net.sigmabeta.sage.components.CollapsibleDetailsListModel
 import net.sigmabeta.sage.components.ConfirmationListModel
 import net.sigmabeta.sage.components.CtaListModel
@@ -417,6 +418,14 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
             text = "Incorrect username or password.",
             tone = FormMessageTone.ERROR,
             dataId = id(42),
+        ),
+    )
+    add(CodeBlockListModel(text = "sudo dnf install git", dataId = id(43)))
+    add(
+        CodeBlockListModel(
+            text = "git fetch origin main\ngit checkout origin/main",
+            dataId = id(44),
+            label = "Sync the checkout",
         ),
     )
 

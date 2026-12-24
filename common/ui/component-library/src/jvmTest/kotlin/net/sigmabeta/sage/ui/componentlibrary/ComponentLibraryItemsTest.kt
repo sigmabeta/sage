@@ -5,6 +5,7 @@ import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ButtonEmphasis
 import net.sigmabeta.sage.components.ButtonListModel
 import net.sigmabeta.sage.components.CheckableListModel
+import net.sigmabeta.sage.components.CodeBlockListModel
 import net.sigmabeta.sage.components.DropdownSettingListModel
 import net.sigmabeta.sage.components.FormMessageListModel
 import net.sigmabeta.sage.components.FormMessageTone
@@ -208,6 +209,13 @@ class ComponentLibraryItemsTest {
     }
 
     @Test
+    fun `code block rows cover unlabelled and labelled states`() {
+        val blocks = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<CodeBlockListModel>()
+        assertTrue(blocks.any { it.label.isBlank() && it.text.isNotBlank() }, "unlabelled")
+        assertTrue(blocks.any { it.label.isNotBlank() && '\n' in it.text }, "labelled multiline")
+    }
+
+    @Test
     fun `icon name value rows cover registry, initial, app, active and several tones`() {
         val rows = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<IconNameValueListModel>()
         assertTrue(rows.any { it.leading is RowGlyph.Registry }, "registry glyph variant")
@@ -267,6 +275,7 @@ class ComponentLibraryItemsTest {
         val BUILT_IN_TYPES: Set<KClass<*>> = setOf(
             ButtonListModel::class,
             CheckableListModel::class,
+            CodeBlockListModel::class,
             net.sigmabeta.sage.components.CollapsibleDetailsListModel::class,
             net.sigmabeta.sage.components.ConfirmationListModel::class,
             net.sigmabeta.sage.components.CtaListModel::class,
