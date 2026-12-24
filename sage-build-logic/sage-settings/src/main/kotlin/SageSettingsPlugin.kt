@@ -9,7 +9,6 @@ class SageSettingsPlugin : Plugin<Settings> {
         extension.remoteBuildCacheFromConfiguration()
         settings.copyLocalProperties()
         settings.enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
-        settings.declarePluginRepositories()
         settings.declareLibrarySources()
     }
 
@@ -19,15 +18,6 @@ class SageSettingsPlugin : Plugin<Settings> {
             parameters.source.set(layout.settingsDirectory.file(LOCAL_PROPERTIES))
             parameters.copy.set(layout.settingsDirectory.file("$SAGE_DIRECTORY/$LOCAL_PROPERTIES"))
         }.get()
-    }
-
-    /** An app that lists plugin repositories itself keeps its list, order included. */
-    private fun Settings.declarePluginRepositories() = with(pluginManagement.repositories) {
-        if (isEmpty()) {
-            google()
-            mavenCentral()
-            gradlePluginPortal()
-        }
     }
 
     private fun Settings.declareLibrarySources() = dependencyResolutionManagement {

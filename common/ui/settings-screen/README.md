@@ -181,7 +181,7 @@ stored preference remains on.
 ## Width classes and the 640 dp cap
 
 `SageSettingsContent` takes a `WidthClass` (defaulting to `currentWindowWidthClass()`), `sideMargin`
-(default `16.dp`) and renders through `AdaptiveListScreen`. `SageSettingsState` reports
+(default `SCREEN_SIDE_MARGIN`, 16 dp) and renders through `AdaptiveListScreen`. `SageSettingsState` reports
 `ColumnType.One`, so the screen is always a single list:
 
 - Compact widths get full-width rows inside the side margins.
@@ -206,6 +206,7 @@ anywhere in the window.
 - **Targets:** Android, JVM, JS
 - **SAGE/module dependencies:** `:common:appcomm`, `:common:list`, `:common:ui:components`,
   `:common:settings:general`, `:common:appinfo`, `:common:ui:strings`, `:common:telemetry` (`api`);
-  `:common:time`, `:common:ui:list-screens`, `:common:ui:composables` (`implementation`)
+  `:common:time`, `:common:ui:list-screens`, `:common:ui:composables`, `:common:ui:nav-scaffold`
+  (`implementation`)
 - **Tests:** `SageSettingsStateTest` and `SageSettingsViewModelTest` cover state rendering and the
   ViewModel; `SageSettingsContentTest` drives the host with `runComposeUiTest` on the JVM.

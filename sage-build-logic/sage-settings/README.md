@@ -9,7 +9,8 @@ way. The convention plugins have to stay visible to SAGE's own build and to an a
 
 ```kotlin
 pluginManagement {
-    // Listed here because sage.settings itself brings the Android and Kotlin plugins, before it can add repositories.
+    // Listed here because sage.settings itself brings the Android and Kotlin plugins, whose classpath
+    // Gradle resolves before the plugin is applied.
     repositories {
         google()
         mavenCentral()
@@ -30,6 +31,10 @@ include(":apps:android")
 ```
 
 There is no catalog alias: the plugin is what creates the catalog, so it resolves before any catalog exists.
+
+Keep the plugin portal last in that list: Gradle reads a module's metadata from the first repository that
+has it and does not fall back to the next one when that repository then fails to serve the jar; the portal
+proxies Kotlin artifacts it can fail to serve.
 
 ## Android and Kotlin plugins
 
@@ -66,7 +71,6 @@ cache from the environment.
 | Setting | Value |
 |---|---|
 | `sage/local.properties` | A copy of the app's `local.properties`, so SAGE's Android modules find `sdk.dir`. Made only when the app has the file and SAGE has none; an existing copy is never changed. It is made before the settings script continues, and again whenever Gradle reuses a configuration cache entry, without making that entry stale. |
-| Plugin repositories | Google, Maven Central, then the Gradle plugin portal, in that order, unless the app's `pluginManagement` lists its own, as it must (above): then exactly the app's list, in its order. Keep this order there. The portal comes last because Gradle reads a module's metadata from the first repository that has it and does not fall back to the next one when that repository then fails to serve the jar; the portal proxies Kotlin artifacts it can fail to serve. |
 | Library repositories | Google and Maven Central; the app's own follow them. A repository declared in a project fails the build (`FAIL_ON_PROJECT_REPOS`). |
 | Catalog | `libs`, from `sage/gradle/libs.versions.toml`. An app adds its own catalogs under other names. |
 | Project accessors | `TYPESAFE_PROJECT_ACCESSORS` (`projects.features.home`). |

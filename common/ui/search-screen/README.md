@@ -26,10 +26,10 @@ An unsuffixed shared UI module. It draws; it owns no state. Pair it with the que
   earlier typed values coming back are ignored, and any other change is adopted. So a host can't refuse a
   keystroke by leaving `text` as it was, but can answer with a different text. The clear button empties
   the field at once; `onClear` must empty the host's text.
-- **Side insets.** The grid's content padding and the field both add `LocalListSideInsets` (from
-  `:common:ui:list-screens`), so rows and the field clear a side cutout or a landscape navigation bar.
-  Only the bottom of the navigation bar is added here, so the sides are not counted twice. The default
-  is no insets: the app's scaffold provides the local.
+- **Side insets.** The grid pads its sides by `SCREEN_SIDE_MARGIN` (from `:common:ui:nav-scaffold`). Its
+  content padding and the field both add `LocalListSideInsets` (from `:common:ui:list-screens`), so rows and
+  the field clear a side cutout or a landscape navigation bar. Only the bottom of the navigation bar is added
+  here, so the sides are not counted twice. The default is no insets: the app's scaffold provides the local.
 - **Bottom inset.** The grid's bottom navigation-bar padding uses `:common:ui:list-screens`'
   `rememberConsumedWindowInsets()` and `navigationBarBottomInset(consumed)`, so insets an ancestor
   already consumed (a bottom bar, or the scaffold's IME padding above the keyboard) are subtracted
@@ -63,7 +63,7 @@ SearchScreen(
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
 - **Targets:** Android, JVM, JS
 - **SAGE/module dependencies:** `:common:appcomm`, `:common:ui:components`, `:common:ui:list-screens` (`api`);
-  `:common:ui:composables`, `:common:ui:icons-real` (`implementation`)
+  `:common:ui:composables`, `:common:ui:icons-real`, `:common:ui:nav-scaffold` (`implementation`)
 - **Tests:** `SearchScreenTest` drives the real UI with `runComposeUiTest` on the JVM.
   `SearchScreenPinnedRowTest` focuses the first row, scrolls it out of view and back, and checks every
   frame that it stays off-screen.

@@ -48,7 +48,7 @@ fun load(path: String?, home: String, env: (String) -> String?, socketOverride: 
 | `ConfigEnv.kt` | Environment reads over a lookup function: `raw`, `string` (empty is unset), `boolean`, `long`; first set name wins |
 | `Paths.kt` | `expandPath(path, home)` (leading `~` only) and `expandPathList(list, home, separator)` |
 | `Durations.kt` | `parseDuration` (Go-style `1m30s`, a unit required) and `parseClock` (`HH:MM` since midnight) |
-| `SocketPaths.kt` | `SOCKET_PATH_LIMIT` (104 bytes), `checkSocketPath`, `runtimeSocketPath` (`$XDG_RUNTIME_DIR` first) |
+| `SocketPaths.kt` | `SOCKET_PATH_LIMIT` (102 bytes, the longest Java can bind on macOS and Linux), `checkSocketPath`, `runtimeSocketPath` (`$XDG_RUNTIME_DIR` first) |
 | `ConfigException.kt` | The one error type; its message is the user-facing diagnostic |
 
 ## Rules worth knowing
@@ -71,6 +71,8 @@ fun load(path: String?, home: String, env: (String) -> String?, socketOverride: 
   null, so the caller keeps its value.
 - **Durations.** Every number needs a unit (`ns`, `us`/`µs`/`μs`, `ms`, `s`, `m`, `h`), fractions allowed, one
   leading sign. A bare number, `0` included, is refused.
+- **Socket paths.** `SOCKET_PATH_LIMIT` is 102 UTF-8 bytes: Java on macOS refuses 103 or more, where Linux allows
+  longer, so 102 is the longest path bindable on both.
 
 ## Module facts
 
@@ -83,4 +85,5 @@ fun load(path: String?, home: String, env: (String) -> String?, socketOverride: 
   top-level hint), type errors, list shape, arrays of tables (valid entries in order, absent and empty, unknown
   key in a later entry, wrong-typed value in an entry, wrong-typed section, mixed array, dotted nested key,
   unrequested section), missing/unreadable/malformed files, the default path with and without
-  `XDG_CONFIG_HOME`, `~` expansion, durations, clock times, the socket limit, `XDG_RUNTIME_DIR`, environment reads
+  `XDG_CONFIG_HOME`, `~` expansion, durations, clock times, the socket limit and a real bind at exactly that limit,
+  `XDG_RUNTIME_DIR`, environment reads

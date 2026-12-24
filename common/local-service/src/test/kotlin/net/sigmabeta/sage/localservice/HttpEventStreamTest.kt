@@ -7,6 +7,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketAddress
 import java.net.SocketTimeoutException
 import java.net.StandardProtocolFamily
 import java.net.UnixDomainSocketAddress
@@ -184,6 +186,56 @@ class HttpEventStreamTest {
             HttpEventStream.open(ServiceEndpoint.Local(socket.toString()), EventStreamRequest("/e", contract))
         }
         assertEquals(socket.toString(), error.where)
+    }
+
+    @Test
+    fun `a remote dial applies the connect timeout and a timeout is a dial failure`() {
+        val socket = object : Socket() {
+            var timeout: Int? = null
+            override fun connect(endpoint: SocketAddress?, timeout: Int) {
+                this.timeout = timeout
+                throw SocketTimeoutException("connect timed out")
+            }
+        }
+        val endpoint = ServiceEndpoint.Remote("http://127.0.0.1:9", "t")
+
+        val defaultError = assertFailsWith<SocketTimeoutException> {
+            HttpEventStream.open(endpoint, EventStreamRequest("/e", contract)) { socket }
+        }
+        assertEquals(EventStreamRequest.DEFAULT_CONNECT_TIMEOUT.toMillis().toInt(), socket.timeout)
+        assertEquals("connect timed out", defaultError.message)
+
+        socket.timeout = null
+        val timed = assertFailsWith<SocketTimeoutException> {
+            HttpEventStream.open(
+                endpoint,
+                EventStreamRequest("/e", contract, connectTimeout = Duration.ofMillis(250)),
+            ) { socket }
+        }
+        assertEquals(250, socket.timeout)
+        assertEquals("connect timed out", timed.message)
+    }
+
+    @Test
+    fun `a connect timeout is refused below 1 ms and above Int MAX_VALUE ms`() {
+        val expected = "connectTimeout must be from 1 to 2147483647 ms, but was "
+        val zero = assertFailsWith<IllegalArgumentException> {
+            EventStreamRequest("/e", contract, connectTimeout = Duration.ZERO)
+        }
+        assertEquals("${expected}PT0S", zero.message)
+
+        val subMillis = assertFailsWith<IllegalArgumentException> {
+            EventStreamRequest("/e", contract, connectTimeout = Duration.ofNanos(999_999))
+        }
+        assertEquals("${expected}PT0.000999999S", subMillis.message)
+
+        val huge = assertFailsWith<IllegalArgumentException> {
+            EventStreamRequest("/e", contract, connectTimeout = Duration.ofMillis(Int.MAX_VALUE.toLong() + 1))
+        }
+        assertTrue(huge.message!!.startsWith(expected), huge.message)
+
+        EventStreamRequest("/e", contract, connectTimeout = Duration.ofMillis(1))
+        EventStreamRequest("/e", contract, connectTimeout = Duration.ofMillis(Int.MAX_VALUE.toLong()))
     }
 
     @Test

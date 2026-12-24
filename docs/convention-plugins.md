@@ -8,7 +8,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.android` | Android library modules | `kotlin-stdlib`, `logging` |
 | `sage.jvm` | Pure Kotlin/JVM modules | `kotlin-stdlib`, the [Android API check](#what-sagejvm-configures) |
 | `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android library targets |
-| `sage.kmp.js` | `sage.kmp` modules the browser app consumes (opt-in JS/Node target) | none; when `-Psage.js=true`, adds a `js { nodejs() }` target and uses the system Node, otherwise a no-op |
+| `sage.kmp.js` | `sage.kmp` modules the browser app consumes (opt-in JS/Node target) | none; when `-Psage.js=true`, adds a `js { nodejs() }` target, uses the system Node and gives its Mocha tests a 30 s timeout, otherwise a no-op |
 | `sage.compose.android` | Android library modules with Compose (alongside `sage.android`) | Compose compiler plugin, Compose BOM + `material3`/`foundation`/`runtime-tracing`/`ui-tooling-preview`, debug `ui-tooling`, `kotlinx-collections-immutable` |
 | `sage.android.app` | Android application modules | none; on request a [`build-info.properties` asset](#android-build-info) per variant, and a [Telemetry endpoint](#telemetry-endpoint) |
 | `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin + `buildFeatures.compose` |
@@ -18,7 +18,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.di` | Modules wiring Metro / DI graphs | Metro compiler plugin (`dev.zacsweers.metro`), `di` |
 | `sage.compose.uitest` | Modules whose `src/jvmTest` specs drive Compose UI on the desktop JVM and on a device | Compose test libraries in both test trees, the device-test component, Android resources on, artifact directory, action delay and scene viewport |
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
-| `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](../sage-build-logic/sage-settings/README.md)) | the Android and Kotlin plugins on the classpath, repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
+| `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](../sage-build-logic/sage-settings/README.md)) | the Android and Kotlin plugins on the classpath, library repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
 | `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension (each platform's version, and whether the build is a nightly); `printAppVersion`; the helpers on the build script's classpath |
 | `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion`, the [runtime image's modules](#desktop-runtime) |
 | `sage.jvm.app` | The modules of a JVM service or command-line tool (alongside `sage.jvm`) | `sage.app.versioning`, `Implementation-Version` in every jar's manifest, `printAppVersion` defaulting to desktop |
@@ -527,6 +527,10 @@ covers only the test compilation's executables, not a module's own `binaries.exe
   that includes SAGE (`includeBuild("sage")`), SAGE's modules and the app's own modules each link up to N at once,
   which can be 2N in total. Pass the property with `-P` on the command line so that it reaches every build in the
   composite. A `gradle.properties` entry reaches only that build's projects.
+
+**Test timeouts (`sage.kmp.js`).** Each module's `jsNodeTest` runs on Node under Mocha with a shared **30 s** timeout
+instead of Mocha's 2 s default. A module that needs another limit sets it in its own
+`kotlin { js { nodejs { testTask { useMocha { timeout = "5 minutes" } } } } }` block; the module's setting wins.
 
 Web builds are verified by CI's web job; the plugin tests cover the build-info logic and the task wiring.
 

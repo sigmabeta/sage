@@ -21,6 +21,9 @@
 #        CI_ACTIONS_ROOT=<dir> scripts/tests/ci-actions-test.sh   check another copy of .github
 set -uo pipefail
 
+# Ruby's default encoding follows the locale; read these UTF-8 files as UTF-8 even when no LANG is set.
+export RUBYOPT="${RUBYOPT:+$RUBYOPT }-EUTF-8"
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${CI_ACTIONS_ROOT:-$(cd "$HERE/../.." && pwd)}"
 

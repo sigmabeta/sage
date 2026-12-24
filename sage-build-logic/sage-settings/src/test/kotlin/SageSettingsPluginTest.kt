@@ -55,13 +55,6 @@ class SageSettingsPluginTest {
     }
 
     @Test
-    fun `plugins come from Google, then Maven Central, then the plugin portal last`() {
-        app(PRINT_PLUGIN_REPOSITORIES)
-
-        assertContains(run("help").output, "plugins=[dl.google.com, repo.maven.apache.org, plugins.gradle.org]")
-    }
-
-    @Test
     fun `an app that lists its plugin repositories keeps exactly its own`() {
         app(
             PRINT_PLUGIN_REPOSITORIES,
