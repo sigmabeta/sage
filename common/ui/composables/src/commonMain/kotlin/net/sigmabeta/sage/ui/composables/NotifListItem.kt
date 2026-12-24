@@ -2,6 +2,7 @@ package net.sigmabeta.sage.ui.composables
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -30,11 +31,13 @@ import net.sigmabeta.sage.ui.vector
 fun NotifListItem(
     model: NotifListModel,
     actionSink: ActionSink,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    padding: PaddingValues,
 ) {
     ElevatedCard(
         modifier = modifier
             .listItemDebugOverlay("NotifListItem")
+            .padding(padding)
             .widthIn(
                 min = NotifConstants.MIN_WIDTH,
                 max = NotifConstants.MAX_WIDTH,

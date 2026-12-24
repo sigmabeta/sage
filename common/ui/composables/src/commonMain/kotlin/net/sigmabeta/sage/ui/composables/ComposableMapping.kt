@@ -141,7 +141,7 @@ private fun ListModel.BuiltInContent(sink: ActionSink, debug: Boolean, mod: Modi
 
         is NameCaptionValueListModel -> NameCaptionValueListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 
-        is NotifListModel -> NotifListItem(model = this, actionSink = sink, modifier = mod)
+        is NotifListModel -> NotifListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 
         is SearchResultListModel -> ImageNameCaptionListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 
