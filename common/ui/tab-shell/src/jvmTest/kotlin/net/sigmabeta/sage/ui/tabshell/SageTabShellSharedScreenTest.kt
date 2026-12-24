@@ -31,6 +31,7 @@ import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 
 /** The same screen (same key) on two tabs' stacks, including while a tab switch shows both. */
@@ -307,6 +308,154 @@ class SageTabShellSharedScreenTest {
 
         onNodeWithText("Shared in b: 5").assertIsDisplayed()
     }
+
+    @Test
+    fun `a screen open on two tabs has a view model on each, and a tab's reset clears only its own`() =
+        runComposeUiTest {
+            val harness = setupShell()
+            pushSharedOnA(harness, count = 0)
+            val onA = runOnIdle { harness.shown.getValue("a").viewModel }
+            select(harness, "b")
+            pushShared(harness, "b", count = 0)
+            val onB = runOnIdle { harness.shown.getValue("b").viewModel }
+            assertNotSame(onA, onB)
+
+            // Tab a reopens at its root while tab b, still showing its copy, animates out and back in.
+            mainClock.autoAdvance = false
+            runOnIdle { harness.navigator.selectTab("a") }
+            mainClock.advanceTimeBy(MID_SWITCH_MS)
+            runOnIdle { harness.navigator.selectTab("b") }
+            mainClock.autoAdvance = true
+            settle()
+
+            onNodeWithText("Shared in b: 0").assertIsDisplayed()
+            runOnIdle {
+                assertSame(onB, harness.shown.getValue("b").viewModel)
+                assertEquals(0, onB.clearedCount, "tab b still shows its copy")
+                assertEquals(1, onA.clearedCount, "tab a dropped its copy")
+            }
+        }
+
+    @Test
+    fun `every view model is cleared once when the shell goes away`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 0)
+        val onA = runOnIdle { harness.shown.getValue("a").viewModel }
+        select(harness, "b")
+        pushShared(harness, "b", count = 0)
+        val onB = runOnIdle { harness.shown.getValue("b").viewModel }
+
+        runOnIdle { harness.isShown = false }
+        settle()
+
+        runOnIdle { assertEquals(listOf(1, 1), listOf(onA.clearedCount, onB.clearedCount)) }
+    }
+
+    @Test
+    fun `popping a screen keeps the state and view model of one whose key begins with its key`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 3)
+        val viewModel = runOnIdle { harness.shown.getValue("a").viewModel }
+        // "share" is a prefix of "shared".
+        runOnIdle { harness.navigator.push(TextScreen("share")) }
+        settle()
+        runOnIdle { harness.navigator.back() }
+        settle()
+
+        onNodeWithText("Shared in a: 3").assertIsDisplayed()
+        runOnIdle {
+            assertSame(viewModel, harness.shown.getValue("a").viewModel)
+            assertEquals(0, viewModel.clearedCount)
+        }
+    }
+
+    @Test
+    fun `a covered screen's saved state is restored after the host is recreated`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 4)
+        runOnIdle { harness.navigator.push(TextScreen("cover")) }
+        settle()
+
+        recreateHost(harness)
+        onNodeWithText("Screen cover").assertIsDisplayed()
+        runOnIdle { harness.navigator.back() }
+        settle()
+
+        onNodeWithText("Shared in a: 4").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a covered screen popped unseen after the host is recreated drops its saved state`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 4)
+        runOnIdle { harness.navigator.push(TextScreen("cover")) }
+        settle()
+
+        recreateHost(harness)
+        // A tap on the selected tab pops both at once, so the shared screen is never shown again.
+        select(harness, "a")
+        onNodeWithText("Root a: 0").assertIsDisplayed()
+
+        pushSharedOnA(harness, count = 0)
+    }
+
+    /** Pops the shared screen on tab a, and stops while it still slides out. */
+    private fun ComposeUiTest.popSharedMidSlide(harness: Harness) {
+        mainClock.autoAdvance = false
+        runOnIdle { harness.navigator.back() }
+        mainClock.advanceTimeBy(MID_SWITCH_MS)
+        runOnIdle { assertEquals(setOf("a"), harness.shown.keys, "the popped screen still slides out") }
+    }
+
+    @Test
+    fun `a screen pushed again while its pop still slides keeps its state when it is covered`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 3)
+        popSharedMidSlide(harness)
+        runOnIdle { harness.navigator.push(harness.shared()) }
+        mainClock.autoAdvance = true
+        settle()
+        val count = runOnIdle { harness.shown.getValue("a").count() }
+        val viewModel = runOnIdle { harness.shown.getValue("a").viewModel }
+        runOnIdle { repeat(2) { harness.shown.getValue("a").increment() } }
+        settle()
+
+        runOnIdle { harness.navigator.push(TextScreen("cover")) }
+        settle()
+        runOnIdle { harness.navigator.back() }
+        settle()
+
+        onNodeWithText("Shared in a: ${count + 2}").assertIsDisplayed()
+        runOnIdle {
+            assertSame(viewModel, harness.shown.getValue("a").viewModel)
+            assertEquals(0, viewModel.clearedCount)
+        }
+    }
+
+    @Test
+    fun `a screen popped just before a tab switch does not come back with its old state`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 3)
+        popSharedMidSlide(harness)
+        mainClock.autoAdvance = true
+        runOnIdle { harness.navigator.selectTab("b") }
+        settle()
+        select(harness, "a")
+
+        pushSharedOnA(harness, count = 0)
+    }
+
+    @Test
+    fun `a screen popped just before the host is recreated does not come back with its old state`() =
+        runComposeUiTest {
+            val harness = setupShell()
+            pushSharedOnA(harness, count = 3)
+            popSharedMidSlide(harness)
+            mainClock.autoAdvance = true
+            recreateHost(harness)
+
+            pushSharedOnA(harness, count = 0)
+        }
 
     /**
      * The registry hands out live maps, which tearing the shell down would empty; a real host

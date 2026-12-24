@@ -215,15 +215,20 @@ screens' 16 dp side margin is `SCREEN_SIDE_MARGIN` in `:common:ui:nav-scaffold`.
 - `ShellTarget` compares by `Screen` equality, and `route` reports a tab's root as `screen = null`.
 - The same screen (same key) may be pushed on several tabs. A tab switch composes both tabs for the
   length of its animation, so the shell keys each screen's saved state by its tab as well: every tab's
-  copy has its own. Two limits remain. On JVM and JS the copies share one per-screen `ViewModelStore`
-  (see `:common:ui:voyager`; Android gives each its own), so a tab reset that removes one copy also
-  clears the store the other tab's copy is using. A Voyager `Navigator` nested inside such a
-  screen still saves by its own screens' keys, so those must differ between the tabs.
+  copy has its own, and its own per-screen `ViewModelStore`. One limit remains: a Voyager `Navigator`
+  nested inside such a screen still saves by its own screens' keys, so those must differ between the
+  tabs.
+- A screen popped and pushed again before its slide ends is the same screen: it keeps its state and
+  view model.
+- One screen's key may begin with another's (`item/1` and `item/10`): the shell keeps its screens' saved
+  state in a holder of its own and matches whole keys, where Voyager would drop both on a pop.
 
 Screen push/pop slides horizontally, with the motion of Voyager's `SlideTransition`. A screen that
 implements Voyager's `ScreenTransition` is not honoured: it slides like any other. Tab changes play
 SAGE's `tabSwitchTransition` with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is
-wrapped in `WithPerScreenViewModelStore`.
+wrapped in `WithPerScreenViewModelStore`. A screen that is sliding out, or on a tab that is being left, takes no taps and no Enter or
+Space, so a second quick press on its own back button cannot pop another screen or leave the app. A
+click from an accessibility service is not blocked.
 
 ### A tab's shared view model
 
@@ -261,10 +266,16 @@ screens release their view models the normal way. Re-tapping the selected tab po
 place, because that tap's whole point is the reset. A tab selected again while its own exit
 animation is still running is revived as it was, stack included, and its reset mark is dropped so
 a later state restore can't apply it. Reopening at the root releases the screens above it as popping
-them would, including their saved state in this tab; the root's saved state and that of other tabs'
-copies of those screens stay. On JVM and JS their view models do not: the copies share one store,
-which the reset clears (see [Screen keys and equality](#screen-keys-and-equality)). The pending
+them would, including their saved state in this tab; the root's saved state stays, and so do the state
+and view models of other tabs' copies of those screens. The pending
 reset set is saved with `rememberSaveable`, so a process restore or recreation keeps the same policy.
+
+A tab that the host takes out of `tabs` is released once it is off screen: its screens' view models, its
+shared store and its saved state. If it comes back it starts fresh. On Android, a tab last shown before
+the Activity was recreated loses its saved state the same way, but its view models are only cleared
+when the tab is next opened or the Activity finishes. The same goes for a screen popped just before its
+tab was left, if the Activity is recreated while that switch still animates. A shell on a screen of another navigator is
+released with that screen, if the screen is wrapped in `WithPerScreenViewModelStore`.
 
 ### Tabless screens
 
@@ -371,6 +382,9 @@ With a bridge provided, `SageTabShell`:
   suppressed while a navigation is pending (a `navigateTo`, `popstate` or startup URL switching
   tabs waits one frame for the target tab's navigator), so no duplicate entry is pushed; the report
   runs again once the navigation settles, so a `navigateTo` another tab's root still adds its entry;
+- opens the home tab's root for an entry whose tab is not in `tabs` (any more) and rewrites that entry,
+  whether it is the loaded URL or one reached with Back or Forward. An app's own
+  `navigateTo` with an unknown tab key does nothing;
 - lets the browser own Back first: `ShellNavigator.back()` (the top bar's Back arrow, platform Back
   and screen/view-model `back()` all run it) asks `onBackRequested()` while no external target is
   pending. When the browser has an app entry behind the current one it calls `history.back()` and
@@ -422,7 +436,11 @@ real `BrowserHistoryBridge` over a fake `BrowserHistory`: startup URL, history e
 navigation, in-app Back, popstate and Forward). `SageTabShellTabListTest` changes the `tabs` list
 under the shell (a new label, other tab keys, a removed selected tab, a navigation still waiting). `SageTabShellSharedScreenTest` puts one
 screen on two tabs and switches with the clock paused mid-animation, back and forth, and checks
-saved state across covering, popping, a tab reset and a recreated host. `ShellTabViewModelStoreTest` drives the
+saved state and view models across covering, popping, a push during a pop's slide, a tab reset and a
+recreated host. `SageTabShellReleaseTest` removes hidden and selected tabs and brings them back, and
+pops a shell that sits on another navigator's screen. `SageTabShellExitingInputTest` taps a screen
+again while it slides out or its tab is being left, and the nav bar meanwhile.
+`SageTabShellEditTextTest` leaves a tab with an open edit row and comes back. `ShellTabViewModelStoreTest` drives the
 real shell to check that a pushed screen resolves its root's shared view model, that it survives
 pops, recomposition and a tab switch, that each screen keeps its own per-screen view model and that
 two tabs get two shared stores. `StateRestorationTester` is not implemented on the JVM host, so the
@@ -430,6 +448,14 @@ reset-on-entry saver and the tab navigator's saved-state saver are tested direct
 recreated host above uses its own `SaveableStateRegistry`. `SageTabShellMenuTest` taps Menu on the
 first frame and after a tab switch. `SageTabShellChromeTest` renders the chrome with no shell around
 it, in the harness's `PreviewChrome` shape.
+
+`androidDeviceTest` compiles the same specs, where they run in a real Activity and so on the Android
+screen store, and adds `SageTabShellActivityTest`, which recreates its Activity. Run them on a connected
+device with `./gradlew :common:ui:tab-shell:connectedAndroidDeviceTest`; the gate does not. A spec that
+needs the desktop (`SageTabShellDesktopTest`: the window's back keys and keyboard focus) lives in
+`src/jvmTest/desktopOnly`. A shared spec that types and then taps the nav bar keeps the soft keyboard
+closed, as `SageTabShellEditTextTest` does with `InterceptPlatformTextInput`: on a device it may push the
+bar up, in real time and not on the test clock.
 
 ## Module facts
 

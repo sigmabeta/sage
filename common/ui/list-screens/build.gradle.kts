@@ -38,6 +38,7 @@ kotlin {
             dependencies {
                 implementation(kotlin("test"))
                 implementation(projects.testing.testSupport)
+                implementation(libs.androidx.lifecycle.viewModelCompose)
 
                 // The main dispatcher that timeouts use in a test that doesn't set its own (see below).
                 runtimeOnly(libs.kotlinx.coroutines.swing)

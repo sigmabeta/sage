@@ -51,9 +51,9 @@ interleaved or 16-bit path.
   out-of-range float samples survive; pass a sub-range (`offset`/`count` or the frame range) or an
   envelope when a buffer must be clamped at unity. PCM16 samples are always in range by type, so
   the fast path is safe there.
-- The registry is copy-on-write and published through a `@Volatile` field, so `setStage` and
-  `clearStage` may run on any thread while the audio thread calls a process method, with no lock on
-  the audio thread. `targetGain` is safe to read from any thread. `appliedGain`, `resetGain` and the
+- The registry is copy-on-write and swapped with an atomic compare-and-set, so `setStage` and
+  `clearStage` may run on several threads at once without losing a change, while the audio thread
+  calls a process method; it reads one reference and never locks or retries. `targetGain` is safe to read from any thread. `appliedGain`, `resetGain` and the
   ramp are single-consumer: exactly one thread may call them.
 
 ## Using it
@@ -94,9 +94,10 @@ val renderer = AudioRenderer { buffer, frames ->
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android, JVM, JS
-- **Source sets:** `commonMain`, `commonTest`
+- **Source sets:** `commonMain`, `commonTest`, `jvmTest`
 - **SAGE dependencies:** none (leaf)
 - **Tests:** `GainProcessorTest` — 34 cases pinning the registry product and clamping, the starting
   gain and the default step, symmetric and asymmetric ramps, `resetGain`, mono and interleaved float
   range processing and clamping, the PCM16 rounding and clamping paths, the `FrameEnvelope` hook and
-  the fast path.
+  the fast path. `GainProcessorConcurrencyTest` (JVM) sets and clears stages from several threads at
+  once.

@@ -45,6 +45,27 @@ and `GridImageListModel`) applies `selected` semantics to its clickable root: `t
 row and `false` otherwise, so accessibility services announce the active row. `SearchResultListModel`
 has no selection state and sets none.
 
+## Edit rows keep their text
+
+What the user types in an `EditTextListModel` row is not part of the app's state, but it lasts as long
+as the app keeps the row in its list: while the row is scrolled out, laid out in another pane, or on
+a screen or tab the user left. `KeepEditTextDrafts(items, actionSink) { ... }` does that, and
+`ListScreen`, `GridScreen` and `ReorderableScreen` already wrap their rows in it. An app does nothing.
+
+- The text (and cursor) lives in the `actionSink` when that is a `ViewModel`, as SAGE's `ListViewModel`
+  is, so two screens that render one view model's rows share it. For any other sink, a lambda around
+  the view model say, it lives in the current `ViewModelStoreOwner`, which is one screen's.
+- Lists shown at the same time share a row's text, and it stays while any of them has the row open.
+- A row that leaves the list starts from `initialText` when it comes back, whatever closed it. A
+  state that drops its rows for a moment, to show a loading placeholder say, drops the text too.
+- An edit row's `id` must be unique among all the lists of one view model, not only within one list.
+  With sinks that are not a `ViewModel` it must be unique across the whole screen: every such list under
+  one `ViewModelStoreOwner` shares one set of texts, even when the lists have different sinks.
+- Rows inside a `SectionListModel`, `DismissibleListModel` or `DraggableListModel` are found. A row
+  inside an app's own container model, or in a list drawn without these screens or this wrapper,
+  keeps its text only while it is composed.
+- Like the view model, the text does not survive process death.
+
 ## Icon, name and value row
 
 `IconNameValueListItem` renders `IconNameValueListModel`: a 24 dp leading glyph (a SAGE icon, an

@@ -1,14 +1,17 @@
 package net.sigmabeta.sage.ui.voyager
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -37,6 +40,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.navigator.CurrentScreen
 import cafe.adriel.voyager.navigator.Navigator
+import cafe.adriel.voyager.navigator.NavigatorDisposeBehavior
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,6 +56,7 @@ import kotlin.test.assertSame
  * navigator. Desktop Voyager disposes a navigator's screens whenever it leaves composition, which
  * is what an Activity being destroyed for good does on Android.
  */
+@Suppress("LargeClass") // One set of stand-in hosts and navigators serves every case.
 @OptIn(ExperimentalTestApi::class, InternalVoyagerApi::class)
 class HostScopedScreenStoreTest {
     private class TrackedViewModel : ViewModel() {
@@ -137,7 +142,9 @@ class HostScopedScreenStoreTest {
 
         @Composable
         override fun Content() {
-            val host = localHost.current
+            val activity = localHost.current
+            // Every screen looks its Activity up for itself, and gets an object of its own for it.
+            val host = remember(activity) { object : ScreenStoreHost by activity {} }
             HostScopedScreenStore(host, this) {
                 val viewModel = viewModel { TrackedViewModel() }
                 log.record(localLabel.current, argument, viewModel, LocalLifecycleOwner.current.lifecycle)
@@ -403,10 +410,11 @@ class HostScopedScreenStoreTest {
             old.moveTo(Lifecycle.State.DESTROYED)
             newNavigator.pop()
             newNavigator.dispose(b)
-            assertEquals(1, log.single("new", "b").clearedCount, "the live host's pop is not swallowed")
             assertEquals(1, log.single("old", "b").clearedCount, "the finishing host releases its own")
         }
+        // The live host's screen is still shown at that point, so its store goes when it hides.
         waitForIdle()
+        assertEquals(1, log.single("new", "b").clearedCount, "the live host's pop is not swallowed")
 
         runOnIdle { oldShown = false }
         waitForIdle()
@@ -657,6 +665,371 @@ class HostScopedScreenStoreTest {
     @Test
     fun `a covered screen's state is saved when the host saves before stopping`() =
         `a covered screen's state is saved when the host saves`(viaStop = false)
+
+    /** A host whose navigator shows a popped screen until [finishExit], as an exit animation does. */
+    private inner class ExitingHost(val host: FakeHost, private val label: String, private val root: Screen) {
+        lateinit var navigator: Navigator
+        private var exiting by mutableStateOf<Screen?>(null)
+
+        fun popKeepingShown() {
+            exiting = navigator.lastItem
+            navigator.pop()
+        }
+
+        fun finishExit() {
+            exiting = null
+        }
+
+        @Composable
+        fun Content() {
+            CompositionLocalProvider(localHost provides host, localLabel provides label) {
+                Navigator(root, key = label) {
+                    navigator = it
+                    val states = rememberSaveableStateHolder()
+                    listOfNotNull(exiting, it.lastItem).distinctBy(Screen::key).forEach { screen ->
+                        key(screen.key) { states.SaveableStateProvider(screen.key) { screen.Content() } }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a screen pushed again while its pop still animates keeps its store`() = runComposeUiTest {
+        val log = Log()
+        val b = Destination("b", log)
+        val shell = ExitingHost(FakeHost("host"), "main", Destination("a", log))
+        setContent { shell.Content() }
+        waitForIdle()
+        runOnIdle { shell.navigator.push(b) }
+        waitForIdle()
+        val viewModel = log.single("main", "b")
+
+        runOnIdle { shell.popKeepingShown() }
+        waitForIdle()
+        runOnIdle { shell.navigator.push(b) }
+        waitForIdle()
+        runOnIdle { shell.finishExit() }
+        waitForIdle()
+        assertEquals(0, viewModel.clearedCount, "it is still shown, and in the stack again")
+        assertEquals(Lifecycle.State.RESUMED, log.lifecycle("main", "b").currentState)
+
+        runOnIdle { shell.navigator.push(Destination("c", log)) }
+        waitForIdle()
+        assertEquals(0, viewModel.clearedCount, "covered, not popped")
+        runOnIdle { shell.navigator.pop() }
+        waitForIdle()
+        assertSame(viewModel, log.single("main", "b"))
+
+        runOnIdle { shell.navigator.pop() }
+        waitForIdle()
+        assertEquals(1, viewModel.clearedCount, "a real pop still clears it")
+    }
+
+    @Test
+    fun `a popped screen's store is cleared when its exit ends, and another navigator's copy is not`() =
+        runComposeUiTest {
+            val log = Log()
+            val host = FakeHost("host")
+            val b = Destination("b", log)
+            val left = ExitingHost(host, "left", Destination("a", log))
+            val right = ExitingHost(host, "right", Destination("a", log))
+            var rightShown by mutableStateOf(true)
+            setContent {
+                Column {
+                    left.Content()
+                    if (rightShown) right.Content()
+                }
+            }
+            waitForIdle()
+            runOnIdle { listOf(left, right).forEach { it.navigator.push(b) } }
+            waitForIdle()
+
+            runOnIdle { left.popKeepingShown() }
+            waitForIdle()
+            assertEquals(0, log.single("right", "b").clearedCount)
+            runOnIdle { left.finishExit() }
+            waitForIdle()
+            assertEquals(1, log.single("left", "b").clearedCount)
+            assertEquals(0, log.single("right", "b").clearedCount)
+        }
+
+    @Test
+    fun `popping a screen releases the stores of navigators inside it that Voyager does not dispose`() =
+        runComposeUiTest {
+            val log = Log()
+            val host = FakeHost("host")
+            lateinit var outer: Navigator
+            // As in a tab shell: the tab navigator does not dispose its tabs' own navigators.
+            val shell = object : Screen {
+                override val key: ScreenKey = "shell"
+
+                @Composable
+                override fun Content() = HostScopedScreenStore(host, this) {
+                    Navigator(
+                        screens = listOf(TabsScreen),
+                        disposeBehavior = NavigatorDisposeBehavior(disposeNestedNavigators = false),
+                    ) {
+                        Navigator(Destination("inner", log)) { it.lastItem.Content() }
+                    }
+                }
+            }
+            setContent {
+                CompositionLocalProvider(localHost provides host, localLabel provides "host") {
+                    Navigator(Destination("a", log)) {
+                        outer = it
+                        it.lastItem.Content()
+                    }
+                }
+            }
+            runOnIdle { outer.push(shell) }
+            waitForIdle()
+            runOnIdle { outer.push(Destination("cover", log)) }
+            waitForIdle()
+            assertEquals(0, log.single("host", "inner").clearedCount)
+
+            runOnIdle { outer.popUntilRoot() }
+            waitForIdle()
+            assertEquals(1, log.single("host", "inner").clearedCount)
+        }
+
+    /** Shows one of [shells] as a tab: hiding it leaves its navigator, and its stores, alone. */
+    @Composable
+    private fun Tabs(shells: List<ExitingHost>) {
+        Navigator(
+            screens = listOf(TabsScreen),
+            disposeBehavior = NavigatorDisposeBehavior(disposeNestedNavigators = false),
+        ) {
+            shells.forEach { key(it) { it.Content() } }
+        }
+    }
+
+    @Test
+    fun `a tab reset during another tab's pop releases only what it dropped`() = runComposeUiTest {
+        val log = Log()
+        val host = FakeHost("host")
+        val shared = Destination("shared", log)
+        val left = ExitingHost(host, "left", Destination("a", log))
+        val right = ExitingHost(host, "right", Destination("b", log))
+        var shown by mutableStateOf(listOf(left))
+        setContent { Tabs(shown) }
+        waitForIdle()
+        runOnIdle { left.navigator.push(shared) }
+        waitForIdle()
+        runOnIdle { shown = listOf(right) }
+        waitForIdle()
+        runOnIdle { right.navigator.push(shared) }
+        waitForIdle()
+        runOnIdle { right.popKeepingShown() }
+        waitForIdle()
+        assertEquals(0, log.single("left", "shared").clearedCount, "still in the hidden tab's stack")
+
+        // The left tab comes back at its root: a new navigator with the same key, whose saver disposes
+        // the screens above the root before it is composed. The right tab's copy still slides out.
+        val reset = ExitingHost(host, "left", Destination("a", log))
+        runOnIdle {
+            left.navigator.dispose(shared)
+            shown = listOf(right, reset)
+        }
+        waitForIdle()
+        assertEquals(1, log.single("left", "shared").clearedCount, "the reset tab's copy")
+        assertEquals(0, log.single("right", "shared").clearedCount, "still shown")
+
+        runOnIdle { right.finishExit() }
+        waitForIdle()
+        assertEquals(1, log.single("left", "shared").clearedCount)
+        assertEquals(1, log.single("right", "shared").clearedCount)
+        assertEquals(0, log.single("right", "b").clearedCount)
+    }
+
+    @Test
+    fun `a screen popped just before the host is recreated is released`() = runComposeUiTest {
+        val log = Log()
+        val a = Destination("a", log)
+        val b = Destination("b", log)
+        val before = FakeHost("host")
+        val after = FakeHost("host", before.storeOwner)
+        var current by mutableStateOf(before)
+        var shown by mutableStateOf(true)
+        var saved: Map<String, List<Any?>>? = null
+        lateinit var registry: SaveableStateRegistry
+        lateinit var navigator: Navigator
+        setContent {
+            if (shown) {
+                registry = remember { SaveableStateRegistry(saved) { true } }
+                CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                    Host(current, a) { navigator = it }
+                }
+            }
+        }
+        runOnIdle { navigator.push(b) }
+        waitForIdle()
+
+        // All before the next recomposition, so nothing sees the pop until the host is recreating.
+        runOnIdle {
+            navigator.pop()
+            saved = registry.performSave().deepCopy()
+            before.isChangingConfigurations = true
+            before.moveTo(Lifecycle.State.DESTROYED)
+            shown = false
+        }
+        waitForIdle()
+        runOnIdle {
+            current = after
+            shown = true
+        }
+        waitForIdle()
+        assertEquals(listOf(a.key), navigator.items.map { it.key })
+        assertEquals(1, log.single("host", "b").clearedCount, "the popped screen")
+        assertEquals(0, log.single("host", "a").clearedCount, "the root carries on")
+    }
+
+    @Test
+    fun `a destroyed host instance is let go of before the next one shows anything`() = runComposeUiTest {
+        val log = Log()
+        val a = Destination("a", log)
+        val b = Destination("b", log)
+        val before = FakeHost("host")
+        val after = FakeHost("host", before.storeOwner)
+        var current by mutableStateOf<FakeHost?>(before)
+        lateinit var navigator: Navigator
+        setContent { current?.let { Host(it, a) { shown -> navigator = shown } } }
+        runOnIdle { navigator.push(b) }
+        waitForIdle()
+        val stores = runOnIdle { storesOf(before) }
+        val old = navigator
+        assertTrue(stores.holdsNavigator(old))
+
+        runOnIdle {
+            before.isChangingConfigurations = true
+            before.moveTo(Lifecycle.State.DESTROYED)
+            // The composition is still there, and Voyager's signals are still to come.
+            assertNull(stores.host, "the destroyed Activity")
+            assertFalse(stores.holdsNavigator(old), "a navigator of its composition")
+            assertTrue(stores.isRecreating)
+            assertFalse(stores.isFinishing)
+            current = null
+        }
+        waitForIdle()
+        assertNull(stores.host)
+        assertTrue(stores.isRecreating)
+        listOf("a", "b").forEach { assertEquals(0, log.single("host", it).clearedCount, "$it carries on") }
+
+        runOnIdle { current = after }
+        waitForIdle()
+        assertTrue(stores.holdsNavigator(navigator))
+        assertFalse(stores.isRecreating)
+        assertFalse(stores.isFinishing)
+    }
+
+    @Test
+    fun `a host that is destroyed for good releases every tab when its composition goes`() = runComposeUiTest {
+        val log = Log()
+        // A Fragment's view: its store is not cleared with it, so only the composition's end tells.
+        val host = FakeHost("host")
+        val left = ExitingHost(host, "left", Destination("a", log))
+        val right = ExitingHost(host, "right", Destination("b", log))
+        var shown by mutableStateOf<List<ExitingHost>?>(listOf(left))
+        setContent { shown?.let { Tabs(it) } }
+        waitForIdle()
+        runOnIdle { left.navigator.push(Destination("c", log)) }
+        waitForIdle()
+        runOnIdle { shown = listOf(right) }
+        waitForIdle()
+        val stores = runOnIdle { storesOf(host) }
+
+        runOnIdle {
+            host.moveTo(Lifecycle.State.DESTROYED)
+            assertNull(stores.host)
+            assertTrue(stores.isFinishing)
+            assertFalse(stores.isRecreating)
+            shown = null
+        }
+        waitForIdle()
+        assertEquals(1, log.single("left", "a").clearedCount, "covered, in the hidden tab")
+        assertEquals(1, log.single("left", "c").clearedCount, "in the hidden tab")
+        assertEquals(1, log.single("right", "b").clearedCount, "shown")
+    }
+
+    @Test
+    fun `two navigators with one key in one host keep their covered screens apart`() = runComposeUiTest {
+        val log = Log()
+        val host = FakeHost("host")
+        val a = Destination("a", log)
+        val b = Destination("b", log)
+        val c = Destination("c", log)
+        lateinit var first: Navigator
+        lateinit var second: Navigator
+        var secondShown by mutableStateOf(false)
+        setContent {
+            Column {
+                // Each is measured, and so composed, on its own, as two ComposeViews in one Activity are.
+                BoxWithConstraints { Host(host, a, label = "first") { first = it } }
+                if (secondShown) BoxWithConstraints { Host(host, a, label = "second") { second = it } }
+            }
+        }
+        waitForIdle()
+        runOnIdle { first.push(b) }
+        waitForIdle()
+
+        runOnIdle { secondShown = true }
+        waitForIdle()
+        assertEquals(first.key, second.key)
+        assertEquals(0, log.single("first", "a").clearedCount, "covered by b in the first navigator")
+        runOnIdle { second.push(c) }
+        waitForIdle()
+        runOnIdle { first.push(c) }
+        waitForIdle()
+        runOnIdle { first.pop() }
+        waitForIdle()
+        assertEquals(1, log.single("first", "c").clearedCount)
+        assertEquals(0, log.single("second", "c").clearedCount)
+        listOf("first/a", "first/b", "second/a").map { it.split("/") }.forEach { (label, screen) ->
+            assertEquals(0, log.single(label, screen).clearedCount, "$screen in the $label navigator")
+        }
+
+        runOnIdle { secondShown = false }
+        waitForIdle()
+        listOf("a", "c").forEach { assertEquals(1, log.single("second", it).clearedCount, it) }
+        listOf("a", "b").forEach { assertEquals(0, log.single("first", it).clearedCount, it) }
+        runOnIdle { first.pop() }
+        waitForIdle()
+        assertEquals(1, log.single("first", "b").clearedCount)
+        assertEquals(0, log.single("first", "a").clearedCount)
+    }
+
+    @Test
+    fun `a navigator that does not dispose what it replaces keeps the store of a hidden screen`() =
+        runComposeUiTest {
+            val log = Log()
+            val host = FakeHost("host")
+            val a = Destination("a", log)
+            val b = Destination("b", log)
+            lateinit var navigator: Navigator
+            setContent {
+                CompositionLocalProvider(localHost provides host, localLabel provides host.name) {
+                    // As Voyager's own TabNavigator does.
+                    Navigator(screens = listOf(a), disposeBehavior = NavigatorDisposeBehavior(disposeSteps = false)) {
+                        navigator = it
+                        CurrentScreen()
+                    }
+                }
+            }
+            waitForIdle()
+            runOnIdle { navigator.replaceAll(b) }
+            waitForIdle()
+            assertEquals(0, log.single("host", "a").clearedCount)
+            runOnIdle { navigator.replaceAll(a) }
+            waitForIdle()
+            assertEquals(0, log.single("host", "a").clearedCount, "one view model across both visits")
+        }
+
+    private object TabsScreen : Screen {
+        override val key: ScreenKey = "tabs"
+
+        @Composable
+        override fun Content() = Unit
+    }
 }
 
 private const val COUNTER = "counter"

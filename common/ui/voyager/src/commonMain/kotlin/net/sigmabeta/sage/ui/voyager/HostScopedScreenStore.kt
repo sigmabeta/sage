@@ -41,6 +41,8 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
+import cafe.adriel.voyager.navigator.lifecycle.NavigatorDisposable
+import cafe.adriel.voyager.navigator.lifecycle.NavigatorLifecycleStore
 import kotlin.random.Random
 
 /**
@@ -90,6 +92,7 @@ internal fun HostScopedScreenStore(host: ScreenStoreHost, screen: Screen, conten
         LocalLifecycleOwner provides entry,
         LocalViewModelStoreOwner provides entry,
         LocalSavedStateRegistryOwner provides entry,
+        LocalEnclosingScreenStore provides entry,
     ) {
         content()
     }
@@ -114,55 +117,62 @@ internal fun rememberHostScopedScreenStoreEntry(
     // recreation and process death, and dropped by the navigator when the screen leaves its stack.
     val slot = rememberSaveable { newScreenSlot() }
     val navigator = LocalNavigator.current
-    val entry = remember(stores, host, screen.key, slot, navigator) {
+    val enclosing = LocalEnclosingScreenStore.current
+    val entry = remember(stores, host, screen.key, slot, navigator, enclosing) {
         // Bind first: a Fragment whose last view was destroyed comes back with a live one.
         stores.bind(host)
         ScreenStoreRouter.forgetFinishedHosts()
-        stores.entryFor(screen, slot, navigator, scope)
+        stores.entryFor(screen, slot, navigator, scope).also { it.enclosing = enclosing }
     }
 
     DisposableEffect(entry, host) {
         val hostLifecycle = host.lifecycle
         ScreenStoreRouter.listenFor(screen)
+        navigator?.let(ScreenStoreRouter::listenFor)
         val observer = LifecycleEventObserver { _, _ -> entry.follow(hostLifecycle) }
         entry.show(hostLifecycle)
+        stores.onShown(entry)
         hostLifecycle.addObserver(observer)
         onDispose {
             hostLifecycle.removeObserver(observer)
             entry.hide(hostLifecycle)
+            stores.onHidden(entry)
         }
     }
     return entry
 }
 
 /**
- * Receives Voyager's "this screen left a back stack" signal and decides which stores it is for.
+ * Receives Voyager's disposal signals and decides which stores they are for.
  *
- * Voyager reports it through [ScreenLifecycleStore], keyed by `screen.key` alone and shared by the
- * whole process, so the signal does not say which navigator sent it. It is attributed so that one
- * host's disposal never releases another host's store:
+ * Most stores need no signal: whenever a screen shows or hides, its host releases the stores of that
+ * screen's navigator whose screens have left the stack (see [HostScreenStores.releaseLeftStack]). The
+ * signals cover the rest.
+ *
+ * A **navigator** that goes for good ([NavigatorLifecycleStore]) releases its own stores, matched by the
+ * navigator instance, in the one host that has it, and by its key in a finishing host, which has let go
+ * of its navigators.
+ *
+ * A **screen** that left a back stack ([ScreenLifecycleStore]) is reported by `screen.key` alone, for the
+ * whole process, so the signal does not say which navigator sent it. Only stores that can be shown to
+ * be meant are released:
  *
  * 1. Hosts being recreated for a configuration change are never the sender: Voyager skips its
  *    disposal then.
- * 2. A finishing host (destroyed, not recreating) releases every store for the key. Its composition
- *    is disposed in the same main-thread message as its destruction.
- * 3. In live hosts, a store whose navigator no longer has the screen in its stack is the definite
- *    sender (a pop or replace). If there is one anywhere, only those are released.
- * 4. Otherwise, unless a host is tearing down right now, live stores whose navigator is not on
- *    screen (or no longer known) are released: a navigator that left composition, or a stack an
- *    app rebuilt while it was hidden. A navigator on screen that still lists the screen keeps it.
+ * 2. A finishing host (destroyed, not recreating) releases every store for the key.
+ * 3. In live hosts, a store is released when its navigator no longer has the screen in its stack. One
+ *    that is still shown, by its exit animation, is released when it hides, unless its screen is back
+ *    in the stack.
  *
- * "Tearing down right now" means a host is finishing, or a host's store was cleared since a screen
- * store was last set up; Android clears an Activity's store in the same message that disposes its
- * composition. In that window rule 4 is skipped, so a hidden tab of a live host is never mistaken
- * for the finishing host's screen. A store skipped this way is released when its screen is next
- * shown in that navigator or when its host finishes.
+ * Any other store for the key is another navigator's copy and is left alone.
+ *
+ * Releasing a store also releases those of the navigators nested in its screen: Voyager does not dispose
+ * the ones inside a nested tab navigator.
  *
  * Main-thread confined, like composition and Voyager's navigators.
  */
-internal object ScreenStoreRouter : ScreenDisposable {
+internal object ScreenStoreRouter : ScreenDisposable, NavigatorDisposable {
     private val hosts = mutableListOf<HostScreenStores>()
-    private var teardownPending = false
 
     fun register(stores: HostScreenStores) {
         if (hosts.none { it === stores }) hosts += stores
@@ -170,15 +180,13 @@ internal object ScreenStoreRouter : ScreenDisposable {
 
     fun unregister(stores: HostScreenStores) {
         hosts.removeAll { it === stores }
-        teardownPending = true
     }
 
     fun lists(stores: HostScreenStores): Boolean = hosts.any { it === stores }
 
-    /** Drops hosts that have finished, and ends the teardown window: a new screen is being set up. */
+    /** Drops hosts that have finished: a new screen is being set up. */
     fun forgetFinishedHosts() {
         hosts.removeAll { it.isFinishing }
-        teardownPending = false
     }
 
     /** Makes sure Voyager tells this router when a screen with [screen]'s key is disposed. */
@@ -186,22 +194,26 @@ internal object ScreenStoreRouter : ScreenDisposable {
         ScreenLifecycleStore.get(screen) { ScreenStoreRouter }
     }
 
+    /** Makes sure Voyager tells this router when a navigator with [navigator]'s key is disposed. */
+    fun listenFor(navigator: Navigator) {
+        NavigatorLifecycleStore.get(navigator) { ScreenStoreRouter }
+    }
+
     override fun onDispose(screen: Screen) {
         val key = screen.key
-        val candidates = hosts.filterNot { it.isRecreating }
-        val finishing = candidates.filter { it.isFinishing }
-        val live = candidates.filterNot { it.isFinishing }
-
+        val (finishing, live) = hosts.filterNot { it.isRecreating }.partition { it.isFinishing }
         finishing.forEach { it.releaseAll(key) }
-        val definite = live.associateWith { it.entriesThatLeftStack(key) }.filterValues { it.isNotEmpty() }
-        if (definite.isNotEmpty()) {
-            definite.forEach { (stores, entries) -> stores.release(entries) }
-        } else if (finishing.isEmpty() && !teardownPending) {
-            live.forEach { it.release(it.entriesOffScreen(key)) }
-        }
+        live.forEach { it.releaseWhenHidden(it.entriesThatLeftStack(key)) }
 
         // Voyager dropped this listener with the key; a host that kept the screen still needs it.
         if (hosts.any { it.holds(key) }) listenFor(screen)
+    }
+
+    override fun onDispose(navigator: Navigator) {
+        hosts.filterNot { it.isRecreating }.forEach { it.releaseNavigator(navigator) }
+
+        // As above: another host's navigator may have the same key.
+        if (hosts.any { it.holdsNavigator(navigator.key) }) listenFor(navigator)
     }
 }
 
@@ -210,14 +222,19 @@ internal class HostScreenStores : ViewModel() {
     /** By slot token: each slot of each navigator has its own store. */
     private val entries = mutableMapOf<String, ScreenStoreEntry>()
 
-    /** The latest navigator instance for each navigator key, from this host instance only. */
-    private val navigators = mutableMapOf<String, Navigator>()
     private var isCleared = false
+
+    /** Set while [host] is null because its instance was destroyed: whether another is to follow. */
+    private var destroyedToRecreate: Boolean? = null
     private val hostObserver = LifecycleEventObserver { _, event ->
-        if (event == Lifecycle.Event.ON_STOP) saveAll()
+        when (event) {
+            Lifecycle.Event.ON_STOP -> saveAll()
+            Lifecycle.Event.ON_DESTROY -> letGoOfHost()
+            else -> Unit
+        }
     }
 
-    /** The host instance last bound; null once cleared, so a finished Activity is not retained. */
+    /** The host instance last bound; null once it is destroyed, so that it is not retained. */
     var host: ScreenStoreHost? = null
         private set
 
@@ -228,11 +245,12 @@ internal class HostScreenStores : ViewModel() {
     fun bind(host: ScreenStoreHost) {
         if (isCleared) return
         ScreenStoreRouter.register(this)
-        if (host === this.host) return
-        detach()
-        this.host = host
+        // Each screen looks its host up for itself, so one instance arrives here as many objects.
+        if (host.lifecycle === this.host?.lifecycle) return
         // The previous instance's navigators are gone; this instance registers its own as it shows.
-        navigators.clear()
+        letGoOfHost()
+        destroyedToRecreate = null
+        this.host = host
         host.lifecycle.addObserver(hostObserver)
         host.savedStateRegistry?.let { registry ->
             if (registry.getSavedStateProvider(SAVE_PROVIDER_KEY) == null) {
@@ -245,28 +263,74 @@ internal class HostScreenStores : ViewModel() {
         }
     }
 
-    val isRecreating: Boolean get() = !isCleared && host?.isChangingConfigurations == true
+    val isRecreating: Boolean
+        get() = !isCleared && (destroyedToRecreate ?: (host?.isChangingConfigurations == true))
 
     val isFinishing: Boolean
-        get() = isCleared || (!isRecreating && host?.lifecycle?.currentState == Lifecycle.State.DESTROYED)
+        get() = isCleared || (!isRecreating && (destroyedToRecreate != null || isHostDestroyed()))
+
+    private fun isHostDestroyed() = host?.lifecycle?.currentState == Lifecycle.State.DESTROYED
 
     fun holds(key: ScreenKey): Boolean = entries.values.any { it.screenKey == key }
 
     /** Stores for [key] whose navigator no longer has it in its stack. */
-    fun entriesThatLeftStack(key: ScreenKey): List<ScreenStoreEntry> = entries.values.filter { entry ->
-        val navigator = entry.navigatorKey?.let(navigators::get)
-        entry.screenKey == key && navigator != null && navigator.items.none { it.key == key }
+    fun entriesThatLeftStack(key: ScreenKey): List<ScreenStoreEntry> =
+        entries.values.filter { it.screenKey == key && hasLeftStack(it) }
+
+    private fun hasLeftStack(entry: ScreenStoreEntry): Boolean =
+        entry.navigator?.hasInStack(entry.screenKey) == false
+
+    /** True while this host refers to [navigator] itself, which refers to the composition it came from. */
+    fun holdsNavigator(navigator: Navigator): Boolean = entries.values.any { it.navigator === navigator }
+
+    fun holdsNavigator(key: String): Boolean = entries.values.any { it.navigatorKey == key }
+
+    fun onShown(entry: ScreenStoreEntry) {
+        if (entry.navigator?.hasInStack(entry.screenKey) == true) entry.wasInStack = true
+        releaseLeftStack(entry.navigator)
     }
 
-    /** Stores for [key] whose navigator shows nothing in this host, or is not known here any more. */
-    fun entriesOffScreen(key: ScreenKey): List<ScreenStoreEntry> = entries.values.filter { entry ->
-        val navigatorKey = entry.navigatorKey
-        entry.screenKey == key &&
-            (navigatorKey == null || navigatorKey !in navigators || !isShowing(navigatorKey))
+    fun onHidden(entry: ScreenStoreEntry) {
+        if (entry.navigator?.hasInStack(entry.screenKey) == true) entry.releaseOnHide = false
+        releaseLeftStack(entry.navigator)
     }
 
-    private fun isShowing(navigatorKey: String) =
-        entries.values.any { it.isShown && it.navigatorKey == navigatorKey }
+    /**
+     * Releases every hidden store of the navigator whose screen has left its stack, whether or not Voyager
+     * reported it: a tab restored at its root disposes screens before its new navigator is known here,
+     * and nothing is reported while the host is being recreated.
+     *
+     * A screen that was never in the stack, drawn beside it, is not the navigator's to drop. Nor is one
+     * that left a navigator which does not dispose what it replaces, as Voyager's `TabNavigator`.
+     */
+    private fun releaseLeftStack(navigator: Navigator?) {
+        if (navigator == null) return
+        val dropsScreens = navigator.disposeBehavior.disposeSteps
+        release(
+            entries.values.filter {
+                it.navigator === navigator && !it.isShown && hasLeftStack(it) &&
+                    (it.releaseOnHide || (dropsScreens && it.wasInStack))
+            },
+        )
+    }
+
+    /** Releases every store of [navigator]. A finishing host no longer knows the instance, only its key. */
+    fun releaseNavigator(navigator: Navigator) = release(
+        entries.values.filter { it.navigator === navigator || (isFinishing && it.navigatorKey == navigator.key) },
+    )
+
+    /**
+     * Hands [navigator] the stores of the instance it continues: the one [previous] store was in, or one
+     * with its key that shows nothing now, as a tab's or a destroyed host's. An instance that still
+     * shows a screen is another navigator that happens to have the same key, in another `ComposeView` say.
+     */
+    private fun continueIn(navigator: Navigator, previous: ScreenStoreEntry?) {
+        val showing = entries.values.filter { it.isShown }.mapNotNull { it.navigator }
+        entries.values
+            .filter { it.navigatorKey == navigator.key && it.navigator !== navigator }
+            .filter { entry -> entry.navigator === previous?.navigator || showing.none { it === entry.navigator } }
+            .forEach { it.navigator = navigator }
+    }
 
     /**
      * The store for [screen] in this [slot]. A store left from an earlier stay of the screen in the
@@ -279,11 +343,11 @@ internal class HostScreenStores : ViewModel() {
         scope: String? = null,
     ): ScreenStoreEntry {
         val token = slot.token
-        if (navigator != null) navigators[navigator.key] = navigator
-        val existing = entries[token]
-        if (existing != null && existing.screenKey == screen.key) {
+        val existing = entries[token]?.takeIf { it.screenKey == screen.key }
+        if (navigator != null) continueIn(navigator, previous = existing)
+        if (existing != null) {
             existing.slot = slot
-            if (navigator != null) existing.navigatorKey = navigator.key
+            if (navigator != null) existing.moveTo(navigator)
             return existing
         }
         // Only the same kind of store is stale: a screen's own store and its screen-scope store are
@@ -291,12 +355,12 @@ internal class HostScreenStores : ViewModel() {
         release(
             entries.values.filter {
                 it.screenKey == screen.key && it.scope == scope && !it.isShown &&
-                    it.navigatorKey == navigator?.key
+                    it.navigatorKey == navigator?.key && it.navigator === navigator
             },
         )
         val extras = checkNotNull(host) { "bind a host before asking for a store" }.creationExtras
         return ScreenStoreEntry(screen.key, token, slot, extras, scope).also {
-            it.navigatorKey = navigator?.key
+            navigator?.let(it::moveTo)
             entries[token] = it
             ScreenStoreRouter.listenFor(screen)
         }
@@ -304,15 +368,31 @@ internal class HostScreenStores : ViewModel() {
 
     fun releaseAll(key: ScreenKey) = release(entries.values.filter { it.screenKey == key })
 
+    /** Releases [left] now, or once hidden: a screen may be pushed again while its exit still animates. */
+    fun releaseWhenHidden(left: Collection<ScreenStoreEntry>) {
+        val (shown, hidden) = left.partition { it.isShown }
+        shown.forEach { it.releaseOnHide = true }
+        release(hidden)
+    }
+
     fun release(toRelease: Collection<ScreenStoreEntry>) {
         toRelease.toList().forEach { entry ->
             entries.remove(entry.token)
+            release(entries.values.filter { it.enclosing === entry })
             entry.release()
         }
     }
 
     private fun saveAll() {
         entries.values.forEach { it.save() }
+    }
+
+    /** Forgets the destroyed instance and its navigators, but not how it ended: Voyager's signals follow. */
+    private fun letGoOfHost() {
+        destroyedToRecreate = isRecreating
+        entries.values.forEach { it.navigator = null }
+        detach()
+        host = null
     }
 
     private fun detach() {
@@ -325,7 +405,6 @@ internal class HostScreenStores : ViewModel() {
         isCleared = true
         entries.values.forEach { it.release() }
         entries.clear()
-        navigators.clear()
         detach()
         host = null
         ScreenStoreRouter.unregister(this)
@@ -356,6 +435,24 @@ internal class ScreenStoreEntry(
 
     /** The key of the navigator this screen was last shown in. */
     var navigatorKey: String? = null
+        private set
+
+    /** That navigator's instance; null after its host was destroyed, until the next one restores it. */
+    var navigator: Navigator? = null
+
+    fun moveTo(navigator: Navigator) {
+        navigatorKey = navigator.key
+        this.navigator = navigator
+    }
+
+    /** The store of the screen that [navigatorKey]'s navigator is on; see [LocalEnclosingScreenStore]. */
+    var enclosing: ViewModelStoreOwner? = null
+
+    /** Set once this screen was shown while in its navigator's stack. */
+    var wasInStack = false
+
+    /** Set when Voyager disposed this screen while it was still shown. */
+    var releaseOnHide = false
 
     override val lifecycle: Lifecycle get() = registry
 
@@ -415,6 +512,8 @@ internal class ScreenStoreEntry(
 }
 
 internal const val HOST_STORES_KEY = "net.sigmabeta.sage.ui.voyager.HostScreenStores"
+private fun Navigator.hasInStack(key: ScreenKey): Boolean = items.any { it.key == key }
+
 private const val SAVE_PROVIDER_KEY = "net.sigmabeta.sage.ui.voyager.screens"
 private const val SLOT_TOKEN_KEY = "net.sigmabeta.sage.ui.voyager.slot"
 

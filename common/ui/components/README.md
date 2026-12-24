@@ -146,7 +146,7 @@ label above the block; it is not clickable and sends no actions. Use these inste
 `EditTextListModel` or `CtaListModel`:
 
 - `EditTextListModel` is a self-contained inline edit with its own cancel/submit buttons that
-  reports once on submit. A form field has no buttons of its own, reports every keystroke and can
+  reports once on submit; its renderer keeps the typed text until the row leaves the list. A form field has no buttons of its own, reports every keystroke and can
   be masked or reset by the reducer.
 - `CtaListModel` is an icon-and-text clickable row with no disabled or emphasis state.
 

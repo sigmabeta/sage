@@ -8,7 +8,21 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.stack.StackEvent
@@ -17,10 +31,19 @@ import cafe.adriel.voyager.navigator.Navigator
 /**
  * The top screen of [navigator]'s stack, sliding horizontally on push and pop.
  *
- * It is Voyager's `SlideTransition` with the same motion, except that each screen's saved state is
- * keyed by [tabKey] as well as by the screen. All tabs share one Voyager state holder and a tab
- * switch keeps the outgoing tab composed, so with Voyager's own key the same screen on two tabs would
- * use one saved-state entry twice at once, which Compose rejects by throwing.
+ * It is Voyager's `SlideTransition` with the same motion, except for where a screen's state is saved:
+ * in [screenStates], the tab's own holder. Voyager's holder loses state it should keep and keeps state
+ * it should lose: disposing a screen drops the state of every screen whose key begins with that
+ * screen's key, and a screen that was not shown since its navigator was restored keeps its state
+ * after a pop, for the next push of that screen to find.
+ *
+ * Voyager's own `saveableState` still wraps each screen, for its screen lifecycle owners. It is keyed by
+ * [tabKey] as well as by the screen: all tabs share Voyager's one holder and a tab switch keeps the
+ * outgoing tab composed, so with Voyager's own key the same screen on two tabs would use one entry
+ * twice at once, which Compose rejects by throwing.
+ *
+ * A screen that slides out takes no taps and no Enter or Space, so a second quick press on its own back
+ * button cannot pop the screen below it too.
  *
  * Every screen gets this slide: unlike with `SlideTransition`, a screen that implements Voyager's
  * `ScreenTransition` does not change its own enter and exit animation.
@@ -29,28 +52,108 @@ import cafe.adriel.voyager.navigator.Navigator
 internal fun ShellScreenTransition(
     tabKey: String,
     navigator: Navigator,
+    screenStates: TabScreenStates,
     content: @Composable (Screen) -> Unit,
 ) {
+    // Also runs when the tab is composed again, for screens that left the stack in between.
+    DisposableEffect(navigator, navigator.items, screenStates) {
+        screenStates.removeLeftStack(navigator)
+        onDispose {}
+    }
     AnimatedContent(
         targetState = navigator.lastItem,
         contentKey = { it.key },
         transitionSpec = { slideFor(navigator.lastEvent) },
         label = "ScreenPushPop",
     ) { screen ->
-        navigator.saveableState(transitionStateKey(tabKey), screen) {
-            content(screen)
+        val isExiting = screen.key != navigator.lastItem.key
+        Box(if (isExiting) Modifier.ignoreInput() else Modifier, propagateMinConstraints = true) {
+            navigator.saveableState(transitionStateKey(tabKey), screen) {
+                screenStates.Provide(navigator, screen) {
+                    content(screen)
+                }
+            }
         }
     }
 }
 
+/** The saved state of one tab's screens, itself saved with the tab. */
+@Composable
+internal fun rememberTabScreenStates(): TabScreenStates {
+    val holder = rememberSaveableStateHolder()
+    val savedKeys = rememberSaveable(saver = ScreenKeysSaver) { mutableSetOf() }
+    return remember(holder, savedKeys) { TabScreenStates(holder, savedKeys) }
+}
+
+/**
+ * Keeps each screen's saved state in [holder] while the screen is in the tab's stack.
+ *
+ * State is only removed once its screen has also left composition. Compose stops saving a composed
+ * entry for good when its state is removed, so a screen popped and pushed again during its exit
+ * animation, which is never recomposed from scratch, would lose its state when it is next covered.
+ *
+ * [savedKeys] are the screens [holder] may have state for. They are saved too, so that a screen popped
+ * just before the tab or the host went away is still cleaned up afterwards.
+ */
+@Stable
+internal class TabScreenStates(
+    private val holder: SaveableStateHolder,
+    private val savedKeys: MutableSet<String>,
+) {
+    private val composedKeys = mutableSetOf<String>()
+
+    /** Shows [content] as [screen] of [navigator], with that screen's saved state. */
+    @Composable
+    fun Provide(navigator: Navigator, screen: Screen, content: @Composable () -> Unit) {
+        val key = screen.key
+        // Before the provider, so that it is disposed after the provider has saved the state.
+        DisposableEffect(this, navigator, key) {
+            composedKeys += key
+            savedKeys += key
+            onDispose {
+                composedKeys -= key
+                removeLeftStack(navigator)
+            }
+        }
+        holder.SaveableStateProvider(key, content)
+    }
+
+    /** Removes the state of screens that are neither in [navigator]'s stack nor composed. */
+    fun removeLeftStack(navigator: Navigator) {
+        val stack = navigator.items.mapTo(mutableSetOf()) { it.key }
+        val left = savedKeys.filter { it !in stack && it !in composedKeys }
+        left.forEach(holder::removeState)
+        savedKeys -= left.toSet()
+    }
+}
+
+private val ScreenKeysSaver = listSaver<MutableSet<String>, String>(
+    save = { it.toList() },
+    restore = { it.toMutableSet() },
+)
+
+/**
+ * Keeps pointer input and the keys that press a focused control from everything inside. An accessibility
+ * service can still press a control: that acts on the control's semantics, not through an ancestor.
+ */
+internal fun Modifier.ignoreInput(): Modifier = this
+    .onPreviewKeyEvent { it.key in PRESS_KEYS }
+    .pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }
+
+private val PRESS_KEYS = setOf(Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.DirectionCenter)
+
 private fun transitionStateKey(tabKey: String): String = "transition:$tabKey"
 
 /**
- * Every key [screenKey]'s state is saved under on [tabKey]'s stack: the ones Voyager's
+ * Every key Voyager's holder may have an entry under for [screenKey] on [tabKey]'s stack: the ones
  * `Navigator.saveableState` builds from [transitionStateKey]. The second is written on Android only,
  * by Voyager's screen lifecycle owner.
  */
-internal fun shellScreenStateKeys(tabKey: String, screenKey: String): List<String> {
+internal fun voyagerScreenStateKeys(tabKey: String, screenKey: String): List<String> {
     val stateKey = "$screenKey:${transitionStateKey(tabKey)}"
     return listOf(stateKey, "$stateKey:lifecycle")
 }

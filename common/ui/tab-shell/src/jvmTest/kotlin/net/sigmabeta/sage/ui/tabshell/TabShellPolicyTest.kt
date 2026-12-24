@@ -125,8 +125,9 @@ class TabShellPolicyTest {
     @OptIn(ExperimentalVoyagerApi::class, InternalVoyagerApi::class)
     @Test
     fun `restoring a tab at its root removes the saved state of the screens it drops, for that tab only`() {
-        val removed = mutableListOf<Any>()
-        val stateHolder = object : SaveableStateHolder {
+        class RecordingStateHolder : SaveableStateHolder {
+            val removed = mutableListOf<Any>()
+
             @Composable
             override fun SaveableStateProvider(key: Any, content: @Composable () -> Unit) = content()
 
@@ -134,6 +135,7 @@ class TabShellPolicyTest {
                 removed += key
             }
         }
+        val stateHolder = RecordingStateHolder()
         val activeTabNavigator = ShellActiveTabNavigator()
         val saver = shellTabNavigatorSaver(activeTabNavigator, "home").saver(
             initialScreens = listOf(homeRoot),
@@ -145,7 +147,7 @@ class TabShellPolicyTest {
         val saved = listOf(homeRoot, detail, tabless)
 
         assertEquals(saved, saver.restore(saved)!!.items)
-        assertEquals(emptyList(), removed)
+        assertEquals(emptyList(), stateHolder.removed)
 
         activeTabNavigator.resetToRootOnNextEntry("home")
         assertEquals(listOf<Screen>(homeRoot), saver.restore(saved)!!.items)
@@ -157,7 +159,7 @@ class TabShellPolicyTest {
                 "tabless:transition:home",
                 "tabless:transition:home:lifecycle",
             ),
-            removed,
+            stateHolder.removed,
         )
     }
 

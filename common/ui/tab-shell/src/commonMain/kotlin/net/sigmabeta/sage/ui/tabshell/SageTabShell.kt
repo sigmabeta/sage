@@ -1,16 +1,19 @@
 package net.sigmabeta.sage.ui.tabshell
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -46,7 +49,8 @@ import net.sigmabeta.sage.webshell.ShellNavigation
  *   so recreating the host never has to parcel a [ShellTab] and its composable lambdas.
  * - [tabs] may change while the shell is shown: the selected tab is matched by key, so its label and
  *   icon follow the new list. When the list no longer has the selected tab, the shell selects the
- *   home tab and rewrites the browser entry.
+ *   home tab and rewrites the browser entry. A tab that left the list is released with its view
+ *   models and saved state once it is off screen, and starts fresh if it comes back.
  * - A [TablessScreen] on top of the active tab selects no nav item.
  * - [onRouteChanged] runs once for the initial route and once per visible route change (keyed by
  *   the tab and top screen keys, with the active-screen fallback during the registration lag);
@@ -162,8 +166,10 @@ fun SageTabShell(
             // with no screen leaves the route key unchanged, and its report was suppressed while
             // pending.
             val navigationSettled = navigation.pending == null
-            LaunchedEffect(routeKey, browserNavigation, navigationSettled) {
-                if (navigationSettled) {
+            LaunchedEffect(routeKey, browserNavigation, navigationSettled, navigation.entryRewrites) {
+                // Read again: a loaded URL may have started a navigation since this was composed, and
+                // the bridge would ignore the report but the replace flag would be used up.
+                if (navigationSettled && navigation.pending == null) {
                     val push = !navigation.consumeReplaceReport()
                     browserNavigation?.onRouteChanged(route = route, push = push)
                 }
@@ -211,7 +217,7 @@ fun SageTabShell(
                     onBack = back,
                     onMenu = { topBar.onMenu?.invoke(navigation) },
                 ) {
-                    ShellCurrentTab(tabNavigator)
+                    ShellCurrentTab(tabNavigator, tabs.mapTo(mutableSetOf()) { it.key })
                 }
             }
         }
@@ -221,9 +227,18 @@ fun SageTabShell(
 /**
  * The selected tab's content, animated on switch with SAGE's tab-switch transition while keeping
  * Voyager's saveable-state contract for each tab's inner stack and saved state.
+ *
+ * A tab that is no longer among [tabKeys] is released once it has left composition. Its saved state is
+ * in a holder of the shell's own, because Voyager's could only be cleared by the start of the tab's key.
  */
 @Composable
-private fun ShellCurrentTab(tabNavigator: TabNavigator) {
+private fun ShellCurrentTab(tabNavigator: TabNavigator, tabKeys: Set<String>) {
+    val activeTabNavigator = LocalShellActiveTabNavigator.current
+    val tabStates = rememberSaveableStateHolder()
+    val currentKey = tabNavigator.current.key
+    LaunchedEffect(activeTabNavigator, tabKeys, currentKey, activeTabNavigator.composedTabs) {
+        activeTabNavigator.releaseTabsExcept(tabKeys + currentKey, tabStates::removeState)
+    }
     val animationScale = LocalAnimationScale.current
     val spec = remember(animationScale) { tabSwitchSpec(animationScale) }
     val density = LocalDensity.current
@@ -233,8 +248,14 @@ private fun ShellCurrentTab(tabNavigator: TabNavigator) {
         transitionSpec = { tabSwitchTransition(spec, density) },
         label = "TabSwitch",
     ) { tab ->
-        tabNavigator.saveableState("currentTab", tab) {
-            tab.Content()
+        // Back on a tab that is being left would act on the new one, and at its root leave the app.
+        val isLeaving = tab.key != tabNavigator.current.key
+        Box(if (isLeaving) Modifier.ignoreInput() else Modifier, propagateMinConstraints = true) {
+            tabNavigator.saveableState("currentTab", tab) {
+                tabStates.SaveableStateProvider(tab.key) {
+                    tab.Content()
+                }
+            }
         }
     }
 }
@@ -277,9 +298,22 @@ private class DefaultShellNavigator(
 
     private val replaceNextReport = ReplaceNextReport()
 
+    /**
+     * Counts the browser entries that must be rewritten although the route may be the same as before.
+     * The route report runs again for each.
+     */
+    var entryRewrites: Int by mutableIntStateOf(0)
+        private set
+
     /** This navigator as the browser bridge sees it; kept off the public [ShellNavigator]. */
     val browserShell: ShellNavigation<ShellTarget> = object : ShellNavigation<ShellTarget> {
-        override fun navigateTo(route: ShellTarget) = this@DefaultShellNavigator.navigateTo(route)
+        override fun navigateTo(route: ShellTarget) {
+            if (tabFor(route.tabKey) == null) {
+                openHomeForRemovedTab()
+            } else {
+                this@DefaultShellNavigator.navigateTo(route)
+            }
+        }
 
         override val isExternalNavigationPending: Boolean
             get() = pending != null
@@ -370,6 +404,16 @@ private class DefaultShellNavigator(
     fun leaveRemovedTab() {
         replaceNextReport.mark()
         selectTab(homeTabKey())
+    }
+
+    /**
+     * Opens the home tab's root for a browser entry that names a tab the host's list no longer has, and
+     * has the entry rewritten to it.
+     */
+    private fun openHomeForRemovedTab() {
+        replaceNextReport.mark()
+        entryRewrites++
+        navigateTo(ShellTarget(homeTabKey()))
     }
 
     override fun navigateTo(target: ShellTarget) {

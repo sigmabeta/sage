@@ -2,6 +2,7 @@ package net.sigmabeta.sage.ui.voyager
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -10,7 +11,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.navigator.CurrentScreen
 import cafe.adriel.voyager.navigator.Navigator
+import cafe.adriel.voyager.navigator.NavigatorDisposeBehavior
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
@@ -58,7 +61,7 @@ class PerScreenViewModelStoreTest {
                     navigator = it
                     @Suppress("UNUSED_EXPRESSION")
                     tick
-                    it.lastItem.Content()
+                    CurrentScreen()
                 }
             }
             tick++
@@ -83,7 +86,7 @@ class PerScreenViewModelStoreTest {
             setContent {
             Navigator(Destination("a", log)) {
                 navigator = it
-                it.lastItem.Content()
+                CurrentScreen()
             }
         }
             navigator.push(Destination("b", log))
@@ -117,7 +120,7 @@ class PerScreenViewModelStoreTest {
                         // Read again whichever screen is on top.
                         check(it.lastItem.key.isNotEmpty())
                         scoped += viewModel(viewModelStoreOwner = owner) { TrackedViewModel() }
-                        it.lastItem.Content()
+                        CurrentScreen()
                     }
                 }
             }
@@ -143,7 +146,7 @@ class PerScreenViewModelStoreTest {
         setContent {
             Navigator(Destination("a", log)) {
                 navigator = it
-                it.lastItem.Content()
+                CurrentScreen()
             }
         }
         navigator.push(Destination("b", log))
@@ -152,4 +155,103 @@ class PerScreenViewModelStoreTest {
         assertTrue(log.distinct("a").single().clearedCount == 0)
         assertSame(log.distinct("a").single(), log.seen.getValue("a").last())
     }
+
+    @Test
+    fun `popping a screen keeps the ViewModel of one whose key begins with its key`() = runComposeUiTest {
+        val log = Log()
+        lateinit var navigator: Navigator
+        setContent {
+            Navigator(Destination("10", log)) {
+                navigator = it
+                CurrentScreen()
+            }
+        }
+        navigator.push(Destination("1", log))
+        waitForIdle()
+        navigator.pop()
+        waitForIdle()
+
+        assertEquals(1, log.distinct("1").single().clearedCount)
+        assertEquals(0, log.distinct("10").single().clearedCount)
+    }
+
+    @Test
+    fun `popping several screens at once clears the covered ones too`() = runComposeUiTest {
+        val log = Log()
+        lateinit var navigator: Navigator
+        setContent {
+            Navigator(Destination("a", log)) {
+                navigator = it
+                CurrentScreen()
+            }
+        }
+        listOf("b", "c", "d").forEach {
+            navigator.push(Destination(it, log))
+            waitForIdle()
+        }
+        navigator.popUntil { it.key == "destination-a" }
+        waitForIdle()
+
+        assertEquals(listOf(0, 1, 1, 1), listOf("a", "b", "c", "d").map { log.distinct(it).single().clearedCount })
+    }
+
+    /** Two windows of one app compose the same shell, so their navigators have the same Voyager key. */
+    @Test
+    fun `the same screen in two windows has a ViewModel in each, cleared with its own window`() = runComposeUiTest {
+        val logs = listOf(Log(), Log())
+        val shown = mutableStateListOf(true, true)
+        val navigators = arrayOfNulls<Navigator>(2)
+        setContent {
+            repeat(2) { window ->
+                if (shown[window]) {
+                    Navigator(Destination("a", logs[window]), key = "main") {
+                        navigators[window] = it
+                        CurrentScreen()
+                    }
+                }
+            }
+        }
+        navigators.forEachIndexed { window, navigator -> navigator!!.push(Destination("b", logs[window])) }
+        waitForIdle()
+        fun cleared(window: Int) = listOf("a", "b").map { logs[window].distinct(it).single().clearedCount }
+        assertNotSame(logs[0].distinct("b").single(), logs[1].distinct("b").single())
+
+        shown[0] = false
+        waitForIdle()
+        assertEquals(listOf(1, 1), cleared(0))
+        assertEquals(listOf(0, 0), cleared(1))
+        shown[1] = false
+        waitForIdle()
+        assertEquals(listOf(1, 1), cleared(1))
+    }
+
+    @Test
+    fun `a navigator that does not dispose what it replaces keeps the ViewModel of a hidden screen`() =
+        runComposeUiTest {
+            val log = Log()
+            val a = Destination("a", log)
+            val b = Destination("b", log)
+            var shown by mutableStateOf(true)
+            lateinit var navigator: Navigator
+            setContent {
+                // As Voyager's own TabNavigator does.
+                val behavior = NavigatorDisposeBehavior(disposeSteps = false)
+                if (shown) {
+                    Navigator(screens = listOf(a), disposeBehavior = behavior) {
+                        navigator = it
+                        CurrentScreen()
+                    }
+                }
+            }
+            waitForIdle()
+            listOf(b, a).forEach {
+                navigator.replaceAll(it)
+                waitForIdle()
+            }
+            assertEquals(0, log.distinct("a").single().clearedCount, "one view model across both visits")
+
+            shown = false
+            waitForIdle()
+            listOf("a", "b").forEach { assertEquals(1, log.distinct(it).single().clearedCount, it) }
+        }
 }

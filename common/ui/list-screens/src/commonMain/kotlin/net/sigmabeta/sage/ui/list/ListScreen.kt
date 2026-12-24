@@ -15,6 +15,7 @@ import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.list.ListStateActual
 import net.sigmabeta.sage.list.PaginationType
+import net.sigmabeta.sage.ui.composables.KeepEditTextDrafts
 import net.sigmabeta.sage.ui.composables.animatedRowModifier
 
 @Composable
@@ -53,25 +54,27 @@ fun ListScreen(
     val consumedInsets = rememberConsumedWindowInsets()
     val contentPadding = listContentPadding(consumedWindowInsets = consumedInsets.insets)
 
-    LazyColumn(
-        state = listState,
-        contentPadding = contentPadding,
-        modifier = modifier
-            .fillMaxSize()
-            .then(consumedInsets.modifier)
-    ) {
-        items(
-            items = items,
-            key = { it.dataId },
-            contentType = { it.layoutId() }
+    KeepEditTextDrafts(items, actionSink) {
+        LazyColumn(
+            state = listState,
+            contentPadding = contentPadding,
+            modifier = modifier
+                .fillMaxSize()
+                .then(consumedInsets.modifier)
         ) {
-            itemContent(
-                it,
-                actionSink,
-                showDebug,
-                animatedRowModifier(listState, it.dataId),
-                PaddingValues(horizontal = sideMargin),
-            )
+            items(
+                items = items,
+                key = { it.dataId },
+                contentType = { it.layoutId() }
+            ) {
+                itemContent(
+                    it,
+                    actionSink,
+                    showDebug,
+                    animatedRowModifier(listState, it.dataId),
+                    PaddingValues(horizontal = sideMargin),
+                )
+            }
         }
     }
 }

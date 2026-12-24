@@ -31,7 +31,6 @@ import cafe.adriel.voyager.navigator.LocalNavigatorSaver
 import cafe.adriel.voyager.navigator.NavigatorSaver
 import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.list.WidthClass
-import kotlinx.coroutines.flow.MutableSharedFlow
 import net.sigmabeta.sage.ui.navscaffold.NAV_BAR_TAG
 import net.sigmabeta.sage.ui.navscaffold.NAV_RAIL_TAG
 import net.sigmabeta.sage.ui.navscaffold.ShellChrome
@@ -806,31 +805,6 @@ class SageTabShellTest {
 
         runOnIdle { harness.navigator!!.back() }
         settle()
-        runOnIdle { assertEquals(1, harness.outerBacks) }
-    }
-
-    @Test
-    fun `desktop backKeys emission runs the back policy`() = runComposeUiTest {
-        val backKeys = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-        val harness = setupHarness(platformBack = DesktopShellPlatformBack(backKeys))
-
-        runOnIdle { assertTrue(backKeys.tryEmit(Unit)) }
-        settle()
-        runOnIdle { assertEquals(1, harness.outerBacks) }
-
-        runOnIdle { harness.navigator!!.push(HomeDetail) }
-        settle()
-        runOnIdle { assertTrue(backKeys.tryEmit(Unit)) }
-        settle()
-        onNodeWithText("Home root").assertIsDisplayed()
-        onNodeWithText("Home detail").assertDoesNotExist()
-
-        navItem("Browse").performClick()
-        settle()
-        runOnIdle { assertTrue(backKeys.tryEmit(Unit)) }
-        settle()
-        onNodeWithText("Home root").assertIsDisplayed()
-        navItem("Home").assertIsSelected()
         runOnIdle { assertEquals(1, harness.outerBacks) }
     }
 
