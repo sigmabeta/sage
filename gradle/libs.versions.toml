@@ -2,7 +2,7 @@
 adaptive = "1.3.0"
 adaptiveNavigation = "1.4.0"
 androidDesugarJdkLibs = "2.1.5"
-androidGradlePlugin = "9.5.1"
+androidGradlePlugin = "9.5.3"
 # The animal-sniffer checker (mojohaus) that sage.jvm runs to check a plain JVM module against Android's API.
 animalSniffer = "1.29.2"
 androidxActivity = "1.13.0"
@@ -50,12 +50,12 @@ composeMultiplatformMaterial3 = "1.12.0-alpha03"
 composeHotReload = "1.3.0"
 # 2.0 alpha on purpose: the 1.x plugin calls ReportingExtension.file(String), which Gradle deprecates
 # and removes in Gradle 10. 2.x moved to the dev.detekt group and plugin id.
-detekt = "2.0.0-alpha.7"
+detekt = "2.0.0-alpha.8"
 # dbus-java — desktop JVM D-Bus bindings (core plus the native unixsocket transport).
 dbusJava = "5.0.0"
 # The Build Scan plugin sage-settings brings, to SAGE and to every app.
-develocity = "4.4.2"
-ktlintGradle = "14.2.0"
+develocity = "4.6.2"
+ktlintGradle = "15.0.1"
 # Pins the ktlint engine used by the Gradle plugin to the version the old ktlint-check.sh
 # downloaded, so switching to Gradle doesn't change the active ruleset.
 ktlintTool = "1.8.0"
@@ -75,18 +75,18 @@ kotlinxSerialization = "1.13.0"
 # Ktor — HTTP server (apps/server) + JS client (apps/js → server). 3.x is built for K2 and works
 # on Kotlin 2.5.x. Server uses ktor-server-netty + content-negotiation + partial-content (Range)
 # + status-pages + cors + call-logging; client uses ktor-client-js + content-negotiation.
-ktor = "3.6.1"
+ktor = "3.6.3"
 # Logback — SLF4J backend Ktor uses for its own logging. Classic, not slim, since this is a
 # server deployment where one extra MB doesn't matter for one extra dep.
 logback = "1.6.7"
 # SLF4J binding for standalone JVM tools without a logging backend. Should match the slf4j-api
-# version Ktor resolves (via ktor-server-core's `api` dependency, currently 2.0.17).
-slf4j = "2.0.17"
+# version Ktor resolves (via ktor-server-core's `api` dependency, currently 2.0.20).
+slf4j = "2.0.20"
 # Micrometer — the metrics backend Ktor's Micrometer plugin and this repo's exposition use. Pinned
-# to the 1.17 line, the one ktor-server-metrics-micrometer 3.6.1 is built against; the patch is the
+# to the 1.17 line, the one ktor-server-metrics-micrometer 3.6.3 is built against; the patch is the
 # newest on that line. Micrometer's own release train moves faster than Ktor's.
-micrometer = "1.17.3"
-ksp = "2.3.14"
+micrometer = "1.17.4"
+ksp = "2.3.16"
 # licensePlugin = "0.9.8" # No support for AGP 9 yet
 material = "1.14.0"
 mavericks = "3.1.1"
