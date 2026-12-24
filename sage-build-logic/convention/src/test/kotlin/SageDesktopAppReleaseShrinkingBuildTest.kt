@@ -272,7 +272,7 @@ class SageDesktopAppReleaseShrinkingBuildTest {
 
     @Test
     fun `Commons Logging logs to SLF4J in a shrunk app that has it`() {
-        val output = loggedWith("org.slf4j:slf4j-api:2.0.17", "org.slf4j:slf4j-simple:2.0.17")
+        val output = loggedWith("org.slf4j:slf4j-api:2.0.20", "org.slf4j:slf4j-simple:2.0.20")
 
         // Commons Logging's factory for SLF4J adds its marker.
         assertEquals("[main] ERROR com.example.desktop.Main -  COMMONS-LOGGING a message", output.trim())
