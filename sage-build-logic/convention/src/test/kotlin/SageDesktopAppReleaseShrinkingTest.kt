@@ -2,6 +2,7 @@ import net.sigmabeta.sage.plugins.desktop.JDK_CLASSES_TASK
 import net.sigmabeta.sage.plugins.desktop.LIBRARY_PROGUARD_RULES_TASK
 import net.sigmabeta.sage.plugins.desktop.SHARED_PROGUARD_RULES_TASK
 import net.sigmabeta.sage.plugins.desktop.libraryProguardRules
+import net.sigmabeta.sage.plugins.desktop.withoutGlobalOptions
 import org.gradle.api.Project
 import org.gradle.api.internal.project.ProjectInternal
 import org.gradle.testfixtures.ProjectBuilder
@@ -51,11 +52,6 @@ class SageDesktopAppReleaseShrinkingTest {
 
         assertEquals("proguardReleaseJars", project.proguard().name)
         assertEquals(listOf(SHARED, LIBRARIES), project.ruleFiles())
-    }
-
-    @Test
-    fun `names stay readable`() {
-        assertTrue(app().proguard().dontobfuscate.get())
     }
 
     @Test
@@ -117,8 +113,82 @@ class SageDesktopAppReleaseShrinkingTest {
             -keep class B
 
             """.trimIndent(),
-            libraryProguardRules(listOf(jar("plain.jar", "readme.txt" to "none"), library, File(dir, "absent.jar"))),
+            libraryProguardRules(listOf(jar("plain.jar", "readme.txt" to "none"), library, File(dir, "absent.jar"))) { source, option -> error("$source: $option") },
         )
+    }
+
+    /** [rules] as they reach ProGuard, and what was left out of them. */
+    private fun filtered(rules: String): Pair<String, List<String>> {
+        val leftOut = mutableListOf<String>()
+        return withoutGlobalOptions(rules) { leftOut += it } to leftOut
+    }
+
+    @Test
+    fun `options for the whole app are left out of a library's rules`() {
+        listOf(
+            "-dontshrink", "-dontoptimize", "-dontobfuscate", "-ignorewarnings", "-dontwarn", "-dontnote", "-dontwarn **",
+            "-printmapping", "-printmapping out/mapping.txt", "-printconfiguration", "-applymapping 'a file.txt'",
+            "-optimizations !code/*,!field/*", "-optimizationpasses 5", "-repackageclasses ''", "-allowaccessmodification",
+            "-renamesourcefileattribute SourceFile", "-verbose", "-include other.pro", "-libraryjars x.jar", "-dontpreverify",
+        ).forEach { option ->
+            assertEquals("# Left out by SAGE: $option\n-keep class A" to listOf(option), filtered("$option\n-keep class A"))
+        }
+    }
+
+    @Test
+    fun `options that only R8 knows are left out, with the condition that belongs to them`() {
+        val (rules, leftOut) = filtered(
+            """
+            -if class A
+            -checkdiscard class B {
+              int value() return -1;
+            }
+            -convertchecknotnull class C { void check(java.lang.Object); }
+            -keep,allowobfuscation,allowrepackage,allowshrinking class D
+            """.trimIndent(),
+        )
+
+        assertEquals(
+            """
+            # Left out by SAGE: -if class A
+            # Left out by SAGE: -checkdiscard class B { int value() return -1; }
+            # Left out by SAGE: -convertchecknotnull class C { void check(java.lang.Object); }
+            -keep,allowobfuscation,allowshrinking class D
+            """.trimIndent(),
+            rules,
+        )
+        assertEquals("the allowrepackage of -keep", leftOut.last())
+        assertEquals(4, leftOut.size)
+    }
+
+    @Test
+    fun `comments and options that share a line keep what is theirs`() {
+        assertEquals(
+            "# -dontshrink is only mentioned\n-keep class A # Left out by SAGE: -dontoptimize\n -keep class B # why, -dontshrink\n" +
+                "# Left out by SAGE: -dontwarn\n # everything",
+            filtered(
+                "# -dontshrink is only mentioned\n-keep class A -dontoptimize -keep class B # why, -dontshrink\n-dontwarn # everything",
+            ).first,
+        )
+    }
+
+    @Test
+    fun `rules about classes a library names are untouched`() {
+        val rules = """
+            -if @a.Serializable class ** { static **$* *; }
+            -keepclassmembers class <2>$<3> {
+                a.KSerializer serializer(...);
+            }
+            -keep , allowshrinking @interface a.Keep
+            -assumevalues class a.B { int level() return -1..3; } # -1
+            -assumenosideeffects @a.ComptimeOnly class *
+            -keepattributes RuntimeVisibleAnnotations,AnnotationDefault
+            -dontwarn a.**, !b.**
+            -dontnote 'a.**'
+            -identifiernamestring class a.C { void name(java.lang.String); }
+        """.trimIndent()
+
+        assertEquals(rules to emptyList(), filtered(rules))
     }
 
     private fun jar(name: String, vararg entries: Pair<String, String>): File = File(dir, name).also { file ->

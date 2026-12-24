@@ -66,7 +66,8 @@ internal abstract class SageProguardRulesTask : DefaultTask() {
 
 /**
  * Collects the rules in [jars] into one file. Libraries ship them in `META-INF/proguard`, where R8 finds them by itself;
- * ProGuard and Compose Desktop read none of them. An app that must leave a library's rules out sets [jars] itself.
+ * ProGuard and Compose Desktop read none of them. An option that would hold for the whole app is left out with a warning
+ * ([withoutGlobalOptions]). An app that must leave a library's rules out sets [jars] itself.
  */
 @CacheableTask
 abstract class CollectLibraryProguardRules : DefaultTask() {
@@ -79,12 +80,22 @@ abstract class CollectLibraryProguardRules : DefaultTask() {
 
     @TaskAction
     fun collect() {
-        outputFile.get().asFile.writeText(libraryProguardRules(jars.files))
+        outputFile.get().asFile.writeText(
+            libraryProguardRules(jars.files) { source, option ->
+                logger.warn(
+                    "$source: left out '$option', which a library can't set for the whole app or ProGuard doesn't know. " +
+                        "If the app needs it, put it in $APP_PROGUARD_RULES_FILE.",
+                )
+            },
+        )
     }
 }
 
-/** The rules files in [jars], each under a comment that names where it comes from. */
-internal fun libraryProguardRules(jars: Iterable<File>): String = buildString {
+/**
+ * The rules files in [jars], each under a comment that names where it comes from. [leftOut] is told the source and the
+ * text of every option that is left out.
+ */
+internal fun libraryProguardRules(jars: Iterable<File>, leftOut: (String, String) -> Unit): String = buildString {
     appendLine("# The ProGuard rules the app's libraries ship.")
     jars.filter { it.isFile }.forEach { jar ->
         ZipFile(jar).use { zip ->
@@ -92,9 +103,11 @@ internal fun libraryProguardRules(jars: Iterable<File>): String = buildString {
                 .filter { !it.isDirectory && it.name.startsWith(LIBRARY_RULES_DIRECTORY) }
                 .sortedBy { it.name }
                 .forEach { entry ->
+                    val source = "${jar.name}: ${entry.name}"
+                    val rules = zip.getInputStream(entry).use { it.readBytes().toString(Charsets.UTF_8) }.trimEnd()
                     appendLine()
-                    appendLine("# ${jar.name}: ${entry.name}")
-                    appendLine(zip.getInputStream(entry).use { it.readBytes().toString(Charsets.UTF_8) }.trimEnd())
+                    appendLine("# $source")
+                    appendLine(withoutGlobalOptions(rules) { leftOut(source, it) })
                 }
         }
     }
@@ -190,6 +203,8 @@ internal fun Project.configureDesktopReleaseShrinking(optimize: Provider<Boolean
         proguard.configure {
             val jdk = javaHome
             if (!optimize.get()) dontoptimize.set(true)
+            // Compose tracks the JDK by its path alone, so an update in the same folder would leave the old result.
+            inputs.files(jdk.map { File(it, "release") }).withPropertyName("jdkRelease").withPathSensitivity(PathSensitivity.NONE)
             configurationFiles.from(sharedRules.flatMap { it.outputFile }, libraryRules.flatMap { it.outputFile })
             if (appRules.exists()) configurationFiles.from(appRules)
             configurationFiles.from(

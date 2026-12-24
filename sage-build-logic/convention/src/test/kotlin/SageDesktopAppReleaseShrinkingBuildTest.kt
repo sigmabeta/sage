@@ -100,7 +100,8 @@ class SageDesktopAppReleaseShrinkingBuildTest {
         write("proguard-rules.pro", "-keep class com.example.desktop.KeptByApp")
         ZipOutputStream(File(dir, "library.jar").outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("META-INF/proguard/library.pro"))
-            zip.write("-keep class com.example.desktop.KeptByLibrary\n".toByteArray())
+            // The options for the whole app would undo the shrinking or, being R8's, stop ProGuard.
+            zip.write("-dontshrink\n-keep class com.example.desktop.KeptByLibrary\n-checkdiscard class A\n".toByteArray())
             zip.closeEntry()
         }
     }
@@ -130,6 +131,7 @@ class SageDesktopAppReleaseShrinkingBuildTest {
 
         val result = shrink(JDK)
 
+        assertTrue("library.jar: META-INF/proguard/library.pro: left out '-dontshrink'" in result.output, result.output)
         // Without the shared rule for Conscrypt, ProGuard would have failed on the missing class.
         assertEquals(setOf("Main", "Used", "KeptByApp", "KeptByLibrary"), shrunkClasses())
         val output = run()
@@ -139,10 +141,11 @@ class SageDesktopAppReleaseShrinkingBuildTest {
     }
 
     @Test
-    fun `a JDK without jmods has its classes exported once`() {
+    fun `a JDK without jmods has its classes exported once, and again when it is updated`() {
         project()
         val jdk = File(dir, "jdk").apply { mkdirs() }
-        JDK.listFiles().orEmpty().filter { it.name != "jmods" }.forEach {
+        val release = File(JDK, "release").copyTo(File(jdk, "release"))
+        JDK.listFiles().orEmpty().filter { it.name != "jmods" && it.name != "release" }.forEach {
             Files.createSymbolicLink(File(jdk, it.name).toPath(), it.toPath())
         }
 
@@ -153,6 +156,12 @@ class SageDesktopAppReleaseShrinkingBuildTest {
         assertTrue("Reusing configuration cache." in second.output, second.output)
         assertEquals(TaskOutcome.UP_TO_DATE, second.task(":$JDK_CLASSES_TASK")?.outcome)
         assertEquals(TaskOutcome.UP_TO_DATE, second.task(":proguardReleaseJars")?.outcome)
+
+        // The JDK is updated in its folder, as a distribution's package does.
+        release.appendText("BUILD_INFO=\"another build\"\n")
+        val updated = shrink(jdk)
+        assertEquals(TaskOutcome.SUCCESS, updated.task(":$JDK_CLASSES_TASK")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, updated.task(":proguardReleaseJars")?.outcome)
     }
 
     private companion object {

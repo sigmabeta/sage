@@ -688,7 +688,9 @@ rpm goes from 53 MB to 36 MB. ProGuard reads:
 - Compose's own rules;
 - SAGE's shared rules, about optional classes that libraries mention and the app doesn't have;
 - the rules libraries ship in `META-INF/proguard`, such as Room's and the bundled SQLite's. Compose ignores them;
-  `collectLibraryProguardRules` gathers them from the runtime classpath;
+  `collectLibraryProguardRules` gathers them from the runtime classpath. As in an Android build, a library can't set an
+  option for the whole app, such as `-dontshrink`, `-ignorewarnings` or a `-dontwarn` without class names. Such an
+  option is left out with a warning that names the jar, and so is one that only R8 knows, which would stop ProGuard;
 - the module's `proguard-rules.pro`, when it exists.
 
 An app's `proguard-rules.pro` holds only what is specific to the app: a class that only reflection, a service loader or
