@@ -12,6 +12,7 @@ import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -55,12 +56,17 @@ fun TextFieldListItem(
     padding: PaddingValues,
 ) {
     val state = remember(model.id, model.resetKey) { TextFieldState(model.text) }
-    val reporter = remember(state) { TypedTextReporter(model.text) }
+    val reporter = remember(model.id) { TypedTextReporter() }
     SideEffect {
+        reporter.follow(state)
         reporter.onTyped = { text -> actionSink.sendAction(SageAction.TextFieldChanged(model.id, text)) }
     }
     LaunchedEffect(state) {
-        snapshotFlow { state.text.toString() }.collect { reporter.report(it) }
+        snapshotFlow { state.text.toString() }.collect { reporter.reportField() }
+    }
+    DisposableEffect(reporter) {
+        // An undo in the frame the row leaves in: the collector above is cancelled before it hears of it.
+        onDispose { reporter.reportField() }
     }
     val focusManager = LocalFocusManager.current
     val placeholderContent: (@Composable () -> Unit)? = if (model.placeholder.isNotBlank()) {
@@ -92,7 +98,7 @@ fun TextFieldListItem(
         onKeyboardAction = {
             if (model.submitOnDone) {
                 // An undo just before Done may not have been reported yet.
-                reporter.report(state.text.toString())
+                reporter.reportField()
                 actionSink.sendAction(SageAction.TextFieldDone(model.id))
             } else {
                 focusManager.moveFocus(FocusDirection.Down)

@@ -11,6 +11,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -21,6 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -294,6 +300,35 @@ class SearchScreenTest {
             waitForIdle()
             assertEquals("hello", shown())
         }
+    }
+
+    @Test
+    fun `an undo in the frame where the field leaves is still reported`() = runComposeUiTest {
+        val typed = mutableListOf<String>()
+        val undo = mutableListOf<KeyEvent>()
+        var takeUndo = true
+        var shown by mutableStateOf(true)
+        var inFrame by mutableStateOf<(() -> Unit)?>(null)
+        setContent {
+            LaunchedEffect(inFrame) { inFrame?.let { work -> withFrameNanos { work() } } }
+            // Takes the key event the test API makes, so the test can send it in a frame.
+            Box(Modifier.onPreviewKeyEvent { event -> takeUndo.also { if (it) undo += event } }) {
+                MaterialTheme { if (shown) TestField("hello") { typed += it } }
+            }
+        }
+        onNode(hasSetTextAction()).performTextInput("!")
+        waitForIdle()
+        val modifier = if (System.getProperty("os.name").orEmpty().startsWith("Mac")) Key.MetaLeft else Key.CtrlLeft
+        onNode(hasSetTextAction()).performKeyInput { withKeyDown(modifier) { pressKey(Key.Z) } }
+        waitForIdle()
+        takeUndo = false
+        val root = onNode(hasSetTextAction()).fetchSemanticsNode().root!!
+        inFrame = {
+            assertTrue(root.sendKeyEvent(undo.single { it.key == Key.Z && it.type == KeyEventType.KeyDown }))
+            shown = false
+        }
+        waitForIdle()
+        assertEquals(listOf("hello!", "hello"), typed.toList())
     }
 
     @Test

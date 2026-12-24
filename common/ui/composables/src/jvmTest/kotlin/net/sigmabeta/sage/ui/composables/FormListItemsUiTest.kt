@@ -14,9 +14,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -76,6 +78,9 @@ class FormListItemsUiTest {
     /** While set, takes the next press of Z instead of the field. */
     private var takeUndo: ((KeyEvent) -> Unit)? = null
 
+    /** Runs once, in the next frame. */
+    private var inFrame by mutableStateOf<(() -> Unit)?>(null)
+
     private data object Continue : SageAction()
     private data object UseAnotherAccount : SageAction()
 
@@ -86,6 +91,7 @@ class FormListItemsUiTest {
                 stringProvider = MapStringProvider(SageComponentStrings.english) { it.toString() },
                 renderers = renderers,
             ) {
+                LaunchedEffect(inFrame) { inFrame?.let { work -> withFrameNanos { work() } } }
                 Box(
                     Modifier.onPreviewKeyEvent { event ->
                         val take = takeUndo.takeIf { event.type == KeyEventType.KeyDown && event.key == Key.Z }
@@ -246,19 +252,37 @@ class FormListItemsUiTest {
      * input lets some run, so this takes the key event it makes before the field sees it, and sends that itself.
      */
     private fun ComposeUiTest.undoAnd(next: () -> Unit) {
+        val undo = takeUndo()
+        runOnUiThread {
+            undo()
+            next()
+        }
+    }
+
+    /** As [undoAnd], in a frame callback. The same frame goes on to recompose before any coroutine runs. */
+    private fun ComposeUiTest.undoInFrameAnd(next: () -> Unit) {
+        val undo = takeUndo()
+        inFrame = {
+            undo()
+            next()
+        }
+    }
+
+    /** Has the test API make an undo key event, takes it before the field sees it, and returns how to send it. */
+    private fun ComposeUiTest.takeUndo(): () -> Unit {
         val root = onNode(hasSetTextAction()).fetchSemanticsNode().root!!
         val undo = mutableListOf<KeyEvent>()
         takeUndo = { undo += it }
         onNode(hasSetTextAction()).performKeyInput { withKeyDown(UNDO_MODIFIER) { pressKey(Key.Z) } }
         waitForIdle()
         takeUndo = null
-        runOnUiThread {
-            assertTrue(root.sendKeyEvent(undo.single()))
-            next()
-        }
+        return { assertTrue(root.sendKeyEvent(undo.single())) }
     }
 
-    private fun ComposeUiTest.assertUndoIsReportedForTheOldField(key: ((ListModel) -> Any)?) {
+    private fun ComposeUiTest.assertUndoIsReportedForTheOldField(
+        key: ((ListModel) -> Any)?,
+        undoWith: ComposeUiTest.(() -> Unit) -> Unit = { undoAnd(it) },
+    ) {
         models = listOf(TextFieldListModel(id = 1L, label = "Username", text = "first"))
         setContent {
             TestTheme {
@@ -272,7 +296,7 @@ class FormListItemsUiTest {
         onNode(hasSetTextAction()).performTextInput("X")
         waitForIdle()
         sent.clear()
-        undoAnd { models = listOf(TextFieldListModel(id = 2L, label = "Server", text = "second")) }
+        undoWith { models = listOf(TextFieldListModel(id = 2L, label = "Server", text = "second")) }
         waitForIdle()
         assertEquals("second", editableText())
         assertEquals(listOf<SageAction>(SageAction.TextFieldChanged(1L, "first")), sent)
@@ -290,6 +314,41 @@ class FormListItemsUiTest {
     @Test
     fun `an undo just before a list row is replaced by another is reported for the old one`() = runComposeUiTest {
         assertUndoIsReportedForTheOldField(key = { it.dataId })
+    }
+
+    @Test
+    fun `an undo in the frame where a list row becomes another field is reported`() = runComposeUiTest {
+        assertUndoIsReportedForTheOldField(key = null) { undoInFrameAnd(it) }
+    }
+
+    @Test
+    fun `an undo in the frame where a list row is replaced by another is reported`() = runComposeUiTest {
+        assertUndoIsReportedForTheOldField(key = { it.dataId }) { undoInFrameAnd(it) }
+    }
+
+    @Test
+    fun `an undo in the frame where the app resets the text is not reported`() = runComposeUiTest {
+        val initial = TextFieldListModel(id = 1L, label = "Username", text = "seed")
+        show(initial)
+        onNode(hasSetTextAction()).performTextInput("X")
+        waitForIdle()
+        sent.clear()
+        undoInFrameAnd { models = listOf(initial.copy(text = "replaced", resetKey = 1)) }
+        waitForIdle()
+        assertEquals("replaced", editableText())
+        assertTrue(sent.isEmpty(), "Sent actions: $sent")
+
+        onNode(hasSetTextAction()).performTextInput("!")
+        waitForIdle()
+        undoInFrameAnd { models = emptyList() }
+        waitForIdle()
+        assertEquals(
+            listOf<SageAction>(
+                SageAction.TextFieldChanged(1L, "replaced!"),
+                SageAction.TextFieldChanged(1L, "replaced"),
+            ),
+            sent,
+        )
     }
 
     @Test

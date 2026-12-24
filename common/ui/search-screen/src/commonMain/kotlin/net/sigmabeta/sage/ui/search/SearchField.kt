@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -89,6 +90,10 @@ fun SearchField(
         LaunchedEffect(Unit) {
             // Undo and redo, which skip input transformations.
             snapshotFlow { state.field.text.toString() }.collect { state.onEdit(it) }
+        }
+        DisposableEffect(state) {
+            // One in the frame the field leaves in: the collector above is cancelled before it hears of it.
+            onDispose { state.onEdit(state.field.text.toString()) }
         }
         val shown = state.field.text.toString()
         LaunchedEffect(text, shown) {
