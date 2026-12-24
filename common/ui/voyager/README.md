@@ -36,8 +36,13 @@ builds a fresh view model.
   covered) and `LocalSavedStateRegistryOwner`, replacing Voyager's for `content`. Every screen's
   saved state, covered ones included, is written when the host saves its state or stops (an
   Activity saves before stopping below API 28 and after from 28), and restored after process death.
-- Voyager's "screen left the stack" signal is keyed only by `screen.key`; `ScreenStoreRouter` in
-  `HostScopedScreenStore.kt` documents how it is attributed to a host and a navigator.
+- Voyager's "screen left the stack" signal is keyed only by `screen.key`, so on Android it only releases
+  stores whose own navigator has dropped the screen. The same screen in another tab, hidden or not, or
+  in another Activity keeps its store. Each navigator's stores are also checked whenever one of its
+  screens shows or hides, and released when Voyager disposes that navigator. `ScreenStoreRouter` in
+  `HostScopedScreenStore.kt` has the rules.
+- A navigator with `disposeSteps = false`, as Voyager's `TabNavigator`, keeps the store of a screen it
+  replaced until the navigator goes, on every target.
 - On JVM and JS `NavigatorScreenStores` keeps the store by navigator and `screen.key`, and clears it
   when Voyager disposes the navigator for good.
 - On every target a popped screen's store is cleared once the screen has left composition, so after its
@@ -102,7 +107,7 @@ previews.
 (`runComposeUiTest`) on the desktop host. `HostScopedScreenStoreTest` runs the Android store with
 stand-in hosts: two hosts alive at once where one finishes, host recreation, a Fragment-style view
 coming back, one key in two navigators, saving covered screens, pops, a screen pushed again during its
-exit, nested navigators, and a root's screen-scope
+exit, a tab reset while another tab's pop slides, nested navigators, and a root's screen-scope
 store set up beside its own one. The specs also compile into
 `androidDeviceTest`, which adds `ActivityRelaunchTest`: two real Activities, a `CLEAR_TASK`
 relaunch in one process, through the public wrapper. Device tests run instrumented only; the JS

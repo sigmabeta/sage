@@ -55,6 +55,7 @@ import kotlin.test.assertSame
  * navigator. Desktop Voyager disposes a navigator's screens whenever it leaves composition, which
  * is what an Activity being destroyed for good does on Android.
  */
+@Suppress("LargeClass") // One set of stand-in hosts and navigators serves every case.
 @OptIn(ExperimentalTestApi::class, InternalVoyagerApi::class)
 class HostScopedScreenStoreTest {
     private class TrackedViewModel : ViewModel() {
@@ -140,7 +141,9 @@ class HostScopedScreenStoreTest {
 
         @Composable
         override fun Content() {
-            val host = localHost.current
+            val activity = localHost.current
+            // Every screen looks its Activity up for itself, and gets an object of its own for it.
+            val host = remember(activity) { object : ScreenStoreHost by activity {} }
             HostScopedScreenStore(host, this) {
                 val viewModel = viewModel { TrackedViewModel() }
                 log.record(localLabel.current, argument, viewModel, LocalLifecycleOwner.current.lifecycle)
@@ -787,6 +790,123 @@ class HostScopedScreenStoreTest {
             runOnIdle { outer.popUntilRoot() }
             waitForIdle()
             assertEquals(1, log.single("host", "inner").clearedCount)
+        }
+
+    /** Shows one of [shells] as a tab: hiding it leaves its navigator, and its stores, alone. */
+    @Composable
+    private fun Tabs(shells: List<ExitingHost>) {
+        Navigator(
+            screens = listOf(TabsScreen),
+            disposeBehavior = NavigatorDisposeBehavior(disposeNestedNavigators = false),
+        ) {
+            shells.forEach { key(it) { it.Content() } }
+        }
+    }
+
+    @Test
+    fun `a tab reset during another tab's pop releases only what it dropped`() = runComposeUiTest {
+        val log = Log()
+        val host = FakeHost("host")
+        val shared = Destination("shared", log)
+        val left = ExitingHost(host, "left", Destination("a", log))
+        val right = ExitingHost(host, "right", Destination("b", log))
+        var shown by mutableStateOf(listOf(left))
+        setContent { Tabs(shown) }
+        waitForIdle()
+        runOnIdle { left.navigator.push(shared) }
+        waitForIdle()
+        runOnIdle { shown = listOf(right) }
+        waitForIdle()
+        runOnIdle { right.navigator.push(shared) }
+        waitForIdle()
+        runOnIdle { right.popKeepingShown() }
+        waitForIdle()
+        assertEquals(0, log.single("left", "shared").clearedCount, "still in the hidden tab's stack")
+
+        // The left tab comes back at its root: a new navigator with the same key, whose saver disposes
+        // the screens above the root before it is composed. The right tab's copy still slides out.
+        val reset = ExitingHost(host, "left", Destination("a", log))
+        runOnIdle {
+            left.navigator.dispose(shared)
+            shown = listOf(right, reset)
+        }
+        waitForIdle()
+        assertEquals(1, log.single("left", "shared").clearedCount, "the reset tab's copy")
+        assertEquals(0, log.single("right", "shared").clearedCount, "still shown")
+
+        runOnIdle { right.finishExit() }
+        waitForIdle()
+        assertEquals(1, log.single("left", "shared").clearedCount)
+        assertEquals(1, log.single("right", "shared").clearedCount)
+        assertEquals(0, log.single("right", "b").clearedCount)
+    }
+
+    @Test
+    fun `a screen popped just before the host is recreated is released`() = runComposeUiTest {
+        val log = Log()
+        val a = Destination("a", log)
+        val b = Destination("b", log)
+        val before = FakeHost("host")
+        val after = FakeHost("host", before.storeOwner)
+        var current by mutableStateOf(before)
+        var shown by mutableStateOf(true)
+        var saved: Map<String, List<Any?>>? = null
+        lateinit var registry: SaveableStateRegistry
+        lateinit var navigator: Navigator
+        setContent {
+            if (shown) {
+                registry = remember { SaveableStateRegistry(saved) { true } }
+                CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                    Host(current, a) { navigator = it }
+                }
+            }
+        }
+        runOnIdle { navigator.push(b) }
+        waitForIdle()
+
+        // All before the next recomposition, so nothing sees the pop until the host is recreating.
+        runOnIdle {
+            navigator.pop()
+            saved = registry.performSave().deepCopy()
+            before.isChangingConfigurations = true
+            before.moveTo(Lifecycle.State.DESTROYED)
+            shown = false
+        }
+        waitForIdle()
+        runOnIdle {
+            current = after
+            shown = true
+        }
+        waitForIdle()
+        assertEquals(listOf(a.key), navigator.items.map { it.key })
+        assertEquals(1, log.single("host", "b").clearedCount, "the popped screen")
+        assertEquals(0, log.single("host", "a").clearedCount, "the root carries on")
+    }
+
+    @Test
+    fun `a navigator that does not dispose what it replaces keeps the store of a hidden screen`() =
+        runComposeUiTest {
+            val log = Log()
+            val host = FakeHost("host")
+            val a = Destination("a", log)
+            val b = Destination("b", log)
+            lateinit var navigator: Navigator
+            setContent {
+                CompositionLocalProvider(localHost provides host, localLabel provides host.name) {
+                    // As Voyager's own TabNavigator does.
+                    Navigator(screens = listOf(a), disposeBehavior = NavigatorDisposeBehavior(disposeSteps = false)) {
+                        navigator = it
+                        CurrentScreen()
+                    }
+                }
+            }
+            waitForIdle()
+            runOnIdle { navigator.replaceAll(b) }
+            waitForIdle()
+            assertEquals(0, log.single("host", "a").clearedCount)
+            runOnIdle { navigator.replaceAll(a) }
+            waitForIdle()
+            assertEquals(0, log.single("host", "a").clearedCount, "one view model across both visits")
         }
 
     private object TabsScreen : Screen {
