@@ -38,18 +38,22 @@ builds a fresh view model.
   Activity saves before stopping below API 28 and after from 28), and restored after process death.
 - Voyager's "screen left the stack" signal is keyed only by `screen.key`; `ScreenStoreRouter` in
   `HostScopedScreenStore.kt` documents how it is attributed to a host and a navigator.
-- On JVM and JS the store hangs off a Voyager `ScreenModel` keyed by `screen.key`.
+- On JVM and JS `NavigatorScreenStores` keeps the store by navigator and `screen.key`. It is cleared
+  once the popped screen has left composition, so after its exit animation, or when Voyager
+  disposes the navigator for good.
 - **Within one navigator, `key` defines "the same screen".** Two arguments of one destination need
-  two keys, or they share a store. On Android, the same key in two navigators of one host (say one
-  detail screen pushed in two tabs) gets a store in each, like each tab's own saved UI state; on
-  JVM and JS they share one.
+  two keys, or they share a store. The same key in two navigators (say one detail screen pushed in
+  two tabs, or shown in two desktop windows) gets a store in each, like each tab's own saved UI state.
 
 What this does not cover, because it is Voyager's and still process-wide by key: an app calling
 Voyager's `rememberScreenModel` or `LifecycleEffectOnce` directly, navigator-scoped screen models,
 and anything that reads `LocalLifecycleOwner` between the navigator and this wrapper (it sees
-Voyager's owner). On JVM and JS, two windows showing the same keys would share a store. The Android
-store reads Voyager's `@InternalVoyagerApi` `Navigator.key`, the one identity a navigator keeps
-across its host's recreation, so a Voyager upgrade should re-run this module's tests.
+Voyager's owner). Disposing a screen also makes Voyager drop the screen models, and in the same
+navigator the `saveableState`, of every screen whose key begins with the disposed one's (`item/1` and
+`item/10`). The stores here match whole keys and `:common:ui:tab-shell` keeps its screens' saved state
+itself; with a bare `Navigator`, end a key's arguments with a character they cannot contain. Every
+target's store reads Voyager's `@InternalVoyagerApi` `Navigator.key`, the one identity a navigator
+keeps when it is restored as a new instance, so a Voyager upgrade should re-run this module's tests.
 
 ## `rememberScreenScopeViewModelStoreOwner(screen)`
 
@@ -69,9 +73,8 @@ Navigator(ListRoot) { navigator ->
 ```
 
 It follows the per-screen store's rules: on Android it is per host and navigator slot (its slot is
-saved where it is called) and survives Activity recreation; on JVM and JS it is a `ScreenModel`
-keyed by `screen.key`. It is cleared once, with `screen`'s own store, when Voyager disposes
-`screen`. `:common:ui:tab-shell` uses it for each tab's root and exposes it as
+saved where it is called) and survives Activity recreation; on JVM and JS it is
+per navigator. It is cleared once, with `screen`'s own store, when `screen` leaves the stack. `:common:ui:tab-shell` uses it for each tab's root and exposes it as
 `shellTabViewModelStoreOwner()`.
 
 ## `ScreenLifecycleEffect(actionSink)`

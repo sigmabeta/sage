@@ -31,6 +31,7 @@ import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 
 /** The same screen (same key) on two tabs' stacks, including while a tab switch shows both. */
@@ -306,6 +307,48 @@ class SageTabShellSharedScreenTest {
         settle()
 
         onNodeWithText("Shared in b: 5").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a screen open on two tabs has a view model on each, and a tab's reset clears only its own`() =
+        runComposeUiTest {
+            val harness = setupShell()
+            pushSharedOnA(harness, count = 0)
+            val onA = runOnIdle { harness.shown.getValue("a").viewModel }
+            select(harness, "b")
+            pushShared(harness, "b", count = 0)
+            val onB = runOnIdle { harness.shown.getValue("b").viewModel }
+            assertNotSame(onA, onB)
+
+            // Tab a reopens at its root while tab b, still showing its copy, animates out and back in.
+            mainClock.autoAdvance = false
+            runOnIdle { harness.navigator.selectTab("a") }
+            mainClock.advanceTimeBy(MID_SWITCH_MS)
+            runOnIdle { harness.navigator.selectTab("b") }
+            mainClock.autoAdvance = true
+            settle()
+
+            onNodeWithText("Shared in b: 0").assertIsDisplayed()
+            runOnIdle {
+                assertSame(onB, harness.shown.getValue("b").viewModel)
+                assertEquals(0, onB.clearedCount, "tab b still shows its copy")
+                assertEquals(1, onA.clearedCount, "tab a dropped its copy")
+            }
+        }
+
+    @Test
+    fun `every view model is cleared once when the shell goes away`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 0)
+        val onA = runOnIdle { harness.shown.getValue("a").viewModel }
+        select(harness, "b")
+        pushShared(harness, "b", count = 0)
+        val onB = runOnIdle { harness.shown.getValue("b").viewModel }
+
+        runOnIdle { harness.isShown = false }
+        settle()
+
+        runOnIdle { assertEquals(listOf(1, 1), listOf(onA.clearedCount, onB.clearedCount)) }
     }
 
     /**

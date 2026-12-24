@@ -2,6 +2,7 @@ package net.sigmabeta.sage.ui.voyager
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -151,5 +152,74 @@ class PerScreenViewModelStoreTest {
         assertNotSame(log.distinct("a").single(), log.distinct("b").single())
         assertTrue(log.distinct("a").single().clearedCount == 0)
         assertSame(log.distinct("a").single(), log.seen.getValue("a").last())
+    }
+
+    @Test
+    fun `popping a screen keeps the ViewModel of one whose key begins with its key`() = runComposeUiTest {
+        val log = Log()
+        lateinit var navigator: Navigator
+        setContent {
+            Navigator(Destination("10", log)) {
+                navigator = it
+                it.lastItem.Content()
+            }
+        }
+        navigator.push(Destination("1", log))
+        waitForIdle()
+        navigator.pop()
+        waitForIdle()
+
+        assertEquals(1, log.distinct("1").single().clearedCount)
+        assertEquals(0, log.distinct("10").single().clearedCount)
+    }
+
+    @Test
+    fun `popping several screens at once clears the covered ones too`() = runComposeUiTest {
+        val log = Log()
+        lateinit var navigator: Navigator
+        setContent {
+            Navigator(Destination("a", log)) {
+                navigator = it
+                it.lastItem.Content()
+            }
+        }
+        listOf("b", "c", "d").forEach {
+            navigator.push(Destination(it, log))
+            waitForIdle()
+        }
+        navigator.popUntil { it.key == "destination-a" }
+        waitForIdle()
+
+        assertEquals(listOf(0, 1, 1, 1), listOf("a", "b", "c", "d").map { log.distinct(it).single().clearedCount })
+    }
+
+    /** Two windows of one app compose the same shell, so their navigators have the same Voyager key. */
+    @Test
+    fun `the same screen in two windows has a ViewModel in each, cleared with its own window`() = runComposeUiTest {
+        val logs = listOf(Log(), Log())
+        val shown = mutableStateListOf(true, true)
+        val navigators = arrayOfNulls<Navigator>(2)
+        setContent {
+            repeat(2) { window ->
+                if (shown[window]) {
+                    Navigator(Destination("a", logs[window]), key = "main") {
+                        navigators[window] = it
+                        it.lastItem.Content()
+                    }
+                }
+            }
+        }
+        navigators.forEachIndexed { window, navigator -> navigator!!.push(Destination("b", logs[window])) }
+        waitForIdle()
+        fun cleared(window: Int) = listOf("a", "b").map { logs[window].distinct(it).single().clearedCount }
+        assertNotSame(logs[0].distinct("b").single(), logs[1].distinct("b").single())
+
+        shown[0] = false
+        waitForIdle()
+        assertEquals(listOf(1, 1), cleared(0))
+        assertEquals(listOf(0, 0), cleared(1))
+        shown[1] = false
+        waitForIdle()
+        assertEquals(listOf(1, 1), cleared(1))
     }
 }

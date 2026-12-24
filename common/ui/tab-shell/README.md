@@ -261,9 +261,8 @@ screens release their view models the normal way. Re-tapping the selected tab po
 place, because that tap's whole point is the reset. A tab selected again while its own exit
 animation is still running is revived as it was, stack included, and its reset mark is dropped so
 a later state restore can't apply it. Reopening at the root releases the screens above it as popping
-them would, including their saved state in this tab; the root's saved state and that of other tabs'
-copies of those screens stay. On JVM and JS their view models do not: the copies share one store,
-which the reset clears (see [Screen keys and equality](#screen-keys-and-equality)). The pending
+them would, including their saved state in this tab; the root's saved state stays, and so do the state
+and view models of other tabs' copies of those screens. The pending
 reset set is saved with `rememberSaveable`, so a process restore or recreation keeps the same policy.
 
 ### Tabless screens
