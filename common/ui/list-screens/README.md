@@ -30,7 +30,8 @@ gives you the state and model types).
   without the screen scaffold: `rememberReorderableListState(source, onReorder, listState,
   leadingItemCount)` (a live mirror of `source`, rebuilt whenever `source` changes, plus the
   drag bookkeeping; a finished drag calls `onReorder(from, to)` once, or not at all if the row
-  ended where it began; if `source` changed during the drag, both are positions in the new `source`) and `ReorderableColumn(state, modifier, contentPadding, leadingContent,
+  ended where it began; if `source` changed during the drag, both are positions in the new `source`,
+  and a drag whose row left the list sends nothing) and `ReorderableColumn(state, modifier, contentPadding, leadingContent,
   itemContent)` (the keyed `LazyColumn`, drag handle and haptics). `leadingContent` adds
   non-reorderable rows ahead of the draggable ones; declare how many in `leadingItemCount` so
   the reported indices stay relative to `source`. `ReorderMath.kt` holds the index arithmetic.

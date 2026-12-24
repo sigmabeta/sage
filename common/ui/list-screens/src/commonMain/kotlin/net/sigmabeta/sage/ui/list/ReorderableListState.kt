@@ -31,15 +31,22 @@ class ReorderableListState<T : ListModel> internal constructor(
     /** The list [items] was built from. */
     private val source: List<T>,
     private val dragStart: MutableState<DragStart?>,
+    private val isCurrent: () -> Boolean,
     private val onReorder: (from: Int, to: Int) -> Unit,
 ) {
 
     internal fun dragStarted(item: ListModel) {
+        if (!isCurrent()) return
         dragStart.value = DragStart(item.dataId, indexInItems(item.dataId), items)
     }
 
-    /** Ends the current drag, reporting one net move through `onReorder` if the row ended elsewhere. */
+    /**
+     * Ends the current drag, reporting one net move through `onReorder` if the row ended elsewhere.
+     * A state whose mirror has been replaced does nothing, so a row removed mid-drag cannot report
+     * old positions or clear a newer drag.
+     */
     internal fun dragStopped() {
+        if (!isCurrent()) return
         val start = dragStart.value
         dragStart.value = null
         if (start != null) {
@@ -65,8 +72,9 @@ internal class DragStart(val dataId: Long, val index: Int, val items: List<ListM
  *
  * The mirror is rebuilt whenever [source] changes, so whoever owns the order always wins over a
  * drag in progress. A completed drag calls [onReorder] once with the net `from`/`to` indices into
- * [source], the current one if it changed during the drag; it does not touch [source] itself. A drag
- * that starts before the owner has applied the last move counts from the order shown.
+ * [source], the current one if it changed during the drag and still holds the dragged row; a drag
+ * whose row left the list reports nothing. It does not touch [source] itself. A drag that starts
+ * before the owner has applied the last move counts from the order shown.
  *
  * @param leadingItemCount how many non-reorderable rows the column places before the reorderable
  * ones (see [ReorderableColumn]'s `leadingContent`). They shift the list's own indices, which this
@@ -80,6 +88,7 @@ fun <T : ListModel> rememberReorderableListState(
     leadingItemCount: Int = 0,
 ): ReorderableListState<T> {
     val items = remember(source) { source.toMutableStateList() }
+    val currentItems by rememberUpdatedState(items)
     val currentOnReorder by rememberUpdatedState(onReorder)
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
         items.moveItem(itemIndexOf(from.index, leadingItemCount), itemIndexOf(to.index, leadingItemCount))
@@ -88,8 +97,15 @@ fun <T : ListModel> rememberReorderableListState(
     // ends with one net move.
     val dragStart = remember { mutableStateOf<DragStart?>(null) }
     return remember(items, listState, reorderState) {
-        ReorderableListState(listState, items, reorderState, source, dragStart) { from, to ->
-            currentOnReorder(from, to)
+        ReorderableListState(
+            listState = listState,
+            items = items,
+            reorderState = reorderState,
+            source = source,
+            dragStart = dragStart,
+            isCurrent = { currentItems === items },
+        ) { from, to ->
+            if (currentItems === items) currentOnReorder(from, to)
         }
     }
 }
