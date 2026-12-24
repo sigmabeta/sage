@@ -11,6 +11,10 @@ plugins {
 kotlin {
     android {
         namespace = "net.sigmabeta.sage.testing.uitest"
+        compilerOptions {
+            // MainThreadTestDispatcher suppresses an error to extend coroutines-test's TestDispatcher.
+            freeCompilerArgs.add("-Xdont-warn-on-error-suppression")
+        }
     }
 
     sourceSets {

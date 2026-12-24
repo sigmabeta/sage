@@ -74,8 +74,17 @@ The owner is also `lifecycleOwner`, for a local of the app's own. Content that u
 `ScreenLifecycleEffect` needs `LocalScreenLifecycleOwner provides lifecycleOwner` around it; this module
 does not depend on Voyager.
 
-It uses Compose's first-generation `runComposeUiTest` (unconfined dispatcher). Moving to the second changes
-when results become visible, so it needs every consumer's specs run against it.
+It uses Compose's first-generation `runComposeUiTest`, which runs the content's coroutines at once. Moving to
+the second, which queues them, changes when results become visible, so it needs every consumer's specs run
+against it.
+
+On a device, a composition and its effects run on the main thread whatever thread emits their state, as they
+do in an app. Compose's own unconfined dispatcher resumes them on the emitting thread, where a composition that
+needs the main thread throws. `MainThreadTestDispatcher` replaces it there: on the main thread it still runs
+them at once, and from another thread it posts them to the main looper, which waiting for idle waits for. So a
+spec that emits from its own thread sees the effect's result after a verb or `waitForIdle`, not on the next
+line. The desktop keeps the unconfined dispatcher. The class extends coroutines-test's `TestDispatcher`, whose
+constructor is internal, so check it when updating coroutines.
 
 ## Failure artifacts
 
@@ -107,7 +116,7 @@ as unset, and a malformed or non-positive value is ignored. Unset, the desktop k
 plugin still passes it through.
 
 On the desktop the scene is created with Compose's first-generation `runSkikoComposeUiTest` with an
-explicit `Size` and `Density` (the same unconfined dispatcher and 60 s timeout as
+explicit `Size` and `Density` (the same unconfined dispatcher and 60 s timeout as the desktop's
 `runComposeUiTest`); with no viewport it still calls `runComposeUiTest` unchanged.
 
 `propertyPrefix` and `UiTestConfig.fromPlatform` also accept `<prefix>.viewport`; SAGE's name wins.
@@ -163,10 +172,10 @@ on an unlocked, awake device.
 - **Source sets:** `commonMain` (host and verbs), `jvmSharedMain` in `src/main/java` (entry point, artifacts,
   PNG encoder, platform seams), `jvmMain` and `androidMain` (platform seam), `jvmTest` (mirrored to
   `androidDeviceTest`), `src/jvmTest/desktop` (added to `jvmTest` only, not mirrored: ImageIO and system
-  properties), `androidDeviceTest` (device-only preparation and width tests)
+  properties), `androidDeviceTest` (device-only preparation, width and main-thread tests)
 - **Dependencies:** `api` Compose `ui-test`, lifecycle, `metrox-viewmodel`, `:common:list` (for `WidthClass`),
   `:common:logging`, `:common:ui:components`, because an app's subclass names their types; `implementation`
   `:common:ui:perf-compose` (`LocalLogger`), `metrox-viewmodel-compose`, and AndroidX test runner on Android
 - **Tests:** what the content is given and when it is torn down, the artifacts for each kind of failure, the
   delay, every verb passing and failing, the desktop configuration/scene/layout width, and device preparation
-  specs in `src/androidDeviceTest`. The Android seam is compiled, and the device tests run only on a device.
+  and main-thread specs in `src/androidDeviceTest`. The Android seam is compiled, and the device tests run only on a device.
