@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
+import kotlin.test.assertNull
 
 /**
  * The shell in a real Activity that is recreated, as for a configuration change it does not handle. The
@@ -75,6 +76,9 @@ class SageTabShellActivityTest {
     private var activity: Activity? = null
     private var navigator: ShellNavigator? = null
 
+    /** Runs once, as the relaunch pauses the old Activity: before it saves its state and is destroyed. */
+    private var duringRelaunch: (() -> Unit)? = null
+
     private val callbacks = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
             this@SageTabShellActivityTest.activity = activity
@@ -84,7 +88,10 @@ class SageTabShellActivityTest {
 
         override fun onActivityStarted(activity: Activity) = Unit
         override fun onActivityResumed(activity: Activity) = Unit
-        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) {
+            if (activity.isChangingConfigurations) duringRelaunch.also { duringRelaunch = null }?.invoke()
+        }
+
         override fun onActivityStopped(activity: Activity) = Unit
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
         override fun onActivityDestroyed(activity: Activity) = Unit
@@ -127,7 +134,7 @@ class SageTabShellActivityTest {
         onMain { increments.getValue(DETAIL)() }
         waitUntil("the detail counts") { counts[DETAIL] == 1 }
 
-        recreate { }
+        recreate()
         waitUntil("the detail is restored") { counts[DETAIL] == 1 }
         onMain { listOf(HOME, OTHER, DETAIL).forEach { assertEquals(listOf(0), cleared(it), it) } }
 
@@ -141,7 +148,10 @@ class SageTabShellActivityTest {
     @Test
     fun aScreenPoppedJustBeforeTheActivityIsRecreatedIsCleared() {
         openDetailOnOther()
-        recreate { navigator!!.back() }
+        // Android pauses, saves, destroys and relaunches in one main-thread message, so no frame can compose
+        // the pop before the old Activity is gone.
+        duringRelaunch = { navigator!!.back() }
+        recreate()
         waitUntil("the popped detail is cleared") { cleared(DETAIL) == listOf(1) }
         onMain { listOf(HOME, OTHER).forEach { assertEquals(listOf(0), cleared(it), it) } }
     }
@@ -153,16 +163,18 @@ class SageTabShellActivityTest {
         waitUntil("the detail shows") { DETAIL in made }
     }
 
-    /** Runs [before] and recreates the Activity in one main-thread message, and waits for the new shell. */
-    private fun recreate(before: () -> Unit) {
+    /** Recreates the Activity and waits for the new shell. */
+    private fun recreate() {
         val old = activity
         onMain {
-            before()
             counts.clear()
             old!!.recreate()
         }
         waitUntil("the new Activity shows the shell") { activity !== old && navigator != null }
-        onMain { assertNotSame(old, activity) }
+        onMain {
+            assertNotSame(old, activity)
+            assertNull(duringRelaunch, "the relaunch paused the old Activity")
+        }
     }
 
     private fun cleared(key: String) = made.getValue(key).map { it.clearedCount }
