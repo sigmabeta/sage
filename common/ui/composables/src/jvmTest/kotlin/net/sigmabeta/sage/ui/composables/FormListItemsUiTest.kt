@@ -15,10 +15,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -38,6 +42,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextRange
@@ -208,23 +213,26 @@ class FormListItemsUiTest {
     @Test
     fun `text typed just before done is reported before it`() = runComposeUiTest {
         show(TextFieldListModel(id = 3L, label = "Username", text = "", submitOnDone = true))
-        mainClock.autoAdvance = false
-        onNode(hasSetTextAction()).performTextInput("demo")
-        onNode(hasSetTextAction()).performImeAction()
+        onNode(hasSetTextAction()).requestFocus()
+        // Without the waits, no coroutine or recomposition runs between the two.
+        runWithoutImplicitWait {
+            onNode(hasSetTextAction()).performTextInput("demo")
+            onNode(hasSetTextAction()).performImeAction()
+        }
         assertEquals(
             listOf<SageAction>(SageAction.TextFieldChanged(3L, "demo"), SageAction.TextFieldDone(3L)),
             sent,
         )
     }
 
+    @OptIn(InternalComposeUiApi::class) // to make a key event
     @Test
     fun `an undo is reported, and before done`() = runComposeUiTest {
         show(TextFieldListModel(id = 3L, label = "Username", text = "seed", submitOnDone = true))
-        fun undo() = onNode(hasSetTextAction()).performKeyInput { withKeyDown(UNDO_MODIFIER) { pressKey(Key.Z) } }
         onNode(hasSetTextAction()).performTextInput("X")
         waitForIdle()
         sent.clear()
-        undo()
+        onNode(hasSetTextAction()).performKeyInput { withKeyDown(UNDO_MODIFIER) { pressKey(Key.Z) } }
         waitForIdle()
         assertEquals("seed", editableText())
         assertEquals(listOf<SageAction>(SageAction.TextFieldChanged(3L, "seed")), sent)
@@ -232,9 +240,18 @@ class FormListItemsUiTest {
         onNode(hasSetTextAction()).performTextInput("Y")
         waitForIdle()
         sent.clear()
-        mainClock.autoAdvance = false
-        undo()
-        onNode(hasSetTextAction()).performImeAction()
+        // Within one block on the UI thread, no coroutine runs between the two. Key input from the test API lets some.
+        val field = onNode(hasSetTextAction()).fetchSemanticsNode()
+        val undo = KeyEvent(
+            key = Key.Z,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = UNDO_MODIFIER == Key.CtrlLeft,
+            isMetaPressed = UNDO_MODIFIER == Key.MetaLeft,
+        )
+        runOnUiThread {
+            assertTrue(field.root!!.sendKeyEvent(undo))
+            field.config[SemanticsActions.OnImeAction].action!!.invoke()
+        }
         assertEquals(
             listOf<SageAction>(SageAction.TextFieldChanged(3L, "seed"), SageAction.TextFieldDone(3L)),
             sent,

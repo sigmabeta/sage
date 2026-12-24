@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
@@ -49,12 +50,14 @@ class EditTextListItemUiTest {
     @Test
     fun `done and the button submit the text as it is at that moment`() = runComposeUiTest {
         show(EditTextListModel(id = 1L, hint = "Name", submitLabel = "Save"))
-        mainClock.autoAdvance = false
-        field().performTextInput("typed")
-        field().performImeAction()
+        field().requestFocus()
+        // Without the waits, no coroutine or recomposition runs between the two.
+        runWithoutImplicitWait {
+            field().performTextInput("typed")
+            field().performImeAction()
+        }
         assertEquals(listOf<SageAction>(SageAction.EditTextSubmitted(1L, "typed")), sent)
 
-        mainClock.autoAdvance = true
         field().performTextInput("!")
         onNodeWithText("Save").performClick()
         assertEquals(SageAction.EditTextSubmitted(1L, "typed!"), sent.last())
