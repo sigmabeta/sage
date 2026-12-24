@@ -19,14 +19,14 @@ internal actual fun platformArtifactDir(): File? {
 internal actual fun platformTestArgument(key: String): String? =
     InstrumentationRegistry.getArguments().getString(key) ?: System.getProperty(key)
 
-@Suppress("DEPRECATION") // first-generation runComposeUiTest, for its unconfined dispatcher
+@Suppress("DEPRECATION") // first-generation runComposeUiTest, which does not queue the content's coroutines
 @OptIn(ExperimentalTestApi::class)
 internal actual fun runUiTestScene(config: UiTestConfig, block: suspend ComposeUiTest.() -> Unit) {
     val preparation = DevicePreparation()
     preparation.requireReady()
     val outcome = runCatching {
         preparation.lockRotation()
-        runComposeUiTest {
+        runComposeUiTest(effectContext = MainThreadTestDispatcher()) {
             preparation.prepareActivity()
             val body = runCatching<Unit> { block(this) }
             val activityCleanup = runCatching<Unit> { preparation.restoreActivity() }

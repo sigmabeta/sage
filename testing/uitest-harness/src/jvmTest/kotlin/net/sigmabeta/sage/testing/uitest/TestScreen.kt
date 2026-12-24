@@ -27,6 +27,9 @@ internal class TestScreen(
     override fun Content() = screen()
 
     override fun onHosted() = onHosted.invoke()
+
+    /** The scene itself, which a real harness keeps to its own verbs. */
+    fun onScene(block: ComposeUiTest.() -> Unit) = compose.block()
 }
 
 /** Everything one hosted test leaves behind. */
