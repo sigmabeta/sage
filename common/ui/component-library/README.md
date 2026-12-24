@@ -89,6 +89,10 @@ table. Don't ship it in a user-facing surface.
   and the reducer updates `ComponentLibraryConfig.hiddenLevelIds`. Use the row-owned mode when
   the choice belongs to the row; use the ViewModel-owned mode when the screen's state must own
   it and survive navigation or other screens.
+- The list layout includes a Form rows section: one text field per sample state (empty with
+  placeholder, filled, supporting text, error, masked password and disabled), buttons for each
+  emphasis and enabled state, and one form message per tone. The buttons send `SageAction.Noop`
+  and the ViewModel ignores the text field actions, so typing and pressing are harmless.
 - The sample text comes from `componentLibraryContent(seed)`: `StringGenerator` on JVM/Android,
   deterministic placeholders on JS. Pass the same seed for the same text.
 - `ComponentLibraryHost` forces `LocalInspectionMode = true`, so the catalog's synthetic `SourceInfo`s
