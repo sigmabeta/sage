@@ -1,10 +1,11 @@
 package net.sigmabeta.sage.config
 
 /**
- * The longest Unix socket path a config should accept. A socket address holds at most 104 bytes on macOS, the
- * shortest limit of the common hosts, so a path that fits here fits everywhere.
+ * The longest Unix socket path a config should accept. Java on macOS refuses a socket path of 103 bytes or more,
+ * and Linux allows longer, so 102 bytes is the longest path Java can bind on both and a path that fits here fits
+ * everywhere.
  */
-const val SOCKET_PATH_LIMIT: Int = 104
+const val SOCKET_PATH_LIMIT: Int = 102
 
 /** Refuses a socket path longer than [SOCKET_PATH_LIMIT] bytes (UTF-8), naming it and its length. */
 fun checkSocketPath(path: String) {
