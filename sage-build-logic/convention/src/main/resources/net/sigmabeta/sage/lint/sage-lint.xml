@@ -21,7 +21,7 @@
 
       The path matches where Gradle's artifact transforms extract the AAR's lint.jar
       (`caches/<gradle>/transforms/<hash>/transformed/lifecycle-runtime*/jars/lint.jar`), checked
-      against AGP 9.5.1. If this check starts failing after an AGP or Gradle upgrade, the layout
+      against AGP 9.5.3. If this check starts failing after an AGP or Gradle upgrade, the layout
       has probably moved: the lint report names the jar's path, so match the new pattern to it, and
       see whether a newer androidx.lifecycle has rebuilt its checks against the current lint API.
     -->

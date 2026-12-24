@@ -20,6 +20,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinBaseExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmCompilerOptions
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
+import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 internal fun Project.configureKotlinAndroid(
     commonExtension: CommonExtension,
@@ -196,10 +197,15 @@ internal fun Project.configureKtlint() {
     // the build asks for every source set to be analysed (SAGE's own, see gradle.properties),
     // check the JS directories as text with the matching common check: no JS toolchain needed.
     if (analyseAllSources()) {
-        mapOf("jsMain" to "CommonMain", "jsTest" to "CommonTest").forEach { (dir, common) ->
+        mapOf("jsMain" to "commonMain", "jsTest" to "commonTest").forEach { (dir, common) ->
             val jsSources = layout.projectDirectory.dir("src/$dir")
-            tasks.matching { it.name == "runKtlintCheckOver${common}SourceSet" }.configureEach {
-                (this as BaseKtLintCheckTask).source(jsSources)
+            val checkName = "runKtlintCheckOver${common.replaceFirstChar(Char::uppercase)}SourceSet"
+            tasks.matching { it.name == checkName }.configureEach {
+                val commonSources = this@configureKtlint.extensions.getByType<KotlinMultiplatformExtension>()
+                    .sourceSets.getByName(common).kotlin.sourceDirectories
+                // Both together: since ktlint-gradle 15, the task's `source(...)` replaces its sources instead of
+                // adding to them, so passing only the JS directory would leave the common one unchecked.
+                (this as BaseKtLintCheckTask).setSource(files(commonSources, jsSources))
             }
         }
     }

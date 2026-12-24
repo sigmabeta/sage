@@ -46,7 +46,7 @@ tasks.pluginUnderTestMetadata {
 dependencies {
     compileOnly(libs.android.gradlePlugin)
     // ClassRemapper, for the device-test name rewrite (DexSafeTestNames.kt). AGP brings asm-commons at run
-    // time, so this compiles against the version AGP depends on (9.9 for AGP 9.5.1) rather than adding one.
+    // time, so this compiles against the version AGP depends on (9.9 for AGP 9.5.3) rather than adding one.
     compileOnly("org.ow2.asm:asm-commons:9.9")
     compileOnly(libs.detekt.gradlePlugin)
     // ktlint mirrors detekt: compileOnly for the KtlintExtension/BaseKtLintCheckTask types that
