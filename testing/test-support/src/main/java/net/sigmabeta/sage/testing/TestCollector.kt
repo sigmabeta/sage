@@ -38,10 +38,8 @@ class TestCollector : AutoCloseable {
     val bodies: List<String> get() = received.toList()
 
     /**
-     * Blocks until each of [texts] is in some body, and returns all bodies, one per line. With [queue], the app's
-     * queue file, a text found there counts too: an Event recorded after `app_open` stays in it until the next
-     * flush, so a test can end that launch and see the Event sent by the next. Fails after [timeout], naming what
-     * is missing.
+     * Blocks until each of [texts] is in some body, and returns all bodies, one per line; with [queue], the app's
+     * queue file, a text found there counts too. Fails after [timeout], naming what is missing.
      */
     fun await(vararg texts: String, queue: File? = null, timeout: Duration = 30.seconds): String {
         val started = TimeSource.Monotonic.markNow()
@@ -53,6 +51,25 @@ class TestCollector : AutoCloseable {
             if (missing.isEmpty()) return sent
             if (started.elapsedNow() >= timeout) {
                 val lines = listOf("No $missing after $timeout. Sent:", sent, "Queued:", queued)
+                throw AssertionError(lines.joinToString("\n"))
+            }
+            Thread.sleep(POLL_MS)
+        }
+    }
+
+    /**
+     * Blocks until [queue] holds no records (a missing file counts as empty), failing after [timeout] naming what
+     * is still queued. On a collector's first launch, after `app_open` has arrived and with no network-status
+     * change, this waits for the first flush to finish so a later Event stays queued; [await]'s `app_open` may be
+     * an earlier launch's.
+     */
+    fun awaitQueueEmpty(queue: File, timeout: Duration = 30.seconds) {
+        val started = TimeSource.Monotonic.markNow()
+        while (true) {
+            val queued = queue.readTextOrEmpty()
+            if (queued.isBlank()) return
+            if (started.elapsedNow() >= timeout) {
+                val lines = listOf("Queue $queue is not empty after $timeout:", queued)
                 throw AssertionError(lines.joinToString("\n"))
             }
             Thread.sleep(POLL_MS)

@@ -15,12 +15,15 @@ import net.sigmabeta.sage.telemetry.TelemetryDevice
 import net.sigmabeta.sage.telemetry.TelemetryPlatform
 import net.sigmabeta.sage.telemetry.TelemetryReporter
 import net.sigmabeta.sage.telemetry.TelemetrySession
+import okhttp3.Interceptor
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,6 +48,7 @@ class TestCollectorTest {
     fun `an Event left in the queue by one launch arrives with the next`() {
         launch {
             collector.await("app_open")
+            collector.awaitQueueEmpty(queue)
             recordError("Importer")
             collector.await("Importer", queue = queue)
         }
@@ -54,6 +58,41 @@ class TestCollectorTest {
 
         assertTrue("app_open" in sent, sent)
         assertEquals(sent, collector.bodies.joinToString("\n"))
+    }
+
+    @Test
+    fun `the sent event is in bodies once awaitQueueEmpty returns`() {
+        val releaseResponse = CountDownLatch(1)
+        launch(releaseResponse) {
+            try {
+                awaitQueued("app_open")
+                releaseResponse.countDown()
+                collector.awaitQueueEmpty(queue)
+                val queued = queue.readText()
+                assertTrue(queued.isBlank(), queued)
+                val sent = collector.bodies.joinToString("\n")
+                assertTrue("app_open" in sent, sent)
+            } finally {
+                releaseResponse.countDown()
+            }
+        }
+    }
+
+    @Test
+    fun `awaitQueueEmpty fails and names what is still queued`() {
+        queue.writeText("""{"eventName":"still_queued"}""" + "\n")
+
+        val failure = assertFailsWith<AssertionError> { collector.awaitQueueEmpty(queue, timeout = 50.milliseconds) }
+
+        assertTrue("not empty after 50ms" in failure.message.orEmpty(), failure.message)
+        assertTrue("still_queued" in failure.message.orEmpty(), failure.message)
+    }
+
+    @Test
+    fun `awaitQueueEmpty returns when the queue file is missing`() {
+        assertFalse(queue.exists())
+
+        collector.awaitQueueEmpty(queue, timeout = 50.milliseconds)
     }
 
     @Test
@@ -71,10 +110,37 @@ class TestCollectorTest {
         assertEquals(emptyList(), collector.bodies)
     }
 
+    /** Polls [queue] until it holds [text], without going through the collector. */
+    private fun awaitQueued(text: String) {
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (true) {
+            val queued = try {
+                queue.readText()
+            } catch (_: IOException) {
+                ""
+            }
+            if (text in queued) return
+            check(System.nanoTime() < deadline) { "No [$text] in $queue" }
+            Thread.sleep(10)
+        }
+    }
+
     /** Runs [use] in one launch of an app over [directory], then ends that launch. */
-    private fun <R> launch(use: Telemetry.() -> R): R {
+    private fun <R> launch(releaseResponse: CountDownLatch? = null, use: Telemetry.() -> R): R {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val client = HttpClient(OkHttp)
+        val client = HttpClient(OkHttp) {
+            if (releaseResponse != null) {
+                engine {
+                    addInterceptor(
+                        Interceptor { chain ->
+                            val response = chain.proceed(chain.request())
+                            releaseResponse.await()
+                            response
+                        },
+                    )
+                }
+            }
+        }
         val reporter = TelemetryReporter(
             serviceName = "sage-sample",
             endpoint = collector.endpoint,

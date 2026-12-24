@@ -17,6 +17,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -170,8 +171,37 @@ class ReorderableScreenTest {
         onNodeWithTag("handle-1").performTouchInput { up() }
         waitForIdle()
 
-        assertTrue(harness.reorders.size <= 1, "at most one net action, never one per swap")
-        harness.reorders.forEach { assertTrue(it.fromIndex != it.toIndex) }
+        assertEquals(emptyList(), harness.reorders, "a drag whose row left the list is stale")
+    }
+
+    @Test
+    fun `removing the dragged row mid-drag after it passed other rows sends no Reorder`() = runComposeUiTest {
+        val harness = Harness(listOf(0, 1, 2, 3))
+        render(harness)
+        val topOf0 = rowTop(0)
+        val topOf1 = rowTop(1)
+        val distance = px(2f * ROW_HEIGHT)
+        val start = onNodeWithTag("handle-2").fetchSemanticsNode().boundsInRoot.center
+
+        onRoot().performTouchInput {
+            down(start)
+            repeat(10) { moveBy(Offset(0f, -distance / 10f)) }
+        }
+        waitForIdle()
+        assertTrue(rowTop(0) > topOf0, "row 0 moved down as the dragged row passed it")
+        assertTrue(rowTop(1) > topOf1, "row 1 moved down as the dragged row passed it")
+
+        harness.state = stateOf(listOf(0, 1, 3))
+        waitForIdle()
+        onNodeWithTag("row-2").assertDoesNotExist()
+        onRoot().performTouchInput { up() }
+        waitForIdle()
+
+        assertEquals(emptyList(), harness.reorders, "the removed row's stale drag must not move the new list")
+
+        dragBy(0, dy = px(1.5f * ROW_HEIGHT))
+        assertEquals(1, harness.reorders.size, "the next drag works from the new list")
+        assertEquals(0, harness.reorders.single().fromIndex)
     }
 
     @Test

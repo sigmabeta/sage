@@ -28,7 +28,7 @@ Package: `net.sigmabeta.sage.testing`.
 | `FakeTelemetry(isReporting)` | Records every `Telemetry` call, in order, in `calls` (`AppOpen`, `ScreenView`, `Error`, `Crash`, `Search`, `Action`, and `Recorded` for an app's own Event); `screenViews` lists the destinations and `crashes` the crashes. It applies no consent and no de-duplication. `recordError` and `recordCrash` return `isReporting`, true by default; pass false for a silent build's. |
 | `FakeTelemetryConsent(initial, loaded)` | A `TelemetryConsent`, on and already loaded by default. With `loaded = false` it reads as off and emits nothing until `finishLoading()`. `stored` is what a real store would hold; `setEnabledCalls` keeps every write. |
 | `FakeStorage(initial, keySharing, saveVisibility, interleaveReads)` | In-memory `Storage` that models the storage contract (see below). Switches: `failWrites`, `failReads`, `failIntReads`, `readFailure`, `intReadFailure`. `writeExternally(key, value)` simulates another writer; `raw(key)` reads the stored text; `pendingSaves` and `flushSaves()` / `flushSave(i)` / `flushSaves(order)` drive deferred saves. |
-| `TestCollector()` | Android and JVM only. A Telemetry collector on the loopback address, for testing a whole app graph: `endpoint` for the graph, `bodies` received, and `await(texts, queue, timeout)`. See below. |
+| `TestCollector()` | Android and JVM only. A Telemetry collector on the loopback address, for testing a whole app graph: `endpoint` for the graph, `bodies` received, `await(texts, queue, timeout)` and `awaitQueueEmpty(queue, timeout)`. See below. |
 | `RecordingHatchet(recentErrors)` | Keeps `entries` (severity + message), `errors`, `formatted` (`"e: text"`), `messagesAt(severity)`; errors also feed `recentErrors` through `RecentErrors`. |
 | `SageDispatchers.single(dispatcher)` | All four dispatchers are one dispatcher (default `UnconfinedTestDispatcher`). |
 | `setUpMainDispatcher()` / `tearDownMainDispatcher()` / `withMainDispatcher { }` | Plain functions that point `Dispatchers.Main` at a test dispatcher and restore it. Call them from any framework's set-up and tear-down. |
@@ -82,9 +82,11 @@ unnoticed.
 ## Testing what an app graph sends
 
 `TestCollector` receives real HTTP requests, so the graph under test keeps its own engine, dispatchers and queue file. It
-runs in real time: don't use `runTest`. A launch sends `app_open` at once and whatever is recorded later at the next
-flush, 60 seconds on. Rather than wait for that, end the launch once the Event is in the queue file and start a second one
-over the same files:
+runs in real time: don't use `runTest`. A launch's first flush keeps sending until the queue is empty, so an Event
+recorded while it is still going can go out in it. On a collector's first launch, after `app_open` has arrived and with
+no network-status change, `collector.awaitQueueEmpty(queue)` waits for that flush to finish so an Event recorded after it
+stays queued; `await("app_open")` may be satisfied by an earlier launch's body. End the launch once the Event is queued
+and start a second one over the same files:
 
 ```kotlin
 private val collector = TestCollector() // and collector.close() in the tear-down
@@ -94,6 +96,7 @@ fun theGraphSendsItsErrors() {
     val queue = File(directory, "telemetry/queue.jsonl")
     launched(graph(collector.endpoint)) {
         collector.await("app_open")
+        collector.awaitQueueEmpty(queue)
         hatchet.e("Private text")
         collector.await("\"error\"", queue = queue)
     }
@@ -112,6 +115,6 @@ The timeout (default 10 s) is measured by the coroutine's own clock. In `runTest
 time, so a timeout costs no real time. Outside `runTest` it is real time, so use the helpers there
 only with a dispatcher you control.
 
-`TestCollector.await` is the exception: always real time, 30 s by default.
+`TestCollector.await` and `TestCollector.awaitQueueEmpty` are the exception: always real time, 30 s by default.
 
 `BluntHatchet` (in `:common:logging`) already covers a Hatchet that does nothing.
