@@ -139,9 +139,9 @@ internal abstract class ServiceProviderRulesTask : DefaultTask() {
 }
 
 /**
- * A rule for every provider that a service file in [jars] names and one of [jars] has; ProGuard prints a note about a
- * rule for a class it doesn't find. A provider keeps its public constructor without parameters, which is all that
- * `ServiceLoader` calls: it uses a `provider()` method only in a named module, and the app runs from the classpath.
+ * A rule for every provider that a service file in [jars] names and one of [jars] has. A provider keeps its public
+ * constructor without parameters, which is all that `ServiceLoader` calls: it uses a `provider()` method only in a named
+ * module, and the app runs from the classpath. ProGuard would print a note about a provider without that constructor.
  */
 internal fun serviceProviderRules(jars: Iterable<File>): String {
     val providers = sortedSetOf<String>()
@@ -159,7 +159,12 @@ internal fun serviceProviderRules(jars: Iterable<File>): String {
     }
     return buildString {
         appendLine("# The classes that service files name, which ServiceLoader creates.")
-        providers.filter { it in classes }.forEach { appendLine("-keep class $it { public <init>(); }") }
+        providers.filter { it in classes }.forEach { provider ->
+            // ProGuard reads a name one `Char` at a time, so it refuses a character that takes two.
+            val name = provider.map { if (it.isSurrogate()) '?' else it }.joinToString("")
+            appendLine("-dontnote $name")
+            appendLine("-keep class $name { public <init>(); }")
+        }
     }
 }
 
@@ -250,7 +255,9 @@ internal fun Project.configureDesktopReleaseShrinking(optimize: Provider<Boolean
         }
         val serviceProviderRules = tasks.register<ServiceProviderRulesTask>(SERVICE_PROVIDER_RULES_TASK) {
             description = "Writes ProGuard rules that keep the classes named in the runtime classpath's service files."
-            jars.from(proguard.get().inputFiles)
+            // An app that lists its files itself may name a main jar that isn't one of them, and the tasks that build them.
+            jars.from(proguard.get().inputFiles, proguard.get().mainJar)
+            dependsOn(proguard.get().dependsOn)
             outputFile.set(generated.map { it.file("service-provider-rules.pro") })
         }
         val jdkClasses = tasks.register<ExportJdkClassesTask>(JDK_CLASSES_TASK) {

@@ -104,12 +104,12 @@ class SageDesktopAppReleaseShrinkingBuildTest {
             // The options for the whole app would undo the shrinking or, being R8's, stop ProGuard.
             zip.write("-dontshrink\n-keep class com.example.desktop.KeptByLibrary\n-checkdiscard class A\n".toByteArray())
             zip.closeEntry()
-            // The provider is in the app's jar. The second service is one the app never loads, of a provider that isn't there.
+            // The provider is in the app's jar. The app never loads the second service, whose providers are wrong.
             zip.putNextEntry(ZipEntry("META-INF/services/java.lang.Runnable"))
             zip.write("com.example.desktop.Providers\$NamedByLibrary\n".toByteArray())
             zip.closeEntry()
             zip.putNextEntry(ZipEntry("META-INF/services/com.example.Service"))
-            zip.write("com.example.MissingProvider\n".toByteArray())
+            zip.write("com.example.MissingProvider\ncom.example.desktop.Providers\$WithoutConstructor\n".toByteArray())
             zip.closeEntry()
         }
     }
@@ -148,8 +148,8 @@ class SageDesktopAppReleaseShrinkingBuildTest {
         assertEquals(File(JDK, "jmods").isDirectory, result.task(":$JDK_CLASSES_TASK") == null, result.output)
     }
 
-    @Test
-    fun `a class that only a service file names is loaded in the shrunk app, from the app's jar or a library's`() {
+    /** Loads its services, one provider named by the app's own service file and one by the library's. */
+    private fun projectWithProviders() {
         project()
         write("src/main/resources/META-INF/services/java.lang.Runnable", "com.example.desktop.Providers\$NamedByApp")
         write(
@@ -164,6 +164,10 @@ class SageDesktopAppReleaseShrinkingBuildTest {
 
                 public static class NamedByLibrary implements Runnable {
                     public void run() { System.out.println("the library's provider"); }
+                }
+
+                public static class WithoutConstructor {
+                    WithoutConstructor(int number) {}
                 }
             }
             """,
@@ -180,20 +184,47 @@ class SageDesktopAppReleaseShrinkingBuildTest {
             }
             """,
         )
+    }
+
+    @Test
+    fun `a class that only a service file names is loaded in the shrunk app, from the app's jar or a library's`() {
+        projectWithProviders()
 
         // Compose shows what ProGuard prints only when asked to, or when it fails.
         val output = shrink(JDK, "-Pcompose.desktop.verbose=true").output
 
         assertEquals(setOf("the app's provider", "the library's provider"), run().trim().lines().toSet())
         assertTrue("ProGuard, version" in output, output)
-        assertFalse("MissingProvider" in output || "org.apache.commons.logging" in output, output)
+        listOf("MissingProvider", "WithoutConstructor", "org.apache.commons.logging", "log4j", "slf4j").forEach {
+            assertFalse("'[^']*$it[^']*'".toRegex().containsMatchIn(output), output)
+        }
     }
 
     @Test
-    fun `Commons Logging finds its classes in the shrunk app`() {
+    fun `providers are found in a main jar that the app sets apart from its other jars`() {
+        projectWithProviders()
+        File(dir, "build.gradle.kts").appendText(
+            """
+
+            compose.desktop.application {
+                disableDefaultConfiguration()
+                fromFiles("library.jar")
+                mainJar.set(layout.buildDirectory.file("libs/app.jar"))
+                dependsOn("jar")
+            }
+            """.trimIndent(),
+        )
+
+        shrink(JDK)
+
+        assertEquals(setOf("the app's provider", "the library's provider"), run().trim().lines().toSet())
+    }
+
+    /** What the shrunk app prints for an error it logs with Commons Logging, in the version PDFBox brings, and [libraries]. */
+    private fun loggedWith(vararg libraries: String): String {
         project()
-        // The version that PDFBox brings.
-        File(dir, "build.gradle.kts").appendText("\ndependencies { implementation(\"commons-logging:commons-logging:1.4.0\") }\n")
+        val dependencies = (libraries.toList() + "commons-logging:commons-logging:1.4.0").joinToString("; ") { "implementation(\"$it\")" }
+        File(dir, "build.gradle.kts").appendText("\ndependencies { $dependencies }\n")
         write(
             "src/main/java/com/example/desktop/Main.java",
             """
@@ -201,16 +232,45 @@ class SageDesktopAppReleaseShrinkingBuildTest {
 
             public class Main {
                 public static void main(String[] args) {
-                    org.apache.commons.logging.LogFactory.getLog(Main.class).warn("logged by java.util.logging");
+                    org.apache.commons.logging.LogFactory.getLog(Main.class).error("a message");
                 }
             }
             """,
         )
-
+        // Annotations and OSGi classes that Log4j's API mentions.
+        File(dir, "proguard-rules.pro").appendText("-dontwarn org.osgi.**,aQute.**,edu.umd.**,org.jspecify.**,com.google.errorprone.**\n")
         shrink(JDK)
+        return run()
+    }
 
-        val output = run()
-        assertTrue("WARNING: logged by java.util.logging" in output, output)
+    /** The factories of Commons Logging that the shrunk app still has. */
+    private fun logFactories(): Set<String> = shrunkJars.listFiles().orEmpty().filter { it.name.endsWith(".jar") }.flatMap { jar ->
+        ZipFile(jar).use { zip -> zip.entries().asSequence().map { it.name }.toList() }
+    }.mapNotNull { Regex("org/apache/commons/logging/impl/(\\w*LogFactory\\w*)\\.class").matchEntire(it)?.groupValues?.get(1) }.toSet()
+
+    @Test
+    fun `Commons Logging logs to the JDK in a shrunk app without another logger`() {
+        val output = loggedWith()
+
+        assertTrue("SEVERE: a message" in output, output)
+        assertEquals(setOf("LogFactoryImpl"), logFactories())
+    }
+
+    @Test
+    fun `Commons Logging logs to SLF4J in a shrunk app that has it`() {
+        val output = loggedWith("org.slf4j:slf4j-api:2.0.17", "org.slf4j:slf4j-simple:2.0.17")
+
+        // Commons Logging's factory for SLF4J adds its marker.
+        assertEquals("[main] ERROR com.example.desktop.Main -  COMMONS-LOGGING a message", output.trim())
+        assertEquals(setOf("LogFactoryImpl", "Slf4jLogFactory"), logFactories())
+    }
+
+    @Test
+    fun `Commons Logging logs to Log4j in a shrunk app that has its API`() {
+        val output = loggedWith("org.apache.logging.log4j:log4j-api:2.24.2")
+
+        assertTrue("ERROR Main a message" in output, output)
+        assertEquals(setOf("LogFactoryImpl", "Log4jApiLogFactory"), logFactories())
     }
 
     @Test

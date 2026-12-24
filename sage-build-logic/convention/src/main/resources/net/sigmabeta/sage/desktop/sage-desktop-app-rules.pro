@@ -24,8 +24,18 @@
 -dontwarn org.apache.commons.logging.impl.Log4jApiLogFactory$LogAdapter
 # Its adapter for SLF4J, in an app that does not have that either.
 -dontwarn org.apache.commons.logging.impl.Slf4jLogFactory*
-# Commons Logging creates its default factory and the adapter for java.util.logging by name, without a service
-# file. ProGuard would print a note about both rules in an app without the library.
--dontnote org.apache.commons.logging.impl.**
+# Commons Logging creates its factory by name, without a service file: the one for Log4j's API or for SLF4J in an app
+# that has it, or else its own, which creates the adapter for java.util.logging by name.
 -keep class org.apache.commons.logging.impl.LogFactoryImpl { public <init>(); }
 -keep class org.apache.commons.logging.impl.Jdk14Logger { public <init>(java.lang.String); }
+-if class org.slf4j.LoggerFactory
+-keep class org.apache.commons.logging.impl.Slf4jLogFactory { public <init>(); }
+-if class org.apache.logging.log4j.LogManager
+-keep class org.apache.commons.logging.impl.Log4jApiLogFactory { public <init>(); }
+# Log4j's API lists its levels with EnumSet, which calls values() by name.
+-keepclassmembers enum org.apache.logging.log4j.** { public static **[] values(); }
+# ProGuard would print a note about each class kept above in an app without Commons Logging.
+-dontnote org.apache.commons.logging.impl.LogFactoryImpl
+-dontnote org.apache.commons.logging.impl.Jdk14Logger
+-dontnote org.apache.commons.logging.impl.Slf4jLogFactory
+-dontnote org.apache.commons.logging.impl.Log4jApiLogFactory

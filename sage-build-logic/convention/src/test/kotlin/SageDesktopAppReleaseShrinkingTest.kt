@@ -239,13 +239,32 @@ class SageDesktopAppReleaseShrinkingTest {
         assertEquals(
             """
             # The classes that service files name, which ServiceLoader creates.
+            -dontnote a.First
             -keep class a.First { public <init>(); }
+            -dontnote a.Outer${'$'}Nested
             -keep class a.Outer${'$'}Nested { public <init>(); }
+            -dontnote a.Second
             -keep class a.Second { public <init>(); }
+            -dontnote b.InAnotherJar
             -keep class b.InAnotherJar { public <init>(); }
 
             """.trimIndent(),
             serviceProviderRules(listOf(first, second, third, File(dir, "absent.jar"))),
+        )
+    }
+
+    @Test
+    fun `a character that ProGuard can't read in a name is a wildcard`() {
+        val name = "a.\ud835\udc9cb"
+
+        assertEquals(
+            """
+            # The classes that service files name, which ServiceLoader creates.
+            -dontnote a.??b
+            -keep class a.??b { public <init>(); }
+
+            """.trimIndent(),
+            serviceProviderRules(listOf(jar("library.jar", "META-INF/services/a.Service" to name, "${name.replace('.', '/')}.class" to ""))),
         )
     }
 
