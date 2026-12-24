@@ -3,6 +3,7 @@ import net.sigmabeta.sage.plugins.buildinfo.defaults
 import net.sigmabeta.sage.plugins.buildinfo.registerGenerateBuildInfo
 import net.sigmabeta.sage.plugins.components.SageJava
 import net.sigmabeta.sage.plugins.desktop.GenerateDesktopBuildInfo
+import net.sigmabeta.sage.plugins.desktop.configureDesktopReleaseShrinking
 import net.sigmabeta.sage.plugins.desktop.configureDesktopRuntime
 import net.sigmabeta.sage.plugins.desktop.configureTelemetryObject
 import net.sigmabeta.sage.plugins.desktop.packageVersionFrom
@@ -52,6 +53,8 @@ abstract class SageDesktopAppExtension :
  *   app's `nativeDistributions` block sets a version itself.
  * - Then also puts every module the building JDK can link into the runtime image, unless the app lists its own, and
  *   allows native access in the app's JVM arguments.
+ * - Then also gives ProGuard, which shrinks Compose's release packages, the rules they need
+ *   ([configureDesktopReleaseShrinking]).
  *
  * It applies no Kotlin, Compose or packaging plugin: the module keeps `sage.jvm` (or its own base), the Compose
  * plugins and its `compose.desktop.application {}` block, if it packages at all. Only a release reads git for the
@@ -87,6 +90,7 @@ class SageDesktopAppPlugin : Plugin<Project> {
             pluginManager.withPlugin("org.jetbrains.compose") {
                 packageVersionFrom(desktopVersion.map { it.packageVersion })
                 configureDesktopRuntime()
+                configureDesktopReleaseShrinking()
                 configureLinuxSystemJvmPackages(app)
             }
         }
