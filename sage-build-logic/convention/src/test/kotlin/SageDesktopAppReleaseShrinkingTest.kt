@@ -130,6 +130,8 @@ class SageDesktopAppReleaseShrinkingTest {
             "-printmapping", "-printmapping out/mapping.txt", "-printconfiguration", "-applymapping 'a file.txt'",
             "-optimizations !code/*,!field/*", "-optimizationpasses 5", "-repackageclasses ''", "-allowaccessmodification",
             "-renamesourcefileattribute SourceFile", "-verbose", "-include other.pro", "-libraryjars x.jar", "-dontpreverify",
+            // Shortened or quoted, as ProGuard accepts them; it takes the first option in its own order.
+            "-dontshr", "-ignorew", "-dontw", "-i other.pro", "-al", "-dont", "'-dontshrink'",
         ).forEach { option ->
             assertEquals("# Left out by SAGE: $option\n-keep class A" to listOf(option), filtered("$option\n-keep class A"))
         }
@@ -183,12 +185,40 @@ class SageDesktopAppReleaseShrinkingTest {
             -assumevalues class a.B { int level() return -1..3; } # -1
             -assumenosideeffects @a.ComptimeOnly class *
             -keepattributes RuntimeVisibleAnnotations,AnnotationDefault
-            -dontwarn a.**, !b.**
+            -dontwarn !b.**, a.**, **.internal.*
             -dontnote 'a.**'
+            -keepclassmember,allowshr class a.D { *; }
+            -keep public @a.B @a.C class * extends @a.E a.F
+            -keep @a.B @interface *
+            -keepdirectories @a, @b
             -identifiernamestring class a.C { void name(java.lang.String); }
         """.trimIndent()
 
         assertEquals(rules to emptyList(), filtered(rules))
+    }
+
+    /** Which filters do was found by running them through ProGuard 7.8.0. */
+    @Test
+    fun `a filter that holds for every class is left out`() {
+        listOf(
+            "**", "'**'", "\"**\"", "***", "?**", "**.*", "**.**", "*.**", "a.**,**", "**, a.**", "!a.**", "'!a.**'", "!a.**,**", "a.**, !b.**",
+        ).forEach { filter ->
+            listOf("-dontwarn", "-dontnote").forEach { assertEquals(listOf("$it $filter"), filtered("$it $filter").second) }
+        }
+        listOf("*", "*.*", "a**", "**a**", "**$*", "%", "<1>", "!**", "!**,**", "!a.**,b.**").forEach { filter ->
+            assertEquals(emptyList(), filtered("-dontwarn $filter").second, filter)
+        }
+    }
+
+    @Test
+    fun `other files are left out, wherever they are named`() {
+        listOf("-keep class A", "-keep class A {\n  *;\n}", "-keep class A extends B", "-keepattributes X", "-dontwarn a.**").forEach { rule ->
+            assertEquals("$rule # Left out by SAGE: @other.pro" to listOf("@other.pro"), filtered("$rule @other.pro"))
+        }
+        assertEquals(
+            "# Left out by SAGE: @other.pro\n-keep @a.B class *\n# Left out by SAGE: @ 'my other.pro'",
+            filtered("@other.pro\n-keep @a.B class *\n@ 'my other.pro'").first,
+        )
     }
 
     private fun jar(name: String, vararg entries: Pair<String, String>): File = File(dir, name).also { file ->

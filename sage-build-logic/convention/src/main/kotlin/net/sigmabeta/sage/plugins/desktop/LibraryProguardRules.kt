@@ -1,7 +1,7 @@
 package net.sigmabeta.sage.plugins.desktop
 
 /** The options that keep something, which alone may follow `-if` and take [KEEP_MODIFIERS]. */
-private val KEEP_OPTIONS = setOf(
+private val KEEP_OPTIONS = listOf(
     "-keep", "-keepclassmembers", "-keepclasseswithmembers",
     "-keepnames", "-keepclassmembernames", "-keepclasseswithmembernames", "-keepcode",
 )
@@ -11,27 +11,38 @@ private val KEEP_OPTIONS = setOf(
  * the app's to set, because it holds for the whole build: `-dontshrink` in one library would leave every app that uses
  * it unshrunk. The Android build leaves the same kind of option out of library rules (AGP's
  * `ConsumerRuleGlobalGuardian`). An option that only R8 knows is not here either; ProGuard stops at one it doesn't know.
+ *
+ * They are in ProGuard's order, because it accepts a shortened name and takes the first option that begins with it.
  */
-private val LIBRARY_OPTIONS = KEEP_OPTIONS + setOf(
-    "-if",
+private val LIBRARY_OPTIONS = listOf("-if") + KEEP_OPTIONS + listOf(
+    "-keepdirectories",
     "-assumenosideeffects", "-assumenoexternalsideeffects", "-assumenoescapingparameters",
     "-assumenoexternalreturnvalues", "-assumevalues",
-    "-keepattributes", "-keepparameternames", "-keeppackagenames", "-keepdirectories", "-keepkotlinmetadata",
-    "-adaptclassstrings", "-adaptresourcefilenames", "-adaptresourcefilecontents",
+    "-keeppackagenames", "-keepattributes", "-keepparameternames",
+    "-adaptclassstrings", "-adaptresourcefilenames", "-adaptresourcefilecontents", "-keepkotlinmetadata",
     "-dontnote", "-dontwarn",
     // R8's, but ProGuard reads past these two.
     "-alwaysinline", "-identifiernamestring",
 )
 
+/** Shortened names that begin one of [LIBRARY_OPTIONS], but for ProGuard mean an option before it, such as `-include`. */
+private val SHORT_FOR_OTHERS = setOf("-", "-i", "-al", "-d", "-do", "-don", "-dont")
+
 /** Options that take a filter, and hold for every class without one. */
 private val FILTERED_OPTIONS = setOf("-dontnote", "-dontwarn")
+
+/** Options that take file names, which may begin with `@`. */
+private val FILE_OPTIONS = setOf("-keepdirectories", "-adaptresourcefilenames", "-adaptresourcefilecontents")
+
+/** Names no library has. A filter that accepts them all holds for every class, or every one it doesn't name. */
+private val UNKNOWN_CLASSES = listOf("q1.Zx", "j2.v3.w4.K5")
 
 /** What may follow `-keep` after a comma. R8 has more, and ProGuard stops at those. */
 private val KEEP_MODIFIERS =
     setOf("includedescriptorclasses", "includecode", "allowshrinking", "allowoptimization", "allowobfuscation")
 
 /** A word of a rules file and where it is, split as ProGuard's own `WordReader` does. */
-private class Word(val text: String, val start: Int, val end: Int, val quoted: Boolean)
+private class Word(val text: String, val start: Int, val end: Int)
 
 private const val DELIMITERS = "@{}(),;"
 
@@ -48,14 +59,14 @@ private fun words(rules: String): List<Word> = buildList {
             first == '\'' || first == '"' -> {
                 val close = rules.indexOf(first, index + 1).takeIf { it in 0 until rules.lineEnd(index) }
                 index = close?.plus(1) ?: rules.lineEnd(index)
-                add(Word(rules.substring(start, index), start, index, quoted = true))
+                add(Word(rules.substring(start, index).trim(first), start, index))
             }
 
-            first in DELIMITERS -> add(Word(first.toString(), start, ++index, quoted = false))
+            first in DELIMITERS -> add(Word(first.toString(), start, ++index))
 
             else -> {
                 while (index < rules.length && !rules[index].isWhitespace() && rules[index] !in "#{}(),;") index++
-                add(Word(rules.substring(start, index), start, index, quoted = false))
+                add(Word(rules.substring(start, index), start, index))
             }
         }
     }
@@ -65,29 +76,68 @@ private fun String.lineEnd(from: Int): Int = indexOf('\n', from).let { if (it < 
 
 /** An option with its arguments. */
 private class Directive(val words: List<Word>) {
-    val option: String get() = words.first().text
+    /** The full name, or null for what a library may not say. */
+    val option: String? = words.first().text.let { name ->
+        LIBRARY_OPTIONS.firstOrNull { it.startsWith(name) && name !in SHORT_FOR_OTHERS }
+    }
     val start: Int get() = words.first().start
     val end: Int get() = words.last().end
 
     val isAllowed: Boolean
-        get() = option in LIBRARY_OPTIONS &&
-            (option !in FILTERED_OPTIONS || words.size > 1 && words.none { it.text == "**" })
+        get() = option != null &&
+            (option !in FILTERED_OPTIONS || !holdsForEveryClass(words.drop(1).map { it.text }.filter { it != "," }))
 
     /** The modifiers ProGuard doesn't know, each with the comma before it. */
     fun unknownModifiers(): List<Pair<Word, Word>> {
         if (option !in KEEP_OPTIONS) return emptyList()
         return words.drop(1).chunked(2).takeWhile { it.size == 2 && it[0].text == "," }
-            .filter { it[1].text !in KEEP_MODIFIERS }
+            .filter { (_, modifier) -> KEEP_MODIFIERS.none { it.startsWith(modifier.text) } }
             .map { it[0] to it[1] }
     }
+}
+
+/**
+ * As ProGuard reads a filter: the first name that fits decides, `!` makes it a refusal, and what fits none is accepted
+ * only after a last name with `!`.
+ */
+private fun holdsForEveryClass(filter: List<String>): Boolean = UNKNOWN_CLASSES.all { name ->
+    val deciding = filter.firstOrNull { wildcards(it.removePrefix("!")).matches(name) }
+    if (deciding != null) !deciding.startsWith("!") else filter.lastOrNull()?.startsWith("!") ?: true
+}
+
+private fun wildcards(name: String): Regex = Regex(
+    Regex("[*]{2,3}|[*?]|[^*?]+").findAll(name).joinToString("") {
+        when (it.value) {
+            "**", "***" -> ".*"
+            "*" -> "[^.]*"
+            "?" -> "[^.]"
+            else -> Regex.escape(it.value)
+        }
+    },
+)
+
+/**
+ * Whether the `@` at [index] names a file to include, and not an annotation: that comes before the class it is on, or
+ * after `extends` or `implements`.
+ */
+private fun isInclude(words: List<Word>, index: Int, directive: List<Word>?): Boolean {
+    if (directive == null) return true
+    val before = directive.last()
+    if (before.text in setOf("extends", "implements")) return false
+    if (before.text == "," || before === directive.first()) {
+        if (Directive(directive).option in FILE_OPTIONS) return false
+    }
+    fun List<Word>.nameClass() = any { it.text in setOf("class", "interface", "enum") }
+    return directive.nameClass() || !words.drop(index + 1).takeWhile { !it.text.startsWith("-") && it.text != "{" }.nameClass()
 }
 
 private fun directives(words: List<Word>): List<Directive> {
     val found = mutableListOf<MutableList<Word>>()
     var depth = 0
-    words.forEach { word ->
+    words.forEachIndexed { index, word ->
         // Inside braces a dash is a negative value, as in `return -1;`.
-        if (depth == 0 && !word.quoted && word.text.startsWith("-")) found += mutableListOf(word) else found.lastOrNull()?.add(word)
+        val starts = depth == 0 && (word.text.startsWith("-") || word.text == "@" && isInclude(words, index, found.lastOrNull()))
+        if (starts) found += mutableListOf(word) else found.lastOrNull()?.add(word)
         if (word.text == "{") depth++
         if (word.text == "}") depth--
     }
