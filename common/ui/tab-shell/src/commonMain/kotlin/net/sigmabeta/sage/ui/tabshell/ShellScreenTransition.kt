@@ -8,6 +8,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -16,6 +17,12 @@ import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.stack.StackEvent
@@ -34,6 +41,9 @@ import cafe.adriel.voyager.navigator.Navigator
  * [tabKey] as well as by the screen: all tabs share Voyager's one holder and a tab switch keeps the
  * outgoing tab composed, so with Voyager's own key the same screen on two tabs would use one entry
  * twice at once, which Compose rejects by throwing.
+ *
+ * A screen that slides out takes no taps and no Enter or Space, so a second quick press on its own back
+ * button cannot pop the screen below it too.
  *
  * Every screen gets this slide: unlike with `SlideTransition`, a screen that implements Voyager's
  * `ScreenTransition` does not change its own enter and exit animation.
@@ -56,9 +66,12 @@ internal fun ShellScreenTransition(
         transitionSpec = { slideFor(navigator.lastEvent) },
         label = "ScreenPushPop",
     ) { screen ->
-        navigator.saveableState(transitionStateKey(tabKey), screen) {
-            screenStates.Provide(navigator, screen) {
-                content(screen)
+        val isExiting = screen.key != navigator.lastItem.key
+        Box(if (isExiting) Modifier.ignoreInput() else Modifier, propagateMinConstraints = true) {
+            navigator.saveableState(transitionStateKey(tabKey), screen) {
+                screenStates.Provide(navigator, screen) {
+                    content(screen)
+                }
             }
         }
     }
@@ -118,6 +131,17 @@ private val ScreenKeysSaver = listSaver<MutableSet<String>, String>(
     save = { it.toList() },
     restore = { it.toMutableSet() },
 )
+
+/** Keeps pointer input and the keys that press a focused control from everything inside. */
+private fun Modifier.ignoreInput(): Modifier = this
+    .onPreviewKeyEvent { it.key in PRESS_KEYS }
+    .pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }
+
+private val PRESS_KEYS = setOf(Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.DirectionCenter)
 
 private fun transitionStateKey(tabKey: String): String = "transition:$tabKey"
 
