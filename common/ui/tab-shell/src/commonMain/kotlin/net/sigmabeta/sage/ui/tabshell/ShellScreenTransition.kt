@@ -10,7 +10,12 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.unit.IntOffset
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.stack.StackEvent
@@ -37,16 +42,13 @@ import cafe.adriel.voyager.navigator.Navigator
 internal fun ShellScreenTransition(
     tabKey: String,
     navigator: Navigator,
-    screenStates: SaveableStateHolder,
+    screenStates: TabScreenStates,
     content: @Composable (Screen) -> Unit,
 ) {
-    val stack = navigator.items
-    DisposableEffect(stack, screenStates) {
-        onDispose {
-            // Compared with the stack now: when the tab only leaves composition, nothing has left it.
-            val kept = navigator.items.mapTo(mutableSetOf()) { it.key }
-            stack.filterNot { it.key in kept }.forEach { screenStates.removeState(it.key) }
-        }
+    // Also runs when the tab is composed again, for screens that left the stack in between.
+    DisposableEffect(navigator, navigator.items, screenStates) {
+        screenStates.removeLeftStack(navigator)
+        onDispose {}
     }
     AnimatedContent(
         targetState = navigator.lastItem,
@@ -55,12 +57,67 @@ internal fun ShellScreenTransition(
         label = "ScreenPushPop",
     ) { screen ->
         navigator.saveableState(transitionStateKey(tabKey), screen) {
-            screenStates.SaveableStateProvider(screen.key) {
+            screenStates.Provide(navigator, screen) {
                 content(screen)
             }
         }
     }
 }
+
+/** The saved state of one tab's screens, itself saved with the tab. */
+@Composable
+internal fun rememberTabScreenStates(): TabScreenStates {
+    val holder = rememberSaveableStateHolder()
+    val savedKeys = rememberSaveable(saver = ScreenKeysSaver) { mutableSetOf() }
+    return remember(holder, savedKeys) { TabScreenStates(holder, savedKeys) }
+}
+
+/**
+ * Keeps each screen's saved state in [holder] while the screen is in the tab's stack.
+ *
+ * State is only removed once its screen has also left composition. Compose stops saving a composed
+ * entry for good when its state is removed, so a screen popped and pushed again during its exit
+ * animation, which is never recomposed from scratch, would lose its state when it is next covered.
+ *
+ * [savedKeys] are the screens [holder] may have state for. They are saved too, so that a screen popped
+ * just before the tab or the host went away is still cleaned up afterwards.
+ */
+@Stable
+internal class TabScreenStates(
+    private val holder: SaveableStateHolder,
+    private val savedKeys: MutableSet<String>,
+) {
+    private val composedKeys = mutableSetOf<String>()
+
+    /** Shows [content] as [screen] of [navigator], with that screen's saved state. */
+    @Composable
+    fun Provide(navigator: Navigator, screen: Screen, content: @Composable () -> Unit) {
+        val key = screen.key
+        // Before the provider, so that it is disposed after the provider has saved the state.
+        DisposableEffect(this, navigator, key) {
+            composedKeys += key
+            savedKeys += key
+            onDispose {
+                composedKeys -= key
+                removeLeftStack(navigator)
+            }
+        }
+        holder.SaveableStateProvider(key, content)
+    }
+
+    /** Removes the state of screens that are neither in [navigator]'s stack nor composed. */
+    fun removeLeftStack(navigator: Navigator) {
+        val stack = navigator.items.mapTo(mutableSetOf()) { it.key }
+        val left = savedKeys.filter { it !in stack && it !in composedKeys }
+        left.forEach(holder::removeState)
+        savedKeys -= left.toSet()
+    }
+}
+
+private val ScreenKeysSaver = listSaver<MutableSet<String>, String>(
+    save = { it.toList() },
+    restore = { it.toMutableSet() },
+)
 
 private fun transitionStateKey(tabKey: String): String = "transition:$tabKey"
 

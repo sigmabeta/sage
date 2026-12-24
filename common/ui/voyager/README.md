@@ -38,9 +38,10 @@ builds a fresh view model.
   Activity saves before stopping below API 28 and after from 28), and restored after process death.
 - Voyager's "screen left the stack" signal is keyed only by `screen.key`; `ScreenStoreRouter` in
   `HostScopedScreenStore.kt` documents how it is attributed to a host and a navigator.
-- On JVM and JS `NavigatorScreenStores` keeps the store by navigator and `screen.key`. It is cleared
-  once the popped screen has left composition, so after its exit animation, or when Voyager
-  disposes the navigator for good.
+- On JVM and JS `NavigatorScreenStores` keeps the store by navigator and `screen.key`, and clears it
+  when Voyager disposes the navigator for good.
+- On every target a popped screen's store is cleared once the screen has left composition, so after its
+  exit animation. A screen pushed again before that animation ends keeps its store.
 - **Within one navigator, `key` defines "the same screen".** Two arguments of one destination need
   two keys, or they share a store. The same key in two navigators (say one detail screen pushed in
   two tabs, or shown in two desktop windows) gets a store in each, like each tab's own saved UI state.
@@ -98,7 +99,8 @@ previews.
 `jvmTest` drives the real Voyager `Navigator` and the effect through Compose UI tests
 (`runComposeUiTest`) on the desktop host. `HostScopedScreenStoreTest` runs the Android store with
 stand-in hosts: two hosts alive at once where one finishes, host recreation, a Fragment-style view
-coming back, one key in two navigators, saving covered screens, pops, and a root's screen-scope
+coming back, one key in two navigators, saving covered screens, pops, a screen pushed again during its
+exit, and a root's screen-scope
 store set up beside its own one. The specs also compile into
 `androidDeviceTest`, which adds `ActivityRelaunchTest`: two real Activities, a `CLEAR_TASK`
 relaunch in one process, through the public wrapper. Device tests run instrumented only; the JS

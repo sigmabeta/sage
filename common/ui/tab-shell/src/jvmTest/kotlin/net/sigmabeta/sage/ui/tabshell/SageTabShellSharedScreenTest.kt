@@ -399,6 +399,64 @@ class SageTabShellSharedScreenTest {
         pushSharedOnA(harness, count = 0)
     }
 
+    /** Pops the shared screen on tab a, and stops while it still slides out. */
+    private fun ComposeUiTest.popSharedMidSlide(harness: Harness) {
+        mainClock.autoAdvance = false
+        runOnIdle { harness.navigator.back() }
+        mainClock.advanceTimeBy(MID_SWITCH_MS)
+        runOnIdle { assertEquals(setOf("a"), harness.shown.keys, "the popped screen still slides out") }
+    }
+
+    @Test
+    fun `a screen pushed again while its pop still slides keeps its state when it is covered`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 3)
+        popSharedMidSlide(harness)
+        runOnIdle { harness.navigator.push(harness.shared()) }
+        mainClock.autoAdvance = true
+        settle()
+        val count = runOnIdle { harness.shown.getValue("a").count() }
+        val viewModel = runOnIdle { harness.shown.getValue("a").viewModel }
+        runOnIdle { repeat(2) { harness.shown.getValue("a").increment() } }
+        settle()
+
+        runOnIdle { harness.navigator.push(TextScreen("cover")) }
+        settle()
+        runOnIdle { harness.navigator.back() }
+        settle()
+
+        onNodeWithText("Shared in a: ${count + 2}").assertIsDisplayed()
+        runOnIdle {
+            assertSame(viewModel, harness.shown.getValue("a").viewModel)
+            assertEquals(0, viewModel.clearedCount)
+        }
+    }
+
+    @Test
+    fun `a screen popped just before a tab switch does not come back with its old state`() = runComposeUiTest {
+        val harness = setupShell()
+        pushSharedOnA(harness, count = 3)
+        popSharedMidSlide(harness)
+        mainClock.autoAdvance = true
+        runOnIdle { harness.navigator.selectTab("b") }
+        settle()
+        select(harness, "a")
+
+        pushSharedOnA(harness, count = 0)
+    }
+
+    @Test
+    fun `a screen popped just before the host is recreated does not come back with its old state`() =
+        runComposeUiTest {
+            val harness = setupShell()
+            pushSharedOnA(harness, count = 3)
+            popSharedMidSlide(harness)
+            mainClock.autoAdvance = true
+            recreateHost(harness)
+
+            pushSharedOnA(harness, count = 0)
+        }
+
     /**
      * The registry hands out live maps, which tearing the shell down would empty; a real host
      * writes them out first.

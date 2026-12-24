@@ -130,6 +130,7 @@ internal fun rememberHostScopedScreenStoreEntry(
         onDispose {
             hostLifecycle.removeObserver(observer)
             entry.hide(hostLifecycle)
+            stores.releaseIfLeft(entry)
         }
     }
     return entry
@@ -147,7 +148,8 @@ internal fun rememberHostScopedScreenStoreEntry(
  * 2. A finishing host (destroyed, not recreating) releases every store for the key. Its composition
  *    is disposed in the same main-thread message as its destruction.
  * 3. In live hosts, a store whose navigator no longer has the screen in its stack is the definite
- *    sender (a pop or replace). If there is one anywhere, only those are released.
+ *    sender (a pop or replace). If there is one anywhere, only those are released. One that is still
+ *    shown, by its exit animation, is released when it hides, unless its screen is back in the stack.
  * 4. Otherwise, unless a host is tearing down right now, live stores whose navigator is not on
  *    screen (or no longer known) are released: a navigator that left composition, or a stack an
  *    app rebuilt while it was hidden. A navigator on screen that still lists the screen keeps it.
@@ -195,7 +197,7 @@ internal object ScreenStoreRouter : ScreenDisposable {
         finishing.forEach { it.releaseAll(key) }
         val definite = live.associateWith { it.entriesThatLeftStack(key) }.filterValues { it.isNotEmpty() }
         if (definite.isNotEmpty()) {
-            definite.forEach { (stores, entries) -> stores.release(entries) }
+            definite.forEach { (stores, entries) -> stores.releaseWhenHidden(entries) }
         } else if (finishing.isEmpty() && !teardownPending) {
             live.forEach { it.release(it.entriesOffScreen(key)) }
         }
@@ -253,9 +255,12 @@ internal class HostScreenStores : ViewModel() {
     fun holds(key: ScreenKey): Boolean = entries.values.any { it.screenKey == key }
 
     /** Stores for [key] whose navigator no longer has it in its stack. */
-    fun entriesThatLeftStack(key: ScreenKey): List<ScreenStoreEntry> = entries.values.filter { entry ->
+    fun entriesThatLeftStack(key: ScreenKey): List<ScreenStoreEntry> =
+        entries.values.filter { it.screenKey == key && hasLeftStack(it) }
+
+    private fun hasLeftStack(entry: ScreenStoreEntry): Boolean {
         val navigator = entry.navigatorKey?.let(navigators::get)
-        entry.screenKey == key && navigator != null && navigator.items.none { it.key == key }
+        return navigator != null && navigator.items.none { it.key == entry.screenKey }
     }
 
     /** Stores for [key] whose navigator shows nothing in this host, or is not known here any more. */
@@ -303,6 +308,20 @@ internal class HostScreenStores : ViewModel() {
     }
 
     fun releaseAll(key: ScreenKey) = release(entries.values.filter { it.screenKey == key })
+
+    /** Releases [left] now, or once hidden: a screen may be pushed again while its exit still animates. */
+    fun releaseWhenHidden(left: Collection<ScreenStoreEntry>) {
+        val (shown, hidden) = left.partition { it.isShown }
+        shown.forEach { it.releaseOnHide = true }
+        release(hidden)
+    }
+
+    /** Called when [entry] hides: does the release [releaseWhenHidden] put off, if it still applies. */
+    fun releaseIfLeft(entry: ScreenStoreEntry) {
+        if (entry.isShown || !entry.releaseOnHide) return
+        entry.releaseOnHide = false
+        if (hasLeftStack(entry)) release(listOf(entry))
+    }
 
     fun release(toRelease: Collection<ScreenStoreEntry>) {
         toRelease.toList().forEach { entry ->
@@ -356,6 +375,9 @@ internal class ScreenStoreEntry(
 
     /** The key of the navigator this screen was last shown in. */
     var navigatorKey: String? = null
+
+    /** Set when this screen left the stack while it was still shown. */
+    var releaseOnHide = false
 
     override val lifecycle: Lifecycle get() = registry
 

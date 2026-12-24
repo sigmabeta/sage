@@ -5,10 +5,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -403,10 +405,11 @@ class HostScopedScreenStoreTest {
             old.moveTo(Lifecycle.State.DESTROYED)
             newNavigator.pop()
             newNavigator.dispose(b)
-            assertEquals(1, log.single("new", "b").clearedCount, "the live host's pop is not swallowed")
             assertEquals(1, log.single("old", "b").clearedCount, "the finishing host releases its own")
         }
+        // The live host's screen is still shown at that point, so its store goes when it hides.
         waitForIdle()
+        assertEquals(1, log.single("new", "b").clearedCount, "the live host's pop is not swallowed")
 
         runOnIdle { oldShown = false }
         waitForIdle()
@@ -657,6 +660,94 @@ class HostScopedScreenStoreTest {
     @Test
     fun `a covered screen's state is saved when the host saves before stopping`() =
         `a covered screen's state is saved when the host saves`(viaStop = false)
+
+    /** A host whose navigator shows a popped screen until [finishExit], as an exit animation does. */
+    private inner class ExitingHost(val host: FakeHost, private val label: String, private val root: Screen) {
+        lateinit var navigator: Navigator
+        private var exiting by mutableStateOf<Screen?>(null)
+
+        fun popKeepingShown() {
+            exiting = navigator.lastItem
+            navigator.pop()
+        }
+
+        fun finishExit() {
+            exiting = null
+        }
+
+        @Composable
+        fun Content() {
+            CompositionLocalProvider(localHost provides host, localLabel provides label) {
+                Navigator(root, key = label) {
+                    navigator = it
+                    val states = rememberSaveableStateHolder()
+                    listOfNotNull(exiting, it.lastItem).distinctBy(Screen::key).forEach { screen ->
+                        key(screen.key) { states.SaveableStateProvider(screen.key) { screen.Content() } }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a screen pushed again while its pop still animates keeps its store`() = runComposeUiTest {
+        val log = Log()
+        val b = Destination("b", log)
+        val shell = ExitingHost(FakeHost("host"), "main", Destination("a", log))
+        setContent { shell.Content() }
+        waitForIdle()
+        runOnIdle { shell.navigator.push(b) }
+        waitForIdle()
+        val viewModel = log.single("main", "b")
+
+        runOnIdle { shell.popKeepingShown() }
+        waitForIdle()
+        runOnIdle { shell.navigator.push(b) }
+        waitForIdle()
+        runOnIdle { shell.finishExit() }
+        waitForIdle()
+        assertEquals(0, viewModel.clearedCount, "it is still shown, and in the stack again")
+        assertEquals(Lifecycle.State.RESUMED, log.lifecycle("main", "b").currentState)
+
+        runOnIdle { shell.navigator.push(Destination("c", log)) }
+        waitForIdle()
+        assertEquals(0, viewModel.clearedCount, "covered, not popped")
+        runOnIdle { shell.navigator.pop() }
+        waitForIdle()
+        assertSame(viewModel, log.single("main", "b"))
+
+        runOnIdle { shell.navigator.pop() }
+        waitForIdle()
+        assertEquals(1, viewModel.clearedCount, "a real pop still clears it")
+    }
+
+    @Test
+    fun `a popped screen's store is cleared when its exit ends, and another navigator's copy is not`() =
+        runComposeUiTest {
+            val log = Log()
+            val host = FakeHost("host")
+            val b = Destination("b", log)
+            val left = ExitingHost(host, "left", Destination("a", log))
+            val right = ExitingHost(host, "right", Destination("a", log))
+            var rightShown by mutableStateOf(true)
+            setContent {
+                Column {
+                    left.Content()
+                    if (rightShown) right.Content()
+                }
+            }
+            waitForIdle()
+            runOnIdle { listOf(left, right).forEach { it.navigator.push(b) } }
+            waitForIdle()
+
+            runOnIdle { left.popKeepingShown() }
+            waitForIdle()
+            assertEquals(0, log.single("right", "b").clearedCount)
+            runOnIdle { left.finishExit() }
+            waitForIdle()
+            assertEquals(1, log.single("left", "b").clearedCount)
+            assertEquals(0, log.single("right", "b").clearedCount)
+        }
 }
 
 private const val COUNTER = "counter"

@@ -8,10 +8,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
 import cafe.adriel.voyager.core.annotation.ExperimentalVoyagerApi
 import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
@@ -118,10 +116,9 @@ internal val DefaultNavigatorSaver: NavigatorSaver<Any> = defaultNavigatorSaver(
 internal fun ShellTabContent(tab: ShellTab) {
     val activeTabNavigator = LocalShellActiveTabNavigator.current
     val navigation = LocalShellNavigator.current
-    // Saved with the tab, like its stack.
-    val screenStates = rememberSaveableStateHolder()
-    val tabSaver = remember(tab, activeTabNavigator, screenStates) {
-        shellTabNavigatorSaver(activeTabNavigator, tab.key, screenStates)
+    val screenStates = rememberTabScreenStates()
+    val tabSaver = remember(tab, activeTabNavigator) {
+        shellTabNavigatorSaver(activeTabNavigator, tab.key)
     }
     // Clear the reset only after this composition succeeded: if it is retried, the saver has
     // already restored the tab at its root and the mark must still be there for the retry.
@@ -173,14 +170,13 @@ internal fun ShellTabContent(tab: ShellTab) {
  *
  * The switch itself never pops the outgoing tab, so its exit animation keeps showing the screen
  * the user was on. Applying the reset here, as the tab is composed again, means the pop is never
- * visible; the screens leaving the stack are released the way a pop would release them, and lose
- * their saved state in this tab only.
+ * visible; the screens leaving the stack are released the way a pop would release them. Their saved
+ * state in this tab goes with [TabScreenStates.removeLeftStack] once the tab is composed.
  */
 @OptIn(ExperimentalVoyagerApi::class, InternalVoyagerApi::class)
 internal fun shellTabNavigatorSaver(
     activeTabNavigator: ShellActiveTabNavigator,
     tabKey: String,
-    screenStates: SaveableStateHolder,
 ): NavigatorSaver<Any> =
     NavigatorSaver { initialScreens, key, stateHolder, disposeBehavior, parent ->
         listSaver(
@@ -191,7 +187,6 @@ internal fun shellTabNavigatorSaver(
                     val kept = initialScreens.mapTo(mutableSetOf()) { it.key }
                     items.filterNot { it.key in kept }.forEach { screen ->
                         navigator.dispose(screen)
-                        screenStates.removeState(screen.key)
                         // This navigator is new and has not seen the keys Voyager saved the screen
                         // under, so its dispose leaves them in Voyager's holder.
                         voyagerScreenStateKeys(tabKey, screen.key).forEach(stateHolder::removeState)

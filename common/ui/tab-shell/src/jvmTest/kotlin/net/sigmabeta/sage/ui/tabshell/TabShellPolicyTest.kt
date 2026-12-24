@@ -136,9 +136,8 @@ class TabShellPolicyTest {
             }
         }
         val stateHolder = RecordingStateHolder()
-        val screenStates = RecordingStateHolder()
         val activeTabNavigator = ShellActiveTabNavigator()
-        val saver = shellTabNavigatorSaver(activeTabNavigator, "home", screenStates).saver(
+        val saver = shellTabNavigatorSaver(activeTabNavigator, "home").saver(
             initialScreens = listOf(homeRoot),
             key = "home",
             stateHolder = stateHolder,
@@ -148,11 +147,10 @@ class TabShellPolicyTest {
         val saved = listOf(homeRoot, detail, tabless)
 
         assertEquals(saved, saver.restore(saved)!!.items)
-        assertEquals(emptyList(), stateHolder.removed + screenStates.removed)
+        assertEquals(emptyList(), stateHolder.removed)
 
         activeTabNavigator.resetToRootOnNextEntry("home")
         assertEquals(listOf<Screen>(homeRoot), saver.restore(saved)!!.items)
-        assertEquals(listOf<Any>("detail", "tabless"), screenStates.removed)
         // The second key of each pair is the one Voyager's Android lifecycle owner saves under.
         assertEquals(
             listOf<Any>(
