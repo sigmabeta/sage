@@ -64,6 +64,25 @@ class MainThreadTestDispatcherTest {
     }
 
     @Test
+    fun aWaitingBlockThatRunsItsOwnLooperLetsTheOthersRun() {
+        onMainThread {
+            dispatch {
+                dispatch {
+                    log += "second loops"
+                    loopMainThreadUntil { "third" in log }
+                    log += "second goes on"
+                }
+                dispatch { log += "third" }
+                log += "first loops"
+                loopMainThreadUntil { "second goes on" in log }
+                log += "first goes on"
+            }
+        }
+
+        assertEquals(listOf("first loops", "second loops", "third", "second goes on", "first goes on"), log)
+    }
+
+    @Test
     fun workFromAnotherThreadWaitsForTheRunningBlockAndWhatItResumed() {
         onMainThread {
             dispatch {
@@ -129,15 +148,47 @@ class MainThreadTestDispatcherTest {
         assertEquals(listOf("parent", "child"), log)
     }
 
-    /** Runs the main looper inside the current message, until [done], checked after what is already posted. */
+    /** The desktop resumes the collector on the emitting thread, so a loop like this one would see it there. */
+    @Test
+    fun anEffectThatOnlyYieldsHoldsBackWhatAnotherThreadResumed() {
+        val go = MutableStateFlow(false)
+        val emitted = MutableStateFlow(false)
+        Run().host(content = {
+            LaunchedEffect(Unit) {
+                emitted.first { it }
+                log += "collected"
+            }
+            LaunchedEffect(Unit) {
+                go.first { it }
+                thread { emitted.value = true }.join()
+                repeat(YIELDS) { yield() }
+                log += "yielded"
+            }
+        }) {
+            onScene {
+                runOnUiThread { go.value = true }
+                waitForIdle()
+            }
+        }
+
+        assertEquals(listOf("yielded", "collected"), log)
+    }
+
+    private var loops = 0
+
+    /**
+     * Runs the main looper inside the current message until [done], checked after what is already posted, or for
+     * [MAX_TURNS]. Only the innermost loop checks, because quitting takes an exception out of `Looper.loop`.
+     */
     private fun loopMainThreadUntil(done: () -> Boolean) {
         class Quit : RuntimeException()
 
         val handler = Handler(Looper.getMainLooper())
+        val loop = ++loops
         var turns = 0
         val check = object : Runnable {
             override fun run() {
-                if (done() || turns++ == MAX_TURNS) throw Quit()
+                if (loop == loops && (done() || turns++ == MAX_TURNS)) throw Quit()
                 handler.post(this)
             }
         }
@@ -146,11 +197,14 @@ class MainThreadTestDispatcherTest {
             Looper.loop()
         } catch (_: Quit) {
             return
+        } finally {
+            loops--
         }
     }
 
     private companion object {
         const val ALL_BUT_THE_LAST = 3
         const val MAX_TURNS = 100
+        const val YIELDS = 1_000
     }
 }

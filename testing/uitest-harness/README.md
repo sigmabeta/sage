@@ -92,14 +92,24 @@ needs the main thread throws, and runs nested resumes in place, unlike the deskt
 replaces it there. It posts work from another thread to the main looper, which waiting for idle waits for, so a
 spec that emits from its own thread sees the effect's result after a verb or `waitForIdle`, not on the next line.
 
-Two differences are left on a device, and `MainThreadTestDispatcherTest` pins them:
+Three differences are left on a device, and `MainThreadTestDispatcherTest` pins them:
 
 - `yield()` always suspends, so whatever started the coroutine in place goes on first. On the desktop it goes
   straight on when nothing is waiting.
 - Coroutines that waited for the same frame all resume before anything that they resume.
+- An effect that loops on `yield()` until a coroutine of the content reacts to another thread's emission never
+  sees it: that coroutine's resume waits in the main looper, which the loop never lets go of. On the desktop it
+  resumes on the emitting thread. Suspend until it happens instead, as `first { }` on a flow does.
 
-The class extends coroutines-test's `TestDispatcher`, whose constructor is internal, so check it when updating
-coroutines.
+`MainThreadTestDispatcher` relies on these parts of kotlinx.coroutines, which an update can change without a
+deprecation:
+
+- `TestDispatcher`'s constructor, which is internal; the class suppresses the error for calling it.
+- `handleCoroutineException`, which is `@InternalCoroutinesApi`.
+- `Dispatchers.Unconfined` has one event loop per thread, which every unconfined coroutine there shares.
+- `runBlocking {}` empties that loop before it returns. The class would spin on the main thread otherwise.
+
+After updating coroutines, run `MainThreadTestDispatcherTest` and `EffectOrderTest` on a device.
 
 ## Failure artifacts
 
