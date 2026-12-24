@@ -75,7 +75,9 @@ internal data class LevelBarLevelGeometry(
  * A Level as it is drawn at one moment.
  *
  * @property position The Level's declared position in the row.
- * @property value The Level's value, or where it is on its way there.
+ * @property value The Level's drawn end, or where it is on its way there.
+ * @property crossing The Level's value on the bar, also while it is hidden: where it starts
+ *   stripes and stops tinting in higher Levels.
  * @property shown How far the Level shows, from `0` to `1`. A hidden Level can still show at `0`
  *   while its end shrinks to the start.
  * @property turn How far this Level, as a crossing, turns the stripes of the Levels that pass it.
@@ -83,6 +85,7 @@ internal data class LevelBarLevelGeometry(
 internal data class LevelBarDrawnLevel(
     val position: Int,
     val value: Double,
+    val crossing: Double,
     val shown: Float,
     val turn: Float,
 )
@@ -100,7 +103,13 @@ internal fun levelBarGeometry(
     val scaleEnd = maxOf(end, visibleLevels.maxOfOrNull { it.value } ?: end)
     val drawn = visibleLevels.map { level ->
         val turns = levelBarTurnsStripes(level, visibleLevels, start, end)
-        LevelBarDrawnLevel(level.position, level.value, shown = 1f, turn = if (turns) 1f else 0f)
+        LevelBarDrawnLevel(
+            position = level.position,
+            value = level.value,
+            crossing = level.value,
+            shown = 1f,
+            turn = if (turns) 1f else 0f,
+        )
     }
     return LevelBarGeometry(
         levels = drawn.map { levelBarLevelGeometry(it, drawn, start, end, scaleEnd) },
@@ -135,12 +144,12 @@ private class Crossing(val value: Double, val shown: Float, val turn: Float)
  * The rules of Excess, for settled and moving bars alike: where [level] is solid and striped, how
  * its stripes lean and what tints them.
  *
- * It is solid up to its first crossing. A crossing is the value of a lower-priority Level in
- * [levels] that it passes, or [end] if it passes that; an equal value is not passed, and a value
- * below [start] counts as the start. Every crossing begins a new part, and crossings at the same
- * value leave parts without a width, which are dropped.
+ * It is solid up to its first crossing. A crossing is the crossing value of a lower-priority
+ * Level in [levels] that it passes, or [end] if it passes that; an equal value is not passed, and a
+ * value below [start] counts as the start. Every crossing begins a new part, and crossings at the
+ * same value leave parts without a width, which are dropped.
  *
- * @param levels Every Level that is at least partly shown.
+ * @param levels Every Level that draws or affects another Level.
  * @param scaleEnd The value at the bar's far edge. A Level past it stops there.
  */
 internal fun levelBarLevelGeometry(
@@ -155,8 +164,8 @@ internal fun levelBarLevelGeometry(
     val lowerLevels = levels.filter { it.position > level.position }
     val crossings = buildList {
         lowerLevels.forEach { lower ->
-            if (lower.value < level.value && (lower.shown > 0f || lower.turn > 0f)) {
-                add(Crossing(maxOf(lower.value, start), lower.shown, lower.turn))
+            if (lower.crossing < level.value && (lower.shown > 0f || lower.turn > 0f)) {
+                add(Crossing(maxOf(lower.crossing, start), lower.shown, lower.turn))
             }
         }
         if (level.value > end) add(Crossing(end, shown = 1f, turn = 1f))
@@ -189,7 +198,7 @@ internal fun levelBarLevelGeometry(
 /** Those of [lowerLevels] that reach [partEnd], down to the first one that covers the rest. */
 private fun partTints(lowerLevels: List<LevelBarDrawnLevel>, partEnd: Double): List<LevelBarTint> {
     val reaching = lowerLevels
-        .filter { it.value >= partEnd && it.shown > 0f }
+        .filter { it.crossing >= partEnd && it.shown > 0f }
         .map { LevelBarTint(it.position, it.shown) }
     val covering = reaching.indexOfFirst { it.amount >= 1f }
     return (if (covering < 0) reaching else reaching.take(covering + 1)).asReversed()

@@ -19,7 +19,12 @@ class LevelBarFrameTest {
     private fun frame(vararg levels: LevelBarLevelValues, scale: Float = 1f, divider: Float = 0f): LevelBarFrame =
         levelBarFrame(levels.toList(), scale, divider)
 
-    private fun level(end: Float, shown: Float = 1f, turn: Float = 1f) = LevelBarLevelValues(end, shown, turn)
+    private fun level(
+        end: Float,
+        shown: Float = 1f,
+        turn: Float = 1f,
+        crossing: Float = end,
+    ) = LevelBarLevelValues(end = end, crossing = crossing, shown = shown, turn = turn)
 
     @Test
     fun `lean switches direction with each crossing`() {
@@ -50,9 +55,11 @@ class LevelBarFrameTest {
     fun `targets measure each Level from the start and extend the scale to the largest visible one`() {
         val result = targets(50.0, 20.0, 5.0, start = 10.0, end = 30.0)
         assertEquals(listOf(2f, 0.5f, 0f), result.levels.map { it.end })
-        assertEquals(2f, result.scale)
-        assertEquals(1f, result.divider)
-        assertEquals(1f, targets(50.0, 20.0, 5.0, hidden = setOf(0), start = 10.0, end = 30.0).scale)
+        assertEquals(listOf(2f, 0.5f, 0f), result.levels.map { it.crossing })
+        val hidden = targets(50.0, 20.0, 5.0, hidden = setOf(0), start = 10.0, end = 30.0)
+        assertEquals(0f, hidden.levels.first().end)
+        assertEquals(2f, hidden.levels.first().crossing, "a hidden Level keeps its crossing target")
+        assertEquals(1f, hidden.scale)
         assertEquals(0f, targets(32.0).divider)
     }
 
@@ -148,6 +155,63 @@ class LevelBarFrameTest {
         assertEquals(listOf(LevelBarTint(1, 1f)), tints(1f), "a fully shown tint covers the ones below it")
         assertEquals(listOf(LevelBarTint(2, 1f), LevelBarTint(1, 0.4f)), tints(0.4f), "lowest priority first")
         assertEquals(listOf(LevelBarTint(2, 1f)), tints(0f))
+    }
+
+    @Test
+    fun `a higher Level depends on a lower Level's crossing and never its end`() {
+        fun used(end: Float, crossing: Float, shown: Float = 0.4f, turn: Float = 0.4f) =
+            frame(
+                level(25f / 32f),
+                level(10f / 32f),
+                level(end = end, crossing = crossing, shown = shown, turn = turn),
+            ).levels.first()
+
+        val reference = used(end = 20f / 32f, crossing = 20f / 32f)
+        listOf(0f, 0.05f, 0.2f, 0.4f, 20f / 32f).forEach { end ->
+            assertEquals(reference, used(end = end, crossing = 20f / 32f), "Budget ends at $end")
+        }
+    }
+
+    @Test
+    fun `showing and hiding Budget changes the higher Level's stripes smoothly`() {
+        val used = 25f / 32f
+        val reserved = 10f / 32f
+        val budget = 20f / 32f
+        fun usedParts(end: Float, shown: Float): List<LevelBarPartGeometry> = frame(
+            level(used),
+            level(reserved),
+            level(end = end, crossing = budget, shown = shown, turn = shown),
+        ).levels.first().parts
+
+        (1..20).forEach { step ->
+            val amount = step / 20f
+            listOf(usedParts(end = budget * amount, shown = amount), usedParts(end = budget, shown = amount))
+                .forEach { parts ->
+                    val middle = parts[1]
+                    assertEquals(reserved.toDouble(), middle.startFraction, ABSOLUTE_DOUBLE)
+                    assertEquals(budget.toDouble(), middle.endFraction, ABSOLUTE_DOUBLE)
+                    assertEquals(1f, middle.striped)
+                    assertEquals(1f, middle.lean)
+                    assertEquals(listOf(LevelBarTint(2, amount)), middle.tints)
+                }
+        }
+        val hidden = usedParts(end = 0f, shown = 0f)
+        assertEquals(
+            listOf(0.0 to reserved.toDouble(), reserved.toDouble() to used.toDouble()),
+            hidden.map { it.startFraction to it.endFraction },
+        )
+    }
+
+    @Test
+    fun `a crossing changed while hidden is at its new value on the first shown frame`() {
+        val used = frame(
+            level(28f / 32f),
+            level(end = 2f / 32f, crossing = 20f / 32f, shown = 0.01f, turn = 0.01f),
+        ).levels.first()
+        assertEquals(
+            listOf(0.0 to 20.0 / 32.0, 20.0 / 32.0 to 28.0 / 32.0),
+            used.parts.map { it.startFraction to it.endFraction },
+        )
     }
 
     @Test

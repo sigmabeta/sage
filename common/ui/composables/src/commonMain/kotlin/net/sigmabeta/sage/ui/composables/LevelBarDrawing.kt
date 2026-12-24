@@ -167,11 +167,11 @@ private fun DrawScope.drawLevels(
     colors: LevelBarColors,
     bar: BarMetrics,
 ) {
-    val gap = LEVEL_GAP.toPx()
     val maxEndRadius = LEVEL_END_CORNER_RADIUS.toPx()
     frame.levels.asReversed().forEach { level ->
         val endWidth = levelBarPixel(level.endFraction, bar.width)
         if (endWidth <= 0f) return@forEach
+        val gap = minOf(LEVEL_GAP.toPx(), endWidth)
         val endRadius = minOf(maxEndRadius, endWidth / 2f)
         // A path too narrow for its corners shrinks all of them, so a narrow Level leaves its start
         // corners to the bar's clip and keeps its end corners whole.

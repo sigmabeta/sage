@@ -11,11 +11,15 @@ internal data class LevelBarMotionInput(
  *
  * @property end The Level's value as a fraction from the bar's start to its end value, not below 0
  *   and above 1 when the Level passes the end value. Its target is `0` while the Level is hidden.
+ * @property crossing The Level's value as a fraction from the bar's start to its end value, not
+ *   below 0 and above 1 when the Level passes the end value, also while the Level is hidden: where
+ *   it starts stripes and stops tinting in higher Levels.
  * @property shown `1` when the Level is visible and `0` when it is hidden.
  * @property turn How far this Level, as a crossing, turns the stripes of the Levels that pass it.
  */
 internal data class LevelBarLevelValues(
     val end: Float,
+    val crossing: Float,
     val shown: Float,
     val turn: Float,
 )
@@ -74,8 +78,10 @@ internal fun levelBarMotionTargets(
         levels = levels.mapIndexed { position, level ->
             val turns = level.visible &&
                 levelBarTurnsStripes(LevelBarGeometryInput(position, level.value), visible, start, end)
+            val value = fraction(level.value)
             LevelBarLevelValues(
-                end = if (level.visible) fraction(level.value) else 0f,
+                end = if (level.visible) value else 0f,
+                crossing = value,
                 shown = if (level.visible) 1f else 0f,
                 turn = if (turns) 1f else 0f,
             )
@@ -108,7 +114,13 @@ internal fun levelBarFrame(
     val drawnScale = scale.toDouble().coerceAtLeast(1.0)
     val drawn = levels.mapIndexedNotNull { position, level ->
         if (level.shown > 0f || level.end > 0f) {
-            LevelBarDrawnLevel(position, level.end.toDouble(), level.shown, level.turn)
+            LevelBarDrawnLevel(
+                position = position,
+                value = level.end.toDouble(),
+                crossing = level.crossing.toDouble(),
+                shown = level.shown,
+                turn = level.turn,
+            )
         } else {
             null
         }

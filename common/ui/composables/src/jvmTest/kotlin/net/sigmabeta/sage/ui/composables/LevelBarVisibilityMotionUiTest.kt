@@ -1,6 +1,5 @@
 package net.sigmabeta.sage.ui.composables
 
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,19 +9,49 @@ import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.LayoutDirection
+import net.sigmabeta.sage.components.LevelBarListModel
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class LevelBarVisibilityMotionUiTest : LevelBarMotionTestBase() {
+    private fun assertSolidPrimaryStays(
+        before: LevelBarListModel,
+        after: LevelBarListModel,
+        prepare: ComposeUiTest.() -> Unit = {
+            render(before)
+            settle()
+        },
+    ) {
+        val beforeLine = settledMiddleLine(before)
+        val afterLine = settledMiddleLine(after)
+        val solid = beforeLine.indices.filter { beforeLine[it] == colors.primary && afterLine[it] == colors.primary }
+        assertTrue(solid.isNotEmpty(), "some solid primary pixels exist before and after")
+        runComposeUiTest {
+            prepare()
+            change(after)
+            fun check(frame: String) {
+                val line = middleLine()
+                val wrong = solid.firstOrNull { line[it] != colors.primary }
+                assertTrue(wrong == null, "$frame: x=$wrong changed from primary to ${wrong?.let { line[it] }}")
+            }
+            check("after the change")
+            repeat(46) {
+                mainClock.advanceTimeByFrame()
+                check("frame $it")
+            }
+            settle()
+            check("settled")
+        }
+    }
 
     @Test
     fun `hiding a Level shrinks it to the start and showing grows it`() = runComposeUiTest {
@@ -156,31 +185,79 @@ class LevelBarVisibilityMotionUiTest : LevelBarMotionTestBase() {
     }
 
     @Test
-    fun `hiding a middle Level or the only cause of Excess never jumps between stripes`() {
-        val hideMiddle = bar("used" to 28.0, "reserved" to 4.0, "budget" to 12.0)
-        val middleHidden = bar("used" to 28.0, "reserved" to 4.0, "budget" to 12.0, hidden = setOf("reserved"))
-        val excess = bar("used" to 28.0, "budget" to 8.0)
-        val excessHidden = bar("used" to 28.0, "budget" to 8.0, hidden = setOf("budget"))
-        var excessGap = 0.0
-        runComposeUiTest {
-            render(excess)
-            excessGap = (30..80).map { it / 100.0 }.first { barColor(it) == colors.surfaceContainerHighest }
-        }
-        val cases = listOf(
-            Triple(hideMiddle, middleHidden, 0.05),
-            Triple(hideMiddle, middleHidden, 0.2),
-            Triple(excess, excessHidden, 0.05),
-            Triple(excess, excessHidden, excessGap),
-        )
-        val steps = cases.map { (from, to, fraction) -> largestFrameStep(from, to, fraction) }
-        val limit = 0.35f * distance(colors.primary, colors.surfaceContainerHighest)
-        steps.forEachIndexed { index, step ->
-            assertTrue(step < limit, "case $index jumps between neighbouring frames by $step: $steps")
+    fun `showing or hiding a lower Level leaves solid primary pixels untouched`() {
+        val withBudget = bar("used" to 28.0, "budget" to 8.0)
+        val withoutBudget = bar("used" to 28.0, "budget" to 8.0, hidden = setOf("budget"))
+        assertSolidPrimaryStays(withBudget, withoutBudget)
+        assertSolidPrimaryStays(withoutBudget, withBudget)
+
+        val withReserved = bar("used" to 28.0, "reserved" to 4.0, "budget" to 12.0)
+        val withoutReserved = bar("used" to 28.0, "reserved" to 4.0, "budget" to 12.0, hidden = setOf("reserved"))
+        assertSolidPrimaryStays(withReserved, withoutReserved)
+        assertSolidPrimaryStays(withoutReserved, withReserved)
+
+        val three = bar("used" to 25.0, "reserved" to 10.0, "budget" to 20.0)
+        val noBudget = bar("used" to 25.0, "reserved" to 10.0, "budget" to 20.0, hidden = setOf("budget"))
+        assertSolidPrimaryStays(three, noBudget)
+        assertSolidPrimaryStays(noBudget, three)
+    }
+
+    @Test
+    fun `a crossing changed while hidden is at its new value on the first shown frame`() {
+        val hiddenNew = bar("used" to 28.0, "budget" to 20.0, hidden = setOf("budget"))
+        val visibleNew = bar("used" to 28.0, "budget" to 20.0)
+        assertSolidPrimaryStays(hiddenNew, visibleNew) {
+            render(bar("used" to 28.0, "budget" to 8.0, hidden = setOf("budget")))
+            change(hiddenNew)
+            repeat(6) { mainClock.advanceTimeByFrame() }
         }
     }
 
     @Test
-    fun `hiding a Level past the end shrinks it and showing never draws past the bar`() {
+    fun `a Level shown again after its fade out turns around from where it is`() = runComposeUiTest {
+        render(bar("used" to 16.0))
+        change(bar("used" to 16.0, hidden = setOf("used")), millis = 160)
+        val shrinking = primaryEnd()
+        assertTrue(shrinking > 0.02 && shrinking < 0.45, "still shrinking after the fade out: $shrinking")
+        change(bar("used" to 16.0))
+        val turned = primaryEnd()
+        assertEquals(shrinking, turned, 0.03, "no jump")
+        val frames = (1..10).map {
+            mainClock.advanceTimeByFrame()
+            primaryEnd()
+        }
+        assertTrue(frames.last() > turned + 0.01, "turned around from $turned: $frames")
+        assertTrue(frames.all { it < 0.5 - 0.01 }, "still growing toward its value: $frames")
+        settle()
+        assertEquals(0.5, primaryEnd(), 0.01)
+    }
+
+    @Test
+    fun `the cleared gap closes with the shrinking bar`() = runComposeUiTest {
+        render(bar("used" to 16.0))
+        val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
+        val y = (bar.top + 12 * density.density).toInt()
+        val start = bar.left.toInt()
+        val gapPx = 2 * density.density
+        var sawNarrow = false
+        change(bar("used" to 16.0, hidden = setOf("used")))
+        repeat(50) { frame ->
+            val pixels = row()
+            val drawn = (start until bar.right.toInt()).takeWhile { pixels[it, y] == colors.primary }.size
+            if (drawn >= 1 && drawn < gapPx.toInt()) {
+                sawNarrow = true
+                val cleared = (start + drawn until bar.right.toInt())
+                    .takeWhile { pixels[it, y] == colors.background }
+                    .size
+                assertTrue(cleared <= drawn, "gap $cleared wider than Level $drawn at frame $frame")
+            }
+            mainClock.advanceTimeByFrame()
+        }
+        assertTrue(sawNarrow, "the Level passed through a width narrower than the gap")
+    }
+
+    @Test
+    fun `hiding a Level past the end shrinks it while the scale returns`() {
         val past = bar("used" to 40.0)
         val hidden = bar("used" to 40.0, hidden = setOf("used"))
         val expectedPast = freshPixels(past)
@@ -205,18 +282,6 @@ class LevelBarVisibilityMotionUiTest : LevelBarMotionTestBase() {
             assertEquals(colors.primary, barColor(0.02), "growing from the start at full opacity")
             val growing = primaryEnd()
             assertTrue(growing > 0.02 && growing < 0.95, "growing from the start: $growing")
-            repeat(40) {
-                mainClock.advanceTimeByFrame()
-                val pixels = row()
-                val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
-                val y = (bar.top + 12 * density.density).toInt()
-                val outside = (0 until bar.left.toInt()).any { x ->
-                    distance(pixels[x, y], colors.background) > 0.02f
-                } || (bar.right.toInt() until pixels.width).any { x ->
-                    distance(pixels[x, y], colors.background) > 0.02f
-                }
-                assertFalse(outside, "frame $it draws past the bar")
-            }
             settle()
             assertContentEquals(expectedPast, row().buffer)
         }

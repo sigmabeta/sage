@@ -167,23 +167,23 @@ abstract class LevelBarMotionTestBase {
         }
     }
 
-    /** The largest colour change between neighbouring frames at [fraction] while [from] changes to [to]. */
-    protected fun largestFrameStep(from: LevelBarListModel, to: LevelBarListModel, fraction: Double): Float {
-        var largest = 0f
+    /** The colours across the bar on its middle line, in pixels from the bar's left. */
+    protected fun ComposeUiTest.middleLine(): List<Color> {
+        val pixels = row()
+        val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
+        val y = (bar.top + 12 * density.density).toInt()
+        return (bar.left.toInt() until bar.right.toInt()).map { pixels[it, y] }
+    }
+
+    /** The settled middle line of [model]. */
+    protected fun settledMiddleLine(model: LevelBarListModel): List<Color> {
+        var line = emptyList<Color>()
         runComposeUiTest {
-            render(from)
-            var previous = barColor(fraction)
-            change(to)
-            repeat(48) {
-                mainClock.advanceTimeByFrame()
-                val current = barColor(fraction)
-                largest = maxOf(largest, distance(previous, current))
-                previous = current
-            }
+            render(model)
             settle()
-            largest = maxOf(largest, distance(previous, barColor(fraction)))
+            line = middleLine()
         }
-        return largest
+        return line
     }
 
     /** The last column of the row with anything drawn on the legend's line. */

@@ -50,7 +50,7 @@ internal class LevelBarAnimatedValue(initial: Float) {
     val value: Float get() = animatable.value
 
     /** Goes to [newTarget] at once, ending any motion, also one that is on its way there. */
-    private fun snapTo(scope: CoroutineScope, newTarget: Float) {
+    fun snapTo(scope: CoroutineScope, newTarget: Float) {
         if (newTarget == target && newTarget == value) return
         target = newTarget
         scope.launch { animatable.snapTo(newTarget) }
@@ -84,17 +84,32 @@ internal class LevelBarAnimatedValue(initial: Float) {
 @Stable
 internal class LevelBarLevelMotion(initial: LevelBarLevelValues) {
     private val end = LevelBarAnimatedValue(initial.end)
+    private val crossing = LevelBarAnimatedValue(initial.crossing)
     private val shown = LevelBarAnimatedValue(initial.shown)
     private val turn = LevelBarAnimatedValue(initial.turn)
 
     /** How far the Level shows, for its legend item. Read it only while drawing. */
     val shownAmount: Float get() = shown.value
 
-    fun current() = LevelBarLevelValues(end = end.value, shown = shown.value, turn = turn.value)
+    fun current() = LevelBarLevelValues(
+        end = end.value,
+        crossing = crossing.value,
+        shown = shown.value,
+        turn = turn.value,
+    )
 
-    /** Moves every value towards [target] from where it is now. */
+    /**
+     * Moves towards [target]; the crossing of a Level that is fully hidden goes there at once.
+     * Nothing recomposes when a fade-out finishes, so a crossing still moving then is stopped
+     * here when the Level is shown again, before its fade-in draws anything.
+     */
     fun retarget(scope: CoroutineScope, target: LevelBarLevelValues, specs: LevelBarMotionSpecs) {
         end.moveTo(scope, target.end, specs)
+        if (shown.value == 0f) {
+            crossing.snapTo(scope, target.crossing)
+        } else {
+            crossing.moveTo(scope, target.crossing, specs)
+        }
         shown.fadeTo(scope, target.shown, specs)
         turn.fadeTo(scope, target.turn, specs)
     }
