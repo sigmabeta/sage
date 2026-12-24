@@ -19,7 +19,7 @@ internal actual fun platformArtifactDir(): File? {
 internal actual fun platformTestArgument(key: String): String? =
     InstrumentationRegistry.getArguments().getString(key) ?: System.getProperty(key)
 
-@Suppress("DEPRECATION") // first-generation runComposeUiTest, which does not queue the content's coroutines
+@Suppress("DEPRECATION") // first-generation runComposeUiTest: its clock does not queue coroutines
 @OptIn(ExperimentalTestApi::class)
 internal actual fun runUiTestScene(config: UiTestConfig, block: suspend ComposeUiTest.() -> Unit) {
     val preparation = DevicePreparation()

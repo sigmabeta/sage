@@ -74,17 +74,32 @@ The owner is also `lifecycleOwner`, for a local of the app's own. Content that u
 `ScreenLifecycleEffect` needs `LocalScreenLifecycleOwner provides lifecycleOwner` around it; this module
 does not depend on Voyager.
 
-It uses Compose's first-generation `runComposeUiTest`, which runs the content's coroutines at once. Moving to
-the second, which queues them, changes when results become visible, so it needs every consumer's specs run
-against it.
+It uses Compose's first-generation `runComposeUiTest`, whose unconfined dispatcher does not queue the content's
+coroutines for the next clock step. Moving to the second, which does, changes when results become visible, so
+it needs every consumer's specs run against it.
 
-On a device, a composition and its effects run on the main thread whatever thread emits their state, as they
+### The order effects run in
+
+On both targets, a coroutine of the content that is resumed on the main thread while no other runs there runs at
+once, before the resuming call returns. One resumed by a running coroutine waits until that one suspends or ends,
+then runs in the order of resumption. So an effect that sets a flow and does more work finishes that work before
+the flow's collector runs, and a launched child starts once its parent suspends. `EffectOrderTest` holds both
+targets to this.
+
+On a device, a composition and its effects also run on the main thread whatever thread emits their state, as they
 do in an app. Compose's own unconfined dispatcher resumes them on the emitting thread, where a composition that
-needs the main thread throws. `MainThreadTestDispatcher` replaces it there: on the main thread it still runs
-them at once, and from another thread it posts them to the main looper, which waiting for idle waits for. So a
-spec that emits from its own thread sees the effect's result after a verb or `waitForIdle`, not on the next
-line. The desktop keeps the unconfined dispatcher. The class extends coroutines-test's `TestDispatcher`, whose
-constructor is internal, so check it when updating coroutines.
+needs the main thread throws, and runs nested resumes in place, unlike the desktop. `MainThreadTestDispatcher`
+replaces it there. It posts work from another thread to the main looper, which waiting for idle waits for, so a
+spec that emits from its own thread sees the effect's result after a verb or `waitForIdle`, not on the next line.
+
+Two differences are left on a device, and `MainThreadTestDispatcherTest` pins them:
+
+- `yield()` always suspends, so whatever started the coroutine in place goes on first. On the desktop it goes
+  straight on when nothing is waiting.
+- Coroutines that waited for the same frame all resume before anything that they resume.
+
+The class extends coroutines-test's `TestDispatcher`, whose constructor is internal, so check it when updating
+coroutines.
 
 ## Failure artifacts
 
@@ -177,5 +192,5 @@ on an unlocked, awake device.
   `:common:logging`, `:common:ui:components`, because an app's subclass names their types; `implementation`
   `:common:ui:perf-compose` (`LocalLogger`), `metrox-viewmodel-compose`, and AndroidX test runner on Android
 - **Tests:** what the content is given and when it is torn down, the artifacts for each kind of failure, the
-  delay, every verb passing and failing, the desktop configuration/scene/layout width, and device preparation
-  and main-thread specs in `src/androidDeviceTest`. The Android seam is compiled, and the device tests run only on a device.
+  delay, every verb passing and failing, the order effects run in, the desktop configuration/scene/layout
+  width, and device preparation and main-thread specs in `src/androidDeviceTest`. The Android seam is compiled, and the device tests run only on a device.
