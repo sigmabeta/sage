@@ -32,6 +32,7 @@ Package: `net.sigmabeta.sage.testing`.
 | `RecordingHatchet(recentErrors)` | Keeps `entries` (severity + message), `errors`, `formatted` (`"e: text"`), `messagesAt(severity)`; errors also feed `recentErrors` through `RecentErrors`. |
 | `SageDispatchers.single(dispatcher)` | All four dispatchers are one dispatcher (default `UnconfinedTestDispatcher`). |
 | `setUpMainDispatcher()` / `tearDownMainDispatcher()` / `withMainDispatcher { }` | Plain functions that point `Dispatchers.Main` at a test dispatcher and restore it. Call them from any framework's set-up and tear-down. |
+| `setUpSkiko()` | Android and JVM only. Lets a test draw with Compose, or make an `ImageBitmap`, without a window or a test scene on the desktop; does nothing on Android. Call it from the set-up. The test's module brings Compose UI itself. |
 | `Flow<LCE<T>>.awaitContent()` / `awaitError()` / `awaitLoading()` | Wait for one state. `awaitContent` fails at once, naming the operation and cause, when an error arrives first. |
 
 ## String-table coverage

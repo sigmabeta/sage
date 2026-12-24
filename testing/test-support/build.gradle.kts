@@ -25,6 +25,12 @@ kotlin {
                 api(libs.kotlinx.coroutines.test)
             }
         }
+        named("jvmMain") {
+            dependencies {
+                // For setUpSkiko alone. Not passed on: only tests that draw call it, and their modules have Compose UI.
+                compileOnly(libs.jetbrains.compose.ui)
+            }
+        }
         named("commonTest") {
             dependencies {
                 implementation(kotlin("test"))

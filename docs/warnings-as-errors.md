@@ -60,6 +60,24 @@ An app moving to this build (with `warningsAsErrors=true` and `org.gradle.warnin
   functions in its desktop code needs `org.jetbrains.compose.ui:ui-tooling-preview` as `implementation`, not
   `compileOnly`: without it at run time, shrinking the release package fails. A module that applied the Compose
   Multiplatform plugin only for `currentOs` no longer needs it.
+- Replace the `Slider`, `RangeSlider` and `BasicTextField` that take a value, which Compose 1.13 deprecates, with
+  those that take a state. Material's `TextField` and `OutlinedTextField` with a value are not deprecated, so moving
+  those is optional; the text field notes below apply if you do.
+  - `Slider(value, onValueChange, valueRange = range)` becomes `Slider(state, onValueChange)`, with
+    `val state = remember(range) { SliderState(value, trackRange = range) }`. The slider doesn't follow a value the
+    app holds by itself, so also set `state.value = value` in the composable, before the `Slider` call.
+    `RangeSlider` takes a `RangeSliderState` in the same way.
+  - A text field takes a `TextFieldState`, and a password field becomes `BasicSecureTextField`, `SecureTextField` or
+    `OutlinedSecureTextField`. The field owns its text: read `state.text` when submitting, or collect
+    `snapshotFlow { state.text }`. To hear of an edit before the keyboard's Done, use an `InputTransformation`.
+    Three things change without an error: a secure field gives accessibility services the plain text unless the
+    modifier's semantics override `editableText`; Left and Right move the focus out at the ends of the text unless
+    the field has `keepLeftAndRightKeys()` from `:common:ui:composables`; and a field that was never focused shows
+    the start of a text too long for it, not the end. SAGE's own rows and `SearchField` handle the first two.
+- A JVM test that draws, or makes an `ImageBitmap`, without a window or `runComposeUiTest` calls `setUpSkiko()`, from
+  `:testing:test-support` (`libs.sage.testing.testSupport`), in its set-up. It calls Compose's
+  `registerSkikoComposeImplementation()`, which Compose 1.13 otherwise calls only when it shows something. Tests that
+  also compile for Android can use it too: it does nothing there.
 - Remove `kotlin.mpp.applyDefaultHierarchyTemplate=false`. The SAGE KMP conventions apply a hierarchy template
   explicitly, and KGP reads the property only in a module where no template was applied, so it has no effect
   there. Keep it only if the app has KMP modules of its own that don't use a SAGE convention and wire their

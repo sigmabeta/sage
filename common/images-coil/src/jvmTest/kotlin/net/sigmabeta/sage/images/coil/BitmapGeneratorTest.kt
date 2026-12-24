@@ -1,8 +1,7 @@
 package net.sigmabeta.sage.images.coil
 
-import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.platform.registerSkikoComposeImplementation
+import net.sigmabeta.sage.testing.setUpSkiko
 import kotlin.math.abs
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -14,10 +13,8 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class BitmapGeneratorTest {
-    /** Compose does this itself once it shows a window; a test that draws without one has to. */
-    @OptIn(InternalComposeUiApi::class)
     @BeforeTest
-    fun registerSkiko() = registerSkikoComposeImplementation()
+    fun setUp() = setUpSkiko()
 
     private fun ImageBitmap.pixels(): IntArray {
         val buffer = IntArray(width * height)
