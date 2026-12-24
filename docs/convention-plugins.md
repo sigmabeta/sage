@@ -666,7 +666,7 @@ The packages pass `--linux-shortcut` so jpackage creates the `.desktop` entry,
 `xdg-desktop-menu` install/uninstall scriptlets and an `xdg-utils` dependency. jpackage ignores `--icon` when given an app
 image, so `prepareLinuxPackageResources` puts the app's icon (from `linux.iconFile`, or Compose's default icon) into a
 folder as `<packageName>.png`, and the packages pass that folder as jpackage's `--resource-dir`. An app can't pass a
-`--resource-dir` of its own.
+`--resource-dir` of its own: the package task fails if it does.
 
 Override the package dependencies in `sageDesktopApp` when the app needs different ones, in the package format's own
 syntax; a blank value omits the flag:

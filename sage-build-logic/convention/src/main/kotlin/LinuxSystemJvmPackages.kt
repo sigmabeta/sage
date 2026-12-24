@@ -10,6 +10,7 @@ import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 private const val PREPARE_TASK_PREFIX = "prepareSystemJvmAppImage"
 private const val RESOURCES_TASK_PREFIX = "prepareLinuxPackageResources"
+private const val RESOURCE_DIR_OPTION = "--resource-dir"
 private val linuxPackageTaskName = Regex("^package(.*)(Deb|Rpm)$")
 
 /**
@@ -85,9 +86,20 @@ internal fun Project.configureLinuxSystemJvmPackages(
                     },
                 )
                 freeArgs.add("--linux-shortcut")
-                freeArgs.addAll(resourceDirectory.map { listOf("--resource-dir", quoted(it.asFile.absolutePath)) })
+                freeArgs.addAll(resourceDirectory.map { listOf(RESOURCE_DIR_OPTION, quoted(it.asFile.absolutePath)) })
+                doFirst { requireOneResourceDir(name, (this as AbstractJPackageTask).freeArgs.get()) }
             }
         }
+    }
+}
+
+/** jpackage would use only one of two resource folders, without a word about the other. */
+private fun requireOneResourceDir(taskName: String, args: List<String>) {
+    if (args.count { it.trim() == RESOURCE_DIR_OPTION } > 1) {
+        throw GradleException(
+            "'$taskName' was given a $RESOURCE_DIR_OPTION in its freeArgs, but SAGE passes its own there, with the " +
+                "app's icon. Remove the option: jpackage takes only one.",
+        )
     }
 }
 

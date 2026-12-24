@@ -7,6 +7,7 @@ import net.sigmabeta.sage.plugins.desktop.hostPackageOs
 import net.sigmabeta.sage.plugins.desktop.runtimeImageModules
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import net.sigmabeta.sage.plugins.versioning.releaseAppVersion
+import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.internal.project.ProjectInternal
 import org.gradle.api.tasks.JavaExec
@@ -24,6 +25,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -249,6 +251,19 @@ class SageDesktopAppPluginTest {
                 assertFalse("--icon" in packageTask.freeArgs.get(), packageTask.freeArgs.get().toString())
             }
         }
+    }
+
+    @Test
+    fun `a Linux package with a resource folder of the app's own fails instead of dropping one`() {
+        if (hostPackageOs() != PackageOs.Linux) return
+        val project = packagedApp(tempDir()) { packageName = "demo" }
+        val deb = project.jpackage("packageDeb")
+        val rpm = project.jpackage("packageRpm")
+        deb.freeArgs.addAll("--resource-dir", "mine")
+
+        val failure = assertFailsWith<GradleException> { deb.actions.first().execute(deb) }
+        assertTrue("'packageDeb' was given a --resource-dir" in failure.message.orEmpty(), failure.message)
+        rpm.actions.first().execute(rpm)
     }
 
     private fun Project.jlink(): AbstractJLinkTask = tasks.getByName("createRuntimeImage") as AbstractJLinkTask
