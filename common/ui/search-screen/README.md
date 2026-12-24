@@ -66,4 +66,4 @@ SearchScreen(
   `:common:ui:composables`, `:common:ui:icons-real`, `:common:ui:nav-scaffold` (`implementation`)
 - **Tests:** `SearchScreenTest` drives the real UI with `runComposeUiTest` on the JVM.
   `SearchScreenPinnedRowTest` focuses the first row, scrolls it out of view and back, and checks every
-  frame that it stays off-screen.
+  frame that it stays off-screen. `SearchFieldArrowKeysTest` checks which arrow keys leave the search box.

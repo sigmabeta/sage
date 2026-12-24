@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -225,7 +227,59 @@ class FormListItemsUiTest {
         )
     }
 
+    /**
+     * Undoes and calls [next] in one block on the UI thread, so no coroutine runs between them. The test API's key
+     * input lets some run.
+     */
     @OptIn(InternalComposeUiApi::class) // to make a key event
+    private fun ComposeUiTest.undoAnd(next: () -> Unit) {
+        val root = onNode(hasSetTextAction()).fetchSemanticsNode().root!!
+        val undo = KeyEvent(
+            key = Key.Z,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = UNDO_MODIFIER == Key.CtrlLeft,
+            isMetaPressed = UNDO_MODIFIER == Key.MetaLeft,
+        )
+        runOnUiThread {
+            assertTrue(root.sendKeyEvent(undo))
+            next()
+        }
+    }
+
+    private fun ComposeUiTest.assertUndoIsReportedForTheOldField(key: ((ListModel) -> Any)?) {
+        models = listOf(TextFieldListModel(id = 1L, label = "Username", text = "first"))
+        setContent {
+            TestTheme {
+                LazyColumn {
+                    items(models, key) { model ->
+                        model.Content(ActionSink { sent += it }, debug = false, mod = Modifier, pad = rowPadding)
+                    }
+                }
+            }
+        }
+        onNode(hasSetTextAction()).performTextInput("X")
+        waitForIdle()
+        sent.clear()
+        undoAnd { models = listOf(TextFieldListModel(id = 2L, label = "Server", text = "second")) }
+        waitForIdle()
+        assertEquals("second", editableText())
+        assertEquals(listOf<SageAction>(SageAction.TextFieldChanged(1L, "first")), sent)
+
+        onNode(hasSetTextAction()).performTextInput("!")
+        waitForIdle()
+        assertEquals(SageAction.TextFieldChanged(2L, "second!"), sent.last())
+    }
+
+    @Test
+    fun `an undo just before a list row becomes another field is reported for the old one`() = runComposeUiTest {
+        assertUndoIsReportedForTheOldField(key = null)
+    }
+
+    @Test
+    fun `an undo just before a list row is replaced by another is reported for the old one`() = runComposeUiTest {
+        assertUndoIsReportedForTheOldField(key = { it.dataId })
+    }
+
     @Test
     fun `an undo is reported, and before done`() = runComposeUiTest {
         show(TextFieldListModel(id = 3L, label = "Username", text = "seed", submitOnDone = true))
@@ -240,18 +294,8 @@ class FormListItemsUiTest {
         onNode(hasSetTextAction()).performTextInput("Y")
         waitForIdle()
         sent.clear()
-        // Within one block on the UI thread, no coroutine runs between the two. Key input from the test API lets some.
-        val field = onNode(hasSetTextAction()).fetchSemanticsNode()
-        val undo = KeyEvent(
-            key = Key.Z,
-            type = KeyEventType.KeyDown,
-            isCtrlPressed = UNDO_MODIFIER == Key.CtrlLeft,
-            isMetaPressed = UNDO_MODIFIER == Key.MetaLeft,
-        )
-        runOnUiThread {
-            assertTrue(field.root!!.sendKeyEvent(undo))
-            field.config[SemanticsActions.OnImeAction].action!!.invoke()
-        }
+        val done = onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsActions.OnImeAction].action!!
+        undoAnd { assertTrue(done()) }
         assertEquals(
             listOf<SageAction>(SageAction.TextFieldChanged(3L, "seed"), SageAction.TextFieldDone(3L)),
             sent,

@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
+import net.sigmabeta.sage.ui.composables.utils.keepLeftAndRightKeys
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.EditTextListModel
@@ -152,7 +153,8 @@ private fun EditTextField(
             onKeyboardAction = { onSubmit() },
             modifier = Modifier
                 .fillMaxWidth()
-                .focusRequester(focusRequester),
+                .focusRequester(focusRequester)
+                .keepLeftAndRightKeys(),
         )
 
         if (state.text.isEmpty()) {

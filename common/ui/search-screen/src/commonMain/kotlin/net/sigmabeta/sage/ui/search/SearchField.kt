@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import net.sigmabeta.sage.ui.Icon as SageIcon
+import net.sigmabeta.sage.ui.composables.utils.keepLeftAndRightKeys
 import net.sigmabeta.sage.ui.vector
 
 private val FieldShape = RoundedCornerShape(32.dp)
@@ -126,7 +127,8 @@ fun SearchField(
                     cursorBrush = SolidColor(contentColor),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusRequester(focusRequester),
+                        .focusRequester(focusRequester)
+                        .keepLeftAndRightKeys(),
                 )
 
                 this@Row.AnimatedVisibility(visible = shown.isEmpty()) {

@@ -30,6 +30,7 @@ kotlin {
         named("jvmTest") {
             dependencies {
                 implementation(kotlin("test"))
+                implementation(projects.common.ui.keyboardFocus)
             }
         }
     }

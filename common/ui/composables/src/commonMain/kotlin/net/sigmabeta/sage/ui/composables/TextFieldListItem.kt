@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.TextFieldListModel
+import net.sigmabeta.sage.ui.composables.utils.keepLeftAndRightKeys
 
 /**
  * Renderer for a [TextFieldListModel]: a full-width outlined field with a floating label and
@@ -126,6 +127,7 @@ private fun FormField(
     val fieldModifier = modifier
         .focusRequester(focusRequester)
         .onFocusChanged { focused[0] = it.isFocused }
+        .keepLeftAndRightKeys()
     val keyboardOptions = KeyboardOptions(
         keyboardType = if (model.masked) KeyboardType.Password else KeyboardType.Text,
         autoCorrectEnabled = false,
