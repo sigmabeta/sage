@@ -182,6 +182,11 @@ class SageDesktopAppPluginTest {
             val dependencies = prepare.taskDependencies.getDependencies(prepare)
             assertTrue(project.tasks.getByName(create) in dependencies, "${prepare.name} depends on $dependencies")
         }
+        // Compose unpacks its default icon for the app image, so only after that is there one to copy.
+        listOf("createDistributable" to defaultResources, "createReleaseDistributable" to releaseResources).forEach { (create, resources) ->
+            val dependencies = resources.taskDependencies.getDependencies(resources)
+            assertTrue(project.tasks.getByName(create) in dependencies, "${resources.name} depends on $dependencies")
+        }
         val dirs = listOf(
             "default output" to defaultImage.outputDirectory.get().asFile.canonicalFile,
             "release output" to releaseImage.outputDirectory.get().asFile.canonicalFile,

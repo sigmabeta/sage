@@ -68,6 +68,8 @@ internal fun Project.configureLinuxSystemJvmPackages(
                 tasks.register("$RESOURCES_TASK_PREFIX$classifier", Sync::class.java) {
                     group = "compose desktop"
                     description = "Prepares the launcher icon for jpackage's desktop integration."
+                    // Without an icon of the app's own, this is the one Compose unpacks for the app image.
+                    dependsOn(source)
                     inputs.property("launcherName", packageName)
                     from(jpackage.flatMap { it.iconFile })
                     into(resourceDirectory)
