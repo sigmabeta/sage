@@ -686,7 +686,9 @@ ProGuard. `sage.desktop.app` makes the release ones work; the app declares nothi
 rpm goes from 53 MB to 36 MB. ProGuard reads:
 
 - Compose's own rules;
-- SAGE's shared rules, about optional classes that libraries mention and the app doesn't have;
+- SAGE's shared rules, about optional classes that libraries mention and the app doesn't have, and the classes that
+  Commons Logging, which PDFBox uses, creates by name: its default factory, its adapter for `java.util.logging`, and its
+  factory for SLF4J or Log4j's API when the app has that library;
 - the rules libraries ship in `META-INF/proguard`, such as Room's and the bundled SQLite's. Compose ignores them;
   `collectLibraryProguardRules` gathers them from the runtime classpath. As in an Android build, a library can't set an
   option for the whole app, such as `-dontshrink`, `-ignorewarnings` or a `-dontwarn` that holds for every class, and it
@@ -694,10 +696,16 @@ rpm goes from 53 MB to 36 MB. ProGuard reads:
   knows, which would stop ProGuard. The warning comes when the rules are collected, not in a build where that is up to
   date or comes from the cache; `library-rules.pro` in the module's build folder always says what was left out. A
   library's broad `-keep` does apply, and makes the app larger;
+- a rule for every class that a `META-INF/services` file in the app or its libraries names, so that `ServiceLoader` can
+  create it. ProGuard doesn't read those files itself. `collectServiceProviderRules` writes the rules to
+  `service-provider-rules.pro` in the module's build folder;
 - the module's `proguard-rules.pro`, when it exists.
 
-An app's `proguard-rules.pro` holds only what is specific to the app: a class that only reflection, a service loader or
-a native library looks for, and `-dontwarn` for an optional class that a library of its own mentions.
+An app's `proguard-rules.pro` holds only what is specific to the app: a class that only reflection or a native library
+looks for, a method that is called only by its name or from native code, and `-dontwarn` for an optional class that a
+library of its own mentions. A class that `ServiceLoader` creates needs no rule there. An app that turns on Compose's
+`obfuscate` must keep the names of its service interfaces, its libraries' included, because ProGuard doesn't rename the
+service files with them.
 
 Nothing is renamed, and ProGuard's optimizer is off, so stack traces stay as readable as the plain app's. The optimizer
 would save the sample another 2.6 MB, but it inlines code, which puts wrong line numbers in stack traces, and it has

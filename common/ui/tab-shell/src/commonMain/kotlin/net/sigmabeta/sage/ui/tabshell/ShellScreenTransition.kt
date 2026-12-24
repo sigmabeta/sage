@@ -23,6 +23,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.stack.StackEvent
@@ -42,8 +45,8 @@ import cafe.adriel.voyager.navigator.Navigator
  * outgoing tab composed, so with Voyager's own key the same screen on two tabs would use one entry
  * twice at once, which Compose rejects by throwing.
  *
- * A screen that slides out takes no taps and no Enter or Space, so a second quick press on its own back
- * button cannot pop the screen below it too.
+ * A screen that slides out is [inert], so a second quick press on its own back button cannot pop the
+ * screen below it too.
  *
  * Every screen gets this slide: unlike with `SlideTransition`, a screen that implements Voyager's
  * `ScreenTransition` does not change its own enter and exit animation.
@@ -67,7 +70,7 @@ internal fun ShellScreenTransition(
         label = "ScreenPushPop",
     ) { screen ->
         val isExiting = screen.key != navigator.lastItem.key
-        Box(if (isExiting) Modifier.ignoreInput() else Modifier, propagateMinConstraints = true) {
+        Box(if (isExiting) Modifier.inert() else Modifier, propagateMinConstraints = true) {
             navigator.saveableState(transitionStateKey(tabKey), screen) {
                 screenStates.Provide(navigator, screen) {
                     content(screen)
@@ -133,10 +136,25 @@ private val ScreenKeysSaver = listSaver<MutableSet<String>, String>(
 )
 
 /**
- * Keeps pointer input and the keys that press a focused control from everything inside. An accessibility
- * service can still press a control: that acts on the control's semantics, not through an ancestor.
+ * Keeps presses from everything inside: pointer input, the keys that press a focused control, and the
+ * clicks of accessibility services, which on Android and the desktop no longer find anything here. Test
+ * finders still do.
+ *
+ * Not blocked:
+ * - Windows and Linux: a screen reader's click on a control it already held.
+ * - macOS: the same, if no service has asked Compose for a control's role in the last five minutes.
+ * - Web: any service click, until Compose next updates the page's accessibility elements after the content
+ *   has left composition.
+ * - Taps, keys and service clicks in a dialog, popup or menu the content opened: it has a root of its own.
  */
-internal fun Modifier.ignoreInput(): Modifier = this
+internal fun Modifier.inert(): Modifier = this
+    .semantics {
+        // For the desktop, which drops the whole subtree. Android hides only this node, not what is in it.
+        hideFromAccessibility()
+        // For Android, which skips the subtree of a node with this key. The key is public, but Compose marks
+        // it for internal use: run ServiceClickDeviceTest on a device after every Compose update.
+        this[SemanticsProperties.LinkTestMarker] = Unit
+    }
     .onPreviewKeyEvent { it.key in PRESS_KEYS }
     .pointerInput(Unit) {
         awaitPointerEventScope {
