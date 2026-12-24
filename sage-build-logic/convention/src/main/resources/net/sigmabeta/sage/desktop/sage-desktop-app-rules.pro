@@ -22,3 +22,10 @@
 -dontwarn jakarta.servlet.**
 # This adapter inherits a method from the absent Log4j API, so the lookup in the adapter itself fails.
 -dontwarn org.apache.commons.logging.impl.Log4jApiLogFactory$LogAdapter
+# Its adapter for SLF4J, in an app that does not have that either.
+-dontwarn org.apache.commons.logging.impl.Slf4jLogFactory*
+# Commons Logging creates its default factory and the adapter for java.util.logging by name, without a service
+# file. ProGuard would print a note about both rules in an app without the library.
+-dontnote org.apache.commons.logging.impl.**
+-keep class org.apache.commons.logging.impl.LogFactoryImpl { public <init>(); }
+-keep class org.apache.commons.logging.impl.Jdk14Logger { public <init>(java.lang.String); }

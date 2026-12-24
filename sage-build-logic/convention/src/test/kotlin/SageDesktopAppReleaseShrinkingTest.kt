@@ -1,7 +1,9 @@
 import net.sigmabeta.sage.plugins.desktop.JDK_CLASSES_TASK
 import net.sigmabeta.sage.plugins.desktop.LIBRARY_PROGUARD_RULES_TASK
+import net.sigmabeta.sage.plugins.desktop.SERVICE_PROVIDER_RULES_TASK
 import net.sigmabeta.sage.plugins.desktop.SHARED_PROGUARD_RULES_TASK
 import net.sigmabeta.sage.plugins.desktop.libraryProguardRules
+import net.sigmabeta.sage.plugins.desktop.serviceProviderRules
 import net.sigmabeta.sage.plugins.desktop.withoutGlobalOptions
 import org.gradle.api.Project
 import org.gradle.api.internal.project.ProjectInternal
@@ -47,11 +49,11 @@ class SageDesktopAppReleaseShrinkingTest {
         proguard().configurationFiles.map { it.name }.filter { it != "jdk-classes.pro" }
 
     @Test
-    fun `only the release build type is shrunk, with the shared rules and the libraries'`() {
+    fun `only the release build type is shrunk, with the shared rules, the libraries' and the service providers'`() {
         val project = app()
 
         assertEquals("proguardReleaseJars", project.proguard().name)
-        assertEquals(listOf(SHARED, LIBRARIES), project.ruleFiles())
+        assertEquals(listOf(SHARED, LIBRARIES, PROVIDERS), project.ruleFiles())
     }
 
     @Test
@@ -65,7 +67,7 @@ class SageDesktopAppReleaseShrinkingTest {
     fun `the module's proguard-rules file is used when it exists`() {
         File(dir, "proguard-rules.pro").writeText("# the app's own rules\n")
 
-        assertEquals(listOf(SHARED, LIBRARIES, "proguard-rules.pro"), app().ruleFiles())
+        assertEquals(listOf(SHARED, LIBRARIES, PROVIDERS, "proguard-rules.pro"), app().ruleFiles())
     }
 
     @Test
@@ -78,7 +80,7 @@ class SageDesktopAppReleaseShrinkingTest {
 
         assertFalse(project.proguard().dontobfuscate.get())
         assertEquals("7.7.0", project.proguard().proguardVersion.get())
-        assertEquals(setOf(SHARED, LIBRARIES, "extra.pro"), project.ruleFiles().toSet())
+        assertEquals(setOf(SHARED, LIBRARIES, PROVIDERS, "extra.pro"), project.ruleFiles().toSet())
     }
 
     @Test
@@ -87,7 +89,7 @@ class SageDesktopAppReleaseShrinkingTest {
 
         assertTrue(project.tasks.withType(AbstractProguardTask::class.java).isEmpty())
         assertTrue("createReleaseDistributable" in project.tasks.names)
-        listOf(SHARED_PROGUARD_RULES_TASK, LIBRARY_PROGUARD_RULES_TASK, JDK_CLASSES_TASK).forEach {
+        listOf(SHARED_PROGUARD_RULES_TASK, LIBRARY_PROGUARD_RULES_TASK, SERVICE_PROVIDER_RULES_TASK, JDK_CLASSES_TASK).forEach {
             assertFalse(it in project.tasks.names, it)
         }
     }
@@ -221,6 +223,55 @@ class SageDesktopAppReleaseShrinkingTest {
         )
     }
 
+    @Test
+    fun `every provider that a service file names is kept with its constructor`() {
+        val first = jar(
+            "first.jar",
+            "META-INF/services/a.Service" to "# The providers\r\n\r\n  a.Second # the default\r\na.First\r\na.Outer\$Nested\r\n",
+            "META-INF/services/java.sql.Driver" to "a.First",
+            "a/First.class" to "",
+            "a/Second.class" to "",
+            "a/Outer\$Nested.class" to "",
+        )
+        val second = jar("second.jar", "META-INF/services/a.Service" to "a.First\nb.InAnotherJar")
+        val third = jar("third.jar", "b/InAnotherJar.class" to "")
+
+        assertEquals(
+            """
+            # The classes that service files name, which ServiceLoader creates.
+            -keep class a.First { public <init>(); }
+            -keep class a.Outer${'$'}Nested { public <init>(); }
+            -keep class a.Second { public <init>(); }
+            -keep class b.InAnotherJar { public <init>(); }
+
+            """.trimIndent(),
+            serviceProviderRules(listOf(first, second, third, File(dir, "absent.jar"))),
+        )
+    }
+
+    @Test
+    fun `what names no class in the jars gets no rule`() {
+        val library = jar(
+            "library.jar",
+            "META-INF/services/a.Service" to "a.Missing\n-dontshrink\na.B { *; }\na.*\n**\n1a.B\na.B a.B\n@other.pro\n",
+            "META-INF/services/nested/a.Service" to "a.B",
+            "META-INF/other/a.Service" to "a.B",
+            "services/a.Service" to "a.B",
+            "a/B.class" to "",
+            // Entries whose names would pass for the lines above.
+            "-dontshrink.class" to "",
+            "a/B { *; }.class" to "",
+            "a/*.class" to "",
+            "**.class" to "",
+            "1a/B.class" to "",
+        )
+
+        assertEquals(
+            "# The classes that service files name, which ServiceLoader creates.\n",
+            serviceProviderRules(listOf(jar("plain.jar", "readme.txt" to "none"), library)),
+        )
+    }
+
     private fun jar(name: String, vararg entries: Pair<String, String>): File = File(dir, name).also { file ->
         ZipOutputStream(file.outputStream()).use { zip ->
             entries.forEach { (path, text) ->
@@ -234,5 +285,6 @@ class SageDesktopAppReleaseShrinkingTest {
     private companion object {
         const val SHARED = "sage-desktop-app-rules.pro"
         const val LIBRARIES = "library-rules.pro"
+        const val PROVIDERS = "service-provider-rules.pro"
     }
 }

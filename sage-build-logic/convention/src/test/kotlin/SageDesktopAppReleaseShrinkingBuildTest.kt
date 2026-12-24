@@ -9,6 +9,7 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -103,13 +104,20 @@ class SageDesktopAppReleaseShrinkingBuildTest {
             // The options for the whole app would undo the shrinking or, being R8's, stop ProGuard.
             zip.write("-dontshrink\n-keep class com.example.desktop.KeptByLibrary\n-checkdiscard class A\n".toByteArray())
             zip.closeEntry()
+            // The provider is in the app's jar. The second service is one the app never loads, of a provider that isn't there.
+            zip.putNextEntry(ZipEntry("META-INF/services/java.lang.Runnable"))
+            zip.write("com.example.desktop.Providers\$NamedByLibrary\n".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("META-INF/services/com.example.Service"))
+            zip.write("com.example.MissingProvider\n".toByteArray())
+            zip.closeEntry()
         }
     }
 
-    private fun shrink(jdk: File): BuildResult = GradleRunner.create()
+    private fun shrink(jdk: File, vararg arguments: String): BuildResult = GradleRunner.create()
         .withProjectDir(dir)
         .withPluginClasspath()
-        .withArguments("proguardReleaseJars", "-Pjdk=$jdk", "--configuration-cache", "--stacktrace", *mavenMirrorArguments())
+        .withArguments("proguardReleaseJars", "-Pjdk=$jdk", "--configuration-cache", "--stacktrace", *arguments, *mavenMirrorArguments())
         .build()
 
     private val shrunkJars: File get() = File(dir, "build/compose/tmp/main-release/proguard")
@@ -138,6 +146,71 @@ class SageDesktopAppReleaseShrinkingBuildTest {
         assertTrue("at com.example.desktop.Used.fail(Used.java:5)" in output, output)
         assertTrue("at com.example.desktop.Main.main(Main.java:8)" in output, output)
         assertEquals(File(JDK, "jmods").isDirectory, result.task(":$JDK_CLASSES_TASK") == null, result.output)
+    }
+
+    @Test
+    fun `a class that only a service file names is loaded in the shrunk app, from the app's jar or a library's`() {
+        project()
+        write("src/main/resources/META-INF/services/java.lang.Runnable", "com.example.desktop.Providers\$NamedByApp")
+        write(
+            "src/main/java/com/example/desktop/Providers.java",
+            """
+            package com.example.desktop;
+
+            class Providers {
+                public static class NamedByApp implements Runnable {
+                    public void run() { System.out.println("the app's provider"); }
+                }
+
+                public static class NamedByLibrary implements Runnable {
+                    public void run() { System.out.println("the library's provider"); }
+                }
+            }
+            """,
+        )
+        write(
+            "src/main/java/com/example/desktop/Main.java",
+            """
+            package com.example.desktop;
+
+            public class Main {
+                public static void main(String[] args) {
+                    java.util.ServiceLoader.load(Runnable.class).forEach(Runnable::run);
+                }
+            }
+            """,
+        )
+
+        // Compose shows what ProGuard prints only when asked to, or when it fails.
+        val output = shrink(JDK, "-Pcompose.desktop.verbose=true").output
+
+        assertEquals(setOf("the app's provider", "the library's provider"), run().trim().lines().toSet())
+        assertTrue("ProGuard, version" in output, output)
+        assertFalse("MissingProvider" in output || "org.apache.commons.logging" in output, output)
+    }
+
+    @Test
+    fun `Commons Logging finds its classes in the shrunk app`() {
+        project()
+        // The version that PDFBox brings.
+        File(dir, "build.gradle.kts").appendText("\ndependencies { implementation(\"commons-logging:commons-logging:1.4.0\") }\n")
+        write(
+            "src/main/java/com/example/desktop/Main.java",
+            """
+            package com.example.desktop;
+
+            public class Main {
+                public static void main(String[] args) {
+                    org.apache.commons.logging.LogFactory.getLog(Main.class).warn("logged by java.util.logging");
+                }
+            }
+            """,
+        )
+
+        shrink(JDK)
+
+        val output = run()
+        assertTrue("WARNING: logged by java.util.logging" in output, output)
     }
 
     @Test
