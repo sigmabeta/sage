@@ -100,7 +100,7 @@ an NDK at least as new as the others need.
 - `org.jetbrains.kotlin.jvm` + `dev.detekt` (detekt 2) and ktlint
 - Java 25 source/target compatibility
 - `androidApiCheck`, which `check` runs: the module's main classes against the Android API at minSdk 26
-- With Gradle's `application` plugin, [distinct names](#jars-with-the-same-name) for installed jars whose file names clash
+- With Gradle's `application` plugin, [distinct names](#jars-with-the-same-name) for installed jars with the same name
 
 A plain JVM module can end up on an Android app's classpath, and nothing else catches a `java.*` call Android
 lacks: Android lint's NewApi check reads Android modules' sources, never the bytecode of a JVM library they
@@ -148,9 +148,21 @@ Named at the root, `androidApiCheck` runs in every project that has it and is ig
 
 `installDist`, `distZip` and `distTar` put every jar of the runtime class path in one `lib/` folder, and Gradle fails
 on two with the same file name. Compose Multiplatform has such pairs: its `runtime-desktop` jar holds no classes and
-depends on AndroidX's `runtime-desktop`, which does. In a `sage.jvm` module that applies `application`, jars whose
-names clash are installed as `<group>-<file name>`, and the start script uses those names. All are kept, so the module
+depends on AndroidX's `runtime-desktop`, which does. A `sage.jvm` module that applies `application` handles them, and
 needs no `duplicatesStrategy`: `EXCLUDE` keeps whichever jar comes first, which can be the empty one.
+
+- A library's jar with a clashing name is installed as `<group>-<file name>`, and a project's as
+  `<project path>-<file name>`, with dashes in the path. A project of an included build has that build's name first.
+  The start script uses the same names. The program's own jar and every jar without a clash keep their names.
+- Only files in a folder named `lib` are renamed, so a copy the app puts in another folder keeps its name.
+- The build fails, naming the jars, when names still clash: jars added as plain files (`files("tool.jar")`) can't be
+  told apart. It does so whatever the `duplicatesStrategy`.
+- When there is a clash, the build also fails if the start script lacks one of the new names. That happens with
+  `application.mainModule` set, which isn't supported together with clashing jars, and when the module replaces
+  `startScripts.classpath`; add to it instead.
+
+Not covered: files the app itself adds to `lib/`, a class path edited in the script after `startScripts` has written it,
+and distributions other than `main`. A module without a clash installs as it does with Gradle alone.
 
 ## What the app and benchmark plugins configure
 

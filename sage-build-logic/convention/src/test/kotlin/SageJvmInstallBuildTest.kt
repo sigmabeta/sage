@@ -3,6 +3,8 @@ import org.gradle.testkit.runner.GradleRunner
 import java.io.File
 import java.nio.file.Files
 import java.util.jar.JarFile
+import java.util.jar.JarOutputStream
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,7 +31,7 @@ class SageJvmInstallBuildTest {
 
     private val compose = catalogVersion("composeMultiplatform")
 
-    private fun project(buildExtra: String = "") {
+    private fun project(buildExtra: String = "", settingsExtra: String = "", withCompose: Boolean = true) {
         write(
             "settings.gradle.kts",
             """
@@ -54,6 +56,7 @@ class SageJvmInstallBuildTest {
             }
             rootProject.name = "install"
             include(":program")
+            $settingsExtra
             """,
         )
         write(
@@ -69,7 +72,7 @@ class SageJvmInstallBuildTest {
             }
 
             dependencies {
-                implementation("org.jetbrains.compose.runtime:runtime:$compose")
+                ${if (withCompose) """implementation("org.jetbrains.compose.runtime:runtime:$compose")""" else ""}
             }
 
             $buildExtra
@@ -80,21 +83,34 @@ class SageJvmInstallBuildTest {
             """
             package com.example
 
-            import androidx.compose.runtime.mutableStateOf
-
             fun main() {
-                println("state=" + mutableStateOf(42).value)
+                println("state=" + ${if (withCompose) "androidx.compose.runtime.mutableStateOf(42).value" else "42"})
             }
             """,
         )
     }
 
-    private fun run(vararg arguments: String): BuildResult =
+    private fun runner(vararg arguments: String): GradleRunner =
         GradleRunner.create()
             .withProjectDir(dir)
             .withPluginClasspath()
             .withArguments(*arguments, "--configuration-cache", "--stacktrace", *mavenMirrorArguments())
-            .build()
+
+    private fun run(vararg arguments: String): BuildResult = runner(*arguments).build()
+
+    private fun assertInstallFails(message: String) {
+        val output = runner("installDist").buildAndFail().output
+        assertTrue(message in output, output)
+    }
+
+    /** A plain Java module at [path] whose jar is [jarName], holding the one class `com.example.[className]`. */
+    private fun javaModule(path: String, jarName: String, className: String) {
+        write("$path/build.gradle.kts", "plugins { java }\ntasks.jar { archiveFileName = \"$jarName\" }")
+        write("$path/src/main/java/com/example/$className.java", "package com.example; public class $className {}")
+    }
+
+    private fun holds(jar: String, className: String): Boolean =
+        JarFile(File(install, "lib/$jar")).use { it.getEntry("com/example/$className.class") != null }
 
     private val install: File get() = File(dir, "program/build/install/program")
 
@@ -168,5 +184,100 @@ class SageJvmInstallBuildTest {
         run("installDist")
 
         assertInstalledWithTheRealClasses()
+    }
+
+    @Test
+    fun `without a clash, names and the start script stay as Gradle makes them`() {
+        project(withCompose = false)
+
+        run("installDist")
+
+        assertEquals(
+            listOf("program.jar", "kotlin-stdlib-${catalogVersion("kotlin")}.jar", "annotations-13.0.jar"),
+            startScriptJars(),
+        )
+        assertEquals(startScriptJars().toSet(), installedJars())
+        assertEquals("state=42", startInstalled())
+    }
+
+    @Test
+    fun `a jar copied to another folder keeps its name there`() {
+        project(
+            """
+            distributions.main {
+                contents {
+                    into("extra") {
+                        from(configurations.runtimeClasspath.map { jars -> jars.filter { "androidx.compose.runtime" in it.path && "runtime-desktop" in it.name } })
+                    }
+                }
+            }
+            """,
+        )
+
+        run("installDist")
+
+        assertEquals(listOf("runtime-desktop-$compose.jar"), File(install, "extra").list().orEmpty().toList())
+        assertInstalledWithTheRealClasses()
+    }
+
+    @Test
+    fun `modules at the same path in two builds, and one with the program's own jar name, are told apart`() {
+        project(
+            """
+            dependencies {
+                implementation(project(":common:logging"))
+                implementation("com.shared:logging")
+                implementation(project(":other"))
+            }
+            tasks.named<AbstractCopyTask>("installDist") { duplicatesStrategy = DuplicatesStrategy.EXCLUDE }
+            """,
+            settingsExtra = """
+            include(":common:logging", ":other")
+            includeBuild("shared")
+            """,
+        )
+        javaModule("common/logging", "logging.jar", "AppLogging")
+        javaModule("other", "program.jar", "Other")
+        write("shared/settings.gradle.kts", "include(\":common:logging\")")
+        javaModule("shared/common/logging", "logging.jar", "SharedLogging")
+        File(dir, "shared/common/logging/build.gradle.kts").appendText("group = \"com.shared\"\n")
+
+        run("installDist")
+
+        assertInstalledWithTheRealClasses()
+        assertTrue(holds("common-logging-logging.jar", "AppLogging"))
+        assertTrue(holds("shared-common-logging-logging.jar", "SharedLogging"))
+        assertTrue(holds("other-program.jar", "Other"))
+        assertTrue(holds("program.jar", "MainKt"))
+    }
+
+    @Test
+    fun `clashing jars that can't be told apart fail the build, even when duplicates are excluded`() {
+        project(
+            """
+            dependencies { implementation(files("a/tool.jar", "b/tool.jar")) }
+            tasks.named<AbstractCopyTask>("installDist") { duplicatesStrategy = DuplicatesStrategy.EXCLUDE }
+            """,
+        )
+        listOf("a", "b").forEach { folder ->
+            val jar = File(dir, "program/$folder/tool.jar").apply { parentFile.mkdirs() }
+            JarOutputStream(jar.outputStream()).use { it.putNextEntry(ZipEntry("$folder.txt")) }
+        }
+
+        assertInstallFails("Several jars would be installed as lib/tool.jar")
+    }
+
+    @Test
+    fun `a program run as a Java module fails the build when jars clash`() {
+        project("""application { mainModule = "com.example" }""")
+
+        assertInstallFails("The start script leaves out")
+    }
+
+    @Test
+    fun `a replaced start script class path without the new names fails the build`() {
+        project("""tasks.startScripts { classpath = files(tasks.jar) + configurations.runtimeClasspath.get() }""")
+
+        assertInstallFails("The start script leaves out")
     }
 }
