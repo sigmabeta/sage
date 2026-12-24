@@ -42,6 +42,8 @@ builds a fresh view model.
   when Voyager disposes the navigator for good.
 - On every target a popped screen's store is cleared once the screen has left composition, so after its
   exit animation. A screen pushed again before that animation ends keeps its store.
+- Clearing a screen's store also clears those of the navigators nested in that screen. Voyager does
+  not dispose all of them: it leaves out the ones inside a nested tab navigator.
 - **Within one navigator, `key` defines "the same screen".** Two arguments of one destination need
   two keys, or they share a store. The same key in two navigators (say one detail screen pushed in
   two tabs, or shown in two desktop windows) gets a store in each, like each tab's own saved UI state.
@@ -100,7 +102,7 @@ previews.
 (`runComposeUiTest`) on the desktop host. `HostScopedScreenStoreTest` runs the Android store with
 stand-in hosts: two hosts alive at once where one finishes, host recreation, a Fragment-style view
 coming back, one key in two navigators, saving covered screens, pops, a screen pushed again during its
-exit, and a root's screen-scope
+exit, nested navigators, and a root's screen-scope
 store set up beside its own one. The specs also compile into
 `androidDeviceTest`, which adds `ActivityRelaunchTest`: two real Activities, a `CLEAR_TASK`
 relaunch in one process, through the public wrapper. Device tests run instrumented only; the JS

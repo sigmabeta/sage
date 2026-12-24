@@ -27,7 +27,8 @@ internal fun rememberNavigatorScreenStore(
     scope: String? = null,
 ): ViewModelStoreOwner {
     val key = NavigatorScreenKey(navigator.id, screen.key, scope)
-    val store = remember(key) { NavigatorScreenStores.storeFor(key) }
+    val enclosing = LocalEnclosingScreenStore.current
+    val store = remember(key, enclosing) { NavigatorScreenStores.storeFor(key).also { it.enclosing = enclosing } }
     DisposableEffect(store, navigator) {
         NavigatorScreenStores.show(store, navigator)
         onDispose { NavigatorScreenStores.hide(store, navigator) }
@@ -45,7 +46,9 @@ internal fun rememberNavigatorScreenStore(
  * - once its screen is no longer in its navigator's stack and has left composition. Whenever a screen
  *   shows or hides, its navigator's stores are checked, so this covers screens that were popped
  *   while covered, and a tab that was restored at its root;
- * - when Voyager disposes its navigator for good.
+ * - when Voyager disposes its navigator for good;
+ * - when the store of the screen around its navigator is released. Voyager does not dispose every nested
+ *   navigator: not those inside a tab navigator that is itself nested.
  *
  * Main-thread confined, like composition and Voyager's navigators.
  */
@@ -83,7 +86,11 @@ internal object NavigatorScreenStores : NavigatorDisposable {
     }
 
     private fun release(condition: (NavigatorScreenKey) -> Boolean) {
-        stores.keys.filter(condition).forEach { stores.remove(it)?.viewModelStore?.clear() }
+        stores.keys.filter(condition).forEach { key ->
+            val store = stores.remove(key) ?: return@forEach
+            release { stores[it]?.enclosing === store }
+            store.viewModelStore.clear()
+        }
     }
 }
 
@@ -93,6 +100,9 @@ internal class NavigatorScreenStore(val key: NavigatorScreenKey) : ViewModelStor
 
     /** How many compositions show the screen now. */
     var shownCount = 0
+
+    /** The store of the screen that this one's navigator is on; see [LocalEnclosingScreenStore]. */
+    var enclosing: ViewModelStoreOwner? = null
 }
 
 internal data class NavigatorScreenKey(

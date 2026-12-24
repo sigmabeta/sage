@@ -90,6 +90,7 @@ internal fun HostScopedScreenStore(host: ScreenStoreHost, screen: Screen, conten
         LocalLifecycleOwner provides entry,
         LocalViewModelStoreOwner provides entry,
         LocalSavedStateRegistryOwner provides entry,
+        LocalEnclosingScreenStore provides entry,
     ) {
         content()
     }
@@ -114,11 +115,12 @@ internal fun rememberHostScopedScreenStoreEntry(
     // recreation and process death, and dropped by the navigator when the screen leaves its stack.
     val slot = rememberSaveable { newScreenSlot() }
     val navigator = LocalNavigator.current
-    val entry = remember(stores, host, screen.key, slot, navigator) {
+    val enclosing = LocalEnclosingScreenStore.current
+    val entry = remember(stores, host, screen.key, slot, navigator, enclosing) {
         // Bind first: a Fragment whose last view was destroyed comes back with a live one.
         stores.bind(host)
         ScreenStoreRouter.forgetFinishedHosts()
-        stores.entryFor(screen, slot, navigator, scope)
+        stores.entryFor(screen, slot, navigator, scope).also { it.enclosing = enclosing }
     }
 
     DisposableEffect(entry, host) {
@@ -159,6 +161,9 @@ internal fun rememberHostScopedScreenStoreEntry(
  * composition. In that window rule 4 is skipped, so a hidden tab of a live host is never mistaken
  * for the finishing host's screen. A store skipped this way is released when its screen is next
  * shown in that navigator or when its host finishes.
+ *
+ * Releasing a store also releases those of the navigators nested in its screen: Voyager does not dispose
+ * the ones inside a nested tab navigator.
  *
  * Main-thread confined, like composition and Voyager's navigators.
  */
@@ -326,6 +331,7 @@ internal class HostScreenStores : ViewModel() {
     fun release(toRelease: Collection<ScreenStoreEntry>) {
         toRelease.toList().forEach { entry ->
             entries.remove(entry.token)
+            release(entries.values.filter { it.enclosing === entry })
             entry.release()
         }
     }
@@ -375,6 +381,9 @@ internal class ScreenStoreEntry(
 
     /** The key of the navigator this screen was last shown in. */
     var navigatorKey: String? = null
+
+    /** The store of the screen that [navigatorKey]'s navigator is on; see [LocalEnclosingScreenStore]. */
+    var enclosing: ViewModelStoreOwner? = null
 
     /** Set when this screen left the stack while it was still shown. */
     var releaseOnHide = false

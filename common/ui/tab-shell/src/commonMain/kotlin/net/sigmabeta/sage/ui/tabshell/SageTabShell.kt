@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -47,7 +48,8 @@ import net.sigmabeta.sage.webshell.ShellNavigation
  *   so recreating the host never has to parcel a [ShellTab] and its composable lambdas.
  * - [tabs] may change while the shell is shown: the selected tab is matched by key, so its label and
  *   icon follow the new list. When the list no longer has the selected tab, the shell selects the
- *   home tab and rewrites the browser entry.
+ *   home tab and rewrites the browser entry. A tab that left the list is released with its view
+ *   models and saved state once it is off screen, and starts fresh if it comes back.
  * - A [TablessScreen] on top of the active tab selects no nav item.
  * - [onRouteChanged] runs once for the initial route and once per visible route change (keyed by
  *   the tab and top screen keys, with the active-screen fallback during the registration lag);
@@ -214,7 +216,7 @@ fun SageTabShell(
                     onBack = back,
                     onMenu = { topBar.onMenu?.invoke(navigation) },
                 ) {
-                    ShellCurrentTab(tabNavigator)
+                    ShellCurrentTab(tabNavigator, tabs.mapTo(mutableSetOf()) { it.key })
                 }
             }
         }
@@ -224,9 +226,18 @@ fun SageTabShell(
 /**
  * The selected tab's content, animated on switch with SAGE's tab-switch transition while keeping
  * Voyager's saveable-state contract for each tab's inner stack and saved state.
+ *
+ * A tab that is no longer among [tabKeys] is released once it has left composition. Its saved state is
+ * in a holder of the shell's own, because Voyager's could only be cleared by the start of the tab's key.
  */
 @Composable
-private fun ShellCurrentTab(tabNavigator: TabNavigator) {
+private fun ShellCurrentTab(tabNavigator: TabNavigator, tabKeys: Set<String>) {
+    val activeTabNavigator = LocalShellActiveTabNavigator.current
+    val tabStates = rememberSaveableStateHolder()
+    val currentKey = tabNavigator.current.key
+    LaunchedEffect(activeTabNavigator, tabKeys, currentKey, activeTabNavigator.composedTabs) {
+        activeTabNavigator.releaseTabsExcept(tabKeys + currentKey, tabStates::removeState)
+    }
     val animationScale = LocalAnimationScale.current
     val spec = remember(animationScale) { tabSwitchSpec(animationScale) }
     val density = LocalDensity.current
@@ -237,7 +248,9 @@ private fun ShellCurrentTab(tabNavigator: TabNavigator) {
         label = "TabSwitch",
     ) { tab ->
         tabNavigator.saveableState("currentTab", tab) {
-            tab.Content()
+            tabStates.SaveableStateProvider(tab.key) {
+                tab.Content()
+            }
         }
     }
 }

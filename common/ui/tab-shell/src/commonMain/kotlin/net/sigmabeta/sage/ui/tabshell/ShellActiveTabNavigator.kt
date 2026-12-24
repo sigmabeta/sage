@@ -18,6 +18,7 @@ import cafe.adriel.voyager.navigator.LocalNavigatorSaver
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.NavigatorSaver
 import cafe.adriel.voyager.navigator.defaultNavigatorSaver
+import cafe.adriel.voyager.navigator.lifecycle.NavigatorLifecycleStore
 import net.sigmabeta.sage.ui.voyager.WithPerScreenViewModelStore
 import net.sigmabeta.sage.ui.voyager.rememberScreenScopeViewModelStoreOwner
 
@@ -37,12 +38,16 @@ internal class ShellActiveTabNavigator(
 ) {
     private val navigators = mutableStateMapOf<String, Navigator>()
 
+    /** Each tab's last navigator, also while the tab is hidden, so a removed tab can be released. */
+    private val lastNavigators = mutableMapOf<String, Navigator>()
+
     /** Tabs left through a switch; each reopens at its root when it is next composed. */
     private val rootResetsOnEntry = rootResets.toMutableSet()
 
     /** Registers [navigator] as [tabKey]'s stack. */
     fun register(tabKey: String, navigator: Navigator) {
         navigators[tabKey] = navigator
+        lastNavigators[tabKey] = navigator
     }
 
     /** Removes [tabKey]'s registration only if [navigator] is still the one registered for it. */
@@ -72,6 +77,29 @@ internal class ShellActiveTabNavigator(
 
     /** The navigator registered for [tabKey], or null before that tab's first composition lands. */
     fun navigatorFor(tabKey: String): Navigator? = navigators[tabKey]
+
+    /** The tabs that are composed now. */
+    val composedTabs: Set<String> get() = navigators.keys.toSet()
+
+    /**
+     * Releases every tab that was shown before, is not composed and is not among [keptTabs]: its
+     * screens' view models, its pending reset and, through [removeState], its saved state.
+     *
+     * Voyager never does this for a tab: a tab navigator does not dispose the navigators inside it.
+     */
+    @OptIn(InternalVoyagerApi::class)
+    fun releaseTabsExcept(keptTabs: Set<String>, removeState: (tabKey: String) -> Unit) {
+        // A tab hidden since before the host was recreated has no navigator here, but has a reset.
+        val left = (lastNavigators.keys + rootResetsOnEntry) - keptTabs - navigators.keys
+        left.forEach { tabKey ->
+            lastNavigators.remove(tabKey)?.let { navigator ->
+                NavigatorLifecycleStore.remove(navigator)
+                navigator.items.forEach(navigator::dispose)
+            }
+            rootResetsOnEntry -= tabKey
+            removeState(tabKey)
+        }
+    }
 
     companion object {
         /**

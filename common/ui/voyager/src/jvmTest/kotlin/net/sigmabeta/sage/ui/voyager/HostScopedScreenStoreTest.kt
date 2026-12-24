@@ -39,6 +39,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.navigator.CurrentScreen
 import cafe.adriel.voyager.navigator.Navigator
+import cafe.adriel.voyager.navigator.NavigatorDisposeBehavior
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -748,6 +749,52 @@ class HostScopedScreenStoreTest {
             assertEquals(1, log.single("left", "b").clearedCount)
             assertEquals(0, log.single("right", "b").clearedCount)
         }
+
+    @Test
+    fun `popping a screen releases the stores of navigators inside it that Voyager does not dispose`() =
+        runComposeUiTest {
+            val log = Log()
+            val host = FakeHost("host")
+            lateinit var outer: Navigator
+            // As in a tab shell: the tab navigator does not dispose its tabs' own navigators.
+            val shell = object : Screen {
+                override val key: ScreenKey = "shell"
+
+                @Composable
+                override fun Content() = HostScopedScreenStore(host, this) {
+                    Navigator(
+                        screens = listOf(TabsScreen),
+                        disposeBehavior = NavigatorDisposeBehavior(disposeNestedNavigators = false),
+                    ) {
+                        Navigator(Destination("inner", log)) { it.lastItem.Content() }
+                    }
+                }
+            }
+            setContent {
+                CompositionLocalProvider(localHost provides host, localLabel provides "host") {
+                    Navigator(Destination("a", log)) {
+                        outer = it
+                        it.lastItem.Content()
+                    }
+                }
+            }
+            runOnIdle { outer.push(shell) }
+            waitForIdle()
+            runOnIdle { outer.push(Destination("cover", log)) }
+            waitForIdle()
+            assertEquals(0, log.single("host", "inner").clearedCount)
+
+            runOnIdle { outer.popUntilRoot() }
+            waitForIdle()
+            assertEquals(1, log.single("host", "inner").clearedCount)
+        }
+
+    private object TabsScreen : Screen {
+        override val key: ScreenKey = "tabs"
+
+        @Composable
+        override fun Content() = Unit
+    }
 }
 
 private const val COUNTER = "counter"

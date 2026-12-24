@@ -2,6 +2,7 @@ package net.sigmabeta.sage.ui.voyager
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -41,6 +42,8 @@ internal expect fun currentScreenStoreHost(): ScreenStoreHost?
  *   once. The same screen in two navigators (two tabs, two windows) has a store in each. Outside any
  *   navigator the store hangs off a Voyager `ScreenModel`, which nothing disposes.
  *
+ * A store is also cleared with the store of the screen around it, when the navigator is nested in one.
+ *
  * Within one navigator, the screen's `key` defines "the same screen": give two arguments of one
  * destination two keys, or they will share a store.
  */
@@ -52,10 +55,14 @@ fun WithPerScreenViewModelStore(screen: Screen, content: @Composable () -> Unit)
 
         voyagerProvidesScreenStore -> content()
 
-        else -> CompositionLocalProvider(
-            LocalViewModelStoreOwner provides hostlessStoreOwner(screen),
-            content = content,
-        )
+        else -> {
+            val owner = hostlessStoreOwner(screen)
+            CompositionLocalProvider(
+                LocalViewModelStoreOwner provides owner,
+                LocalEnclosingScreenStore provides owner,
+                content = content,
+            )
+        }
     }
 }
 
@@ -81,6 +88,14 @@ fun rememberScreenScopeViewModelStoreOwner(screen: Screen): ViewModelStoreOwner 
     if (host != null) return rememberHostScopedScreenStoreEntry(host, screen, SCREEN_SCOPE)
     return hostlessStoreOwner(screen, SCREEN_SCOPE)
 }
+
+/**
+ * The store of the screen around the current composition, or null outside any. Stores made inside it, for
+ * the screens of a nested navigator, are released with it.
+ *
+ * Not `LocalViewModelStoreOwner`, which Voyager and apps also provide.
+ */
+internal val LocalEnclosingScreenStore = staticCompositionLocalOf<ViewModelStoreOwner?> { null }
 
 /** Tells a screen's screen-scope store apart from its own store. */
 internal const val SCREEN_SCOPE = "net.sigmabeta.sage.ui.voyager.screen-scope"

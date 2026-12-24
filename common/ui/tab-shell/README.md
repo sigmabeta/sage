@@ -268,6 +268,12 @@ them would, including their saved state in this tab; the root's saved state stay
 and view models of other tabs' copies of those screens. The pending
 reset set is saved with `rememberSaveable`, so a process restore or recreation keeps the same policy.
 
+A tab that the host takes out of `tabs` is released once it is off screen: its screens' view models, its
+shared store and its saved state. If it comes back it starts fresh. On Android, a tab last shown before
+the Activity was recreated loses its saved state the same way, but its view models are only cleared
+when the tab is next opened or the Activity finishes. A shell on a screen of another navigator is
+released with that screen, if the screen is wrapped in `WithPerScreenViewModelStore`.
+
 ### Tabless screens
 
 A screen that implements `TablessScreen` and `Screen` (for example now playing or settings) can be
@@ -428,7 +434,9 @@ navigation, in-app Back, popstate and Forward). `SageTabShellTabListTest` change
 under the shell (a new label, other tab keys, a removed selected tab, a navigation still waiting). `SageTabShellSharedScreenTest` puts one
 screen on two tabs and switches with the clock paused mid-animation, back and forth, and checks
 saved state and view models across covering, popping, a push during a pop's slide, a tab reset and a
-recreated host. `SageTabShellEditTextTest` leaves a tab with an open edit row and comes back. `ShellTabViewModelStoreTest` drives the
+recreated host. `SageTabShellReleaseTest` removes hidden and selected tabs and brings them back, and
+pops a shell that sits on another navigator's screen.
+`SageTabShellEditTextTest` leaves a tab with an open edit row and comes back. `ShellTabViewModelStoreTest` drives the
 real shell to check that a pushed screen resolves its root's shared view model, that it survives
 pops, recomposition and a tab switch, that each screen keeps its own per-screen view model and that
 two tabs get two shared stores. `StateRestorationTester` is not implemented on the JVM host, so the
