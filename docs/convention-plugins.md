@@ -6,7 +6,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | Plugin ID | Use for | Auto-deps |
 |-----------|---------|-----------|
 | `sage.android` | Android library modules | `kotlin-stdlib`, `logging` |
-| `sage.jvm` | Pure Kotlin/JVM modules | `kotlin-stdlib`, the [Android API check](#what-sagejvm-configures) |
+| `sage.jvm` | Pure Kotlin/JVM modules | `kotlin-stdlib`, the [Android API check](#what-sagejvm-configures), distinct [installed jar names](#jars-with-the-same-name) |
 | `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android library targets |
 | `sage.kmp.js` | `sage.kmp` modules the browser app consumes (opt-in JS/Node target) | none; when `-Psage.js=true`, adds a `js { nodejs() }` target, uses the system Node and gives its Mocha tests a 30 s timeout, otherwise a no-op |
 | `sage.compose.android` | Android library modules with Compose (alongside `sage.android`) | Compose compiler plugin, Compose BOM + `material3`/`foundation`/`runtime-tracing`/`ui-tooling-preview`, debug `ui-tooling`, `kotlinx-collections-immutable` |
@@ -100,6 +100,7 @@ an NDK at least as new as the others need.
 - `org.jetbrains.kotlin.jvm` + `dev.detekt` (detekt 2) and ktlint
 - Java 25 source/target compatibility
 - `androidApiCheck`, which `check` runs: the module's main classes against the Android API at minSdk 26
+- With Gradle's `application` plugin, [distinct names](#jars-with-the-same-name) for installed jars whose file names clash
 
 A plain JVM module can end up on an Android app's classpath, and nothing else catches a `java.*` call Android
 lacks: Android lint's NewApi check reads Android modules' sources, never the bytecode of a JVM library they
@@ -142,6 +143,14 @@ that has `sage.jvm` or `sage.kmp` modules must:
 
 Named at the root, `androidApiCheck` runs in every project that has it and is ignored by the rest. A build with no
 `sage.jvm` or `sage.kmp` module has no such task, and Gradle fails on the name: such an app leaves it out of both lists.
+
+### Jars with the same name
+
+`installDist`, `distZip` and `distTar` put every jar of the runtime class path in one `lib/` folder, and Gradle fails
+on two with the same file name. Compose Multiplatform has such pairs: its `runtime-desktop` jar holds no classes and
+depends on AndroidX's `runtime-desktop`, which does. In a `sage.jvm` module that applies `application`, jars whose
+names clash are installed as `<group>-<file name>`, and the start script uses those names. All are kept, so the module
+needs no `duplicatesStrategy`: `EXCLUDE` keeps whichever jar comes first, which can be the empty one.
 
 ## What the app and benchmark plugins configure
 

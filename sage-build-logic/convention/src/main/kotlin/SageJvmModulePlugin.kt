@@ -1,3 +1,4 @@
+import net.sigmabeta.sage.plugins.components.configureInstalledJarNames
 import net.sigmabeta.sage.plugins.components.configureJvmAndroidApiCheck
 import net.sigmabeta.sage.plugins.components.configureKotlinJvm
 import net.sigmabeta.sage.plugins.components.configureUniqueArchiveBaseName
@@ -32,6 +33,7 @@ class SageJvmModulePlugin : Plugin<Project> {
 
             configureKotlinJvm()
             configureUniqueArchiveBaseName()
+            configureInstalledJarNames()
             configureJvmAndroidApiCheck(sageJvm.androidApiCheck)
 
             dependencies {
