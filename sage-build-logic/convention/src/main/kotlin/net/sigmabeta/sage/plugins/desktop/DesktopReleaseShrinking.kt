@@ -176,7 +176,7 @@ internal fun Project.configureDesktopReleaseShrinking(optimize: Provider<Boolean
         }
         val libraryRules = tasks.register<CollectLibraryProguardRules>(LIBRARY_PROGUARD_RULES_TASK) {
             description = "Collects the ProGuard rules the app's libraries ship."
-            jars.from(proguard.get().inputFiles)
+            jars.convention(proguard.get().inputFiles)
             outputFile.set(generated.map { it.file("library-rules.pro") })
         }
         val jdkClasses = tasks.register<ExportJdkClassesTask>(JDK_CLASSES_TASK) {

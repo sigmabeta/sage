@@ -3,13 +3,12 @@
 # proguard-rules.pro. Each rule matters only where its library is on the classpath.
 
 # OkHttp probes for these TLS providers and for GraalVM at run time and works without them.
--dontwarn org.bouncycastle.jsse.**
 -dontwarn org.conscrypt.**
 -dontwarn org.openjsse.**
 -dontwarn org.graalvm.nativeimage.**
 -dontwarn com.oracle.svm.core.annotate.**
 
-# PDFBox, from :common:pdf, needs Bouncy Castle only for encrypted PDFs; it is an optional dependency.
+# OkHttp probes for Bouncy Castle too, and PDFBox, from :common:pdf, needs it only for encrypted PDFs.
 -dontwarn org.bouncycastle.**
 # PDFBox calls MethodHandle.invokeExact, whose signature is each call's own, so no declared method matches it.
 -dontwarn java.lang.invoke.MethodHandle

@@ -286,6 +286,42 @@ and the nightly workflow's `build` job:
   So a web release that reports is built in the app's own job, with both variables on the step that builds the bundle.
 - A reusable build workflow takes the token under `secrets:`, never as an input, which GitHub shows in the log.
 
+### Shrunk desktop packages
+
+Compose's release tasks (`packageReleaseRpm`, `packageReleaseDistributionForCurrentOS`, …) shrink the app with ProGuard;
+the plain ones (`packageRpm`, …) don't. The release ones write to `build/compose/binaries/main-release/` instead of
+`main/`. [Convention plugins](convention-plugins.md#shrunk-release-packages) says which rules apply and how to opt out.
+
+**Reading a stack trace.** Read it as it is. Class and method names and line numbers are the source's own, so there is
+no mapping file to keep. That holds unless the app turns on obfuscation or the optimizer.
+
+A `ClassNotFoundException`, `NoClassDefFoundError`, `NoSuchMethodError` or `UnsatisfiedLinkError` that only the shrunk app
+has means that ProGuard removed something that is looked up by name. Add a `-keep` rule for it to the module's
+`proguard-rules.pro`, or to SAGE's shared rules if other apps have the same library.
+
+#### Checking a shrunk desktop app
+
+[`check-desktop-image.sh`](../scripts/check-desktop-image.sh) starts a built app on a private virtual display with a
+throwaway home, and checks its window, its log and that every class still links. It needs Linux with `Xvfb`, `python3` and
+a JDK. Build both images, then compare them:
+
+```sh
+./gradlew :apps:desktop:createDistributable :apps:desktop:createReleaseDistributable
+sage/scripts/check-desktop-image.sh --out build/desktop-check \
+  --baseline apps/desktop/build/compose/binaries/main/app \
+  --input 'click 548,173; type demo; key TAB; type secret; key ENTER; wait 4' \
+  apps/desktop/build/compose/binaries/main-release/app
+```
+
+**Always give `--input` and `--baseline`.** Without them the check covers only what the first screen uses. In the sample,
+leaving out the bundled SQLite's rule breaks sign-in and nothing before it: the window opens, the log is clean because the
+app handles the error, and only the comparison with the unshrunk app after signing in shows it. Choose steps that reach
+the app's database, network and other libraries that use reflection or native code. Take the positions from the
+`window.png` of a first run without `--input`. An app that needs a server or a test account gets a throwaway one through
+`--env`, `--java-option` or `--arg`, never a real one: typed text can end up in the app's log and the screenshots.
+
+`--help` lists the options and the exit codes. Look at the screenshots in the `--out` folder too.
+
 ### Checking a release
 
 A green run says the jobs exited zero. It does not say the release is complete or that the site took

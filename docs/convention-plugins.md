@@ -20,7 +20,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
 | `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](../sage-build-logic/sage-settings/README.md)) | the Android and Kotlin plugins on the classpath, library repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
 | `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension (each platform's version, and whether the build is a nightly); `printAppVersion`; the helpers on the build script's classpath |
-| `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion`, the [runtime image's modules](#desktop-runtime) |
+| `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion`, the [runtime image's modules](#desktop-runtime), [shrunk release packages](#shrunk-release-packages) |
 | `sage.jvm.app` | The modules of a JVM service or command-line tool (alongside `sage.jvm`) | `sage.app.versioning`, `Implementation-Version` in every jar's manifest, `printAppVersion` defaulting to desktop |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 | `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo` (`WebBuildInfo` + `build-info.js`), `checkWebIndexHtml`, bundle variants |
@@ -677,6 +677,49 @@ sageDesktopApp {
 
 macOS and Windows packages and `createDistributable` itself bundle their runtime; no JVM is
 bundled in deb or rpm.
+
+### Shrunk release packages
+
+Compose has two sets of packaging tasks. The plain ones (`packageRpm`, `createDistributable`, `run`) package the app as
+it is. The release ones (`packageReleaseRpm`, `createReleaseDistributable`, `runRelease`) first remove unused code with
+ProGuard. `sage.desktop.app` makes the release ones work; the app declares nothing in `build.gradle.kts`. The sample's
+rpm goes from 53 MB to 36 MB. ProGuard reads:
+
+- Compose's own rules;
+- SAGE's shared rules, about optional classes that libraries mention and the app doesn't have;
+- the rules libraries ship in `META-INF/proguard`, such as Room's and the bundled SQLite's. Compose ignores them;
+  `collectLibraryProguardRules` gathers them from the runtime classpath;
+- the module's `proguard-rules.pro`, when it exists.
+
+An app's `proguard-rules.pro` holds only what is specific to the app: a class that only reflection, a service loader or
+a native library looks for, and `-dontwarn` for an optional class that a library of its own mentions.
+
+Nothing is renamed, and ProGuard's optimizer is off, so stack traces stay as readable as the plain app's. The optimizer
+would save the sample another 2.6 MB, but it inlines code, which puts wrong line numbers in stack traces, and it has
+broken libraries' bytecode. To turn it on:
+
+```kotlin
+sageDesktopApp { optimizeRelease = true }
+```
+
+Compose's `optimize` can't do that: it is true to begin with, so SAGE can't tell an app that sets it from one that
+doesn't. Everything else in Compose's block wins over SAGE's defaults. To opt out, turn ProGuard off there; the release
+tasks then package the same code as the plain ones:
+
+```kotlin
+compose.desktop.application {
+    buildTypes.release.proguard { isEnabled = false }
+}
+```
+
+**A JDK without `jmods`.** ProGuard needs the JDK's classes, and Compose takes them from the JDK's `jmods` folder. Some
+JDKs, such as Temurin 25, have none. `exportJdkClassesForProguard` then copies them out of the same JDK's runtime image.
+With `jmods` it doesn't run.
+
+**A green build proves little.** ProGuard can't see what is looked up by name, so a missing rule shows only when that
+code runs. Check the built app with
+[`check-desktop-image.sh`](releasing.md#checking-a-shrunk-desktop-app) before an app switches to the release tasks, and
+again when its libraries change.
 
 Nothing here runs git while the build configures, and it all works with the configuration cache;
 `SageDesktopAppBuildTest` checks both with real builds.

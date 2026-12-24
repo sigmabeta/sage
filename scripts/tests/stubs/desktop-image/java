@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stands in for java: the real one (REAL_JAVA) only when LINK asks for it. DriveInput changes the screen unless INPUT=none.
+case "$*" in
+  *LinkClasses.java*) if [ -n "${LINK:-}" ]; then exec "$REAL_JAVA" "$@"; fi; echo "linked 0 of 0" ;;
+  *DriveInput.java*)
+    [ "${INPUT:-}" = fail ] && { echo "unknown step: $3"; exit 1; }
+    [ "${INPUT:-}" = none ] || printf '\377\377\377\377' | dd of="$HOME/../frames/Xvfb_screen0" bs=1 seek=100 conv=notrunc 2>/dev/null ;;
+esac
