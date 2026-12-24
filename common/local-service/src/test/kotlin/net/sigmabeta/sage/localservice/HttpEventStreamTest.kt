@@ -217,6 +217,28 @@ class HttpEventStreamTest {
     }
 
     @Test
+    fun `a connect timeout is refused below 1 ms and above Int MAX_VALUE ms`() {
+        val expected = "connectTimeout must be from 1 to 2147483647 ms, but was "
+        val zero = assertFailsWith<IllegalArgumentException> {
+            EventStreamRequest("/e", contract, connectTimeout = Duration.ZERO)
+        }
+        assertEquals("${expected}PT0S", zero.message)
+
+        val subMillis = assertFailsWith<IllegalArgumentException> {
+            EventStreamRequest("/e", contract, connectTimeout = Duration.ofNanos(999_999))
+        }
+        assertEquals("${expected}PT0.000999999S", subMillis.message)
+
+        val huge = assertFailsWith<IllegalArgumentException> {
+            EventStreamRequest("/e", contract, connectTimeout = Duration.ofMillis(Int.MAX_VALUE.toLong() + 1))
+        }
+        assertTrue(huge.message!!.startsWith(expected), huge.message)
+
+        EventStreamRequest("/e", contract, connectTimeout = Duration.ofMillis(1))
+        EventStreamRequest("/e", contract, connectTimeout = Duration.ofMillis(Int.MAX_VALUE.toLong()))
+    }
+
+    @Test
     fun `a closed port means nothing is listening`() {
         val port = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
 

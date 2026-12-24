@@ -65,11 +65,12 @@ HttpEventStream.open(
 
 `HttpEventStream` speaks HTTP/1.1 over a plain socket, so a long-lived stream is read as it arrives (chunked or
 not) and a network stream can time out on silence; `close()` from another thread unblocks `next()`. A remote dial
-waits at most `EventStreamRequest.connectTimeout` (default `EventStreamRequest.DEFAULT_CONNECT_TIMEOUT`, 10 seconds)
-and its failure goes through the same dial-error mapping as any other, so an unreachable host cannot hold the caller.
-It checks the status (a non-200 becomes `EventStreamRequest.responseError`, `ServiceResponseError` by default) and
-then the version. Unix sockets are Java 16 API, which Android lacks, so it reaches them reflectively; on a runtime
-without them a local dial fails with an `IOException` saying so.
+waits at most `EventStreamRequest.connectTimeout` (default `EventStreamRequest.DEFAULT_CONNECT_TIMEOUT`, 10 seconds;
+it must be from 1 to `Int.MAX_VALUE` milliseconds) and its failure goes through the same dial-error mapping as any
+other, so an unreachable host cannot hold the caller. It checks the status (a non-200 becomes
+`EventStreamRequest.responseError`, `ServiceResponseError` by default) and then the version. Unix sockets are Java
+16 API, which Android lacks, so it reaches them reflectively; on a runtime without them a local dial fails with an
+`IOException` saying so.
 
 `SseFrameParser` is the frame assembler on its own: `event:` names a frame, `data:` lines join with `\n`, a blank
 line ends it, comments and other fields are skipped, a trailing CR and one leading space are dropped. A frame

@@ -20,7 +20,7 @@ import java.time.Duration
  * @param readTimeout how long a network stream may be silent before [EventStream.next] throws; no effect on a
  *        local stream.
  * @param connectTimeout how long a remote dial may take before [HttpEventStream.open] fails; no effect on a
- *        local stream.
+ *        local stream. Must be from 1 to `Int.MAX_VALUE` milliseconds.
  * @param defaultEventName the name of a frame without an `event:` line (see [SseFrameParser]).
  * @param responseError turns a non-200 answer's status and body into the exception [HttpEventStream.open] throws.
  */
@@ -35,12 +35,21 @@ class EventStreamRequest(
         ServiceResponseError(decodeErrorBody(body, status))
     },
 ) {
+    init {
+        require(connectTimeout >= MIN_CONNECT_TIMEOUT && connectTimeout <= MAX_CONNECT_TIMEOUT) {
+            "connectTimeout must be from 1 to ${Int.MAX_VALUE} ms, but was $connectTimeout"
+        }
+    }
+
     companion object {
         /**
          * How long a remote dial may take before [HttpEventStream.open] fails, unless [connectTimeout] says
          * otherwise.
          */
         val DEFAULT_CONNECT_TIMEOUT: Duration = Duration.ofSeconds(10)
+
+        private val MIN_CONNECT_TIMEOUT: Duration = Duration.ofMillis(1)
+        private val MAX_CONNECT_TIMEOUT: Duration = Duration.ofMillis(Int.MAX_VALUE.toLong())
     }
 }
 
