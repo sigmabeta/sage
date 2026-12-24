@@ -230,12 +230,15 @@ wrapped in `WithPerScreenViewModelStore`.
 
 A screen that is sliding out, or on a tab that is being left, takes no taps, no Enter or Space and no
 clicks from an accessibility service, so a second quick press on its own back button cannot pop another
-screen or leave the app. Services do not find its controls at all, while test finders still do. Two
-service clicks are not blocked:
+screen or leave the app. On Android and the desktop, services do not find its controls at all; test
+finders still do. Not blocked:
 
-- **Windows and Linux:** a screen reader can still click a control that it already held.
-- **Web:** a control stays clickable until Compose next updates the page's accessibility elements after
-  the screen is gone.
+- **Windows and Linux:** a screen reader's click on a control that it already held.
+- **macOS:** the same, if no service has asked Compose for a control's role in the last five minutes.
+- **Web:** any service click. The controls stay in the page until Compose next updates its accessibility
+  elements after the screen is gone.
+- **Dialogs, popups and menus** that the screen opened: each has a root of its own, so taps, keys and
+  service clicks in it still work.
 
 ### A tab's shared view model
 

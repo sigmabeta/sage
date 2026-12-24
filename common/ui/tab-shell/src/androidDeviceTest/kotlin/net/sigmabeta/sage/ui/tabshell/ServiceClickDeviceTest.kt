@@ -50,6 +50,21 @@ class ServiceClickDeviceTest : ServiceClickSpec() {
         }
     }
 
+    @Test
+    fun accessibilityFocusCanReturnToAScreenPushedAgainWhileItsPopSlides() = withTouchExploration {
+        runComposeUiTest {
+            setupStack()
+            val client = nodeProviderClient()
+            runOnUiThread { assertTrue(client.focus("Leave two"), "focus before the pop") }
+            popAndPushBackMidAnimation()
+
+            runOnUiThread { assertTrue(client.focus("Count on two"), "focus on the screen shown again") }
+            mainClock.autoAdvance = true
+            settle()
+            assertEquals("Count on two", runOnUiThread { client.focusedText() })
+        }
+    }
+
     /** Runs [block] with touch exploration on, as TalkBack has it: without it Compose refuses the focus. */
     private fun withTouchExploration(block: () -> Unit) {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
@@ -57,7 +72,8 @@ class ServiceClickDeviceTest : ServiceClickSpec() {
             .getSystemService(AccessibilityManager::class.java)
         val flag = AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE
 
-        fun set(enabled: Boolean) {
+        /** Returns whether the change arrived in time. */
+        fun set(enabled: Boolean): Boolean {
             val changed = CountDownLatch(1)
             val listener = AccessibilityManager.TouchExplorationStateChangeListener {
                 if (it == enabled) changed.countDown()
@@ -67,15 +83,16 @@ class ServiceClickDeviceTest : ServiceClickSpec() {
                 flags = if (enabled) flags or flag else flags and flag.inv()
             }
             if (manager.isTouchExplorationEnabled == enabled) changed.countDown()
-            val done = changed.await(STATE_CHANGE_TIMEOUT_S, TimeUnit.SECONDS)
+            val arrived = changed.await(STATE_CHANGE_TIMEOUT_S, TimeUnit.SECONDS)
             manager.removeTouchExplorationStateChangeListener(listener)
-            assertTrue(done, "touch exploration turns ${if (enabled) "on" else "off"}")
+            return arrived
         }
 
-        set(true)
         try {
+            assertTrue(set(true), "touch exploration turns on")
             block()
         } finally {
+            // Not asserted, so that it cannot hide a failure above.
             set(false)
         }
     }

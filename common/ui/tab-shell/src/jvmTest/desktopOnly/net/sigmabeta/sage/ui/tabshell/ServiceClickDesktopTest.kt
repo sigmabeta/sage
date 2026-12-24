@@ -19,8 +19,10 @@ class ServiceClickDesktopTest : ServiceClickSpec() {
 }
 
 /**
- * Uses a control as macOS does: it keeps the [Accessible] and asks it for its context on every click. (The
- * Java Access Bridge on Windows keeps the context itself, which still clicks after its node is hidden.)
+ * Uses a control as macOS does: it keeps the [Accessible] and asks it for its context on every click. That
+ * is null once Compose has noticed that the node is hidden, which it does by itself only for five minutes
+ * after a service last asked for a role. (The Java Access Bridge on Windows keeps the context itself, which
+ * still clicks after its node is hidden.)
  *
  * A Compose test has no window, so this makes the window's accessibility for the scene. That class is
  * internal to Compose, hence the reflection.
@@ -43,12 +45,15 @@ private class AwtClient(private val owner: SemanticsOwner) : AccessibilityClient
         type.getMethod(event, SemanticsOwner::class.java).invoke(scene, owner)
     }
 
-    /** Every accessible object in the scene, brought up to date first as a window does on each change. */
+    /** Every accessible object in the scene. Asking for them brings them up to date. */
     private fun accessibles(): List<Accessible> {
-        tell("onSemanticsChange")
+        tellOfChange()
         val root = type.getMethod("getSceneAccessibleContext").invoke(scene) as AccessibleContext
         return root.children().flatMap { it.withDescendants() }
     }
+
+    /** What a window tells its accessibility whenever the scene's semantics change. */
+    private fun tellOfChange() = tell("onSemanticsChange")
 
     private fun Accessible.withDescendants(): List<Accessible> =
         listOf(this) + accessibleContext?.children().orEmpty().flatMap { it.withDescendants() }
@@ -61,8 +66,10 @@ private class AwtClient(private val owner: SemanticsOwner) : AccessibilityClient
 
     override fun find(text: String): AccessibilityClient.Control? =
         accessibles().firstOrNull { it.accessibleContext?.accessibleName == text }?.let { accessible ->
+            // As a service does when it reaches a control; see the class comment.
+            accessible.accessibleContext?.accessibleRole
             AccessibilityClient.Control {
-                accessibles()
+                tellOfChange()
                 accessible.accessibleContext?.accessibleAction?.doAccessibleAction(0) ?: false
             }
         }

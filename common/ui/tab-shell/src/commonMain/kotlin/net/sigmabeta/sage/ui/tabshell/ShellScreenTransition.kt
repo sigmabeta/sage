@@ -137,11 +137,15 @@ private val ScreenKeysSaver = listSaver<MutableSet<String>, String>(
 
 /**
  * Keeps presses from everything inside: pointer input, the keys that press a focused control, and the
- * clicks of accessibility services, which no longer find anything here. Test finders still do.
+ * clicks of accessibility services, which on Android and the desktop no longer find anything here. Test
+ * finders still do.
  *
- * Two kinds of service click still get through. A Windows or Linux screen reader can click a control it
- * already held, since it keeps the control's action itself. On the web a control stays clickable until
- * Compose next updates the page's accessibility elements after the content has left composition.
+ * Not blocked:
+ * - Windows and Linux: a screen reader's click on a control it already held.
+ * - macOS: the same, if no service has asked Compose for a control's role in the last five minutes.
+ * - Web: any service click, until Compose next updates the page's accessibility elements after the content
+ *   has left composition.
+ * - Taps, keys and service clicks in a dialog, popup or menu the content opened: it has a root of its own.
  */
 internal fun Modifier.inert(): Modifier = this
     .semantics {

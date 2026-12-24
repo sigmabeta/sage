@@ -114,6 +114,12 @@ abstract class ServiceClickSpec {
         return result
     }
 
+    /** Starts to pop screen two, and pushes it again while it slides out. */
+    internal fun ComposeUiTest.popAndPushBackMidAnimation() {
+        midAnimation(outgoing = "two") { navigator.back() }
+        midAnimation(outgoing = "one") { navigator.push(ControlsScreen("two")) }
+    }
+
     private fun ComposeUiTest.finishAnimation() {
         mainClock.autoAdvance = true
         settle()
@@ -172,6 +178,21 @@ abstract class ServiceClickSpec {
 
         assertTrue(runOnUiThread { assertNotNull(client.find("Count on detail")).click() }, "after the switch")
         assertEquals(listOf("detail", "detail"), clicks)
+        assertEquals(before, runOnUiThread { client.texts() })
+    }
+
+    @Test
+    fun `a service can click a screen pushed again while its pop still slides`() = runComposeUiTest {
+        setupStack()
+        val client = accessibilityClient()
+        val before = runOnUiThread { client.texts() }
+        popAndPushBackMidAnimation()
+
+        assertTrue(runOnUiThread { assertNotNull(client.find("Count on two")).click() }, "during the slide")
+        finishAnimation()
+
+        assertTrue(runOnUiThread { assertNotNull(client.find("Count on two")).click() }, "after the slide")
+        assertEquals(listOf("two", "two"), clicks)
         assertEquals(before, runOnUiThread { client.texts() })
     }
 
