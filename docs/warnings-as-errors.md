@@ -50,9 +50,16 @@ An app moving to this build (with `warningsAsErrors=true` and `org.gradle.warnin
 
 - Don't declare the Compose Multiplatform plugin at the app's root, neither as
   `alias(libs.plugins.compose.multiplatform) apply false` nor without a version. Doing so puts the plugin's
-  preferred Compose Hot Reload (1.2.0) on the root classpath, which shadows SAGE's 1.3.0 pin and brings back
-  Gradle deprecations that fail the build under `org.gradle.warning.mode=fail`. Apply the plugin only in the
-  modules that use it.
+  preferred Compose Hot Reload on the root classpath, which shadows the version SAGE pins. The two are the same
+  (1.3.0) with Compose 1.13.0, but an older one brings back Gradle deprecations that fail the build under
+  `org.gradle.warning.mode=fail`. Apply the plugin only in the modules that use it.
+- Remove `compose.desktop.currentOs`, which Compose 1.13 deprecates. `libs.jetbrains.compose.ui` now brings Skia's
+  native libraries for every desktop OS, and packaging keeps only those the app needs. The old dependency also
+  brought in `foundation`, `material` (Material 2), `ui-util` and the `@Preview` annotation, so declare
+  what the module uses of these, such as `libs.jetbrains.compose.foundation`. A shared module with `@Preview`
+  functions in its desktop code needs `org.jetbrains.compose.ui:ui-tooling-preview` as `implementation`, not
+  `compileOnly`: without it at run time, shrinking the release package fails. A module that applied the Compose
+  Multiplatform plugin only for `currentOs` no longer needs it.
 - Remove `kotlin.mpp.applyDefaultHierarchyTemplate=false`. The SAGE KMP conventions apply a hierarchy template
   explicitly, and KGP reads the property only in a module where no template was applied, so it has no effect
   there. Keep it only if the app has KMP modules of its own that don't use a SAGE convention and wire their
