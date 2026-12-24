@@ -12,7 +12,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import zipfile
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,6 +24,11 @@ LINKAGE_ERROR = re.compile(
     r"|InstantiationError|ClassFormatError|BootstrapMethodError|ExceptionInInitializerError|ServiceConfigurationError"
     r"|LinkageError)\b"
 )
+LINKAGE_NAME = re.compile(r"[\w.$]*" + LINKAGE_ERROR.pattern)
+
+
+ERROR_PLACE = re.compile(r"\s*(at |Location:)")
+STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 
 
 class Failure(Exception):
@@ -37,10 +41,15 @@ class Unusable(Exception):
 
 def app_image(path):
     """The image at `path`, or the only one directly inside it."""
-    for candidate in [path] + sorted(glob.glob(os.path.join(glob.escape(path), "*"))):
-        if os.path.isdir(os.path.join(candidate, "bin")) and os.path.isdir(os.path.join(candidate, "lib", "app")):
-            return os.path.abspath(candidate)
-    raise Unusable(f"no app image (a folder with bin/ and lib/app/) at {path}")
+    def is_image(folder):
+        return os.path.isdir(os.path.join(folder, "bin")) and os.path.isdir(os.path.join(folder, "lib", "app"))
+
+    found = [path] if is_image(path) else sorted(filter(is_image, glob.glob(os.path.join(glob.escape(path), "*"))))
+    if not found:
+        raise Unusable(f"no app image (a folder with bin/ and lib/app/) at {path}")
+    if len(found) > 1:
+        raise Unusable(f"several app images in {path}: {', '.join(map(os.path.basename, found))}; name one of them")
+    return os.path.abspath(found[0])
 
 
 def launcher(image):
@@ -58,49 +67,54 @@ def java():
     return found
 
 
-# --- Linking -----------------------------------------------------------------------------------------------------
+# --- What has to be cleaned up -----------------------------------------------------------------------------------
+
+processes, folders = [], []
 
 
-def link(image, report):
-    """Links every class of `image`; returns {class: (error, the class it misses or "")}."""
-    result = subprocess.run(
-        [java(), os.path.join(HERE, "LinkClasses.java"), os.path.join(image, "lib", "app")],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
-    with open(report, "w") as f:
-        f.write(result.stdout + result.stderr)
-    if result.returncode != 0:
-        raise Unusable(f"the classes could not be linked, see {report}: {result.stderr.strip()[-300:]}")
-    rows = (line.split("\t") for line in result.stdout.splitlines() if "\t" in line)
-    return {name: (error, missing) for name, error, missing in rows}
+class Signals:
+    """
+    The first stop signal ends the check through SystemExit, so that everything is cleaned up; later ones are ignored.
+    Inside `with signals:` it waits for the end of the block, so that nothing is started without being listed above.
+    """
+    held, stopping, waiting = 0, False, None
+
+    def catch(self):
+        for number in STOP_SIGNALS:
+            signal.signal(number, self.on_signal)
+
+    def on_signal(self, number, _):
+        if self.stopping:
+            return
+        self.stopping = True
+        if self.held:
+            self.waiting = number
+        else:
+            sys.exit(128 + number)
+
+    def __enter__(self):
+        self.held += 1
+
+    def __exit__(self, *_):
+        self.held -= 1
+        if self.waiting and not self.held:
+            number, self.waiting = self.waiting, None
+            sys.exit(128 + number)
 
 
-def class_names(image):
-    names = set()
-    for jar in glob.glob(os.path.join(glob.escape(image), "lib", "app", "*.jar")):
-        with zipfile.ZipFile(jar) as z:
-            names.update(n[:-6].replace("/", ".") for n in z.namelist() if n.endswith(".class"))
-    return names
+signals = Signals()
 
 
-def check_links(image, baseline, out):
-    broken = link(image, os.path.join(out, "links.txt"))
-    if baseline:
-        before, present = link(baseline, os.path.join(out, "baseline-links.txt")), class_names(baseline)
-        failed = [name for name, (_, missing) in broken.items() if name not in before or missing in present]
-    else:
-        failed = [name for name, (_, missing) in broken.items() if not missing]
-    if failed:
-        lines = [f"  {name}: {broken[name][0]} {broken[name][1]}".rstrip() for name in sorted(failed)]
-        more = [f"  and {len(lines) - 10} more"] if len(lines) > 10 else []
-        raise Failure("\n".join([f"{len(failed)} classes do not link:"] + lines[:10] + more))
-    print(f"links: ok ({len(broken)} classes miss optional ones)", flush=True)
-
-
-# --- The display -------------------------------------------------------------------------------------------------
+def start(command, **options):
+    """Starts a process in a session of its own, so that everything it starts can be stopped with it."""
+    with signals:
+        process = subprocess.Popen(command, start_new_session=True, **options)
+        processes.append(process)
+    return process
 
 
 def stop(process):
-    """Stops a process started in a session of its own, with everything it started."""
+    """Stops a process from start(), with everything it started."""
     for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(process.pid, sig)
@@ -108,6 +122,7 @@ def stop(process):
             pass
         try:
             process.wait(10)
+            break
         except subprocess.TimeoutExpired:
             continue
     # A child may outlive a launcher that has already ended.
@@ -115,6 +130,68 @@ def stop(process):
         os.killpg(process.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
         pass
+
+
+def clean_up():
+    with signals:
+        while processes:
+            stop(processes[-1])
+            processes.pop()
+        while folders:
+            shutil.rmtree(folders.pop(), ignore_errors=True)
+
+
+def run_java(program, arguments, what, seconds, env=None):
+    """Runs one of the Java programs beside this file; returns its exit code and output."""
+    process = start([java(), os.path.join(HERE, program)] + arguments, env=env, stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    try:
+        output = process.communicate(timeout=seconds)[0]
+    except subprocess.TimeoutExpired:
+        raise Unusable(f"{what} took longer than {seconds:g} seconds")
+    with signals:
+        processes.remove(process)
+    return process.returncode, output
+
+
+# --- Linking -----------------------------------------------------------------------------------------------------
+
+
+def link(image, options, prefix):
+    """Links every class of `image`; returns {class: (error, the class it misses or "")} and the names of all classes."""
+    report, classes = (os.path.join(options.out, prefix + name) for name in ("links.txt", "classes.txt"))
+    code, output = run_java("LinkClasses.java", [os.path.join(image, "lib", "app"), classes], "linking the classes",
+                            options.tool_timeout)
+    with open(report, "w") as f:
+        f.write(output)
+    if code != 0:
+        raise Unusable(f"the classes could not be linked, see {report}: {output.strip()[-300:]}")
+    rows = (line.split("\t") for line in output.splitlines() if line.count("\t") == 2)
+    with open(classes) as f:
+        return {name: (error, missing) for name, error, missing in rows}, set(f.read().split("\n"))
+
+
+def check_links(image, baseline, options):
+    broken, _ = link(image, options, "")
+    before, present = link(baseline, options, "baseline-") if baseline else ({}, set())
+
+    def excused(name):
+        error, missing = broken[name]
+        if not baseline:
+            return bool(missing)
+        # An optional class is one that the unshrunk app lacks too. Any other error must be the very same.
+        before_error, before_missing = before.get(name, ("", ""))
+        return bool(before_missing) and missing not in present if missing else error == before_error
+
+    failed = sorted(name for name in broken if not excused(name))
+    if failed:
+        lines = [f"  {name}: {broken[name][0]} {broken[name][1]}".rstrip() for name in failed]
+        more = [f"  and {len(lines) - 10} more"] if len(lines) > 10 else []
+        raise Failure("\n".join([f"{len(failed)} classes do not link:"] + lines[:10] + more))
+    print(f"links: ok ({len(broken)} classes miss optional ones)", flush=True)
+
+
+# --- The display -------------------------------------------------------------------------------------------------
 
 
 class Display:
@@ -125,10 +202,10 @@ class Display:
         os.mkdir(frames)
         # No cursor: moving it would look like a change on the screen.
         reader, writer = os.pipe()
-        self.process = subprocess.Popen(
+        start(
             ["Xvfb", "-displayfd", str(writer), "-screen", "0", f"{WIDTH}x{HEIGHT}x24", "-fbdir", frames,
              "-nocursor", "-nolisten", "tcp"],
-            pass_fds=[writer], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            pass_fds=[writer], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.close(writer)
         try:
             ready = select.select([reader], [], [], 20)[0]
@@ -138,35 +215,58 @@ class Display:
             self.name = ":" + number
             with open(os.path.join(frames, "Xvfb_screen0"), "rb") as f:
                 self.buffer = mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ)
-        except BaseException:
-            stop(self.process)
-            raise
         finally:
             os.close(reader)
         # An XWD file: its header size, bytes per line and colour map size, then the pixels as blue, green, red, unused.
         header = struct.unpack(">25I", self.buffer[:100])
         self.offset, self.stride = header[0] + header[19] * 12, header[12]
+        self.blank = self.rows()
 
     def screen(self):
-        return Screen([self.buffer[start:start + WIDTH * 4]
-                       for start in range(self.offset, self.offset + HEIGHT * self.stride, self.stride)])
+        return Screen(self.rows(), self.blank)
+
+    def rows(self):
+        return [self.buffer[start:start + WIDTH * 4]
+                       for start in range(self.offset, self.offset + HEIGHT * self.stride, self.stride)]
+
+
+def bounds(boxes):
+    """The box (left, top, right, bottom) around `boxes`, or None without any."""
+    boxes = [box for box in boxes if box]
+    return tuple(pick(box[side] for box in boxes) for side, pick in enumerate((min, min, max, max))) if boxes else None
 
 
 class Screen:
-    def __init__(self, rows):
-        self.rows = rows
+    def __init__(self, rows, blank):
+        self.rows, self.blank = rows, blank
 
     def colours(self):
         return len({row[x:x + 3] for row in self.rows[::4] for x in range(0, WIDTH * 4, 16)})
 
+    def window(self):
+        """The box around everything the app drew: a virtual display has nothing else on it."""
+        def drawn(row, blank, columns):
+            return next((x for x in columns if row[x * 4:x * 4 + 3] != blank[x * 4:x * 4 + 3]), None)
+
+        boxes = []
+        for y, (row, blank) in enumerate(zip(self.rows, self.blank)):
+            left = drawn(row, blank, range(WIDTH)) if row != blank else None
+            if left is not None:
+                boxes.append((left, y, drawn(row, blank, reversed(range(WIDTH))) + 1, y + 1))
+        return bounds(boxes)
+
     def difference(self, other):
-        """The percentage of pixels, of every second one each way, that clearly differ."""
-        differing = 0
-        for a, b in zip(self.rows[::2], other.rows[::2]):
-            if a != b:
-                differing += sum(
-                    any(abs(p - q) > 16 for p, q in zip(a[x:x + 3], b[x:x + 3])) for x in range(0, WIDTH * 4, 8))
-        return 100 * differing / (len(self.rows[::2]) * (WIDTH // 2))
+        """The pixels (x, y) that clearly differ."""
+        return [(x, y) for y, (a, b) in enumerate(zip(self.rows, other.rows)) if a != b for x in range(WIDTH)
+                if any(abs(p - q) > 16 for p, q in zip(a[x * 4:x * 4 + 3], b[x * 4:x * 4 + 3]))]
+
+    def marked(self, pixels):
+        """This screen, dark, with `pixels` in red."""
+        darker = bytes(value // 4 for value in range(256))
+        rows = [bytearray(row.translate(darker)) for row in self.rows]
+        for x, y in pixels:
+            rows[y][x * 4:x * 4 + 3] = b"\0\0\xff"
+        return Screen(rows, self.blank)
 
     def save(self, path):
         def chunk(kind, data):
@@ -204,18 +304,23 @@ def environment(work, display, options):
     return env
 
 
-def run(image, options, prefix):
-    """Starts the app of `image`, checks its window and log, and returns its last screen."""
+def run(image, options, prefix, known=None):
+    """
+    Starts the app of `image`, checks its window and log, and returns its last screen and the linkage errors it logged.
+    With `known`, only errors not in it count; without, they all do. The unshrunk app's never do.
+    """
     log_path = os.path.join(options.out, prefix + "app.log")
-    work = tempfile.mkdtemp(prefix="desktop-image-")
-    display = app = None
+    with signals:
+        work = tempfile.mkdtemp(prefix="desktop-image-")
+        folders.append(work)
     try:
         display = Display(work)
+        log_file = AppLog(log_path, {work: "{work}", image: "{image}"}, known, fails=not prefix)
         env = environment(work, display.name, options)
         started = time.monotonic()
         with open(log_path, "wb") as log:
-            app = subprocess.Popen([launcher(image)] + options.arg, env=env, cwd=env["HOME"], stdin=subprocess.DEVNULL,
-                                   stdout=log, stderr=log, start_new_session=True)
+            app = start([launcher(image)] + options.arg, env=env, cwd=env["HOME"], stdin=subprocess.DEVNULL, stdout=log,
+                        stderr=log)
 
         def show(name):
             """Lets the app run on for a while, then checks and saves what it shows."""
@@ -224,7 +329,7 @@ def run(image, options, prefix):
                 time.sleep(0.1)
             screen = display.screen()
             screen.save(os.path.join(options.out, prefix + name))
-            check_log(log_path)
+            log_file.check()
             if app.poll() is not None:
                 raise Failure(f"the app ended by itself with exit code {app.returncode}, see {log_path}")
             if screen.colours() < CONTENT_COLOURS:
@@ -234,7 +339,7 @@ def run(image, options, prefix):
         while display.screen().colours() < CONTENT_COLOURS:
             if app.poll() is not None or time.monotonic() - started > options.timeout:
                 display.screen().save(os.path.join(options.out, prefix + "window.png"))
-                check_log(log_path)
+                log_file.check()
                 if app.poll() is not None:
                     raise Failure(f"the app ended before it drew anything, with exit code {app.returncode}, see {log_path}")
                 raise Failure(f"no window with content after {options.timeout:g} seconds, see {log_path}")
@@ -243,33 +348,79 @@ def run(image, options, prefix):
         screen = show("window.png")
         if options.input:
             before = screen
-            drive(options.input, env, log_path)
+            drive(options, env, log_file)
             screen = show("after-input.png")
-            if screen.difference(before) == 0:
+            if not screen.difference(before):
                 raise Failure("the --input steps changed nothing on the screen")
-        return screen
+        return screen, log_file.errors()
     finally:
-        for process in (app, display and display.process):
-            if process:
-                stop(process)
-        shutil.rmtree(work, ignore_errors=True)
+        clean_up()
 
 
-def drive(steps, env, log_path):
-    result = subprocess.run(
-        [java(), os.path.join(HERE, "DriveInput.java"), steps],
-        env={k: v for k, v in env.items() if k != "JAVA_TOOL_OPTIONS"},
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
-    if result.returncode != 0:
-        check_log(log_path)
-        raise Unusable(f"the --input steps failed: {result.stdout.strip()[-500:]}")
+def drive(options, env, log_file):
+    waits = sum(map(float, re.findall(r"(?:^|;)\s*wait\s+(\d+(?:\.\d+)?)", options.input)))
+    code, output = run_java("DriveInput.java", [options.input], "the --input steps", options.tool_timeout + waits,
+                            {k: v for k, v in env.items() if k != "JAVA_TOOL_OPTIONS"})
+    if code != 0:
+        log_file.check()
+        raise Unusable(f"the --input steps failed: {output.strip()[-500:]}")
 
 
-def check_log(path):
-    with open(path, errors="replace") as log:
-        lines = [line.strip() for line in log if LINKAGE_ERROR.search(line)]
-    if lines:
-        raise Failure("\n".join([f"linkage errors in {path}:"] + ["  " + line[:300] for line in lines[:5]]))
+class AppLog:
+    def __init__(self, path, places, known, fails):
+        self.path, self.places, self.known, self.fails = path, places, known or set(), fails
+        self.noted = set()
+
+    def errors(self):
+        """
+        {what identifies an error: its line}, for every linkage error. That is the exception with its message, which
+        names the class, and where it happened if the message doesn't. Folders and object ids differ between runs.
+        """
+        with open(self.path, errors="replace") as log:
+            lines = log.read()
+        for place, name in self.places.items():
+            lines = lines.replace(place, name)
+        lines = [line.strip() for line in lines.splitlines()]
+        found = {}
+        for number, line in enumerate(lines):
+            match = LINKAGE_ERROR.search(line)
+            if not match:
+                continue
+            what = re.sub(r"@[0-9a-f]+", "@", line[match.start():])
+            if ":" not in what or match.group(1) == "VerifyError":
+                following = lines[number + 1:number + 5]
+                place = next((i for i, text in enumerate(following) if ERROR_PLACE.match(text)), None)
+                if place is not None:
+                    what += " " + " ".join(following[place:place + (2 if following[place] == "Location:" else 1)])
+            found.setdefault(what, line)
+        return found
+
+    def check(self):
+        if not self.fails:
+            return
+        errors = self.errors()
+        for what, line in errors.items():
+            if what in self.known and what not in self.noted:
+                self.noted.add(what)
+                print(f"note: the unshrunk app logs this too: {line[LINKAGE_NAME.search(line).start():][:300]}", flush=True)
+        new = [line for what, line in errors.items() if what not in self.known]
+        if new:
+            raise Failure("\n".join([f"linkage errors in {self.path}:"] + ["  " + line[:300] for line in new[:5]]))
+
+
+def compare(screen, expected, options):
+    pixels = screen.difference(expected)
+    left, top, right, bottom = bounds([screen.window(), expected.window()])
+    share = 100 * len(pixels) / ((right - left) * (bottom - top))
+    summary = f"{len(pixels)} pixels, {share:.3f}% of the window, differ from the baseline"
+    if pixels:
+        x, y, x_end, y_end = bounds([(x, y, x + 1, y + 1) for x, y in pixels])
+        summary += f", all within {x_end - x}x{y_end - y} at {x},{y}"
+        screen.marked(pixels).save(os.path.join(options.out, "difference.png"))
+    print(f"screens: {summary}", flush=True)
+    if share > options.tolerance:
+        raise Failure(f"the last screen differs from the baseline's by {share:.3f}% of the window, more than "
+                      f"{options.tolerance:g}%: see difference.png in {options.out}")
 
 
 def arguments():
@@ -283,7 +434,8 @@ def arguments():
     parser.add_argument("--arg", action="append", default=[])
     parser.add_argument("--timeout", type=float, default=60)
     parser.add_argument("--settle", type=float, default=6)
-    parser.add_argument("--tolerance", type=float, default=2)
+    parser.add_argument("--tolerance", type=float, default=0.01)
+    parser.add_argument("--tool-timeout", type=float, default=300)
     # argparse takes a value that starts with a dash, as JVM options do, for an option unless "=" ties it to its own.
     given, tied = iter(sys.argv[1:]), []
     for argument in given:
@@ -302,48 +454,56 @@ def main():
     if not shutil.which("Xvfb"):
         print("check-desktop-image: Xvfb is not installed, so no window can be opened", file=sys.stderr)
         return 3
-    # So that a stopped check still stops the app and the display.
-    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(sig, lambda number, _: sys.exit(128 + number))
+    signals.catch()
     try:
-        image = app_image(options.image)
-        baseline = app_image(options.baseline) if options.baseline else None
-        os.makedirs(options.out, exist_ok=True)
-        for name in ("links.txt", "app.log", "window.png", "after-input.png"):
-            for prefix in ("", "baseline-"):
-                if os.path.exists(os.path.join(options.out, prefix + name)):
-                    os.remove(os.path.join(options.out, prefix + name))
-        failures = []
-        expected = None
-        if baseline:
-            try:
-                expected = run(baseline, options, "baseline-")
-            except Failure as failure:
-                raise Failure(f"the unshrunk app failed too, so this says nothing about shrinking: {failure}")
-        # A class that doesn't link and what the app then does are both worth knowing.
-        try:
-            check_links(image, baseline, options.out)
-        except Failure as failure:
-            failures.append(str(failure))
-        try:
-            screen = run(image, options, "")
-            if expected:
-                difference = screen.difference(expected)
-                print(f"screens: {difference:.2f}% differs from the baseline", flush=True)
-                if difference > options.tolerance:
-                    raise Failure(f"the last screen differs from the baseline's by {difference:.1f}%, see {options.out}")
-        except Failure as failure:
-            failures.append(str(failure))
-        if failures:
-            raise Failure("\n".join(failures))
+        check(options)
     except Failure as failure:
         print(f"check-desktop-image: FAIL\n{failure}", file=sys.stderr)
         return 1
     except Unusable as problem:
         print(f"check-desktop-image: {problem}", file=sys.stderr)
         return 2
-    print(f"check-desktop-image: PASS ({image})")
+    finally:
+        # Again, for a signal that came just before run() could do it.
+        clean_up()
+    print(f"check-desktop-image: PASS ({options.image})")
     return 0
 
 
-sys.exit(main())
+def check(options):
+    options.image = image = app_image(options.image)
+    baseline = app_image(options.baseline) if options.baseline else None
+    os.makedirs(options.out, exist_ok=True)
+    for name in ("links.txt", "classes.txt", "app.log", "window.png", "after-input.png", "difference.png"):
+        for prefix in ("", "baseline-"):
+            if os.path.exists(os.path.join(options.out, prefix + name)):
+                os.remove(os.path.join(options.out, prefix + name))
+    expected = known = None
+    if baseline:
+        try:
+            expected, known = run(baseline, options, "baseline-")
+        except Failure as failure:
+            raise Failure(f"the unshrunk app failed too, so this says nothing about shrinking: {failure}")
+
+    def check_app():
+        screen, _ = run(image, options, "", known)
+        if expected:
+            compare(screen, expected, options)
+
+    # A class that doesn't link and what the app then does are both worth knowing.
+    failures, problems = [], []
+    for part in (lambda: check_links(image, baseline, options), check_app):
+        try:
+            part()
+        except Failure as failure:
+            failures.append(str(failure))
+        except Unusable as problem:
+            problems.append(str(problem))
+    if failures:
+        raise Failure("\n".join(failures + problems))
+    if problems:
+        raise Unusable("\n".join(problems))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

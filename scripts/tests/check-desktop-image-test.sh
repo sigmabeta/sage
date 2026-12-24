@@ -2,7 +2,7 @@
 #
 # check-desktop-image-test.sh — tests for scripts/check-desktop-image.sh, with a fake app launcher, a fake Xvfb and a fake
 # java (scripts/tests/stubs/desktop-image). No window, no build, no network. The link step's own cases use the real JDK
-# and small jars made here. Sending real input (DriveInput.java) needs a real display and is not covered.
+# and small jars made here. Typing (DriveInput.java) is tested with a real window when Xvfb is installed.
 #
 # Covers: a passing app and its files; its throwaway home, environment, JVM options and arguments; a crash, no window, a
 # flat window, an app that ends early, linkage errors at the start and swallowed ones; --input that changes the screen,
@@ -102,16 +102,83 @@ check --env INPUT=fail --input 'jump' "$GOOD"
 assert_eq "input that can't be sent is no verdict on the app" 2 "$RC"
 assert_stopped "input that can't be sent" 2
 
+# Mistakes are found before anything is sent, so these need no display.
+mistake() { # <label> <steps> <message>
+  local said
+  said="$("$REAL_JAVA" "$(dirname "$SCRIPT")/lib/desktop-image/DriveInput.java" "$2" 2>&1)"
+  assert_eq "$1 fails" 1 "$?"
+  assert_eq "$1 says why" "$3" "$said"
+}
+mistake "a character no key types" 'click 1,1; type naïve' "can't type 'ï', only the printable ASCII characters: type naïve"
+mistake "a lone backslash" 'type a\b' 'a \ to type is written \\, and a ; is written \;: type a\b'
+mistake "an unknown step" 'jump' "unknown step: jump"
+mistake "an unknown key" 'key NOPE' "not a valid step: key NOPE"
+mistake "a click without a position" 'click 5' "not a valid step: click 5"
+
+# Every printable ASCII character through a real display, read back from a real text field.
+if command -v Xvfb >/dev/null 2>&1; then
+  ASCII=' !"#$%&'"'"'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~ '
+  ESCAPED="$(printf '%s' "$ASCII" | sed 's/[;\\]/\\&/g')"
+  mkdir -p "$TMP/typing/bin" "$TMP/typing/lib/app"
+  printf '#!/bin/sh\nexec "%s" "%s" "%s"\n' "$REAL_JAVA" "$STUBS/TextField.java" "$TMP/typed" > "$TMP/typing/bin/app"
+  chmod +x "$TMP/typing/bin/app"
+  OUT="$(PATH="$JDK:$PATH" /bin/bash "$SCRIPT" --out "$TMP/out" --settle 2 --input "click 600,10; type $ESCAPED; wait 1" "$TMP/typing" 2>&1)"
+  assert_eq "typing into a real window passes: $OUT" 0 "$?"
+  assert_eq "every printable ASCII character arrives" "$ASCII" "$(cat "$TMP/typed" 2>/dev/null)"
+else
+  echo "Xvfb is not installed: typing into a real window was not tested"
+fi
+
 # ---- the baseline's screen -------------------------------------------------
 check --baseline "$GOOD" "$GOOD"
 assert_eq "an app that looks like its baseline passes" 0 "$RC"
 assert_stopped "a run with a baseline" 4
 check --baseline "$GOOD" "$(image half half)"
 assert_eq "an app that looks different fails" 1 "$RC"
-assert_contains "an app that looks different says so" "$OUT" "differs from the baseline's by"
+assert_contains "an app that looks different says so" "$OUT" "differs from the baseline's"
+assert_contains "the difference is a share of the window" "$OUT" "50.000% of the window"
+check --baseline "$GOOD" --input 'click 1,1' "$(image error-line error-line)"
+assert_eq "one short line of text after the input fails" 1 "$RC"
+assert_contains "the pixels that differ are counted" "$OUT" "screens: 1112 pixels, 0.139% of the window, differ from the baseline, all within 139x8 at 548,308"
+assert_file "the pixels that differ are drawn" "$TMP/out/difference.png"
+check --baseline "$GOOD" --input 'click 1,1' "$(image caret caret)"
+assert_eq "a caret passes" 0 "$RC"
+assert_contains "a difference that passes is printed too" "$OUT" "screens: 48 pixels, 0.006% of the window, differ"
+check --baseline "$GOOD" --input 'click 1,1' --tolerance 0.2 "$TMP/error-line"
+assert_eq "--tolerance allows more" 0 "$RC"
 check --baseline "$TMP/crash" "$GOOD"
 assert_eq "a baseline that fails fails the check" 1 "$RC"
 assert_contains "a baseline that fails is named" "$OUT" "the unshrunk app failed too"
+
+# ---- the baseline's log ----------------------------------------------------
+logs() { # <name> <log>: an image that logs it, printed. {image} and {home} stand for its own folders
+  mkdir -p "$TMP/$1/app/lib/app"
+  printf '%s\n' "$2" > "$TMP/$1/app/lib/app/log"
+  image "$1" "logs-$1"
+}
+HANDLED='12:00:01 WARN Caused by: java.lang.ClassNotFoundException: optional.Thing
+java.lang.UnsatisfiedLinkError: Can'"'"'t load library: {image}/lib/libx.so
+java.lang.ExceptionInInitializerError
+	at a.B.<clinit>(B.kt:1)
+java.lang.VerifyError: Bad return type
+Exception Details:
+  Location:
+    a/B.c()V @1: areturn'
+BEFORE="$(logs before "$HANDLED")"
+check --baseline "$BEFORE" "$(logs same "${HANDLED/12:00:01/12:00:09}")"
+assert_eq "errors the unshrunk app logs too pass" 0 "$RC"
+assert_contains "they are noted" "$OUT" "note: the unshrunk app logs this too: java.lang.ClassNotFoundException: optional.Thing"
+check "$TMP/same"
+assert_eq "without a baseline they fail" 1 "$RC"
+new_error() { # <label> <from> <to>
+  check --baseline "$BEFORE" "$(logs new "${HANDLED/$2/$3}")"
+  assert_eq "$1 fails" 1 "$RC"
+  assert_contains "$1 is named" "$OUT" "$4"
+}
+new_error "the same exception about another class" optional.Thing removed.Thing "ClassNotFoundException: removed.Thing"
+new_error "another exception about the same class" ClassNotFoundException NoClassDefFoundError "NoClassDefFoundError: optional.Thing"
+new_error "an exception without a message from another place" 'a.B.<clinit>' 'a.C.<clinit>' "ExceptionInInitializerError"
+new_error "bad bytecode in another class" 'a/B.c()V' 'a/D.c()V' "VerifyError: Bad return type"
 
 # ---- linking ---------------------------------------------------------------
 mkdir -p "$TMP/src" "$TMP/classes"
@@ -142,17 +209,104 @@ jar_of "$BROKEN" UsesMissing.class Helper.class
 check "$BROKEN"
 assert_eq "invalid bytecode fails without a baseline too" 1 "$RC"
 assert_contains "invalid bytecode is named" "$OUT" "Helper: java.lang.ClassFormatError"
+
+# What each image says about the same class, UsesHelper; the plain one always lacks Missing.
+mkdir -p "$TMP/other" "$TMP/plain-classes"
+echo 'class UsesHelper extends Missing {}' > "$TMP/other/UsesHelper.java"
+"$JDK/javac" -cp "$TMP/classes" -d "$TMP/plain-classes" "$TMP/other/UsesHelper.java" || bad "the other class compiles"
+"$JDK/jar" cf "$PLAIN/app/lib/app/app.jar" -C "$TMP/plain-classes" UsesHelper.class
+printf 'not a class' > "$TMP/classes/UsesHelper.class"
+jar_of "$BROKEN" UsesHelper.class UsesMissing.class
+check --baseline "$PLAIN" "$BROKEN"
+assert_eq "invalid bytecode fails although the baseline's class misses an optional one" 1 "$RC"
+assert_contains "that bytecode is named" "$OUT" "UsesHelper: java.lang.ClassFormatError"
+jar_of "$PLAIN" UsesHelper.class UsesMissing.class
+check --baseline "$PLAIN" "$BROKEN"
+assert_eq "a class that is just as invalid in the baseline passes" 0 "$RC"
+
+# A failure to link counts even when the app can't then be checked.
+jar_of "$BROKEN" Helper.class UsesMissing.class
+check --env INPUT=fail --input 'jump' "$BROKEN"
+assert_eq "a class that doesn't link wins over input that can't be sent" 1 "$RC"
+assert_contains "the class is named" "$OUT" "Helper: java.lang.ClassFormatError"
+assert_contains "the input is named too" "$OUT" "the --input steps failed"
+
+# A class that is only there for newer JDKs, up to this one.
+mkdir -p "$TMP/versions/META-INF/versions/11" "$TMP/versions/META-INF/versions/99"
+printf 'not a class' > "$TMP/versions/META-INF/versions/11/Newer.class"
+printf 'not a class' > "$TMP/versions/META-INF/versions/99/Future.class"
+printf 'Multi-Release: true\n' > "$TMP/manifest"
+"$JDK/jar" cfm "$BROKEN/app/lib/app/app.jar" "$TMP/manifest" -C "$TMP/versions" META-INF/versions
+check "$BROKEN"
+assert_eq "a class for newer JDKs is linked" 1 "$RC"
+assert_contains "a class for newer JDKs is named" "$OUT" "1 classes do not link:"$'\n'"  Newer: java.lang.ClassFormatError"
+
+LINK=hang check --tool-timeout 1 "$GOOD"
+assert_eq "linking that never ends is no verdict on the app" 2 "$RC"
+assert_contains "linking that never ends says so" "$OUT" "linking the classes took longer than 1 seconds"
+assert_stopped "linking that never ends" 3
 unset LINK
+check --tool-timeout 1 --env INPUT=hang --input 'click 1,1; wait 1' "$GOOD"
+assert_eq "input that never ends is no verdict on the app" 2 "$RC"
+assert_contains "input that never ends says so, with its own waits added" "$OUT" "the --input steps took longer than 2 seconds"
+assert_stopped "input that never ends" 3
 
 # ---- a signal --------------------------------------------------------------
+assert_cleaned() { # <label>: the folder that held the app's home is gone
+  local home
+  home="$(sed -n 's/^home \([^ ]*\) .*/\1/p' "$TMP/out/app.log")"
+  if [ -n "$home" ] && [ ! -e "$(dirname "$home")" ]; then ok; else bad "$1: its folder is still there: '$home'"; fi
+}
 : > "$FAKE_PIDS"
-PATH="$STUBS:$PATH" /bin/bash "$SCRIPT" --out "$TMP/out" --settle 60 --env "FAKE_PIDS=$FAKE_PIDS" "$GOOD" >/dev/null 2>&1 &
+PATH="$STUBS:$PATH" /bin/bash "$SCRIPT" --out "$TMP/out" --settle 60 --env "FAKE_PIDS=$FAKE_PIDS" "$(image slow-stop slow-stop)" >"$TMP/signal.log" 2>&1 &
 CHECK=$!
-for _ in $(seq 100); do [ "$(wc -l < "$FAKE_PIDS")" -ge 2 ] && break; sleep 0.1; done
+for _ in $(seq 100); do grep -qs 'window: content' "$TMP/signal.log" && break; sleep 0.1; done
 kill -TERM "$CHECK"
+# The app needs a second to stop, so these arrive during the clean-up.
+for _ in 1 2 3 4; do sleep 0.1; kill -INT "$CHECK" 2>/dev/null; done
 wait "$CHECK"
-assert_eq "a stopped check reports the signal" 143 "$?"
-assert_stopped "a stopped check" 2
+assert_eq "a check stopped twice reports the first signal" 143 "$?"
+assert_stopped "a check stopped twice" 2
+assert_cleaned "a check stopped twice"
+
+# A signal at the worst moments: when the folder or a process exists and the script doesn't know it yet.
+cat > "$TMP/signal_at.py" <<'PY'
+import importlib.util, os, signal, subprocess, sys, tempfile
+moment, folder, script = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location("check", script)
+check = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(check)
+make, start = tempfile.mkdtemp, subprocess.Popen
+
+def mkdtemp(**options):
+    made = make(dir=folder, **options)
+    if moment == "folder":
+        os.kill(os.getpid(), signal.SIGTERM)
+    return made
+
+class Popen(start):
+    def __init__(self, command, **options):
+        super().__init__(command, **options)
+        if moment == os.path.basename(command[0]):
+            with open(os.environ["FAKE_PIDS"], "a") as f:
+                f.write(f"{self.pid}\n")
+            os.kill(os.getpid(), signal.SIGTERM)
+
+tempfile.mkdtemp, subprocess.Popen = mkdtemp, Popen
+sys.argv = [script] + sys.argv[4:]
+sys.exit(check.main())
+PY
+for moment in folder Xvfb app java; do
+  : > "$FAKE_PIDS"
+  mkdir -p "$TMP/work-$moment"
+  PATH="$STUBS:$PATH" "$PYTHON" -I "$TMP/signal_at.py" "$moment" "$TMP/work-$moment" "$(dirname "$SCRIPT")/lib/desktop-image/check.py" \
+    --out "$TMP/out" --settle 60 --env "FAKE_PIDS=$FAKE_PIDS" "$GOOD" >/dev/null 2>&1
+  assert_eq "a signal just after the $moment: exit code" 143 "$?"
+  assert_eq "a signal just after the $moment: nothing is left" "" "$(ls "$TMP/work-$moment")"
+  while read -r pid; do
+    if kill -0 "$pid" 2>/dev/null; then bad "a signal just after the $moment: process $pid still runs"; kill -9 "$pid"; else ok; fi
+  done < "$FAKE_PIDS"
+done
 
 # ---- missing tools and usage -----------------------------------------------
 mkdir -p "$TMP/bin"
@@ -164,6 +318,12 @@ assert_eq "without Xvfb the exit code is its own" 3 "$?"
 assert_contains "without Xvfb it says so" "$OUT" "Xvfb is not installed"
 check "$TMP/src"
 assert_eq "a folder that is no app image is a usage error" 2 "$RC"
+mkdir -p "$TMP/several"
+cp -R "$GOOD/app" "$TMP/several/one"
+cp -R "$GOOD/app" "$TMP/several/two"
+check "$TMP/several"
+assert_eq "a folder with several app images is a usage error" 2 "$RC"
+assert_contains "the images are named" "$OUT" "several app images in $TMP/several: one, two"
 check --java-option '-Da=b c' "$GOOD"
 assert_eq "a JVM option with a space is a usage error" 2 "$RC"
 check --env NAME "$GOOD"

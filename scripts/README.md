@@ -231,3 +231,4 @@ optional Gate, artifact discovery, upload responses, cleanup, and the entry poin
 missing-submodule message.
 `/bin/bash scripts/tests/check-desktop-image-test.sh` covers the desktop app check with a fake launcher and a fake Xvfb:
 every way an app can fail it, the baseline comparison, linking real classes, and that nothing it starts outlives it.
+Where Xvfb is installed it also types into a real window.

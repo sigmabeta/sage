@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Stands in for a packaged app's launcher. The image's lib/app/mode says how it behaves, FAKE_PIDS where to note it ran."""
 import os
+import signal
 import sys
 import time
 
@@ -12,24 +13,52 @@ with open(os.environ["FAKE_PIDS"], "a") as f:
 print("home", home, "display", os.environ["DISPLAY"], "options", os.environ["JAVA_TOOL_OPTIONS"], flush=True)
 print("extra", os.environ.get("EXTRA"), "arguments", sys.argv[1:], "wayland", os.environ.get("WAYLAND_DISPLAY"), flush=True)
 
-
-def draw(colours):
-    row = b"".join(bytes([x // 100 * 16 % 256 if colours > 1 else 200, 40, 40, 0]) for x in range(1600))
-    with open(os.path.join(home, "..", "frames", "Xvfb_screen0"), "r+b") as f:
-        f.seek(100)
-        f.write(row * (1000 if mode != "half" else 500))
+# The window is as large as the sample's, on a display of 1600x1000.
+LEFT, TOP, WIDTH, HEIGHT = 48, 48, 1000, 800
+frames = open(os.path.join(home, "..", "frames", "Xvfb_screen0"), "r+b", buffering=0)
 
 
+def draw(x, y, pixels):
+    frames.seek(100 + ((TOP + y) * 1600 + LEFT + x) * 4)
+    frames.write(pixels)
+
+
+def draw_window(colours, height=HEIGHT):
+    row = b"".join(bytes([x // 60 * 16 % 256 if colours > 1 else 200, 40, 40, 0]) for x in range(WIDTH))
+    for y in range(height):
+        draw(0, y, row)
+
+
+def draw_after_input(width, height):
+    """A white block, once the fake input has changed the window's first pixel."""
+    while True:
+        frames.seek(100 + (TOP * 1600 + LEFT) * 4)
+        if frames.read(4) == b"\xff" * 4:
+            break
+        time.sleep(0.02)
+    for y in range(height):
+        draw(500, 260 + y, b"\xff" * 4 * width)
+
+
+if mode == "slow-stop":
+    signal.signal(signal.SIGTERM, lambda *_: (time.sleep(1), sys.exit(0)))
 if mode == "crash":
     sys.exit(7)
 if mode == "linkage-at-start":
     print("Exception in thread \"main\" java.lang.VerifyError: Bad return type", flush=True)
     sys.exit(1)
 if mode != "no-window":
-    draw(1 if mode == "flat" else 16)
+    draw_window(1 if mode == "flat" else 16, HEIGHT // 2 if mode == "half" else HEIGHT)
 if mode == "swallowed":
     print("java.lang.UnsatisfiedLinkError: no such library", flush=True)
+if mode.startswith("logs-"):
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "app", "log")) as f:
+        print(f.read().replace("{home}", home).replace("{image}", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), flush=True)
 if mode == "ends":
     time.sleep(0.5)
     sys.exit(0)
+if mode == "error-line":
+    draw_after_input(139, 8)  # As many pixels as a short line of the sample's error text.
+if mode == "caret":
+    draw_after_input(2, 24)
 time.sleep(120)

@@ -317,7 +317,13 @@ sage/scripts/check-desktop-image.sh --out build/desktop-check \
 leaving out the bundled SQLite's rule breaks sign-in and nothing before it: the window opens, the log is clean because the
 app handles the error, and only the comparison with the unshrunk app after signing in shows it. Choose steps that reach
 the app's database, network and other libraries that use reflection or native code. Take the positions from the
-`window.png` of a first run without `--input`. An app that needs a server or a test account gets a throwaway one through
+`window.png` of a first run without `--input`. In a text to type, write `\;` for `;` and `\\` for `\`.
+
+The last screens must be the same up to 0.01% of the window's pixels, which allows a blinking caret but not one short line
+of text. `difference.png` shows in red what differs. End the steps on a screen that holds still; only for an animation or
+a clock that you can't avoid, raise `--tolerance`, and keep it below the size of an error message.
+
+An app that needs a server or a test account gets a throwaway one through
 `--env`, `--java-option` or `--arg`, never a real one: typed text can end up in the app's log and the screenshots.
 
 `--help` lists the options and the exit codes. Look at the screenshots in the `--out` folder too.
