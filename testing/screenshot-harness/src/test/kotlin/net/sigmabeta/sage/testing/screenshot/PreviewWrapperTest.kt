@@ -18,9 +18,9 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class PreviewWrapperTest {
-    private val testLocal = staticCompositionLocalOf { "none" }
+private val LocalTest = staticCompositionLocalOf { "none" }
 
+class PreviewWrapperTest {
     private val stringProvider: StringProvider =
         MapStringProvider(emptyMap<SageStringId, String>()) { "unused" }
 
@@ -52,7 +52,7 @@ class PreviewWrapperTest {
 
     private fun recordingTheme(events: MutableList<String>): PreviewTheme = { content ->
         events += "theme:before"
-        CompositionLocalProvider(testLocal provides "fromTheme", content = content)
+        CompositionLocalProvider(LocalTest provides "fromTheme", content = content)
         events += "theme:after"
     }
 
@@ -70,7 +70,7 @@ class PreviewWrapperTest {
         val wrapper: PreviewWrapper = { content ->
             events += "wrapper:before"
             inspectionMode = LocalInspectionMode.current
-            themeValue = testLocal.current
+            themeValue = LocalTest.current
             content()
             events += "wrapper:after"
         }
@@ -103,7 +103,7 @@ class PreviewWrapperTest {
         val wrapper: PreviewWrapper = { content ->
             events += "wrapper:before"
             inspectionMode = LocalInspectionMode.current
-            themeValue = testLocal.current
+            themeValue = LocalTest.current
             content()
             events += "wrapper:after"
         }

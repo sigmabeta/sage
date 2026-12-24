@@ -14,6 +14,7 @@ import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.composables.Content
 import net.sigmabeta.sage.ui.list.AdaptiveListScreen
 import net.sigmabeta.sage.ui.list.currentWindowWidthClass
+import net.sigmabeta.sage.ui.navscaffold.SCREEN_SIDE_MARGIN
 
 /**
  * The shared settings screen's content host: renders [state] as a single full-width column through
@@ -28,7 +29,7 @@ fun SageSettingsContent(
     actionSink: ActionSink,
     widthClass: WidthClass = currentWindowWidthClass(),
     modifier: Modifier = Modifier,
-    sideMargin: Dp = 16.dp,
+    sideMargin: Dp = SCREEN_SIDE_MARGIN,
 ) {
     AdaptiveListScreen(
         state = state,

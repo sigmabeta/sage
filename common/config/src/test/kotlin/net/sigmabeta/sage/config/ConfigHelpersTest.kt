@@ -1,10 +1,15 @@
 package net.sigmabeta.sage.config
 
+import java.net.StandardProtocolFamily
+import java.net.UnixDomainSocketAddress
+import java.nio.channels.ServerSocketChannel
+import java.nio.file.Files
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ConfigHelpersTest {
     @Test
@@ -58,7 +63,26 @@ class ConfigHelpersTest {
 
         val long = "/" + "a".repeat(SOCKET_PATH_LIMIT)
         val error = assertFailsWith<ConfigException> { checkSocketPath(long) }
-        assertEquals("socket path $long is 105 bytes, over the 104-byte limit", error.message)
+        assertEquals("socket path $long is 103 bytes, over the 102-byte limit", error.message)
+    }
+
+    @Test
+    fun `the socket path limit is the longest path Java can bind`() {
+        assertEquals(102, SOCKET_PATH_LIMIT)
+        val dir = Files.createTempDirectory("sock")
+        try {
+            val room = SOCKET_PATH_LIMIT - dir.toString().toByteArray(Charsets.UTF_8).size - 1
+            assertTrue(room > 0, "temporary directory too long: $dir")
+            val path = dir.resolve("a".repeat(room))
+            assertEquals(SOCKET_PATH_LIMIT, path.toString().toByteArray(Charsets.UTF_8).size)
+            checkSocketPath(path.toString())
+
+            ServerSocketChannel.open(StandardProtocolFamily.UNIX).use { server ->
+                server.bind(UnixDomainSocketAddress.of(path))
+            }
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
     }
 
     @Test

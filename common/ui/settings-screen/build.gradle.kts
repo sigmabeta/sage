@@ -27,6 +27,8 @@ kotlin {
                 implementation(projects.common.time)
                 implementation(projects.common.ui.listScreens)
                 implementation(projects.common.ui.composables)
+                // The shared screen side margin the content host defaults to.
+                implementation(projects.common.ui.navScaffold)
             }
         }
 

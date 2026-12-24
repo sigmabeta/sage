@@ -6,6 +6,9 @@ import org.gradle.kotlin.dsl.configure
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
 
+/** The default Mocha timeout for `sage.kmp.js` modules' Node test tasks. */
+internal const val DEFAULT_JS_TEST_TIMEOUT = "30s"
+
 /**
  * Opt-in Kotlin/JS (Node) target for `sage.kmp` modules that participate in the web build
  * (`apps/js`). Apply it alongside `sage.kmp` — directly (`alias(libs.plugins.sage.kmp.js)`) or
@@ -26,8 +29,9 @@ import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
  * Modules deliberately kept off the web build (JVM/Android-only impls) simply don't apply this.
  *
  * When the gate is open it also pins the module's Kotlin/JS environment to the system Node rather
- * than a downloaded one, and caps how many of the build's test executables link at once (see
- * [jsTestLinkLimit]): `-Psage.js.testLinkParallelism=N`, default 2.
+ * than a downloaded one, gives the Node test runner a 30 s Mocha timeout instead of Mocha's 2 s
+ * default (a module's own `jsNodeTest` Mocha timeout still wins), and caps how many of the build's
+ * test executables link at once (see [jsTestLinkLimit]): `-Psage.js.testLinkParallelism=N`, default 2.
  */
 class SageKmpJsPlugin : Plugin<Project> {
     override fun apply(target: Project) {
@@ -40,7 +44,11 @@ class SageKmpJsPlugin : Plugin<Project> {
                 val linkLimit = jsTestLinkLimit()
                 extensions.configure<KotlinMultiplatformExtension> {
                     js {
-                        nodejs()
+                        nodejs {
+                            testTask {
+                                useMocha { timeout = DEFAULT_JS_TEST_TIMEOUT }
+                            }
+                        }
                         // The test compilation keeps its executables (the links jsNodeTest runs) in its own
                         // binaries, not the target's.
                         compilations.named(KotlinCompilation.TEST_COMPILATION_NAME) {

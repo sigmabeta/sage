@@ -2,6 +2,8 @@ import net.sigmabeta.sage.plugins.components.DEFAULT_JS_TEST_LINK_PARALLELISM
 import net.sigmabeta.sage.plugins.components.JS_TEST_LINK_LIMIT_SERVICE
 import net.sigmabeta.sage.plugins.components.JS_TEST_LINK_PARALLELISM_PROPERTY
 import net.sigmabeta.sage.plugins.components.jsTestLinkParallelism
+import org.jetbrains.kotlin.gradle.targets.js.testing.KotlinJsTest
+import org.jetbrains.kotlin.gradle.targets.js.testing.mocha.KotlinMocha
 import net.sigmabeta.sage.plugins.web.CheckWebIndexHtml
 import net.sigmabeta.sage.plugins.web.GenerateTelemetryScript
 import net.sigmabeta.sage.plugins.web.GenerateWebBuildInfo
@@ -402,6 +404,33 @@ class SageWebPluginsTest {
         val library = kmpJsLibrary(emptyMap())
 
         assertNull(library.extensions.findByType(NodeJsEnvSpec::class.java))
+    }
+
+    @Test
+    fun `with sage js set, JS tests get the shared Mocha timeout`() {
+        val library = kmpJsLibrary(mapOf("sage.js" to "true")).evaluated()
+        val test = library.tasks.getByName("jsNodeTest") as KotlinJsTest
+
+        assertEquals("30s", (test.testFramework as KotlinMocha).timeout)
+    }
+
+    @Test
+    fun `a module's own Mocha timeout wins over the shared one`() {
+        val library = kmpJsLibrary(mapOf("sage.js" to "true"))
+        library.extensions.getByType(KotlinMultiplatformExtension::class.java).js {
+            nodejs {
+                testTask {
+                    useMocha {
+                        timeout = "5 minutes"
+                    }
+                }
+            }
+        }
+
+        library.evaluated()
+        val test = library.tasks.getByName("jsNodeTest") as KotlinJsTest
+
+        assertEquals("5 minutes", (test.testFramework as KotlinMocha).timeout)
     }
 
     private fun Project.linkLimitRegistration() = gradle.sharedServices.registrations.findByName(JS_TEST_LINK_LIMIT_SERVICE)

@@ -60,13 +60,14 @@ git submodule update --init --recursive
 ## 2. Wire into Gradle
 
 In `settings.gradle.kts` (paths are relative to the submodule directory `sage/`), apply the `sage.settings`
-plugin. It copies `local.properties` (`sdk.dir`) into `sage/`, declares the repositories, creates the `libs`
-catalog from SAGE's `gradle/libs.versions.toml` and turns on typesafe project accessors:
+plugin. It copies `local.properties` (`sdk.dir`) into `sage/`, declares the library repositories, creates the
+`libs` catalog from SAGE's `gradle/libs.versions.toml` and turns on typesafe project accessors:
 
 ```kotlin
 // The settings plugin is its own build, included here so that it resolves before any catalog exists.
 pluginManagement {
-    // Listed here because sage.settings itself brings the Android and Kotlin plugins, before it can add repositories.
+    // Listed here because sage.settings itself brings the Android and Kotlin plugins, whose classpath
+    // Gradle resolves before the plugin is applied.
     repositories {
         google()
         mavenCentral()
@@ -97,8 +98,8 @@ rootProject.name = "my-app"
 does and what an app can still add itself.
 
 **The `repositories` block is required.** `sage.settings` brings the Android and Kotlin Gradle plugins with it, and
-Gradle resolves them before the plugin runs and can add a repository. Keep the order: the plugin portal comes last.
-Without `google()` the build stops with:
+Gradle resolves that classpath through the app's plugin repositories before the plugin is applied. Keep the order:
+the plugin portal comes last. Without `google()` the build stops with:
 
 ```
 Could not resolve all artifacts for configuration 'classpath'.

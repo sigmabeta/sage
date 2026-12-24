@@ -97,6 +97,14 @@ class ContractTest {
     }
 
     @Test
+    fun `dialable hosts keep only a port from 1 to 65535`() {
+        assertEquals("host", ServiceEndpoint.Remote.dialableHost("http://host:1"))
+        assertEquals("host", ServiceEndpoint.Remote.dialableHost("http://host:65535"))
+        listOf("http://host:0", "http://host:65536", "http://host:70000", "http://host:99999")
+            .forEach { assertNull(ServiceEndpoint.Remote.dialableHost(it), it) }
+    }
+
+    @Test
     fun `dial failures that mean nothing is listening`() {
         val local = ServiceEndpoint.Local("/run/s")
         val nothing = listOf(
