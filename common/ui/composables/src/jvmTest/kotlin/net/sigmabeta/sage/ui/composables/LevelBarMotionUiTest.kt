@@ -758,7 +758,6 @@ class LevelBarMotionUiTest : LevelBarMotionTestBase() {
         val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
         assertEquals(bar.right - 0.8f * bar.width, bounds(LEVEL_BAR_END_LABEL_TAG).center.x, 1.5f)
     }
-
 }
 
 private const val ROW = "row"
