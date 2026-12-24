@@ -55,7 +55,7 @@ detekt = "2.0.0-alpha.8"
 dbusJava = "5.0.0"
 # The Build Scan plugin sage-settings brings, to SAGE and to every app.
 develocity = "4.6.2"
-ktlintGradle = "14.2.0"
+ktlintGradle = "15.0.1"
 # Pins the ktlint engine used by the Gradle plugin to the version the old ktlint-check.sh
 # downloaded, so switching to Gradle doesn't change the active ruleset.
 ktlintTool = "1.8.0"
