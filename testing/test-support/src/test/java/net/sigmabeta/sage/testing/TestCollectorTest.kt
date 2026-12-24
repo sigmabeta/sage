@@ -58,6 +58,33 @@ class TestCollectorTest {
     }
 
     @Test
+    fun `the sent event is in bodies once awaitQueueEmpty returns`() {
+        launch {
+            collector.await("app_open")
+            collector.awaitQueueEmpty(queue)
+            val sent = collector.bodies.joinToString("\n")
+            assertTrue("app_open" in sent, sent)
+        }
+    }
+
+    @Test
+    fun `awaitQueueEmpty fails and names what is still queued`() {
+        queue.writeText("""{"eventName":"still_queued"}""" + "\n")
+
+        val failure = assertFailsWith<AssertionError> { collector.awaitQueueEmpty(queue, timeout = 50.milliseconds) }
+
+        assertTrue("not empty after 50ms" in failure.message.orEmpty(), failure.message)
+        assertTrue("still_queued" in failure.message.orEmpty(), failure.message)
+    }
+
+    @Test
+    fun `awaitQueueEmpty returns when the queue file is missing`() {
+        assertFalse(queue.exists())
+
+        collector.awaitQueueEmpty(queue, timeout = 50.milliseconds)
+    }
+
+    @Test
     fun `text that never arrives fails and is named`() {
         val failure = assertFailsWith<AssertionError> { collector.await("Importer", timeout = 50.milliseconds) }
 

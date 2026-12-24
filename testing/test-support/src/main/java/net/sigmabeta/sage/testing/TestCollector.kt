@@ -94,22 +94,20 @@ class TestCollector : AutoCloseable {
         val headers = generateSequence { input.readHeaderLine().ifEmpty { null } }.toList()
         val length = headers.firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }
             ?.substringAfter(':')?.trim()?.toIntOrNull()
-        var body: String? = null
         val status = when {
             !headers.firstOrNull().orEmpty().startsWith("POST $PATH ") -> "404 Not Found"
 
             length == null -> "411 Length Required"
 
             else -> {
-                val bytes = ByteArray(length)
-                DataInputStream(input).readFully(bytes)
-                body = bytes.decodeToString()
+                val body = ByteArray(length)
+                DataInputStream(input).readFully(body)
+                received += body.decodeToString()
                 "200 OK"
             }
         }
         val response = listOf("HTTP/1.1 $status", "Content-Length: 0", "Connection: close")
         client.getOutputStream().write(response.joinToString("\r\n", postfix = "\r\n\r\n").encodeToByteArray())
-        body?.let { received += it }
     }
 
     /** One line without its CRLF. */
