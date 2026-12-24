@@ -101,7 +101,7 @@ moshi = "1.15.2"
 oboe = "1.11.2"
 okhttp = "5.5.1"
 okio = "3.18.2"
-paparazzi = "2.0.0-alpha05.1"
+paparazzi = "2.0.0-alpha06"
 pdfbox = "3.0.8"
 # Calvin-LL/Reorderable — drag-and-drop reorder for Lazy lists/grids on Compose Multiplatform
 # (android/jvm/js/wasm/ios). Used by sage list-screens' ReorderableScreen. Built on
