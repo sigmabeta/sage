@@ -8,7 +8,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.android` | Android library modules | `kotlin-stdlib`, `logging` |
 | `sage.jvm` | Pure Kotlin/JVM modules | `kotlin-stdlib`, the [Android API check](#what-sagejvm-configures) |
 | `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android library targets |
-| `sage.kmp.js` | `sage.kmp` modules the browser app consumes (opt-in JS/Node target) | none; when `-Psage.js=true`, adds a `js { nodejs() }` target and uses the system Node, otherwise a no-op |
+| `sage.kmp.js` | `sage.kmp` modules the browser app consumes (opt-in JS/Node target) | none; when `-Psage.js=true`, adds a `js { nodejs() }` target, uses the system Node and gives its Mocha tests a 30 s timeout, otherwise a no-op |
 | `sage.compose.android` | Android library modules with Compose (alongside `sage.android`) | Compose compiler plugin, Compose BOM + `material3`/`foundation`/`runtime-tracing`/`ui-tooling-preview`, debug `ui-tooling`, `kotlinx-collections-immutable` |
 | `sage.android.app` | Android application modules | none; on request a [`build-info.properties` asset](#android-build-info) per variant, and a [Telemetry endpoint](#telemetry-endpoint) |
 | `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin + `buildFeatures.compose` |
@@ -527,6 +527,10 @@ covers only the test compilation's executables, not a module's own `binaries.exe
   that includes SAGE (`includeBuild("sage")`), SAGE's modules and the app's own modules each link up to N at once,
   which can be 2N in total. Pass the property with `-P` on the command line so that it reaches every build in the
   composite. A `gradle.properties` entry reaches only that build's projects.
+
+**Test timeouts (`sage.kmp.js`).** Each module's `jsNodeTest` runs on Node under Mocha with a shared **30 s** timeout
+instead of Mocha's 2 s default. A module that needs another limit sets it in its own
+`kotlin { js { nodejs { testTask { useMocha { timeout = "5 minutes" } } } } }` block; the module's setting wins.
 
 Web builds are verified by CI's web job; the plugin tests cover the build-info logic and the task wiring.
 
