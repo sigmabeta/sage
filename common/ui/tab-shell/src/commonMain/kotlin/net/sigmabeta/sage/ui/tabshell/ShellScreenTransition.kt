@@ -132,8 +132,11 @@ private val ScreenKeysSaver = listSaver<MutableSet<String>, String>(
     restore = { it.toMutableSet() },
 )
 
-/** Keeps pointer input and the keys that press a focused control from everything inside. */
-private fun Modifier.ignoreInput(): Modifier = this
+/**
+ * Keeps pointer input and the keys that press a focused control from everything inside. An accessibility
+ * service can still press a control: that acts on the control's semantics, not through an ancestor.
+ */
+internal fun Modifier.ignoreInput(): Modifier = this
     .onPreviewKeyEvent { it.key in PRESS_KEYS }
     .pointerInput(Unit) {
         awaitPointerEventScope {

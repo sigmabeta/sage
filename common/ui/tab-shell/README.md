@@ -226,8 +226,9 @@ screens' 16 dp side margin is `SCREEN_SIDE_MARGIN` in `:common:ui:nav-scaffold`.
 Screen push/pop slides horizontally, with the motion of Voyager's `SlideTransition`. A screen that
 implements Voyager's `ScreenTransition` is not honoured: it slides like any other. Tab changes play
 SAGE's `tabSwitchTransition` with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is
-wrapped in `WithPerScreenViewModelStore`. A screen that is sliding out takes no taps and no Enter or
-Space, so a second quick press on its own back button cannot pop the screen below it as well.
+wrapped in `WithPerScreenViewModelStore`. A screen that is sliding out, or on a tab that is being left, takes no taps and no Enter or
+Space, so a second quick press on its own back button cannot pop another screen or leave the app. A
+click from an accessibility service is not blocked.
 
 ### A tab's shared view model
 
@@ -437,7 +438,7 @@ screen on two tabs and switches with the clock paused mid-animation, back and fo
 saved state and view models across covering, popping, a push during a pop's slide, a tab reset and a
 recreated host. `SageTabShellReleaseTest` removes hidden and selected tabs and brings them back, and
 pops a shell that sits on another navigator's screen. `SageTabShellExitingInputTest` taps a screen
-again while it slides out.
+again while it slides out or its tab is being left.
 `SageTabShellEditTextTest` leaves a tab with an open edit row and comes back. `ShellTabViewModelStoreTest` drives the
 real shell to check that a pushed screen resolves its root's shared view model, that it survives
 pops, recomposition and a tab switch, that each screen keeps its own per-screen view model and that

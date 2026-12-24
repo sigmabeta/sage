@@ -14,6 +14,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -107,13 +108,12 @@ class SageTabShellDesktopTest {
             runOnIdle { navigator.push(BackScreen(it)) }
             settle()
         }
-        val button = onNodeWithText("Leave two")
-        button.requestFocus()
+        onNodeWithText("Leave two").requestFocus()
 
         mainClock.autoAdvance = false
-        button.performKeyInput { pressKey(Key.Enter) }
+        onRoot().performKeyInput { pressKey(Key.Enter) }
         mainClock.advanceTimeBy(EARLY_SLIDE_MS)
-        button.performKeyInput { pressKey(Key.Enter) }
+        onRoot().performKeyInput { pressKey(Key.Enter) }
         mainClock.autoAdvance = true
         settle()
 

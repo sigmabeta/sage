@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.ui.tabshell
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -247,9 +248,13 @@ private fun ShellCurrentTab(tabNavigator: TabNavigator, tabKeys: Set<String>) {
         transitionSpec = { tabSwitchTransition(spec, density) },
         label = "TabSwitch",
     ) { tab ->
-        tabNavigator.saveableState("currentTab", tab) {
-            tabStates.SaveableStateProvider(tab.key) {
-                tab.Content()
+        // Back on a tab that is being left would act on the new one, and at its root leave the app.
+        val isLeaving = tab.key != tabNavigator.current.key
+        Box(if (isLeaving) Modifier.ignoreInput() else Modifier, propagateMinConstraints = true) {
+            tabNavigator.saveableState("currentTab", tab) {
+                tabStates.SaveableStateProvider(tab.key) {
+                    tab.Content()
+                }
             }
         }
     }
