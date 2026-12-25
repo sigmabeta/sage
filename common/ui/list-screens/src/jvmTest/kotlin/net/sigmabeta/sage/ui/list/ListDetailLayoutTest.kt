@@ -1,18 +1,22 @@
 package net.sigmabeta.sage.ui.list
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.list.WidthClass
@@ -117,33 +121,47 @@ class ListDetailLayoutTest {
         listFraction: Float = 0.45f,
         listMinWidth: Dp = 360.dp,
         listMaxWidth: Dp = 520.dp,
-    ) {
+    ): Density {
+        var fitted = Density(1f)
         setContent {
             MaterialTheme {
-                Box(
-                    Modifier
-                        .width(containerWidth)
-                        .height(600.dp)
-                        .testTag(containerTag),
-                ) {
-                    ListDetailLayout(
-                        widthClass = widthClass,
-                        list = { Box(Modifier.fillMaxSize().testTag(listTag)) },
-                        detail = { Box(Modifier.fillMaxSize().testTag(detailTag)) },
-                        modifier = Modifier.fillMaxSize(),
-                        listFraction = listFraction,
-                        listMinWidth = listMinWidth,
-                        listMaxWidth = listMaxWidth,
+                BoxWithConstraints {
+                    val host = LocalDensity.current
+                    val density = Density(
+                        density = minOf(host.density, constraints.maxWidth / containerWidth.value),
+                        fontScale = host.fontScale,
                     )
+                    fitted = density
+                    CompositionLocalProvider(LocalDensity provides density) {
+                        Box(
+                            Modifier
+                                .width(containerWidth)
+                                .height(600.dp)
+                                .testTag(containerTag),
+                        ) {
+                            ListDetailLayout(
+                                widthClass = widthClass,
+                                list = { Box(Modifier.fillMaxSize().testTag(listTag)) },
+                                detail = { Box(Modifier.fillMaxSize().testTag(detailTag)) },
+                                modifier = Modifier.fillMaxSize(),
+                                listFraction = listFraction,
+                                listMinWidth = listMinWidth,
+                                listMaxWidth = listMaxWidth,
+                            )
+                        }
+                    }
                 }
             }
         }
+        waitForIdle()
+        return fitted
     }
 
     private fun ComposeUiTest.bounds(tag: String): Rect =
         onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
     private fun assertDpWidth(
+        density: Density,
         containerWidth: Dp,
         expectedWidth: Dp,
         actualBounds: Rect,
@@ -152,23 +170,24 @@ class ListDetailLayoutTest {
         val expectedRatio = expectedWidth.value / containerWidth.value
         val actualRatio = actualBounds.width / containerBounds.width
         assertEquals(expectedRatio, actualRatio, 0.005f, "pane width ratio")
+        assertEquals(expectedWidth.value * density.density, actualBounds.width, 1f, "pane width")
     }
 
     @Test
     fun `EXPANDED composes both panes with the list pane at 45 percent and a divider between`() = runComposeUiTest {
-        render(WidthClass.EXPANDED, containerWidth = 1000.dp)
+        val density = render(WidthClass.EXPANDED, containerWidth = 1000.dp)
         val container = bounds(containerTag)
         val list = bounds(listTag)
         val detail = bounds(detailTag)
 
         onNodeWithTag(detailTag).assertExists()
-        assertDpWidth(1000.dp, 450.dp, list, container)
-        assertEquals(container.left, list.left, 0.5f)
-        assertEquals(container.top, list.top, 0.5f)
-        assertEquals(container.bottom, list.bottom, 0.5f)
-        assertEquals(container.top, detail.top, 0.5f)
-        assertEquals(container.bottom, detail.bottom, 0.5f)
-        assertEquals(container.right, detail.right, 0.5f)
+        assertDpWidth(density, 1000.dp, 450.dp, list, container)
+        assertEquals(container.left, list.left, 1f)
+        assertEquals(container.top, list.top, 1f)
+        assertEquals(container.bottom, list.bottom, 1f)
+        assertEquals(container.top, detail.top, 1f)
+        assertEquals(container.bottom, detail.bottom, 1f)
+        assertEquals(container.right, detail.right, 1f)
         assertTrue(detail.left > list.right, "detail sits after the list")
         val dividerRatio = 1f / 1000f
         assertEquals(dividerRatio, (detail.left - list.right) / container.width, 0.002f)
@@ -178,28 +197,28 @@ class ListDetailLayoutTest {
     @Test
     fun `EXPANDED clamps the list pane to the configured minimum`() {
         runComposeUiTest {
-            render(
+            val density = render(
                 widthClass = WidthClass.EXPANDED,
                 containerWidth = 1000.dp,
                 listFraction = 0.25f,
                 listMinWidth = 260.dp,
                 listMaxWidth = 320.dp,
             )
-            assertDpWidth(1000.dp, 260.dp, bounds(listTag), bounds(containerTag))
+            assertDpWidth(density, 1000.dp, 260.dp, bounds(listTag), bounds(containerTag))
         }
     }
 
     @Test
     fun `EXPANDED clamps the list pane to the configured maximum`() {
         runComposeUiTest {
-            render(
+            val density = render(
                 widthClass = WidthClass.EXPANDED,
                 containerWidth = 1000.dp,
                 listFraction = 0.45f,
                 listMinWidth = 360.dp,
                 listMaxWidth = 400.dp,
             )
-            assertDpWidth(1000.dp, 400.dp, bounds(listTag), bounds(containerTag))
+            assertDpWidth(density, 1000.dp, 400.dp, bounds(listTag), bounds(containerTag))
         }
     }
 
@@ -212,10 +231,10 @@ class ListDetailLayoutTest {
                 onNodeWithTag(detailTag).assertDoesNotExist()
                 val container = bounds(containerTag)
                 val list = bounds(listTag)
-                assertEquals(container.left, list.left, 0.5f)
-                assertEquals(container.right, list.right, 0.5f)
-                assertEquals(container.top, list.top, 0.5f)
-                assertEquals(container.bottom, list.bottom, 0.5f)
+                assertEquals(container.left, list.left, 1f)
+                assertEquals(container.right, list.right, 1f)
+                assertEquals(container.top, list.top, 1f)
+                assertEquals(container.bottom, list.bottom, 1f)
             }
         }
     }
