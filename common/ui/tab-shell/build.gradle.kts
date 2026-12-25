@@ -27,6 +27,8 @@ kotlin {
                 api(libs.androidx.lifecycle.viewmodel)
                 // LocalShellBrowserNavigation exposes the Compose-free browser bridge contract.
                 api(projects.common.webShell)
+                // ShellDeepLinkSource.pending is a StateFlow.
+                api(projects.common.coroutines)
             }
         }
 

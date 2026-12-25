@@ -408,31 +408,33 @@ whenever there is history to walk: Back at a tab root returns to whatever entry 
 
 ### Native deep links
 
-Native deep links need nothing new: an Android intent or desktop launch argument is just a
-`ShellTarget` handed to `LocalShellNavigator.current.navigateTo(target)`. A screen can collect a
-one-shot source and consume it after applying:
+A native deep link (an Android intent or desktop launch argument) is a one-shot `ShellTarget`
+request. The host offers it through a `ShellDeepLinkSource` and the app calls `ShellDeepLinkEffect`
+with that source and the shell's navigator; the effect applies each pending target once through
+`navigateTo` and consumes it so a recreated host cannot replay it:
 
 ```kotlin
 @Composable
-fun HomeRoot() {
-    val navigator = LocalShellNavigator.current
-    val deepLinks = LocalDeepLinkSource.current
-    LaunchedEffect(deepLinks, navigator) {
-        deepLinks?.pending?.collect { target ->
-            if (target != null) {
-                navigator.navigateTo(target)
-                deepLinks.consume()
-            }
-        }
-    }
-    // ...
+fun AppShell(deepLinks: ShellDeepLinkSource, navigatorHolder: NavigatorHolder) {
+    ShellDeepLinkEffect(deepLinks, navigatorHolder.navigator)
+    SageTabShell(/* ... */)
 }
 ```
 
-If a deep link must be applied as early as the shell allows, the app's root screen works because it
-composes as soon as the shell does; `ShellTopBarOptions.actions` is also composed inside the shell
-with `LocalShellNavigator` available. Both express the one-shot offer/consume source pattern
-(`pending: StateFlow<ShellTarget?>` plus `consume()`), so no extra shell API is needed.
+- `ShellDeepLinkSource` has `pending: StateFlow<ShellTarget?>` and `consume(applied)`. `consume`
+  takes the applied target so an offer made while that target is being applied is not cleared:
+  only a pending target equal to `applied` is consumed (compare-and-set).
+- `MutableShellDeepLinkSource(initial)` is the source the host sets. `offer(target)` ignores null,
+  because a plain launcher intent must not clear an unconsumed link. Offer on the main thread, where the
+  effect applies and consumes.
+- An Android host offers the intent's link in `onCreate` only when `savedInstanceState` is null and
+  the intent lacks `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`: reopening a finished Activity from Recents
+  delivers the original link again. A link sent to the running Activity arrives in `onNewIntent`.
+- `ShellDeepLinkEffect(source, navigator)` collects `pending`, calls `navigator.navigateTo(target)`
+  for each non-null target and then `source.consume(target)`. It does nothing while either `source`
+  or `navigator` is null, so a host above the shell can pass a holder that is null until the shell
+  supplies its navigator. A root screen can call it with `LocalShellNavigator.current` instead; the
+  app passes its source itself, and there is no CompositionLocal for it.
 
 ## Tests
 
@@ -459,7 +461,10 @@ two tabs get two shared stores. `StateRestorationTester` is not implemented on t
 reset-on-entry saver and the tab navigator's saved-state saver are tested directly, and the
 recreated host above uses its own `SaveableStateRegistry`. `SageTabShellMenuTest` taps Menu on the
 first frame and after a tab switch. `SageTabShellChromeTest` renders the chrome with no shell around
-it, in the harness's `PreviewChrome` shape.
+it, in the harness's `PreviewChrome` shape. `ShellDeepLinkSourceTest` checks the source queue and
+`SageTabShellDeepLinkTest` drives the real shell through `ShellDeepLinkEffect`: a pending target
+before opening, an offer later, a recreated shell not replaying a consumed link, and a second offer
+made while the first is being applied.
 
 `androidDeviceTest` compiles the same specs, where they run in a real Activity and so on the Android
 screen store, and adds `SageTabShellActivityTest`, which recreates its Activity, and
@@ -477,12 +482,13 @@ bar up, in real time and not on the test clock.
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
 - **Targets:** Android, JVM, JS
 - **SAGE/module dependencies:** `:common:ui:nav-scaffold`, `:common:ui:composables`,
-  `:common:ui:components`, `:common:web-shell` (`api`); `:common:ui:voyager` (`implementation`);
+  `:common:ui:components`, `:common:web-shell`, `:common:coroutines` (`api`); `:common:ui:voyager`
+  (`implementation`);
   Voyager `navigator` and `tab-navigator` (`api`);
   `androidx-lifecycle-viewmodel` (`api`: `shellTabViewModelStoreOwner()` returns its type); `jvmMain`:
   `:common:ui:desktop-window` (`implementation`) and coroutines (`api`); `androidMain`:
   `androidx-activity-compose` (`implementation`)
-- **Tests:** `TabShellPolicyTest` (pure decisions), `SageTabShellTest`, `SageTabShellTabListTest`,
-  `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
-  `SageTabShellChromeTest`,
-  `SageTabShellBrowserTest` and `ShellTabViewModelStoreTest` (Compose UI on the JVM)
+- **Tests:** `TabShellPolicyTest` (pure decisions), `ShellDeepLinkSourceTest`, `SageTabShellTest`,
+  `SageTabShellTabListTest`, `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
+  `SageTabShellChromeTest`, `SageTabShellDeepLinkTest`, `SageTabShellBrowserTest` and
+  `ShellTabViewModelStoreTest` (Compose UI on the JVM)
