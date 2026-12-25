@@ -61,17 +61,21 @@ fun <T : ListModel> ReorderableColumn(
                 val onDragStopped by rememberUpdatedState {
                     // A release can land while the library is still scrolling a partly hidden
                     // row into view; its start coroutine would then mark the row dragged after
-                    // the stop. Taking the list's scroll cancels that start, and the row still
-                    // scrolls fully into view.
-                    state.listState.layoutInfo.visibleItemsInfo
-                        .firstOrNull { it.key == item.dataId && it.offset < 0 }
-                        ?.let { pending ->
-                            val listState = state.listState
-                            scope.launch {
-                                listState.scroll { }
-                                listState.animateScrollToItem(pending.index)
+                    // the stop. That row was never composed as dragging. Taking the list's scroll
+                    // cancels that start, and the row still scrolls fully into view. A drag that
+                    // did start has isDragging set, so its slot ending partly above the edge is
+                    // left alone.
+                    if (!isDragging) {
+                        state.listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.key == item.dataId && it.offset < 0 }
+                            ?.let { pending ->
+                                val listState = state.listState
+                                scope.launch {
+                                    listState.scroll { }
+                                    listState.animateScrollToItem(pending.index)
+                                }
                             }
-                        }
+                    }
                     if (dragCancel.isCancelled) {
                         state.dragCancelled()
                     } else {
