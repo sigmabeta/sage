@@ -318,11 +318,15 @@ class SageTopBarTest {
     private fun ComposeUiTest.titleInk(): Set<IntOffset> {
         val scale = density.density
         fun px(dp: Float): Int = (dp * scale).roundToInt()
-        val actionsStart = onNodeWithTag("action").fetchSemanticsNode().boundsInRoot.left.toInt()
+        val action = onNodeWithTag("action").fetchSemanticsNode().boundsInRoot
+        val actionsStart = action.left.toInt()
+        // The action text is centred in the 64 dp bar; measuring from it ignores the window's status bar.
+        val barTop = action.center.y - px(32f)
         val pixels = onRoot().captureToImage().toPixelMap()
-        val background = pixels[actionsStart - px(8f), px(2f)]
+        val background = pixels[actionsStart - px(8f), (barTop + px(2f)).toInt()]
         val ink = HashSet<IntOffset>()
-        for (y in px(8f) until px(56f)) {
+        val top = (barTop + px(8f)).toInt()
+        for (y in top until (barTop + px(56f)).toInt()) {
             for (x in 0 until actionsStart - px(4f)) {
                 if (pixels[x, y] != background) ink += IntOffset(x, y)
             }

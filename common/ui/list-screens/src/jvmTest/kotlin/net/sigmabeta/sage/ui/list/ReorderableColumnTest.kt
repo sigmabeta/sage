@@ -416,7 +416,7 @@ class ReorderableColumnTest {
         assertEquals(listOf(1 to 2), grab.list.moves, "another row drags normally and sends one move")
     }
 
-    private class PartialTopDrag(val list: LongList, val hiddenBy: Int)
+    private class PartialTopDrag(val list: LongList, val hiddenBy: Int, val rowHeight: Int)
 
     /** Holds row 1 in row 0's slot while the list is scrolled so the top slot is partly above the edge. */
     private fun ComposeUiTest.holdRow1AboveRow0WithPartialTop(): PartialTopDrag {
@@ -435,7 +435,7 @@ class ReorderableColumnTest {
         val row1 = list.listState.layoutInfo.visibleItemsInfo.first { it.key == 1L }
         assertEquals(-hiddenBy, row1.offset, "row 1's slot is partly above the top edge")
         assertEquals(hiddenBy, list.listState.firstVisibleItemScrollOffset)
-        return PartialTopDrag(list, hiddenBy)
+        return PartialTopDrag(list, hiddenBy, row1.size)
     }
 
     @Test
@@ -453,7 +453,6 @@ class ReorderableColumnTest {
     @Test
     fun `a cancel of a drag whose slot ends partly above the top edge holds the scroll position`() = runComposeUiTest {
         val drag = holdRow1AboveRow0WithPartialTop()
-        val rowHeight = with(density) { 180.dp.toPx() }.toInt()
 
         cancelTouch()
         waitForIdle()
@@ -463,6 +462,6 @@ class ReorderableColumnTest {
         assertEquals(drag.hiddenBy, drag.list.listState.firstVisibleItemScrollOffset, "the cancel holds the list")
         val visible = drag.list.listState.layoutInfo.visibleItemsInfo
         assertEquals(listOf(0L, 1L), visible.take(2).map { it.key }, "the order is back")
-        assertEquals(listOf(-drag.hiddenBy, rowHeight - drag.hiddenBy), visible.take(2).map { it.offset })
+        assertEquals(listOf(-drag.hiddenBy, drag.rowHeight - drag.hiddenBy), visible.take(2).map { it.offset })
     }
 }
