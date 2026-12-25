@@ -79,8 +79,9 @@ class ReorderableScreenTest {
             down(center)
             // Several small moves: the drag recogniser needs to cross touch slop before it claims the gesture.
             repeat(10) { moveBy(Offset(0f, dy / 10f)) }
-            if (release) up() else cancel()
+            if (release) up()
         }
+        if (!release) cancelTouch()
         waitForIdle()
     }
 
@@ -141,6 +142,51 @@ class ReorderableScreenTest {
         dragBy(0, dy = px(1.5f * ROW_HEIGHT), release = false)
 
         assertEquals(emptyList(), harness.reorders)
+    }
+
+    @Test
+    fun `a cancelled drag puts the rows back and the next drag works normally`() = runComposeUiTest {
+        val ids = listOf(0L, 1L, 2L, 3L)
+        val harness = Harness(ids)
+        render(harness)
+        val tops = ids.map { rowTop(it) }
+
+        onNodeWithTag("handle-0").performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(0f, px(1.5f * ROW_HEIGHT) / 10f)) }
+        }
+        waitForIdle()
+        assertTrue(rowTop(1) < tops[1], "row 1 moved up as the dragged row passed it")
+        cancelTouch()
+        waitForIdle()
+        assertEquals(tops, ids.map { rowTop(it) })
+
+        dragBy(0, dy = px(1.5f * ROW_HEIGHT))
+        assertEquals(listOf(SageAction.Reorder(0, 1)), harness.reorders)
+    }
+
+    @Test
+    fun `a drag cancelled after a list change shows the new list`() = runComposeUiTest {
+        val harness = Harness(listOf(0, 1, 2, 3))
+        render(harness)
+        val step = px(6f)
+        val start = onNodeWithTag("handle-0").fetchSemanticsNode().boundsInRoot.center
+
+        onRoot().performTouchInput {
+            down(start)
+            repeat(15) { moveBy(Offset(0f, step)) }
+        }
+        waitForIdle()
+        val changed = listOf(9L, 0L, 1L, 2L, 3L)
+        harness.state = stateOf(changed)
+        waitForIdle()
+        onRoot().performTouchInput { repeat(15) { moveBy(Offset(0f, step)) } }
+        waitForIdle()
+        cancelTouch()
+        waitForIdle()
+
+        assertEquals(emptyList(), harness.reorders)
+        assertEquals(changed, changed.sortedBy { rowTop(it) })
     }
 
     @Test

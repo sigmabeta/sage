@@ -26,7 +26,8 @@ import net.sigmabeta.sage.ui.composables.KeepEditTextDrafts
  * single [SageAction.Reorder] (net from→to), and the reducer re-emits `state.listItems` in the
  * new order. To keep the drag itself smooth without round-tripping every frame, this screen
  * mirrors `listItems` into a local snapshot list it mutates live; that mirror is rebuilt from
- * `state.listItems` whenever the reducer emits, so the reducer always wins.
+ * `state.listItems` whenever the reducer emits, so the reducer always wins. A cancelled drag emits
+ * nothing and puts the rows back.
  */
 @Composable
 fun ReorderableScreen(
