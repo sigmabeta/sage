@@ -1,9 +1,11 @@
 package net.sigmabeta.sage.ui.navscaffold
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -322,9 +324,11 @@ class SageNavScaffoldTest {
     }
 
     @Test
-    fun `without a nav bar the bottom overlay reaches the window bottom`() = runComposeUiTest {
+    fun `without a nav bar the bottom overlay clears the system navigation bar`() = runComposeUiTest {
+        var navigationBarBottom = 0
         setContent {
             MaterialTheme {
+                navigationBarBottom = WindowInsets.navigationBars.getBottom(LocalDensity.current)
                 TestScaffold(
                     widthClass = WidthClass.COMPACT,
                     chrome = ShellChrome(showNavBar = false),
@@ -335,9 +339,11 @@ class SageNavScaffoldTest {
         settle()
         val overlay = onNodeWithTag(OVERLAY_TAG).fetchSemanticsNode().boundsInRoot
         val root = onRoot().fetchSemanticsNode().boundsInRoot
-        assertTrue(
-            kotlin.math.abs(overlay.bottom - root.bottom) <= 0.5f,
-            "overlay bottom ${overlay.bottom} should sit at window bottom ${root.bottom}",
+        assertEquals(
+            root.bottom - navigationBarBottom,
+            overlay.bottom,
+            0.5f,
+            "overlay bottom ${overlay.bottom} vs ${root.bottom - navigationBarBottom}, inset ${navigationBarBottom}px",
         )
     }
 
