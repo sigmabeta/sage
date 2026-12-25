@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -220,6 +221,7 @@ class ReorderableColumnTest {
     /** Rows 0 to 39 under [modifier], recording the moves and the haptic ticks. */
     private class LongList(test: ComposeUiTest, modifier: Modifier = Modifier) {
         val moves = mutableListOf<Pair<Int, Int>>()
+        val dragging = mutableMapOf<Long, Boolean>()
         var ticks = 0
         var isShown by mutableStateOf(true)
         val listState = LazyListState()
@@ -236,7 +238,8 @@ class ReorderableColumnTest {
                     val state = rememberReorderableListState(rows, { from, to -> moves += from to to }, listState)
                     Box(modifier.width(300.dp).height(600.dp)) {
                         if (isShown) {
-                            ReorderableColumn(state = state) { row, _, dragHandle ->
+                            ReorderableColumn(state = state) { row, isDragging, dragHandle ->
+                                SideEffect { dragging[row.dataId] = isDragging }
                                 Box(Modifier.fillMaxWidth().height(60.dp)) {
                                     Box(dragHandle.size(40.dp).testTag("handle-${row.dataId}"))
                                 }
@@ -357,5 +360,58 @@ class ReorderableColumnTest {
         waitForIdle()
 
         assertEquals(listOf(0 to 1), list.moves)
+    }
+
+    private class QuickGrab(val list: LongList, val pickupTicks: Int, val offsetAtRelease: Int, val hiddenBy: Int)
+
+    private fun ComposeUiTest.quickGrabHalfHiddenRow(cancel: Boolean): QuickGrab {
+        val list = LongList(this)
+        val hiddenBy = with(density) { 15.dp.toPx() }.toInt()
+        runOnUiThread { list.listState.requestScrollToItem(0, hiddenBy) }
+        waitForIdle()
+        val handle = onNodeWithTag("handle-0").fetchSemanticsNode().boundsInRoot
+        val moveBy = with(density) { 30.dp.toPx() }
+        mainClock.autoAdvance = false
+        onRoot().performTouchInput {
+            down(handle.center)
+            moveBy(Offset(0f, moveBy))
+        }
+        repeat(2) { mainClock.advanceTimeByFrame() }
+        val pickupTicks = list.ticks
+        val offsetAtRelease = list.listState.firstVisibleItemScrollOffset
+        if (cancel) cancelTouch() else onRoot().performTouchInput { up() }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        return QuickGrab(list, pickupTicks, offsetAtRelease, hiddenBy)
+    }
+
+    @Test
+    fun `a release while a half hidden row scrolls into view does not leave it dragged`() = runComposeUiTest {
+        val grab = quickGrabHalfHiddenRow(cancel = false)
+
+        assertEquals(1, grab.pickupTicks, "drag pickup")
+        assertTrue(
+            grab.offsetAtRelease in 1 until grab.hiddenBy,
+            "release landed mid-scroll at offset ${grab.offsetAtRelease} of ${grab.hiddenBy}",
+        )
+        assertEquals(0, grab.list.listState.firstVisibleItemScrollOffset, "the scroll into view finished")
+        assertEquals(emptyList(), grab.list.dragging.filterValues { it }.keys.toList(), "no row stays lifted")
+        drag(1, rows = 1f)
+        assertEquals(listOf(1 to 2), grab.list.moves, "another row drags normally and sends one move")
+    }
+
+    @Test
+    fun `a cancel while a half hidden row scrolls into view does not leave it dragged`() = runComposeUiTest {
+        val grab = quickGrabHalfHiddenRow(cancel = true)
+
+        assertEquals(1, grab.pickupTicks, "drag pickup")
+        assertTrue(
+            grab.offsetAtRelease in 1 until grab.hiddenBy,
+            "cancel landed mid-scroll at offset ${grab.offsetAtRelease} of ${grab.hiddenBy}",
+        )
+        assertEquals(0, grab.list.listState.firstVisibleItemScrollOffset, "the scroll into view finished")
+        assertEquals(emptyList(), grab.list.dragging.filterValues { it }.keys.toList(), "no row stays lifted")
+        drag(1, rows = 1f)
+        assertEquals(listOf(1 to 2), grab.list.moves, "another row drags normally and sends one move")
     }
 }
