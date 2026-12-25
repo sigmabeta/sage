@@ -23,12 +23,12 @@ internal class ReorderableDragCancel {
  * modifier gets the main pass, and a cancel, before the outer one.
  */
 internal fun Modifier.observeDragCancel(observer: ReorderableDragCancel): Modifier =
-    this then DragCancelElement(observer)
+    this then CancelElement(observer)
 
-private data class DragCancelElement(private val observer: ReorderableDragCancel) : ModifierNodeElement<DragCancelNode>() {
-    override fun create() = DragCancelNode(observer)
+private data class CancelElement(private val observer: ReorderableDragCancel) : ModifierNodeElement<CancelNode>() {
+    override fun create() = CancelNode(observer)
 
-    override fun update(node: DragCancelNode) {
+    override fun update(node: CancelNode) {
         node.observer = observer
     }
 
@@ -37,7 +37,7 @@ private data class DragCancelElement(private val observer: ReorderableDragCancel
     }
 }
 
-private class DragCancelNode(var observer: ReorderableDragCancel) :
+private class CancelNode(var observer: ReorderableDragCancel) :
     Modifier.Node(),
     PointerInputModifierNode {
 
