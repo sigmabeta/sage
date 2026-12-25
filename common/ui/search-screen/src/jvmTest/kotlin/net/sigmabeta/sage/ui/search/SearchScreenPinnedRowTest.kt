@@ -13,8 +13,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toImmutableList
@@ -40,12 +40,16 @@ class SearchScreenPinnedRowTest {
 
     /** Checks row 0 against a row that is wholly in view, and returns whether it belongs off-screen. */
     private fun ComposeUiTest.checkFirstRow(frame: String): Boolean {
+        val scale = density.density
+        val row = ROW * scale
+        val gap = GAP * scale
+        val window = WINDOW * scale
         val expected = (1 until COUNT).firstNotNullOf { id ->
-            topOrNull(id)?.takeIf { it >= 0f && it + ROW <= WINDOW }?.let { it - id * (ROW + GAP) }
+            topOrNull(id)?.takeIf { it >= 0f && it + row <= window }?.let { it - id * (row + gap) }
         }
         val actual = checkNotNull(topOrNull(0)) { "$frame: row 0 is no longer placed" }
-        val offScreen = expected + ROW <= 0f
-        if (offScreen) assertTrue(actual + ROW <= 1f, "$frame: row 0 belongs at $expected, but is drawn at $actual")
+        val offScreen = expected + row <= 0f
+        if (offScreen) assertTrue(actual + row <= 1f, "$frame: row 0 belongs at $expected, but is drawn at $actual")
         return offScreen
     }
 
@@ -71,7 +75,8 @@ class SearchScreenPinnedRowTest {
             }
         }
         waitForIdle()
-        onNodeWithTag("row-0").performClick().assertIsFocused()
+        onNodeWithTag("row-0").requestFocus()
+        onNodeWithTag("row-0").assertIsFocused()
         waitForIdle()
         mainClock.autoAdvance = false
 
