@@ -2,8 +2,13 @@ package net.sigmabeta.sage.ui.componentlibrary
 
 import kotlinx.collections.immutable.persistentSetOf
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.components.ButtonEmphasis
+import net.sigmabeta.sage.components.ButtonListModel
 import net.sigmabeta.sage.components.CheckableListModel
+import net.sigmabeta.sage.components.CodeBlockListModel
 import net.sigmabeta.sage.components.DropdownSettingListModel
+import net.sigmabeta.sage.components.FormMessageListModel
+import net.sigmabeta.sage.components.FormMessageTone
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.IconNameValueListModel
 import net.sigmabeta.sage.components.LevelBarListModel
@@ -16,6 +21,7 @@ import net.sigmabeta.sage.components.SliderListModel
 import net.sigmabeta.sage.components.SectionListModel
 import net.sigmabeta.sage.components.StepperListModel
 import net.sigmabeta.sage.components.SubsectionListModel
+import net.sigmabeta.sage.components.TextFieldListModel
 import net.sigmabeta.sage.ui.composables.DismissibleListModel
 import net.sigmabeta.sage.ui.composables.DraggableListModel
 import kotlin.reflect.KClass
@@ -168,6 +174,48 @@ class ComponentLibraryItemsTest {
     }
 
     @Test
+    fun `text field rows cover placeholder, filled, supporting, error, masked and disabled states`() {
+        val fields = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<TextFieldListModel>()
+        assertTrue(fields.any { it.text.isEmpty() && it.placeholder.isNotBlank() }, "empty with placeholder")
+        val filled = fields.any { field ->
+            field.text.isNotBlank() &&
+                field.supportingText.isBlank() &&
+                !field.isError &&
+                !field.masked &&
+                field.enabled
+        }
+        assertTrue(filled, "filled")
+        assertTrue(fields.any { it.supportingText.isNotBlank() && !it.isError }, "supporting text")
+        assertTrue(fields.any { it.isError && it.supportingText.isNotBlank() }, "error")
+        assertTrue(fields.any { it.masked && it.text.isNotBlank() }, "masked password")
+        assertTrue(fields.any { !it.enabled }, "disabled")
+        assertEquals(fields.size, fields.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun `button rows cover both emphases and the enabled state without side effects`() {
+        val buttons = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<ButtonListModel>()
+        assertEquals(ButtonEmphasis.entries.toSet(), buttons.map { it.emphasis }.toSet())
+        assertTrue(buttons.any { it.enabled }, "enabled")
+        assertTrue(buttons.any { !it.enabled }, "disabled")
+        assertTrue(buttons.all { it.clickAction == SageAction.Noop }, "harmless click actions")
+    }
+
+    @Test
+    fun `form message rows cover every tone`() {
+        val messages = items(ComponentLibraryLayout.LIST, withExtras = false)
+            .filterIsInstance<FormMessageListModel>()
+        assertEquals(FormMessageTone.entries.toSet(), messages.map { it.tone }.toSet())
+    }
+
+    @Test
+    fun `code block rows cover unlabelled and labelled states`() {
+        val blocks = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<CodeBlockListModel>()
+        assertTrue(blocks.any { it.label.isBlank() && it.text.isNotBlank() }, "unlabelled")
+        assertTrue(blocks.any { it.label.isNotBlank() && '\n' in it.text }, "labelled multiline")
+    }
+
+    @Test
     fun `icon name value rows cover registry, initial, app, active and several tones`() {
         val rows = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<IconNameValueListModel>()
         assertTrue(rows.any { it.leading is RowGlyph.Registry }, "registry glyph variant")
@@ -225,7 +273,9 @@ class ComponentLibraryItemsTest {
     private companion object {
         // Mirrors the `is` branches of ComposableMapping.kt's BuiltInContent, minus EXEMPT below.
         val BUILT_IN_TYPES: Set<KClass<*>> = setOf(
+            ButtonListModel::class,
             CheckableListModel::class,
+            CodeBlockListModel::class,
             net.sigmabeta.sage.components.CollapsibleDetailsListModel::class,
             net.sigmabeta.sage.components.ConfirmationListModel::class,
             net.sigmabeta.sage.components.CtaListModel::class,
@@ -233,6 +283,7 @@ class ComponentLibraryItemsTest {
             net.sigmabeta.sage.components.EditTextListModel::class,
             net.sigmabeta.sage.components.EmptyStateListModel::class,
             net.sigmabeta.sage.components.ErrorStateListModel::class,
+            FormMessageListModel::class,
             net.sigmabeta.sage.components.HeroImageListModel::class,
             HorizontalScrollerListModel::class,
             net.sigmabeta.sage.components.IconNameCaptionListModel::class,
@@ -258,6 +309,7 @@ class ComponentLibraryItemsTest {
             net.sigmabeta.sage.components.GridImageListModel::class,
             net.sigmabeta.sage.components.SubsectionHeaderListModel::class,
             SubsectionListModel::class,
+            TextFieldListModel::class,
             WideItemListModelRef::class,
             DraggableListModel::class,
             DismissibleListModel::class,

@@ -7,7 +7,10 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.components.ButtonEmphasis
+import net.sigmabeta.sage.components.ButtonListModel
 import net.sigmabeta.sage.components.CheckableListModel
+import net.sigmabeta.sage.components.CodeBlockListModel
 import net.sigmabeta.sage.components.CollapsibleDetailsListModel
 import net.sigmabeta.sage.components.ConfirmationListModel
 import net.sigmabeta.sage.components.CtaListModel
@@ -15,6 +18,8 @@ import net.sigmabeta.sage.components.DropdownSettingListModel
 import net.sigmabeta.sage.components.EditTextListModel
 import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.components.ErrorStateListModel
+import net.sigmabeta.sage.components.FormMessageListModel
+import net.sigmabeta.sage.components.FormMessageTone
 import net.sigmabeta.sage.components.GridImageListModel
 import net.sigmabeta.sage.components.HeroImageListModel
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
@@ -48,6 +53,7 @@ import net.sigmabeta.sage.components.StepControl
 import net.sigmabeta.sage.components.StepperListModel
 import net.sigmabeta.sage.components.SubsectionHeaderListModel
 import net.sigmabeta.sage.components.SubsectionListModel
+import net.sigmabeta.sage.components.TextFieldListModel
 import net.sigmabeta.sage.components.WideItemListModel
 import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.ui.Icon
@@ -354,6 +360,72 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
                 enabled = config.stepperValue < STEPPER_VALUE_MAX,
                 contentDescription = "Increase ${content.title(14)}",
             ),
+        ),
+    )
+
+    add(SectionHeaderListModel("Form rows"))
+    add(
+        TextFieldListModel(
+            id = id(30),
+            label = "Display name",
+            text = "",
+            placeholder = "Enter a display name",
+        ),
+    )
+    add(TextFieldListModel(id = id(31), label = "Display name", text = "demo"))
+    add(
+        TextFieldListModel(
+            id = id(32),
+            label = "Server address",
+            text = "https://example.org",
+            supportingText = "The address of your library server.",
+        ),
+    )
+    add(
+        TextFieldListModel(
+            id = id(33),
+            label = "Email",
+            text = "not-an-email",
+            supportingText = "Enter a valid email address.",
+            isError = true,
+        ),
+    )
+    add(TextFieldListModel(id = id(34), label = "Password", text = "secret", masked = true))
+    add(TextFieldListModel(id = id(35), label = "Username", text = "demo", enabled = false))
+    add(ButtonListModel(label = "Continue", clickAction = SageAction.Noop, dataId = id(36)))
+    add(ButtonListModel(label = "Continue", clickAction = SageAction.Noop, dataId = id(37), enabled = false))
+    add(
+        ButtonListModel(
+            label = "Use another account",
+            clickAction = SageAction.Noop,
+            dataId = id(38),
+            emphasis = ButtonEmphasis.SECONDARY,
+        ),
+    )
+    add(
+        ButtonListModel(
+            label = "Use another account",
+            clickAction = SageAction.Noop,
+            dataId = id(39),
+            enabled = false,
+            emphasis = ButtonEmphasis.SECONDARY,
+        ),
+    )
+    add(FormMessageListModel(text = "Account details", tone = FormMessageTone.HEADING, dataId = id(40)))
+    add(FormMessageListModel(text = "Demo account: demo / demo", tone = FormMessageTone.INFO, dataId = id(41)))
+    add(
+        FormMessageListModel(
+            text = "Incorrect username or password.",
+            tone = FormMessageTone.ERROR,
+            dataId = id(42),
+        ),
+    )
+    add(CodeBlockListModel(text = "sudo dnf install git", dataId = id(43)))
+    add(
+        CodeBlockListModel(
+            text = "git fetch origin main\ngit checkout origin/main",
+            dataId = id(44),
+            label = "Sync the checkout",
         ),
     )
 
