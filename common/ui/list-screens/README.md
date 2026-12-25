@@ -184,10 +184,11 @@ another way (for example a pushed screen) while the layout keeps showing only th
 
 ## Module facts
 
-- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp`
+- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js` (Compose
   Multiplatform; no `androidMain` code)
-- **Source set:** `commonMain`
+- **Source set:** `commonMain`; `jvmTest` (mirrored to `androidDeviceTest`, with desktop-only specs in
+  `src/jvmTest/desktopOnly`)
 - **SAGE/module dependencies:** `:common:appcomm`, `:common:list`, `:common:nav`,
   `:common:ui:components` (all `api`); `:common:ui:composables` and `sh.calvin.reorderable`
   (`implementation`).
@@ -215,3 +216,5 @@ another way (for example a pushed screen) while the layout keeps showing only th
   focused leaves no state behind, and that scroll frames do not recompose the rows in view.
   Its wheel tests need Compose's scroll timeouts on the test clock, so the build sets
   `kotlinx.coroutines.main.delay` for `jvmTest` and the test sets the main dispatcher.
+  `PinnedRowScrollTest` and `StayAtBottomTest` use desktop Skiko APIs and live in
+  `src/jvmTest/desktopOnly`, so only `jvmTest` compiles and runs them.

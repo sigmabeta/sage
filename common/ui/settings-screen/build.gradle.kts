@@ -36,7 +36,14 @@ kotlin {
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)
-                implementation(projects.testing.testSupport)
+            }
+        }
+        // The device tests compile jvmTest's sources too.
+        listOf("jvmTest", "androidDeviceTest").forEach { tests ->
+            named(tests) {
+                dependencies {
+                    implementation(projects.testing.testSupport)
+                }
             }
         }
     }

@@ -808,10 +808,14 @@ installed jar.
 ## What `sage.compose.uitest` configures
 
 Apply it next to `sage.kmp`. Specs live in `src/jvmTest/kotlin`, and `androidDeviceTest` compiles the same files,
-because the two test trees cannot depend on each other: declare a spec's dependencies in both. Besides the Compose
-test libraries and the device-test component it turns on Android resources (without which the device tree fails at
-`copyAndroidDeviceTestComposeResourcesToAndroidAssets` with "Value not set"), and passes two values to the run-time
-half, `:testing:uitest-harness`:
+because the two test trees cannot depend on each other: declare a spec's dependencies in both. They do not inherit
+each other's dependencies because apps declare desktop-only libraries in `jvmTest`, such as
+`kotlinx-coroutines-swing`, which must not reach the device. A spec that needs the desktop JVM
+(`runSkikoComposeUiTest`, Skiko or AWT APIs) lives in `src/jvmTest/desktopOnly`, which the module adds only to
+`jvmTest` with `kotlin.srcDir("src/jvmTest/desktopOnly")`; `androidDeviceTest` mirrors only `src/jvmTest/kotlin`.
+Besides the Compose test libraries and the device-test component it turns on Android resources (without which the
+device tree fails at `copyAndroidDeviceTestComposeResourcesToAndroidAssets` with "Value not set"), and passes two
+values to the run-time half, `:testing:uitest-harness`:
 
 - `sage.uitest.artifactDir`, set to `build/uitest-failures` for `jvmTest`;
 - `sage.uitest.actionDelayMs`, only when given as `-Psage.uitest.actionDelayMs=1500`, for `jvmTest` as a system

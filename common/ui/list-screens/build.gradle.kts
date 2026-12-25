@@ -35,13 +35,23 @@ kotlin {
         }
 
         named("jvmTest") {
+            // Specs for the desktop only: src/jvmTest/kotlin is compiled for the device as well.
+            kotlin.srcDir("src/jvmTest/desktopOnly")
             dependencies {
                 implementation(kotlin("test"))
+                // Only the desktop-only PinnedRowScrollTest calls withMainDispatcher.
                 implementation(projects.testing.testSupport)
-                implementation(libs.androidx.lifecycle.viewModelCompose)
 
                 // The main dispatcher that timeouts use in a test that doesn't set its own (see below).
                 runtimeOnly(libs.kotlinx.coroutines.swing)
+            }
+        }
+        // The device tests compile jvmTest's sources too.
+        listOf("jvmTest", "androidDeviceTest").forEach { tests ->
+            named(tests) {
+                dependencies {
+                    implementation(libs.androidx.lifecycle.viewModelCompose)
+                }
             }
         }
     }

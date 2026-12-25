@@ -12,10 +12,10 @@
 # an app, also that its gradle.properties matches SAGE's), config (the configuration check),
 # static-analysis (ktlint + detekt, every module, plus the Android API check of every sage.jvm module),
 # unit-test (every module's JVM, Android host and plain JVM tests; fails if a module with test sources
-# ran none, or nothing ran at all), android-compile (every module's assemble, release included),
-# build-logic (sage-build-logic's own checks), shell-test (every scripts/tests and perfbench script
-# test, plus the Gradle deviceScriptTest). Modules are found by Gradle's task-name selectors, so a new
-# module is covered without editing this file.
+# ran none, or nothing ran at all), android-compile (every module's assemble, release included, and
+# androidDeviceTest compile), build-logic (sage-build-logic's own checks), shell-test (every
+# scripts/tests and perfbench script test, plus the Gradle deviceScriptTest). Modules are found by
+# Gradle's task-name selectors, so a new module is covered without editing this file.
 #
 # JavaScript is not here: CI's `js` job (.github/workflows/ci.yml) compiles and tests it, and the same
 # command runs locally: ./gradlew -Psage.js=true jsTest compileKotlinJs
@@ -37,7 +37,7 @@ VERIFY_TASKS=(
   "config|gradle|help"
   "static-analysis|gradle|ktlintCheck detekt androidApiCheck --continue"
   "unit-test|fn|verify_unit_tests"
-  "android-compile|gradle|assemble --continue"
+  "android-compile|gradle|assemble compileAndroidDeviceTest --continue"
   "build-logic|gradle|buildLogicCheck"
   "shell-test|fn|verify_shell_tests"
 )

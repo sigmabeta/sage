@@ -21,7 +21,8 @@ permissions:
 jobs:
   verify:
     # One job per group of verify.sh tasks: daemon args, config, static analysis, unit tests, the
-    # Android compile, the build logic and the shell tests share nothing, so they run side by side.
+    # Android compile (libraries and device tests), the build logic and the shell tests share
+    # nothing, so they run side by side.
     name: Verify (${{ matrix.name }})
     runs-on: ubuntu-latest
     strategy:
