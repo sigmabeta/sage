@@ -8,9 +8,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -45,11 +47,21 @@ class DocumentStripPanBoundsUiTest {
         }
     }
 
+    /**
+     * The strip's viewport as laid out, in whole pixels: the size the layout rule measures Pages
+     * against, which is rounded from dp (300 dp at 2.625 is 788 px, not 787.5).
+     */
+    private fun ComposeUiTest.viewportPx(): IntSize = scroller().fetchSemanticsNode().size
+
+    /** A fitted Page's width in strip pixels at [zoom], as the layout rule says. */
+    private fun pageWidthPx(viewport: IntSize, zoom: Float = 1f): Float =
+        min(viewport.width.toFloat(), viewport.height * FLAT_ASPECT) * zoom
+
     @Test
     fun `a pinch ending across two documents eases back inside the focused one`() = runComposeUiTest {
         val strip = showDocumentStrip(three, initialKey = 1L, initialPage = 2)
-        // Zoomed Pages are 600 wide, so document 1 ends at 1800; at 1650 the viewport shows the gap.
-        pinchTo(strip, 1650f)
+        // Zoomed Pages are 600 dp wide, so document 1 ends at 1800 dp; at 1650 dp the viewport shows the gap.
+        pinchTo(strip, px(1650.dp))
         val before = pageBounds(1L, 2).left.value
 
         val frames = listOf(before) + liftAndSample(strip)
@@ -64,7 +76,7 @@ class DocumentStripPanBoundsUiTest {
     @Test
     fun `a pinch ending inside the focused document does not move it`() = runComposeUiTest {
         val strip = showDocumentStrip(three, initialKey = 1L, initialPage = 2)
-        pinchTo(strip, 1300f)
+        pinchTo(strip, px(1300.dp))
         val before = pageBounds(1L, 2).left.value
 
         val frames = liftAndSample(strip)
@@ -77,9 +89,10 @@ class DocumentStripPanBoundsUiTest {
         val strip = showDocumentStrip(three, initialKey = 2L, initialPage = 0)
         zoomIn(strip, 2f)
 
-        // Zoomed Pages are 600 wide, so document 2 spans 1800 and the viewport 300 of it.
+        // Zoomed Pages are 600 dp wide, so document 2 spans 1800 dp and the viewport shows 300 dp of it.
         val range = scroller().fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
-        assertEquals(px(1500.dp), range.maxValue(), 1f)
+        val viewport = viewportPx()
+        assertEquals(3 * pageWidthPx(viewport, zoom = 2f) - viewport.width, range.maxValue(), 1f)
         assertTrue(range.value() in 0f..range.maxValue(), "within the range: ${range.value()}")
 
         scroller().performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(-5000f, 0f)) }
@@ -95,8 +108,10 @@ class DocumentStripPanBoundsUiTest {
         showDocumentStrip(three, initialKey = 2L, initialPage = 0)
 
         val range = scroller().fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
-        // Nine 300-wide Pages and two 16 gaps, less the viewport.
-        assertEquals(px(2432.dp), range.maxValue(), 1f)
+        // Nine Pages and two 16 dp gaps, less the viewport, in the pixels the strip lays out in.
+        val viewport = viewportPx()
+        val stripWidth = 9 * pageWidthPx(viewport) + 2 * px(DEFAULT_DOCUMENT_GAP)
+        assertEquals(stripWidth - viewport.width, range.maxValue(), 1f)
     }
 
     private companion object {

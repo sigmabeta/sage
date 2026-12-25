@@ -305,7 +305,7 @@ class DocumentStripUiTest {
 
     /** Scrolls a wide strip by part of a Page, so the Focused page is not where a Turn would place it. */
     private fun ComposeUiTest.scrollOffCentre() {
-        scroller().performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(OFF_CENTRE_PX, 0f)) }
+        scroller().performSemanticsAction(SemanticsActions.ScrollBy) { assertTrue(it(px(OFF_CENTRE_DP.dp), 0f)) }
         waitForIdle()
     }
 
@@ -405,8 +405,8 @@ class DocumentStripUiTest {
         /** Swipes it takes to pan a zoomed Page well past its document's edge. */
         const val PANS = 6
 
-        /** Less than half a wide viewport's 231-pixel Page. */
-        const val OFF_CENTRE_PX = 90f
+        /** Less than half a wide viewport's 231-dp Page. */
+        const val OFF_CENTRE_DP = 90f
     }
 }
 
