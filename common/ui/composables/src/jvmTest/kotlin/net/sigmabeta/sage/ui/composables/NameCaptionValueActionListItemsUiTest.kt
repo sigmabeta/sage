@@ -2,12 +2,13 @@ package net.sigmabeta.sage.ui.composables
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
@@ -66,17 +68,6 @@ class NameCaptionValueActionListItemsUiTest {
         error = error,
     )
 
-    @Composable
-    private fun TestTheme(content: @Composable () -> Unit) {
-        MaterialTheme {
-            pixelDensity = LocalDensity.current.density
-            ProvideSageRenderers(
-                stringProvider = MapStringProvider(SageComponentStrings.english) { it.toString() },
-                content = content,
-            )
-        }
-    }
-
     private fun ComposeUiTest.show(
         vararg initial: ListModel,
         width: Dp = 800.dp,
@@ -84,29 +75,44 @@ class NameCaptionValueActionListItemsUiTest {
     ) {
         models = initial.toList()
         setContent {
-            TestTheme {
-                Column(
-                    modifier = Modifier
-                        .width(width)
-                        .background(MaterialTheme.colorScheme.background),
-                ) {
-                    models.forEach { model ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("row-${model.dataId}"),
+            MaterialTheme {
+                BoxWithConstraints {
+                    val host = LocalDensity.current
+                    val density = Density(
+                        density = minOf(host.density, constraints.maxWidth / width.value),
+                        fontScale = host.fontScale,
+                    )
+                    pixelDensity = density.density
+                    CompositionLocalProvider(LocalDensity provides density) {
+                        ProvideSageRenderers(
+                            stringProvider = MapStringProvider(SageComponentStrings.english) { it.toString() },
                         ) {
-                            model.Content(
-                                sink = ActionSink { sent += it },
-                                debug = false,
-                                mod = Modifier,
-                                pad = padding,
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .width(width)
+                                    .background(MaterialTheme.colorScheme.background),
+                            ) {
+                                models.forEach { model ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("row-${model.dataId}"),
+                                    ) {
+                                        model.Content(
+                                            sink = ActionSink { sent += it },
+                                            debug = false,
+                                            mod = Modifier,
+                                            pad = padding,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+        waitForIdle()
     }
 
     private fun ComposeUiTest.dpToPx(value: Float): Float = value * pixelDensity

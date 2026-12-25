@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.ui.composables
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,7 +28,6 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
@@ -35,6 +35,9 @@ class SwipeToRemoveBoxTest {
     private companion object {
         const val WIDTH = 300
         const val HEIGHT = 60
+
+        /** What sits behind an at-rest row; an opaque host surface, as a screen supplies on a device. */
+        val HOST_BACKGROUND = Color(0xFF336699)
     }
 
     private class Host(ids: List<Long>) {
@@ -74,7 +77,13 @@ class SwipeToRemoveBoxTest {
         setContent {
             MaterialTheme {
                 scheme {
-                    Box(Modifier.width(WIDTH.dp).height(HEIGHT.dp).testTag("box")) {
+                    Box(
+                        Modifier
+                            .width(WIDTH.dp)
+                            .height(HEIGHT.dp)
+                            .background(HOST_BACKGROUND)
+                            .testTag("box"),
+                    ) {
                         if (rowColor == null) {
                             SwipeToRemoveBox(onRemove = onRemove) { Box(Modifier.fillMaxSize()) }
                         } else {
@@ -228,8 +237,11 @@ class SwipeToRemoveBoxTest {
 
         val density = density.density
         val pixel = pixel("box", x = (WIDTH * density - 4).toInt(), y = 4)
-        assertNotEquals(Color.Red, pixel)
-        assertEquals(0f, pixel.alpha, "the transparent row shows nothing behind it")
+        assertEquals(
+            HOST_BACKGROUND,
+            pixel,
+            "the transparent row shows the host background, nothing behind it is revealed",
+        )
     }
 
     @Test

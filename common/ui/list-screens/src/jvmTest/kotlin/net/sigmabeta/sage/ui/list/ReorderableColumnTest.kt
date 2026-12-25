@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -218,8 +220,9 @@ class ReorderableColumnTest {
     }
 
     /** Rows 0 to 39 under [modifier], recording the moves and the haptic ticks. */
-    private class LongList(test: ComposeUiTest, modifier: Modifier = Modifier) {
+    private class LongList(test: ComposeUiTest, modifier: Modifier = Modifier, private val rowHeight: Dp = 60.dp) {
         val moves = mutableListOf<Pair<Int, Int>>()
+        val dragging = mutableMapOf<Long, Boolean>()
         var ticks = 0
         var isShown by mutableStateOf(true)
         val listState = LazyListState()
@@ -236,8 +239,9 @@ class ReorderableColumnTest {
                     val state = rememberReorderableListState(rows, { from, to -> moves += from to to }, listState)
                     Box(modifier.width(300.dp).height(600.dp)) {
                         if (isShown) {
-                            ReorderableColumn(state = state) { row, _, dragHandle ->
-                                Box(Modifier.fillMaxWidth().height(60.dp)) {
+                            ReorderableColumn(state = state) { row, isDragging, dragHandle ->
+                                SideEffect { dragging[row.dataId] = isDragging }
+                                Box(Modifier.fillMaxWidth().height(rowHeight)) {
                                     Box(dragHandle.size(40.dp).testTag("handle-${row.dataId}"))
                                 }
                             }
@@ -357,5 +361,107 @@ class ReorderableColumnTest {
         waitForIdle()
 
         assertEquals(listOf(0 to 1), list.moves)
+    }
+
+    private class QuickGrab(val list: LongList, val pickupTicks: Int, val offsetAtRelease: Int, val hiddenBy: Int)
+
+    private fun ComposeUiTest.quickGrabHalfHiddenRow(cancel: Boolean): QuickGrab {
+        val list = LongList(this)
+        val hiddenBy = with(density) { 15.dp.toPx() }.toInt()
+        runOnUiThread { list.listState.requestScrollToItem(0, hiddenBy) }
+        waitForIdle()
+        val handle = onNodeWithTag("handle-0").fetchSemanticsNode().boundsInRoot
+        val moveBy = with(density) { 30.dp.toPx() }
+        mainClock.autoAdvance = false
+        onRoot().performTouchInput {
+            down(handle.center)
+            moveBy(Offset(0f, moveBy))
+        }
+        repeat(2) { mainClock.advanceTimeByFrame() }
+        val pickupTicks = list.ticks
+        val offsetAtRelease = list.listState.firstVisibleItemScrollOffset
+        if (cancel) cancelTouch() else onRoot().performTouchInput { up() }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        return QuickGrab(list, pickupTicks, offsetAtRelease, hiddenBy)
+    }
+
+    @Test
+    fun `a release while a half hidden row scrolls into view does not leave it dragged`() = runComposeUiTest {
+        val grab = quickGrabHalfHiddenRow(cancel = false)
+
+        assertEquals(1, grab.pickupTicks, "drag pickup")
+        assertTrue(
+            grab.offsetAtRelease in 1 until grab.hiddenBy,
+            "release landed mid-scroll at offset ${grab.offsetAtRelease} of ${grab.hiddenBy}",
+        )
+        assertEquals(0, grab.list.listState.firstVisibleItemScrollOffset, "the scroll into view finished")
+        assertEquals(emptyList(), grab.list.dragging.filterValues { it }.keys.toList(), "no row stays lifted")
+        drag(1, rows = 1f)
+        assertEquals(listOf(1 to 2), grab.list.moves, "another row drags normally and sends one move")
+    }
+
+    @Test
+    fun `a cancel while a half hidden row scrolls into view does not leave it dragged`() = runComposeUiTest {
+        val grab = quickGrabHalfHiddenRow(cancel = true)
+
+        assertEquals(1, grab.pickupTicks, "drag pickup")
+        assertTrue(
+            grab.offsetAtRelease in 1 until grab.hiddenBy,
+            "cancel landed mid-scroll at offset ${grab.offsetAtRelease} of ${grab.hiddenBy}",
+        )
+        assertEquals(0, grab.list.listState.firstVisibleItemScrollOffset, "the scroll into view finished")
+        assertEquals(emptyList(), grab.list.dragging.filterValues { it }.keys.toList(), "no row stays lifted")
+        drag(1, rows = 1f)
+        assertEquals(listOf(1 to 2), grab.list.moves, "another row drags normally and sends one move")
+    }
+
+    private class PartialTopDrag(val list: LongList, val hiddenBy: Int, val rowHeight: Int)
+
+    /** Holds row 1 in row 0's slot while the list is scrolled so the top slot is partly above the edge. */
+    private fun ComposeUiTest.holdRow1AboveRow0WithPartialTop(): PartialTopDrag {
+        val list = LongList(this, rowHeight = 180.dp)
+        val hiddenBy = with(density) { 10.dp.toPx() }.toInt()
+        runOnUiThread { list.listState.requestScrollToItem(0, hiddenBy) }
+        waitForIdle()
+        val handle = onNodeWithTag("handle-1").fetchSemanticsNode().boundsInRoot.center
+        val distance = with(density) { 120.dp.toPx() }
+        onRoot().performTouchInput {
+            down(handle)
+            repeat(10) { moveBy(Offset(0f, -distance / 10f)) }
+        }
+        waitForIdle()
+        assertEquals(true, list.dragging[1], "row 1 is being dragged")
+        val row1 = list.listState.layoutInfo.visibleItemsInfo.first { it.key == 1L }
+        assertEquals(-hiddenBy, row1.offset, "row 1's slot is partly above the top edge")
+        assertEquals(hiddenBy, list.listState.firstVisibleItemScrollOffset)
+        return PartialTopDrag(list, hiddenBy, row1.size)
+    }
+
+    @Test
+    fun `a release of a drag whose slot ends partly above the top edge leaves the scroll alone`() = runComposeUiTest {
+        val drag = holdRow1AboveRow0WithPartialTop()
+
+        onRoot().performTouchInput { up() }
+        waitForIdle()
+
+        assertEquals(listOf(1 to 0), drag.list.moves)
+        assertEquals(emptyList(), drag.list.dragging.filterValues { it }.keys.toList(), "no row stays lifted")
+        assertEquals(drag.hiddenBy, drag.list.listState.firstVisibleItemScrollOffset, "the drop does not move the list")
+    }
+
+    @Test
+    fun `a cancel of a drag whose slot ends partly above the top edge holds the scroll position`() = runComposeUiTest {
+        val drag = holdRow1AboveRow0WithPartialTop()
+
+        cancelTouch()
+        waitForIdle()
+
+        assertEquals(emptyList(), drag.list.moves)
+        assertEquals(emptyList(), drag.list.dragging.filterValues { it }.keys.toList(), "no row stays lifted")
+        assertEquals(drag.hiddenBy, drag.list.listState.firstVisibleItemScrollOffset, "the cancel holds the list")
+        val visible = drag.list.listState.layoutInfo.visibleItemsInfo
+        assertEquals(listOf(0L, 1L), visible.take(2).map { it.key }, "the order is back")
+        assertEquals(listOf(-drag.hiddenBy, drag.rowHeight - drag.hiddenBy), visible.take(2).map { it.offset })
     }
 }

@@ -7,10 +7,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import net.sigmabeta.sage.components.ListModel
 import sh.calvin.reorderable.ReorderableItem
 
@@ -35,6 +37,7 @@ fun <T : ListModel> ReorderableColumn(
     itemContent: @Composable (item: T, isDragging: Boolean, dragHandle: Modifier) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
 
     LazyColumn(
         state = state.listState,
@@ -56,6 +59,23 @@ fun <T : ListModel> ReorderableColumn(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 }
                 val onDragStopped by rememberUpdatedState {
+                    // A release can land while the library is still scrolling a partly hidden
+                    // row into view; its start coroutine would then mark the row dragged after
+                    // the stop. That row was never composed as dragging. Taking the list's scroll
+                    // cancels that start, and the row still scrolls fully into view. A drag that
+                    // did start has isDragging set, so its slot ending partly above the edge is
+                    // left alone.
+                    if (!isDragging) {
+                        state.listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.key == item.dataId && it.offset < 0 }
+                            ?.let { pending ->
+                                val listState = state.listState
+                                scope.launch {
+                                    listState.scroll { }
+                                    listState.animateScrollToItem(pending.index)
+                                }
+                            }
+                    }
                     if (dragCancel.isCancelled) {
                         state.dragCancelled()
                     } else {

@@ -38,9 +38,11 @@ gives you the state and model types).
   the reported indices stay relative to `source`. `ReorderMath.kt` holds the index arithmetic.
   A drag is cancelled when the system takes the pointer (Android's `ACTION_CANCEL`: a back gesture, another
   window), when another gesture consumes it, or when the whole list leaves the composition while a row is held.
-  There is no haptic tick then. A dragged row that scrolls out of view counts as dropped where it was. The
-  reorderable library reports a release and a cancel alike, so `ReorderableDragCancel.kt` observes the handle's
-  pointer events to tell them apart.
+  There is no haptic tick then. A dragged row that scrolls out of view counts as dropped where it was. A drag of
+  a row partly hidden above the list scrolls it into view first; releasing or cancelling before that scroll ends
+  ends the drag and the row still finishes scrolling into view, without lifting it. The reorderable library reports
+  a release and a cancel alike, so `ReorderableDragCancel.kt` observes the handle's pointer events to tell them
+  apart.
 - **Adaptive host** — `AdaptiveListScreen.kt` renders a `ListScreen` or `GridScreen`
   from the state's `ColumnType` at a `WidthClass` you pass in, using `adaptiveLayoutFor`
   from `:common:list`. Zero or one column is a list, so a column wider than the

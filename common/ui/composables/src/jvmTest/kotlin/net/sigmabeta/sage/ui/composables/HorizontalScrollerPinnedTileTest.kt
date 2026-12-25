@@ -7,15 +7,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.ScrollWheel
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toImmutableList
@@ -54,25 +59,41 @@ class HorizontalScrollerPinnedTileTest {
         },
     )
 
-    private fun ComposeUiTest.leftOrNull(id: Int): Float? =
-        onAllNodesWithTag("tile-$id").fetchSemanticsNodes()
-            .singleOrNull { it.layoutInfo.isPlaced }
-            ?.positionInRoot?.x
+    private fun ComposeUiTest.tileLefts(): Map<Int, Float> =
+        onAllNodes(
+            SemanticsMatcher("testTag starts with tile-") {
+                it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("tile-") == true
+            },
+        ).fetchSemanticsNodes().mapNotNull { node ->
+            val id = node.config.getOrNull(SemanticsProperties.TestTag)
+                ?.removePrefix("tile-")?.toIntOrNull()
+            if (id != null && node.layoutInfo.isPlaced) id to node.positionInRoot.x else null
+        }.toMap()
 
     /** Checks tile 0 against a tile that is wholly in view, and returns whether it belongs off-screen. */
     private fun ComposeUiTest.checkFirstTile(frame: String): Boolean {
-        val expected = (1 until COUNT).firstNotNullOf { id ->
-            leftOrNull(id)?.takeIf { it >= 0f && it + TILE <= WINDOW }?.let { it - id * (TILE + GAP) }
-        }
-        val actual = checkNotNull(leftOrNull(0)) { "$frame: tile 0 is no longer placed" }
-        val offScreen = expected + TILE <= 0f
-        if (offScreen) assertTrue(actual + TILE <= 1f, "$frame: tile 0 belongs at $expected, but is drawn at $actual")
+        val scale = density.density
+        val tile = TILE * scale
+        val gap = GAP * scale
+        val window = WINDOW * scale
+        val lefts = tileLefts()
+        val expected = (1 until COUNT).firstNotNullOfOrNull { id ->
+            lefts[id]?.takeIf { it >= 0f && it + tile <= window }?.let { it - id * (tile + gap) }
+        } ?: error("$frame: no tile is wholly in view")
+        val actual = checkNotNull(lefts[0]) { "$frame: tile 0 is no longer placed" }
+        val offScreen = expected + tile <= 0f
+        if (offScreen) assertTrue(actual + tile <= 1f, "$frame: tile 0 belongs at $expected, but is drawn at $actual")
         return offScreen
     }
 
     @Test
     fun `a focused tile stays off-screen while the scroller moves`() = runComposeUiTest {
+        var keyboardRequested = false
+        var inputModes: InputModeManager? = null
         setContent {
+            val manager = LocalInputModeManager.current
+            inputModes = manager
+            keyboardRequested = manager.requestInputMode(InputMode.Keyboard)
             MaterialTheme {
                 ProvideSageRenderers(MapStringProvider(SageComponentStrings.english) { it.toString() }, renderers) {
                     Box(Modifier.width(WINDOW.dp).testTag("scroller")) {
@@ -87,7 +108,13 @@ class HorizontalScrollerPinnedTileTest {
                 }
             }
         }
-        onNodeWithTag("tile-0").performClick().assertIsFocused()
+        waitForIdle()
+        assertTrue(
+            keyboardRequested || inputModes?.inputMode == InputMode.Keyboard,
+            "keyboard input mode was refused and inputMode is ${inputModes?.inputMode}",
+        )
+        onNodeWithTag("tile-0").requestFocus()
+        onNodeWithTag("tile-0").assertIsFocused()
         waitForIdle()
         mainClock.autoAdvance = false
 
@@ -104,6 +131,9 @@ class HorizontalScrollerPinnedTileTest {
                 }
             }
         }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        onNodeWithTag("tile-0").assertIsFocused()
         assertTrue(offScreenFrames > NOTCHES, "tile 0 was off-screen for $offScreenFrames frames")
     }
 
@@ -113,6 +143,6 @@ class HorizontalScrollerPinnedTileTest {
         const val GAP = 8f
         const val WINDOW = 300f
         const val NOTCHES = 12
-        const val SETTLE_FRAMES = 40
+        const val SETTLE_FRAMES = 24
     }
 }

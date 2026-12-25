@@ -46,9 +46,9 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
@@ -76,6 +76,13 @@ class SearchScreenTest {
 
     private fun ComposeUiTest.selection(): TextRange =
         onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
+
+    /** Lets the field's AnimatedVisibility transitions finish before checking what is shown. */
+    private fun ComposeUiTest.settleFieldAnimations() {
+        waitForIdle()
+        mainClock.advanceTimeBy(1_000)
+        waitForIdle()
+    }
 
     @Composable
     private fun TestField(text: String, onValueChange: (String) -> Unit = {}) = SearchField(
@@ -138,7 +145,8 @@ class SearchScreenTest {
             onNodeWithText("Search").assertIsDisplayed()
             onNodeWithContentDescription("Clear").assertDoesNotExist()
             text = "abc"
-            waitForIdle()
+            settleFieldAnimations()
+            onNodeWithText("Search").assertDoesNotExist()
             onNodeWithContentDescription("Clear").assertIsDisplayed()
         }
 
@@ -335,7 +343,7 @@ class SearchScreenTest {
     fun `the hint and the clear button follow what the field shows, not a lagging host`() = runComposeUiTest {
         setContent { MaterialTheme { TestField("") } }
         onNode(hasSetTextAction()).performTextInput("x")
-        waitForIdle()
+        settleFieldAnimations()
         onNodeWithText("Search").assertDoesNotExist()
         onNodeWithContentDescription("Clear").assertIsDisplayed()
     }
