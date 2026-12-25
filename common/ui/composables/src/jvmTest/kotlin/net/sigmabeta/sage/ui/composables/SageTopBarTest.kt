@@ -32,6 +32,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -305,7 +306,8 @@ class SageTopBarTest {
 
         val outgoing = onNodeWithText("Short").fetchSemanticsNode().boundsInRoot
         val incoming = onNodeWithText("A considerably longer title").fetchSemanticsNode().boundsInRoot
-        assertEquals(outgoing.center.x, incoming.center.x, 1f, "both titles share a centre line")
+        val tolerance = with(density) { 1.dp.toPx() }
+        assertEquals(outgoing.center.x, incoming.center.x, tolerance, "both titles share a centre line")
     }
 
     /**
@@ -314,12 +316,14 @@ class SageTopBarTest {
      * after the box around it shrinks.
      */
     private fun ComposeUiTest.titleInk(): Set<IntOffset> {
+        val scale = density.density
+        fun px(dp: Float): Int = (dp * scale).roundToInt()
         val actionsStart = onNodeWithTag("action").fetchSemanticsNode().boundsInRoot.left.toInt()
         val pixels = onRoot().captureToImage().toPixelMap()
-        val background = pixels[actionsStart - 8, 2]
+        val background = pixels[actionsStart - px(8f), px(2f)]
         val ink = HashSet<IntOffset>()
-        for (y in 8 until 56) {
-            for (x in 0 until actionsStart - 4) {
+        for (y in px(8f) until px(56f)) {
+            for (x in 0 until actionsStart - px(4f)) {
                 if (pixels[x, y] != background) ink += IntOffset(x, y)
             }
         }
@@ -358,11 +362,12 @@ class SageTopBarTest {
 
             val from = settledFrom.columns()
             val to = settledTo.columns()
+            val oneDp = with(density) { 1.dp.toPx() }
             if (centered) {
                 val centre: (IntRange) -> Float = { (it.first + it.last) / 2f }
-                assertEquals(centre(from), centre(to), 1f, "settled titles share a centre")
+                assertEquals(centre(from), centre(to), oneDp, "settled titles share a centre")
             } else {
-                assertEquals(from.first.toFloat(), to.first.toFloat(), 2f, "settled titles share a start edge")
+                assertEquals(from.first.toFloat(), to.first.toFloat(), 2 * oneDp, "settled titles share a start edge")
             }
             val both = settledFrom + settledTo
             midway.forEachIndexed { frame, ink ->

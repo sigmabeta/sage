@@ -77,8 +77,8 @@ class LogViewUiTest {
     fun `empty log still draws the block it was given`() = runComposeUiTest {
         show(text = "")
         val bounds = onNodeWithContentDescription("Build log").fetchSemanticsNode().boundsInRoot
-        assertEquals(360f, bounds.width)
-        assertEquals(200f, bounds.height)
+        assertEquals(with(density) { 360.dp.toPx() }, bounds.width, 0.5f)
+        assertEquals(with(density) { 200.dp.toPx() }, bounds.height, 0.5f)
     }
 
     @Test

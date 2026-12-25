@@ -129,7 +129,8 @@ class CodeBlockListItemsUiTest {
         val longHeight = heightOf(2L)
         assertTrue(longHeight > shortHeight, "long token $longHeight vs short $shortHeight")
         val bounds = onNodeWithText(longToken).fetchSemanticsNode().boundsInRoot
-        assertTrue(bounds.right <= 360f, "text runs past the row: $bounds")
+        val row = onNodeWithTag("row-2").fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds.right <= row.right + 0.5f, "text runs past the row: $bounds vs $row")
     }
 
     @Test

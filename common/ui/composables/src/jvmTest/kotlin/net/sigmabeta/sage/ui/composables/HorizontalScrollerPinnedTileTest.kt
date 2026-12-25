@@ -14,8 +14,8 @@ import androidx.compose.ui.test.ScrollWheel
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toImmutableList
@@ -61,12 +61,16 @@ class HorizontalScrollerPinnedTileTest {
 
     /** Checks tile 0 against a tile that is wholly in view, and returns whether it belongs off-screen. */
     private fun ComposeUiTest.checkFirstTile(frame: String): Boolean {
+        val scale = density.density
+        val tile = TILE * scale
+        val gap = GAP * scale
+        val window = WINDOW * scale
         val expected = (1 until COUNT).firstNotNullOf { id ->
-            leftOrNull(id)?.takeIf { it >= 0f && it + TILE <= WINDOW }?.let { it - id * (TILE + GAP) }
+            leftOrNull(id)?.takeIf { it >= 0f && it + tile <= window }?.let { it - id * (tile + gap) }
         }
         val actual = checkNotNull(leftOrNull(0)) { "$frame: tile 0 is no longer placed" }
-        val offScreen = expected + TILE <= 0f
-        if (offScreen) assertTrue(actual + TILE <= 1f, "$frame: tile 0 belongs at $expected, but is drawn at $actual")
+        val offScreen = expected + tile <= 0f
+        if (offScreen) assertTrue(actual + tile <= 1f, "$frame: tile 0 belongs at $expected, but is drawn at $actual")
         return offScreen
     }
 
@@ -87,7 +91,8 @@ class HorizontalScrollerPinnedTileTest {
                 }
             }
         }
-        onNodeWithTag("tile-0").performClick().assertIsFocused()
+        onNodeWithTag("tile-0").requestFocus()
+        onNodeWithTag("tile-0").assertIsFocused()
         waitForIdle()
         mainClock.autoAdvance = false
 
