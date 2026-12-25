@@ -39,8 +39,11 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  *    IDE marks it a test source root and gives run gutters), and the on-device tree MIRRORS them:
  *    `androidDeviceTest` adds `src/jvmTest/kotlin` as a srcDir. The two trees can't `dependsOn` each
  *    other (KMP forbids it across the unit-test / instrumented-test trees), so the instrumented tree
- *    re-declares the same compose-test + instrumentation deps rather than inheriting them. The dir
- *    is kept off `androidHostTest` on purpose (no Android framework there → runComposeUiTest NPEs).
+ *    re-declares the same compose-test + instrumentation deps rather than inheriting them: apps
+ *    declare desktop-only libraries in `jvmTest` (such as `kotlinx-coroutines-swing`), which must not
+ *    reach the device. The dir is kept off `androidHostTest` on purpose (no Android framework there →
+ *    runComposeUiTest NPEs). A spec that needs the desktop JVM belongs in `src/jvmTest/desktopOnly`,
+ *    which the module adds to `jvmTest` only.
  *  - Android resources, without which the device-test component has nowhere to put Compose
  *    resources (see [enableAndroidResources]).
  *  - Names DEX can hold below API 30: the specs' backticked names (spaces, commas, apostrophes)

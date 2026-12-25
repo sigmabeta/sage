@@ -6,13 +6,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -21,10 +28,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
-import net.sigmabeta.sage.components.ListModel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import net.sigmabeta.sage.components.ListModel
 
 @OptIn(ExperimentalTestApi::class)
 class ReorderableColumnTest {
@@ -208,5 +215,147 @@ class ReorderableColumnTest {
         assertEquals(1, from, "row 0's place in the new list")
         assertTrue(to > 1, "it moved down, to $to")
         assertEquals(to, list.order.indexOf(0L))
+    }
+
+    /** Rows 0 to 39 under [modifier], recording the moves and the haptic ticks. */
+    private class LongList(test: ComposeUiTest, modifier: Modifier = Modifier) {
+        val moves = mutableListOf<Pair<Int, Int>>()
+        var ticks = 0
+        var isShown by mutableStateOf(true)
+        val listState = LazyListState()
+
+        init {
+            val rows = (0L..39L).map(::Row)
+            val haptic = object : HapticFeedback {
+                override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                    ticks++
+                }
+            }
+            test.setContent {
+                CompositionLocalProvider(LocalHapticFeedback provides haptic) {
+                    val state = rememberReorderableListState(rows, { from, to -> moves += from to to }, listState)
+                    Box(modifier.width(300.dp).height(600.dp)) {
+                        if (isShown) {
+                            ReorderableColumn(state = state) { row, _, dragHandle ->
+                                Box(Modifier.fillMaxWidth().height(60.dp)) {
+                                    Box(dragHandle.size(40.dp).testTag("handle-${row.dataId}"))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Drags row 0 past row 1 and holds it there. */
+    private fun ComposeUiTest.holdRow0PastRow1() {
+        val step = with(density) { 9.dp.toPx() }
+        val start = onNodeWithTag("handle-0").fetchSemanticsNode().boundsInRoot.center
+        onRoot().performTouchInput {
+            down(start)
+            repeat(10) { moveBy(Offset(0f, step)) }
+        }
+        waitForIdle()
+    }
+
+    @Test
+    fun `a drop ticks and a cancel does not`() = runComposeUiTest {
+        val list = LongList(this)
+
+        holdRow0PastRow1()
+        assertEquals(1, list.ticks, "pickup")
+        cancelTouch()
+        waitForIdle()
+        assertEquals(1, list.ticks, "cancel")
+        assertEquals(emptyList(), list.moves)
+
+        holdRow0PastRow1()
+        onRoot().performTouchInput { up() }
+        waitForIdle()
+        assertEquals(3, list.ticks, "pickup and drop")
+        assertEquals(listOf(0 to 1), list.moves)
+    }
+
+    @Test
+    fun `a drag whose pointer another gesture takes sends no move`() = runComposeUiTest {
+        var takesPointer = false
+        val list = LongList(
+            this,
+            Modifier.pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (takesPointer) event.changes.forEach { it.consume() }
+                    }
+                }
+            },
+        )
+
+        holdRow0PastRow1()
+        takesPointer = true
+        onRoot().performTouchInput { up() }
+        waitForIdle()
+
+        assertEquals(emptyList(), list.moves)
+    }
+
+    @Test
+    fun `a drag whose handle scrolls out of view keeps its move`() = runComposeUiTest {
+        val list = LongList(this)
+
+        holdRow0PastRow1()
+        runOnUiThread { list.listState.requestScrollToItem(25) }
+        waitForIdle()
+        onNodeWithTag("handle-0").assertDoesNotExist()
+        onRoot().performTouchInput { up() }
+        waitForIdle()
+
+        assertEquals(listOf(0 to 1), list.moves)
+    }
+
+    @Test
+    fun `a drag whose list leaves the screen sends no move`() = runComposeUiTest {
+        val list = LongList(this)
+
+        holdRow0PastRow1()
+        list.isShown = false
+        waitForIdle()
+        onRoot().performTouchInput { up() }
+        waitForIdle()
+
+        assertEquals(emptyList(), list.moves)
+    }
+
+    @Test
+    fun `a release outside the handle and the window sends the move`() = runComposeUiTest {
+        val list = LongList(this)
+
+        holdRow0PastRow1()
+        onRoot().performTouchInput {
+            moveBy(Offset(-width.toFloat(), 0f))
+            up()
+        }
+        waitForIdle()
+
+        assertEquals(listOf(0 to 1), list.moves)
+    }
+
+    @Test
+    fun `a second finger on the handle takes the drag over until it lifts`() = runComposeUiTest {
+        val list = LongList(this)
+
+        holdRow0PastRow1()
+        val handle = onNodeWithTag("handle-0").fetchSemanticsNode().boundsInRoot.center
+        onRoot().performTouchInput {
+            down(1, handle)
+            up(0)
+        }
+        waitForIdle()
+        assertEquals(emptyList(), list.moves, "still held")
+        onRoot().performTouchInput { up(1) }
+        waitForIdle()
+
+        assertEquals(listOf(0 to 1), list.moves)
     }
 }

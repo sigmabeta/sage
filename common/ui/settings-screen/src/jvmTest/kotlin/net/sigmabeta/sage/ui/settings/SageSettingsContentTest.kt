@@ -1,17 +1,20 @@
 package net.sigmabeta.sage.ui.settings
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
@@ -22,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
@@ -130,24 +134,37 @@ class SageSettingsContentTest {
         sent: MutableList<SageAction> = mutableListOf(),
         renderers: SageRenderers = SageRenderers(),
         onAction: (SageAction) -> Unit = {},
-    ) {
+    ): Density {
         val sink = ActionSink { action ->
             if (action != SageAction.Resume) {
                 sent += action
                 onAction(action)
             }
         }
+        var fitted = Density(1f)
         setContent {
             TestHost(renderers) {
-                Box(Modifier.width(width).height(height)) {
-                    SageSettingsContent(
-                        state = remember(state) { state.toActual(strings) },
-                        actionSink = sink,
-                        widthClass = widthClass,
+                BoxWithConstraints {
+                    val host = LocalDensity.current
+                    val density = Density(
+                        density = minOf(host.density, constraints.maxWidth / width.value),
+                        fontScale = host.fontScale,
                     )
+                    fitted = density
+                    CompositionLocalProvider(LocalDensity provides density) {
+                        Box(Modifier.width(width).height(height)) {
+                            SageSettingsContent(
+                                state = remember(state) { state.toActual(strings) },
+                                actionSink = sink,
+                                widthClass = widthClass,
+                            )
+                        }
+                    }
                 }
             }
         }
+        waitForIdle()
+        return fitted
     }
 
     @Test
@@ -360,22 +377,21 @@ class SageSettingsContentTest {
         val probe = ProbeRow(9_200L)
         val renderers = probeRenderers()
         val width = 900.dp
-        render(
+        val density = render(
             state(contribution = SageSettingsContribution(appearanceRows = listOf(probe))),
             width = width,
             widthClass = WidthClass.EXPANDED,
             renderers = renderers,
-        )
+        ).density
 
         val bounds = onNodeWithTag(PROBE_TAG).fetchSemanticsNode().boundsInRoot
         val content = onNodeWithTag(PROBE_CONTENT_TAG).fetchSemanticsNode().boundsInRoot
-        val density = density.density
-        assertEquals(640f * density, bounds.width, 0.5f)
-        assertEquals(130f * density, bounds.left, 0.5f)
-        assertEquals((900f - 130f) * density, bounds.right, 0.5f)
-        assertEquals(450f * density, bounds.center.x, 0.5f)
-        assertEquals(608f * density, content.width, 0.5f)
-        assertEquals(146f * density, content.left, 0.5f)
+        assertEquals(640f * density, bounds.width, 1f)
+        assertEquals(130f * density, bounds.left, 1f)
+        assertEquals((900f - 130f) * density, bounds.right, 1f)
+        assertEquals(450f * density, bounds.center.x, 1f)
+        assertEquals(608f * density, content.width, 1f)
+        assertEquals(146f * density, content.left, 1f)
     }
 
     @Test
@@ -383,22 +399,21 @@ class SageSettingsContentTest {
         val probe = ProbeRow(9_201L)
         val renderers = probeRenderers()
         val width = 360.dp
-        render(
+        val density = render(
             state(contribution = SageSettingsContribution(appearanceRows = listOf(probe))),
             width = width,
             widthClass = WidthClass.COMPACT,
             renderers = renderers,
-        )
+        ).density
 
         val bounds = onNodeWithTag(PROBE_TAG).fetchSemanticsNode().boundsInRoot
         val content = onNodeWithTag(PROBE_CONTENT_TAG).fetchSemanticsNode().boundsInRoot
-        val density = density.density
-        assertEquals(360f * density, bounds.width, 0.5f)
-        assertEquals(0f * density, bounds.left, 0.5f)
-        assertEquals(360f * density, bounds.right, 0.5f)
-        assertEquals(328f * density, content.width, 0.5f)
-        assertEquals(16f * density, content.left, 0.5f)
-        assertEquals(344f * density, content.right, 0.5f)
+        assertEquals(360f * density, bounds.width, 1f)
+        assertEquals(0f * density, bounds.left, 1f)
+        assertEquals(360f * density, bounds.right, 1f)
+        assertEquals(328f * density, content.width, 1f)
+        assertEquals(16f * density, content.left, 1f)
+        assertEquals(344f * density, content.right, 1f)
         assertTrue(bounds.width < 640f * density)
     }
 

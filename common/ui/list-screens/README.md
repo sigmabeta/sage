@@ -31,10 +31,16 @@ gives you the state and model types).
   leadingItemCount)` (a live mirror of `source`, rebuilt whenever `source` changes, plus the
   drag bookkeeping; a finished drag calls `onReorder(from, to)` once, or not at all if the row
   ended where it began; if `source` changed during the drag, both are positions in the new `source`,
-  and a drag whose row left the list sends nothing) and `ReorderableColumn(state, modifier, contentPadding, leadingContent,
+  and a drag whose row left the list sends nothing; a cancelled drag sends nothing and puts the rows
+  back, see below) and `ReorderableColumn(state, modifier, contentPadding, leadingContent,
   itemContent)` (the keyed `LazyColumn`, drag handle and haptics). `leadingContent` adds
   non-reorderable rows ahead of the draggable ones; declare how many in `leadingItemCount` so
   the reported indices stay relative to `source`. `ReorderMath.kt` holds the index arithmetic.
+  A drag is cancelled when the system takes the pointer (Android's `ACTION_CANCEL`: a back gesture, another
+  window), when another gesture consumes it, or when the whole list leaves the composition while a row is held.
+  There is no haptic tick then. A dragged row that scrolls out of view counts as dropped where it was. The
+  reorderable library reports a release and a cancel alike, so `ReorderableDragCancel.kt` observes the handle's
+  pointer events to tell them apart.
 - **Adaptive host** — `AdaptiveListScreen.kt` renders a `ListScreen` or `GridScreen`
   from the state's `ColumnType` at a `WidthClass` you pass in, using `adaptiveLayoutFor`
   from `:common:list`. Zero or one column is a list, so a column wider than the
@@ -184,10 +190,11 @@ another way (for example a pushed screen) while the layout keeps showing only th
 
 ## Module facts
 
-- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp`
+- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js` (Compose
   Multiplatform; no `androidMain` code)
-- **Source set:** `commonMain`
+- **Source set:** `commonMain`; `jvmTest` (mirrored to `androidDeviceTest`, with desktop-only specs in
+  `src/jvmTest/desktopOnly` and Android-only helpers in `src/androidDeviceTest`)
 - **SAGE/module dependencies:** `:common:appcomm`, `:common:list`, `:common:nav`,
   `:common:ui:components` (all `api`); `:common:ui:composables` and `sh.calvin.reorderable`
   (`implementation`).
@@ -208,10 +215,15 @@ another way (for example a pushed screen) while the layout keeps showing only th
   `EditTextDraftUiTest` types in an edit row and changes panes, leaves the screen, scrolls and switches
   between list and grid, then closes and reopens the row. It also swaps a list's view model in place
   and shows one row in two lists at once. `ReorderableColumnTest` drags rows again
-  after a move and across a list change.
+  after a move and across a list change, and ends drags in ways that could be taken for a cancel.
+  `ReorderableScreenTest` cancels drags. On the desktop the test library's `cancel()` does nothing, so both
+  use `cancelTouch()`, which has a desktop version in `src/jvmTest/desktopOnly` and an Android one in
+  `src/androidDeviceTest`.
   `PinnedRowScrollTest` focuses a row of each screen, takes it out of view and back by wheel,
   trackpad and scroll-to-index, and checks on every frame that it never shows where it should be
   off-screen. It also checks that a change of order still animates, that a row removed while
   focused leaves no state behind, and that scroll frames do not recompose the rows in view.
   Its wheel tests need Compose's scroll timeouts on the test clock, so the build sets
   `kotlinx.coroutines.main.delay` for `jvmTest` and the test sets the main dispatcher.
+  `PinnedRowScrollTest` and `StayAtBottomTest` use desktop Skiko APIs and live in
+  `src/jvmTest/desktopOnly`, so only `jvmTest` compiles and runs them.

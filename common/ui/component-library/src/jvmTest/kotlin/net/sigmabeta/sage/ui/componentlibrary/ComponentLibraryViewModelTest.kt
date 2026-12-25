@@ -165,7 +165,16 @@ class ComponentLibraryViewModelTest {
     }
 
     // Some models compare by identity, so rows are compared by their order, ids and rendering.
-    private fun List<ListModel>.shape() = map { Triple(it::class, it.dataId, it.toString()) }
+    private fun List<ListModel>.shape() =
+        map { Triple(it::class, it.dataId, it.toString().withoutLambdaIdentityHash()) }
+
+    /** A lambda's default toString ends in its identity hash, which differs between instances. */
+    private fun String.withoutLambdaIdentityHash(): String =
+        replace(lambdaIdentityHash) { it.groupValues[1] }
+
+    private companion object {
+        val lambdaIdentityHash = Regex("(Lambda[0-9\$]*(?:/0x[0-9a-f]+)?)@[0-9a-f]+")
+    }
 
     private object TestId : SageStringId
 }
