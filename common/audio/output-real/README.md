@@ -89,7 +89,8 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   thread polls it every step, stops feeding, closes the stream and then calls the error listener on
   itself (`Disconnected` for Oboe's `ErrorDisconnected`, `StreamFailed` otherwise, with the Oboe result
   code in the message). A renderer exception reports `RendererFailed`. The listener runs after the
-  stream is closed and the thread will render no more, so it may call `stop()` and `start()`. A test
+  stream is closed and the thread will render no more, so it may call `stop()` and `start()`. A stream
+  stopped before it could report tells nobody, so a listener set after `stop()` never hears it. A test
   hook raises an error through the same native path from a native thread of its own.
 - **Minified apps.** The module publishes a keep rule for `NativeAudio`, whose name and `external`
   functions the JNI symbols embed.
@@ -136,7 +137,8 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   and then starves, and the clock stops. The thread then calls the error listener on itself:
   `RendererFailed`, `Disconnected` when the line closed under it (`javax.sound` has no disconnect
   event; a lost device shows up as a closed or failing line), or `StreamFailed`. A `stop()` never
-  reports. `stop()` and `start()` recover, from inside the listener too.
+  reports, not even when the failure came first and the thread was still logging it, so a listener set
+  after `stop()` never hears the old stream. `stop()` and `start()` recover, from inside the listener too.
 
 ## Using it
 
@@ -173,7 +175,7 @@ output.stop()
 - **Plugin:** `sage.kmp`
 - **Targets:** Android, JVM
 - **Source sets:** `commonMain` (empty), `androidMain` (the Oboe output and its JNI object),
-  `jvmMain` (the desktop output), `jvmTest` (the desktop smoke test), `androidDeviceTest` (the
+  `jvmMain` (the desktop output), `jvmTest` (the desktop tests), `androidDeviceTest` (the
   instrumented test)
 - **SAGE dependencies:** `:common:audio:output-api` (`api`), `:common:audio:output-native`
   (`runtimeOnly`, Android only)
@@ -196,7 +198,10 @@ output.stop()
   ends a pause; and checks the error listener hears a throwing renderer (`RendererFailed`, on the
   render thread, once) and a line closed under the thread (`Disconnected`, with a restart from inside
   the listener), and that `stop()` never reaches it. With no audio line available (`start()` throws)
-  each that needs a line prints why and passes.
+  each that needs a line prints why and passes. `StaleStreamFailureTest` needs no line: over a stand-in
+  one it holds a failing render thread past `stop()`'s join, and checks the listener set for the next
+  stream does not hear the old failure. `LineFailureClassificationTest` pins how a line failure is
+  classified.
   `AndroidAudioOutputDeviceTest` (instrumented, run with
   `./gradlew :common:audio:output-real:connectedAndroidDeviceTest` on a connected device; the gate
   does not run it) opens a 48 kHz stream, plays a quiet 440 Hz sine for about 300 ms, checks the clock

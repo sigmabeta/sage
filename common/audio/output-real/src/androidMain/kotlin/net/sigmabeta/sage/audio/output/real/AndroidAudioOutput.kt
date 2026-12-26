@@ -292,7 +292,7 @@ class AndroidAudioOutput(
             }
         }
         // The stream is closed and this thread renders no more, so the listener may restart the output.
-        stream.failure?.takeIf { stream.running }?.let(::report)
+        stream.failure?.takeIf { stream.running }?.let { report(stream, it) }
     }
 
     /**
@@ -323,10 +323,12 @@ class AndroidAudioOutput(
 
     // A listener is consumer code too: what it throws is logged, never left to kill this thread.
     @Suppress("TooGenericExceptionCaught")
-    private fun report(error: AudioOutputError) {
+    private fun report(stream: Stream, error: AudioOutputError) {
         Log.w(LOG_TAG, "The audio stream stopped: $error", error.cause)
         try {
-            errorListener?.onError(error)
+            // Read before the check: stop() clears running before the app can set another listener.
+            val listener = errorListener
+            if (stream.running) listener?.onError(error)
         } catch (e: Throwable) {
             Log.e(LOG_TAG, "The audio output error listener threw", e)
         }

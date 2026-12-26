@@ -69,6 +69,9 @@ class DesktopAudioOutput(
     @Volatile
     private var errorListener: AudioOutputErrorListener? = null
 
+    /** Test hook: where [start] gets its line, so a test needs no audio hardware. */
+    internal var lineForFormat: (AudioFormat) -> SourceDataLine = AudioSystem::getSourceDataLine
+
     override val framesPlayed: Long
         get() = lock.withLock { currentFramesPlayed() }
 
@@ -134,7 +137,7 @@ class DesktopAudioOutput(
         val format = AudioFormat(sampleRate.toFloat(), BITS_PER_SAMPLE, channelCount, SIGNED, LITTLE_ENDIAN)
         var line: SourceDataLine? = null
         val failure: Exception? = try {
-            line = AudioSystem.getSourceDataLine(format)
+            line = lineForFormat(format)
             line.open(format, lineBufferFrames * bytesPerFrame)
             line.start()
             null
@@ -232,7 +235,7 @@ class DesktopAudioOutput(
             // A stop closes the line under the writer; only a running stream has failed.
             if (stream.running) classifyLineFailure(stream.line, e) else null
         }
-        if (error != null && stream.running) report(error)
+        if (error != null && stream.running) report(stream, error)
     }
 
     /** Feeds the line until the stream stops or fails, and returns why it failed, if it did. */
@@ -263,13 +266,15 @@ class DesktopAudioOutput(
 
     // A listener is consumer code too: what it throws is logged, never left to kill this thread.
     @Suppress("TooGenericExceptionCaught")
-    private fun report(error: AudioOutputError) {
+    private fun report(stream: Stream, error: AudioOutputError) {
         System.err.println(
             "$THREAD_NAME: the render thread stopped feeding the line: $error\n" +
                 (error.cause?.stackTraceToString() ?: ""),
         )
         try {
-            errorListener?.onError(error)
+            // Read before the check: stop() clears running before the app can set another listener.
+            val listener = errorListener
+            if (stream.running) listener?.onError(error)
         } catch (e: Throwable) {
             System.err.println("$THREAD_NAME: the error listener threw\n${e.stackTraceToString()}")
         }
