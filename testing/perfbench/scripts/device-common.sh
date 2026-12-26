@@ -607,13 +607,16 @@ interrupt_serial() {
   local processes
   trap '' TERM INT HUP
   say "==> Interrupted (SIG$1): stopping the tests on $SERIAL"
-  processes="$(stop_tree $(jobs -p))"
+  processes="$(stop_tree $(jobs -pr))"
   # SIGTERM first, so that a hook can tidy up; a stopped process takes it when it continues.
   kill -TERM $processes 2>/dev/null
   kill -CONT $processes 2>/dev/null
   within "$INTERRUPT_LIMIT" clean_phone interrupted ||
     say "==> $SERIAL did not answer in time: its next --serial run removes what is left on it"
-  kill -KILL $processes 2>/dev/null
+  # Listed again, for what a hook started when it got SIGTERM. If the hook has ended, its children have another
+  # parent, but still its process group; only a process that also left that group is missed.
+  kill -KILL $processes $(stop_tree $processes) 2>/dev/null
+  [ -z "$HOOK_GROUP" ] || kill -KILL -- "-$HOOK_GROUP" 2>/dev/null
   rm -f "$RUN_DIR/.answer"
   trap - "$1"
   kill -s "$1" $$
@@ -849,6 +852,7 @@ measure_serial() {
   PHONE_NOTE=""
   PULL_NOTE=""
   PHONE_SDK=0
+  HOOK_GROUP=""
   # Before the first adb call: a script that dies of a signal by default leaves its adb behind.
   trap 'interrupt_serial TERM' TERM
   trap 'interrupt_serial INT' INT
@@ -883,8 +887,13 @@ measure_serial() {
 
   if [ -n "$PRE_RUN_HOOK" ]; then
     say "==> Pre-run hook for $label ($SERIAL)"
+    # Job control gives the hook a process group of its own, so that an interrupt can end all of it.
+    set -m
     (call_pre_run_hook "$SERIAL" "$label") </dev/null &
-    wait $! || rc=$?
+    HOOK_GROUP=$!
+    set +m
+    wait "$HOOK_GROUP" || rc=$?
+    HOOK_GROUP=""
     case "$rc" in
       0) ;;
       "$EXIT_SKIP")

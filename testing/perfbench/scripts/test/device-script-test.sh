@@ -1036,7 +1036,8 @@ left_behind() {
   done
   printf '%s' "$left"
 }
-# interrupt_at <signal> <regex>: runs FAKE0001, sends the signal once an adb call matches, and waits. Sets RC,
+# interrupt_at <signal> <regex> [second signal]: runs FAKE0001, sends the signal once an adb call matches, a second
+# one after a second when given, and waits. Sets RC,
 # TOOK (whole seconds), CLEANUP (the adb calls after the signal) and LEFT (see left_behind).
 interrupt_at() {
   local tries=0 pid call run watchdog
@@ -1052,6 +1053,7 @@ interrupt_at() {
   : >"$STUB_DIR/adb.log"
   TOOK=$SECONDS
   kill -s "$1" "$run"
+  [ -z "${3:-}" ] || (sleep 1; kill -s "$3" "$run") &
   # A script that never ends would hang these tests too.
   (sleep 15; while read -r pid call; do kill -KILL "$pid"; done <"$STUB_DIR/pids"; kill -KILL "$run") >/dev/null 2>&1 &
   watchdog=$!
@@ -1083,7 +1085,7 @@ assert_eq "none of its processes is left" "" "$LEFT"
 # The test's own adb call doesn't end just because the app was stopped.
 bundled_case serial_interrupted_with_a_stuck_test
 echo stuck >"$STUB_DIR/dev/FAKE0001/delay"
-for signal in TERM INT; do
+for signal in TERM INT HUP; do
   interrupt_at "$signal" 'am instrument'
   assert_eq "stuck test, SIG$signal: dies of the signal" "$((128 + $(kill -l "$signal")))" "$RC"
   assert_eq "stuck test, SIG$signal: cleans the phone" "$PHONE_CLEANUP" "$CLEANUP"
@@ -1106,6 +1108,16 @@ assert_eq "during the hook: dies of the signal" 143 "$RC"
 assert_eq "during the hook: cleans the phone" "$PHONE_CLEANUP" "$CLEANUP"
 assert_eq "during the hook: neither it nor its adb call is left" "" "$LEFT"
 
+# A hook that tidies up on SIGTERM may start another adb call, and may be gone before that call is.
+for tidy in 'adb -s "$1" shell echo tidy; exit 1' 'adb -s "$1" shell echo tidy & exit 1'; do
+  printf '#!/usr/bin/env bash\ntrap '"'%s'"' TERM\nadb -s "$1" shell echo staged\nsleep 60\n' "$tidy" >"$CASE_DIR/$HOOK_NAME"
+  echo 'echo (staged|tidy)' >"$STUB_DIR/dev/FAKE0001/hang"
+  interrupt_at TERM 'echo staged'
+  assert_eq "a hook that traps SIGTERM ($tidy): dies of the signal" 143 "$RC"
+  assert_contains "a hook that traps SIGTERM ($tidy): tidies up" "$CLEANUP" "shell echo tidy"
+  assert_eq "a hook that traps SIGTERM ($tidy): nothing is left" "" "$LEFT"
+done
+
 # A question to the phone that gets no answer must not hold the signal up.
 for question in 'get-state' 'KEYCODE_WAKEUP' 'getprop ro.product.model' 'getprop ro.product.cpu.abilist' 'shell date'; do
   bundled_case "serial_interrupted_at_$(printf '%s' "$question" | tr -c 'A-Za-z0-9\n' '_')"
@@ -1122,10 +1134,12 @@ bundled_case serial_interrupted_with_a_stalled_adb
 echo stuck >"$STUB_DIR/dev/FAKE0001/delay"
 for stalled in 'force-stop com.example.app$' 'uninstall'; do
   hang_after_launch "$stalled"
-  interrupt_at TERM 'am instrument'
+  # A second signal, as from an impatient caller, must not cut the cleanup short or change how the run ends.
+  interrupt_at TERM 'am instrument' INT
   assert_eq "adb stalled at $stalled: dies of the signal" 143 "$RC"
   if [ "$TOOK" -lt 10 ]; then ok; else bad "adb stalled at $stalled: took $TOOK s"; fi
   assert_eq "adb stalled at $stalled: nothing is left" "" "$LEFT"
+  assert_eq "adb stalled at $stalled: is interrupted once" 1 "$(grep -c '==> Interrupted' "$CASE_DIR/1.log")"
   assert_contains "adb stalled at $stalled: says so" "$(cat "$CASE_DIR/1.log")" "did not answer in time"
 done
 
