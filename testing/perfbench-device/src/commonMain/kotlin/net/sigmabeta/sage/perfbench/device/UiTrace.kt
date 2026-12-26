@@ -6,8 +6,8 @@ package net.sigmabeta.sage.perfbench.device
  *
  * The default asks for `track_event` with no producer filter, so every process on the phone that embeds
  * the Perfetto SDK takes part in the session. Before v49, Perfetto also waits for one that Android has
- * frozen, which can't answer: each trace start then takes 30 s (`perfetto --background-wait` gives up with
- * exit code 2, and the library carries on) and each stop about 7 s. The frame metrics read the
+ * frozen, which can't answer: each trace start then takes 30 s where the library passes
+ * `perfetto --background-wait` (not on API 30–32), and each stop about 7 s. The frame metrics read the
  * SurfaceFlinger frame timeline and ftrace, and a trace section is an ftrace slice, so none of them needs it.
  *
  * A caller-supplied config costs two of the library's options, both off unless an instrumentation argument

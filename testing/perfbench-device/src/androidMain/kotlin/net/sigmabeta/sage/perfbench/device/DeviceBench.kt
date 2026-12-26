@@ -168,7 +168,7 @@ class DeviceBench(
             compilationMode = CompilationMode.DEFAULT,
             iterations = iterations,
             // The library's default without track_event: a frozen app that serves it otherwise holds
-            // up every trace start by 30 s on an older Perfetto (see uiTraceConfig).
+            // up trace starts on an older Perfetto (see uiTraceConfig).
             experimentalConfig = ExperimentalConfig(
                 perfettoConfig = PerfettoConfig.Text(
                     uiTraceConfig(
