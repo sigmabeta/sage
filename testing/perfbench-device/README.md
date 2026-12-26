@@ -32,7 +32,7 @@ be unit-tested on the JVM without a device; the driver lives in `androidMain`.
 | App description | `BenchApp` (package, scheme, launch extras, Fixture hash, provenance), `StartPoint`, `launchCommand` | yes |
 | Scenarios | `UiSpec`, `StartupSpec`, `Ready`, `Seed` | (data) |
 | Driver | `DeviceBench` (`ui(specs)`, `startup(specs)`) | device |
-| Gestures | `Gestures`, `ScrollerFinder`, `Stroke`, `outAndBack`, `StrokeDirection`, `ScrollerKind` | strokes: yes |
+| Gestures | `Gestures`, `ScrollerFinder`, `Stroke`, `outAndBack`, `StrokeDirection`, `ScrollerKind` | strokes and their touch events: yes |
 | Reveals | `Gestures.reveal`, `Reveal`, `UndoOutcome`, `placementOf`, `Placement`, `RevealView` | yes |
 | Position checks | `Position`, `Label`, `Bounds`, `positionOf`, `positionDiff`, `returnShift`, `RETURN_SHIFT_TOLERANCE_PX`, `checkReturned`, `SettleTracker` | yes |
 | Metrics | `RawMetrics`, `uiMeasurement`, `startupMeasurement` (percentiles come from perfbench-core) | yes |
@@ -213,13 +213,19 @@ Each cost a device run to find.
 - **Portrait lock.** Auto-rotate off and the natural rotation, held for the test. UiAutomation restores the
   rotation state it saw at connect when it disconnects, so the device script locks the phone from the host
   before the instrumentation starts as well.
-- **No-fling strokes.** `UiObject2.scroll` at a constant speed holds still before lifting, so nothing flings.
+- **No-fling strokes.** A stroke drags at a constant speed and holds still before lifting, so nothing flings.
   `device.drag` flings and the next drag catches the list at a random offset (frame counts varied by up to
   45% between nightlies); a fling at the end of a screen times out without moving.
+- **No wait for a scroll event.** The drag has the points, timing and hold of `UiObject2.scroll`, but the
+  library sends the touch events itself: `scroll` then waits up to 1 s for an accessibility scroll event,
+  and on a measured phone none ever arrived, so every stroke cost the full second. That second also let a
+  pager snap and an overscroll release finish, so a stroke now waits a fixed 500 ms after the lift instead
+  (the last frame came up to 312 ms after it). It does not poll the screen, which would run on the app's
+  main thread inside the measured window. A refused touch event cancels the pointer and fails the Scenario.
 - **Return strokes overshoot** (0.6 out, 0.8 back by default) so they stop against the start edge: equal
   strokes are not quite symmetric. Every cycle must end where it started (to within the 1 px shift the
   position check allows) or the Scenario fails.
-- **`Direction` names the content, not the finger** for `scroll`; `swipe` is the reverse.
+- **`StrokeDirection` names the content, not the finger.** `DOWN` moves toward the end of a list, so the finger goes up.
 - **Shell launch.** `am start -W` instead of `startActivityAndWait` for deep links: the latter polls
   `dumpsys gfxinfo` for a new frame and fails on devices that never report one. Quotes around the URI are
   not stripped by `executeShellCommand`, so the URI is unquoted.
