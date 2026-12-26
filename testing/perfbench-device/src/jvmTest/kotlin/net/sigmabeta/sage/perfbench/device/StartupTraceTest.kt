@@ -11,7 +11,7 @@ class StartupTraceTest {
     private val config = startupTraceConfig("com.example.app.benchmark")
 
     @Test
-    fun matchesTheLibraryDefaultConfigExactly() {
+    fun recordsExactlyTheExpectedConfig() {
         assertEquals(EXPECTED_CONFIG, config)
     }
 
@@ -38,6 +38,13 @@ class StartupTraceTest {
     }
 
     private companion object {
+        /**
+         * What the startup metric needs from it:
+         * - `am` has the launching, activityResume and reportFullyDrawn slices; `view` and `gfx` have doFrame
+         *   and DrawFrame.
+         * - The task events name threads that start during the trace, as in a cold launch.
+         * - The start scan with thread names covers a warm launch, whose RenderThread already exists.
+         */
         val EXPECTED_CONFIG = """
             buffers { size_kb: 32768 fill_policy: RING_BUFFER }
             buffers { size_kb: 4096 fill_policy: RING_BUFFER }
