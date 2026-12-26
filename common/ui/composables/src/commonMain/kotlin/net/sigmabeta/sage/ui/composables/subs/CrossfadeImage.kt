@@ -567,7 +567,7 @@ fun ErrorImage(
             colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.error),
             contentDescription = contentDescription,
             contentScale = ContentScale.Fit,
-            modifier = modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize(),
         )
 
         val errorContainer = MaterialTheme.colorScheme.errorContainer

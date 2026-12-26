@@ -20,7 +20,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
@@ -41,7 +43,9 @@ import kotlin.test.assertTrue
  * In a square frame an icon fills the padded frame whether it is cropped or fitted, so a square one,
  * drawn here with the layers spelled out, is the reference: the stand-in must match it in a square
  * frame, and in a tall or wide frame must show exactly that square in the middle with plain background
- * beyond it. The density is pinned so that every frame is a whole number of pixels on a device too.
+ * beyond it. A modifier the caller hands the error image applies to it as a whole, once.
+ *
+ * The density is pinned so that every frame is a whole number of pixels on a device too.
  */
 @OptIn(ExperimentalTestApi::class)
 class StandInImageScaleTest {
@@ -61,6 +65,45 @@ class StandInImageScaleTest {
             reference = { SquareError() },
             standIn = { ErrorImage(Icon.Album, contentDescription = null, Modifier.fillMaxSize()) },
         )
+    }
+
+    @Test
+    fun `a caller's padding shrinks the error image as a whole`() = runComposeUiTest {
+        renderErrorWith(Modifier.padding(INSET.dp), referenceSize = SHORT - 2 * INSET)
+
+        val expected = pixels("reference", SHORT - 2 * INSET, SHORT - 2 * INSET)
+        assertSquareAt(expected, CALLER_COLOR, pixels("frame", SHORT, SHORT), INSET, INSET, "padded")
+    }
+
+    @Test
+    fun `a caller's background stays behind the error image`() = runComposeUiTest {
+        renderErrorWith(Modifier.background(CALLER_COLOR), referenceSize = SHORT)
+
+        val expected = pixels("reference", SHORT, SHORT)
+        assertSquareAt(expected, CALLER_COLOR, pixels("frame", SHORT, SHORT), 0, 0, "coloured")
+    }
+
+    @Test
+    fun `a caller's tag is on the error image once`() = runComposeUiTest {
+        renderErrorWith(Modifier.testTag("caller"), referenceSize = SHORT)
+
+        onAllNodesWithTag("caller", useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    /** The error image given [modifier], in a square [CALLER_COLOR] frame, beside its reference. */
+    private fun ComposeUiTest.renderErrorWith(modifier: Modifier, referenceSize: Int) {
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                MaterialTheme {
+                    Row {
+                        Box(Modifier.size(referenceSize.dp).testTag("reference")) { SquareError() }
+                        Box(Modifier.size(SHORT.dp).background(CALLER_COLOR).testTag("frame")) {
+                            ErrorImage(Icon.Album, contentDescription = null, modifier)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun ComposeUiTest.assertKeepsItsShape(
@@ -169,6 +212,10 @@ class StandInImageScaleTest {
     private companion object {
         const val SHORT = 60
         const val LONG = 200
+        const val INSET = 10
         const val CHANNEL_TOLERANCE = 0.02f
+
+        /** A colour no stand-in draws. */
+        val CALLER_COLOR = Color(0xFFFF00FF)
     }
 }
