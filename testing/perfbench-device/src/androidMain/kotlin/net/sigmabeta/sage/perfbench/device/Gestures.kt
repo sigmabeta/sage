@@ -17,9 +17,11 @@ private const val GESTURE_MARGIN_DIVISOR = 10
 
 /**
  * How long a stroke waits after the lift, so a pager finishes its snap and a list its overscroll
- * release before the next stroke or position check. On the measured phones the last frame came within
- * about 370 ms of the lift. A fixed time rather than a check of the screen: reading the accessibility
- * tree runs on the app's main thread, and would add work to the measured window.
+ * release before the next stroke or position check. On two phones the frames that followed a lift
+ * without a 100 ms break ended within 363 ms. On a Fire tablet a list drew for up to 631 ms, longer
+ * than this wait: its position had stopped changing, and the next touch came later still only because
+ * finding the scroller takes time. A fixed time rather than a check of the screen: reading the
+ * accessibility tree runs on the app's main thread, and would add work to the measured window.
  */
 private const val STROKE_SETTLE_MS = 500L
 
@@ -55,7 +57,7 @@ class Gestures(
     /** Whether an unreadable system window list has already been logged: once per run is enough. */
     private var windowReadFailed = false
 
-    /** One no-fling [stroke] on a freshly resolved [scroller], then waits for the screen to settle. */
+    /** One no-fling [stroke] on a freshly resolved [scroller], then a fixed wait and [UiDevice.waitForIdle]. */
     fun stroke(scroller: ScrollerKind, stroke: Stroke) {
         // Only the lookup is retried on a stale node: once touches are sent nothing repeats the stroke.
         val bounds = withScroller(scroller) { it.visibleBounds.toBounds() }

@@ -43,8 +43,8 @@ internal class TouchInjector {
 
     /**
      * Injects [event] without waiting for the app to handle it. UiAutomator reads the service info
-     * before every event it injects, a call to the system server: without the same read a drag ran
-     * about 9% faster on a measured phone, and the frame counts dropped 3% against earlier results.
+     * before every event it injects, a call to the system server: without the same read a drag ran 6
+     * to 10% faster on a measured phone, depending on the Scenario, and drew about 3% fewer frames.
      */
     private fun send(event: MotionEvent): Boolean {
         val automation = instrumentation.uiAutomation
