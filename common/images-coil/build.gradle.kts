@@ -22,6 +22,16 @@ kotlin {
                 api(projects.common.analytics)
             }
         }
+        // The browser loader. The JS source set exists only in a build with `-Psage.js=true`.
+        if (providers.gradleProperty("sage.js").orNull.toBoolean()) {
+            named("jsMain") {
+                dependencies {
+                    // buildWebImageLoader takes the app's HttpClient.
+                    api(libs.ktor.client.core)
+                    implementation(libs.coil.kt.ktor3)
+                }
+            }
+        }
         // Not commonTest: this module brings Compose, whose Skiko the Node test runner cannot load.
         named("jvmSharedTest") {
             dependencies {
