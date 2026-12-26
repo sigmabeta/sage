@@ -794,6 +794,21 @@ run_wrapper --serial FAKE0001
 assert_eq "a phone with no APK of its ABI exit" 1 "$RC"
 assert_contains "…says so" "$OUTPUT" "the app has no APK for this phone's ABI"
 
+bundled_case serial_unreadable_phone
+touch "$STUB_DIR/dev/FAKE0001/abilist_error"
+run_wrapper --serial FAKE0001
+assert_eq "unreadable ABI list exit" 1 "$RC"
+assert_contains "unreadable ABI list: the reason" "$OUTPUT" "$BASE_LABEL: no ui result — cannot read the phone's ABI list"
+: >"$STUB_DIR/dev/FAKE0001/abi"
+run_wrapper --serial FAKE0001
+assert_eq "unreadable ABI exit" 1 "$RC"
+assert_contains "unreadable ABI: the reason" "$OUTPUT" "error: FAKE0001: cannot read its ABI"
+: >"$STUB_DIR/dev/FAKE0001/model"
+run_wrapper --serial FAKE0001
+assert_eq "unreadable model exit" 1 "$RC"
+assert_contains "unreadable model: the reason" "$OUTPUT" "error: FAKE0001: cannot read its model"
+assert_not_contains "nothing is installed on an unreadable phone" "$(cat "$STUB_DIR/adb.log")" " install "
+
 bundled_case serial_folder_name
 add_device "192.168.0.9:5555" "Fake Phone 1" arm64-v8a
 run_wrapper --serial 192.168.0.9:5555 --iterations 2

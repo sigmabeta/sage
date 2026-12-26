@@ -620,14 +620,19 @@ interrupt_serial() {
   exit "$EXIT_FAIL"
 }
 
-# The app APK AGP would install on this phone: of those whose ABI it supports, the highest version code,
-# then its first ABI's own APK, then the universal one. Like AGP, it asks for the full list of ABIs, which
-# names the 32-bit ones of a 64-bit phone too, and for the two older properties only without a list.
-app_apk_for_phone() {
+# The phone's ABIs, comma-separated, or nothing when it doesn't answer. Like AGP, it asks for the full list, which
+# names the 32-bit ones of a 64-bit phone too, and for the two older properties only when there is no list.
+phone_abis() {
   local abis
-  abis="$(phone_property ro.product.cpu.abilist)"
+  abis="$(phone_property ro.product.cpu.abilist)" || return
   [ -n "$abis" ] || abis="$(phone_property ro.product.cpu.abi),$(phone_property ro.product.cpu.abi2)"
-  jq -r --arg abis "$abis" '
+  [ "$abis" = , ] || printf '%s' "$abis"
+}
+
+# The app APK AGP would install on this phone: of those whose ABI it supports, the highest version code,
+# then its first ABI's own APK, then the universal one. $1 is what phone_abis printed.
+app_apk_for_phone() {
+  jq -r --arg abis "$1" '
     ($abis | split(",") | map(select(length > 0))) as $phone
     | [ .appApks[]
         | . + {order: (if .abi == null then 0.5 else .abi as $abi | $phone | index($abi) end)}
@@ -682,8 +687,12 @@ run_tests_on_phone() {
 
   [ "$PHONE_SDK" -lt 33 ] || on_phone shell settings put global verifier_verify_adb_installs 0
   [ "$PHONE_SDK" -lt 35 ] || on_phone shell am set-debug-app "$target"
-  ask app_apk_for_phone
-  apk="$ANSWER"
+  ask phone_abis
+  if [ -z "$ANSWER" ]; then
+    PHONE_NOTE="cannot read the phone's ABI list"
+    return
+  fi
+  apk="$(app_apk_for_phone "$ANSWER")"
   if [ -z "$apk" ]; then
     PHONE_NOTE="the app has no APK for this phone's ABI"
     return
@@ -858,6 +867,11 @@ measure_serial() {
   case "$ANSWER" in *[!0-9]*) PHONE_USER="" ;; *) PHONE_USER="$ANSWER" ;; esac
   ask device_label_for "$SERIAL"
   label="$ANSWER"
+  # The label is <model>-<abi>: an empty half is a question the phone didn't answer.
+  case "$label" in
+    -*) die "$SERIAL: cannot read its model" ;;
+    *-) die "$SERIAL: cannot read its ABI" ;;
+  esac
   say "${B}On-device $AXIS benchmark${Z} — 1 device(s): $SERIAL"
 
   ready_phone "$SERIAL" &
