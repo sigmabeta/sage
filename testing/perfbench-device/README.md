@@ -219,12 +219,12 @@ Each cost a device run to find.
 - **No wait for a scroll event.** The drag has the points, timing and hold of `UiObject2.scroll`, but the
   library sends the touch events itself: `scroll` then waits up to 1 s for an accessibility scroll event,
   and on a measured phone none ever arrived, so every stroke cost the full second. That second also let a
-  pager snap and an overscroll release finish, so a stroke now waits a fixed 500 ms after the lift instead,
-  then for UiAutomator's idle. On two phones the frames that followed a lift without a 100 ms break ended
-  within 363 ms; on a Fire tablet a pager's ended within 353 ms, but a list drew for up to 631 ms. There the
-  list's position had stopped changing, and the next touch came at least 18 ms after the last frame, because
-  finding the scroller takes time. The library does not poll the screen, which would run on the app's main
-  thread inside the measured window. It also reads the service info before every touch event, as UiAutomator
+  pager snap and an overscroll release finish, so a stroke now waits a fixed 750 ms after the lift instead,
+  then for UiAutomator's idle. The slowest device measured sets that time: on a Fire tablet a list drew
+  unbroken frames (no 100 ms gap) for up to 631 ms after the lift, and a touch that cut them short would
+  change the frame count without failing the return check. Its pager was done within 353 ms, and two phones
+  within 363 ms. The library does not poll the screen, which would run on the app's main thread inside the
+  measured window. It also reads the service info before every touch event, as UiAutomator
   does: without that call a drag ran 6 to 10% faster, depending on the Scenario, and drew about 3% fewer
   frames. A refused touch event cancels the pointer and fails the Scenario.
 - **Return strokes overshoot** (0.6 out, 0.8 back by default) so they stop against the start edge: equal

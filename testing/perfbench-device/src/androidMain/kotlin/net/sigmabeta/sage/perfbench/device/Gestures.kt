@@ -17,13 +17,13 @@ private const val GESTURE_MARGIN_DIVISOR = 10
 
 /**
  * How long a stroke waits after the lift, so a pager finishes its snap and a list its overscroll
- * release before the next stroke or position check. On two phones the frames that followed a lift
- * without a 100 ms break ended within 363 ms. On a Fire tablet a list drew for up to 631 ms, longer
- * than this wait: its position had stopped changing, and the next touch came later still only because
- * finding the scroller takes time. A fixed time rather than a check of the screen: reading the
- * accessibility tree runs on the app's main thread, and would add work to the measured window.
+ * release before the next stroke or position check. The slowest device measured sets it: on a Fire
+ * tablet a list drew unbroken frames (no 100 ms gap) for up to 631 ms after the lift, and a touch
+ * that cut them short would change the frame count. Two phones were done within 363 ms. A fixed time
+ * rather than a check of the screen: reading the accessibility tree runs on the app's main thread,
+ * and would add work to the measured window.
  */
-private const val STROKE_SETTLE_MS = 500L
+private const val STROKE_SETTLE_MS = 750L
 
 private val ANY_TEXT: Pattern = Pattern.compile(".+")
 
