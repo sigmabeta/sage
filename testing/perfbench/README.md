@@ -154,7 +154,8 @@ exit 2 and names the fix. The setup hook runs for that phone only, never for `--
 `<out-dir>`.
 
 SIGTERM, SIGINT or SIGHUP stops the tests on the phone, removes both apps and ends the script's adb processes; the script
-then dies of that signal. After a kill it can't handle, the next `--serial` run for that phone removes what was left.
+then dies of that signal. That takes about 8 seconds at most, even when adb stalls. After such a stall, or a kill it can't
+handle, the next `--serial` run for that phone removes what was left.
 
 `device-common.sh` has the literal line `PERFBENCH_PER_DEVICE=1`, so a runner can tell from the text that both modes exist.
 
@@ -214,7 +215,7 @@ measured, one device with no result, a failing benchmark task whose results are 
 (including options the script no longer takes). **Direct:** the one `measured`
 line per device, `--scenario`, `--iterations`, the wrapper variables (including old ones that are now
 ignored), the one-phone modes (the adb calls and their order, each kind of failure, two overlapping
-phones, an interrupt), the minimal wrapper the README documents (run as written, and checked against the farm
+phones, interrupts at each stage and with a stalled adb), the minimal wrapper the README documents (run as written, and checked against the farm
 runner's source-line pattern), the defaults `ROOT`, `BENCHMARK_TASK` and `ADDITIONAL_OUT` fill in,
 and the setup hook (its order, arguments and environment, failure and skip handling, paths with
 spaces, a stdin-reading `adb`, and that nothing runs for a refused run).

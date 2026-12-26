@@ -85,7 +85,8 @@
 #                         additional-output/     everything else the tests wrote (traces, messages)
 #                       With --scenario they go to scenario-<id>/ in there. The hook's <out-dir> is the
 #                       same directory. SIGTERM, SIGINT or SIGHUP stops the tests on the phone and
-#                       uninstalls both apps before the script ends.
+#                       uninstalls both apps before the script ends, within about 8 seconds: if adb
+#                       stalls, the phone's next --serial run removes what was left.
 # The output lines and exit codes are those of a run on every device; --serial exits 3 when its phone is
 # not attached. A runner reads the next line, as text, to know that this file has both modes.
 PERFBENCH_PER_DEVICE=1
@@ -524,7 +525,16 @@ on_phone() {
 
 # What adb said last about the command on_phone ran last, for a reason.
 phone_error() {
-  awk '/^\+ adb /{ last = ""; next } /[^ \t\r]/{ last = $0 } END { print last }' "$RUN_DIR/run.log" | tr -d '\r' | cut -c1-200
+  awk '/^\+ adb /{ last = ""; next } /[^ \t\r]/{ last = $0 } END { print (last == "" ? "adb gave no reason" : last) }' "$RUN_DIR/run.log" | tr -d '\r' | cut -c1-200
+}
+
+# Runs a command that asks the phone something and puts what it printed in ANSWER. In the background, as in
+# on_phone: a question the phone never answers must not hold up a signal.
+ask() {
+  "$@" </dev/null >"$RUN_DIR/.answer" 2>/dev/null &
+  wait $!
+  ANSWER="$(tr -d '\r' <"$RUN_DIR/.answer")"
+  rm -f "$RUN_DIR/.answer"
 }
 
 phone_property() { bounded_probe adb -s "$SERIAL" shell getprop "$1" 2>/dev/null | tr -d '\r'; }
@@ -548,22 +558,46 @@ remove_apps() {
   on_phone uninstall "$TEST_PACKAGE"
 }
 
-kill_tree() {
-  local child
-  for child in $(pgrep -P "$1"); do kill_tree "$child"; done
-  kill "$1" 2>/dev/null
+# Stops (SIGSTOP) each process given and everything under it, and prints their ids. A parent is stopped before
+# its children are listed, so it can't start another one in between.
+stop_tree() {
+  local pid
+  for pid; do
+    kill -STOP "$pid" 2>/dev/null || continue
+    echo "$pid"
+    stop_tree $(pgrep -P "$pid")
+  done
 }
 
+# How long an interrupted --serial run may spend on the phone, in seconds. Callers give a script about 10
+# before they kill it.
+INTERRUPT_LIMIT=8
+
 # SIGTERM, SIGINT or SIGHUP during a --serial run: ends this script's adb children and the tests on the
-# phone, then dies of the same signal, so the caller sees an interrupted run and not a failed one.
+# phone, then dies of the same signal, so the caller sees an interrupted run and not a failed one. An adb that
+# stalls is given up on after INTERRUPT_LIMIT; the phone's next --serial run cleans up what was left.
 interrupt_serial() {
-  local pid
+  local began=$SECONDS processes cleanup
   trap '' TERM INT HUP
   say "==> Interrupted (SIG$1): stopping the tests on $SERIAL"
-  for pid in $(jobs -p); do kill_tree "$pid"; done
-  stop_tests
-  remove_apps
-  [ "$PHONE_SDK" -lt 35 ] || on_phone shell am clear-debug-app
+  processes="$(stop_tree $(jobs -p))"
+  # SIGTERM first, so that a hook can tidy up; a stopped process takes it when it continues.
+  kill -TERM $processes 2>/dev/null
+  kill -CONT $processes 2>/dev/null
+  (
+    stop_tests
+    remove_apps
+    [ "$PHONE_SDK" -lt 35 ] || on_phone shell am clear-debug-app
+  ) &
+  cleanup=$!
+  while kill -0 "$cleanup" 2>/dev/null && [ $((SECONDS - began)) -lt "$INTERRUPT_LIMIT" ]; do sleep 0.2; done
+  if kill -0 "$cleanup" 2>/dev/null; then
+    say "==> $SERIAL did not answer in time: its next --serial run removes what is left on it"
+    processes="$processes $(stop_tree "$cleanup")"
+  fi
+  # SIGKILL, because what this handler started ignores the signals it ignores.
+  kill -KILL $processes 2>/dev/null
+  rm -f "$RUN_DIR/.answer"
   trap - "$1"
   kill -s "$1" $$
   exit "$EXIT_FAIL"
@@ -631,7 +665,8 @@ run_tests_on_phone() {
 
   [ "$PHONE_SDK" -lt 33 ] || on_phone shell settings put global verifier_verify_adb_installs 0
   [ "$PHONE_SDK" -lt 35 ] || on_phone shell am set-debug-app "$target"
-  apk="$(app_apk_for_phone)"
+  ask app_apk_for_phone
+  apk="$ANSWER"
   if [ -z "$apk" ]; then
     PHONE_NOTE="the app has no APK for this phone's ABI"
     return
@@ -648,9 +683,8 @@ run_tests_on_phone() {
     return
   fi
 
-  adb -s "$SERIAL" logcat -v threadtime -b main -b crash \
-    -T "$(bounded_probe adb -s "$SERIAL" shell date +%m-%d\\ %H:%M:%S.000 2>/dev/null | tr -d '\r')" \
-    </dev/null >"$RUN_DIR/logcat.txt" 2>>"$RUN_DIR/run.log" &
+  ask bounded_probe adb -s "$SERIAL" shell date +%m-%d\\ %H:%M:%S.000
+  adb -s "$SERIAL" logcat -v threadtime -b main -b crash -T "$ANSWER" </dev/null >"$RUN_DIR/logcat.txt" 2>>"$RUN_DIR/run.log" &
   logcat_pid=$!
 
   command="$(instrument_command "$phone_out")"
@@ -675,7 +709,8 @@ run_tests_on_phone() {
   on_phone pull "$phone_out" "$RUN_DIR/additional-output" ||
     PULL_NOTE="could not pull the tests' output from the phone: $(phone_error)"
   # Let the last log lines arrive before the reader goes.
-  sleep 1
+  sleep 1 &
+  wait $!
   kill "$logcat_pid" 2>/dev/null
   wait "$logcat_pid" 2>/dev/null
 }
@@ -782,28 +817,34 @@ measure_serial() {
   local label state document bad_document="" note="" rc=0
   [ -f "$BUNDLE/bundle.json" ] ||
     usage "--serial measures from a prepared bundle and there is none: run scripts/benchmark/device-$AXIS.sh --prepare first"
-  state="$(bounded_probe adb -s "$SERIAL" get-state 2>/dev/null | tr -d '\r')"
-  [ "$state" = "device" ] ||
-    skip "$SERIAL is not attached (adb state: ${state:-none}) — attach it (or fix adb authorization) and re-run"
-
   mkdir -p "$RUN_DIR" || die "cannot make the phone's folder $RUN_DIR"
-  rm -rf "$RUN_DIR/$RESULT_FILE" "$RUN_DIR/run.log" "$RUN_DIR/instrumentation.txt" "$RUN_DIR/logcat.txt" \
-    "$RUN_DIR/additional-output" || die "cannot remove the last run's files in $RUN_DIR"
   APP_PACKAGE="$(bundle_field appPackage)"
   TEST_PACKAGE="$(bundle_field testPackage)"
   PHONE_NOTE=""
   PULL_NOTE=""
-  PHONE_SDK="$(phone_property ro.build.version.sdk)"
-  case "$PHONE_SDK" in '' | *[!0-9]*) die "$SERIAL: cannot read its API level" ;; esac
-  PHONE_USER="$(bounded_probe adb -s "$SERIAL" shell am get-current-user 2>/dev/null | tr -d '\r')"
-  case "$PHONE_USER" in *[!0-9]*) PHONE_USER="" ;; esac
-  label="$(device_label_for "$SERIAL")"
-  say "${B}On-device $AXIS benchmark${Z} — 1 device(s): $SERIAL"
-
+  PHONE_SDK=0
+  # Before the first adb call: a script that dies of a signal by default leaves its adb behind.
   trap 'interrupt_serial TERM' TERM
   trap 'interrupt_serial INT' INT
   trap 'interrupt_serial HUP' HUP
-  ready_phone "$SERIAL"
+
+  ask bounded_probe adb -s "$SERIAL" get-state
+  [ "$ANSWER" = "device" ] ||
+    skip "$SERIAL is not attached (adb state: ${ANSWER:-none}) — attach it (or fix adb authorization) and re-run"
+
+  rm -rf "$RUN_DIR/$RESULT_FILE" "$RUN_DIR/run.log" "$RUN_DIR/instrumentation.txt" "$RUN_DIR/logcat.txt" \
+    "$RUN_DIR/additional-output" || die "cannot remove the last run's files in $RUN_DIR"
+  ask phone_property ro.build.version.sdk
+  case "$ANSWER" in '' | *[!0-9]*) die "$SERIAL: cannot read its API level" ;; esac
+  PHONE_SDK="$ANSWER"
+  ask bounded_probe adb -s "$SERIAL" shell am get-current-user
+  case "$ANSWER" in *[!0-9]*) PHONE_USER="" ;; *) PHONE_USER="$ANSWER" ;; esac
+  ask device_label_for "$SERIAL"
+  label="$ANSWER"
+  say "${B}On-device $AXIS benchmark${Z} — 1 device(s): $SERIAL"
+
+  ready_phone "$SERIAL" &
+  wait $!
   # AGP removes both apps when its tests end, so its next run is a fresh install. A run that was killed
   # leaves them, perhaps still running: an update would keep the old app's data and compiled code.
   stop_tests
@@ -834,8 +875,9 @@ measure_serial() {
   mkdir -p "$RUN_DIR/additional-output"
   if [ -f "$RUN_DIR/instrumentation.txt" ]; then
     note="$(instrumentation_note "$RUN_DIR/instrumentation.txt" "$RUN_DIR/additional-output")"
-    if [ -n "$note" ] && [ "$(bounded_probe adb -s "$SERIAL" get-state 2>/dev/null | tr -d '\r')" != "device" ]; then
-      note="$note — the phone is no longer attached"
+    if [ -n "$note" ]; then
+      ask bounded_probe adb -s "$SERIAL" get-state
+      [ "$ANSWER" = "device" ] || note="$note — the phone is no longer attached"
     fi
   fi
   # Tests that crashed or failed may have left their tracing running; uninstalling the apps doesn't end it.

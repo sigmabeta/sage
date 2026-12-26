@@ -917,7 +917,7 @@ rm "$STUB_DIR/dev/FAKE0001/rm_error"
 run_wrapper --serial FAKE0001
 assert_eq "no output folder exit" 1 "$RC"
 # mkdir said nothing here: the reason must not borrow what an earlier command printed.
-assert_eq "no output folder: the reason" "flag: $BASE_LABEL: no ui result — could not make the output folder on the phone: " \
+assert_eq "no output folder: the reason" "flag: $BASE_LABEL: no ui result — could not make the output folder on the phone: adb gave no reason" \
   "$(printf '%s\n' "$OUTPUT" | grep '^flag:')"
 assert_not_contains "nothing is launched without the folder" "$(cat "$STUB_DIR/adb.log")" "am instrument"
 
@@ -1000,24 +1000,113 @@ assert_contains "the first names its phone" "$(cat "$CASE_DIR/1.log")" "$BASE_LA
 assert_not_contains "the first says nothing of the other" "$(cat "$CASE_DIR/1.log")" "$FAKE2_LABEL"
 
 # -- an interrupted run ends the test on the phone ----------------------------------
-bundled_case serial_interrupted
-echo forever >"$STUB_DIR/dev/FAKE0001/delay"
-start_wrapper "$CASE_DIR/1.log" --serial FAKE0001; first=$!
-tries=0
-until grep -q 'am instrument' "$STUB_DIR/adb.log" || [ "$tries" -ge 100 ]; do sleep 0.1; tries=$((tries + 1)); done
-: >"$STUB_DIR/adb.log"
-kill -TERM "$first"
-wait "$first" 2>/dev/null
-assert_eq "an interrupted run dies of the signal" 143 $?
-assert_eq "it ends the tests, their tracing included, and removes both apps" \
-"shell am force-stop com.example.app.macro
+PHONE_CLEANUP="shell am force-stop com.example.app.macro
 shell am force-stop com.example.app
 shell pkill -f '[t]race_output.pb'
 shell pkill -f '[t]race_processor_shell -D'
 shell pkill -f '[/]media/com.example.app.macro/temporaryScript'
 uninstall com.example.app
-uninstall com.example.app.macro" "$(sed 's/^adb -s FAKE0001 //' "$STUB_DIR/adb.log")"
-assert_eq "no adb child is left" "" "$(pgrep -f "$CASE_DIR/bin/adb")"
+uninstall com.example.app.macro"
+# left_behind: the run's processes that still exist, as `<what it was>;`. A killed one may take a moment to go.
+left_behind() {
+  local pid call left tries=0
+  while :; do
+    left="$(pgrep -f "$CASE_DIR/" | sed 's/$/ under the app root;/')"
+    while read -r pid call; do
+      if kill -0 "$pid" 2>/dev/null; then left="$left$call;"; fi
+    done <"$STUB_DIR/pids"
+    [ -n "$left" ] && [ "$tries" -lt 10 ] || break
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  printf '%s' "$left"
+}
+# interrupt_at <signal> <regex>: runs FAKE0001, sends the signal once an adb call matches, and waits. Sets RC,
+# TOOK (whole seconds), CLEANUP (the adb calls after the signal) and LEFT (see left_behind).
+interrupt_at() {
+  local tries=0 pid call run watchdog
+  : >"$STUB_DIR/adb.log"
+  : >"$STUB_DIR/pids"
+  # Job control: without it a shell starts its background commands with SIGINT ignored.
+  set -m
+  start_wrapper "$CASE_DIR/1.log" --serial FAKE0001; run=$!
+  set +m
+  until grep -qE "$2" "$STUB_DIR/adb.log" || [ "$tries" -ge 100 ]; do sleep 0.1; tries=$((tries + 1)); done
+  [ "$tries" -lt 100 ] || bad "$CASE: no adb call matched '$2'"
+  sleep 0.3
+  : >"$STUB_DIR/adb.log"
+  TOOK=$SECONDS
+  kill -s "$1" "$run"
+  # A script that never ends would hang these tests too.
+  (sleep 15; while read -r pid call; do kill -KILL "$pid"; done <"$STUB_DIR/pids"; kill -KILL "$run") >/dev/null 2>&1 &
+  watchdog=$!
+  wait "$run" 2>/dev/null
+  RC=$?
+  kill "$watchdog" $(pgrep -P "$watchdog") 2>/dev/null
+  wait "$watchdog" 2>/dev/null
+  TOOK=$((SECONDS - TOOK))
+  CLEANUP="$(sed 's/^adb -s FAKE0001 //' "$STUB_DIR/adb.log")"
+  LEFT="$(left_behind)"
+  while read -r pid call; do kill -KILL "$pid" 2>/dev/null; done <"$STUB_DIR/pids"
+}
+
+bundled_case serial_interrupted
+echo forever >"$STUB_DIR/dev/FAKE0001/delay"
+interrupt_at TERM 'am instrument'
+assert_eq "an interrupted run dies of the signal" 143 "$RC"
+assert_eq "it ends the tests, their tracing included, and removes both apps" "$PHONE_CLEANUP" "$CLEANUP"
+assert_eq "none of its processes is left" "" "$LEFT"
+
+# The test's own adb call doesn't end just because the app was stopped.
+bundled_case serial_interrupted_with_a_stuck_test
+echo stuck >"$STUB_DIR/dev/FAKE0001/delay"
+for signal in TERM INT; do
+  interrupt_at "$signal" 'am instrument'
+  assert_eq "stuck test, SIG$signal: dies of the signal" "$((128 + $(kill -l "$signal")))" "$RC"
+  assert_eq "stuck test, SIG$signal: cleans the phone" "$PHONE_CLEANUP" "$CLEANUP"
+  assert_eq "stuck test, SIG$signal: nothing is left" "" "$LEFT"
+done
+
+bundled_case serial_interrupted_during_an_install
+echo '^install .*test.apk' >"$STUB_DIR/dev/FAKE0001/hang"
+interrupt_at TERM 'install .*test.apk'
+assert_eq "during an install: dies of the signal" 143 "$RC"
+assert_eq "during an install: cleans the phone" "$PHONE_CLEANUP" "$CLEANUP"
+assert_eq "during an install: nothing is left" "" "$LEFT"
+
+hook_case serial_interrupted_during_the_hook
+one_phone
+run_wrapper --prepare
+echo 'echo staged' >"$STUB_DIR/dev/FAKE0001/hang"
+interrupt_at TERM 'echo staged'
+assert_eq "during the hook: dies of the signal" 143 "$RC"
+assert_eq "during the hook: cleans the phone" "$PHONE_CLEANUP" "$CLEANUP"
+assert_eq "during the hook: neither it nor its adb call is left" "" "$LEFT"
+
+# A question to the phone that gets no answer must not hold the signal up.
+for question in 'get-state' 'KEYCODE_WAKEUP' 'getprop ro.product.model' 'getprop ro.product.cpu.abilist' 'shell date'; do
+  bundled_case "serial_interrupted_at_$(printf '%s' "$question" | tr -c 'A-Za-z0-9\n' '_')"
+  echo "$question" >"$STUB_DIR/dev/FAKE0001/hang"
+  interrupt_at TERM "$question"
+  assert_eq "stalled at '$question': dies of the signal" 143 "$RC"
+  assert_eq "stalled at '$question': cleans the phone" "$PHONE_CLEANUP" "$CLEANUP"
+  assert_eq "stalled at '$question': nothing is left" "" "$LEFT"
+done
+
+# The caller kills the script 10 seconds after its signal, so an adb that never answers must not hold it longer.
+bundled_case serial_interrupted_with_a_stalled_adb
+echo stuck >"$STUB_DIR/dev/FAKE0001/delay"
+for stalled in 'force-stop com.example.app$' 'uninstall'; do
+  rm -f "$STUB_DIR/dev/FAKE0001/hang"
+  # Only once the run is under way: it makes the same calls before it installs.
+  (until grep -q 'am instrument' "$STUB_DIR/adb.log"; do sleep 0.1; done; echo "$stalled" >"$STUB_DIR/dev/FAKE0001/hang") &
+  : >"$STUB_DIR/adb.log"
+  interrupt_at TERM 'am instrument'
+  assert_eq "adb stalled at $stalled: dies of the signal" 143 "$RC"
+  if [ "$TOOK" -lt 10 ]; then ok; else bad "adb stalled at $stalled: took $TOOK s"; fi
+  assert_eq "adb stalled at $stalled: nothing is left" "" "$LEFT"
+  assert_contains "adb stalled at $stalled: says so" "$(cat "$CASE_DIR/1.log")" "did not answer in time"
+done
 
 new_case help_names_the_per_device_modes
 run_wrapper -h
