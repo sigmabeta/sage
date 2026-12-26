@@ -30,15 +30,11 @@ val STARTUP_TRACE_DATA_SOURCES = listOf("linux.ftrace", "linux.process_stats")
  * nothing.
  */
 fun startupTraceConfig(targetPackage: String): String {
-    require(PACKAGE_NAME.matches(targetPackage)) { "Not an Android package name: '$targetPackage'" }
+    requirePackageName(targetPackage)
     val (ftrace, processStats) = STARTUP_TRACE_DATA_SOURCES
-    val ftraceEvents = PROCESS_TRACKING_EVENTS.joinToString(" ") { """ftrace_events: "$it"""" }
-    val categories = STARTUP_ATRACE_CATEGORIES.joinToString(" ") { """atrace_categories: "$it"""" }
-    // The file cadence and stop timeout are the library's own: dump to file before the ring buffer can
-    // wrap, and stop quickly when a data source is slow to acknowledge the stop.
-    return """
-        buffers { size_kb: $MAIN_BUFFER_KB fill_policy: RING_BUFFER }
-        buffers { size_kb: $PROCESS_BUFFER_KB fill_policy: RING_BUFFER }
+    val ftraceEvents = repeatedField("ftrace_events", PROCESS_TRACKING_EVENTS)
+    val categories = repeatedField("atrace_categories", STARTUP_ATRACE_CATEGORIES)
+    val dataSources = """
         data_sources {
           config {
             name: "$ftrace"
@@ -57,11 +53,8 @@ fun startupTraceConfig(targetPackage: String): String {
             }
           }
         }
-        write_into_file: true
-        file_write_period_ms: $FILE_WRITE_PERIOD_MS
-        flush_period_ms: $FLUSH_PERIOD_MS
-        data_source_stop_timeout_ms: $STOP_TIMEOUT_MS
-    """.trimIndent() + "\n"
+    """.trimIndent()
+    return perfettoTextConfig(listOf(dataSources))
 }
 
 /**
@@ -70,20 +63,3 @@ fun startupTraceConfig(targetPackage: String): String {
  * on every API level the macrobenchmark library supports.
  */
 private val STARTUP_ATRACE_CATEGORIES = listOf("am", "dalvik", "gfx", "input", "res", "view", "wm")
-
-/** Process tracking, so slices on short-lived and freshly started threads keep their names. */
-private val PROCESS_TRACKING_EVENTS = listOf(
-    "task/task_newtask",
-    "task/task_rename",
-    "sched/sched_process_exit",
-    "sched/sched_process_free",
-)
-
-private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
-
-private const val MAIN_BUFFER_KB = 32_768
-private const val PROCESS_BUFFER_KB = 4_096
-private const val PROC_STATS_POLL_MS = 10_000
-private const val FILE_WRITE_PERIOD_MS = 2_500
-private const val FLUSH_PERIOD_MS = 5_000
-private const val STOP_TIMEOUT_MS = 2_500

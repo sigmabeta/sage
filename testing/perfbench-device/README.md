@@ -37,6 +37,7 @@ be unit-tested on the JVM without a device; the driver lives in `androidMain`.
 | Position checks | `Position`, `Label`, `Bounds`, `positionOf`, `positionDiff`, `returnShift`, `RETURN_SHIFT_TOLERANCE_PX`, `checkReturned`, `SettleTracker` | yes |
 | Metrics | `RawMetrics`, `uiMeasurement`, `startupMeasurement` (percentiles come from perfbench-core) | yes |
 | Startup trace | `startupTraceConfig`, `STARTUP_TRACE_DATA_SOURCES` (the Perfetto config a startup Scenario records with) | yes |
+| UI trace | `uiTraceConfig` (the Perfetto config a `ui` Scenario records with) | yes |
 | Results | `AxisAccumulator`, `AxisOutcome`, `runScenarios`, `writeResult` | yes |
 | Device plumbing | `launchChecked` (a seed's launch: wakes the screen, fails on an `am start` error), `wakeScreen`, `lockPortrait`, `probeEnvironment`, `artifactFile`, `keepFailureArtifacts`, progress lines | device |
 
@@ -245,6 +246,19 @@ Each cost a device run to find.
   records thread names (`record_thread_names`): a warm launch reuses the running process, whose RenderThread
   predates the trace, and without that name (the default config gets it from `sched_switch`) the metric
   finds no RenderThread frames and every warm iteration comes back empty.
+- **UI trace without `track_event`.** A `ui` Scenario records with `uiTraceConfig`: the library's default
+  config minus that one data source. An app that serves it and that Android has frozen can't answer, and
+  Perfetto before v49 waits for it: every trace start took 30 s where the library passes
+  `perfetto --background-wait` (not on API 30–32), and every stop about 7 s, on a phone where
+  Maps, Contacts or Play services happened to be frozen.
+  The frame and trace-section metrics read the SurfaceFlinger frame timeline and ftrace, so they lose nothing.
+  Two options of the library stop working on this axis, both off by default: stack sampling
+  (`androidx.benchmark.profiling.mode=StackSampling`) and composition tracing
+  (`androidx.benchmark.perfettoSdkTracing.enable`). The config is a copy, since the library has no API that
+  gives its default out: **recheck it when androidx.benchmark is updated** (its KDoc says what to compare).
+  An app that calls the macrobenchmark library itself for a `ui`-like measurement passes the same config:
+  `ExperimentalConfig(perfettoConfig = PerfettoConfig.Text(uiTraceConfig(...)))`, and needs
+  `@OptIn(ExperimentalBenchmarkConfigApi::class, ExperimentalPerfettoCaptureApi::class)`.
 - **Progress logging.** `begin test=…` / `end test=… ms=…` (from a `finally`) and `section=<id>` pairs under
   tag `SageBench`: `adb logcat -s SageBench`.
 - **Measurement output.** Each result is written after its own measurement, because the macrobenchmark

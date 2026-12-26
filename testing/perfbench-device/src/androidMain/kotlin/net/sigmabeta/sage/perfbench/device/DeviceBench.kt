@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.perfbench.device
 
 import android.annotation.SuppressLint
+import android.os.Build
 import androidx.benchmark.ExperimentalBenchmarkConfigApi
 import androidx.benchmark.ExperimentalConfig
 import androidx.benchmark.perfetto.ExperimentalPerfettoCaptureApi
@@ -166,7 +167,17 @@ class DeviceBench(
                 spec.traceSections.map { TraceSectionMetric(it, TraceSectionMetric.Mode.Sum) },
             compilationMode = CompilationMode.DEFAULT,
             iterations = iterations,
-            experimentalConfig = null,
+            // The library's default without track_event: a frozen app that serves it otherwise holds
+            // up trace starts on an older Perfetto (see uiTraceConfig).
+            experimentalConfig = ExperimentalConfig(
+                perfettoConfig = PerfettoConfig.Text(
+                    uiTraceConfig(
+                        targetPackage = app.targetPackage,
+                        testPackage = InstrumentationRegistry.getInstrumentation().context.packageName,
+                        apiLevel = Build.VERSION.SDK_INT,
+                    ),
+                ),
+            ),
             startupMode = StartupMode.WARM,
             setupBlock = {
                 keepingArtifacts(spec.testName) {
