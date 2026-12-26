@@ -9,7 +9,7 @@ A measurement tool. Nothing here ships in an app, and the module has no Kotlin: 
 ## The on-device script: `scripts/device-common.sh`
 
 The engine behind an app's `scripts/benchmark/device-<axis>.sh`. It runs one axis's instrumentation
-test once on every attached device and keeps each device's result document. It measures and reports;
+test once on every attached device, or on [one phone](#one-phone-at-a-time), and keeps each device's result document. It measures and reports;
 it does not judge the numbers. The app's wrapper names only what is the app's: the axis and its test
 class. Source this file and call `benchmark_device_main "$@"`.
 
@@ -74,7 +74,9 @@ A missing required variable, or a malformed one, exits 2 naming it, before adb o
 Any other variable the wrapper sets is ignored.
 
 ```text
-device-<axis>.sh [--scenario <id>] [--iterations <n>]
+device-<axis>.sh [--scenario <id>] [--iterations <n>]                      every attached device
+device-<axis>.sh --prepare                                                 build once for --serial
+device-<axis>.sh --serial <serial> [--scenario <id>] [--iterations <n>]    one phone, without Gradle
 ```
 
 **Output:** one line per device that produced a document, `    <label>  measured`, then a final line
@@ -118,6 +120,44 @@ parameters or loop entries, not methods).
 `build/perfbench-device/<axis>/scenario-<id>/` (result, log), leaving the last full run's `current/` and
 its log as they were. Exit 0 once every phone produced a document, 1 if one did not.
 
+### One phone at a time
+
+A plain run is one Gradle task over every phone, so a fast phone waits for the slowest after every axis.
+To let each phone move on by itself, build once and then measure each phone separately:
+
+```sh
+scripts/benchmark/device-ui.sh --prepare             # Gradle, no phone; once for all axes of the module
+scripts/benchmark/device-ui.sh --serial PHONE_A &    # adb only; runs for different phones may overlap
+scripts/benchmark/device-ui.sh --serial PHONE_B &
+```
+
+- **`--prepare`** writes the bundle to `build/perfbench-device/bundle/`: the app's APKs, the test APK and
+  `bundle.json` (packages, runner, runner arguments, install options). It runs the
+  `export<Variant>DeviceBundle` task that [`sage.android.benchmark`](../../docs/convention-plugins.md#the-device-bundle)
+  adds beside `BENCHMARK_TASK`. A build that fails leaves no bundle. Prepare again after changing the code: `--serial` measures
+  the bundle as it is.
+- **`--serial <serial>`** measures one phone from the bundle and ignores the others. It installs, launches and cleans up as
+  AGP's connected task does. It writes only under `build/perfbench-device/<axis>/devices/<serial>/`, with characters
+  outside `[A-Za-z0-9._-]` in the serial as `_` (and in `scenario-<id>/` there with `--scenario`):
+
+| File | Content |
+|---|---|
+| `results-<axis>.json` | The phone's result document. |
+| `run.log` | What the run did, each adb command and its output. |
+| `instrumentation.txt` | The raw `am instrument -r` output. Pass or fail is read from it, never from adb's exit code. |
+| `logcat.txt` | The main and crash logs while the tests ran. |
+| `additional-output/` | Everything the tests wrote: traces, benchmark messages. |
+
+The `measured` line, the reason for a missing result, the verdict and the exit codes are those of a plain run with only
+that phone attached. A phone that isn't attached is exit 3. `--serial` with no bundle, or together with `--prepare`, is
+exit 2 and names the fix. The setup hook runs for that phone only, never for `--prepare`, and gets the phone's folder as
+`<out-dir>`.
+
+SIGTERM, SIGINT or SIGHUP stops the tests on the phone, removes both apps and ends the script's adb processes; the script
+then dies of that signal. After a kill it can't handle, the next `--serial` run for that phone removes what was left.
+
+`device-common.sh` has the literal line `PERFBENCH_PER_DEVICE=1`, so a runner can tell from the text that both modes exist.
+
 ### A per-device setup hook
 
 Some axes need the phone prepared before anything is measured: a data set pushed onto it, an app
@@ -139,8 +179,8 @@ benchmark_device_main "$@"
 
 | | |
 |---|---|
-| **When** | Once per device per run (a `--scenario` run included), after the wake/lock commands and before Gradle starts. Never for `--help`, a usage error, no device, or a phone attached over two transports. |
-| **Called as** | `"$PRE_RUN_HOOK" <serial> <axis> <label> <out-dir>`; the same four values are in `PERFBENCH_SERIAL`, `PERFBENCH_AXIS`, `PERFBENCH_DEVICE_LABEL`, `PERFBENCH_OUT_DIR`, and `ANDROID_SERIAL` is set so a bare `adb` addresses that phone. `<out-dir>` is `build/perfbench-device/<axis>/` (or its `scenario-<id>/`), created for the hook's own files. |
+| **When** | Once per device per run (a `--scenario` run included), after the wake/lock commands and before Gradle starts. Never for `--help`, a usage error, no device, or a phone attached over two transports. With `--serial`, for that phone only; with `--prepare`, never. |
+| **Called as** | `"$PRE_RUN_HOOK" <serial> <axis> <label> <out-dir>`; the same four values are in `PERFBENCH_SERIAL`, `PERFBENCH_AXIS`, `PERFBENCH_DEVICE_LABEL`, `PERFBENCH_OUT_DIR`, and `ANDROID_SERIAL` is set so a bare `adb` addresses that phone. `<out-dir>` is `build/perfbench-device/<axis>/` (or its `scenario-<id>/`; with `--serial`, the phone's own folder), created for the hook's own files. |
 | **Environment** | stdin is `/dev/null` (a real `adb shell` would otherwise eat the device list); stdout and stderr are shown. It runs in a subshell: a function can use the wrapper's variables, but nothing it sets reaches the run. Devices are handled one at a time, in attach order. |
 | **Exit 0** | The device is ready. |
 | **Exit 3** | Skip this device: flagged, not a failure. The others are measured. If none is left, the run exits 3 and Gradle never starts. |
@@ -172,7 +212,8 @@ behind) must reproduce `scripts/test/golden/*.txt` exactly: no device, duplicate
 measured, one device with no result, a failing benchmark task whose results are kept, and usage errors
 (including options the script no longer takes). **Direct:** the one `measured`
 line per device, `--scenario`, `--iterations`, the wrapper variables (including old ones that are now
-ignored), the minimal wrapper the README documents (run as written, and checked against the farm
+ignored), the one-phone modes (the adb calls and their order, each kind of failure, two overlapping
+phones, an interrupt), the minimal wrapper the README documents (run as written, and checked against the farm
 runner's source-line pattern), the defaults `ROOT`, `BENCHMARK_TASK` and `ADDITIONAL_OUT` fill in,
 and the setup hook (its order, arguments and environment, failure and skip handling, paths with
 spaces, a stdin-reading `adb`, and that nothing runs for a refused run).
