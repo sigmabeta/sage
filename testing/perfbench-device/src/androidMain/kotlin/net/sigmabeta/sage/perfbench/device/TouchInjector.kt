@@ -1,6 +1,5 @@
 package net.sigmabeta.sage.perfbench.device
 
-import android.app.UiAutomation
 import android.hardware.display.DisplayManager
 import android.os.SystemClock
 import android.view.Display
@@ -18,13 +17,13 @@ private const val TOUCH_STEP_NUMERATOR = 500f
 /**
  * Sends a drag's touch events to the default display, the way UiAutomator's gestures do: one finger,
  * not waiting for the app to handle each event, two events per frame of the fastest refresh rate the
- * display supports. Steps are slept rather than scheduled against a clock, as UiAutomator does, so a
- * drag takes the same real time as one of its scrolls.
+ * display supports. Steps are slept rather than scheduled against a clock, so what a step costs besides
+ * the sleep is part of the drag's real speed, and has to match UiAutomator's too (see [send]).
  */
 internal class TouchInjector {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val automation: UiAutomation get() = instrumentation.uiAutomation
 
+    /** Time between two touch events. */
     val stepMs: Long by lazy {
         val fastest = instrumentation.context.getSystemService(DisplayManager::class.java)
             .getDisplay(Display.DEFAULT_DISPLAY)
@@ -37,9 +36,20 @@ internal class TouchInjector {
         val downTime = SystemClock.uptimeMillis()
         performDrag(
             touches,
-            inject = { automation.injectInputEvent(it.toMotionEvent(downTime), false) },
+            inject = { send(it.toMotionEvent(downTime)) },
             pause = { SystemClock.sleep(stepMs) },
         )
+    }
+
+    /**
+     * Injects [event] without waiting for the app to handle it. UiAutomator reads the service info
+     * before every event it injects, a call to the system server: without the same read a drag ran
+     * about 9% faster on a measured phone, and the frame counts dropped 3% against earlier results.
+     */
+    private fun send(event: MotionEvent): Boolean {
+        val automation = instrumentation.uiAutomation
+        if (automation.serviceInfo == null) logInfo("$BENCH_LABEL stroke: UiAutomation reports no service info")
+        return automation.injectInputEvent(event, false)
     }
 
     private fun Touch.toMotionEvent(downTime: Long): MotionEvent {
