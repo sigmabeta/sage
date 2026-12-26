@@ -1,29 +1,44 @@
 package net.sigmabeta.sage.perfbench.device
 
 import android.graphics.Rect
+import android.os.SystemClock
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
-import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import java.util.regex.Pattern
 
 private const val SCROLL_DP_PER_SECOND = 1_200f
-private const val GESTURE_ATTEMPTS = 3
+private const val LOOKUP_ATTEMPTS = 3
 private const val GESTURE_MARGIN_DIVISOR = 10
+
+/**
+ * How long a stroke waits after the lift, so a pager finishes its snap and a list its overscroll
+ * release before the next stroke or position check. The slowest device measured sets it: on a Fire
+ * tablet a list drew unbroken frames (no 100 ms gap) for up to 631 ms after the lift, and a touch
+ * that cut them short would change the frame count. Two phones were done within 363 ms. A fixed time
+ * rather than a check of the screen: reading the accessibility tree runs on the app's main thread,
+ * and would add work to the measured window.
+ */
+private const val STROKE_SETTLE_MS = 750L
+
 private val ANY_TEXT: Pattern = Pattern.compile(".+")
 
 /**
  * Settled, no-fling scroll gestures and position checks, bound to one [MacrobenchmarkScope].
  *
- * Each stroke is a `UiObject2.scroll`: a constant-speed drag that holds still before lifting, so the
- * release has no velocity and the list does not fling. `device.drag` moves in a few steps and lifts
- * at full speed, so the list flings and the next drag catches it at a random offset (frame counts
- * for one commit varied by up to 45% between nightlies). A fling is no better: it waits for
- * accessibility scroll events, so at the end of a screen it times out without moving the list.
+ * Each stroke is a constant-speed drag that holds still before lifting, so the release has no velocity
+ * and the list does not fling. `device.drag` moves in a few steps and lifts at full speed, so the list
+ * flings and the next drag catches it at a random offset (frame counts for one commit varied by up to
+ * 45% between nightlies). A fling is no better: it waits for accessibility scroll events, so at the end
+ * of a screen it times out without moving the list.
+ *
+ * The drag is the one `UiObject2.scroll` makes (see [dragTouches]), sent by this library because
+ * `scroll` then waits up to 1 s for an accessibility scroll event, which never came on a measured
+ * phone: every stroke paid the full second. A fixed [STROKE_SETTLE_MS] takes that wait's place.
  */
 class Gestures(
     private val scope: MacrobenchmarkScope,
@@ -37,12 +52,18 @@ class Gestures(
         (SCROLL_DP_PER_SECOND * density).toInt()
     }
 
+    private val injector = TouchInjector()
+
     /** Whether an unreadable system window list has already been logged: once per run is enough. */
     private var windowReadFailed = false
 
-    /** One no-fling [stroke] on a freshly resolved [scroller], then waits for the screen to settle. */
+    /** One no-fling [stroke] on a freshly resolved [scroller], then a fixed wait and [UiDevice.waitForIdle]. */
     fun stroke(scroller: ScrollerKind, stroke: Stroke) {
-        withScroller(scroller) { it.scroll(stroke.direction.toDirection(), stroke.percent, speed) }
+        // Only the lookup is retried on a stale node: once touches are sent nothing repeats the stroke.
+        val bounds = withScroller(scroller) { it.visibleBounds.toBounds() }
+        val area = bounds.gestureArea(margin = device.displayWidth / GESTURE_MARGIN_DIVISOR)
+        injector.drag(dragTouches(area, stroke, speed, injector.stepMs))
+        SystemClock.sleep(STROKE_SETTLE_MS)
         device.waitForIdle()
     }
 
@@ -203,31 +224,21 @@ class Gestures(
     }
 
     /**
-     * Runs [gesture] on a freshly resolved scroller, retrying if the node detached between lookup and
-     * gesture. A lazy list recomposes as it settles, so a node found a moment earlier can go stale
-     * before the gesture reads its bounds.
+     * Runs [read] on a freshly resolved scroller, retrying if the node detached between lookup and
+     * read. A lazy list recomposes as it settles, so a node found a moment earlier can go stale
+     * before its bounds are read. [read] may run more than once, so it must not move anything.
      */
-    internal fun <T> withScroller(kind: ScrollerKind, gesture: (UiObject2) -> T): T {
+    private fun <T> withScroller(kind: ScrollerKind, read: (UiObject2) -> T): T {
         var lastStale: StaleObjectException? = null
-        repeat(GESTURE_ATTEMPTS) {
+        repeat(LOOKUP_ATTEMPTS) {
             try {
-                val scroller = finder.find(device, kind)
-                val margin = device.displayWidth / GESTURE_MARGIN_DIVISOR
-                // Keep strokes off the edges, where the system gesture zones are. A row is too short
-                // for vertical margins and only needs horizontal ones.
-                val bounds = scroller.visibleBounds
-                if (bounds.height() > bounds.width()) {
-                    scroller.setGestureMargin(margin)
-                } else {
-                    scroller.setGestureMargins(margin, 0, margin, 0)
-                }
-                return gesture(scroller)
+                return read(finder.find(device, kind))
             } catch (stale: StaleObjectException) {
                 lastStale = stale
                 device.waitForIdle()
             }
         }
-        throw lastStale ?: error("The scroller went stale $GESTURE_ATTEMPTS times")
+        throw lastStale ?: error("The scroller went stale $LOOKUP_ATTEMPTS times")
     }
 
     private fun positionOf(scroller: UiObject2, kind: ScrollerKind): Position {
@@ -261,13 +272,6 @@ class Gestures(
 
 /** The bounds a UiAutomator [Rect] describes, as the position code reads them. */
 internal fun Rect.toBounds(): Bounds = Bounds(left, top, right, bottom)
-
-private fun StrokeDirection.toDirection(): Direction = when (this) {
-    StrokeDirection.UP -> Direction.UP
-    StrokeDirection.DOWN -> Direction.DOWN
-    StrokeDirection.LEFT -> Direction.LEFT
-    StrokeDirection.RIGHT -> Direction.RIGHT
-}
 
 /**
  * How a screen's scroller of a [ScrollerKind] is found. The default picks by shape, which cannot
