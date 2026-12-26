@@ -46,7 +46,10 @@
 #             the results use (<model>-<abi>); <out-dir> is the run's directory (build/perfbench-device/
 #             <axis>/, or its scenario-<id>/ subdirectory), created for it, for the hook's own files.
 #             stdin is /dev/null; stdout and stderr are shown. It runs in a subshell, so nothing it
-#             sets reaches the run, and it is called for one device at a time, in attach order.
+#             sets reaches the run. A run on every device calls it for one device at a time, in attach
+#             order. With --serial the hooks of different phones may overlap, so a hook must not run
+#             Gradle or write a file another phone's hook uses: keep to <out-dir>, and do work that is
+#             needed once (building or scanning a data set) before the phones start.
 #   exit 0    the device is ready.
 #   exit 3    skip this device: flagged, not a failure. The others are measured; if none is left the
 #             run exits 3 and Gradle is never started.
@@ -67,7 +70,8 @@
 #                       build/perfbench-device/bundle/, with the module's export<Variant>DeviceBundle
 #                       task from `sage.android.benchmark`. It touches no phone, runs no hook, and is
 #                       the same for every axis of a module. Prepare again after any change to the code:
-#                       a phone is measured from the bundle as it is.
+#                       a phone is measured from the bundle as it is. Never while a --serial run is in
+#                       progress: this replaces the bundle that run reads.
 #   --serial <serial>   measures that one phone from the bundle, with adb alone. It installs and launches
 #                       the tests as AGP's connected task does, never runs Gradle, ignores every other
 #                       attached phone and runs the pre-run hook for this phone only. Runs for different

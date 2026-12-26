@@ -135,7 +135,7 @@ scripts/benchmark/device-ui.sh --serial PHONE_B &
   `bundle.json` (packages, runner, runner arguments, install options). It runs the
   `export<Variant>DeviceBundle` task that [`sage.android.benchmark`](../../docs/convention-plugins.md#the-device-bundle)
   adds beside `BENCHMARK_TASK`. A build that fails leaves no bundle. Prepare again after changing the code: `--serial` measures
-  the bundle as it is.
+  the bundle as it is. Don't run it while a `--serial` run is in progress: it replaces the bundle that run reads.
 - **`--serial <serial>`** measures one phone from the bundle and ignores the others. It installs, launches and cleans up as
   AGP's connected task does. It writes only under `build/perfbench-device/<axis>/devices/<serial>/`, with characters
   outside `[A-Za-z0-9._-]` in the serial as `_` (and in `scenario-<id>/` there with `--scenario`):
@@ -181,7 +181,8 @@ benchmark_device_main "$@"
 |---|---|
 | **When** | Once per device per run (a `--scenario` run included), after the wake/lock commands and before Gradle starts. Never for `--help`, a usage error, no device, or a phone attached over two transports. With `--serial`, for that phone only; with `--prepare`, never. |
 | **Called as** | `"$PRE_RUN_HOOK" <serial> <axis> <label> <out-dir>`; the same four values are in `PERFBENCH_SERIAL`, `PERFBENCH_AXIS`, `PERFBENCH_DEVICE_LABEL`, `PERFBENCH_OUT_DIR`, and `ANDROID_SERIAL` is set so a bare `adb` addresses that phone. `<out-dir>` is `build/perfbench-device/<axis>/` (or its `scenario-<id>/`; with `--serial`, the phone's own folder), created for the hook's own files. |
-| **Environment** | stdin is `/dev/null` (a real `adb shell` would otherwise eat the device list); stdout and stderr are shown. It runs in a subshell: a function can use the wrapper's variables, but nothing it sets reaches the run. Devices are handled one at a time, in attach order. |
+| **Environment** | stdin is `/dev/null` (a real `adb shell` would otherwise eat the device list); stdout and stderr are shown. It runs in a subshell: a function can use the wrapper's variables, but nothing it sets reaches the run. A plain run handles devices one at a time, in attach order. |
+| **Overlap** | With `--serial`, hooks of different phones may run at the same time. A hook must not run Gradle or write a file another phone's hook uses; keep to `<out-dir>`. Work needed once, such as building or scanning a data set, belongs before the phones start. |
 | **Exit 0** | The device is ready. |
 | **Exit 3** | Skip this device: flagged, not a failure. The others are measured. If none is left, the run exits 3 and Gradle never starts. |
 | **Any other exit** | Setup failed for this device. It is named in the output, and nothing is written to `current/` for it. The other devices are measured, then the run exits 1. If none is left, Gradle never starts and the run exits 1. |
