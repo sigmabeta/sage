@@ -150,8 +150,9 @@ scripts/benchmark/device-ui.sh --serial PHONE_B &
 
 The `measured` line, the reason for a missing result, the verdict and the exit codes are those of a plain run with only
 that phone attached. A phone that isn't attached is exit 3. `--serial` with no bundle, or together with `--prepare`, is
-exit 2 and names the fix. The setup hook runs for that phone only, never for `--prepare`, and gets the phone's folder as
-`<out-dir>`.
+exit 2 and names the fix. If the phone stops answering once its result is in, the script gives up on removing the apps
+after 20 seconds and reports the result with a warning. The setup hook runs for that phone only, never for `--prepare`,
+and gets the phone's folder as `<out-dir>`.
 
 SIGTERM, SIGINT or SIGHUP stops the tests on the phone, removes both apps and ends the script's adb processes; the script
 then dies of that signal. That takes about 8 seconds at most, even when adb stalls. After such a stall, or a kill it can't

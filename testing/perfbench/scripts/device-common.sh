@@ -528,11 +528,11 @@ phone_error() {
   awk '/^\+ adb /{ last = ""; next } /[^ \t\r]/{ last = $0 } END { print (last == "" ? "adb gave no reason" : last) }' "$RUN_DIR/run.log" | tr -d '\r' | cut -c1-200
 }
 
-# Runs a command that asks the phone something and puts what it printed in ANSWER. In the background, as in
-# on_phone: a question the phone never answers must not hold up a signal.
+# Runs a command that asks the phone something and puts what it printed in ANSWER: nothing when the phone
+# doesn't answer within PHONE_LIMIT.
+answer_of() { "$@" </dev/null >"$RUN_DIR/.answer" 2>/dev/null; }
 ask() {
-  "$@" </dev/null >"$RUN_DIR/.answer" 2>/dev/null &
-  wait $!
+  within "$PHONE_LIMIT" answer_of "$@"
   ANSWER="$(tr -d '\r' <"$RUN_DIR/.answer")"
   rm -f "$RUN_DIR/.answer"
 }
@@ -569,33 +569,50 @@ stop_tree() {
   done
 }
 
-# How long an interrupted --serial run may spend on the phone, in seconds. Callers give a script about 10
-# before they kill it.
+# Runs a command for at most $1 seconds, then kills it with everything it started; fails only then. It runs in the
+# background, as in on_phone, so that it doesn't hold up a signal.
+within() {
+  local limit="$1" began=$SECONDS pid
+  shift
+  "$@" &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ $((SECONDS - began)) -ge "$limit" ]; then
+      # SIGKILL, because what interrupt_serial starts ignores the signals it ignores.
+      kill -KILL $(stop_tree "$pid") 2>/dev/null
+      wait "$pid" 2>/dev/null
+      return 1
+    fi
+    sleep 0.1
+  done
+}
+
+# How long, in seconds, a question to the phone or the cleanup after a run may take before it is given up on.
+PHONE_LIMIT=20
+# The same for the cleanup of an interrupted run. Callers give a script about 10 before they kill it.
 INTERRUPT_LIMIT=8
+
+# Leaves the phone without this run's apps; $1 is not empty when the tests were cut short or failed. Those may
+# have left their tracing running, and uninstalling the apps doesn't end it.
+clean_phone() {
+  [ -z "$1" ] || stop_tests
+  [ "$PHONE_SDK" -lt 35 ] || on_phone shell am clear-debug-app
+  remove_apps
+}
 
 # SIGTERM, SIGINT or SIGHUP during a --serial run: ends this script's adb children and the tests on the
 # phone, then dies of the same signal, so the caller sees an interrupted run and not a failed one. An adb that
 # stalls is given up on after INTERRUPT_LIMIT; the phone's next --serial run cleans up what was left.
 interrupt_serial() {
-  local began=$SECONDS processes cleanup
+  local processes
   trap '' TERM INT HUP
   say "==> Interrupted (SIG$1): stopping the tests on $SERIAL"
   processes="$(stop_tree $(jobs -p))"
   # SIGTERM first, so that a hook can tidy up; a stopped process takes it when it continues.
   kill -TERM $processes 2>/dev/null
   kill -CONT $processes 2>/dev/null
-  (
-    stop_tests
-    remove_apps
-    [ "$PHONE_SDK" -lt 35 ] || on_phone shell am clear-debug-app
-  ) &
-  cleanup=$!
-  while kill -0 "$cleanup" 2>/dev/null && [ $((SECONDS - began)) -lt "$INTERRUPT_LIMIT" ]; do sleep 0.2; done
-  if kill -0 "$cleanup" 2>/dev/null; then
+  within "$INTERRUPT_LIMIT" clean_phone interrupted ||
     say "==> $SERIAL did not answer in time: its next --serial run removes what is left on it"
-    processes="$processes $(stop_tree "$cleanup")"
-  fi
-  # SIGKILL, because what this handler started ignores the signals it ignores.
   kill -KILL $processes 2>/dev/null
   rm -f "$RUN_DIR/.answer"
   trap - "$1"
@@ -880,10 +897,8 @@ measure_serial() {
       [ "$ANSWER" = "device" ] || note="$note — the phone is no longer attached"
     fi
   fi
-  # Tests that crashed or failed may have left their tracing running; uninstalling the apps doesn't end it.
-  [ -z "$note" ] || stop_tests
-  [ "$PHONE_SDK" -lt 35 ] || on_phone shell am clear-debug-app
-  remove_apps
+  within "$PHONE_LIMIT" clean_phone "$note" ||
+    say "${Y}warning:${Z} $label did not answer in time: its next --serial run removes what is left on it"
   trap - TERM INT HUP
 
   document="$(find "$RUN_DIR/additional-output" -name "$RESULT_FILE" -type f 2>/dev/null | sort | tail -1)"

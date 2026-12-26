@@ -1050,6 +1050,14 @@ interrupt_at() {
   while read -r pid call; do kill -KILL "$pid" 2>/dev/null; done <"$STUB_DIR/pids"
 }
 
+# hang_after_launch <regex>: matching calls hang from the launch of the tests on; the run makes some of the
+# same ones before it.
+hang_after_launch() {
+  rm -f "$STUB_DIR/dev/FAKE0001/hang"
+  : >"$STUB_DIR/adb.log"
+  (until grep -q 'am instrument' "$STUB_DIR/adb.log"; do sleep 0.1; done; echo "$1" >"$STUB_DIR/dev/FAKE0001/hang") &
+}
+
 bundled_case serial_interrupted
 echo forever >"$STUB_DIR/dev/FAKE0001/delay"
 interrupt_at TERM 'am instrument'
@@ -1091,22 +1099,43 @@ for question in 'get-state' 'KEYCODE_WAKEUP' 'getprop ro.product.model' 'getprop
   assert_eq "stalled at '$question': dies of the signal" 143 "$RC"
   assert_eq "stalled at '$question': cleans the phone" "$PHONE_CLEANUP" "$CLEANUP"
   assert_eq "stalled at '$question': nothing is left" "" "$LEFT"
+  assert_contains "stalled at '$question': says it was interrupted" "$(cat "$CASE_DIR/1.log")" "==> Interrupted (SIGTERM)"
 done
 
 # The caller kills the script 10 seconds after its signal, so an adb that never answers must not hold it longer.
 bundled_case serial_interrupted_with_a_stalled_adb
 echo stuck >"$STUB_DIR/dev/FAKE0001/delay"
 for stalled in 'force-stop com.example.app$' 'uninstall'; do
-  rm -f "$STUB_DIR/dev/FAKE0001/hang"
-  # Only once the run is under way: it makes the same calls before it installs.
-  (until grep -q 'am instrument' "$STUB_DIR/adb.log"; do sleep 0.1; done; echo "$stalled" >"$STUB_DIR/dev/FAKE0001/hang") &
-  : >"$STUB_DIR/adb.log"
+  hang_after_launch "$stalled"
   interrupt_at TERM 'am instrument'
   assert_eq "adb stalled at $stalled: dies of the signal" 143 "$RC"
   if [ "$TOOK" -lt 10 ]; then ok; else bad "adb stalled at $stalled: took $TOOK s"; fi
   assert_eq "adb stalled at $stalled: nothing is left" "" "$LEFT"
   assert_contains "adb stalled at $stalled: says so" "$(cat "$CASE_DIR/1.log")" "did not answer in time"
 done
+
+# A finished measurement is not lost to a phone that stalls while it is cleaned up.
+bundled_case serial_stalled_after_the_tests
+echo 1 >"$STUB_DIR/dev/FAKE0001/delay"
+: >"$STUB_DIR/pids"
+hang_after_launch '^uninstall'
+run_wrapper --serial FAKE0001
+assert_eq "stalled closing cleanup exit" 0 "$RC"
+assert_file "stalled closing cleanup: the result is kept" "$(phone_dir FAKE0001)/results-ui.json"
+assert_eq "stalled closing cleanup: a warning, then the result, and nothing else" \
+"warning: $BASE_LABEL did not answer in time: its next --serial run removes what is left on it
+    $BASE_LABEL   measured
+✔ measured the ui axis on 1 device(s) — artifacts in <CASE>/app/build/perfbench-device/ui/devices/FAKE0001/" \
+  "$(printf '%s\n' "$OUTPUT" | sed '1,/started homeScroll/d')"
+assert_eq "stalled closing cleanup: nothing is left" "" "$(left_behind)"
+
+bundled_case serial_interrupted_during_the_closing_cleanup
+echo 36 >"$STUB_DIR/dev/FAKE0001/sdk"
+echo 'clear-debug-app' >"$STUB_DIR/dev/FAKE0001/hang"
+interrupt_at TERM 'clear-debug-app'
+assert_eq "during a stalled closing cleanup: dies of the signal" 143 "$RC"
+if [ "$TOOK" -lt 10 ]; then ok; else bad "during a stalled closing cleanup: took $TOOK s"; fi
+assert_eq "during a stalled closing cleanup: nothing is left" "" "$LEFT"
 
 new_case help_names_the_per_device_modes
 run_wrapper -h
