@@ -36,6 +36,22 @@ class DragTest {
     }
 
     @Test
+    fun aVerticalDragMovesOnlyVertically() {
+        val touches = dragTouches(listArea, Stroke(StrokeDirection.DOWN, 0.6f), pixelsPerSecond = 3_150, stepMs = 5)
+
+        // 150 of 306 ms: 472 of 964 px up.
+        assertEquals(Touch(TouchAction.MOVE, 540, 2019 - 472), touches[30])
+    }
+
+    @Test
+    fun aHorizontalDragMovesOnlyHorizontally() {
+        val touches = dragTouches(listArea, Stroke(StrokeDirection.RIGHT, 0.75f), pixelsPerSecond = 3_150, stepMs = 5)
+
+        // 100 of 205 ms: 316 of 648 px left.
+        assertEquals(Touch(TouchAction.MOVE, 972 - 316, 1215), touches[20])
+    }
+
+    @Test
     fun theFingerGoesAgainstTheContent() {
         val area = Bounds(100, 200, 300, 600)
         fun ends(direction: StrokeDirection) = dragTouches(area, Stroke(direction, 0.5f), 1_000, 8)
@@ -93,6 +109,33 @@ class DragTest {
 
         assertEquals("lift failed", failure.message)
         assertEquals(1, cancels)
+        assertEquals(listOf("cancel failed too"), failure.suppressedExceptions.map { it.message })
+    }
+
+    @Test
+    fun aRefusedCancelIsReportedWithTheFailure() {
+        val touches = dragTouches(listArea, Stroke(StrokeDirection.DOWN, 0.6f), 3_150, 5)
+
+        val failure = assertFailsWith<IllegalStateException> {
+            performDrag(touches, inject = { it.action == TouchAction.DOWN }, pause = {})
+        }
+
+        assertTrue(failure.message.orEmpty().startsWith("The system refused touch event 2 of"), failure.message)
+        assertEquals(
+            listOf("The system refused to cancel the pointer"),
+            failure.suppressedExceptions.map { it.message },
+        )
+    }
+
+    @Test
+    fun rejectsAPercentThatWouldTapReverseOrLeaveTheArea() {
+        listOf(0f, -0.5f, 1.01f, Float.NaN).forEach { percent ->
+            val failure = assertFailsWith<IllegalArgumentException>("percent $percent") {
+                dragTouches(listArea, Stroke(StrokeDirection.DOWN, percent), 3_150, 5)
+            }
+            assertEquals("stroke percent must be above 0 and at most 1, was $percent", failure.message)
+        }
+        assertEquals(listArea.top, dragTouches(listArea, Stroke(StrokeDirection.DOWN, 1f), 3_150, 5).last().y)
     }
 
     @Test

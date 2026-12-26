@@ -30,6 +30,10 @@ internal fun Bounds.gestureArea(margin: Int): Bounds {
  * first step after the drag's full time.
  */
 internal fun dragTouches(area: Bounds, stroke: Stroke, pixelsPerSecond: Int, stepMs: Long): List<Touch> {
+    // Nothing to move is a tap, which would open a row; past 1 the finger leaves the area.
+    require(stroke.percent > 0f && stroke.percent <= 1f) {
+        "stroke percent must be above 0 and at most 1, was ${stroke.percent}"
+    }
     require(pixelsPerSecond > 0) { "speed must be positive, was $pixelsPerSecond" }
     require(stepMs > 0) { "stepMs must be positive, was $stepMs" }
     val width = area.right - area.left
@@ -69,7 +73,9 @@ internal fun performDrag(touches: List<Touch>, inject: (Touch) -> Boolean, pause
         }
     } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
         // A failure to cancel must not replace the one being reported.
-        runCatching { inject(last.copy(action = TouchAction.CANCEL)) }.onFailure(failure::addSuppressed)
+        runCatching {
+            check(inject(last.copy(action = TouchAction.CANCEL))) { "The system refused to cancel the pointer" }
+        }.onFailure(failure::addSuppressed)
         throw failure
     }
 }
