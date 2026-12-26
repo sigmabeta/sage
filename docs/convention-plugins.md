@@ -175,13 +175,28 @@ shrinking is switched off for unminified build types, and SAGE's shared R8 rules
 |--------|------|
 | `sage.android.app` | `com.android.application`; compileSdk 37.1, minSdk 26, targetSdk 36; [standard versioning](app-versioning.md) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 25; a `release` that is [minified and resource-shrunk](#minified-releases); detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
 | `sage.compose.android.app` | `sage.android.app`, the Compose compiler plugin and `buildFeatures.compose` |
-| `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 25, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release` |
+| `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 25, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release`; an [`export<Variant>DeviceBundle`](#the-device-bundle) task per variant |
 
 Unlike the library plugins they leave the NDK version and the test fork count to the module, and
 `sage.compose.android.app` adds no dependencies and no stability configuration. Like them, they apply the
 [`warningsAsErrors`](warnings-as-errors.md) switch and SAGE's lint configuration. The module keeps its `namespace`,
 application id, signing, build config fields, its own R8 rules, `targetProjectPath` (benchmark), and the
 app's own `benchmark` build type (which inherits the release type's settings, so it is declared after them).
+
+### The device bundle
+
+`sage.android.benchmark` adds `export<Variant>DeviceBundle` to each variant, beside AGP's `connected<Variant>AndroidTest`. It
+writes what is needed to run the tests with adb alone: the app's APKs (one per ABI split), the test APK, and `bundle.json`
+with the packages, the runner, the final runner arguments and the module's install options.
+[SAGE's device script](../testing/perfbench/README.md#one-phone-at-a-time) uses it to measure each phone without Gradle.
+
+```sh
+./gradlew :benchmark:exportBenchmarkDeviceBundle --into /path/to/bundle
+```
+
+Without `--into` it goes to the module's `build/outputs/device-bundle/<variant>/`. The directory is replaced as a whole.
+The task fails, naming the setting, when the module uses something a launch from the bundle would leave out: a test
+orchestrator, `animationsDisabled`, forced AOT compilation or `androidTestUtil` dependencies.
 
 ### Minified releases
 

@@ -1,16 +1,43 @@
 #!/usr/bin/env bash
 # Stub gradlew for the device-script tests. The benchmark task (any task name containing
 # "connected") writes results-<axis>.json for each serial in $STUB_RESULT_SERIALS under
-# $STUB_ADDITIONAL_OUT, the way AGP names the dirs; any other task does nothing.
+# $STUB_ADDITIONAL_OUT, the way AGP names the dirs. A device bundle's export task writes the bundle to the
+# directory after --into, unless $STUB_EXPORT_RC makes it fail. Any other task does nothing.
 # Every call's arguments are appended to $STUB_DIR/gradle.log, its environment to $STUB_DIR/gradle.env.
 env >>"$STUB_DIR/gradle.env"
 echo "gradlew $*" >>"$STUB_DIR/gradle.log"
 task=""
+previous=""
 for a in "$@"; do
+  [ "$previous" != --into ] || into="$a"
+  previous="$a"
   case "$a" in
+    *export*DeviceBundle) task=export ;;
     *connected*) task=bench ;;
   esac
 done
+if [ "$task" = "export" ]; then
+  [ -z "${STUB_EXPORT_RC:-}" ] || exit "$STUB_EXPORT_RC"
+  mkdir -p "$into"
+  for apk in app-universal app-arm64-v8a app-x86_64 test; do echo "$apk" >"$into/$apk.apk"; done
+  cat >"$into/bundle.json" <<'JSON'
+{
+  "appPackage": "com.example.app",
+  "appApks": [
+    { "file": "app-universal.apk", "abi": null, "versionCode": 7 },
+    { "file": "app-arm64-v8a.apk", "abi": "arm64-v8a", "versionCode": 7 },
+    { "file": "app-x86_64.apk", "abi": "x86_64", "versionCode": 7 }
+  ],
+  "testPackage": "com.example.app.macro",
+  "testApk": "test.apk",
+  "instrumentationTarget": "com.example.app.macro",
+  "runner": "androidx.test.runner.AndroidJUnitRunner",
+  "runnerArguments": { "example.quoted": "it's a, b" },
+  "installOptions": ["--no-streaming"]
+}
+JSON
+  exit 0
+fi
 if [ "$task" = "bench" ]; then
   echo "> Task stub benchmark"
   for s in ${STUB_RESULT_SERIALS:-}; do

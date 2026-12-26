@@ -38,15 +38,18 @@
 #
 # Pre-run hook: per-device setup that belongs to the app, such as pushing a data set onto the phone.
 #   when      once per device per run (a --scenario run included), after the wake/lock commands and
-#             before Gradle starts. Never for --help, a usage error, no device or a device attached
-#             over two transports: nothing is measured there.
+#             before Gradle starts. Never for --help, --prepare, a usage error, no device or a device
+#             attached over two transports: nothing is measured there.
 #   called as `"$PRE_RUN_HOOK" <serial> <axis> <label> <out-dir>`, with the same four values in
 #             ANDROID_SERIAL (so a bare `adb` in it addresses that phone), PERFBENCH_SERIAL,
 #             PERFBENCH_AXIS, PERFBENCH_DEVICE_LABEL and PERFBENCH_OUT_DIR. <label> is the device label
 #             the results use (<model>-<abi>); <out-dir> is the run's directory (build/perfbench-device/
 #             <axis>/, or its scenario-<id>/ subdirectory), created for it, for the hook's own files.
 #             stdin is /dev/null; stdout and stderr are shown. It runs in a subshell, so nothing it
-#             sets reaches the run, and it is called for one device at a time, in attach order.
+#             sets reaches the run. A run on every device calls it for one device at a time, in attach
+#             order. With --serial the hooks of different phones may overlap, so a hook must not run
+#             Gradle or write a file another phone's hook uses: keep to <out-dir>, and do work that is
+#             needed once (building or scanning a data set) before the phones start.
 #   exit 0    the device is ready.
 #   exit 3    skip this device: flagged, not a failure. The others are measured; if none is left the
 #             run exits 3 and Gradle is never started.
@@ -61,7 +64,34 @@
 # build/perfbench-device/<axis>/current/<label>/results-<axis>.json. It measures and reports; it does
 # not judge the numbers. Each device with a document gets one `<label>  measured` line.
 #
-# The device set is deliberately NOT pinned to one serial: AGP's `--serial` option throws
+# One phone at a time, without Gradle. The run above waits for the slowest phone. Two modes split it, so
+# that phones can be measured independently of each other:
+#   --prepare           builds the bundle (both APKs and how to launch them) into
+#                       build/perfbench-device/bundle/, with the module's export<Variant>DeviceBundle
+#                       task from `sage.android.benchmark`. It touches no phone, runs no hook, and is
+#                       the same for every axis of a module. Prepare again after any change to the code:
+#                       a phone is measured from the bundle as it is. Never while a --serial run is in
+#                       progress: this replaces the bundle that run reads.
+#   --serial <serial>   measures that one phone from the bundle, with adb alone. It installs and launches
+#                       the tests as AGP's connected task does, never runs Gradle, ignores every other
+#                       attached phone and runs the pre-run hook for this phone only. Runs for different
+#                       phones may overlap: each writes only under its own
+#                       build/perfbench-device/<axis>/devices/<serial>/ (characters outside
+#                       [A-Za-z0-9._-] in the serial become '_'):
+#                         results-<axis>.json    the phone's result document
+#                         run.log                what the run did and what adb said
+#                         instrumentation.txt    the raw `am instrument` output, which decides pass or fail
+#                         logcat.txt             the phone's main and crash logs during the tests
+#                         additional-output/     everything else the tests wrote (traces, messages)
+#                       With --scenario they go to scenario-<id>/ in there. The hook's <out-dir> is the
+#                       same directory. SIGTERM, SIGINT or SIGHUP stops the tests on the phone and
+#                       uninstalls both apps before the script ends, within about 8 seconds: if adb
+#                       stalls, the phone's next --serial run removes what was left.
+# The output lines and exit codes are those of a run on every device; --serial exits 3 when its phone is
+# not attached. A runner reads the next line, as text, to know that this file has both modes.
+PERFBENCH_PER_DEVICE=1
+#
+# The device set of a plain run is deliberately NOT pinned to one serial: AGP's `--serial` option throws
 # UnsupportedOperationException on AGP 9, and the ANDROID_SERIAL environment is read at
 # configuration time, so a reused Gradle daemon can never see a newly exported value. Fan-out needs
 # neither. (A device attached over two transports — e.g. mDNS and IP — would be run twice and
@@ -107,6 +137,8 @@ ARG_SCENARIO="net.sigmabeta.sage.perfbench.scenario"
 
 ITERATIONS=5
 SCENARIO=""
+PREPARE=0
+SERIAL=""
 
 if [ -t 1 ]; then R=$'\e[31m'; G=$'\e[32m'; Y=$'\e[33m'; B=$'\e[1m'; Z=$'\e[0m'; else R= G= Y= B= Z=; fi
 
@@ -135,6 +167,7 @@ configure_device_script() {
 
   OUT="$ROOT/build/perfbench-device/$AXIS"
   RESULT_FILE="results-$AXIS.json"
+  BUNDLE="$ROOT/build/perfbench-device/bundle"
   cd "$ROOT" || usage "cannot enter ROOT: $ROOT"
 
   resolve_pre_run_hook
@@ -169,6 +202,13 @@ HOOK_FAILED_LABELS=""
 HOOK_SKIPPED_LABELS=""
 HOOK_EXCLUDED_LABELS=""
 
+# Calls the hook for one device (serial, label). Always run in a subshell: it exports into its shell.
+call_pre_run_hook() {
+  export ANDROID_SERIAL="$1" PERFBENCH_SERIAL="$1" PERFBENCH_AXIS="$AXIS" \
+    PERFBENCH_DEVICE_LABEL="$2" PERFBENCH_OUT_DIR="$RUN_DIR"
+  "$PRE_RUN_HOOK" "$1" "$AXIS" "$2" "$RUN_DIR"
+}
+
 # Runs PRE_RUN_HOOK once for each serial in $1 (newline-separated). Sets HOOK_READY to the serials it
 # cleared (newline-separated) and the HOOK_*_LABELS variables to the rest; see "Pre-run hook" in the
 # header for the contract. Not called in a command substitution: it sets globals.
@@ -187,11 +227,7 @@ run_pre_run_hooks() {
     [ -n "$s" ] || continue
     label="$(device_label_for "$s")"
     echo "==> Pre-run hook for $label ($s)"
-    (
-      export ANDROID_SERIAL="$s" PERFBENCH_SERIAL="$s" PERFBENCH_AXIS="$AXIS" \
-        PERFBENCH_DEVICE_LABEL="$label" PERFBENCH_OUT_DIR="$RUN_DIR"
-      "$PRE_RUN_HOOK" "$s" "$AXIS" "$label" "$RUN_DIR"
-    ) </dev/null
+    (call_pre_run_hook "$s" "$label") </dev/null
     rc=$?
     case "$rc" in
       0)
@@ -229,10 +265,12 @@ hook_excluded() {
 }
 
 # Where this run's log and current/ go. A full run owns $OUT; a single-Scenario run keeps to its own
-# subdirectory so it can never overwrite the full run's results or log.
+# subdirectory so it can never overwrite the full run's results or log. A --serial run does the same
+# inside its phone's own directory.
 set_run_dirs() {
   RUN_DIR="$OUT"
-  [ -z "$SCENARIO" ] || RUN_DIR="$OUT/scenario-$SCENARIO"
+  [ -z "$SERIAL" ] || RUN_DIR="$OUT/devices/$(printf '%s' "$SERIAL" | tr -c 'A-Za-z0-9._-' '_')"
+  [ -z "$SCENARIO" ] || RUN_DIR="$RUN_DIR/scenario-$SCENARIO"
   CURRENT="$RUN_DIR/current"
 }
 
@@ -264,21 +302,26 @@ device_label_for() {
 #      file; AGP records it only in that device's JUnit XML, in a sibling tree of $ADDITIONAL_OUT:
 #      .../androidTest-results/<kind>/<variant>/TEST-<model> - <release>.xml
 device_note() {
-  local model="$1" serial="${2:-}" dir file note
+  local model="$1" serial="${2:-}" dir note
   [ -n "$model" ] || return 0
   dir="$(find "$ADDITIONAL_OUT" -maxdepth 4 -type d -name "$model - *" 2>/dev/null | head -1)"
   if [ -n "$dir" ]; then
-    file="$(find "$dir" -maxdepth 1 -name 'additionaltestoutput.benchmark.message_*' 2>/dev/null | head -1)"
-    if [ -n "$file" ]; then
-      note="$(grep -m1 -E 'ERRORS \(not suppressed\)|low battery|Unable to|java\.lang\.' "$file" 2>/dev/null |
-        tr -d '\r' | cut -c1-200)"
-      if [ -n "$note" ]; then
-        printf '%s' "$note"
-        return 0
-      fi
+    note="$(message_file_note "$dir")"
+    if [ -n "$note" ]; then
+      printf '%s' "$note"
+      return 0
     fi
   fi
   junit_failure_note "$model" "$serial"
+}
+
+# The reason in the first benchmark message file of a device's output directory ($1), or nothing.
+message_file_note() {
+  local file
+  file="$(find "$1" -maxdepth 1 -name 'additionaltestoutput.benchmark.message_*' 2>/dev/null | head -1)"
+  [ -n "$file" ] || return 0
+  grep -m1 -E 'ERRORS \(not suppressed\)|low battery|Unable to|java\.lang\.' "$file" 2>/dev/null |
+    tr -d '\r' | cut -c1-200
 }
 
 # The first failing test's "<test name>: <first line of its failure>" from the device's JUnit XML,
@@ -328,6 +371,45 @@ note_is_device_state() {
   printf '%s' "$1" | grep -qiE 'battery|unlock|locked|keyguard|lock screen'
 }
 
+# Whether "charge and unlock" is the advice for a phone with this note: it refused, or nothing is known.
+needs_attention() { [ -z "$1" ] || note_is_device_state "$1"; }
+
+# What a run measures, for its opening line.
+measured_what() {
+  printf 'the %s benchmark (%s)' "$AXIS" "${TEST_CLASS##*.}"
+  [ -z "$SCENARIO" ] || printf ', scenario %s only,' "$SCENARIO"
+}
+
+# The line for a device (label) with a document (path). A runner reads it.
+print_measured() {
+  if [ -n "$SCENARIO" ]; then
+    printf '    %-24s measured scenario %s → %s\n' "$1" "$SCENARIO" "$2"
+  else
+    printf '    %-24s %smeasured%s\n' "$1" "$G" "$Z"
+  fi
+}
+
+# The line for a device (label) without one, and why (note, may be empty).
+flag_no_result() { flag "$1: no $AXIS result — ${2:-the benchmark produced no document for this device}"; }
+
+# The verdict when devices ($1, each label after a space) gave no result; $2 is 1 when one needs attention.
+print_no_result() {
+  if [ "$2" -eq 1 ]; then
+    echo "${R}${B}x no $AXIS result from$1${Z} — charge and unlock the device(s) and re-run"
+  else
+    echo "${R}${B}x no $AXIS result from$1${Z} — see the flags above for each device's failure"
+  fi
+}
+
+# The verdict when every device ($1 of them) gave a result.
+print_success() {
+  if [ -n "$SCENARIO" ]; then
+    echo "${G}${B}✔ measured scenario $SCENARIO${Z} on $1 device(s) — the last full run's results are untouched — artifacts in $RUN_DIR/"
+  else
+    echo "${G}${B}✔ measured the $AXIS axis on $1 device(s)${Z} — artifacts in $RUN_DIR/"
+  fi
+}
+
 # `timeout` is GNU coreutils; macOS ships none by default. It only bounds the cheap hardware-id
 # probe, so fall back to a plain call rather than making the whole axis unavailable.
 #
@@ -344,13 +426,11 @@ bounded_probe() {
 # Runs the axis once on every attached device and copies each device's document to
 # $CURRENT/<label>/, under a space-free name the label gives it.
 measure_axis() {
-  local bench_rc=0 f label what
+  local bench_rc=0 f label
   local -a gradle_args
-  what="the $AXIS benchmark (${TEST_CLASS##*.})"
-  [ -z "$SCENARIO" ] || what="the $AXIS benchmark (${TEST_CLASS##*.}), scenario $SCENARIO only,"
   # No serial is passed: AGP fans the benchmark task out to every attached device, which keeps the
   # reused Gradle daemon in play (see the header on why pinning a serial doesn't).
-  echo "==> Running $what on all devices"
+  echo "==> Running $(measured_what) on all devices"
   gradle_args=(
     --console=plain
     "-Pandroid.testInstrumentationRunnerArguments.class=$TEST_CLASS"
@@ -384,6 +464,489 @@ measure_axis() {
   done <<<"$(find "$ADDITIONAL_OUT" -name "$RESULT_FILE" -type f 2>/dev/null | sort)"
 }
 
+# A dozing phone draws nothing: a startup axis never sees first content and a scroll axis records
+# no frames, so the measurement fails for a reason that has nothing to do with the code. A phone
+# in an unattended rig is plugged in, so `stayon` keeps it awake for the whole axis instead of letting the screen
+# time out between iterations — nothing new here touches the screen, so a plain wake is not enough.
+# Every command below is idempotent. Best effort: a device that stays asleep shows up in the
+# per-device report below rather than failing here.
+#
+# The UI scenarios drive portrait layouts, so auto-rotate goes off and the natural rotation is
+# pinned too: a phone lying on its side otherwise turns the app to landscape, a different layout
+# from the one earlier runs measured. This must happen here, before the instrumentation connects.
+# When UiAutomation disconnects it restores the rotation state it saw at connect, so a lock set
+# only inside the test is undone at the end. Nothing turns auto-rotate back on afterwards.
+#
+# </dev/null: `adb shell` would otherwise read the rest of the device list from a caller's loop, so only
+# the first device was woken.
+ready_phone() {
+  adb -s "$1" shell svc power stayon true </dev/null >/dev/null 2>&1
+  adb -s "$1" shell input keyevent KEYCODE_WAKEUP </dev/null >/dev/null 2>&1
+  adb -s "$1" shell wm dismiss-keyguard </dev/null >/dev/null 2>&1
+  adb -s "$1" shell settings put system accelerometer_rotation 0 </dev/null >/dev/null 2>&1
+  adb -s "$1" shell settings put system user_rotation 0 </dev/null >/dev/null 2>&1
+}
+
+# ---- one phone at a time, without Gradle: --prepare and --serial -----------
+
+# Builds the bundle a --serial run measures from. The export task sits beside BENCHMARK_TASK and is named
+# after the same variant: :benchmark:connectedBenchmarkAndroidTest -> :benchmark:exportBenchmarkDeviceBundle.
+prepare_bundle() {
+  local task="${BENCHMARK_TASK##*:}" variant rc=0
+  case "$task" in
+    connected?*AndroidTest) variant="${task#connected}"; variant="${variant%AndroidTest}" ;;
+    *) usage "device-common.sh: --prepare needs a BENCHMARK_TASK named connected<Variant>AndroidTest (was '$BENCHMARK_TASK')" ;;
+  esac
+  task="${BENCHMARK_TASK%"$task"}export${variant}DeviceBundle"
+  echo "==> Building the device bundle ($task)"
+  # Removed first, so a build that fails leaves nothing a --serial run could mistake for this code.
+  rm -rf "$BUNDLE"
+  ./gradlew --console=plain "$task" --into "$BUNDLE" || rc=$?
+  if [ "$rc" -ne 0 ] || [ ! -f "$BUNDLE/bundle.json" ]; then
+    echo "${R}${B}x the device bundle was not built${Z} (Gradle exited $rc)"
+    return "$EXIT_FAIL"
+  fi
+  echo "${G}${B}✔ prepared the device bundle${Z} — measure a phone from it with --serial <serial> — artifacts in $BUNDLE/"
+}
+
+# A field of the bundle's description.
+bundle_field() { jq -r ".$1" "$BUNDLE/bundle.json"; }
+
+# Prints a line and keeps it in the run's log.
+say() { printf '%s\n' "$*" | tee -a "$RUN_DIR/run.log"; }
+
+# One adb command on this run's phone, logged with its output. It runs in the background and is waited for,
+# because bash handles a signal during `wait` at once but only after a foreground command has ended.
+on_phone() {
+  printf '+ adb %s\n' "$*" >>"$RUN_DIR/run.log"
+  adb -s "$SERIAL" "$@" </dev/null >>"$RUN_DIR/run.log" 2>&1 &
+  wait $!
+}
+
+# What adb said last about the command on_phone ran last, for a reason.
+phone_error() {
+  awk '/^\+ adb /{ last = ""; next } /[^ \t\r]/{ last = $0 } END { print (last == "" ? "adb gave no reason" : last) }' "$RUN_DIR/run.log" | tr -d '\r' | cut -c1-200
+}
+
+# Runs a command that asks the phone something and puts what it printed in ANSWER: nothing when the phone
+# doesn't answer within PHONE_LIMIT.
+answer_of() { "$@" </dev/null >"$RUN_DIR/.answer" 2>/dev/null; }
+ask() {
+  within "$PHONE_LIMIT" answer_of "$@"
+  ANSWER="$(tr -d '\r' <"$RUN_DIR/.answer")"
+  rm -f "$RUN_DIR/.answer"
+}
+
+phone_property() { bounded_probe adb -s "$SERIAL" shell getprop "$1" 2>/dev/null | tr -d '\r'; }
+
+# Ends tests that were cut short. Macrobenchmark runs perfetto, its trace server and its helper scripts in the
+# shell, outside both apps, so they outlive them: a trace left recording would disturb whatever is measured
+# next, and an old server would keep the port the next one needs. The scripts get their signal first, so that none
+# starts perfetto later; a shell acts on it once its child has ended. SIGTERM makes perfetto flush for seconds
+# before it ends, and the phone doesn't let the shell send it SIGKILL; SIGHUP ends it at once.
+# The bracket keeps a pattern from matching the shell that carries it.
+stop_tests() {
+  on_phone shell am force-stop "$TEST_PACKAGE"
+  on_phone shell am force-stop "$APP_PACKAGE"
+  on_phone shell "pkill -f '[/]media/$TEST_PACKAGE/temporaryScript'"
+  on_phone shell "pkill -HUP -f '[t]race_output.pb'"
+  on_phone shell "pkill -f '[t]race_processor_shell -D'"
+}
+
+# Removes both apps, as AGP does after its tests.
+remove_apps() {
+  on_phone uninstall "$APP_PACKAGE"
+  on_phone uninstall "$TEST_PACKAGE"
+}
+
+# Stops (SIGSTOP) each process given and everything under it, and prints their ids. A parent is stopped before
+# its children are listed, so it can't start another one in between.
+stop_tree() {
+  local pid
+  for pid; do
+    kill -STOP "$pid" 2>/dev/null || continue
+    echo "$pid"
+    stop_tree $(pgrep -P "$pid")
+  done
+}
+
+# Runs a command for at most $1 seconds, then kills it with everything it started; fails only then. It runs in the
+# background, as in on_phone, so that it doesn't hold up a signal.
+within() {
+  local limit="$1" began=$SECONDS pid
+  shift
+  "$@" &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ $((SECONDS - began)) -ge "$limit" ]; then
+      # SIGKILL, because what interrupt_serial starts ignores the signals it ignores.
+      kill -KILL $(stop_tree "$pid") 2>/dev/null
+      wait "$pid" 2>/dev/null
+      return 1
+    fi
+    sleep 0.1
+  done
+}
+
+# How long, in seconds, a question to the phone or the cleanup after a run may take before it is given up on.
+PHONE_LIMIT=20
+# The same for the cleanup of an interrupted run. Callers give a script about 10 before they kill it.
+INTERRUPT_LIMIT=8
+
+# Leaves the phone without this run's apps; $1 is not empty when the tests were cut short or failed. Those may
+# have left their tracing running, and uninstalling the apps doesn't end it.
+clean_phone() {
+  [ -z "$1" ] || stop_tests
+  [ "$PHONE_SDK" -lt 35 ] || on_phone shell am clear-debug-app
+  remove_apps
+}
+
+# SIGTERM, SIGINT or SIGHUP during a --serial run: ends this script's adb children and the tests on the
+# phone, then dies of the same signal, so the caller sees an interrupted run and not a failed one. An adb that
+# stalls is given up on after INTERRUPT_LIMIT; the phone's next --serial run cleans up what was left.
+interrupt_serial() {
+  local processes
+  trap '' TERM INT HUP
+  say "==> Interrupted (SIG$1): stopping the tests on $SERIAL"
+  processes="$(stop_tree $(jobs -pr))"
+  # SIGTERM first, so that a hook can tidy up; a stopped process takes it when it continues.
+  kill -TERM $processes 2>/dev/null
+  kill -CONT $processes 2>/dev/null
+  within "$INTERRUPT_LIMIT" clean_phone interrupted ||
+    say "==> $SERIAL did not answer in time: its next --serial run removes what is left on it"
+  # Listed again, for what a hook started when it got SIGTERM. If the hook has ended, its children have another
+  # parent, but still its process group; only a process that also left that group is missed.
+  kill -KILL $processes $(stop_tree $processes) 2>/dev/null
+  [ -z "$HOOK_GROUP" ] || kill -KILL -- "-$HOOK_GROUP" 2>/dev/null
+  rm -f "$RUN_DIR/.answer"
+  trap - "$1"
+  kill -s "$1" $$
+  exit "$EXIT_FAIL"
+}
+
+# The phone's ABIs, comma-separated, or nothing when it doesn't answer. Like AGP, it asks for the full list, which
+# names the 32-bit ones of a 64-bit phone too, and for the two older properties only when there is no list.
+phone_abis() {
+  local abis
+  abis="$(phone_property ro.product.cpu.abilist)" || return
+  [ -n "$abis" ] || abis="$(phone_property ro.product.cpu.abi),$(phone_property ro.product.cpu.abi2)"
+  [ "$abis" = , ] || printf '%s' "$abis"
+}
+
+# The app APK AGP would install on this phone: of those whose ABI it supports, the highest version code,
+# then its first ABI's own APK, then the universal one. $1 is what phone_abis printed.
+app_apk_for_phone() {
+  jq -r --arg abis "$1" '
+    ($abis | split(",") | map(select(length > 0))) as $phone
+    | [ .appApks[]
+        | . + {order: (if .abi == null then 0.5 else .abi as $abi | $phone | index($abi) end)}
+        | select(.order != null) ]
+    | if length == 0 then empty else max_by([.versionCode, -.order]).file end
+  ' "$BUNDLE/bundle.json"
+}
+
+# Installs one APK with the flags AGP uses. $1 is the APK; the rest are flags of its own.
+install_apk() {
+  local apk="$1" option
+  shift
+  local -a args=(install)
+  [ "$PHONE_SDK" -lt 34 ] || args+=(--bypass-low-target-sdk-block)
+  args+=(-t "$@")
+  [ -z "$PHONE_USER" ] || args+=(--user "$PHONE_USER")
+  while IFS= read -r option; do
+    [ -z "$option" ] || args+=("$option")
+  done <<<"$(jq -r '.installOptions[]' "$BUNDLE/bundle.json")"
+  say "==> Installing ${apk##*/}"
+  on_phone "${args[@]}" "$apk" && return 0
+  PHONE_NOTE="could not install ${apk##*/}: $(phone_error)"
+  return 1
+}
+
+# The device shell command that runs the axis: the module's own runner arguments, then this run's. A value is
+# quoted only when the phone's shell needs it, as AGP does.
+instrument_command() {
+  jq -r --arg class "$TEST_CLASS" --arg iterations "$ITERATIONS" --arg scenario "$SCENARIO" --arg out "$1" \
+    --arg iterations_name "$ARG_ITERATIONS" --arg scenario_name "$ARG_SCENARIO" '
+    .runnerArguments
+      + {"class": $class, ($iterations_name): $iterations}
+      + (if $scenario == "" then {} else {($scenario_name): $scenario} end)
+      + {"additionalTestOutputDir": $out}
+    | to_entries
+    | map("-e \(.key) \(.value | if test("^[A-Za-z0-9._/:=@+,-]+$") then . else @sh end) ") | add
+  ' "$BUNDLE/bundle.json" | sed "s#^#am instrument -r -w #; s#\$#$TEST_PACKAGE/$(bundle_field runner)#"
+}
+
+# Installs both apps, runs the axis and brings back what it wrote, step by step as AGP's connected task
+# does. It returns nothing: what happened is in instrumentation.txt, additional-output/, PHONE_NOTE (why the
+# tests were not started) and PULL_NOTE (why what they wrote was not all brought back).
+run_tests_on_phone() {
+  local target phone_out command apk pid logcat_pid shown=0 name
+  target="$(bundle_field instrumentationTarget)"
+  # The one shared-storage folder both the shell and an app can write from Android 10 on.
+  phone_out="$(jq -r '.runnerArguments.additionalTestOutputDir // empty' "$BUNDLE/bundle.json")"
+  if [ -z "$phone_out" ]; then
+    phone_out="/sdcard/Android/media/$target/additional_test_output"
+    [ "$PHONE_SDK" -ge 29 ] || phone_out="/sdcard/Android/data/$target/files/test_data"
+  fi
+
+  [ "$PHONE_SDK" -lt 33 ] || on_phone shell settings put global verifier_verify_adb_installs 0
+  [ "$PHONE_SDK" -lt 35 ] || on_phone shell am set-debug-app "$target"
+  ask phone_abis
+  if [ -z "$ANSWER" ]; then
+    PHONE_NOTE="cannot read the phone's ABI list"
+    return
+  fi
+  apk="$(app_apk_for_phone "$ANSWER")"
+  if [ -z "$apk" ]; then
+    PHONE_NOTE="the app has no APK for this phone's ABI"
+    return
+  fi
+  install_apk "$BUNDLE/$apk" || return
+  install_apk "$BUNDLE/$(bundle_field testApk)" -g || return
+  # Output left from an earlier run would be pulled as this one's.
+  if ! on_phone shell rm -rf "$phone_out"; then
+    PHONE_NOTE="could not remove the old output on the phone: $(phone_error)"
+    return
+  fi
+  if ! on_phone shell mkdir -p "$phone_out"; then
+    PHONE_NOTE="could not make the output folder on the phone: $(phone_error)"
+    return
+  fi
+
+  ask bounded_probe adb -s "$SERIAL" shell date +%m-%d\\ %H:%M:%S.000
+  adb -s "$SERIAL" logcat -v threadtime -b main -b crash -T "$ANSWER" </dev/null >"$RUN_DIR/logcat.txt" 2>>"$RUN_DIR/run.log" &
+  logcat_pid=$!
+
+  command="$(instrument_command "$phone_out")"
+  printf '+ adb shell %s\n' "$command" >>"$RUN_DIR/run.log"
+  adb -s "$SERIAL" shell "$command" </dev/null >"$RUN_DIR/instrumentation.txt" 2>>"$RUN_DIR/run.log" &
+  pid=$!
+  # Name each test as it starts: an axis can take long, and a caller may take silence for a hang.
+  while kill -0 "$pid" 2>/dev/null; do
+    sleep 2 &
+    wait $!
+    while IFS= read -r name; do
+      [ -n "$name" ] || continue
+      say "    started $name"
+      shown=$((shown + 1))
+    done <<<"$(awk -v shown="$shown" '
+      sub(/^INSTRUMENTATION_STATUS: test=/, "") { name = $0 }
+      /^INSTRUMENTATION_STATUS_CODE: 1\r?$/ && ++started > shown { sub(/\r$/, "", name); print name }
+    ' "$RUN_DIR/instrumentation.txt")"
+  done
+  wait "$pid"
+
+  on_phone pull "$phone_out" "$RUN_DIR/additional-output" ||
+    PULL_NOTE="could not pull the tests' output from the phone: $(phone_error)"
+  # Let the last log lines arrive before the reader goes.
+  sleep 1 &
+  wait $!
+  kill "$logcat_pid" 2>/dev/null
+  wait "$logcat_pid" 2>/dev/null
+}
+
+# Reads `am instrument -r` output ($1) the way AGP's parser does and prints why the run failed, or nothing
+# when it passed: "<test name>: <first line of its failure>", the text the JUnit XML of a run on every device
+# gives, then what ended the run early, if anything did. adb's exit code says neither. The message a
+# benchmark reports for each test goes to a file in $2, named as AGP names it.
+instrumentation_note() {
+  awk -v out="$2" '
+    function first_line(text) { sub(/\n.*/, "", text); return substr(text, 1, 200) }
+    function trim(text) { gsub(/^[ \t]+|[ \t]+$/, "", text); return text }
+    function store() {
+      if (kind == "status") {
+        if (key == "class") class = trim(value)
+        else if (key == "test") test = trim(value)
+        else if (key == "stack") stack = value
+        else if (key == "numtests") count = value + 0
+        else if (key == "Error") error = value
+        else if (key ~ /^android\.studio\.(v[23])?display\.benchmark$/ && key >= message_key) {
+          message_key = key; message = value
+        }
+      } else if (kind == "result") result[key] = value
+      kind = ""
+    }
+    function next_test() {
+      class = test = stack = error = message = message_key = started_class = started_test = ""; count = 0
+    }
+    function end_test(code,   name, file) {
+      completed++; running = 0
+      if (test == "") test = started_test
+      if (class == "") class = started_class
+      if (code != 0 && code != -3 && code != -4 && failure == "")
+        failure = test ": " (stack ~ /[^ \t\n]/ ? first_line(stack) : "Test failed with status " code)
+      if (message ~ /[^ \t\n]/) {
+        gsub(/\nbenchmark:( )?/, "\n", message); sub(/^benchmark:( )?/, "", message)
+        name = class "." test
+        gsub(/[^A-Za-z0-9._-]/, "_", name)
+        file = out "/additionaltestoutput.benchmark.message_" name ".txt"
+        printf "%s", message >file
+        close(file)
+      }
+    }
+    function end_run(cause) {
+      if (ended) return
+      ended = 1
+      if (cause == "" && result["shortMsg"] != "") cause = "Instrumentation run failed due to " result["shortMsg"]
+      if (cause == "" && !reported && !finished) cause = "No test results"
+      if (cause == "" && expected > completed)
+        cause = "Expected " expected " tests, received " (completed + 0)
+      if (cause == "" && result["stream"] ~ /Fatal exception when running tests/) cause = trim_stream(result["stream"])
+      if (cause != "" && on_error != "") cause = first_line(cause) ". " on_error
+      if (cause == "" && !reported && result["stream"] ~ /Test instrumentation process crashed/)
+        cause = trim_stream(result["stream"])
+      if (running) end_test(-1)
+      if (cause != "") run_failure = "Test run failed to complete. " first_line(cause)
+    }
+    function trim_stream(text) { gsub(/^[ \t\n]+/, "", text); return text }
+    function status_code(code,   cause) {
+      if ((class == "" || test == "") && error == "") return
+      if (!reported) { reported = 1; expected = count }
+      if (code == 2) return
+      if (code == 1) {
+        running = 1; started_class = class; started_test = test; class = test = ""
+        return
+      }
+      if (running) end_test(code)
+      cause = error
+      next_test()
+      if (cause != "") end_run(cause)
+    }
+    function start_value(name, prefix_length,   at) {
+      at = index(substr($0, prefix_length + 1), "=")
+      if (!at) return
+      kind = name
+      key = trim(substr($0, prefix_length + 1, at - 1))
+      value = substr($0, prefix_length + at + 1)
+    }
+    { sub(/\r$/, "") }
+    /^INSTRUMENTATION_/ || /^onError: / { store() }
+    /^INSTRUMENTATION_STATUS: / { start_value("status", 24); next }
+    /^INSTRUMENTATION_STATUS_CODE: / { status_code(substr($0, 30) + 0); next }
+    /^INSTRUMENTATION_FAILED: / { end_run(""); next }
+    /^onError: / { on_error = trim($0); next }
+    /^INSTRUMENTATION_ABORTED: / { if (on_error == "") on_error = trim(substr($0, 26)); next }
+    /^INSTRUMENTATION_CODE: / { finished = 1; end_run(""); next }
+    /^INSTRUMENTATION_RESULT: / { start_value("result", 24); next }
+    kind != "" { value = value "\n" $0 }
+    END {
+      store(); end_run("")
+      if (failure != "" && run_failure != "") print failure " (" run_failure ")"
+      else if (failure != "") print failure
+      else if (run_failure != "") print "testRunFailed: " run_failure
+    }
+  ' "$1"
+}
+
+# Whether $1 is a result document: one JSON object with something in it. A pull cut short leaves half a file.
+is_document() { jq -es 'length == 1 and (.[0] | type == "object" and length > 0)' "$1" >/dev/null 2>&1; }
+
+# Measures the one phone $SERIAL from the bundle. Its lines, verdicts and exit codes are those of a run on
+# every device with just this phone attached.
+measure_serial() {
+  local label state document bad_document="" note="" rc=0
+  [ -f "$BUNDLE/bundle.json" ] ||
+    usage "--serial measures from a prepared bundle and there is none: run scripts/benchmark/device-$AXIS.sh --prepare first"
+  mkdir -p "$RUN_DIR" || die "cannot make the phone's folder $RUN_DIR"
+  APP_PACKAGE="$(bundle_field appPackage)"
+  TEST_PACKAGE="$(bundle_field testPackage)"
+  PHONE_NOTE=""
+  PULL_NOTE=""
+  PHONE_SDK=0
+  HOOK_GROUP=""
+  # Before the first adb call: a script that dies of a signal by default leaves its adb behind.
+  trap 'interrupt_serial TERM' TERM
+  trap 'interrupt_serial INT' INT
+  trap 'interrupt_serial HUP' HUP
+
+  ask bounded_probe adb -s "$SERIAL" get-state
+  [ "$ANSWER" = "device" ] ||
+    skip "$SERIAL is not attached (adb state: ${ANSWER:-none}) — attach it (or fix adb authorization) and re-run"
+
+  rm -rf "$RUN_DIR/$RESULT_FILE" "$RUN_DIR/run.log" "$RUN_DIR/instrumentation.txt" "$RUN_DIR/logcat.txt" \
+    "$RUN_DIR/additional-output" || die "cannot remove the last run's files in $RUN_DIR"
+  ask phone_property ro.build.version.sdk
+  case "$ANSWER" in '' | *[!0-9]*) die "$SERIAL: cannot read its API level" ;; esac
+  PHONE_SDK="$ANSWER"
+  ask bounded_probe adb -s "$SERIAL" shell am get-current-user
+  case "$ANSWER" in *[!0-9]*) PHONE_USER="" ;; *) PHONE_USER="$ANSWER" ;; esac
+  ask device_label_for "$SERIAL"
+  label="$ANSWER"
+  # The label is <model>-<abi>: an empty half is a question the phone didn't answer.
+  case "$label" in
+    -*) die "$SERIAL: cannot read its model" ;;
+    *-) die "$SERIAL: cannot read its ABI" ;;
+  esac
+  say "${B}On-device $AXIS benchmark${Z} — 1 device(s): $SERIAL"
+
+  ready_phone "$SERIAL" &
+  wait $!
+  # AGP removes both apps when its tests end, so its next run is a fresh install. A run that was killed
+  # leaves them, perhaps still running: an update would keep the old app's data and compiled code.
+  stop_tests
+  remove_apps
+
+  if [ -n "$PRE_RUN_HOOK" ]; then
+    say "==> Pre-run hook for $label ($SERIAL)"
+    # Job control gives the hook a process group of its own, so that an interrupt can end all of it.
+    set -m
+    (call_pre_run_hook "$SERIAL" "$label") </dev/null &
+    HOOK_GROUP=$!
+    set +m
+    wait "$HOOK_GROUP" || rc=$?
+    HOOK_GROUP=""
+    case "$rc" in
+      0) ;;
+      "$EXIT_SKIP")
+        trap - TERM INT HUP
+        flag "$label: skipped by the pre-run hook (exit $rc) — nothing is measured for it ($SERIAL)"
+        skip "the pre-run hook skipped every device ($label)"
+        ;;
+      *)
+        trap - TERM INT HUP
+        flag "$label: pre-run hook failed (exit $rc) — nothing is measured for it ($SERIAL)"
+        echo "${R}${B}x the pre-run hook failed on $label${Z} — no device was left to measure"
+        return "$EXIT_FAIL"
+        ;;
+    esac
+  fi
+
+  say "==> Running $(measured_what) on $SERIAL"
+  run_tests_on_phone
+  mkdir -p "$RUN_DIR/additional-output"
+  if [ -f "$RUN_DIR/instrumentation.txt" ]; then
+    note="$(instrumentation_note "$RUN_DIR/instrumentation.txt" "$RUN_DIR/additional-output")"
+    if [ -n "$note" ]; then
+      ask bounded_probe adb -s "$SERIAL" get-state
+      [ "$ANSWER" = "device" ] || note="$note — the phone is no longer attached"
+    fi
+  fi
+  within "$PHONE_LIMIT" clean_phone "$note" ||
+    say "${Y}warning:${Z} $label did not answer in time: its next --serial run removes what is left on it"
+  trap - TERM INT HUP
+
+  document="$(find "$RUN_DIR/additional-output" -name "$RESULT_FILE" -type f 2>/dev/null | sort | tail -1)"
+  if [ -n "$document" ] && ! is_document "$document"; then
+    bad_document="the tests' result document is empty or not valid JSON"
+    document=""
+  fi
+  if [ -n "$document" ]; then
+    [ -z "$PULL_NOTE" ] || say "${Y}warning:${Z} not everything $label wrote was brought back — keeping the result: $PULL_NOTE"
+    [ -z "$note" ] || say "${Y}warning:${Z} the tests failed on $label — keeping the result they produced: $note"
+    cp "$document" "$RUN_DIR/$RESULT_FILE"
+    print_measured "$label" "$RUN_DIR/$RESULT_FILE"
+    print_success 1
+    return "$EXIT_PASS"
+  fi
+  state="$(message_file_note "$RUN_DIR/additional-output")"
+  note="${state:-${note:-$PHONE_NOTE}}"
+  [ -z "$bad_document" ] || note="${note:+$note — }$bad_document"
+  [ -z "$PULL_NOTE" ] || note="${note:+$note — }$PULL_NOTE"
+  flag_no_result "$label" "$note"
+  print_no_result " $label" "$(needs_attention "$note" && echo 1 || echo 0)"
+  return "$EXIT_FAIL"
+}
+
 print_help() {
   cat <<EOF
 device-$AXIS.sh — run the on-device $AXIS benchmark on every attached device and keep the results.
@@ -398,9 +961,13 @@ Usage:
 Options:
   --scenario <id>      measure only this scenario; the last full run's results are left untouched
   --iterations <n>     measured iterations per scenario                              (default: 5)
+  --prepare            build what --serial needs, once for every axis; touches no phone
+  --serial <serial>    measure only this phone, from the prepared bundle and without Gradle; runs for
+                       different phones may overlap
 
 Artifacts: build/perfbench-device/$AXIS/ (current/<device>/$RESULT_FILE and last-run.log).
 A single-scenario run writes build/perfbench-device/$AXIS/scenario-<id>/ instead.
+A --serial run writes build/perfbench-device/$AXIS/devices/<serial>/ only.
 EOF
   if [ -n "$PRE_RUN_HOOK" ]; then
     echo
@@ -420,6 +987,9 @@ benchmark_device_main() {
       --scenario=*) SCENARIO="${1#--scenario=}" ;;
       --iterations) [ $# -ge 2 ] || usage "--iterations needs a value"; ITERATIONS="$2"; shift ;;
       --iterations=*) ITERATIONS="${1#--iterations=}" ;;
+      --prepare) PREPARE=1 ;;
+      --serial) [ $# -ge 2 ] && [ -n "$2" ] || usage "--serial needs a value"; SERIAL="$2"; shift ;;
+      --serial=*) SERIAL="${1#--serial=}"; [ -n "$SERIAL" ] || usage "--serial needs a value" ;;
       -*) usage "unknown option: $1" ;;
       *) usage "unexpected argument: $1" ;;
     esac
@@ -433,10 +1003,19 @@ benchmark_device_main() {
   case "$SCENARIO" in
     *[!A-Za-z0-9._-]*) usage "--scenario must match [A-Za-z0-9._-]+ (was '$SCENARIO')" ;;
   esac
+  if [ "$PREPARE" -eq 1 ]; then
+    [ -z "$SERIAL" ] || usage "--prepare and --serial are separate steps: run --prepare once, then --serial $SERIAL"
+    prepare_bundle
+    return
+  fi
   set_run_dirs
 
   command -v adb >/dev/null || die "adb not found on PATH"
   command -v jq >/dev/null || die "jq not found on PATH (needed to read the result documents)"
+  if [ -n "$SERIAL" ]; then
+    measure_serial
+    return
+  fi
 
   # ---- the device set ------------------------------------------------------
   # Run on everything attached. But one phone can be attached over two transports at once (mDNS and
@@ -470,28 +1049,10 @@ benchmark_device_main() {
 
   echo "${B}On-device $AXIS benchmark${Z} — $device_count device(s): $(printf '%s' "$online" | tr '\n' ' ')"
 
-  # A dozing phone draws nothing: a startup axis never sees first content and a scroll axis records
-  # no frames, so the measurement fails for a reason that has nothing to do with the code. A phone
-  # in an unattended rig is plugged in, so `stayon` keeps it awake for the whole axis instead of letting the screen
-  # time out between iterations — nothing new here touches the screen, so a plain wake is not enough.
-  # Every command below is idempotent. Best effort: a device that stays asleep shows up in the
-  # per-device report below rather than failing here.
-  #
-  # The UI scenarios drive portrait layouts, so auto-rotate goes off and the natural rotation is
-  # pinned too: a phone lying on its side otherwise turns the app to landscape, a different layout
-  # from the one earlier runs measured. This must happen here, before the instrumentation connects.
-  # When UiAutomation disconnects it restores the rotation state it saw at connect, so a lock set
-  # only inside the test is undone at the end. Nothing turns auto-rotate back on afterwards.
   local s
   while IFS= read -r s; do
     [ -n "$s" ] || continue
-    # </dev/null: `adb shell` would otherwise read the rest of the device list from this loop's
-    # stdin, so only the first device was woken.
-    adb -s "$s" shell svc power stayon true </dev/null >/dev/null 2>&1
-    adb -s "$s" shell input keyevent KEYCODE_WAKEUP </dev/null >/dev/null 2>&1
-    adb -s "$s" shell wm dismiss-keyguard </dev/null >/dev/null 2>&1
-    adb -s "$s" shell settings put system accelerometer_rotation 0 </dev/null >/dev/null 2>&1
-    adb -s "$s" shell settings put system user_rotation 0 </dev/null >/dev/null 2>&1
+    ready_phone "$s"
   done <<<"$online"
 
   # ---- the app's own per-device setup --------------------------------------
@@ -521,11 +1082,7 @@ benchmark_device_main() {
   for dir in "$CURRENT"/*/; do
     [ -f "$dir$RESULT_FILE" ] || continue
     label="$(basename "$dir")"
-    if [ -n "$SCENARIO" ]; then
-      printf '    %-24s measured scenario %s → %s\n' "$label" "$SCENARIO" "$CURRENT/$label/$RESULT_FILE"
-    else
-      printf '    %-24s %smeasured%s\n' "$label" "$G" "$Z"
-    fi
+    print_measured "$label" "$CURRENT/$label/$RESULT_FILE"
     measured=$((measured + 1))
   done
 
@@ -545,33 +1102,25 @@ benchmark_device_main() {
     label="$(device_label_for "$s")"
     [ -f "$CURRENT/$label/$RESULT_FILE" ] && continue
     note="$(device_note "$model" "$s")"
-    flag "$label: no $AXIS result — ${note:-the benchmark produced no document for this device}"
+    flag_no_result "$label" "$note"
     missing=$((missing + 1))
-    if [ -z "$note" ] || note_is_device_state "$note"; then unexplained=1; fi
+    if needs_attention "$note"; then unexplained=1; fi
     missing_labels="$missing_labels $label"
   done <<<"$ready"
 
   # ---- verdict -------------------------------------------------------------
   if [ "$missing" -gt 0 ]; then
-    if [ "$unexplained" -eq 1 ]; then
-      echo "${R}${B}x no $AXIS result from${missing_labels}${Z} — charge and unlock the device(s) and re-run"
-    else
-      echo "${R}${B}x no $AXIS result from${missing_labels}${Z} — see the flags above for each device's failure"
-    fi
+    print_no_result "$missing_labels" "$unexplained"
     return "$EXIT_FAIL"
   fi
   if [ -n "$HOOK_FAILED_LABELS" ]; then
     echo "${R}${B}x pre-run hook failed on${HOOK_FAILED_LABELS}${Z} — the other device(s) measured normally; fix the setup and re-run"
     return "$EXIT_FAIL"
   fi
-  if [ -n "$SCENARIO" ]; then
-    echo "${G}${B}✔ measured scenario $SCENARIO${Z} on $measured device(s) — the last full run's results are untouched — artifacts in $RUN_DIR/"
-    return "$EXIT_PASS"
-  fi
-  if [ -n "$HOOK_SKIPPED_LABELS" ]; then
+  if [ -z "$SCENARIO" ] && [ -n "$HOOK_SKIPPED_LABELS" ]; then
     echo "${Y}flagged${Z}: measured the $AXIS axis on $measured device(s) — see the flags above for what was skipped — artifacts in $OUT/"
     return "$EXIT_PASS"
   fi
-  echo "${G}${B}✔ measured the $AXIS axis on $measured device(s)${Z} — artifacts in $OUT/"
+  print_success "$measured"
   return "$EXIT_PASS"
 }

@@ -41,12 +41,15 @@ const val UNIVERSAL_ABI_LABEL = "universal"
 fun collectReleaseApksTaskName(variantName: String): String =
     "collect" + variantName.replaceFirstChar(Char::uppercaseChar) + "Apks"
 
+/** The ABI an APK was split for, or null when it isn't split by ABI. */
+internal fun BuiltArtifact.abiFilter(): String? =
+    filters.firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
+
 /**
  * The ABI label of a built [apk]: its ABI filter's value (`arm64-v8a`, `x86_64`), or [UNIVERSAL_ABI_LABEL] when no
  * ABI filter applies. Other filters (a density split, say) don't name the APK.
  */
-fun releaseApkAbiLabel(apk: BuiltArtifact): String =
-    apk.filters.firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier ?: UNIVERSAL_ABI_LABEL
+fun releaseApkAbiLabel(apk: BuiltArtifact): String = apk.abiFilter() ?: UNIVERSAL_ABI_LABEL
 
 /**
  * `<prefix>-[nightly-]<versionName>-<abi>.apk`, the name a release APK is published under. Only a nightly inserts
