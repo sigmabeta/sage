@@ -31,7 +31,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `host` | `net.sigmabeta.sage:host` | Host plumbing for long-running services: single-instance lock beside a Unix socket, owner-only files and directories, two-stage SIGINT/SIGTERM handling (plain JVM, host-only) |
 | `igdb` | `net.sigmabeta.sage:igdb` | IGDB game lookup over an injected Ktor `HttpClient` (Twitch token cache, rate limit, retries, fallback spellings, name matching and ranking, by name, id or slug) and the `[igdb]` credentials file: parser, masked credentials, blank template, okio load/write (KMP) |
 | `images` | `net.sigmabeta.sage:images` | Image loading abstractions |
-| `images-coil` | `net.sigmabeta.sage:images-coil` | The Coil-aware image module: seeded placeholder-bitmap generator, `generated://` fetcher, Hatchet-backed Coil logger |
+| `images-coil` | `net.sigmabeta.sage:images-coil` | The Coil-aware image module: seeded placeholder-bitmap generator, `generated://` fetcher, Hatchet-backed Coil logger, and the image loader for browser apps (JS) |
 | `influx` | `net.sigmabeta.sage:influx` | InfluxDB 2 writing: point model, line-protocol encoder with Python-compatible float spelling, and a token-file JDK HTTP write transport whose failures never name the token or address (plain JVM, host-only) |
 | `list` | `net.sigmabeta.sage:list` | List model types and the `ListViewModel` base |
 | `local-service` | `net.sigmabeta.sage:local-service` | Client half of a local service contract: Unix-socket or remote endpoint, API version header check, dial-failure and error-document helpers, Ktor request targeting, and a raw HTTP server-sent event stream with its frame parser (plain JVM, Android-safe) |
