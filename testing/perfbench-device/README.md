@@ -220,8 +220,10 @@ Each cost a device run to find.
   library sends the touch events itself: `scroll` then waits up to 1 s for an accessibility scroll event,
   and on a measured phone none ever arrived, so every stroke cost the full second. That second also let a
   pager snap and an overscroll release finish, so a stroke now waits a fixed 500 ms after the lift instead
-  (the last frame came up to 312 ms after it). It does not poll the screen, which would run on the app's
-  main thread inside the measured window. A refused touch event cancels the pointer and fails the Scenario.
+  (the last frame came up to 356 ms after it). It does not poll the screen, which would run on the app's
+  main thread inside the measured window. The library also reads the service info before every touch event,
+  as UiAutomator does: without that call a drag ran about 9% faster and drew about 3% fewer frames. A
+  refused touch event cancels the pointer and fails the Scenario.
 - **Return strokes overshoot** (0.6 out, 0.8 back by default) so they stop against the start edge: equal
   strokes are not quite symmetric. Every cycle must end where it started (to within the 1 px shift the
   position check allows) or the Scenario fails.
