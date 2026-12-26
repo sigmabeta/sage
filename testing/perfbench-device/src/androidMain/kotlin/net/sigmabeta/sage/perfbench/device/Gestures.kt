@@ -17,10 +17,9 @@ private const val GESTURE_MARGIN_DIVISOR = 10
 
 /**
  * How long a stroke waits after the lift, so a pager finishes its snap and a list its overscroll
- * release before the next stroke or position check. On a measured phone the last frame came up to
- * 314 ms after the lift for a list and 356 ms for a pager. A fixed time rather than a check of the
- * screen: reading the accessibility tree runs on the app's main thread, and would add work to the
- * measured window.
+ * release before the next stroke or position check. On the measured phones the last frame came within
+ * about 370 ms of the lift. A fixed time rather than a check of the screen: reading the accessibility
+ * tree runs on the app's main thread, and would add work to the measured window.
  */
 private const val STROKE_SETTLE_MS = 500L
 
