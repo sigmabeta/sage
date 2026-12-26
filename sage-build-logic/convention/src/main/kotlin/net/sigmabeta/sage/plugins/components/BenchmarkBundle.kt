@@ -5,7 +5,6 @@ import com.android.build.api.dsl.TestExtension
 import com.android.build.api.variant.BuiltArtifact
 import com.android.build.api.variant.BuiltArtifacts
 import com.android.build.api.variant.BuiltArtifactsLoader
-import com.android.build.api.variant.FilterConfiguration
 import com.android.build.api.variant.TestAndroidComponentsExtension
 import com.android.build.api.variant.TestVariant
 import groovy.json.JsonOutput
@@ -140,7 +139,7 @@ abstract class ExportDeviceBundle : DefaultTask() {
         val output = outputDirectory.get().asFile
         fileSystemOperations.delete { delete(output) }
         val appApks = app.elements.map { apk ->
-            val abi = apk.abi()
+            val abi = apk.abiFilter()
             val name = "app-${abi ?: UNIVERSAL_ABI_LABEL}.apk"
             copy(apk, output, name)
             mapOf("file" to name, "abi" to abi, "versionCode" to (apk.versionCode ?: 1))
@@ -172,9 +171,6 @@ abstract class ExportDeviceBundle : DefaultTask() {
             rename { name }
         }
     }
-
-    private fun BuiltArtifact.abi(): String? =
-        filters.firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
 }
 
 private const val TEST_APK_NAME = "test.apk"
