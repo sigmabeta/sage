@@ -838,6 +838,8 @@ measure_serial() {
       note="$note — the phone is no longer attached"
     fi
   fi
+  # Tests that crashed or failed may have left their tracing running; uninstalling the apps doesn't end it.
+  [ -z "$note" ] || stop_tests
   [ "$PHONE_SDK" -lt 35 ] || on_phone shell am clear-debug-app
   remove_apps
   trap - TERM INT HUP

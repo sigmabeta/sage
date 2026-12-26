@@ -861,6 +861,17 @@ assert_eq "crash exit" 1 "$RC"
 assert_contains "crash: the test that ran, and the crash" "$OUTPUT" \
   "no ui result — homeScroll: Test failed with status -1 (Test run failed to complete. Instrumentation run failed due to Process crashed.)"
 
+assert_eq "crash: what the tests left running is ended before the apps go" \
+"pull
+shell am force-stop com.example.app.macro
+shell am force-stop com.example.app
+shell pkill -f '[t]race_output.pb'
+shell pkill -f '[t]race_processor_shell -D'
+shell pkill -f '[/]media/com.example.app.macro/temporaryScript'
+uninstall com.example.app
+uninstall com.example.app.macro" \
+  "$(sed 's/^adb -s FAKE0001 //; s/^pull .*/pull/' "$STUB_DIR/adb.log" | sed -n '/^pull/,$p' | grep -v '^get-state')"
+
 bundled_case serial_lost_phone
 touch "$STUB_DIR/dev/FAKE0001/lost_in_test"
 started 1 homeScroll | instrumentation FAKE0001
