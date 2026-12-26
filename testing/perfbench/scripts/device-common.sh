@@ -541,15 +541,16 @@ phone_property() { bounded_probe adb -s "$SERIAL" shell getprop "$1" 2>/dev/null
 
 # Ends tests that were cut short. Macrobenchmark runs perfetto, its trace server and its helper scripts in the
 # shell, outside both apps, so they outlive them: a trace left recording would disturb whatever is measured
-# next, and an old server would keep the port the next one needs. The server goes before the script that
-# started it, because a shell puts off SIGTERM until its child has ended.
+# next, and an old server would keep the port the next one needs. The scripts get their signal first, so that none
+# starts perfetto later; a shell acts on it once its child has ended. SIGTERM makes perfetto flush for seconds
+# before it ends, and the phone doesn't let the shell send it SIGKILL; SIGHUP ends it at once.
 # The bracket keeps a pattern from matching the shell that carries it.
 stop_tests() {
   on_phone shell am force-stop "$TEST_PACKAGE"
   on_phone shell am force-stop "$APP_PACKAGE"
-  on_phone shell "pkill -f '[t]race_output.pb'"
-  on_phone shell "pkill -f '[t]race_processor_shell -D'"
   on_phone shell "pkill -f '[/]media/$TEST_PACKAGE/temporaryScript'"
+  on_phone shell "pkill -HUP -f '[t]race_output.pb'"
+  on_phone shell "pkill -f '[t]race_processor_shell -D'"
 }
 
 # Removes both apps, as AGP does after its tests.

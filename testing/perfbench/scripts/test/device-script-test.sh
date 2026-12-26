@@ -880,9 +880,9 @@ assert_eq "crash: what the tests left running is ended before the apps go" \
 "pull
 shell am force-stop com.example.app.macro
 shell am force-stop com.example.app
-shell pkill -f '[t]race_output.pb'
-shell pkill -f '[t]race_processor_shell -D'
 shell pkill -f '[/]media/com.example.app.macro/temporaryScript'
+shell pkill -HUP -f '[t]race_output.pb'
+shell pkill -f '[t]race_processor_shell -D'
 uninstall com.example.app
 uninstall com.example.app.macro" \
   "$(sed 's/^adb -s FAKE0001 //; s/^pull .*/pull/' "$STUB_DIR/adb.log" | sed -n '/^pull/,$p' | grep -v '^get-state')"
@@ -1017,9 +1017,9 @@ assert_not_contains "the first says nothing of the other" "$(cat "$CASE_DIR/1.lo
 # -- an interrupted run ends the test on the phone ----------------------------------
 PHONE_CLEANUP="shell am force-stop com.example.app.macro
 shell am force-stop com.example.app
-shell pkill -f '[t]race_output.pb'
-shell pkill -f '[t]race_processor_shell -D'
 shell pkill -f '[/]media/com.example.app.macro/temporaryScript'
+shell pkill -HUP -f '[t]race_output.pb'
+shell pkill -f '[t]race_processor_shell -D'
 uninstall com.example.app
 uninstall com.example.app.macro"
 # left_behind: the run's processes that still exist, as `<what it was>;`. A killed one may take a moment to go.
