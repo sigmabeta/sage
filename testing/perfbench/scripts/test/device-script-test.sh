@@ -781,6 +781,19 @@ assert_contains "Android 9: installs without the newer flag" "$ADB_LOG" "install
 assert_not_contains "Android 9: no verifier setting" "$ADB_LOG" "verifier_verify_adb_installs"
 assert_contains "Android 9: the output folder an app can write" "$ADB_LOG" "mkdir -p /sdcard/Android/data/com.example.app.macro/files/test_data"
 
+# abi alone names only the 64-bit one; the list also names what else the phone runs.
+bundled_case serial_reads_every_abi_of_the_phone
+printf 'arm64-v8a,armeabi-v7a,armeabi' >"$STUB_DIR/dev/FAKE0001/abilist"
+jq '.appApks = [{file: "app-armeabi-v7a.apk", abi: "armeabi-v7a", versionCode: 7}]' \
+  "$ROOT/$BUNDLE_DIR/bundle.json" >"$CASE_DIR/bundle.json" && mv "$CASE_DIR/bundle.json" "$ROOT/$BUNDLE_DIR/bundle.json"
+run_wrapper --serial FAKE0001
+assert_eq "a 32-bit APK on a 64-bit phone exit" 0 "$RC"
+assert_contains "a 64-bit phone gets the 32-bit APK, as with AGP" "$(cat "$STUB_DIR/adb.log")" "/app-armeabi-v7a.apk"
+rm "$STUB_DIR/dev/FAKE0001/abilist"
+run_wrapper --serial FAKE0001
+assert_eq "a phone with no APK of its ABI exit" 1 "$RC"
+assert_contains "…says so" "$OUTPUT" "the app has no APK for this phone's ABI"
+
 bundled_case serial_folder_name
 add_device "192.168.0.9:5555" "Fake Phone 1" arm64-v8a
 run_wrapper --serial 192.168.0.9:5555 --iterations 2

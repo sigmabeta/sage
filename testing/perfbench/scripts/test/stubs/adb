@@ -4,6 +4,7 @@
 #
 # For a --serial run, more files in dev/<serial>/ say how that phone behaves; each is optional:
 #   sdk               its API level (default 34)
+#   abilist           its ro.product.cpu.abilist (default: not set)
 #   instrumentation   what `am instrument` prints (default: one test that passes)
 #   delay             seconds `am instrument` takes; it runs until killed or force-stopped with "forever"
 #   no_document       present: the tests write no result document
@@ -54,6 +55,7 @@ if [ "${1:-}" = "-s" ]; then
     case "$3" in
       ro.product.model) cat "$STUB_DIR/dev/$serial/model" ;;
       ro.product.cpu.abi) cat "$STUB_DIR/dev/$serial/abi" ;;
+      ro.product.cpu.abilist) cat "$STUB_DIR/dev/$serial/abilist" 2>/dev/null ;;
       ro.serialno) cat "$STUB_DIR/dev/$serial/serialno" 2>/dev/null ;;
     esac
   fi

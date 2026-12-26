@@ -565,10 +565,14 @@ interrupt_serial() {
 }
 
 # The app APK AGP would install on this phone: of those whose ABI it supports, the highest version code,
-# then its first ABI's own APK, then the universal one.
+# then its first ABI's own APK, then the universal one. Like AGP, it asks for the full list of ABIs, which
+# names the 32-bit ones of a 64-bit phone too, and for the two older properties only without a list.
 app_apk_for_phone() {
-  jq -r --arg abis "$(phone_property ro.product.cpu.abi) $(phone_property ro.product.cpu.abi2)" '
-    ($abis | split(" ") | map(select(length > 0))) as $phone
+  local abis
+  abis="$(phone_property ro.product.cpu.abilist)"
+  [ -n "$abis" ] || abis="$(phone_property ro.product.cpu.abi),$(phone_property ro.product.cpu.abi2)"
+  jq -r --arg abis "$abis" '
+    ($abis | split(",") | map(select(length > 0))) as $phone
     | [ .appApks[]
         | . + {order: (if .abi == null then 0.5 else .abi as $abi | $phone | index($abi) end)}
         | select(.order != null) ]
