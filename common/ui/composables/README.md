@@ -202,7 +202,8 @@ its own generated art back in through this hook.
 `(SourceInfo) -> SageImageContent?`, consulted by `CrossfadeImage` for any source it would otherwise
 load through Coil. Return `null` to fall through; return a composable to draw that image yourself,
 for a source type that needs more than a plain cropped bitmap. `PlaceHolderImage` and `ErrorImage`
-are public so app drawing can share the suite's loading and error states. Preview renders
+are public so app drawing can share the suite's loading and error states; both fill the frame with
+their background and centre the whole icon in it, whatever the frame's shape. Preview renders
 (`previewImage`) win over it, and `ImageCollage` sources are handled by SAGE, one tile at a time.
 
 A renderer returned here is the one that labels the image. `CrossfadeImage` puts the

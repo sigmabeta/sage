@@ -525,7 +525,10 @@ private fun stateBranch(
     }
 }
 
-/** The stand-in drawn while an image loads; public for [LocalSageRenderers]' `imageContentFor`. */
+/**
+ * The stand-in drawn while an image loads; public for [LocalSageRenderers]' `imageContentFor`. The
+ * background fills the frame, and the whole icon is centred in it whatever the frame's shape.
+ */
 @Composable
 fun PlaceHolderImage(
     imagePlaceholder: Icon,
@@ -535,7 +538,7 @@ fun PlaceHolderImage(
         imageVector = imagePlaceholder.vector(),
         colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
         contentDescription = null,
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -543,7 +546,10 @@ fun PlaceHolderImage(
     )
 }
 
-/** The stand-in for an image that failed; public for [LocalSageRenderers]' `imageContentFor`. */
+/**
+ * The stand-in for an image that failed; public for [LocalSageRenderers]' `imageContentFor`. Like
+ * [PlaceHolderImage], it shows the whole icon in a frame of any shape, with the cross-out over it.
+ */
 @Composable
 fun ErrorImage(
     imagePlaceholder: Icon,
@@ -560,7 +566,7 @@ fun ErrorImage(
             imageVector = imagePlaceholder.vector(),
             colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.error),
             contentDescription = contentDescription,
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
             modifier = modifier.fillMaxSize(),
         )
 
@@ -574,6 +580,7 @@ fun ErrorImage(
                 )
             )
         }
+        // Icon draws with ContentScale.Fit, like the image above, so the two line up in any frame.
         Icon(
             imageVector = crossOutVector,
             tint = Color.Unspecified,
