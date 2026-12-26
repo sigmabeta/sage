@@ -946,6 +946,7 @@ assert_eq "it ends the tests, their tracing included, and removes both apps" \
 "shell am force-stop com.example.app.macro
 shell am force-stop com.example.app
 shell pkill -f '[t]race_output.pb'
+shell pkill -f '[t]race_processor_shell -D'
 shell pkill -f '[/]media/com.example.app.macro/temporaryScript'
 uninstall com.example.app
 uninstall com.example.app.macro" "$(sed 's/^adb -s FAKE0001 //' "$STUB_DIR/adb.log")"

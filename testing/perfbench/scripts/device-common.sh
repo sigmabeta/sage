@@ -520,13 +520,16 @@ on_phone() {
 
 phone_property() { bounded_probe adb -s "$SERIAL" shell getprop "$1" 2>/dev/null | tr -d '\r'; }
 
-# Ends tests that were cut short. Macrobenchmark runs perfetto and its helper scripts in the shell, outside
-# both apps, so they outlive them, and a trace left recording would disturb whatever is measured next.
+# Ends tests that were cut short. Macrobenchmark runs perfetto, its trace server and its helper scripts in the
+# shell, outside both apps, so they outlive them: a trace left recording would disturb whatever is measured
+# next, and an old server would keep the port the next one needs. The server goes before the script that
+# started it, because a shell puts off SIGTERM until its child has ended.
 # The bracket keeps a pattern from matching the shell that carries it.
 stop_tests() {
   on_phone shell am force-stop "$TEST_PACKAGE"
   on_phone shell am force-stop "$APP_PACKAGE"
   on_phone shell "pkill -f '[t]race_output.pb'"
+  on_phone shell "pkill -f '[t]race_processor_shell -D'"
   on_phone shell "pkill -f '[/]media/$TEST_PACKAGE/temporaryScript'"
 }
 
