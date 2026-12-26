@@ -522,6 +522,11 @@ on_phone() {
   wait $!
 }
 
+# What adb said last about the command on_phone ran last, for a reason.
+phone_error() {
+  awk '/^\+ adb /{ last = ""; next } /[^ \t\r]/{ last = $0 } END { print last }' "$RUN_DIR/run.log" | tr -d '\r' | cut -c1-200
+}
+
 phone_property() { bounded_probe adb -s "$SERIAL" shell getprop "$1" 2>/dev/null | tr -d '\r'; }
 
 # Ends tests that were cut short. Macrobenchmark runs perfetto, its trace server and its helper scripts in the
@@ -593,7 +598,7 @@ install_apk() {
   done <<<"$(jq -r '.installOptions[]' "$BUNDLE/bundle.json")"
   say "==> Installing ${apk##*/}"
   on_phone "${args[@]}" "$apk" && return 0
-  PHONE_NOTE="could not install ${apk##*/}: $(grep -v '^+ ' "$RUN_DIR/run.log" | tail -1 | tr -d '\r' | cut -c1-200)"
+  PHONE_NOTE="could not install ${apk##*/}: $(phone_error)"
   return 1
 }
 
@@ -612,7 +617,8 @@ instrument_command() {
 }
 
 # Installs both apps, runs the axis and brings back what it wrote, step by step as AGP's connected task
-# does. It returns nothing: what happened is in instrumentation.txt, additional-output/ and PHONE_NOTE.
+# does. It returns nothing: what happened is in instrumentation.txt, additional-output/, PHONE_NOTE (why the
+# tests were not started) and PULL_NOTE (why what they wrote was not all brought back).
 run_tests_on_phone() {
   local target phone_out command apk pid logcat_pid shown=0 name
   target="$(bundle_field instrumentationTarget)"
@@ -632,8 +638,15 @@ run_tests_on_phone() {
   fi
   install_apk "$BUNDLE/$apk" || return
   install_apk "$BUNDLE/$(bundle_field testApk)" -g || return
-  on_phone shell rm -rf "$phone_out"
-  on_phone shell mkdir -p "$phone_out"
+  # Output left from an earlier run would be pulled as this one's.
+  if ! on_phone shell rm -rf "$phone_out"; then
+    PHONE_NOTE="could not remove the old output on the phone: $(phone_error)"
+    return
+  fi
+  if ! on_phone shell mkdir -p "$phone_out"; then
+    PHONE_NOTE="could not make the output folder on the phone: $(phone_error)"
+    return
+  fi
 
   adb -s "$SERIAL" logcat -v threadtime -b main -b crash \
     -T "$(bounded_probe adb -s "$SERIAL" shell date +%m-%d\\ %H:%M:%S.000 2>/dev/null | tr -d '\r')" \
@@ -659,7 +672,8 @@ run_tests_on_phone() {
   done
   wait "$pid"
 
-  on_phone pull "$phone_out" "$RUN_DIR/additional-output"
+  on_phone pull "$phone_out" "$RUN_DIR/additional-output" ||
+    PULL_NOTE="could not pull the tests' output from the phone: $(phone_error)"
   # Let the last log lines arrive before the reader goes.
   sleep 1
   kill "$logcat_pid" 2>/dev/null
@@ -759,22 +773,26 @@ instrumentation_note() {
   ' "$1"
 }
 
+# Whether $1 is a result document: one JSON object with something in it. A pull cut short leaves half a file.
+is_document() { jq -es 'length == 1 and (.[0] | type == "object" and length > 0)' "$1" >/dev/null 2>&1; }
+
 # Measures the one phone $SERIAL from the bundle. Its lines, verdicts and exit codes are those of a run on
 # every device with just this phone attached.
 measure_serial() {
-  local label state document note="" rc=0
+  local label state document bad_document="" note="" rc=0
   [ -f "$BUNDLE/bundle.json" ] ||
     usage "--serial measures from a prepared bundle and there is none: run scripts/benchmark/device-$AXIS.sh --prepare first"
   state="$(bounded_probe adb -s "$SERIAL" get-state 2>/dev/null | tr -d '\r')"
   [ "$state" = "device" ] ||
     skip "$SERIAL is not attached (adb state: ${state:-none}) — attach it (or fix adb authorization) and re-run"
 
-  mkdir -p "$RUN_DIR"
+  mkdir -p "$RUN_DIR" || die "cannot make the phone's folder $RUN_DIR"
   rm -rf "$RUN_DIR/$RESULT_FILE" "$RUN_DIR/run.log" "$RUN_DIR/instrumentation.txt" "$RUN_DIR/logcat.txt" \
-    "$RUN_DIR/additional-output"
+    "$RUN_DIR/additional-output" || die "cannot remove the last run's files in $RUN_DIR"
   APP_PACKAGE="$(bundle_field appPackage)"
   TEST_PACKAGE="$(bundle_field testPackage)"
   PHONE_NOTE=""
+  PULL_NOTE=""
   PHONE_SDK="$(phone_property ro.build.version.sdk)"
   case "$PHONE_SDK" in '' | *[!0-9]*) die "$SERIAL: cannot read its API level" ;; esac
   PHONE_USER="$(bounded_probe adb -s "$SERIAL" shell am get-current-user 2>/dev/null | tr -d '\r')"
@@ -825,7 +843,12 @@ measure_serial() {
   trap - TERM INT HUP
 
   document="$(find "$RUN_DIR/additional-output" -name "$RESULT_FILE" -type f 2>/dev/null | sort | tail -1)"
+  if [ -n "$document" ] && ! is_document "$document"; then
+    bad_document="the tests' result document is empty or not valid JSON"
+    document=""
+  fi
   if [ -n "$document" ]; then
+    [ -z "$PULL_NOTE" ] || say "${Y}warning:${Z} not everything $label wrote was brought back — keeping the result: $PULL_NOTE"
     [ -z "$note" ] || say "${Y}warning:${Z} the tests failed on $label — keeping the result they produced: $note"
     cp "$document" "$RUN_DIR/$RESULT_FILE"
     print_measured "$label" "$RUN_DIR/$RESULT_FILE"
@@ -834,6 +857,8 @@ measure_serial() {
   fi
   state="$(message_file_note "$RUN_DIR/additional-output")"
   note="${state:-${note:-$PHONE_NOTE}}"
+  [ -z "$bad_document" ] || note="${note:+$note — }$bad_document"
+  [ -z "$PULL_NOTE" ] || note="${note:+$note — }$PULL_NOTE"
   flag_no_result "$label" "$note"
   print_no_result " $label" "$(needs_attention "$note" && echo 1 || echo 0)"
   return "$EXIT_FAIL"

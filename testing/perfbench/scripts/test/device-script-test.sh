@@ -894,6 +894,49 @@ assert_eq "install failure exit" 1 "$RC"
 assert_contains "install failure reason" "$OUTPUT" "could not install app-arm64-v8a.apk: adb: failed to install: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]"
 assert_not_contains "nothing is launched" "$(cat "$STUB_DIR/adb.log")" "am instrument"
 
+bundled_case serial_output_folder_not_ready
+echo "rm: /sdcard/x: Permission denied" >"$STUB_DIR/dev/FAKE0001/rm_error"
+run_wrapper --serial FAKE0001
+assert_eq "old output that stays exit" 1 "$RC"
+assert_contains "old output that stays: the reason" "$OUTPUT" \
+  "$BASE_LABEL: no ui result — could not remove the old output on the phone: rm: /sdcard/x: Permission denied"
+assert_not_contains "nothing is launched on old output" "$(cat "$STUB_DIR/adb.log")" "am instrument"
+rm "$STUB_DIR/dev/FAKE0001/rm_error"
+: >"$STUB_DIR/dev/FAKE0001/mkdir_error"
+run_wrapper --serial FAKE0001
+assert_eq "no output folder exit" 1 "$RC"
+# mkdir said nothing here: the reason must not borrow what an earlier command printed.
+assert_eq "no output folder: the reason" "flag: $BASE_LABEL: no ui result — could not make the output folder on the phone: " \
+  "$(printf '%s\n' "$OUTPUT" | grep '^flag:')"
+assert_not_contains "nothing is launched without the folder" "$(cat "$STUB_DIR/adb.log")" "am instrument"
+
+bundled_case serial_unreadable_document
+for content in '' '{}' '{"machine":{"mod' 'null'; do
+  printf '%s' "$content" >"$STUB_DIR/dev/FAKE0001/document"
+  run_wrapper --serial FAKE0001
+  assert_eq "document '$content' exit" 1 "$RC"
+  assert_contains "document '$content': the reason" "$OUTPUT" "no ui result — the tests' result document is empty or not valid JSON"
+  assert_no_file "document '$content' is not kept as a result" "$(phone_dir FAKE0001)/results-ui.json"
+done
+
+bundled_case serial_failed_pull
+echo "adb: error: connection reset" >"$STUB_DIR/dev/FAKE0001/pull_error"
+run_wrapper --serial FAKE0001
+assert_eq "a failed pull that brought a whole document exit" 0 "$RC"
+assert_contains "…with a warning" "$OUTPUT" "keeping the result: could not pull the tests' output from the phone: adb: error: connection reset"
+printf '{"half' >"$STUB_DIR/dev/FAKE0001/document"
+run_wrapper --serial FAKE0001
+assert_eq "a pull cut short exit" 1 "$RC"
+assert_contains "a pull cut short: both reasons" "$OUTPUT" \
+  "not valid JSON — could not pull the tests' output from the phone: adb: error: connection reset"
+touch "$STUB_DIR/dev/FAKE0001/no_document"
+rm "$STUB_DIR/dev/FAKE0001/document"
+{ started 1 homeScroll; status 1 homeScroll
+  printf 'INSTRUMENTATION_STATUS: stack=java.lang.Error: late\nINSTRUMENTATION_STATUS_CODE: -2\nINSTRUMENTATION_CODE: -1\n'; } | instrumentation FAKE0001
+run_wrapper --serial FAKE0001
+assert_contains "a failed test, then a failed pull: both reasons" "$OUTPUT" \
+  "no ui result — homeScroll: java.lang.Error: late — could not pull the tests' output from the phone: adb: error: connection reset"
+
 bundled_case serial_clears_the_last_run
 run_wrapper --serial FAKE0001
 echo "adb: failed" >"$STUB_DIR/dev/FAKE0001/install_error"

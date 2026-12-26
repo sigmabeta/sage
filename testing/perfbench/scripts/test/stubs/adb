@@ -11,6 +11,9 @@
 #   gone              present: the phone is not attached
 #   lost_in_test      present: the phone goes away while the tests run
 #   install_error     what `adb install` prints before it fails
+#   rm_error, mkdir_error, pull_error   the same for clearing and making the output folder and for the pull,
+#                     which still writes its document
+#   document          what the result document holds instead of a valid one (may be empty)
 echo "adb $*" >>"$STUB_DIR/adb.log"
 # A real `adb shell` reads its stdin and forwards it to the device; set this to behave like that.
 [ -z "${STUB_ADB_READS_STDIN:-}" ] || cat >/dev/null
@@ -30,6 +33,8 @@ if [ "${1:-}" = "-s" ]; then
     install\ *)
       if [ -f "$dev/install_error" ]; then cat "$dev/install_error"; exit 1; fi
       echo Success ;;
+    "shell rm -rf "*) if [ -f "$dev/rm_error" ]; then cat "$dev/rm_error"; exit 1; fi ;;
+    "shell mkdir -p "*) if [ -f "$dev/mkdir_error" ]; then cat "$dev/mkdir_error"; exit 1; fi ;;
     logcat\ *) echo "log of $serial"; exec sleep 60 ;;
     "shell am force-stop "*) touch "$dev/stopped" ;;
     "shell am instrument "*)
@@ -49,7 +54,9 @@ if [ "${1:-}" = "-s" ]; then
       mkdir -p "$3"
       [ -e "$dev/no_document" ] ||
         printf '{"machine":{"model":"%s","abi":"%s"},"axes":{},"from":"%s"}\n' \
-          "$(cat "$dev/model")" "$(cat "$dev/abi")" "$serial" >"$3/results-${STUB_AXIS:-ui}.json" ;;
+          "$(cat "$dev/model")" "$(cat "$dev/abi")" "$serial" >"$3/results-${STUB_AXIS:-ui}.json"
+      [ ! -f "$dev/document" ] || cp "$dev/document" "$3/results-${STUB_AXIS:-ui}.json"
+      if [ -f "$dev/pull_error" ]; then cat "$dev/pull_error"; exit 1; fi ;;
   esac
   if [ "${1:-}" = "shell" ] && [ "${2:-}" = "getprop" ]; then
     case "$3" in
