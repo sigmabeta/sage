@@ -8,7 +8,9 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -32,11 +34,17 @@ class SageAndroidNativePluginTest {
         extensions.getByType(SageAndroidNativeExtension::class.java)
 
     /** Runs the module's [script] as its build script would, then evaluates the project. */
-    private fun evaluated(script: Project.() -> Unit = {}): Project {
+    private fun evaluated(
+        properties: Map<String, String> = emptyMap(),
+        script: Project.() -> Unit = {},
+    ): Project {
         val sdk = requireNotNull(System.getProperty("sage.test.androidSdk")?.takeIf { it.isNotBlank() }) {
             "The Android SDK location is unknown: set ANDROID_HOME, or sdk.dir in SAGE's local.properties"
         }
         File(dir, "local.properties").writeText("sdk.dir=$sdk\n")
+        File(dir, "gradle.properties").writeText(
+            properties.entries.joinToString("\n") { "${it.key}=${it.value}" } + "\n",
+        )
         File(dir, "src/main/cpp").mkdirs()
         File(dir, "src/main/cpp/CMakeLists.txt").writeText("cmake_minimum_required(VERSION 3.22.1)\n")
         return project().also { project ->
@@ -113,5 +121,60 @@ class SageAndroidNativePluginTest {
         assertFailsWith<IllegalStateException> {
             project.sageAndroidNative().cmakePath.set(project.layout.projectDirectory.file("late/CMakeLists.txt"))
         }
+    }
+
+    @Test
+    fun `with skipNative the CMake path stays unset by default`() {
+        val project = evaluated(mapOf(SKIP_NATIVE to "true"))
+
+        assertNull(project.android().externalNativeBuild.cmake.path)
+    }
+
+    @Test
+    fun `with skipNative the CMake path stays unset when the extension sets one`() {
+        val project = evaluated(mapOf(SKIP_NATIVE to "true")) {
+            sageAndroidNative().cmakePath.set(layout.projectDirectory.file("native/CMakeLists.txt"))
+        }
+
+        assertNull(project.android().externalNativeBuild.cmake.path)
+    }
+
+    @Test
+    fun `with skipNative the CMake path stays unset when the android block sets one`() {
+        val project = evaluated(mapOf(SKIP_NATIVE to "true")) {
+            sageAndroidNative().cmakePath.set(layout.projectDirectory.file("native/CMakeLists.txt"))
+            android().externalNativeBuild.cmake.path = file("other/CMakeLists.txt")
+        }
+
+        assertNull(project.android().externalNativeBuild.cmake.path)
+    }
+
+    @Test
+    fun `with skipNative the NDK is not pinned and the module can still set ABIs and CMake arguments`() {
+        val project = evaluated(mapOf(SKIP_NATIVE to "true")) {
+            android().apply {
+                defaultConfig.ndk.abiFilters += listOf("arm64-v8a", "x86_64")
+                defaultConfig.externalNativeBuild.cmake.arguments += "-DSAGE_TEST=ON"
+            }
+        }
+
+        assertNotNull(project.extensions.findByName("sageAndroidNative"))
+        assertNotEquals(SageAndroidSdk.NDK, project.android().ndkVersion)
+        assertEquals(listOf("arm64-v8a", "x86_64"), project.android().defaultConfig.ndk.abiFilters.toList())
+        assertEquals(listOf("-DSAGE_TEST=ON"), project.android().defaultConfig.externalNativeBuild.cmake.arguments)
+    }
+
+    @Test
+    fun `skipNative false behaves as before`() {
+        val project = evaluated(mapOf(SKIP_NATIVE to "false"))
+
+        assertEquals(File(dir, "src/main/cpp/CMakeLists.txt").canonicalFile, project.cmakePath())
+        assertEquals(SageAndroidSdk.NDK, project.android().ndkVersion)
+        assertEquals(SageAndroidSdk.CMAKE, project.android().externalNativeBuild.cmake.version)
+        assertEquals(true, project.android().buildFeatures.prefab)
+    }
+
+    private companion object {
+        const val SKIP_NATIVE = "sage.android.skipNative"
     }
 }

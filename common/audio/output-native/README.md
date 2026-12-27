@@ -85,6 +85,9 @@ named("androidMain") {
 }
 ```
 
+On a machine with no Android SDK, a build passes `-Psage.android.skipNative=true` to configure without this
+module's native build, which leaves `libsage_audio_output.so` out of any APK built that way; never ship such an APK.
+
 ## Module facts
 
 - **Plugin:** `sage.android.native` (NDK 29.0.14206865, CMake 3.22.1, prefab, `c++_shared`)

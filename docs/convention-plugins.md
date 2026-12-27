@@ -83,6 +83,14 @@ itself in `android.externalNativeBuild.cmake` wins over the block's. The version
 the plugin is applied, so the module's `android {}` block overrides them by assigning, and adds CMake arguments with
 `defaultConfig.externalNativeBuild.cmake.arguments += ...`.
 
+A build on a machine with no Android SDK — a web or server build, for one — can pass
+`-Psage.android.skipNative=true`. The plugin then sets up no native build: it leaves
+`externalNativeBuild.cmake.path` null, even when the module sets one in its `android {}` block, and pins no NDK,
+CMake version, prefab or STL argument. AGP consequently creates no CMake tasks and does not resolve an SDK at
+configuration. The `sageAndroidNative` block is still there, and a module's `ndk.abiFilters` and CMake arguments
+still work. An APK built with the property lacks the module's native libraries, so it must never be used for an app
+that ships.
+
 The plugin does not install or look up the NDK or CMake while configuring: AGP finds them in the SDK when a native
 build runs. A machine or CI runner that builds the module needs both installed. SAGE's setup action installs the spec's
 `native-packages` by default only when the repository tracks a `CMakeLists.txt` outside `sage/`, so an app that
