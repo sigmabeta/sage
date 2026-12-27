@@ -15,8 +15,8 @@ import kotlin.test.assertTrue
 
 /**
  * What `sage.android.native` sets on a library module. The CMake path is set once the module's script has run, so
- * the tests that read it evaluate the project, which needs the Android SDK (`sage.test.androidSdk`). No native code
- * is built: AGP only reads the NDK and CMake when a native build runs.
+ * the tests that read it evaluate the project, which needs the Android SDK (`sage.test.androidSdk`): creating the
+ * module's CMake tasks resolves the NDK, and so the SDK. No native code is built.
  */
 class SageAndroidNativePluginTest {
     private val dir: File = Files.createTempDirectory("sage-native").toFile()

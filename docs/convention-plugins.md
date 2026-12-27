@@ -46,6 +46,9 @@ name contains a `:`. Windows refuses that as a file name, so a JVM compile on Wi
 - Java 25 source/target compatibility
 - `detekt-config.yml` from repo root
 
+With `-Psage.android.skipNative=true`, `sage.android` leaves the NDK unset, removing that pin from every
+`sage.android` module.
+
 ## What `sage.android.native` configures
 
 Everything `sage.android` does, plus the native build of a library module's C/C++ code:
@@ -84,19 +87,19 @@ the plugin is applied, so the module's `android {}` block overrides them by assi
 `defaultConfig.externalNativeBuild.cmake.arguments += ...`.
 
 A build on a machine with no Android SDK — a web or server build, for one — can pass
-`-Psage.android.skipNative=true`. The plugin then sets up no native build: it leaves
-`externalNativeBuild.cmake.path` null, even when the module sets one in its `android {}` block, and pins no NDK,
-CMake version, prefab or STL argument. AGP consequently creates no CMake tasks and does not resolve an SDK at
-configuration. The `sageAndroidNative` block is still there, and a module's `ndk.abiFilters` and CMake arguments
-still work. An APK built with the property lacks the module's native libraries, so it must never be used for an app
-that ships.
+`-Psage.android.skipNative=true` (the value must be `true`: a bare `-Psage.android.skipNative` is empty and does
+nothing). The plugin then sets up no native build: it leaves `externalNativeBuild.cmake.path` null, even when the
+module sets one in its `android {}` block, and pins no NDK, CMake version, prefab or STL argument. AGP consequently
+creates no CMake tasks and does not resolve an SDK at configuration. The `sageAndroidNative` block is still there,
+and a module's `ndk.abiFilters` and CMake arguments still work. An APK built with the property lacks the module's
+native libraries, so it must never be used for an app that ships.
 
-The plugin does not install or look up the NDK or CMake while configuring: AGP finds them in the SDK when a native
-build runs. A machine or CI runner that builds the module needs both installed. SAGE's setup action installs the spec's
-`native-packages` by default only when the repository tracks a `CMakeLists.txt` outside `sage/`, so an app that
-builds a SAGE `sage.android.native` module but has no CMake sources of its own gets neither. Such an app sets
-`android-native: 'true'` on the setup action and the static-analysis workflow in every job that builds the module
-(see [`.github/README.md`](../.github/README.md)).
+The plugin does not resolve the NDK or CMake itself: AGP resolves the NDK, and so the SDK, when it creates the
+module's CMake tasks, which can happen during configuration. A machine or CI runner that builds the module needs
+both installed. SAGE's setup action installs the spec's `native-packages` by default only when the repository tracks
+a `CMakeLists.txt` outside `sage/`, so an app that builds a SAGE `sage.android.native` module but has no CMake
+sources of its own gets neither. Such an app sets `android-native: 'true'` on the setup action and the
+static-analysis workflow in every job that builds the module (see [`.github/README.md`](../.github/README.md)).
 
 Each native library packages its own `libc++_shared.so`, so an app with two such modules, or one and an AAR that
 bundles the shared STL, fails packaging on the duplicate file. The app keeps one copy with
