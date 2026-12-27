@@ -24,8 +24,9 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 internal fun Project.configureKotlinAndroid(
     commonExtension: CommonExtension,
+    ndkVersion: String? = SageAndroidSdk.NDK,
 ) {
-    configureAndroidLibraryDefaults(commonExtension)
+    configureAndroidLibraryDefaults(commonExtension, ndkVersion = ndkVersion)
     configureKotlin<KotlinAndroidProjectExtension>(libraryOptions = true)
 }
 
