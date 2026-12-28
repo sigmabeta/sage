@@ -1,6 +1,7 @@
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.dsl.CommonExtension
 import com.android.build.api.dsl.TestExtension
+import net.sigmabeta.sage.plugins.components.SageAndroidSdk
 import org.gradle.api.Project
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
@@ -45,10 +46,34 @@ class SageAndroidAppPluginsTest {
     }
 
     @Test
-    fun `the application plugin leaves the NDK version to the app`() {
-        val android = project("sage.android.app").extensions.getByType(ApplicationExtension::class.java)
+    fun `the application and benchmark plugins pin the NDK by default`() {
+        val app = project("sage.android.app").extensions.getByType(ApplicationExtension::class.java)
+        val benchmark = project("sage.android.benchmark").extensions.getByType(TestExtension::class.java)
 
-        assertNotEquals("29.0.14206865", android.ndkVersion)
+        assertEquals(SageAndroidSdk.NDK, app.ndkVersion)
+        assertEquals(SageAndroidSdk.NDK, benchmark.ndkVersion)
+    }
+
+    @Test
+    fun `skipNative true leaves the NDK unpinned for the application and benchmark plugins`() {
+        listOf("sage.android.app", "sage.android.benchmark").forEach { plugin ->
+            val project = projectWith(properties = "sage.android.skipNative=true\n", plugin)
+            val android = project.extensions.getByName("android") as CommonExtension
+
+            assertNotEquals(SageAndroidSdk.NDK, android.ndkVersion, plugin)
+        }
+    }
+
+    @Test
+    fun `the application and benchmark modules can still override the NDK version`() {
+        val app = project("sage.android.app").extensions.getByType(ApplicationExtension::class.java)
+        val benchmark = project("sage.android.benchmark").extensions.getByType(TestExtension::class.java)
+
+        app.ndkVersion = "27.2.12479018"
+        benchmark.ndkVersion = "27.2.12479018"
+
+        assertEquals("27.2.12479018", app.ndkVersion)
+        assertEquals("27.2.12479018", benchmark.ndkVersion)
     }
 
     @Test

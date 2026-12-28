@@ -46,8 +46,8 @@ name contains a `:`. Windows refuses that as a file name, so a JVM compile on Wi
 - Java 25 source/target compatibility
 - `detekt-config.yml` from repo root
 
-With `-Psage.android.skipNative=true`, `sage.android` leaves the NDK unset, removing that pin from every
-`sage.android` module.
+With `-Psage.android.skipNative=true`, `sage.android`, `sage.android.app` and `sage.android.benchmark` leave the NDK
+unset, removing that pin from every module.
 
 ## What `sage.android.native` configures
 
@@ -184,11 +184,13 @@ shrinking is switched off for unminified build types, and SAGE's shared R8 rules
 
 | Plugin | Sets |
 |--------|------|
-| `sage.android.app` | `com.android.application`; compileSdk 37.1, minSdk 26, targetSdk 36; [standard versioning](app-versioning.md) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 25; a `release` that is [minified and resource-shrunk](#minified-releases); detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
+| `sage.android.app` | `com.android.application`; compileSdk 37.1, NDK 29.0.14206865, minSdk 26, targetSdk 36; [standard versioning](app-versioning.md) (`io.github.reactivecircus.app-versioning`); Java and Kotlin JVM 25; a `release` that is [minified and resource-shrunk](#minified-releases); detekt and ktlint, with the root `detekt-config.yml` and the module's `detekt-baseline.xml`; a `<variant>PrintTestApk` task per variant with `androidTest` sources |
 | `sage.compose.android.app` | `sage.android.app`, the Compose compiler plugin and `buildFeatures.compose` |
-| `sage.android.benchmark` | `com.android.test`; the same SDK levels, JVM 25, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release`; an [`export<Variant>DeviceBundle`](#the-device-bundle) task per variant |
+| `sage.android.benchmark` | `com.android.test`; the same SDK levels and NDK, JVM 25, detekt and ktlint; `AndroidJUnitRunner` with `androidx.benchmark.suppressErrors=EMULATOR`; a self-instrumenting test APK; a `benchmark` build type that is not debuggable, debug-signed and falls back to `release`; an [`export<Variant>DeviceBundle`](#the-device-bundle) task per variant |
 
-Unlike the library plugins they leave the NDK version and the test fork count to the module, and
+The app and benchmark plugins pin the NDK because AGP strips the app's native libraries with the app module's NDK.
+Without that NDK installed AGP only warns and packages the libraries unstripped. Unlike the library plugins they
+leave the test fork count to the module, and
 `sage.compose.android.app` adds no dependencies and no stability configuration. Like them, they apply the
 [`warningsAsErrors`](warnings-as-errors.md) switch and SAGE's lint configuration. The module keeps its `namespace`,
 application id, signing, build config fields, its own R8 rules, `targetProjectPath` (benchmark), and the

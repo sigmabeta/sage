@@ -1,8 +1,8 @@
 import com.android.build.api.dsl.LibraryExtension
-import net.sigmabeta.sage.plugins.components.SKIP_NATIVE_PROPERTY
 import net.sigmabeta.sage.plugins.components.SageAndroidSdk
 import net.sigmabeta.sage.plugins.components.configureKotlinAndroid
 import net.sigmabeta.sage.plugins.components.libs
+import net.sigmabeta.sage.plugins.components.skipNative
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
@@ -17,7 +17,6 @@ class SageAndroidModulePlugin : Plugin<Project> {
             }
 
             // When native builds are skipped, leave the NDK unset so AGP has none to resolve.
-            val skipNative = providers.gradleProperty(SKIP_NATIVE_PROPERTY).orNull.toBoolean()
             extensions.configure<LibraryExtension> {
                 configureKotlinAndroid(this, ndkVersion = if (skipNative) null else SageAndroidSdk.NDK)
             }
