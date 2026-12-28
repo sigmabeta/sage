@@ -280,7 +280,13 @@ call_args() { call_block "$1" | sed -n 's/^ARG://p'; }
 call_probes() { call_block "$1" | sed -n 's/^PROBES=//p'; }
 call_timed() { awk -v want="$1" '/^=== call / { split($0, p, " "); if (p[3] == want) { for (i = 1; i <= NF; i++) if ($i ~ /^timed=/) { sub(/^timed=/, "", $i); print $i; exit } } }' "$GRADLE_LOG"; }
 call_count() { grep -c '^=== call ' "$GRADLE_LOG" || true; }
-file_mode() { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1" 2>/dev/null; }
+file_mode() {
+  if stat -c '%a' "$1" >/dev/null 2>&1; then
+    stat -c '%a' "$1"
+  else
+    stat -f '%Lp' "$1"
+  fi
+}
 assert_file_same() { # label expected-file actual-file
   if cmp -s "$2" "$3"; then ok; else bad "$1: bytes differ"; fi
   assert_eq "$1: mode" "$(file_mode "$2")" "$(file_mode "$3")"
