@@ -691,8 +691,8 @@ on every exit. `--gate` runs `NIGHTLY_GATE` first in that worktree without `SAGE
 the Telemetry build variables;
 each Installable is built there with `SAGE_NIGHTLY_DATE` as today's UTC `YYMMDD`, located exactly
 as for a Nightly, and uploaded to `POST <host>/api/apps/<app>/one-off-builds` with a `metadata`
-part `{"commit":"<full sha>"}` and the `apk-arm64-v8a` and/or `apk-x86_64` file parts per APK
-Installable, plus `rpm` for an RPM. `201` or `200`
+part `{"commit":"<full sha>"}` and the same file parts as a Nightly: `apk-arm64-v8a` and `apk-x86_64` for
+an APK, `rpm` for an RPM. `201` or `200`
 (an existing build for the commit replaced) succeeds. One-off failures are never reported as
 Nightly Failed Attempts, and nothing is ever posted to `/failed-attempts`. The 14-day retention
 lives on the host, not here.
