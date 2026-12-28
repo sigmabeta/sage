@@ -64,7 +64,9 @@ call=$((call + 1))
 printf '%s\n' "$call" >"$state/calls"
 timed=0
 all_args="$*"
-case " $all_args " in *" --rerun-tasks "*) timed=1 ;; esac
+case " $all_args " in
+  *" --rerun-tasks "*|*" --dry-run "*) timed=1 ;;
+esac
 tcount=0
 if [ "$timed" = 1 ]; then
   if [ -f "$state/timed" ]; then tcount="$(cat "$state/timed")"; fi
@@ -233,6 +235,9 @@ call_count() { grep -c '^=== call ' "$GRADLE_LOG" || true; }
 passes_of() { printf '%s' "$1" | sed -n 's/.*"passes":\[\([^]]*\)\].*/\1/p'; }
 median_of() { printf '%s' "$1" | sed -n 's/.*"median":\([0-9][0-9.]*\).*/\1/p'; }
 seconds_of() { printf '%s' "$1" | sed -n 's/.*"seconds":\([0-9][0-9.]*\).*/\1/p'; }
+timing_has() { case "$1" in *"\"$2\":{"median":"*) return 0 ;; esac; return 1; }
+timing_median() { printf '%s' "$1" | sed -n 's/.*"'"$2"'":{"median":\([0-9][0-9.]*\),"passes":\[[^]]*\]}.*/\1/p'; }
+timing_passes() { printf '%s' "$1" | sed -n 's/.*"'"$2"'":{"median":[0-9][0-9.]*,"passes":\[\([^]]*\)\]}.*/\1/p'; }
 
 pass_count() { # pass_count <json>
   local csv
@@ -344,7 +349,10 @@ assert_contains "defaults: os present" "$LAST_JSON" '"os":"'
 assert_contains "defaults: kernel present" "$LAST_JSON" '"kernel":"'
 assert_not_contains "defaults: no readings" "$LAST_JSON" '"readings"'
 assert_contains "defaults: timings full" "$LAST_JSON" '"timings":{"full":'
-assert_eq "defaults: 1 untimed + 7 timed calls" "8" "$(call_count)"
+assert_contains "defaults: timings configuration" "$LAST_JSON" '"configuration":{'
+assert_not_contains "defaults: no incremental_app" "$LAST_JSON" '"incremental_app"'
+assert_not_contains "defaults: no incremental_sage" "$LAST_JSON" '"incremental_sage"'
+assert_eq "defaults: 1 untimed + 7 full + 7 configuration calls" "15" "$(call_count)"
 
 U="$(call_block 1)"
 assert_contains "untimed: streams its output" "$OUT" "fake gradle call 1 output"
@@ -359,14 +367,31 @@ assert_not_contains "untimed: online" "$U" "ARG:--offline"
 T="$(call_block 2)"
 assert_eq "timed: exact args" ":apps:android:assembleDebug :apps:jvm:assemble --console=plain --rerun-tasks --no-build-cache --offline" "$(call_args 2 | tr '\n' ' ' | sed 's/ $//')"
 assert_contains "timed: flags kept on every call" "$(call_args 8 | tr '\n' ' ')" "--rerun-tasks --no-build-cache --offline"
+for i in 3 4 5 6 7 8; do
+  assert_eq "full call $i: exact args" ":apps:android:assembleDebug :apps:jvm:assemble --console=plain --rerun-tasks --no-build-cache --offline" "$(call_args "$i" | tr '\n' ' ' | sed 's/ $//')"
+done
+C="$(call_block 9)"
+assert_eq "configuration: exact args" ":apps:android:assembleDebug :apps:jvm:assemble --console=plain --dry-run --no-configuration-cache --offline --no-build-cache" "$(call_args 9 | tr '\n' ' ' | sed 's/ $//')"
+assert_contains "configuration: console plain" "$C" "ARG:--console=plain"
+assert_not_contains "configuration: no rerun" "$C" "ARG:--rerun-tasks"
+assert_not_contains "configuration: init script absent" "$C" "INIT_EXISTS"
+for i in 10 11 12 13 14 15; do
+  assert_eq "configuration call $i: exact args" ":apps:android:assembleDebug :apps:jvm:assemble --console=plain --dry-run --no-configuration-cache --offline --no-build-cache" "$(call_args "$i" | tr '\n' ' ' | sed 's/ $//')"
+done
 assert_not_contains "timed: output logged, not streamed" "$OUT" "fake gradle call 2 output"
 assert_contains "defaults: progress names label and pass" "$OUT" "full pass 1/7:"
 assert_contains "defaults: progress last pass" "$OUT" "full pass 7/7:"
 assert_eq "defaults: one progress line per pass" "7" "$(printf '%s\n' "$OUT" | grep -c '^full pass ' || true)"
-assert_eq "defaults: 7 passes" "7" "$(pass_count "$LAST_JSON")"
-MED="$(median_of "$LAST_JSON")"
-VALS="$(passes_of "$LAST_JSON" | tr ',' '\n' | awk 'NR > 2 { printf "%s ", $1 }')"
+assert_contains "configuration: progress names label and pass" "$OUT" "configuration pass 1/7:"
+assert_contains "configuration: progress last pass" "$OUT" "configuration pass 7/7:"
+assert_eq "configuration: one progress line per pass" "7" "$(printf '%s\n' "$OUT" | grep -c '^configuration pass ' || true)"
+assert_eq "defaults: 7 full passes" "7" "$(pass_count "$(printf '%s' "$LAST_JSON" | sed -n 's/.*"full":{"median"[^}]*}.*/&/p')")"
+assert_eq "defaults: 7 full passes recorded" "7" "$(timing_passes "$LAST_JSON" full | awk -F, '{ print NF }')"
+MED="$(timing_median "$LAST_JSON" full)"
+VALS="$(timing_passes "$LAST_JSON" full | tr ',' '\n' | awk 'NR > 2 { printf "%s ", $1 }')"
 assert_num_close "defaults: median of last 5" "$(expected_median $VALS)" "$MED"
+assert_eq "defaults: 7 configuration passes" "7" "$(timing_passes "$LAST_JSON" configuration | awk -F, '{ print NF }')"
+assert_num_close "defaults: configuration median of last 5" "$(expected_median $(timing_passes "$LAST_JSON" configuration | tr ',' '\n' | awk 'NR > 2 { printf "%s ", $1 }'))" "$(timing_median "$LAST_JSON" configuration)"
 assert_temp_clean "defaults"
 assert_app_clean "defaults" "$APP"
 
@@ -381,10 +406,11 @@ assert_rc "custom discard/record" 0
 assert_result_last "custom discard/record"
 assert_contains "custom: discard field" "$LAST_JSON" '"discard":1'
 assert_contains "custom: record field" "$LAST_JSON" '"record":3'
-assert_eq "custom: 1 untimed + 4 timed calls" "5" "$(call_count)"
+assert_eq "custom: 1 untimed + 4 full + 4 configuration calls" "9" "$(call_count)"
 assert_eq "custom: 4 passes kept" "4" "$(pass_count "$LAST_JSON")"
-VALS="$(passes_of "$LAST_JSON" | tr ',' '\n' | awk 'NR > 1 { printf "%s ", $1 }')"
-assert_num_close "custom: median over recorded 3" "$(expected_median $VALS)" "$(median_of "$LAST_JSON")"
+assert_eq "custom: 4 full passes recorded" "4" "$(timing_passes "$LAST_JSON" full | awk -F, '{ print NF }')"
+VALS="$(timing_passes "$LAST_JSON" full | tr ',' '\n' | awk 'NR > 1 { printf "%s ", $1 }')"
+assert_num_close "custom: median over recorded 3" "$(expected_median $VALS)" "$(timing_median "$LAST_JSON" full)"
 assert_contains "custom: progress is N/4" "$OUT" "full pass 4/4:"
 assert_temp_clean "custom discard/record"
 
@@ -395,9 +421,9 @@ run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --discard 0 --record 2 :app
 assert_rc "even median" 0
 assert_result_last "even median"
 assert_eq "even median: 2 passes" "2" "$(pass_count "$LAST_JSON")"
-VALS="$(passes_of "$LAST_JSON" | tr ',' '\n' | awk '{ printf "%s ", $1 }')"
-assert_num_close "even median: average of two middle passes" "$(expected_median $VALS)" "$(median_of "$LAST_JSON")"
-MED="$(median_of "$LAST_JSON")"
+VALS="$(timing_passes "$LAST_JSON" full | tr ',' '\n' | awk '{ printf "%s ", $1 }')"
+assert_num_close "even median: average of two middle passes" "$(expected_median $VALS)" "$(timing_median "$LAST_JSON" full)"
+MED="$(timing_median "$LAST_JSON" full)"
 assert_match "even median: plain decimal" '^[0-9]+\.[0-9]+$' "$MED"
 assert_temp_clean "even median"
 

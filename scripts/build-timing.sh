@@ -2,9 +2,9 @@
 #
 # build-timing.sh - time an app's Gradle build and print one machine-readable result line.
 #
-# Runs one untimed online build to fetch dependencies, then timed full-build passes with
-# --rerun-tasks --no-build-cache --offline. The first discard passes warm the build; the median
-# of the rest is reported. Prints one progress line per pass, then a final line:
+# Runs one untimed online build to fetch dependencies, then timed passes for each timing. The
+# first discard passes warm the build; the median of the rest is reported. Prints one progress
+# line per pass, then a final line:
 #
 #   BUILD_TIMING {json}
 #
@@ -460,5 +460,8 @@ time_passes() {
 
 # --- full timing -------------------------------------------------------------------------------
 time_passes full "${TASKS[@]}" --console=plain --rerun-tasks --no-build-cache --offline
+
+# --- configuration timing ----------------------------------------------------------------------
+time_passes configuration "${TASKS[@]}" --console=plain --dry-run --no-configuration-cache --offline --no-build-cache
 
 finish_ok
