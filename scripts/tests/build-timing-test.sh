@@ -51,6 +51,18 @@ if [ -n "\${FAKE_UNAME_R:-}" ]; then printf '%s\\n' "\$FAKE_UNAME_R"; else exec 
 SCRIPT
 chmod +x "$TMP/bin/uname"
 
+REAL_DATE="$(command -v date)"
+cat >"$TMP/bin/date" <<SCRIPT
+#!/usr/bin/env bash
+if [ -n "\${FAKE_DATE_WAIT_MARKER:-}" ] && [ -f "\$FAKE_DATE_WAIT_MARKER" ]; then
+  if [ -n "\${FAKE_DATE_STARTED_MARKER:-}" ]; then : >"\$FAKE_DATE_STARTED_MARKER"; fi
+  sleep 1
+  rm -f "\$FAKE_DATE_WAIT_MARKER"
+fi
+exec "$REAL_DATE" "\$@"
+SCRIPT
+chmod +x "$TMP/bin/date"
+
 # ---- fake Gradle wrapper: records each call, sleeps/fails/hangs on demand ----------------------
 cat >"$TMP/fake-gradlew" <<'GRADLE'
 #!/usr/bin/env bash
@@ -62,10 +74,28 @@ call=0
 if [ -f "$state/calls" ]; then call="$(cat "$state/calls")"; fi
 call=$((call + 1))
 printf '%s\n' "$call" >"$state/calls"
+probe_names="$(find . -name '*.kt' -not -path './.git/*' -exec grep -ho 'public fun __sageBuildProbe_[A-Za-z0-9_]*' {} + 2>/dev/null | sed 's/^public fun //' | sort | tr '\n' ' ' | sed 's/ $//')"
+probe_count=0
+if [ -n "$probe_names" ]; then probe_count="$(printf '%s\n' "$probe_names" | wc -w | tr -d ' ')"; fi
 timed=0
 all_args="$*"
 case " $all_args " in
   *" --rerun-tasks "*|*" --dry-run "*) timed=1 ;;
+  *)
+    case " $all_args " in
+      *" --offline "*) if [ "$probe_count" -gt 0 ]; then timed=1; fi ;;
+    esac ;;
+esac
+is_settle=0
+case " $all_args " in
+  *" --offline "*)
+    case " $all_args " in
+      *" --rerun-tasks "*|*" --dry-run "*) ;;
+      *)
+        case " $all_args " in
+          *" --no-build-cache "*) if [ "$probe_count" -eq 0 ]; then is_settle=1; fi ;;
+        esac ;;
+    esac ;;
 esac
 tcount=0
 if [ "$timed" = 1 ]; then
@@ -83,6 +113,7 @@ done
   printf '=== call %s timed=%s tcount=%s ===\n' "$call" "$timed" "$tcount"
   printf 'PWD=%s\n' "$(pwd)"
   printf 'LC_ALL=%s\n' "${LC_ALL-.__unset__}"
+  printf 'PROBES=%s\n' "$probe_names"
   for a in "$@"; do printf 'ARG:%s\n' "$a"; done
   if [ -n "$init" ]; then
     if [ -f "$init" ]; then printf 'INIT_EXISTS=yes\n'; else printf 'INIT_EXISTS=no\n'; fi
@@ -105,8 +136,18 @@ if [ "$timed" = 1 ] && [ "${FAKE_GRADLE_FAIL_TIMED_PASS:-0}" = "$tcount" ]; then
   echo "FAKE_GRADLE_TAIL_MARKER" >&2
   exit 1
 fi
+if [ "$timed" = 1 ] && [ "${FAKE_GRADLE_FAIL_PROBE_COUNT:-0}" != 0 ] && [ "$probe_count" = "$FAKE_GRADLE_FAIL_PROBE_COUNT" ]; then
+  echo "fake gradle probe pass $probe_count failed" >&2
+  echo "FAKE_GRADLE_TAIL_MARKER" >&2
+  exit 1
+fi
 if [ "$timed" = 1 ]; then
   if [ "${FAKE_GRADLE_HANG_TIMED:-0}" = 1 ] && [ "$tcount" = "${FAKE_GRADLE_HANG_PASS:-1}" ]; then
+    if [ -n "${FAKE_GRADLE_STARTED_MARKER:-}" ]; then : >"$FAKE_GRADLE_STARTED_MARKER"; fi
+    if [ -n "${FAKE_GRADLE_PID_FILE:-}" ]; then printf '%s\n' "$$" >"$FAKE_GRADLE_PID_FILE"; fi
+    exec sleep 30
+  fi
+  if [ "${FAKE_GRADLE_HANG_PROBE_COUNT:-0}" != 0 ] && [ "$probe_count" = "$FAKE_GRADLE_HANG_PROBE_COUNT" ]; then
     if [ -n "${FAKE_GRADLE_STARTED_MARKER:-}" ]; then : >"$FAKE_GRADLE_STARTED_MARKER"; fi
     if [ -n "${FAKE_GRADLE_PID_FILE:-}" ]; then printf '%s\n' "$$" >"$FAKE_GRADLE_PID_FILE"; fi
     exec sleep 30
@@ -118,6 +159,7 @@ if [ "$timed" = 1 ]; then
   fi
   if [ "$delay" != 0 ]; then sleep "$delay"; fi
 fi
+if [ "$is_settle" = 1 ] && [ -n "${FAKE_GRADLE_TOUCH_ON_SETTLE:-}" ]; then : >"$FAKE_GRADLE_TOUCH_ON_SETTLE"; fi
 exit 0
 GRADLE
 chmod +x "$TMP/fake-gradlew"
@@ -153,6 +195,9 @@ make_app() {
   rm -rf "$dir"
   mkdir -p "$dir/src"
   echo app >"$dir/src/a.txt"
+  printf 'package demo\n\npublic fun existing(): Int = 1\n' >"$dir/src/Edit.kt"
+  printf 'package demo\n\npublic fun noNewline(): Int = 1' >"$dir/src/NoNewline.kt"
+  chmod 0755 "$dir/src/Edit.kt"
   cp "$TMP/fake-gradlew" "$dir/gradlew"
   chmod +x "$dir/gradlew"
   g init -q -b main "$dir"
@@ -173,6 +218,8 @@ reset_env() {
   unset FAKE_GRADLE_FAIL_UNTIMED FAKE_GRADLE_FAIL_TIMED_PASS FAKE_GRADLE_TIMED_SLEEP
   unset FAKE_GRADLE_DELAY_FILE FAKE_GRADLE_NO_VERSIONS FAKE_GRADLE_VERSION FAKE_GRADLE_JDK
   unset FAKE_GRADLE_HANG_TIMED FAKE_GRADLE_HANG_PASS FAKE_GRADLE_STARTED_MARKER FAKE_GRADLE_PID_FILE
+  unset FAKE_GRADLE_FAIL_PROBE_COUNT FAKE_GRADLE_HANG_PROBE_COUNT FAKE_GRADLE_TOUCH_ON_SETTLE
+  unset FAKE_DATE_WAIT_MARKER FAKE_DATE_STARTED_MARKER
   unset FAKE_UNAME_R
   unset LC_ALL LC_NUMERIC LANG
   : >"$TMP/out"
@@ -230,7 +277,33 @@ call_block() { # call_block <n>
   ' "$GRADLE_LOG"
 }
 call_args() { call_block "$1" | sed -n 's/^ARG://p'; }
+call_probes() { call_block "$1" | sed -n 's/^PROBES=//p'; }
+call_timed() { awk -v want="$1" '/^=== call / { split($0, p, " "); if (p[3] == want) { for (i = 1; i <= NF; i++) if ($i ~ /^timed=/) { sub(/^timed=/, "", $i); print $i; exit } } }' "$GRADLE_LOG"; }
 call_count() { grep -c '^=== call ' "$GRADLE_LOG" || true; }
+file_mode() { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1" 2>/dev/null; }
+assert_file_same() { # label expected-file actual-file
+  if cmp -s "$2" "$3"; then ok; else bad "$1: bytes differ"; fi
+  assert_eq "$1: mode" "$(file_mode "$2")" "$(file_mode "$3")"
+}
+assert_probe_growth() { # label first-call last-call
+  local label="$1" first="$2" last="$3" i="$2" want=1 names prev="" n
+  local prev_names=""
+  while [ "$i" -le "$last" ]; do
+    names="$(call_probes "$i")"
+    n="$(printf '%s\n' $names | wc -w | tr -d ' ')"
+    assert_eq "$label call $i: $want accumulated probes" "$want" "$n"
+    if [ -n "$prev_names" ]; then
+      for n in $prev_names; do
+        case " $names " in *" $n "*) ;; *) bad "$label call $i: lost probe $n" ;; esac
+      done
+    fi
+    prev_names="$names"
+    i=$((i + 1))
+    want=$((want + 1))
+  done
+  names="$(call_probes "$last")"
+  assert_eq "$label: all probe names unique" "$((last - first + 1))" "$(printf '%s\n' $names | sort -u | wc -l | tr -d ' ')"
+}
 
 passes_of() { printf '%s' "$1" | sed -n 's/.*"passes":\[\([^]]*\)\].*/\1/p'; }
 median_of() { printf '%s' "$1" | sed -n 's/.*"median":\([0-9][0-9.]*\).*/\1/p'; }
@@ -604,6 +677,303 @@ assert_result_last "quoting"
 assert_contains "quoting: kernel escaped and control dropped" "$LAST_JSON" '"kernel":"kernel\"with\\slashcontrol"'
 assert_contains "quoting: task escaped" "$LAST_JSON" '"tasks":[":app:\"quoted\"\\back"]'
 assert_temp_clean "quoting"
+
+# ============================================================================
+# 10. Incremental options: usage errors, checked before the first build
+# ============================================================================
+printf 'package outside\n' >"$TMP/outside.kt"
+
+reset_env
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --app-file
+assert_rc "app-file missing value" 2
+assert_not_contains "app-file missing value: no result" "$OUT" "BUILD_TIMING"
+assert_eq "app-file missing value: no gradle call" "0" "$(call_count)"
+
+reset_env
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --sage-file
+assert_rc "sage-file missing value" 2
+assert_not_contains "sage-file missing value: no result" "$OUT" "BUILD_TIMING"
+assert_eq "sage-file missing value: no gradle call" "0" "$(call_count)"
+
+reset_env
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --app-file src/NoSuch.kt :app:x
+assert_rc "missing app file" 2
+assert_contains "missing app file: message" "$ERR" "no such file"
+assert_not_contains "missing app file: no result" "$OUT" "BUILD_TIMING"
+assert_eq "missing app file: no gradle call" "0" "$(call_count)"
+
+reset_env
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --app-file src :app:x
+assert_rc "directory app file" 2
+assert_contains "directory app file: message" "$ERR" "not a regular file"
+assert_not_contains "directory app file: no result" "$OUT" "BUILD_TIMING"
+assert_eq "directory app file: no gradle call" "0" "$(call_count)"
+
+reset_env
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --app-file "$TMP/outside.kt" :app:x
+assert_rc "absolute outside app file" 2
+assert_contains "absolute outside app file: message" "$ERR" "outside the app"
+assert_not_contains "absolute outside app file: no result" "$OUT" "BUILD_TIMING"
+assert_eq "absolute outside app file: no gradle call" "0" "$(call_count)"
+
+reset_env
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --sage-file ../outside.kt :app:x
+assert_rc "relative outside sage file" 2
+assert_contains "relative outside sage file: message" "$ERR" "outside the app"
+assert_not_contains "relative outside sage file: no result" "$OUT" "BUILD_TIMING"
+assert_eq "relative outside sage file: no gradle call" "0" "$(call_count)"
+
+ln -s "$TMP/outside.kt" "$APP/src/link.kt"
+reset_env
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --app-file src/link.kt :app:x
+rm -f "$APP/src/link.kt"
+assert_rc "symlink outside app file" 2
+assert_contains "symlink outside app file: message" "$ERR" "outside the app"
+assert_not_contains "symlink outside app file: no result" "$OUT" "BUILD_TIMING"
+assert_eq "symlink outside app file: no gradle call" "0" "$(call_count)"
+
+printf 'package demo\n' >"$APP/src/ro.kt"
+chmod 0444 "$APP/src/ro.kt"
+reset_env
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --app-file src/ro.kt :app:x
+RC_RO="$RC"
+ERR_RO="$ERR"
+chmod 0644 "$APP/src/ro.kt"
+rm -f "$APP/src/ro.kt"
+if [ "$(id -u)" -ne 0 ]; then
+  assert_rc "unwritable app file" 2
+  assert_contains "unwritable app file: message" "$ERR_RO" "not writable"
+  assert_not_contains "unwritable app file: no result" "$OUT" "BUILD_TIMING"
+  assert_eq "unwritable app file: no gradle call" "0" "$(call_count)"
+else
+  ok; ok; ok
+fi
+
+reset_env
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --sage-file src/Nope.kt :app:x
+assert_rc "missing sage file with valid app file" 2
+assert_contains "missing sage file: message names it" "$ERR" "Nope.kt"
+assert_not_contains "missing sage file: no result" "$OUT" "BUILD_TIMING"
+assert_eq "missing sage file: checked before first build" "0" "$(call_count)"
+assert_app_clean "incremental usage errors" "$APP"
+
+# ============================================================================
+# 11. Timings left out when not asked for: one file at a time
+# ============================================================================
+cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
+cp -p "$APP/src/NoNewline.kt" "$TMP/nonl.before"
+
+reset_env
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 1 :app:apponly
+assert_rc "app file only" 0
+assert_result_last "app file only"
+assert_contains "app file only: full present" "$LAST_JSON" '"full":{'
+assert_contains "app file only: configuration present" "$LAST_JSON" '"configuration":{'
+assert_contains "app file only: incremental_app present" "$LAST_JSON" '"incremental_app":{'
+assert_not_contains "app file only: no incremental_sage" "$LAST_JSON" '"incremental_sage"'
+assert_eq "app file only: 1 untimed + 1 full + 1 config + 1 settle + 1 pass" "5" "$(call_count)"
+assert_eq "app file only: settling build not timed" "0" "$(call_timed 4)"
+assert_eq "app file only: pass is timed" "1" "$(call_timed 5)"
+assert_eq "app file only: pass sees one edit" "1" "$(printf '%s\n' $(call_probes 5) | wc -w | tr -d ' ')"
+assert_file_same "app file only: restores the file" "$TMP/edit.before" "$APP/src/Edit.kt"
+
+reset_env
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --sage-file src/NoNewline.kt --discard 0 --record 1 :app:sageonly
+assert_rc "sage file only" 0
+assert_result_last "sage file only"
+assert_contains "sage file only: full present" "$LAST_JSON" '"full":{'
+assert_contains "sage file only: configuration present" "$LAST_JSON" '"configuration":{'
+assert_contains "sage file only: incremental_sage present" "$LAST_JSON" '"incremental_sage":{'
+assert_not_contains "sage file only: no incremental_app" "$LAST_JSON" '"incremental_app"'
+assert_eq "sage file only: 1 untimed + 1 full + 1 config + 1 settle + 1 pass" "5" "$(call_count)"
+assert_file_same "sage file only: restores the file without a final newline" "$TMP/nonl.before" "$APP/src/NoNewline.kt"
+
+# ============================================================================
+# 12. Both files in one run: order, flags, accumulated edits, restoration
+# ============================================================================
+chmod 0750 "$APP/src/Edit.kt"
+chmod 0600 "$APP/src/NoNewline.kt"
+cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
+cp -p "$APP/src/NoNewline.kt" "$TMP/nonl.before"
+reset_env
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --sage-file src/NoNewline.kt :apps:a :apps:b
+assert_rc "both files" 0
+assert_result_last "both files"
+assert_contains "both: status ok" "$LAST_JSON" '"status":"ok"'
+assert_match "both: timing order full then configuration then app then sage" '"timings":\{"full":.*"configuration":.*"incremental_app":.*"incremental_sage":' "$LAST_JSON"
+assert_match "both: full before configuration before app before sage" '"full":{"median".*"configuration":{"median".*"incremental_app":{"median".*"incremental_sage":{"median"' "$LAST_JSON"
+assert_eq "both: 1 untimed + 7 full + 7 config + 8 app + 8 sage calls" "31" "$(call_count)"
+for i in 2 3 4 5 6 7 8; do
+  assert_eq "both full call $i: exact args" ":apps:a :apps:b --console=plain --rerun-tasks --no-build-cache --offline" "$(call_args "$i" | tr '\n' ' ' | sed 's/ $//')"
+done
+for i in 9 10 11 12 13 14 15; do
+  assert_eq "both configuration call $i: exact args" ":apps:a :apps:b --console=plain --dry-run --no-configuration-cache --offline --no-build-cache" "$(call_args "$i" | tr '\n' ' ' | sed 's/ $//')"
+done
+for i in 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31; do
+  assert_eq "both incremental call $i: exact args" ":apps:a :apps:b --console=plain --no-build-cache --offline" "$(call_args "$i" | tr '\n' ' ' | sed 's/ $//')"
+done
+assert_not_contains "both: untimed online build has no offline" "$(call_block 1)" "ARG:--offline"
+assert_eq "both: app settling build not timed" "0" "$(call_timed 16)"
+assert_eq "both: app settling build sees no edit" "" "$(call_probes 16)"
+assert_eq "both: sage settling build not timed" "0" "$(call_timed 24)"
+assert_eq "both: sage settling build sees no edit after restore" "" "$(call_probes 24)"
+assert_eq "both: only the 28 timed passes count as timed" "28" "$(cat "$FAKE_GRADLE_STATE/timed")"
+assert_probe_growth "incremental_app" 17 23
+assert_probe_growth "incremental_sage" 25 31
+assert_eq "both: 7 incremental_app passes recorded" "7" "$(timing_passes "$LAST_JSON" incremental_app | awk -F, '{ print NF }')"
+assert_eq "both: 7 incremental_sage passes recorded" "7" "$(timing_passes "$LAST_JSON" incremental_sage | awk -F, '{ print NF }')"
+assert_eq "both: 7 full passes recorded" "7" "$(timing_passes "$LAST_JSON" full | awk -F, '{ print NF }')"
+assert_eq "both: 7 configuration passes recorded" "7" "$(timing_passes "$LAST_JSON" configuration | awk -F, '{ print NF }')"
+assert_contains "both: progress app" "$OUT" "incremental_app pass 7/7:"
+assert_contains "both: progress sage" "$OUT" "incremental_sage pass 7/7:"
+assert_eq "both: one progress line per app pass" "7" "$(printf '%s\n' "$OUT" | grep -c '^incremental_app pass ' || true)"
+assert_eq "both: one progress line per sage pass" "7" "$(printf '%s\n' "$OUT" | grep -c '^incremental_sage pass ' || true)"
+app_names="$(call_probes 23)"
+sage_names="$(call_probes 31)"
+for n in $sage_names; do
+  case " $app_names " in *" $n "*) bad "both: probe name reused across timings: $n" ;; esac
+done
+ok
+assert_file_same "both: restores app file bytes and mode" "$TMP/edit.before" "$APP/src/Edit.kt"
+assert_file_same "both: restores sage file bytes and mode" "$TMP/nonl.before" "$APP/src/NoNewline.kt"
+assert_app_clean "both files" "$APP"
+assert_temp_clean "both files"
+
+# ============================================================================
+# 13. A pre-existing uncommitted edit survives
+# ============================================================================
+printf '\n// local uncommitted edit\n' >>"$APP/src/Edit.kt"
+cp -p "$APP/src/Edit.kt" "$TMP/edit.local"
+reset_env
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 1 :app:local
+assert_rc "uncommitted edit" 0
+assert_result_last "uncommitted edit"
+assert_file_same "uncommitted edit: restored byte for byte and mode" "$TMP/edit.local" "$APP/src/Edit.kt"
+assert_contains "uncommitted edit: still in the diff" "$(g -C "$APP" diff -- src/Edit.kt)" "local uncommitted edit"
+assert_temp_clean "uncommitted edit"
+g -C "$APP" checkout -- src/Edit.kt
+
+# ============================================================================
+# 14. A failed incremental pass: no timings at all, file restored
+# ============================================================================
+cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
+cp -p "$APP/src/NoNewline.kt" "$TMP/nonl.before"
+reset_env
+export FAKE_GRADLE_FAIL_PROBE_COUNT=2
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --sage-file src/NoNewline.kt --discard 0 --record 2 :app:failinc
+assert_rc "failed incremental_app pass" 1
+assert_result_last "failed incremental_app pass"
+assert_contains "failed incremental_app pass: status" "$LAST_JSON" '"status":"failed"'
+assert_contains "failed incremental_app pass: reason" "$LAST_JSON" '"reason":"incremental_app pass 2 failed"'
+assert_not_contains "failed incremental_app pass: no timings" "$LAST_JSON" '"timings"'
+assert_contains "failed incremental_app pass: keeps commits" "$LAST_JSON" "\"app_commit\":\"$APP_HEAD\""
+assert_contains "failed incremental_app pass: prints log tail" "$ERR" "FAKE_GRADLE_TAIL_MARKER"
+assert_file_same "failed incremental_app pass: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
+assert_file_same "failed incremental_app pass: leaves sage file alone" "$TMP/nonl.before" "$APP/src/NoNewline.kt"
+assert_eq "failed incremental_app pass: calls up to the failure" "8" "$(call_count)"
+assert_temp_clean "failed incremental_app pass"
+
+reset_env
+export FAKE_GRADLE_FAIL_PROBE_COUNT=1
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --sage-file src/NoNewline.kt --discard 0 --record 1 :app:failincsage
+assert_rc "failed incremental_sage pass" 1
+assert_result_last "failed incremental_sage pass"
+assert_contains "failed incremental_sage pass: reason" "$LAST_JSON" '"reason":"incremental_sage pass 1 failed"'
+assert_not_contains "failed incremental_sage pass: no timings" "$LAST_JSON" '"timings"'
+assert_file_same "failed incremental_sage pass: restores sage file" "$TMP/nonl.before" "$APP/src/NoNewline.kt"
+assert_temp_clean "failed incremental_sage pass"
+assert_app_clean "failed incremental passes" "$APP"
+
+# ============================================================================
+# 15. Signals during an incremental pass restore the file
+# ============================================================================
+for spec in INT:130 TERM:143 HUP:129; do
+  sig="${spec%%:*}"
+  want="${spec##*:}"
+  cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
+  reset_env
+  export FAKE_GRADLE_HANG_PROBE_COUNT=1
+  export FAKE_GRADLE_STARTED_MARKER="$TMP/started.marker"
+  export FAKE_GRADLE_PID_FILE="$TMP/gradle.pid"
+  rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
+  : >"$TMP/sig.out"
+  : >"$TMP/sig.err"
+  set -m
+  (cd "$APP" && exec /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 1 :app:sig) >"$TMP/sig.out" 2>"$TMP/sig.err" </dev/null &
+  spid=$!
+  set +m
+  i=0
+  while [ ! -f "$FAKE_GRADLE_STARTED_MARKER" ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
+  if [ -f "$FAKE_GRADLE_STARTED_MARKER" ]; then ok; else bad "incremental SIG$sig: pass did not start"; fi
+  gpid="$(cat "$FAKE_GRADLE_PID_FILE" 2>/dev/null || true)"
+  kill -"$sig" "$spid" 2>/dev/null || true
+  i=0
+  while kill -0 "$spid" 2>/dev/null && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
+  if kill -0 "$spid" 2>/dev/null; then
+    kill -KILL "$spid" 2>/dev/null || true
+    wait "$spid" 2>/dev/null || true
+    bad "incremental SIG$sig: script did not exit"
+    RC=999
+  else
+    wait "$spid"
+    RC=$?
+  fi
+  OUT="$(cat "$TMP/sig.out")"
+  ERR="$(cat "$TMP/sig.err")"
+  assert_rc "incremental SIG$sig" "$want"
+  assert_result_last "incremental SIG$sig"
+  assert_contains "incremental SIG$sig: status" "$LAST_JSON" '"status":"failed"'
+  assert_contains "incremental SIG$sig: reason" "$LAST_JSON" '"reason":"interrupted"'
+  assert_not_contains "incremental SIG$sig: no timings" "$LAST_JSON" '"timings"'
+  assert_file_same "incremental SIG$sig: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
+  if [ -n "$gpid" ] && kill -0 "$gpid" 2>/dev/null; then
+    bad "incremental SIG$sig: Gradle process still running"
+    kill -KILL "$gpid" 2>/dev/null || true
+  else
+    ok
+  fi
+  assert_temp_clean "incremental SIG$sig"
+  rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
+done
+
+# ============================================================================
+# 16. A signal between the backup and the edit still restores the file
+# ============================================================================
+cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
+reset_env
+export FAKE_GRADLE_TOUCH_ON_SETTLE="$TMP/datewait"
+export FAKE_DATE_WAIT_MARKER="$TMP/datewait"
+export FAKE_DATE_STARTED_MARKER="$TMP/datestart"
+rm -f "$FAKE_GRADLE_TOUCH_ON_SETTLE" "$FAKE_DATE_STARTED_MARKER"
+: >"$TMP/sig.out"
+: >"$TMP/sig.err"
+(cd "$APP" && exec /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 1 :app:between) >"$TMP/sig.out" 2>"$TMP/sig.err" </dev/null &
+spid=$!
+i=0
+while [ ! -f "$FAKE_DATE_STARTED_MARKER" ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
+if [ -f "$FAKE_DATE_STARTED_MARKER" ]; then ok; else bad "between backup and edit: did not reach the edit"; fi
+kill -TERM "$spid" 2>/dev/null || true
+i=0
+while kill -0 "$spid" 2>/dev/null && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
+if kill -0 "$spid" 2>/dev/null; then
+  kill -KILL "$spid" 2>/dev/null || true
+  wait "$spid" 2>/dev/null || true
+  bad "between backup and edit: script did not exit"
+  RC=999
+else
+  wait "$spid"
+  RC=$?
+fi
+OUT="$(cat "$TMP/sig.out")"
+ERR="$(cat "$TMP/sig.err")"
+assert_rc "between backup and edit" 143
+assert_result_last "between backup and edit"
+assert_contains "between backup and edit: reason" "$LAST_JSON" '"reason":"interrupted"'
+assert_not_contains "between backup and edit: no timings" "$LAST_JSON" '"timings"'
+assert_file_same "between backup and edit: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
+assert_eq "between backup and edit: no pass build started" "4" "$(call_count)"
+assert_temp_clean "between backup and edit"
+rm -f "$TMP/datewait" "$TMP/datestart"
 
 echo "bash ${BASH_VERSION}: $PASSED passed, $FAILED failed"
 [ "$FAILED" -eq 0 ]

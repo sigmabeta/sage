@@ -15,12 +15,16 @@
 #     checkout instead. On SAGE's own checkout it acts on SAGE and leaves sage_commit out.
 #
 # Options:
-#   --repo <dir>     Act on the checkout in <dir>.
-#   --discard <N>    Discarded warm-up passes per timing.       (default: 2)
-#   --record <N>     Recorded passes per timing.                 (default: 5)
-#   -h | --help      Show this help.
+#   --repo <dir>         Act on the checkout in <dir>.
+#   --discard <N>        Discarded warm-up passes per timing.       (default: 2)
+#   --record <N>         Recorded passes per timing.                 (default: 5)
+#   --app-file <path>    App source file for the incremental_app timing, relative to the
+#                        app's root. The file is restored after the timing.
+#   --sage-file <path>   SAGE source file for the incremental_sage timing, relative to the
+#                        app's root. The file is restored after the timing.
+#   -h | --help          Show this help.
 #
-# Exit status: 0 success; 1 build failure; 2 usage error; 130/143 interrupted.
+# Exit status: 0 success; 1 build failure; 2 usage error; 129/130/143 interrupted.
 #
 set -uo pipefail
 set -m
@@ -39,6 +43,8 @@ usage() {
 REPO_ARG=""
 DISCARD=2
 RECORD=5
+APP_FILE_ARG=""
+SAGE_FILE_ARG=""
 TASKS=()
 NTASKS=0
 
@@ -65,6 +71,14 @@ while [ $# -gt 0 ]; do
       is_number "$2" || usage_error "--record expects a positive number, got '$2'"
       RECORD=$((10#$2))
       [ "$RECORD" -ge 1 ] || usage_error "--record must be at least 1"
+      shift 2 ;;
+    --app-file)
+      [ $# -ge 2 ] || usage_error "missing value for --app-file"
+      APP_FILE_ARG="$2"
+      shift 2 ;;
+    --sage-file)
+      [ $# -ge 2 ] || usage_error "missing value for --sage-file"
+      SAGE_FILE_ARG="$2"
       shift 2 ;;
     -h|--help)
       usage
@@ -101,9 +115,54 @@ else
   REPO_ROOT="$(sage_app_root "$HERE")" || usage_error "not inside a git checkout of an app"
 fi
 cd "$REPO_ROOT" || usage_error "cannot enter $REPO_ROOT"
+REPO_ROOT="$(pwd -P)"
 
 SAGE_ROOT="$(cd "$HERE/.." && pwd -P)"
 GRADLEW="./gradlew"
+
+# --- incremental source files ------------------------------------------------------------------
+RESOLVED_FILE=""
+resolve_inside_app() { # option raw; sets RESOLVED_FILE or exits 2
+  local opt="$1" raw="$2" cand p dir link base i
+  case "$raw" in
+    /*) cand="$raw" ;;
+    *) cand="$REPO_ROOT/$raw" ;;
+  esac
+  [ -e "$cand" ] || usage_error "$opt $raw: no such file"
+  [ -f "$cand" ] || usage_error "$opt $raw: not a regular file"
+  [ -w "$cand" ] || usage_error "$opt $raw: not writable"
+  p="$cand"
+  i=0
+  while [ -L "$p" ] && [ "$i" -lt 40 ]; do
+    dir="$(cd -P "$(dirname "$p")" 2>/dev/null && pwd)" || usage_error "$opt $raw: no such file"
+    link="$(readlink "$p" 2>/dev/null)" || usage_error "$opt $raw: no such file"
+    case "$link" in
+      /*) p="$link" ;;
+      *) p="$dir/$link" ;;
+    esac
+    i=$((i + 1))
+  done
+  [ -f "$p" ] || usage_error "$opt $raw: not a regular file"
+  dir="$(cd -P "$(dirname "$p")" 2>/dev/null && pwd)" || usage_error "$opt $raw: no such file"
+  base="$(basename "$p")"
+  p="$dir/$base"
+  case "$p" in
+    "$REPO_ROOT"/*) ;;
+    *) usage_error "$opt $raw: outside the app" ;;
+  esac
+  RESOLVED_FILE="$p"
+}
+
+APP_FILE=""
+SAGE_FILE=""
+if [ -n "$APP_FILE_ARG" ]; then
+  resolve_inside_app --app-file "$APP_FILE_ARG"
+  APP_FILE="$RESOLVED_FILE"
+fi
+if [ -n "$SAGE_FILE_ARG" ]; then
+  resolve_inside_app --sage-file "$SAGE_FILE_ARG"
+  SAGE_FILE="$RESOLVED_FILE"
+fi
 
 # --- state -------------------------------------------------------------------------------------
 STATUS="ok"
@@ -115,6 +174,11 @@ CHILD_PID=""
 RUN_RC=0
 RUN_SECS=""
 TIMINGS_JSON=""
+ACTIVE_FILE=""
+ACTIVE_BACKUP=""
+RESTORE_FAILED=0
+EDIT_FILE=""
+EDIT_SEQ=0
 
 STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
 START_EPOCH="$(date +%s 2>/dev/null || echo 0)"
@@ -128,11 +192,56 @@ V_JDK=""
 V_OS=""
 V_KERNEL=""
 
+restore_active() {
+  local file bak ok=1
+  if [ -z "${ACTIVE_FILE:-}" ]; then
+    return 0
+  fi
+  file="$ACTIVE_FILE"
+  bak="$ACTIVE_BACKUP"
+  ACTIVE_FILE=""
+  ACTIVE_BACKUP=""
+  if [ -n "$bak" ] && [ -f "$bak" ]; then
+    if cp -p "$bak" "$file" 2>/dev/null; then
+      ok=0
+    elif cat "$bak" >"$file" 2>/dev/null; then
+      ok=0
+    fi
+  fi
+  if [ "$ok" -ne 0 ]; then
+    echo "error: could not restore $file" >&2
+    RESTORE_FAILED=1
+  fi
+  return "$ok"
+}
+
 cleanup() {
-  if [ -n "${TMP_DIR:-}" ]; then
+  trap - INT TERM HUP 2>/dev/null || true
+  restore_active || true
+  if [ -n "${TMP_DIR:-}" ] && [ "${RESTORE_FAILED:-0}" -eq 0 ]; then
     rm -rf -- "$TMP_DIR"
     TMP_DIR=""
   fi
+}
+
+begin_edit() { # label file
+  local label="$1" file="$2" bak="$TMP_DIR/backup.$1"
+  cp -p "$file" "$bak.part" || fail_run "cannot back up $file" 1
+  mv -f "$bak.part" "$bak" || fail_run "cannot back up $file" 1
+  ACTIVE_FILE="$file"
+  ACTIVE_BACKUP="$bak"
+}
+
+append_probe() { # file label
+  local file="$1" label="$2" nonce seq
+  EDIT_SEQ=$((EDIT_SEQ + 1))
+  seq=$EDIT_SEQ
+  nonce="$(date +%s)_$$_${seq}"
+  {
+    printf '\n\n'
+    printf '// __sage_build_probe__ (auto-added by build-timing.sh, restored after the timing)\n'
+    printf 'public fun __sageBuildProbe_%s_%s(): Int = %s\n' "$label" "$nonce" "$seq"
+  } >>"$file" || fail_run "cannot edit $file" 1
 }
 
 # --- JSON helpers ------------------------------------------------------------------------------
@@ -434,6 +543,9 @@ time_passes() {
   local recorded=()
   log="$TMP_DIR/$label.log"
   while [ "$pass" -le "$total" ]; do
+    if [ -n "${EDIT_FILE:-}" ]; then
+      append_probe "$EDIT_FILE" "$label"
+    fi
     run_timed_pass "$log" "$@"
     rc=$RUN_RC
     secs=$RUN_SECS
@@ -458,10 +570,42 @@ time_passes() {
   append_timing "$label" "$median" "$csv"
 }
 
+run_settle() { # label
+  local label="$1" log="$TMP_DIR/$1-settle.log"
+  "$GRADLEW" "${TASKS[@]}" --console=plain --no-build-cache --offline >"$log" 2>&1 &
+  CHILD_PID=$!
+  wait "$CHILD_PID"
+  RUN_RC=$?
+  CHILD_PID=""
+  if [ "$RUN_RC" -ne 0 ]; then
+    echo "error: $label settle build failed; last lines of the build log:" >&2
+    tail -n 30 "$log" >&2 2>/dev/null || true
+    fail_run "$label settle failed" 1
+  fi
+}
+
+time_incremental() { # label file
+  local label="$1" file="$2"
+  run_settle "$label"
+  begin_edit "$label" "$file"
+  EDIT_FILE="$file"
+  time_passes "$label" "${TASKS[@]}" --console=plain --no-build-cache --offline
+  EDIT_FILE=""
+  restore_active || fail_run "cannot restore $file" 1
+}
+
 # --- full timing -------------------------------------------------------------------------------
 time_passes full "${TASKS[@]}" --console=plain --rerun-tasks --no-build-cache --offline
 
 # --- configuration timing ----------------------------------------------------------------------
 time_passes configuration "${TASKS[@]}" --console=plain --dry-run --no-configuration-cache --offline --no-build-cache
+
+# --- incremental timings -----------------------------------------------------------------------
+if [ -n "$APP_FILE" ]; then
+  time_incremental incremental_app "$APP_FILE"
+fi
+if [ -n "$SAGE_FILE" ]; then
+  time_incremental incremental_sage "$SAGE_FILE"
+fi
 
 finish_ok
