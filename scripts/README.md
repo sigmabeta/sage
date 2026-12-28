@@ -17,6 +17,7 @@ wrapper around them.
 | `check-worktree-hygiene.sh [dir]` | Pre-merge checks: the shared stash, a dirty tree, the submodule pins, stray directories in linked worktrees. |
 | `release/cut-release.sh [--remote <name>] [--source <ref>] [--push] [--adopt-existing-release] <X.Y.Z>` | Cuts one release: a commit on `release` whose tree is the source tree, with a `Source-Commit` trailer, and a strict `X.Y.Z` tag on that commit. See [Releasing](../docs/releasing.md). |
 | `incremental-build-impact.sh [--repo <dir>] [--app …] [--task …] […]` | For each module an app compiles, how many compile tasks one ABI change to it re-runs. |
+| `build-timing.sh [--repo <dir>] [--discard <N>] [--record <N>] <task>...` | Runs one untimed online build and timed full-build passes, then prints one `BUILD_TIMING` JSON line. See [`build-timing.md`](build-timing.md). |
 | `nightly.sh` | The shared nightly for an app hosted outside GitHub: runs the Gate, builds the Installables and uploads the Nightly. An app's entry point at `scripts/nightly.sh` runs this; settings are in `.sage/nightly.conf`. See [Releasing](../docs/releasing.md#nightlies-for-apps-hosted-outside-github). |
 | `oneoff.sh [--gate] <commit>` | Builds any commit of an app hosted outside GitHub in a temporary detached worktree and uploads it as a One-off Build. An app's entry point at `scripts/oneoff.sh` runs this; it reuses `.sage/nightly.conf` (no new keys). See [Releasing](../docs/releasing.md#one-off-builds). |
 | `verify-lib.sh` | Sourced by an app's `verify.sh`; see [`verify-lib.md`](verify-lib.md). |
@@ -33,6 +34,7 @@ Each prints its options with `--help` (except verify-lib.sh, which is sourced, n
 | `scripts/dev/worktree-rm.sh` | entry point for `sage/scripts/worktree-rm.sh` |
 | `scripts/dev/check-worktree-hygiene.sh` | entry point for `sage/scripts/check-worktree-hygiene.sh` |
 | `scripts/dev/incremental-build-impact.sh` | entry point for `sage/scripts/incremental-build-impact.sh` |
+| `scripts/dev/build-timing.sh` | entry point for `sage/scripts/build-timing.sh` |
 | `scripts/ci/verify.sh` | the app's verify script (its task table over `sage/scripts/verify-lib.sh`) |
 | `scripts/nightly.sh` | entry point for `sage/scripts/nightly.sh` (for an app hosted outside GitHub) |
 | `scripts/oneoff.sh` | entry point for `sage/scripts/oneoff.sh` (one-off builds; an app hosted outside GitHub) |
@@ -119,6 +121,13 @@ symlink, or `sage/scripts/<name>.sh` directly):
 So in SAGE's own checkout the scripts work on SAGE, in an app on the app, and in a linked worktree of
 an app on that worktree, not on the main checkout. A path given with `--repo` or as an argument still
 wins. `scripts/lib/app.sh` holds this logic.
+
+## Timing builds
+
+`scripts/dev/build-timing.sh <gradle task>...` (or `sage/scripts/build-timing.sh`) times a full Gradle
+build. It runs one untimed online build, then `--discard` + `--record` timed full passes with
+`--rerun-tasks --no-build-cache --offline`, and prints one `BUILD_TIMING {json}` line. Options, what
+each pass does and every JSON field are in [`build-timing.md`](build-timing.md).
 
 ## `.sage/scripts.conf`: the app's defaults
 
@@ -229,6 +238,9 @@ throwaway apps with a real `sage/` submodule, fake gate, Gradle, `date` and `cur
 config errors, building a commit other than HEAD with its pinned submodule in a temporary worktree,
 optional Gate, artifact discovery, upload responses, cleanup, and the entry point's
 missing-submodule message.
+`/bin/bash scripts/tests/build-timing-test.sh` covers the build timing script with a fake Gradle wrapper:
+default and custom pass counts, untimed and timed flags, odd and even medians, result fields and escaping,
+build failures, interruption, usage errors and app discovery.
 `/bin/bash scripts/tests/check-desktop-image-test.sh` covers the desktop app check with a fake launcher and a fake Xvfb:
 every way an app can fail it, the baseline comparison, linking real classes, and that nothing it starts outlives it.
 Where Xvfb is installed it also types into a real window.
