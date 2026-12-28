@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# build-timing-test.sh — tests for scripts/build-timing.sh.
+# build-timing-test.sh - tests for scripts/build-timing.sh.
 #
 # Builds throwaway git apps in a temp directory, each with a real sage/ submodule, a fake Gradle
 # wrapper, and a version catalog. No network and no real Gradle.
@@ -421,6 +421,162 @@ assert_contains "through --repo: app commit" "$LAST_JSON" "\"app_commit\":\"$APP
 assert_contains "through --repo: untimed ran in the repo root" "$(call_block 1)" "PWD=$APP"
 assert_contains "through --repo: task passed" "$LAST_JSON" '":app:repo"'
 assert_temp_clean "through --repo"
+
+# ============================================================================
+# 5. Unknown values are left out; SAGE's own checkout leaves sage_commit out
+# ============================================================================
+reset_env
+export FAKE_GRADLE_NO_VERSIONS=1
+mv "$APP/sage/gradle/libs.versions.toml" "$TMP/catalog.bak"
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh :app:nocatalog
+mv "$TMP/catalog.bak" "$APP/sage/gradle/libs.versions.toml"
+assert_rc "unknown values" 0
+assert_result_last "unknown values"
+for key in gradle jdk kotlin agp; do
+  assert_not_contains "unknown values: no $key" "$LAST_JSON" "\"$key\""
+done
+assert_contains "unknown values: os still present" "$LAST_JSON" '"os":"'
+assert_not_contains "unknown values: no null" "$LAST_JSON" ':null'
+assert_not_contains "unknown values: no empty string" "$LAST_JSON" ':""'
+assert_temp_clean "unknown values"
+assert_app_clean "unknown values" "$APP"
+
+cp "$TMP/fake-gradlew" "$SAGE_SRC/gradlew"
+chmod +x "$SAGE_SRC/gradlew"
+SAGE_SELF_HEAD="$(g -C "$SAGE_SRC" rev-parse HEAD)"
+reset_env
+run_bt "$SAGE_SRC" /bin/bash scripts/build-timing.sh :app:fromsage
+assert_rc "SAGE's own checkout" 0
+assert_result_last "SAGE's own checkout"
+assert_contains "SAGE's own checkout: app_commit is SAGE HEAD" "$LAST_JSON" "\"app_commit\":\"$SAGE_SELF_HEAD\""
+assert_not_contains "SAGE's own checkout: no sage_commit" "$LAST_JSON" '"sage_commit"'
+assert_contains "SAGE's own checkout: reads its own catalog" "$LAST_JSON" '"kotlin":"2.5.0"'
+assert_contains "SAGE's own checkout: ran in SAGE root" "$(call_block 1)" "PWD=$SAGE_SRC"
+assert_temp_clean "SAGE's own checkout"
+
+# ============================================================================
+# 6. Failures: untimed build and the 3rd timed pass
+# ============================================================================
+reset_env
+export FAKE_GRADLE_FAIL_UNTIMED=1
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh :app:failuntimed
+assert_rc "untimed failure" 1
+assert_result_last "untimed failure"
+assert_contains "untimed failure: status" "$LAST_JSON" '"status":"failed"'
+assert_contains "untimed failure: reason" "$LAST_JSON" '"reason":"untimed build failed"'
+assert_not_contains "untimed failure: no timings" "$LAST_JSON" '"timings"'
+assert_contains "untimed failure: keeps tasks" "$LAST_JSON" '":app:failuntimed"'
+assert_contains "untimed failure: keeps commits" "$LAST_JSON" "\"app_commit\":\"$APP_HEAD\""
+assert_contains "untimed failure: keeps versions known so far" "$LAST_JSON" '"gradle":"9.6.0"'
+assert_contains "untimed failure: output was streamed" "$OUT" "fake gradle call 1 output"
+assert_contains "untimed failure: error was streamed" "$ERR" "FAKE_GRADLE_FAILED_UNTIMED"
+assert_eq "untimed failure: no timed calls" "1" "$(call_count)"
+assert_temp_clean "untimed failure"
+assert_app_clean "untimed failure" "$APP"
+
+reset_env
+export FAKE_GRADLE_FAIL_TIMED_PASS=3
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh :app:failpass
+assert_rc "3rd pass failure" 1
+assert_result_last "3rd pass failure"
+assert_contains "3rd pass failure: status" "$LAST_JSON" '"status":"failed"'
+assert_contains "3rd pass failure: reason" "$LAST_JSON" '"reason":"full pass 3 failed"'
+assert_not_contains "3rd pass failure: no timings" "$LAST_JSON" '"timings"'
+assert_eq "3rd pass failure: stops after 3 timed calls" "4" "$(call_count)"
+assert_contains "3rd pass failure: progress marks the failed pass" "$OUT" "full pass 3/7: failed"
+assert_contains "3rd pass failure: prints log tail" "$ERR" "FAKE_GRADLE_TAIL_MARKER"
+assert_temp_clean "3rd pass failure"
+assert_app_clean "3rd pass failure" "$APP"
+
+# ============================================================================
+# 7. SIGTERM during a timed pass: stops Gradle now, cleans up, reports interrupted
+# ============================================================================
+reset_env
+export FAKE_GRADLE_HANG_TIMED=1
+export FAKE_GRADLE_HANG_PASS=1
+export FAKE_GRADLE_STARTED_MARKER="$TMP/started.marker"
+export FAKE_GRADLE_PID_FILE="$TMP/gradle.pid"
+rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
+: >"$TMP/sig.out"
+: >"$TMP/sig.err"
+(cd "$APP" && exec /bin/bash sage/scripts/build-timing.sh :app:sigterm) >"$TMP/sig.out" 2>"$TMP/sig.err" </dev/null &
+spid=$!
+i=0
+while [ ! -f "$FAKE_GRADLE_STARTED_MARKER" ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
+if [ -f "$FAKE_GRADLE_STARTED_MARKER" ]; then ok; else bad "SIGTERM: timed pass did not start"; fi
+gpid="$(cat "$FAKE_GRADLE_PID_FILE" 2>/dev/null || true)"
+kill -TERM "$spid" 2>/dev/null || true
+i=0
+while kill -0 "$spid" 2>/dev/null && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
+if kill -0 "$spid" 2>/dev/null; then
+  kill -KILL "$spid" 2>/dev/null || true
+  wait "$spid" 2>/dev/null || true
+  bad "SIGTERM: script did not exit after SIGTERM"
+  RC=999
+else
+  wait "$spid"
+  RC=$?
+fi
+OUT="$(cat "$TMP/sig.out")"
+ERR="$(cat "$TMP/sig.err")"
+assert_rc "SIGTERM" 143
+assert_result_last "SIGTERM"
+assert_contains "SIGTERM: status" "$LAST_JSON" '"status":"failed"'
+assert_contains "SIGTERM: reason" "$LAST_JSON" '"reason":"interrupted"'
+assert_not_contains "SIGTERM: no timings" "$LAST_JSON" '"timings"'
+assert_eq "SIGTERM: one untimed and one started timed call" "2" "$(call_count)"
+if [ -n "$gpid" ] && kill -0 "$gpid" 2>/dev/null; then
+  bad "SIGTERM: Gradle process still running"
+  kill -KILL "$gpid" 2>/dev/null || true
+else
+  ok
+fi
+assert_temp_clean "SIGTERM"
+rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
+
+# ============================================================================
+# 8. A comma-decimal locale does not leak into the JSON numbers
+# ============================================================================
+COMMA_LOCALE=""
+for loc in $(locale -a 2>/dev/null); do
+  case "$loc" in
+    de_DE*|fr_FR*|es_ES*|it_IT*|pt_BR*|nl_NL*) ;;
+    *) continue ;;
+  esac
+  if LC_ALL="$loc" awk 'BEGIN { exit !(sprintf("%.1f", 0.5) ~ /,/) }' 2>/dev/null; then
+    COMMA_LOCALE="$loc"
+    break
+  fi
+done
+if [ -z "$COMMA_LOCALE" ]; then
+  bad "comma locale: no comma-decimal locale available"
+else
+  printf '%s\n' 0.05 0.02 >"$TMP/locale-delays"
+  reset_env
+  export FAKE_GRADLE_DELAY_FILE="$TMP/locale-delays"
+  export LC_ALL="$COMMA_LOCALE" LC_NUMERIC="$COMMA_LOCALE"
+  run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --discard 0 --record 2 :app:locale
+  assert_rc "comma locale: run" 0
+  assert_result_last "comma locale"
+  assert_eq "comma locale: 2 passes, not split on commas" "2" "$(pass_count "$LAST_JSON")"
+  assert_match "comma locale: passes are plain decimals" '^[0-9]+\.[0-9]+,[0-9]+\.[0-9]+$' "$(passes_of "$LAST_JSON")"
+  assert_match "comma locale: median is a plain decimal" '^[0-9]+\.[0-9]+$' "$(median_of "$LAST_JSON")"
+  assert_match "comma locale: seconds is a plain decimal" '^[0-9]+\.[0-9]+$' "$(seconds_of "$LAST_JSON")"
+  assert_temp_clean "comma locale"
+fi
+unset LC_ALL LC_NUMERIC
+
+# ============================================================================
+# 9. JSON quoting and control-character dropping
+# ============================================================================
+reset_env
+export FAKE_UNAME_R="kernel\"with\\slash$(printf '\001')control"
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh ':app:"quoted"\back'
+assert_rc "quoting" 0
+assert_result_last "quoting"
+assert_contains "quoting: kernel escaped and control dropped" "$LAST_JSON" '"kernel":"kernel\"with\\slashcontrol"'
+assert_contains "quoting: task escaped" "$LAST_JSON" '"tasks":[":app:\"quoted\"\\back"]'
+assert_temp_clean "quoting"
 
 echo "bash ${BASH_VERSION}: $PASSED passed, $FAILED failed"
 [ "$FAILED" -eq 0 ]

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# build-timing.sh — time an app's Gradle build and print one machine-readable result line.
+# build-timing.sh - time an app's Gradle build and print one machine-readable result line.
 #
 # Runs one untimed online build to fetch dependencies, then timed full-build passes with
 # --rerun-tasks --no-build-cache --offline. The first discard passes warm the build; the median
@@ -23,6 +23,7 @@
 # Exit status: 0 success; 1 build failure; 2 usage error; 130/143 interrupted.
 #
 set -uo pipefail
+set -m
 export LC_ALL=C
 
 usage_error() {
@@ -325,7 +326,7 @@ fail_run() { # reason exit-code
 
 stop_child() {
   if [ -n "${CHILD_PID:-}" ]; then
-    kill "$CHILD_PID" 2>/dev/null || true
+    kill -TERM -"$CHILD_PID" 2>/dev/null || kill -TERM "$CHILD_PID" 2>/dev/null || true
     wait "$CHILD_PID" 2>/dev/null || true
     CHILD_PID=""
   fi
