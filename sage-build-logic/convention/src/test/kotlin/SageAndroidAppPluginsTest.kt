@@ -106,6 +106,13 @@ class SageAndroidAppPluginsTest {
     }
 
     @Test
+    fun `the ABI APK split is off by default`() {
+        val app = project("sage.android.app").extensions.getByType(SageAndroidAppExtension::class.java)
+
+        assertFalse(app.abiApks.get())
+    }
+
+    @Test
     fun `the compose application plugin turns Compose on without adding dependencies`() {
         val project = project("sage.android.app", "sage.compose.android.app")
         val android = project.extensions.getByType(ApplicationExtension::class.java)

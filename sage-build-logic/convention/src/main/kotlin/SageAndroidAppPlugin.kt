@@ -1,5 +1,6 @@
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import net.sigmabeta.sage.plugins.android.configureAbiApks
 import net.sigmabeta.sage.plugins.android.configureBuildInfoAsset
 import net.sigmabeta.sage.plugins.android.configureReleaseShrinking
 import net.sigmabeta.sage.plugins.android.configureTelemetryAsset
@@ -31,6 +32,12 @@ abstract class SageAndroidAppExtension :
      * asset.
      */
     abstract val buildInfoAsset: Property<Boolean>
+
+    /**
+     * Whether every variant is split by ABI into exactly two APKs, for arm64-v8a and x86_64, with no universal APK. Off
+     * by default, which leaves the module's own `splits` block alone. Read once the module's script has run.
+     */
+    abstract val abiApks: Property<Boolean>
 }
 
 /**
@@ -53,6 +60,9 @@ abstract class SageAndroidAppExtension :
  *
  * With `sageAndroidApp { telemetryEndpoint = true }`, `generate<Variant>TelemetryConfig` packages the Telemetry endpoint
  * the build was given, in the `release` build type only ([configureTelemetryAsset]).
+ *
+ * With `sageAndroidApp { abiApks = true }`, every variant is split into one APK per ABI, arm64-v8a and x86_64, with
+ * no universal APK ([configureAbiApks]).
  */
 class SageAndroidAppPlugin : Plugin<Project> {
     override fun apply(target: Project) {
@@ -62,6 +72,7 @@ class SageAndroidAppPlugin : Plugin<Project> {
             app.overrideDefaults(environmentPrefix = "SAGE_ANDROID_BUILD", propertyPrefix = "sage.android.build")
             app.buildInfoAsset.convention(false)
             app.telemetryEndpoint.convention(false)
+            app.abiApks.convention(false)
 
             extensions.configure<ApplicationExtension> {
                 configureKotlinAndroidApp(this)
@@ -69,6 +80,7 @@ class SageAndroidAppPlugin : Plugin<Project> {
             }
 
             configureReleaseShrinking()
+            configureAbiApks(app.abiApks)
 
             extensions.configure<ApplicationAndroidComponentsExtension> {
                 configurePrintApksTask(this)
