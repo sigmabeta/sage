@@ -80,6 +80,7 @@ done
 {
   printf '=== call %s timed=%s tcount=%s ===\n' "$call" "$timed" "$tcount"
   printf 'PWD=%s\n' "$(pwd)"
+  printf 'LC_ALL=%s\n' "${LC_ALL-.__unset__}"
   for a in "$@"; do printf 'ARG:%s\n' "$a"; done
   if [ -n "$init" ]; then
     if [ -f "$init" ]; then printf 'INIT_EXISTS=yes\n'; else printf 'INIT_EXISTS=no\n'; fi
@@ -549,21 +550,21 @@ for loc in $(locale -a 2>/dev/null); do
   fi
 done
 if [ -z "$COMMA_LOCALE" ]; then
-  bad "comma locale: no comma-decimal locale available"
-else
-  printf '%s\n' 0.05 0.02 >"$TMP/locale-delays"
-  reset_env
-  export FAKE_GRADLE_DELAY_FILE="$TMP/locale-delays"
-  export LC_ALL="$COMMA_LOCALE" LC_NUMERIC="$COMMA_LOCALE"
-  run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --discard 0 --record 2 :app:locale
-  assert_rc "comma locale: run" 0
-  assert_result_last "comma locale"
-  assert_eq "comma locale: 2 passes, not split on commas" "2" "$(pass_count "$LAST_JSON")"
-  assert_match "comma locale: passes are plain decimals" '^[0-9]+\.[0-9]+,[0-9]+\.[0-9]+$' "$(passes_of "$LAST_JSON")"
-  assert_match "comma locale: median is a plain decimal" '^[0-9]+\.[0-9]+$' "$(median_of "$LAST_JSON")"
-  assert_match "comma locale: seconds is a plain decimal" '^[0-9]+\.[0-9]+$' "$(seconds_of "$LAST_JSON")"
-  assert_temp_clean "comma locale"
+  COMMA_LOCALE="de_DE.UTF-8"   # not installed here; the LC_ALL=C check still runs
 fi
+printf '%s\n' 0.05 0.02 >"$TMP/locale-delays"
+reset_env
+export FAKE_GRADLE_DELAY_FILE="$TMP/locale-delays"
+export LC_ALL="$COMMA_LOCALE" LC_NUMERIC="$COMMA_LOCALE"
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --discard 0 --record 2 :app:locale
+assert_rc "comma locale: run" 0
+assert_result_last "comma locale"
+assert_contains "comma locale: forces LC_ALL=C for Gradle" "$(call_block 1)" "LC_ALL=C"
+assert_eq "comma locale: 2 passes, not split on commas" "2" "$(pass_count "$LAST_JSON")"
+assert_match "comma locale: passes are plain decimals" '^[0-9]+\.[0-9]+,[0-9]+\.[0-9]+$' "$(passes_of "$LAST_JSON")"
+assert_match "comma locale: median is a plain decimal" '^[0-9]+\.[0-9]+$' "$(median_of "$LAST_JSON")"
+assert_match "comma locale: seconds is a plain decimal" '^[0-9]+\.[0-9]+$' "$(seconds_of "$LAST_JSON")"
+assert_temp_clean "comma locale"
 unset LC_ALL LC_NUMERIC
 
 # ============================================================================
