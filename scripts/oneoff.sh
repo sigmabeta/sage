@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# oneoff.sh — build any commit of a SAGE app in a temporary worktree and upload it as a One-off Build.
+# oneoff.sh — build a commit of a SAGE app in a temporary worktree and upload it as a One-off Build.
 #
 # Usage:
 #   scripts/oneoff.sh [--gate] [-h|--help] <commit>
@@ -11,8 +11,9 @@
 # worktree at <commit> with sage/ at that commit's pinned submodule commit, borrowing objects from
 # the main checkout's initialised sage/. A Gate runs there with --gate only, without
 # SAGE_NIGHTLY_DATE; each Installable is built there with SAGE_NIGHTLY_DATE=<today's UTC YYMMDD>.
-# An APK is split per ABI (arm64-v8a then x86_64; set abiApks = true) and uploaded as parts
-# apk-arm64-v8a and apk-x86_64, never a plain apk.
+# For an app with APK in NIGHTLY_INSTALLABLES the commit must already set abiApks = true: an APK
+# is split per ABI (arm64-v8a then x86_64) and uploaded as parts apk-arm64-v8a and apk-x86_64,
+# never a plain apk.
 # NIGHTLY_TELEMETRY_URL and NIGHTLY_TELEMETRY_TOKEN are accepted from the shared config, but both
 # the Gate and the builds run with SAGE_TELEMETRY_BUILD_URL and SAGE_TELEMETRY_BUILD_TOKEN unset:
 # a One-off Build never reports Telemetry.
@@ -28,15 +29,16 @@ usage() {
   cat <<'EOF'
 Usage: scripts/oneoff.sh [--gate] [-h|--help] <commit>
 
-Build any commit in a temporary detached worktree and upload it to the host as a One-off Build,
-using .sage/nightly.conf at the app root. The caller's checkout is never modified.
+Build a commit in a temporary detached worktree and upload it to the host as a One-off Build,
+using .sage/nightly.conf at the app root. The caller's checkout is never modified. For an app with
+APK in NIGHTLY_INSTALLABLES the commit must already set abiApks = true.
   --gate       run NIGHTLY_GATE in the temporary worktree before building
   <commit>     a commit in the app repo (short or full SHA, or any commit-ish)
   -h, --help   print this text
 
 Uploads go to <host>/api/apps/<app>/one-off-builds with metadata {"commit":"<full resolved sha>"}.
-An APK must be split into one APK per ABI (set abiApks = true in sageAndroidApp); it is uploaded as
-the parts apk-arm64-v8a then apk-x86_64, never a plain apk.
+For an app with APK in NIGHTLY_INSTALLABLES the commit must already set abiApks = true in
+sageAndroidApp; its APK is uploaded as the parts apk-arm64-v8a then apk-x86_64, never a plain apk.
 NIGHTLY_TELEMETRY_URL and NIGHTLY_TELEMETRY_TOKEN are validated from the shared config but never
 passed on: the Gate and the builds run without the Telemetry build variables.
 EOF

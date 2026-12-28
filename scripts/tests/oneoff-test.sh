@@ -756,6 +756,12 @@ assert_contains "missing arm64-v8a APK: message says to set abiApks" "$ERR" "set
 run_artifact_failure "apk-missing-x86-64" "$(conf_apk)" "missing x86_64 APK" FAKE_APK_X86_64=0
 assert_contains "missing x86_64 APK: message names found" "$ERR" "found 1: app-${YYMMDD}-arm64-v8a.apk"
 assert_contains "missing x86_64 APK: message says to set abiApks" "$ERR" "set abiApks = true"
+run_artifact_failure "apk-universal-only" "$(conf_apk)" "only a universal APK" FAKE_APK_ARM64=0 FAKE_APK_X86_64=0 "FAKE_APK_EXTRA_NAME=app-${YYMMDD}-universal.apk"
+assert_contains "only a universal APK: message names found" "$ERR" "found 1: app-${YYMMDD}-universal.apk"
+assert_contains "only a universal APK: message says to set abiApks" "$ERR" "set abiApks = true"
+run_artifact_failure "apk-none" "$(conf_apk)" "no APKs" FAKE_APK_ARM64=0 FAKE_APK_X86_64=0
+assert_contains "no APKs: message names none found" "$ERR" "found 0: none"
+assert_contains "no APKs: message says to set abiApks" "$ERR" "set abiApks = true"
 run_artifact_failure "apk-universal" "$(conf_apk)" "universal APK" "FAKE_APK_EXTRA_NAME=app-${YYMMDD}-universal.apk"
 assert_contains "universal APK: message names found" "$ERR" "app-${YYMMDD}-universal.apk"
 assert_contains "universal APK: message says to set abiApks" "$ERR" "set abiApks = true"

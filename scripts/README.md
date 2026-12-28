@@ -18,7 +18,7 @@ wrapper around them.
 | `release/cut-release.sh [--remote <name>] [--source <ref>] [--push] [--adopt-existing-release] <X.Y.Z>` | Cuts one release: a commit on `release` whose tree is the source tree, with a `Source-Commit` trailer, and a strict `X.Y.Z` tag on that commit. See [Releasing](../docs/releasing.md). |
 | `incremental-build-impact.sh [--repo <dir>] [--app …] [--task …] […]` | For each module an app compiles, how many compile tasks one ABI change to it re-runs. |
 | `nightly.sh` | The shared nightly for an app hosted outside GitHub: runs the Gate, builds the Installables and uploads the Nightly. An app's entry point at `scripts/nightly.sh` runs this; settings are in `.sage/nightly.conf`. See [Releasing](../docs/releasing.md#nightlies-for-apps-hosted-outside-github). |
-| `oneoff.sh [--gate] <commit>` | Builds any commit of an app hosted outside GitHub in a temporary detached worktree and uploads it as a One-off Build. An app's entry point at `scripts/oneoff.sh` runs this; it reuses `.sage/nightly.conf` (no new keys). See [Releasing](../docs/releasing.md#one-off-builds). |
+| `oneoff.sh [--gate] <commit>` | Builds a commit of an app hosted outside GitHub in a temporary detached worktree and uploads it as a One-off Build. For an app with `APK` in `NIGHTLY_INSTALLABLES`, the commit must already set `abiApks = true`. An app's entry point at `scripts/oneoff.sh` runs this; it reuses `.sage/nightly.conf` (no new keys). See [Releasing](../docs/releasing.md#one-off-builds). |
 | `verify-lib.sh` | Sourced by an app's `verify.sh`; see [`verify-lib.md`](verify-lib.md). |
 
 Each prints its options with `--help` (except verify-lib.sh, which is sourced, not run). The worktree scripts are described in

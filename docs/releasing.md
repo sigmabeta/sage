@@ -672,7 +672,8 @@ host is reachable); 2 usage, configuration, dirty tree or precondition error bef
 
 #### One-off builds
 
-An app hosted outside GitHub can also build any commit on demand and upload it as a One-off Build:
+An app hosted outside GitHub can also build a commit on demand and upload it as a One-off Build. For
+an app with `APK` in `NIGHTLY_INSTALLABLES`, the commit must already set `abiApks = true`:
 
 ```sh
 scripts/oneoff.sh [--gate] <commit>
