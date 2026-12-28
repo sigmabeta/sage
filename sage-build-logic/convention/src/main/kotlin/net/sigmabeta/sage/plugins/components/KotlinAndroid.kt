@@ -32,15 +32,17 @@ internal fun Project.configureKotlinAndroid(
 
 /**
  * The Kotlin and Android defaults of an application or benchmark module: SDK levels, the Java
- * level ([SageJava]), detekt, ktlint, lint and the warnings-as-errors switch. Unlike [configureKotlinAndroid]
- * it leaves the NDK version and the test fork count to the module, because the apps differ on them.
+ * level ([SageJava]), the NDK ([SageAndroidSdk.NDK], left unset under `sage.android.skipNative`),
+ * detekt, ktlint, lint and the warnings-as-errors switch. This pins the NDK because AGP strips the
+ * app's native libraries with it; without that NDK installed it only warns and packages them
+ * unstripped. Unlike [configureKotlinAndroid] it leaves the test fork count to the module.
  * Everything is set when the plugin is applied, so the module's own script overrides it by
  * assigning afterwards.
  */
 internal fun Project.configureKotlinAndroidApp(
     commonExtension: CommonExtension,
 ) {
-    configureAndroidLibraryDefaults(commonExtension, ndkVersion = null)
+    configureAndroidLibraryDefaults(commonExtension, ndkVersion = if (skipNative) null else SageAndroidSdk.NDK)
     configureKotlin<KotlinAndroidProjectExtension>(libraryOptions = false)
 }
 

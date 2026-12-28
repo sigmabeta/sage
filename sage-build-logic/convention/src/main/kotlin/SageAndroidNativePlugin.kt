@@ -1,7 +1,7 @@
 import com.android.build.api.dsl.LibraryExtension
 import com.android.build.api.variant.LibraryAndroidComponentsExtension
-import net.sigmabeta.sage.plugins.components.SKIP_NATIVE_PROPERTY
 import net.sigmabeta.sage.plugins.components.configureAndroidNative
+import net.sigmabeta.sage.plugins.components.skipNative
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.file.RegularFileProperty
@@ -34,7 +34,7 @@ class SageAndroidNativePlugin : Plugin<Project> {
         with(target) {
             pluginManager.apply("sage.android")
 
-            val skipNative = providers.gradleProperty(SKIP_NATIVE_PROPERTY).orNull.toBoolean()
+            val skipNative = this.skipNative
             val sageAndroidNative = extensions.create<SageAndroidNativeExtension>("sageAndroidNative")
             sageAndroidNative.cmakePath.convention(layout.projectDirectory.file(DEFAULT_CMAKE_PATH))
 

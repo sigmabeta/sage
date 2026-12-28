@@ -210,7 +210,7 @@ default) and names `androidApiCheck` in its `scripts/ci/verify.sh` static-analys
 installs, space-separated: `packages` for every build, `native-packages` (NDK, CMake) for builds with native code. In
 an app it is `sage/gradle/android-sdk.properties`.
 
-The conventions read compileSdk, the build tools and the library NDK from one object, `SageAndroidSdk` in
+The conventions read compileSdk, the build tools and the NDK from one object, `SageAndroidSdk` in
 `sage-build-logic`; `AndroidSdkSpecTest` fails `buildLogicCheck` when the file and the object disagree, so bump both
 together. The build tools are pinned to AGP's own default (36.0.0 for AGP 9.5.3), so pinning changes nothing but makes
 the installed version explicit; raise it with AGP.
