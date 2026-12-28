@@ -1,7 +1,8 @@
 # `scripts/build-timing.sh`
 
-Times an app's full Gradle build and prints one machine-readable result line. The script never edits
-the app's files; its temporary files are removed when it exits.
+Times an app's Gradle build and prints one machine-readable result line. It times the full build,
+configuration, and optionally incremental rebuilds after editing an app file and a SAGE file. The
+incremental timings always put the edited file back; temporary files are removed when the script exits.
 
 ## Usage
 
@@ -20,10 +21,14 @@ acts on that checkout instead. In SAGE's own checkout it acts on SAGE and leaves
 | `--repo <dir>` | the app's checkout | Checkout to time. |
 | `--discard <N>` | `2` | Warm-up passes per timing that are kept but not used for the median. |
 | `--record <N>` | `5` | Recorded passes per timing; must be at least 1. |
+| `--app-file <path>` | none | Source file for the `incremental_app` timing, resolved against the app's root. Without it, that timing is left out. |
+| `--sage-file <path>` | none | Source file for the `incremental_sage` timing, resolved against the app's root. Without it, that timing is left out. |
 | `-h`, `--help` | | Print usage and exit. |
 
 A missing task, an unknown option, a non-number count or `--record 0` is a usage error: the message
-goes to stderr, nothing is built and the exit status is 2.
+goes to stderr, nothing is built and the exit status is 2. Each file given with `--app-file` or
+`--sage-file` is checked before the first build; a missing file, something that is not a regular
+file, a file that is not writable, or a path outside the app is a usage error.
 
 ## What each pass does
 
@@ -32,10 +37,25 @@ goes to stderr, nothing is built and the exit status is 2.
    this build reports the Gradle version and the JDK version that really ran it to a temporary
    file.
 2. `full`: `discard + record` passes of
-   `./gradlew <tasks> --console=plain --rerun-tasks --no-build-cache --offline`. Each pass writes
-   its output to a temporary log. One progress line per pass names the timing, the pass number and
-   its seconds, for example `full pass 3/7: 15.2s`. If a pass fails, the log's tail is printed to
-   stderr.
+   `./gradlew <tasks> --console=plain --rerun-tasks --no-build-cache --offline`.
+3. `configuration`: `discard + record` passes of
+   `./gradlew <tasks> --console=plain --dry-run --no-configuration-cache --offline --no-build-cache`.
+4. `incremental_app`, when `--app-file` is given: one untimed offline build to settle the tree, then
+   `discard + record` passes of
+   `./gradlew <tasks> --console=plain --no-build-cache --offline`. Before each pass the script appends
+   a new public top-level function with a unique name to the file; later passes keep the earlier
+   functions, so every pass sees a different and larger edit. The file is restored after the timing.
+5. `incremental_sage`, when `--sage-file` is given: the same as `incremental_app`, on its own file.
+   It settles on and edits the restored file after `incremental_app` has put its file back.
+
+Each timed pass writes its output to a temporary log. One progress line per pass names the timing,
+the pass number and its seconds, for example `full pass 3/7: 15.2s`. The settling builds are not
+timed and print no progress line. If a pass fails, the log's tail is printed to stderr.
+
+Each incremental timing keeps a backup of its file before the first edit. The file is restored byte
+for byte, with its mode, after the timing, on a failed build, and on SIGINT, SIGTERM or SIGHUP, even
+when the signal arrives while Gradle runs or between the backup and the edit. An uncommitted change
+already in the file is kept. The script never uses `git checkout` to restore a file.
 
 The result line is always the last line on stdout, on success and on failure:
 
@@ -43,9 +63,9 @@ The result line is always the last line on stdout, on success and on failure:
 BUILD_TIMING {"schema":1,...}
 ```
 
-Exit status is 0 on success, 1 when a build fails, 2 on a usage error, and 130 or 143 when
-interrupted by SIGINT or SIGTERM. On a signal the running build is stopped, temporary files are
-removed and a failed result with reason `interrupted` is printed.
+Exit status is 0 on success, 1 when a build fails, 2 on a usage error, and 129, 130 or 143 when
+interrupted by SIGHUP, SIGINT or SIGTERM. On a signal the running build is stopped, the edited file
+is restored, temporary files are removed and a failed result with reason `interrupted` is printed.
 
 ## Result JSON
 
@@ -55,7 +75,7 @@ The line is `BUILD_TIMING ` followed by one JSON object:
 |---|---|---|
 | `schema` | number | `1`. Adding a timing, a reading or a top-level key later does not change it; changing a meaning does. |
 | `status` | string | `ok` or `failed`. |
-| `reason` | string | Only when `status` is `failed`: one short line saying why, such as `untimed build failed`, `full pass 3 failed` or `interrupted`. |
+| `reason` | string | Only when `status` is `failed`: one short line saying why, such as `untimed build failed`, `full pass 3 failed`, `incremental_app pass 3 failed` or `interrupted`. |
 | `started_at` | string | When the run started, in UTC: `YYYY-MM-DDTHH:MM:SSZ`. |
 | `seconds` | number | Whole run time in seconds. |
 | `tasks` | array of strings | The Gradle task arguments, in order. |
@@ -64,7 +84,7 @@ The line is `BUILD_TIMING ` followed by one JSON object:
 | `app_commit` | string | The app checkout's HEAD commit. |
 | `sage_commit` | string | The app's `sage/` submodule HEAD commit. Left out when run on SAGE's own checkout. |
 | `versions` | object | Tool and host versions, below. Left out when none are known. |
-| `timings` | object | Only when `status` is `ok`. One entry per timing, below. |
+| `timings` | object | Only when `status` is `ok`. One entry per timing that ran, in order: `full`, `configuration`, `incremental_app`, `incremental_sage`. The incremental entries are left out when their option is not given. |
 | `readings` | object | Flat object of reading name to number. Absent when there are no readings; the `full` timing alone emits none. |
 
 `versions` holds strings, each left out when it cannot be found:
@@ -87,7 +107,30 @@ A failed result has `"status":"failed"` and `"reason"`, no `timings` key, and ev
 is known by then. A value that cannot be found out is left out, never null, zero, empty or
 guessed.
 
+## Recommended files for sage-sample
+
+For sage-sample, use:
+
+- App: `--app-file core/models/api/src/commonMain/kotlin/net/sigmabeta/sage/sample/models/ContentDetail.kt`
+- SAGE: `--sage-file sage/common/ui/strings/src/commonMain/kotlin/net/sigmabeta/sage/ui/strings/MapStringProvider.kt`
+
+The SAGE file is in `:sage:common:ui:strings`, a long-lived UI foundation module that both
+`:apps:android` and `:apps:jvm` compile. In an `incremental-build-impact.sh` scan of `:apps:android`
+over shared SAGE modules, a probe function added there recompiled 27 modules and 30 compile tasks,
+more than any other long-lived module that also compiles for `:apps:jvm`.
+
+The scan's rows for the candidates that compile for both apps:
+
+| Module | Recompiled modules | Compile tasks | Churn | Pain |
+|---|---|---|---|---|
+| `:sage:common:ui:strings` | 27 | 30 | 11 | 297 |
+| `:sage:common:list` | 21 | 23 | 26 | 546 |
+| `:sage:common:ui:components` | 21 | 23 | 21 | 441 |
+| `:sage:common:ui:composables` | 11 | 11 | 125 | 1375 |
+
 ## Tests
 
 `/bin/bash scripts/tests/build-timing-test.sh` tests the script with a fake Gradle wrapper and a
-throwaway git app with a real `sage/` submodule.
+throwaway git app with a real `sage/` submodule. It covers the configuration timing, order and flags
+of every call, incremental edits and restoration, failed passes, signals during and around an edit,
+usage errors and left-out timings.
