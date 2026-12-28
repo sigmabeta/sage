@@ -12,9 +12,10 @@
 #   NIGHTLY_HOST=https://apps.example.org           # required, http:// or https://
 #   NIGHTLY_TOKEN=...                               # required, never printed
 #   NIGHTLY_INSTALLABLES=APK,RPM                    # required, APK/RPM list
-#   NIGHTLY_APK_TASK=:apps:android:collectReleaseApks  # when APK is listed; must produce
-#                                                      # exactly one APK directly under
-#                                                      # <module>/build/outputs/release-apks/
+#   NIGHTLY_APK_TASK=:apps:android:collectReleaseApks  # when APK is listed; must produce one APK
+#                                                      # per ABI (arm64-v8a, x86_64) directly under
+#                                                      # <module>/build/outputs/release-apks/, with no
+#                                                      # universal APK; set abiApks = true
 #   NIGHTLY_RPM_TASK=:apps:jvm:packageRpm           # when RPM is listed
 #   NIGHTLY_GATE=scripts/ci/verify.sh               # optional, default scripts/ci/verify.sh
 #   NIGHTLY_TELEMETRY_URL=https://telemetry.example.org/v1/logs  # optional, with NIGHTLY_TELEMETRY_TOKEN
@@ -44,9 +45,11 @@ Keys in .sage/nightly.conf (read, never sourced):
   NIGHTLY_TOKEN          Bearer token for the write routes (required, never printed)
   NIGHTLY_INSTALLABLES   Comma-separated list of APK and RPM (required)
   NIGHTLY_APK_TASK       Gradle task that builds the release APK set (when APK is listed). It
-                         must produce exactly one APK directly under
+                         must produce exactly two APKs directly under
                          <module>/build/outputs/release-apks/ (plain release variant, no flavour
-                         subdirectory such as <variant>/, and no ABI splits producing several APKs)
+                         subdirectory such as <variant>/): one ending -arm64-v8a.apk and one
+                         ending -x86_64.apk, with no universal APK. Set abiApks = true in
+                         sageAndroidApp. Uploaded as the parts apk-arm64-v8a then apk-x86_64.
   NIGHTLY_RPM_TASK       Gradle task that builds the RPM, such as :apps:jvm:packageRpm or, for a
                          shrunk one, :apps:jvm:packageReleaseRpm (when RPM is listed)
   NIGHTLY_GATE           Gate script relative to the app root (default scripts/ci/verify.sh)
@@ -72,6 +75,8 @@ HERE="$(cd "$(dirname "$src")" && pwd -P)"
 . "$HERE/lib/app.sh"
 # shellcheck source=lib/nightly-conf.sh
 . "$HERE/lib/nightly-conf.sh"
+# shellcheck source=lib/installables.sh
+. "$HERE/lib/installables.sh"
 
 app="$(sage_app_root "$HERE")" || { echo "error: not inside a git checkout of an app" >&2; exit 2; }
 app="$(cd "$app" 2>/dev/null && pwd -P)" || { echo "error: app root is not accessible" >&2; exit 2; }
@@ -221,21 +226,9 @@ while :; do
   if [ "$rc" -ne 0 ]; then
     fail_run "build failed for $task (exit $rc)"
   fi
-  count=0
-  found=""
-  for f in "$artdir"/$artglob; do
-    [ -f "$f" ] || continue
-    count=$((count + 1))
-    found="$f"
-  done
-  if [ "$count" -ne 1 ]; then
-    fail_run "expected exactly one $kind artifact in $artdir, found $count"
+  if ! installable_collect "$kind" "$artdir"; then
+    fail_run "$INSTALLABLE_ERROR"
   fi
-  case "$found" in
-    *';'*|*'"'*) fail_run "artifact path contains an unsafe character (';' or double quote): $found" ;;
-  esac
-  PART_NAMES[${#PART_NAMES[@]}]="$kind"
-  PART_FILES[${#PART_FILES[@]}]="$found"
   [ "$more" = 1 ] || break
 done
 

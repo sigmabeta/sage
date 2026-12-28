@@ -11,6 +11,8 @@
 # worktree at <commit> with sage/ at that commit's pinned submodule commit, borrowing objects from
 # the main checkout's initialised sage/. A Gate runs there with --gate only, without
 # SAGE_NIGHTLY_DATE; each Installable is built there with SAGE_NIGHTLY_DATE=<today's UTC YYMMDD>.
+# An APK is split per ABI (arm64-v8a then x86_64; set abiApks = true) and uploaded as parts
+# apk-arm64-v8a and apk-x86_64, never a plain apk.
 # NIGHTLY_TELEMETRY_URL and NIGHTLY_TELEMETRY_TOKEN are accepted from the shared config, but both
 # the Gate and the builds run with SAGE_TELEMETRY_BUILD_URL and SAGE_TELEMETRY_BUILD_TOKEN unset:
 # a One-off Build never reports Telemetry.
@@ -33,6 +35,8 @@ using .sage/nightly.conf at the app root. The caller's checkout is never modifie
   -h, --help   print this text
 
 Uploads go to <host>/api/apps/<app>/one-off-builds with metadata {"commit":"<full resolved sha>"}.
+An APK must be split into one APK per ABI (set abiApks = true in sageAndroidApp); it is uploaded as
+the parts apk-arm64-v8a then apk-x86_64, never a plain apk.
 NIGHTLY_TELEMETRY_URL and NIGHTLY_TELEMETRY_TOKEN are validated from the shared config but never
 passed on: the Gate and the builds run without the Telemetry build variables.
 EOF
@@ -66,6 +70,8 @@ HERE="$(cd "$(dirname "$src")" && pwd -P)"
 . "$HERE/lib/app.sh"
 # shellcheck source=lib/nightly-conf.sh
 . "$HERE/lib/nightly-conf.sh"
+# shellcheck source=lib/installables.sh
+. "$HERE/lib/installables.sh"
 # shellcheck source=worktree-lib.sh
 . "$HERE/worktree-lib.sh"
 
@@ -187,22 +193,10 @@ while :; do
     echo "error: build failed for $task (exit $rc)" >&2
     exit 1
   fi
-  count=0
-  found=""
-  for f in "$artdir"/$artglob; do
-    [ -f "$f" ] || continue
-    count=$((count + 1))
-    found="$f"
-  done
-  if [ "$count" -ne 1 ]; then
-    echo "error: expected exactly one $kind artifact in $artdir, found $count" >&2
+  if ! installable_collect "$kind" "$artdir"; then
+    echo "error: $INSTALLABLE_ERROR" >&2
     exit 1
   fi
-  case "$found" in
-    *';'*|*'"'*) echo "error: artifact path contains an unsafe character (';' or double quote): $found" >&2; exit 1 ;;
-  esac
-  PART_NAMES[${#PART_NAMES[@]}]="$kind"
-  PART_FILES[${#PART_FILES[@]}]="$found"
   [ "$more" = 1 ] || break
 done
 
