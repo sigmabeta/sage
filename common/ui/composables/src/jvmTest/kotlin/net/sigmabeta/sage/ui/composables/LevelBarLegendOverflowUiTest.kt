@@ -39,6 +39,8 @@ import net.sigmabeta.sage.components.Level
 import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.SageComponentStrings
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -136,8 +138,15 @@ class LevelBarLegendOverflowUiTest {
         repeat(30) { frame ->
             mainClock.advanceTimeByFrame()
             val ink = legendInk()
-            assertTrue(ink.first >= bar.left - outset, "frame $frame starts at ${ink.first}, the bar at ${bar.left}")
-            assertTrue(ink.last < bar.right + outset, "frame $frame ends at ${ink.last}, the bar at ${bar.right}")
+            // Ink may fill a pixel the outset only partly covers, so round the limits outward.
+            assertTrue(
+                ink.first >= floor(bar.left - outset).toInt(),
+                "frame $frame starts at ${ink.first}, the bar at ${bar.left}",
+            )
+            assertTrue(
+                ink.last < ceil(bar.right + outset).toInt(),
+                "frame $frame ends at ${ink.last}, the bar at ${bar.right}",
+            )
         }
         mainClock.advanceTimeBy(5_000)
     }
