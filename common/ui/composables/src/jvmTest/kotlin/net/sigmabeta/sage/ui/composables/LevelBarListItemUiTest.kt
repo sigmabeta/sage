@@ -3,6 +3,7 @@ package net.sigmabeta.sage.ui.composables
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -515,7 +516,7 @@ class LevelBarListItemUiTest {
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(with(LocalDensity.current) { 853.toDp() })
+                                .requiredWidth(with(LocalDensity.current) { 853.toDp() })
                                 .testTag("row"),
                         ) {
                             LevelBarListItem(
