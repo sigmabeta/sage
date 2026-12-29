@@ -584,9 +584,11 @@ phone_error() {
 # doesn't answer within PHONE_LIMIT.
 answer_of() { "$@" </dev/null >"$RUN_DIR/.answer" 2>/dev/null; }
 ask() {
-  within "$PHONE_LIMIT" answer_of "$@"
+  local rc=0
+  within "$PHONE_LIMIT" answer_of "$@" || rc=$?
   ANSWER="$(tr -d '\r' <"$RUN_DIR/.answer")"
   rm -f "$RUN_DIR/.answer"
+  return "$rc"
 }
 
 phone_property() { bounded_probe adb -s "$SERIAL" shell getprop "$1" 2>/dev/null | tr -d '\r'; }
@@ -955,7 +957,8 @@ measure_serial() {
   # leaves them, perhaps still running: an update would keep the old app's data and compiled code. They are
   # stopped first, so that they start nothing more once the leftovers are gone.
   stop_apps
-  ask clean_leftovers "$SERIAL" "$label" "$TEST_PACKAGE"
+  ask clean_leftovers "$SERIAL" "$label" "$TEST_PACKAGE" ||
+    say "${Y}warning:${Z} $label did not answer in time while cleaning up leftovers"
   [ -z "$ANSWER" ] || say "$ANSWER"
   remove_apps
 
@@ -1132,8 +1135,11 @@ benchmark_device_main() {
     [ -n "$s" ] || continue
     within "$PHONE_LIMIT" ready_phone "$s" ||
       flag "$s did not answer in time while being made ready"
-    cleanup="$(within "$PHONE_LIMIT" clean_leftovers "$s")"
-    [ -z "$cleanup" ] || echo "$cleanup"
+    if cleanup="$(within "$PHONE_LIMIT" clean_leftovers "$s")"; then
+      [ -z "$cleanup" ] || echo "$cleanup"
+    else
+      flag "$s did not answer in time while cleaning up leftovers"
+    fi
   done <<<"$online"
 
   # ---- the app's own per-device setup --------------------------------------
