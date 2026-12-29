@@ -19,6 +19,7 @@ plugin; each screenshot module applies it itself.
 | `ScreenshotTest.kt` | `abstract class ScreenshotTest`: `@RunWith(Parameterized)`, the four parameters injected into fields, a `Paparazzi` rule, `widthClass`, the overridable `wrapper` and `snapshot { }`. |
 | `ScreenPreviews.kt` | `ListScreenPreview` and `ScreenPreview`, with the app's `PreviewTheme`, `PreviewChrome` and optional `PreviewWrapper`; `TopBarChrome`, `NoChrome` and `NoPreviewWrapper`. |
 | `PreviewStrings.kt` | `rememberPreviewStringProvider(probePath, ids, lookup)`: an app's Compose strings under Paparazzi, or each id's name when the strings are not on the classpath. |
+| `ScreenshotError.kt` | `screenshotError(message)`: the throwable for an `LCE.Error` fixture, with one fixed stack frame (`ScreenshotFixture.error(Fixture.kt:1)`) so error rows never show the fixture's file and line. |
 | `ClasspathResourceReader.kt` | A Compose `ResourceReader` over the JVM classpath, for `LocalResourceReader`. |
 | `DevicePreviews.kt` | `@DevicePreviews`: light and dark `@Preview`s for phone, landscape phone, foldable and tablet. |
 
@@ -96,8 +97,9 @@ fun ListScreenPreview(state: ListState, darkTheme: Boolean, syntheticWidthClass:
 ## Checks
 
 `./gradlew :testing:screenshot-harness:check`. The tests need no device and do not render: they cover the
-matrix, the width mapping, the golden names, the string provider, the resource reader and where the
-preview and screenshot wrapper is applied. Rendering is covered by an app's own goldens.
+matrix, the width mapping, the golden names, the string provider, the screenshot error fixture, the
+resource reader and where the preview and screenshot wrapper is applied. Rendering is covered by an
+app's own goldens.
 
 ## Module facts
 

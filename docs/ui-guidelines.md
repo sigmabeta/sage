@@ -108,6 +108,9 @@ component does.
   unrelated to the UI.
 - Add both halves of a state: a `@DevicePreviews` composable and a matching Paparazzi `@Test`.
   Check goldens with the check task; record only for an intentional UI change.
+- Build an `LCE.Error` fixture with `screenshotError()` from the screenshot harness. Error rows show
+  the exception's first stack frame, so a plain exception would put the fixture's file and line in
+  the golden.
 - The screenshot module is never a runtime dependency of an app.
 
 ### Presenting screenshots for review
