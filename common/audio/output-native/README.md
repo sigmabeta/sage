@@ -72,9 +72,8 @@ The desktop output is `javax.sound` in `:output-real`'s `jvmMain`, so this nativ
   so they embed the Kotlin package and name of `:output-real`'s `NativeAudio` object. Moving or renaming
   that object or one of its functions fails at run time with `UnsatisfiedLinkError`; change both
   sides together.
-- **ABIs.** `arm64-v8a` and `x86_64` only: every device the low-latency path targets ships a 64-bit
-  ABI, and the emulator images are `x86_64`. A consumer that needs 32-bit devices adds their ABIs to
-  this module's `abiFilters`.
+- **ABIs.** `arm64-v8a`, `armeabi-v7a` and `x86_64`. `armeabi-v7a` is there for phones whose system is
+  32-bit only; the emulator images are `x86_64`.
 - **Namespace.** `net.sigmabeta.sage.common.audio.output.android`: AGP rejects `native` (a Java
   keyword) as a namespace segment, though the Gradle path keeps it.
 
@@ -98,7 +97,7 @@ module's native build, which leaves `libsage_audio_output.so` out of any APK bui
 ## Module facts
 
 - **Plugin:** `sage.android.native` (NDK 29.0.14206865, CMake 3.22.1, prefab, `c++_shared`)
-- **Targets:** Android only, `arm64-v8a` and `x86_64`
+- **Targets:** Android only, `arm64-v8a`, `armeabi-v7a` and `x86_64`
 - **Source sets:** `src/main/cpp` (C++ only)
 - **Dependencies:** Oboe (`com.google.oboe:oboe`, `implementation`, prefab)
 - **SAGE dependencies:** none (leaf)
