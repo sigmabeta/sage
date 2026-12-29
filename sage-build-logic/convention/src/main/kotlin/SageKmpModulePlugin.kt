@@ -5,6 +5,7 @@ import net.sigmabeta.sage.plugins.components.configureDetekt
 import net.sigmabeta.sage.plugins.components.configureKmpAndroidApiCheck
 import net.sigmabeta.sage.plugins.components.configureKotlinWarningsAsErrors
 import net.sigmabeta.sage.plugins.components.configureKtlint
+import net.sigmabeta.sage.plugins.components.configureKspClasspathKey
 import net.sigmabeta.sage.plugins.components.configureLint
 import net.sigmabeta.sage.plugins.components.configureUniqueArchiveBaseName
 import org.gradle.api.Plugin
@@ -74,6 +75,7 @@ class SageKmpModulePlugin : Plugin<Project> {
             configureKtlint()
             configureUniqueArchiveBaseName()
             configureKmpAndroidApiCheck()
+            configureKspClasspathKey()
 
             // The Android target's compilations too: they are KotlinJvmCompile tasks, and it compiles no Java.
             tasks.withType<KotlinJvmCompile>().configureEach {

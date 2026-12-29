@@ -175,6 +175,22 @@ needs no `duplicatesStrategy`: `EXCLUDE` keeps whichever jar comes first, which 
 Not covered: files the app itself adds to `lib/`, a class path edited in the script after `startScripts` has written it,
 and distributions other than `main`. A module without a clash installs as it does with Gradle alone.
 
+## Modules that run KSP
+
+A module applies KSP itself (`alias(libs.plugins.ksp)`) and adds its processors; the root build script declares the
+plugin `apply false`, as it does ktlint and detekt. When the module also applies `sage.android`, `sage.jvm`, `sage.kmp`
+or an Android app plugin, SAGE adds its compile classpath to the inputs of its KSP tasks. KSP tracks only a summary of
+that classpath, which leaves out Kotlin's metadata. Without the input, making a suspend function's result nullable in
+another module leaves the generated code as it was, or takes the old version from the build cache. Either the generated
+code then fails to compile, or it compiles and throws on the null.
+
+The input follows Gradle's compile classpath rules: a changed function body in a dependency still reuses the generated
+code, and a changed declaration, a private one included, runs KSP again over the whole module. A module on none of
+these plugins does not get the input.
+
+The input matters for the JVM and Android targets only. For the others (JS, common metadata), KSP itself tracks the full
+content of the libraries, so any change to one of them runs KSP again.
+
 ## What the app and benchmark plugins configure
 
 `sage.android.app`, `sage.compose.android.app` and `sage.android.benchmark` set what an application and its

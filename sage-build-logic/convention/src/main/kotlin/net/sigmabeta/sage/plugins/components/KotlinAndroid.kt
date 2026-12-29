@@ -88,6 +88,7 @@ private inline fun <reified T : KotlinBaseExtension> Project.configureKotlin(
 ) = configure<T> {
     configureDetekt()
     configureKtlint()
+    configureKspClasspathKey()
 
     val kotlin: HasConfigurableKotlinCompilerOptions<KotlinJvmCompilerOptions> = when (this) {
         is KotlinAndroidProjectExtension -> this
