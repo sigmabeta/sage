@@ -226,6 +226,42 @@ class AndroidAudioOutputDeviceTest {
     }
 
     @Test
+    fun theClockIsFrozenAsSoonAsPauseReturns() = assertFrozenOncePaused(AudioStreamOptions())
+
+    @Test
+    fun theClockIsFrozenAsSoonAsPauseReturnsWithoutLatencyTuning() =
+        assertFrozenOncePaused(AudioStreamOptions(performanceMode = AudioPerformanceMode.None))
+
+    /** Where the platform grants it, AAudio's own service mixes this stream with others. */
+    @Test
+    fun theClockIsFrozenAsSoonAsPauseReturnsOnASharedStream() =
+        assertFrozenOncePaused(AudioStreamOptions(sharingMode = AudioSharingMode.Shared))
+
+    /** Pauses at different points of the platform's mixing period, and flushes on every other pause. */
+    private fun assertFrozenOncePaused(options: AudioStreamOptions) {
+        val output = AndroidAudioOutput(SAMPLE_RATE, options, SineRenderer(SAMPLE_RATE, TONE_HZ))
+        try {
+            output.start()
+            awaitFramesPlayed(output) { it > 0L }
+            val moved = (0 until FROZEN_PAUSES).map { round ->
+                SystemClock.sleep(QUICK_PLAY_MILLIS + round)
+                output.pause()
+                val paused = output.framesPlayed
+                if (round % 2 == 1) output.flush()
+                SystemClock.sleep(FROZEN_CHECK_MILLIS)
+                val late = output.framesPlayed - paused
+                output.resume()
+                awaitFramesPlayed(output) { it > paused }
+                late
+            }
+            Log.i(LOG_TAG, "frames played after pause() returned: $moved")
+            assertTrue(moved.all { it == 0L }, "frames played after pause() returned: $moved")
+        } finally {
+            output.stop()
+        }
+    }
+
+    @Test
     fun flushWhilePlayingOrPausedKeepsTheClockMovingForward() {
         val output = AndroidAudioOutput(SAMPLE_RATE, SineRenderer(SAMPLE_RATE, TONE_HZ))
         try {
@@ -274,6 +310,32 @@ class AndroidAudioOutputDeviceTest {
         } finally {
             output.stop()
         }
+    }
+
+    /** Without latency tuning, so the stream has a mixer whose last period a pause waits for: over 30 ms. */
+    @Test
+    fun aStreamErrorDuringAPauseEndsItsWait() {
+        val pauses = (0 until ERROR_PAUSES).map {
+            val options = AudioStreamOptions(performanceMode = AudioPerformanceMode.None)
+            val output = AndroidAudioOutput(SAMPLE_RATE, options, SineRenderer(SAMPLE_RATE, TONE_HZ))
+            val heard = CountDownLatch(1)
+            output.setErrorListener { heard.countDown() }
+            try {
+                output.start()
+                awaitFramesPlayed(output) { it > 0L }
+                output.raiseStreamErrorForTest(delayMillis = ERROR_DELAY_MILLIS)
+                val before = SystemClock.elapsedRealtime()
+                output.pause()
+                val took = SystemClock.elapsedRealtime() - before
+                assertTrue(heard.await(CLOCK_DEADLINE_MILLIS, TimeUnit.MILLISECONDS), "the listener was told")
+                took
+            } finally {
+                output.stop()
+            }
+        }
+        Log.i(LOG_TAG, "pauses cut short by an error took: $pauses ms")
+        val median = pauses.sorted()[ERROR_PAUSES / 2]
+        assertTrue(median < SHORT_PAUSE_MILLIS, "pauses cut short by an error took: $pauses ms")
     }
 
     @Test
@@ -529,6 +591,10 @@ class AndroidAudioOutputDeviceTest {
         const val POLL_MILLIS = 10L
         const val STALL_MILLIS = 300L
         const val STALL_FRAMES = STALL_MILLIS * SAMPLE_RATE / 1_000L
+        const val FROZEN_PAUSES = 20
+        const val ERROR_PAUSES = 7
+        const val ERROR_DELAY_MILLIS = 5
+        const val SHORT_PAUSE_MILLIS = 25L
         const val QUICK_RESUMES = 20
         const val QUICK_PAUSE_MILLIS = 50L
         const val QUICK_PLAY_MILLIS = 150L
