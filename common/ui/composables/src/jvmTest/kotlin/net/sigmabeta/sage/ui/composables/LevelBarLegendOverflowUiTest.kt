@@ -2,6 +2,7 @@ package net.sigmabeta.sage.ui.composables
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -49,6 +50,7 @@ class LevelBarLegendOverflowUiTest {
     private var model by mutableStateOf(bar("Used" to "6 GB"))
     private var fontScale = 1f
     private var background = Color.Unspecified
+    private var pixelDensity = 1f
 
     private fun bar(vararg levels: Pair<String, String>) = LevelBarListModel(
         levelBarId = "memory",
@@ -74,19 +76,28 @@ class LevelBarLegendOverflowUiTest {
             MaterialTheme {
                 background = MaterialTheme.colorScheme.background
                 ProvideSageRenderers(MapStringProvider(SageComponentStrings.english) { it.toString() }) {
-                    CompositionLocalProvider(
-                        LocalLayoutDirection provides direction,
-                        LocalDensity provides Density(density.density, fontScale),
-                    ) {
-                        if (keyboard) {
-                            val manager = LocalInputModeManager.current
-                            inputModes = manager
-                            keyboardRequested = manager.requestInputMode(InputMode.Keyboard)
-                        }
-                        val margins = Modifier.padding(start = 80.dp, end = 80.dp, bottom = 80.dp)
-                        Box(Modifier.testTag(HOST).background(background).then(margins)) {
-                            Box(Modifier.width(width.dp)) {
-                                LevelBarListItem(model, ActionSink { }, Modifier, PaddingValues(horizontal = 16.dp))
+                    BoxWithConstraints {
+                        val host = LocalDensity.current
+                        val requiredWidth = (width + HORIZONTAL_MARGINS).toFloat()
+                        val density = Density(
+                            density = minOf(host.density, constraints.maxWidth / requiredWidth),
+                            fontScale = fontScale,
+                        )
+                        pixelDensity = density.density
+                        CompositionLocalProvider(
+                            LocalLayoutDirection provides direction,
+                            LocalDensity provides density,
+                        ) {
+                            if (keyboard) {
+                                val manager = LocalInputModeManager.current
+                                inputModes = manager
+                                keyboardRequested = manager.requestInputMode(InputMode.Keyboard)
+                            }
+                            val margins = Modifier.padding(start = 80.dp, end = 80.dp, bottom = 80.dp)
+                            Box(Modifier.testTag(HOST).background(background).then(margins)) {
+                                Box(Modifier.width(width.dp)) {
+                                    LevelBarListItem(model, ActionSink { }, Modifier, PaddingValues(horizontal = 16.dp))
+                                }
                             }
                         }
                     }
@@ -121,7 +132,7 @@ class LevelBarLegendOverflowUiTest {
     private fun ComposeUiTest.assertInsideWhileGrowing(to: LevelBarListModel) {
         model = to
         val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
-        val outset = 8 * density.density
+        val outset = 8 * pixelDensity
         repeat(30) { frame ->
             mainClock.advanceTimeByFrame()
             val ink = legendInk()
@@ -207,5 +218,6 @@ class LevelBarLegendOverflowUiTest {
 
     private companion object {
         const val HOST = "host"
+        const val HORIZONTAL_MARGINS = 160
     }
 }
