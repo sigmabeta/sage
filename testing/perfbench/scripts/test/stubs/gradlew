@@ -66,6 +66,17 @@ if [ "$task" = "bench" ]; then
     echo "ERRORS (not suppressed): LOW-BATTERY Benchmark is running with a low battery" \
       >"$d/additionaltestoutput.benchmark.message_1.txt"
   done
+  # A run that wrote a JUnit XML with zero tests (for example an APK that did not install).
+  # $STUB_ZERO_TEST_SERIALS lists the serials; the file has no device property, as AGP writes it.
+  for s in ${STUB_ZERO_TEST_SERIALS:-}; do
+    model="$(cat "$STUB_DIR/dev/$s/model")"
+    r="$(dirname "$STUB_ADDITIONAL_OUT")/androidTest-results/connected/benchmark"
+    mkdir -p "$r"
+    cat >"$r/TEST-$model - 13.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="0" failures="0" errors="0" skipped="0" time="0.000" />
+XML
+  done
   # A test that failed: AGP writes the per-device JUnit XML (no message file, no document) in a
   # sibling tree of the additional output. $STUB_FAIL_SERIALS lists the serials; the failure text is
   # $STUB_FAIL_TEXT. STUB_STALE_XML_DIR, when set, is left untouched (a file a previous run wrote).

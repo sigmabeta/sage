@@ -1,6 +1,7 @@
 import com.android.build.api.dsl.LibraryExtension
 import net.sigmabeta.sage.plugins.components.SageAndroidSdk
 import net.sigmabeta.sage.plugins.components.configureKotlinAndroid
+import net.sigmabeta.sage.plugins.components.failOnEmptyConnectedDeviceTests
 import net.sigmabeta.sage.plugins.components.libs
 import net.sigmabeta.sage.plugins.components.skipNative
 import org.gradle.api.Plugin
@@ -25,6 +26,8 @@ class SageAndroidModulePlugin : Plugin<Project> {
                 add("implementation", libs.findLibrary("kotlin.stdlib").get())
                 add("implementation", sageModule(":common:logging"))
             }
+
+            failOnEmptyConnectedDeviceTests()
         }
     }
 }

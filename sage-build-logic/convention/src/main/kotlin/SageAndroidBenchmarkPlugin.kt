@@ -1,6 +1,7 @@
 import com.android.build.api.dsl.TestExtension
 import net.sigmabeta.sage.plugins.components.configureAndroidBenchmark
 import net.sigmabeta.sage.plugins.components.configureDeviceBundleTask
+import net.sigmabeta.sage.plugins.components.failOnEmptyConnectedDeviceTests
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
@@ -21,6 +22,7 @@ class SageAndroidBenchmarkPlugin : Plugin<Project> {
                 configureAndroidBenchmark(this)
             }
             configureDeviceBundleTask(extensions.getByType(), extensions.getByType())
+            failOnEmptyConnectedDeviceTests()
         }
     }
 }

@@ -547,11 +547,13 @@ if (info is ImageCollage) {
 
 ## Module facts
 
-- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp`
+- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest` (tests)
 - **Targets:** Android + JVM; JS when built with `-Psage.js`
 - **Source sets:** `commonMain`, `jvmSharedMain` (`src/main/java`), `androidMain`, `jvmMain`,
   `jsMain`
 - **SAGE dependencies:** `:common:images`, `:common:ui:components`, `:common:ui:strings`,
   `:common:appcomm`, `:common:ui:icons-real`, `:common:ui:perf-compose`, `:common:ui:theme`
-  (status colours for the `IconNameValue` value icon)
+  (status colours for the `IconNameValue` value icon); tests also use `:testing:uitest-harness`
+- **Tests:** `src/jvmTest` runs on the JVM and, mirrored by `sage.compose.uitest`, on a device;
+  `CrossfadeImageSemanticsTest` runs through `runSageUiTest` from `:testing:uitest-harness`
 - **Related:** `:common:ui:string-resources` loads a provider table from Compose resources

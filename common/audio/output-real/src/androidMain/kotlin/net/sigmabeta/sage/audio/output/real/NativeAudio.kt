@@ -66,9 +66,10 @@ internal object NativeAudio {
 
     /**
      * Records [error] from a native thread of its own, as Oboe's error callback would; the next
-     * [nativeStreamError] returns it. For the device test, which cannot unplug the device.
+     * [nativeStreamError] returns it. With a [delayMillis] it returns at once and the error follows that
+     * much later. For the device test, which cannot unplug the device.
      */
-    external fun nativeRaiseError(handle: Long, error: Int)
+    external fun nativeRaiseError(handle: Long, error: Int, delayMillis: Int)
 
     /** Stops the stream; harmless when it already stopped or closed. */
     external fun nativeStop(handle: Long)

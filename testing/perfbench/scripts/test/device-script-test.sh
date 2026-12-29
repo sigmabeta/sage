@@ -66,7 +66,7 @@ new_case() {
   chmod +x "$CASE_DIR/bin/adb" "$ROOT/gradlew"
   export STUB_ADDITIONAL_OUT="$ROOT/benchmark/build/outputs/connected_android_test_additional_output"
   export STUB_AXIS=ui
-  unset STUB_RESULT_SERIALS STUB_REFUSE_SERIALS STUB_BENCH_RC STUB_FAIL_SERIALS STUB_FAIL_TEXT
+  unset STUB_RESULT_SERIALS STUB_REFUSE_SERIALS STUB_BENCH_RC STUB_FAIL_SERIALS STUB_FAIL_TEXT STUB_ZERO_TEST_SERIALS
   write_wrapper
 }
 
@@ -590,6 +590,18 @@ STUB_RESULT_SERIALS=""; export STUB_RESULT_SERIALS
 run_wrapper
 assert_contains "no cause" "$OUTPUT" "no document for this device"
 assert_contains "advice for an unexplained device" "$OUTPUT" "charge and unlock"
+
+# A JUnit file with zero tests (an APK that did not install, or a filter that matched nothing) is
+# not an unexplained device-state failure, so it reports its cause without "charge and unlock".
+new_case zero_test_xml_reports_no_test_ran
+one_phone
+STUB_RESULT_SERIALS=""; STUB_ZERO_TEST_SERIALS="FAKE0001"; export STUB_RESULT_SERIALS STUB_ZERO_TEST_SERIALS
+run_wrapper
+assert_eq "zero-test exit" 1 "$RC"
+assert_contains "zero-test cause in the flag" "$OUTPUT" \
+  "flag: $BASE_LABEL: no ui result — no test ran; the test APK may not have installed"
+assert_not_contains "no charge-and-unlock advice for zero tests" "$OUTPUT" "charge and unlock"
+assert_contains "neutral hint for zero tests" "$OUTPUT" "see the flags above"
 
 # A stale XML from an earlier run is cleared before the run starts, so it is never read: the
 # run writes none, and the earlier file's failure must not appear.

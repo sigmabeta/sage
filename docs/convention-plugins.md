@@ -49,6 +49,33 @@ name contains a `:`. Windows refuses that as a file name, so a JVM compile on Wi
 With `-Psage.android.skipNative=true`, `sage.android`, `sage.android.app` and `sage.android.benchmark` leave the NDK
 unset, removing that pin from every module.
 
+## Connected device tests fail when a device ran no test
+
+Every connected device test task (`connected<Variant>AndroidTest` from `sage.android`,
+`sage.android.app` and `sage.android.benchmark`, and `connectedAndroidDeviceTest` from `sage.kmp`)
+checks the JUnit result file (`TEST-<device>.xml`) of every device that has one, and fails unless
+each one reported at least one test. A phone AGP skips as incompatible may leave no result file
+and is not checked. AGP 9.5.3 otherwise returns success when the test APK cannot be installed (the
+engine logs `AndroidTestRunner failed` but writes an exit code of `0` and a zero-test result file
+for that device) or when an instrumentation filter matches nothing. AGP clears the task's results
+directory before each run, so an earlier run's files cannot satisfy the check.
+
+A skipped test counts as a test run, because the engine found and started it. If every test on a
+device was skipped, the task passes and logs a warning naming that device. Zero tests on a device
+is still a failure even when it is legitimate: giving a run more shards (`numShards`) than tests,
+or `@SdkSuppress`/`@RequiresDevice` removing every test on that phone, leaves no test to run and
+fails the run.
+
+A module with no device test classes is unaffected: AGP skips the task as before. In a module that
+does have device tests, the failure message names every device whose result file reported zero
+tests and says the test APK may have failed to install, the instrumentation filter matched no
+tests, there were more shards than tests, or `@SdkSuppress`/`@RequiresDevice` removed every test.
+A filter that matches nothing in one module (for example
+`-Pandroid.testInstrumentationRunnerArguments.package=...` or a class filter that rejects every
+test) therefore fails that module's task; a multi-module filtered run fails every module whose
+device test classes exist but whose filter selected none, so run the module the filter targets or
+use a filter each module's tests satisfy.
+
 ## What `sage.android.native` configures
 
 Everything `sage.android` does, plus the native build of a library module's C/C++ code:
