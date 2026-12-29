@@ -26,7 +26,9 @@ class RotationRestoreCommandTest {
                 file="${store.path}/$2.$3"
                 case "$1" in
                   get) cat "${'$'}file" 2>/dev/null || echo null ;;
-                  put) [ -e "${store.path}/refuse" ] || echo "$4" > "${'$'}file" ;;
+                  put)
+                    [ -e "${store.path}/refuse" ] || echo "$4" > "${'$'}file"
+                    [ ! -e "${store.path}/after.$3" ] || mv "${store.path}/after.$3" "${store.path}/$NOTE" ;;
                   delete) rm -f "${'$'}file" ;;
                 esac
                 """.trimIndent(),
@@ -87,6 +89,29 @@ class RotationRestoreCommandTest {
     }
 
     @Test
+    fun keepsTheNoteOfALaterRunThatReplacedItAfterTheSettingsWereWritten() {
+        lockFor(own)
+        replaceNoteAfterWriting(AUTO_ROTATE_SETTING)
+        process.delete()
+        await("the restore") { get(AUTO) == "1" }
+        Thread.sleep(AFTER_END_MS)
+
+        assertEquals("1,3,/another", get(NOTE))
+    }
+
+    @Test
+    fun stopsWritingOnceALaterRunHasReplacedTheNote() {
+        lockFor(own)
+        replaceNoteAfterWriting(USER_ROTATION_SETTING)
+        process.delete()
+        await("the first write") { get(USER) == "3" }
+        Thread.sleep(AFTER_END_MS)
+
+        assertEquals("0", get(AUTO), "the later run's lock")
+        assertEquals("1,3,/another", get(NOTE))
+    }
+
+    @Test
     fun restoresWhenAnEarlierRunDroppedTheNote() {
         lockFor(own)
         File(store, NOTE).delete()
@@ -108,6 +133,9 @@ class RotationRestoreCommandTest {
         put(AUTO, "0")
         put(USER, "0")
     }
+
+    /** Has a later run replace the note right after the restore writes [key]. */
+    private fun replaceNoteAfterWriting(key: String) = File(store, "after.$key").writeText("1,3,/another")
 
     private fun run(own: RotationSettings): String {
         val command = rotationRestoreCommand(own, process.path, NOTE.removePrefix("global."))

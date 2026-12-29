@@ -19,20 +19,26 @@ private const val SEPARATOR = ","
  * nobody restores anything.
  *
  * The note goes only once the settings read back as [own]; [processDir] in it tells one run's note from another's.
- * If a later run has replaced the note, that run restores instead.
+ * If a later run has replaced the note, that run restores instead, so the note is read again before each step.
+ *
+ * `settings` cannot compare and write in one step, so a run that starts in the moment between such a check and its
+ * step can still lose its lock, until its next spec locks again, or its note. It restores the right settings anyway,
+ * from its own command, unless the shell that waits for it dies too.
  */
 internal fun rotationRestoreCommand(own: RotationSettings, processDir: String, noteKey: String): String {
     val note = listOf(own.autoRotate ?: ABSENT, own.userRotation ?: ABSENT, processDir).joinToString(SEPARATOR)
     val restore = """
         while [ -d $processDir ] ; do sleep 1 ; done ;
-        note=$( settings get global $noteKey ) ;
-        if [ "${'$'}note" = $note ] || [ "${'$'}note" = $ABSENT ] ; then
-          ${write(USER_ROTATION_SETTING, own.userRotation)} ;
-          ${write(AUTO_ROTATE_SETTING, own.autoRotate)} ;
-          ${isSet(USER_ROTATION_SETTING, own.userRotation)} &&
-          ${isSet(AUTO_ROTATE_SETTING, own.autoRotate)} &&
-          settings delete global $noteKey ;
-        fi
+        replaced() {
+          note=$( settings get global $noteKey ) ;
+          [ "${'$'}note" != $note ] && [ "${'$'}note" != $ABSENT ] ;
+        } ;
+        replaced || ${write(USER_ROTATION_SETTING, own.userRotation)} ;
+        replaced || ${write(AUTO_ROTATE_SETTING, own.autoRotate)} ;
+        ${isSet(USER_ROTATION_SETTING, own.userRotation)} &&
+        ${isSet(AUTO_ROTATE_SETTING, own.autoRotate)} &&
+        [ "$( settings get global $noteKey )" = $note ] &&
+        settings delete global $noteKey ;
     """
     // A shell of its own, not a subshell: Android's keeps this command's output open in a subshell, and a reader
     // of that output would wait for the restore, which waits for the reader's process.

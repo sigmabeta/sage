@@ -215,7 +215,8 @@ when the process dies, Android restores nothing. A consumer declares nothing.
 Until they are restored, the phone's settings are also noted in `global sage_uitest_own_rotation`, as
 `<auto>,<user>,<process>`. If the shell process dies too (a reboot, or `adbd` restarting), the phone stays locked
 and the note stays. The next run with a spec then restores what the note says when it ends, unless the settings were
-changed since. To put such a phone right without another run, set both and delete the note:
+changed since. To put such a phone right without another run, set both and delete the note. A noted `null` means the
+setting was not there: use `settings delete system <setting>` for it, as `put` would store the word `null`.
 
 ```sh
 adb shell settings get global sage_uitest_own_rotation
