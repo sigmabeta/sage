@@ -1,0 +1,6 @@
+=== run: (no args)
+exit: 3
+flag: a device is attached over more than one transport (SAME-HW) — adb disconnect the duplicate(s) and re-run
+--- files
+
+

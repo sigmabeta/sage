@@ -120,7 +120,10 @@ internal fun Project.configureDetekt() {
     // the setup is the one apps have always had, so bumping SAGE alone changes no findings.
     val setup = detektSetup(providers.gradleProperty("sage.detekt.sharedRules").orNull)
     val sharedConfig = if (DetektConfigLayer.Shared in setup.layers) {
-        tasks.register<SageDetektConfigTask>("sageDetektConfig") {
+        tasks.register<WriteBundledResourceTask>("sageDetektConfig") {
+            description = "Writes SAGE's shared detekt rule set, which opted-in modules use."
+            resource.set(SageDetektRules.RESOURCE)
+            missingMessage.set(SageDetektRules.MISSING)
             outputFile.set(layout.buildDirectory.file("sage/detekt-config.yml"))
         }
     } else {

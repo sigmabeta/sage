@@ -26,6 +26,13 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 TMP="$(cd "$TMP" && pwd)"
 
+# Run the harness's real-time waits at the shortest length that keeps their bounds meaningful here, so
+# the timeout cases don't wait 8 or 20 seconds each. The defaults a real phone gets are unchanged.
+export SAGE_DEVICE_TEST_POLL_INTERVAL=0.05
+export SAGE_DEVICE_TEST_LOGCAT_SETTLE=0.05
+export SAGE_DEVICE_TEST_PHONE_LIMIT=4
+export SAGE_DEVICE_TEST_INTERRUPT_LIMIT=4
+
 PASSED=0
 FAILED=0
 ok() { PASSED=$((PASSED + 1)); }
@@ -127,6 +134,10 @@ golden_check() {
   TRANSCRIPT=""
 }
 
+leftovers_for() { # a leftover wrapper script, recording, trace server and stale trace file
+  touch "$STUB_DIR/dev/$1/leftover_wrapper" "$STUB_DIR/dev/$1/leftover_recording" \
+    "$STUB_DIR/dev/$1/leftover_server" "$STUB_DIR/dev/$1/leftover_trace"
+}
 one_phone() { add_device FAKE0001 "Fake Phone 1" arm64-v8a; STUB_RESULT_SERIALS="FAKE0001"; export STUB_RESULT_SERIALS; }
 two_phones() {
   add_device FAKE0001 "Fake Phone 1" arm64-v8a
@@ -136,6 +147,7 @@ two_phones() {
 
 BASE_LABEL="Fake_Phone_1-arm64-v8a"
 FAKE2_LABEL="Fake_Phone_2-armeabi-v7a"
+SPACE_SERIAL="adb-GCC1WE0421860PE7-y5Wz2g (2)._adb-tls-connect._tcp"
 
 # =============================================================================
 # golden cases: whole transcripts
@@ -147,6 +159,12 @@ golden_check
 new_case duplicate_transport
 add_device FAKE0001 "Fake Phone 1" arm64-v8a SAME-HW
 add_device FAKE0002 "Fake Phone 1" arm64-v8a SAME-HW
+record_step run
+golden_check
+
+new_case duplicate_transport_with_space_in_serial
+add_device "adb-GCC1WE0421860PE7-y5Wz2g._adb-tls-connect._tcp" "Fake Phone 1" arm64-v8a SAME-HW
+add_device "$SPACE_SERIAL" "Fake Phone 1" arm64-v8a SAME-HW
 record_step run
 golden_check
 
@@ -219,6 +237,57 @@ assert_eq "iterations 0 is usage" 2 "$RC"
 run_wrapper --iterations x
 assert_eq "iterations x is usage" 2 "$RC"
 
+# -- cleaning up what an interrupted earlier run left on a phone -----------------
+new_case full_run_cleans_leftovers_before_measuring
+one_phone
+leftovers_for FAKE0001
+run_wrapper
+assert_eq "full run with leftovers exit" 0 "$RC"
+assert_contains "full run says what it cleaned up" "$OUTPUT" \
+  "==> Cleaned up leftovers on $BASE_LABEL (FAKE0001): leftover wrapper script, leftover trace recording, leftover trace server, stale trace_output.pb"
+assert_eq "cleanup happens before measuring" "cleanup-before-measuring" \
+  "$(printf '%s\n' "$OUTPUT" | awk '
+    /^==> Cleaned up leftovers / && !cleanup { cleanup = NR }
+    /^==> Running / && !running { running = NR }
+    END { print (cleanup && running && cleanup < running) ? "cleanup-before-measuring" : "wrong order" }
+  ')"
+for leftover in wrapper recording server trace; do
+  assert_no_file "full run removed leftover $leftover" "$STUB_DIR/dev/FAKE0001/leftover_$leftover"
+done
+assert_file "full run measures after cleanup" \
+  "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/results-ui.json"
+assert_contains "cleanup deletes the benchmark trace" "$(cat "$STUB_DIR/adb.log")" \
+  "rm -f /data/misc/perfetto-traces/trace_output.pb"
+assert_not_contains "cleanup leaves system tracing alone" "$(cat "$STUB_DIR/adb.log")" "traced_probes"
+
+new_case clean_device_has_nothing_to_clean
+one_phone
+run_wrapper
+assert_eq "clean device exit" 0 "$RC"
+assert_not_contains "clean device says nothing about cleanup" "$OUTPUT" "Cleaned up leftovers"
+assert_contains "clean device measures as before" "$OUTPUT" "measured the ui axis on 1 device(s)"
+
+new_case cleanup_failure_does_not_stop_the_run
+one_phone
+echo "rm: /data/misc/perfetto-traces/trace_output.pb: Read-only file system" \
+  >"$STUB_DIR/dev/FAKE0001/cleanup_error"
+run_wrapper
+assert_eq "full run with a failing cleanup exit" 0 "$RC"
+assert_contains "full run with a failing cleanup still measures" "$OUTPUT" \
+  "measured the ui axis on 1 device(s)"
+assert_file "full run with a failing cleanup keeps its result" \
+  "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/results-ui.json"
+
+new_case stalled_cleanup_does_not_stop_the_run
+one_phone
+echo 'echo recording' >"$STUB_DIR/dev/FAKE0001/hang"
+TOOK=$SECONDS
+run_wrapper
+TOOK=$((SECONDS - TOOK))
+assert_eq "full run with a stalled cleanup exit" 0 "$RC"
+if [ "$TOOK" -lt 15 ]; then ok; else bad "full run with a stalled cleanup: took $TOOK s"; fi
+assert_contains "full run with a stalled cleanup still measures" "$OUTPUT" "measured the ui axis on 1 device(s)"
+
 # -- a single scenario never touches the full run's artifacts -----------------
 new_case single_scenario
 one_phone
@@ -276,6 +345,16 @@ assert_contains "old wrapper still measures" "$OUTPUT" "measured the ui axis on 
 assert_eq "old wrapper: only the benchmark task ran" 1 "$(grep -c . "$STUB_DIR/gradle.log")"
 assert_eq "old wrapper: nothing written outside app/build/perfbench-device" "" \
   "$(cd "$ROOT/build" && find . -mindepth 1 -maxdepth 1 ! -name perfbench-device)"
+
+# Only a --serial run knows the test package; a value the caller happens to have must not narrow the cleanup.
+new_case an_inherited_test_package_is_ignored
+one_phone
+export TEST_PACKAGE=com.example.other
+run_wrapper
+unset TEST_PACKAGE
+assert_eq "inherited TEST_PACKAGE exit" 0 "$RC"
+assert_contains "inherited TEST_PACKAGE: any wrapper script is stopped" "$(cat "$STUB_DIR/adb.log")" "pkill -f '[t]emporaryScript_'"
+assert_not_contains "inherited TEST_PACKAGE: not used" "$(cat "$STUB_DIR/adb.log")" "com.example.other"
 
 new_case ADDITIONAL_OUT_absolute
 one_phone
@@ -586,6 +665,22 @@ run_wrapper
 assert_eq "duplicate transport exit" 3 "$RC"
 assert_no_file "duplicate transport runs no hook" "$STUB_DIR/hook.log"
 
+# A serial whose adb name has a space (an mDNS name already taken gains a " (2)" suffix) is
+# still one device: counted, listed unambiguously, prepared by the hook and measured.
+hook_case serial_with_space_is_counted_prepared_and_measured
+add_device FAKE0001 "Fake Phone 1" arm64-v8a
+add_device "$SPACE_SERIAL" "Fake Phone 2" armeabi-v7a
+printf '%s\n' FAKE0001 "$SPACE_SERIAL" >"$STUB_DIR/result_serials"
+run_wrapper
+assert_eq "serial with a space exit" 0 "$RC"
+assert_contains "serial with a space is counted and listed" "$OUTPUT" \
+  "On-device ui benchmark — 2 device(s): FAKE0001, $SPACE_SERIAL"
+assert_contains "serial with a space reaches the hook" "$(cat "$STUB_DIR/hook.log")" \
+  "args=[$SPACE_SERIAL|ui|$FAKE2_LABEL|"
+assert_contains "serial with a space is measured" "$OUTPUT" "$FAKE2_LABEL"
+assert_file "serial with a space keeps its result" \
+  "$ROOT/build/perfbench-device/ui/current/$FAKE2_LABEL/results-ui.json"
+
 # A hook that cannot be run is a wrapper typo: usage error, before adb or Gradle is touched
 new_case hook_not_runnable
 one_phone
@@ -764,6 +859,38 @@ uninstall com.example.app.macro" \
   "$(sed 's/^adb -s FAKE0001 //' "$STUB_DIR/adb.log" | sed -n '/verifier_verify/,$p' | grep -vE '^(get-state|logcat |shell getprop |shell date )')"
 assert_contains "a leftover app is removed before installing" "${ADB_LOG%%verifier_verify*}" "uninstall com.example.app.macro"
 assert_contains "the phone is woken" "$ADB_LOG" "shell input keyevent KEYCODE_WAKEUP"
+assert_eq "before installing: both apps are stopped, then what they started, each once" \
+"am force-stop com.example.app.macro
+am force-stop com.example.app
+pkill -f '[/]media/com.example.app.macro/temporaryScript'
+pkill -HUP -f '[t]race_output.pb'
+pkill -f '[t]race_processor_shell -D'" \
+  "$(printf '%s\n' "${ADB_LOG%%verifier_verify*}" | sed -nE "s/^adb -s FAKE0001 shell ((am force-stop|pkill) .*)/\1/p" | sed 's/ >.*//')"
+
+bundled_case serial_cleans_leftovers_on_its_phone_only
+leftovers_for FAKE0001
+leftovers_for FAKE0002
+run_wrapper --serial FAKE0001
+assert_eq "serial with leftovers exit" 0 "$RC"
+assert_contains "serial says what it cleaned up" "$OUTPUT" \
+  "==> Cleaned up leftovers on $BASE_LABEL (FAKE0001): leftover wrapper script, leftover trace recording, leftover trace server, stale trace_output.pb"
+assert_contains "serial cleanup is in the run log" "$(cat "$(phone_dir FAKE0001)/run.log")" \
+  "Cleaned up leftovers on $BASE_LABEL (FAKE0001)"
+assert_not_contains "the other phone is not touched" "$OUTPUT" "$FAKE2_LABEL"
+for leftover in wrapper recording server trace; do
+  assert_no_file "serial removed leftover $leftover" "$STUB_DIR/dev/FAKE0001/leftover_$leftover"
+  assert_file "serial left the other phone's leftover $leftover" "$STUB_DIR/dev/FAKE0002/leftover_$leftover"
+done
+assert_file "serial measures after cleanup" "$(phone_dir FAKE0001)/results-ui.json"
+
+bundled_case serial_cleanup_failure_does_not_stop_the_run
+echo "pkill: Operation not permitted" >"$STUB_DIR/dev/FAKE0001/cleanup_error"
+run_wrapper --serial FAKE0001
+assert_eq "serial with a failing cleanup exit" 0 "$RC"
+assert_contains "serial with a failing cleanup still measures" "$OUTPUT" \
+  "measured the ui axis on 1 device(s)"
+assert_file "serial with a failing cleanup keeps its result" \
+  "$(phone_dir FAKE0001)/results-ui.json"
 
 bundled_case serial_follows_the_phone
 echo 36 >"$STUB_DIR/dev/FAKE0002/sdk"
@@ -1118,8 +1245,37 @@ for tidy in 'adb -s "$1" shell echo tidy; exit 1' 'adb -s "$1" shell echo tidy &
   assert_eq "a hook that traps SIGTERM ($tidy): nothing is left" "" "$LEFT"
 done
 
+# A signal that arrives while bash forks can be pending in the copy too, which then runs the trap itself. The window is
+# too short to hit on purpose, so a hook function, which runs in such a copy, calls the trap's command.
+bundled_case serial_interrupted_in_a_copy_of_the_shell
+WRAPPER_EXTRA='in_a_copy() { interrupt_serial TERM; }
+PRE_RUN_HOOK=in_a_copy'
+write_wrapper
+run_wrapper --serial FAKE0001
+assert_eq "a signal in a copy of the shell: the script itself goes on" 1 "$RC"
+assert_contains "a signal in a copy of the shell: ends the copy" "$OUTPUT" "pre-run hook failed (exit 143)"
+assert_not_contains "a signal in a copy of the shell: is left to the script" "$OUTPUT" "==> Interrupted"
+assert_eq "a signal in a copy of the shell: no cleanup but the one before the hook" 2 "$(grep -c uninstall "$STUB_DIR/adb.log")"
+
+# The trap can run during the `IFS= read` that names the started tests, and then has that empty IFS. The function
+# sends the signal at just that point.
+bundled_case serial_interrupted_while_reading_the_started_tests
+echo stuck >"$STUB_DIR/dev/FAKE0001/delay"
+WRAPPER_EXTRA='read() {
+  builtin read "$@"
+  local rc=$?
+  [ "${FUNCNAME[1]}" != run_tests_on_phone ] || kill -TERM $$
+  return "$rc"
+}'
+write_wrapper
+: >"$STUB_DIR/pids"
+run_wrapper --serial FAKE0001
+assert_eq "a signal with an empty IFS: dies of the signal" 143 "$RC"
+assert_eq "a signal with an empty IFS: nothing is left" "" "$(left_behind)"
+while read -r pid _; do kill -KILL "$pid" 2>/dev/null; done <"$STUB_DIR/pids"
+
 # A question to the phone that gets no answer must not hold the signal up.
-for question in 'get-state' 'KEYCODE_WAKEUP' 'getprop ro.product.model' 'getprop ro.product.cpu.abilist' 'shell date'; do
+for question in 'get-state' 'KEYCODE_WAKEUP' 'getprop ro.product.model' 'echo recording' 'getprop ro.product.cpu.abilist' 'shell date'; do
   bundled_case "serial_interrupted_at_$(printf '%s' "$question" | tr -c 'A-Za-z0-9\n' '_')"
   echo "$question" >"$STUB_DIR/dev/FAKE0001/hang"
   interrupt_at TERM "$question"

@@ -37,21 +37,39 @@ internal class BundleDir {
 
 internal val extensionRule = AssetRules.extensions("js", "mjs", "wasm", "css", "png", "json", "map")
 
-internal fun bundleFor(source: StaticSource, rule: AssetRule = extensionRule) = SpaBundle(
-    source = source,
-    assets = rule,
-    missingBundle = MissingBundleResponse(
-        status = HttpStatusCode.ServiceUnavailable,
-        contentType = ContentType.Text.Plain,
-        body = MISSING_BUNDLE,
-    ),
-)
+internal fun bundleFor(
+    source: StaticSource,
+    rule: AssetRule = extensionRule,
+    revalidateAssets: Set<String>? = null,
+) = if (revalidateAssets == null) {
+    SpaBundle(
+        source = source,
+        assets = rule,
+        missingBundle = MissingBundleResponse(
+            status = HttpStatusCode.ServiceUnavailable,
+            contentType = ContentType.Text.Plain,
+            body = MISSING_BUNDLE,
+        ),
+    )
+} else {
+    SpaBundle(
+        source = source,
+        assets = rule,
+        missingBundle = MissingBundleResponse(
+            status = HttpStatusCode.ServiceUnavailable,
+            contentType = ContentType.Text.Plain,
+            body = MISSING_BUNDLE,
+        ),
+        revalidateAssets = revalidateAssets,
+    )
+}
 
 /** Runs [block] against a server mounting the API 404 and the bundle over [dir], then cleans up. */
 internal fun withBundle(
     dir: BundleDir,
     source: StaticSource = DirectorySource(dir.root),
     rule: AssetRule = extensionRule,
+    revalidateAssets: Set<String>? = null,
     extra: Application.() -> Unit = {},
     block: suspend ApplicationTestBuilder.() -> Unit,
 ) {
@@ -62,7 +80,7 @@ internal fun withBundle(
                 routing {
                     get("/api/health") { call.respondText("""{"ok":true}""", ContentType.Application.Json) }
                     apiNotFound(API_NOT_FOUND)
-                    spaBundle(bundleFor(source, rule))
+                    spaBundle(bundleFor(source, rule, revalidateAssets))
                 }
             }
             block()

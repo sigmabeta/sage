@@ -1,0 +1,6 @@
+# compiler: R8
+# compiler_version: synthetic fixture for scripts/tests/check-r8-keepnames-test.sh
+# One first-party class renamed (the keepnames rule not holding), alongside a kept and a removed one.
+com.example.app.telemetry.RealTelemetry -> com.example.app.telemetry.RealTelemetry:
+com.example.app.logging.RealLogger -> gf4:
+com.example.app.removed.Gone -> R8$$REMOVED$$CLASS$$0:

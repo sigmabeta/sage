@@ -1,11 +1,5 @@
 package net.sigmabeta.sage.plugins.components
 
-import org.gradle.api.DefaultTask
-import org.gradle.api.file.RegularFileProperty
-import org.gradle.api.tasks.CacheableTask
-import org.gradle.api.tasks.OutputFile
-import org.gradle.api.tasks.TaskAction
-
 /** One file in the ordered detekt config. detekt gives the last file the highest priority, property by property. */
 internal enum class DetektConfigLayer {
     /** The rule set SAGE ships ([SageDetektRules]). */
@@ -38,27 +32,8 @@ internal fun detektSetup(sharedRules: String?): DetektSetup =
 
 /** The rule set SAGE ships for detekt, bundled with the build logic as a resource. */
 internal object SageDetektRules {
-    private const val RESOURCE = "/net/sigmabeta/sage/detekt/sage-detekt-config.yml"
+    const val RESOURCE = "/net/sigmabeta/sage/detekt/sage-detekt-config.yml"
+    const val MISSING = "SAGE's detekt rule set is missing from the build logic"
 
-    fun text(): String = requireNotNull(SageDetektRules::class.java.getResourceAsStream(RESOURCE)) {
-        "SAGE's detekt rule set is missing from the build logic: $RESOURCE"
-    }.use { it.readBytes().toString(Charsets.UTF_8) }
-}
-
-/**
- * Writes the shared rule set to a file, because detekt reads its config from files and the bundled copy
- * lives inside the build-logic jar. One per project, so no project reads another's state.
- */
-@CacheableTask
-internal abstract class SageDetektConfigTask : DefaultTask() {
-    @get:OutputFile
-    abstract val outputFile: RegularFileProperty
-
-    @TaskAction
-    fun write() {
-        outputFile.get().asFile.apply {
-            parentFile.mkdirs()
-            writeText(SageDetektRules.text())
-        }
-    }
+    fun text(): String = bundledResourceText(RESOURCE, MISSING)
 }
