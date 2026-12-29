@@ -52,6 +52,9 @@ routing {
                 contentType = ContentType.Text.Plain,
                 body = "The web bundle is not installed in this server.",
             ),
+            // Optional; the default. Names files whose names never change but whose content
+            // changes with a deployment. The shell (indexName) is always in the default set.
+            revalidateAssets = setOf("telemetry-config.js", "build-info.js", "index.html"),
         ),
     )
 }
@@ -61,13 +64,27 @@ For GET and HEAD, a request is answered in this order:
 
 1. A path with a `..` segment, a backslash, a slash inside a segment or a NUL byte: 404, whatever it
    names. Ktor has decoded the path once, so `%2e%2e` is `..` and `%252e%252e` is a plain name.
-2. A file in the bundle: its bytes, typed from its name. HEAD gets the status and headers only.
+2. A file in the bundle: its bytes, typed from its name. HEAD gets the status and headers only. A
+   file named in `revalidateAssets` also gets `Cache-Control: no-cache`.
 3. A path the asset rule calls an asset, with no such file: 404 `Not found` (plain text). HTML for a
    missing script URL fails far from its cause.
 4. Anything else, directories included: the shell (`index.html`, `text/html`); when the bundle has
-   no shell, `missingBundle`: its status, content type and body are all the app's.
+   no shell, `missingBundle`: its status, content type and body are all the app's. The shell also
+   gets `Cache-Control: no-cache` when `indexName` is in `revalidateAssets`, which the default set
+   includes.
 
-Other methods are not handled; Ktor answers 404 or 405. No cache headers are set.
+Other methods are not handled; Ktor answers 404 or 405. 404s and `missingBundle` carry no
+`Cache-Control` header.
+
+**Revalidated assets.** `revalidateAssets` defaults to `DEFAULT_REVALIDATE_ASSETS` plus `indexName`:
+`telemetry-config.js` and `build-info.js` from `sage.js.app`, plus the shell (also when it is served
+for an app route). Their names are fixed, but their content changes with a deployment, so a browser
+must check them again on each load. Because the server sends no `ETag` or `Last-Modified`, `no-cache`
+means a full download each time; the files are small. The app bundle (`app.js`, named by
+`sageJsApp.outputFileName`) has a stable name too, but it is large: re-downloading the whole bundle
+on every load with no validators is not worth it, so it is not in the default set. Prefer hashed
+bundle names or a reverse proxy's cache policy if it must be invalidated too. An app route for one
+of these paths, registered on the same route block, still wins by Ktor's route quality.
 
 **Asset rules.** `AssetRules.extensions(...)` matches the last segment's extension, without case, so
 a content id with a dot (`/item/v1.2.3`) is an app route. `AssetRules.directories(...)` matches the
