@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +25,6 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import coil3.ColorImage
 import coil3.ImageLoader
@@ -39,6 +39,10 @@ import coil3.request.Options
 import kotlinx.coroutines.awaitCancellation
 import net.sigmabeta.sage.images.ImageCollage
 import net.sigmabeta.sage.images.SourceInfo
+import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.testing.uitest.SageUiTest
+import net.sigmabeta.sage.testing.uitest.runSageUiTest
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.composables.LocalSageRenderers
 import net.sigmabeta.sage.ui.composables.SageRenderers
@@ -60,6 +64,8 @@ import kotlin.test.assertEquals
  * The image loader is a fake installed through [SingletonImageLoader]: it serves a solid colour for
  * [LOADED_URL] and never completes for [PENDING_URL], so a test can pin down which branch of
  * [CrossfadeImage] drew instead of leaving it to whatever the network does.
+ *
+ * The scene runs through [runSageUiTest], which keeps Coil's worker-resumed effects on the UI thread.
  */
 @OptIn(ExperimentalTestApi::class, DelicateCoilApi::class)
 class CrossfadeImageSemanticsTest {
@@ -98,81 +104,136 @@ class CrossfadeImageSemanticsTest {
         SingletonImageLoader.reset()
     }
 
-    private fun ComposeUiTest.render(
-        sourceInfo: SourceInfo,
-        contentDescription: String? = LABEL,
-        placeholderSourceInfo: SourceInfo? = null,
-        placeholderIcon: Boolean = true,
-        forceGenBitmap: Boolean = false,
-        simulateError: Boolean = false,
-        renderers: SageRenderers = SageRenderers(),
-        onImageLoadedChange: ((Boolean) -> Unit)? = null,
-    ) {
-        setContent {
-            CompositionLocalProvider(LocalSageRenderers provides renderers) {
-                MaterialTheme {
-                    Box(Modifier.size(CELL_DP.dp).background(CELL_BACKGROUND).testTag(CELL_TAG)) {
-                        CrossfadeImage(
-                            sourceInfo = sourceInfo,
-                            imagePlaceholder = Icon.Album,
-                            contentDescription = contentDescription,
-                            modifier = Modifier.fillMaxSize().testTag(CONTAINER_TAG),
-                            placeholderSourceInfo = placeholderSourceInfo,
-                            placeholderIcon = placeholderIcon,
-                            forceGenBitmap = forceGenBitmap,
-                            simulateError = simulateError,
-                            onImageLoadedChange = onImageLoadedChange,
-                        )
+    private fun runImageTest(block: ImageScene.() -> Unit) =
+        runSageUiTest(create = ::ImageScene, block = block)
+
+    /** The image's cell, hosted in the UI-test harness's scene. */
+    @OptIn(ExperimentalTestApi::class)
+    private inner class ImageScene(compose: ComposeUiTest) : SageUiTest(compose) {
+        override val hatchet: Hatchet = BluntHatchet()
+
+        private var content by mutableStateOf<@Composable () -> Unit>({})
+
+        @Composable
+        override fun Content() = content()
+
+        fun render(
+            sourceInfo: SourceInfo,
+            contentDescription: String? = LABEL,
+            placeholderSourceInfo: SourceInfo? = null,
+            placeholderIcon: Boolean = true,
+            forceGenBitmap: Boolean = false,
+            simulateError: Boolean = false,
+            renderers: SageRenderers = SageRenderers(),
+            onImageLoadedChange: ((Boolean) -> Unit)? = null,
+        ) {
+            show {
+                CompositionLocalProvider(LocalSageRenderers provides renderers) {
+                    MaterialTheme {
+                        Box(Modifier.size(CELL_DP.dp).background(CELL_BACKGROUND).testTag(CELL_TAG)) {
+                            CrossfadeImage(
+                                sourceInfo = sourceInfo,
+                                imagePlaceholder = Icon.Album,
+                                contentDescription = contentDescription,
+                                modifier = Modifier.fillMaxSize().testTag(CONTAINER_TAG),
+                                placeholderSourceInfo = placeholderSourceInfo,
+                                placeholderIcon = placeholderIcon,
+                                forceGenBitmap = forceGenBitmap,
+                                simulateError = simulateError,
+                                onImageLoadedChange = onImageLoadedChange,
+                            )
+                        }
                     }
                 }
             }
         }
-    }
 
-    /** One label, on the container, filling the cell: no branch under it repeats the label. */
-    private fun ComposeUiTest.assertOneLabelOverTheCell() {
-        onNodeWithTag(CONTAINER_TAG, useUnmergedTree = true)
-            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Image))
+        fun show(content: @Composable () -> Unit) {
+            this.content = content
+            compose.waitForIdle()
+        }
 
-        onAllNodesWithContentDescription(LABEL, useUnmergedTree = true).assertCountEquals(1)
-        onAllNodesWithContentDescription(LABEL).assertCountEquals(1)
+        fun waitUntil(timeoutMillis: Long, condition: () -> Boolean) =
+            compose.waitUntil(timeoutMillis = timeoutMillis, condition = condition)
 
-        val cell = onNodeWithTag(CELL_TAG).fetchSemanticsNode().boundsInRoot
-        val label = onNodeWithContentDescription(LABEL).fetchSemanticsNode().boundsInRoot
-        assertEquals(cell.width, label.width, 0.5f, "the label is the image's full bounds")
-        assertEquals(cell.height, label.height, 0.5f, "the label is the image's full bounds")
-    }
+        fun waitForIdle() = compose.waitForIdle()
 
-    /** Every pixel is still the cell's own background: no branch drew anything. */
-    private fun ComposeUiTest.assertDrewNothing() {
-        val pixels = onNodeWithTag(CELL_TAG).captureToImage().toPixelMap()
-        for (x in 0 until pixels.width) {
-            for (y in 0 until pixels.height) {
-                assertEquals(CELL_BACKGROUND, pixels[x, y], "nothing is drawn at ($x, $y)")
+        /** One label, on the container, filling the cell: no branch under it repeats the label. */
+        fun assertOneLabelOverTheCell() {
+            compose.onNodeWithTag(CONTAINER_TAG, useUnmergedTree = true)
+                .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Image))
+
+            compose.onAllNodesWithContentDescription(LABEL, useUnmergedTree = true).assertCountEquals(1)
+            compose.onAllNodesWithContentDescription(LABEL).assertCountEquals(1)
+
+            val cell = compose.onNodeWithTag(CELL_TAG).fetchSemanticsNode().boundsInRoot
+            val label = compose.onNodeWithContentDescription(LABEL).fetchSemanticsNode().boundsInRoot
+            assertEquals(cell.width, label.width, 0.5f, "the label is the image's full bounds")
+            assertEquals(cell.height, label.height, 0.5f, "the label is the image's full bounds")
+        }
+
+        /** Every pixel is still the cell's own background: no branch drew anything. */
+        fun assertDrewNothing() {
+            val pixels = compose.onNodeWithTag(CELL_TAG).captureToImage().toPixelMap()
+            for (x in 0 until pixels.width) {
+                for (y in 0 until pixels.height) {
+                    assertEquals(CELL_BACKGROUND, pixels[x, y], "nothing is drawn at ($x, $y)")
+                }
             }
+        }
+
+        /** The centre of the cell is the delivered picture, not the background or a stand-in. */
+        fun assertDrewTheDeliveredImage() {
+            val pixels = compose.onNodeWithTag(CELL_TAG).captureToImage().toPixelMap()
+            assertEquals(
+                LOADED_COLOR,
+                pixels[pixels.width / 2, pixels.height / 2],
+                "the delivered image is drawn",
+            )
+        }
+
+        fun awaitDeliveredImage() = compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onNodeWithTag(CELL_TAG)
+                .captureToImage()
+                .toPixelMap()
+                .run { this[width / 2, height / 2] == LOADED_COLOR }
+        }
+
+        /** The app drew its own image, so it labels that rather than the container. */
+        fun assertLabelOnlyOnTheAppImage() {
+            compose.onNodeWithTag(CONTAINER_TAG, useUnmergedTree = true)
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+            compose.onAllNodesWithContentDescription(LABEL, useUnmergedTree = true).assertCountEquals(1)
+        }
+
+        /**
+         * Nothing in the tree carries a description or an image role, in either tree: the decorative
+         * image must not put a `LABEL` node on the container *or* on a branch.
+         */
+        fun assertNoLabelAnywhere() {
+            compose.onAllNodes(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription),
+                useUnmergedTree = true,
+            ).assertCountEquals(0)
+            compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Role), useUnmergedTree = true)
+                .assertCountEquals(0)
+            compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription))
+                .assertCountEquals(0)
+            compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Role))
+                .assertCountEquals(0)
         }
     }
 
-    /** The centre of the cell is the delivered picture, not the background or a stand-in. */
-    private fun ComposeUiTest.assertDrewTheDeliveredImage() {
-        val pixels = onNodeWithTag(CELL_TAG).captureToImage().toPixelMap()
-        assertEquals(
-            LOADED_COLOR,
-            pixels[pixels.width / 2, pixels.height / 2],
-            "the delivered image is drawn",
-        )
-    }
-
     @Test
-    fun `an empty source draws the placeholder icon and has one label`() = runComposeUiTest {
+    fun `an empty source draws the placeholder icon and has one label`() = runImageTest {
         render(SourceInfo(info = null))
 
         assertOneLabelOverTheCell()
     }
 
     @Test
-    fun `a request that never resolves draws nothing and still has one label`() = runComposeUiTest {
+    fun `a request that never resolves draws nothing and still has one label`() = runImageTest {
         // The fake loader never completes this request, so the branch that could reach Error is
         // never reachable: the frame stays empty, and the label must be there anyway.
         render(SourceInfo(info = PENDING_URL), placeholderIcon = false)
@@ -185,14 +246,14 @@ class CrossfadeImageSemanticsTest {
     }
 
     @Test
-    fun `an error image has one label`() = runComposeUiTest {
+    fun `an error image has one label`() = runImageTest {
         render(SourceInfo(info = LOADED_URL), simulateError = true)
 
         assertOneLabelOverTheCell()
     }
 
     @Test
-    fun `a delivered image has one label`() = runComposeUiTest {
+    fun `a delivered image has one label`() = runImageTest {
         var loaded = false
         render(SourceInfo(info = LOADED_URL), onImageLoadedChange = { loaded = it })
 
@@ -204,12 +265,12 @@ class CrossfadeImageSemanticsTest {
     }
 
     @Test
-    fun `a cached image drawn while the next request runs has one label`() = runComposeUiTest {
+    fun `a cached image drawn while the next request runs has one label`() = runImageTest {
         // Phase 0 delivers LOADED_URL, which leaves its bitmap in the loader's memory cache. Phase 1
         // asks for a different, never-resolving source and hands over the cached one, so the cell is
         // painted from the cache while the next request is still unresolved.
         var phase by mutableStateOf(0)
-        setContent {
+        show {
             CompositionLocalProvider(LocalSageRenderers provides SageRenderers()) {
                 MaterialTheme {
                     Box(Modifier.size(CELL_DP.dp).background(CELL_BACKGROUND).testTag(CELL_TAG)) {
@@ -227,12 +288,7 @@ class CrossfadeImageSemanticsTest {
             }
         }
 
-        waitUntil(timeoutMillis = 5_000) {
-            onNodeWithTag(CELL_TAG)
-                .captureToImage()
-                .toPixelMap()
-                .run { this[width / 2, height / 2] == LOADED_COLOR }
-        }
+        awaitDeliveredImage()
 
         phase = 1
         waitUntil(timeoutMillis = 5_000) { pendingFetchStarted.get() }
@@ -243,7 +299,7 @@ class CrossfadeImageSemanticsTest {
     }
 
     @Test
-    fun `a generated preview image has one label`() = runComposeUiTest {
+    fun `a generated preview image has one label`() = runImageTest {
         // UI tests default LocalForceFakeImages on; this pins the generated-art branch explicitly.
         render(SourceInfo(info = LOADED_URL), forceGenBitmap = true)
 
@@ -251,14 +307,14 @@ class CrossfadeImageSemanticsTest {
     }
 
     @Test
-    fun `a collage has one label for the group`() = runComposeUiTest {
+    fun `a collage has one label for the group`() = runImageTest {
         render(SourceInfo(ImageCollage(listOf(LOADED_URL, PENDING_URL))))
 
         assertOneLabelOverTheCell()
     }
 
     @Test
-    fun `an app image renderer keeps drawing and keeps the label`() = runComposeUiTest {
+    fun `an app image renderer keeps drawing and keeps the label`() = runImageTest {
         var received: String? = null
         val renderers = SageRenderers(
             imageContentFor = { source ->
@@ -277,20 +333,18 @@ class CrossfadeImageSemanticsTest {
 
         // The app draws its own image, so it labels it as before rather than the container.
         assertEquals(LABEL, received)
-        onNodeWithTag(CONTAINER_TAG, useUnmergedTree = true)
-            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
-        onAllNodesWithContentDescription(LABEL, useUnmergedTree = true).assertCountEquals(1)
+        assertLabelOnlyOnTheAppImage()
     }
 
     @Test
-    fun `an image without a description adds no label`() = runComposeUiTest {
+    fun `an image without a description adds no label`() = runImageTest {
         render(SourceInfo(info = LOADED_URL), contentDescription = null, simulateError = true)
 
         assertNoLabelAnywhere()
     }
 
     @Test
-    fun `a delivered image without a description adds no label`() = runComposeUiTest {
+    fun `a delivered image without a description adds no label`() = runImageTest {
         var loaded = false
         render(
             SourceInfo(info = LOADED_URL),
@@ -307,7 +361,7 @@ class CrossfadeImageSemanticsTest {
     }
 
     @Test
-    fun `a collage without a description adds no label`() = runComposeUiTest {
+    fun `a collage without a description adds no label`() = runImageTest {
         render(
             SourceInfo(ImageCollage(listOf(LOADED_URL, PENDING_URL))),
             contentDescription = null,
@@ -315,21 +369,6 @@ class CrossfadeImageSemanticsTest {
         )
 
         assertNoLabelAnywhere()
-    }
-
-    /**
-     * Nothing in the tree carries a description or an image role, in either tree: the decorative
-     * image must not put a `LABEL` node on the container *or* on a branch.
-     */
-    private fun ComposeUiTest.assertNoLabelAnywhere() {
-        onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription), useUnmergedTree = true)
-            .assertCountEquals(0)
-        onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Role), useUnmergedTree = true)
-            .assertCountEquals(0)
-        onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription))
-            .assertCountEquals(0)
-        onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Role))
-            .assertCountEquals(0)
     }
 
     /**
