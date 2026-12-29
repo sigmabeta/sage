@@ -264,6 +264,27 @@ Each cost a device run to find.
 - **Measurement output.** Each result is written after its own measurement, because the macrobenchmark
   library wipes the additional-test-output directory the first time it initialises.
 
+## Compose and UiAutomator limits
+
+Three things UiAutomator does to Compose-built screens, with the workaround an app's Scenario code
+needs:
+
+- **`UiObject2.scroll`'s return value means nothing on a Compose list.** It reports `false` ("can't
+  scroll further") after every stroke, because Compose sends no scroll accessibility events. The
+  library's `Gestures.stroke` no longer calls it: it sends the same constant-speed drag itself and
+  waits a fixed 750 ms after the lift (see [No wait for a scroll event](#the-fixes-this-library-keeps)).
+  To scroll until something shows from your own code, stop when a stroke leaves the visible text
+  unchanged and cap the number of strokes.
+- **Searching the accessibility tree by text finds nothing in Compose.**
+  `findAccessibilityNodeInfosByText` returns nothing for Compose's virtual nodes, and a
+  `UiObject2.click()` on a label can land beside the clickable row. Walk the tree from
+  `rootInActiveWindow`, climb a bounded number of parents to the first clickable node, and
+  `performAction(ACTION_CLICK)`, with a tap as the fallback.
+- **An overlay over the bottom of a list still covers it in the tree.** A persistent bar — a mini
+  player, say — intercepts any swipe that starts under it, so the gesture drags the bar, not the list.
+  Raise the list's bottom gesture margin clear of it (`setGestureMargins`) and tap rows only while they
+  are above it.
+
 ## A scroll gesture from the primitives
 
 A gesture that is more than one list scrolling is app code, built on `reveal`, `position`, `stroke`,
