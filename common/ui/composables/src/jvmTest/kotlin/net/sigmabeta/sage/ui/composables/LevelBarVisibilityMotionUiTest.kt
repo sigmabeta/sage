@@ -162,26 +162,28 @@ class LevelBarVisibilityMotionUiTest : LevelBarMotionTestBase() {
     }
 
     @Test
-    fun `a Level hidden and shown again midway turns around without a jump`() = runComposeUiTest {
+    fun `a Level hidden and shown again midway turns around without a jump`() {
         val target = bar("used" to 24.0)
         val expected = freshPixels(target)
-        render(bar("used" to 8.0))
-        assertEquals(0.25, primaryEnd(), 0.01)
-        change(bar("used" to 24.0, hidden = setOf("used")), millis = 64)
-        val shrinking = primaryEnd()
-        assertTrue(shrinking > 0.05 && shrinking < 0.25, "shrinking toward the start: $shrinking")
-        change(bar("used" to 24.0))
-        val turned = primaryEnd()
-        assertEquals(shrinking, turned, 0.03, "no jump")
-        val frames = (1..12).map {
-            mainClock.advanceTimeByFrame()
-            primaryEnd()
+        runComposeUiTest {
+            render(bar("used" to 8.0))
+            assertEquals(0.25, primaryEnd(), 0.01)
+            change(bar("used" to 24.0, hidden = setOf("used")), millis = 64)
+            val shrinking = primaryEnd()
+            assertTrue(shrinking > 0.05 && shrinking < 0.25, "shrinking toward the start: $shrinking")
+            change(bar("used" to 24.0))
+            val turned = primaryEnd()
+            assertEquals(shrinking, turned, 0.03, "no jump")
+            val frames = (1..12).map {
+                mainClock.advanceTimeByFrame()
+                primaryEnd()
+            }
+            assertTrue(frames.last() > turned + 0.01, "turned around from $turned: $frames")
+            assertTrue(frames.all { it < 0.75 - 0.01 }, "still growing toward its value: $frames")
+            settle()
+            assertEquals(0.75, primaryEnd(), 0.01)
+            assertContentEquals(expected, row().buffer)
         }
-        assertTrue(frames.last() > turned + 0.01, "turned around from $turned: $frames")
-        assertTrue(frames.all { it < 0.75 - 0.01 }, "still growing toward its value: $frames")
-        settle()
-        assertEquals(0.75, primaryEnd(), 0.01)
-        assertContentEquals(expected, row().buffer)
     }
 
     @Test
