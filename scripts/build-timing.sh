@@ -30,6 +30,8 @@
 set -uo pipefail
 set -m
 export LC_ALL=C
+SYS_ROOT="${BUILD_TIMING_SYS_ROOT:-/sys}"
+PROC_ROOT="${BUILD_TIMING_PROC_ROOT:-/proc}"
 
 usage_error() {
   echo "error: $*" >&2
@@ -192,6 +194,10 @@ V_AGP=""
 V_JDK=""
 V_OS=""
 V_KERNEL=""
+
+CPU_LOAD_BEFORE=""
+CPU_TEMP_C=""
+CPU_CLOCK_MHZ=""
 
 ignore_shutdown_signals() {
   trap '' INT TERM HUP 2>/dev/null || true
@@ -368,6 +374,39 @@ detect_os() {
 }
 V_OS="$(detect_os 2>/dev/null || true)"
 V_KERNEL="$(uname -r 2>/dev/null || true)"
+UNAME_S="$(uname -s 2>/dev/null || true)"
+
+normalize_decimal() { # value -> two decimals, fails unless non-negative decimal
+  awk -v s="$1" 'BEGIN {
+    if (s !~ /^[0-9]+(\.[0-9]+)?$/ && s !~ /^\.[0-9]+$/) exit 1
+    printf "%.2f", s + 0
+  }'
+}
+
+detect_cpu_load() {
+  local raw="" val=""
+  case "$UNAME_S" in
+    Linux)
+      [ -r "$PROC_ROOT/loadavg" ] || return 0
+      { IFS= read -r raw <"$PROC_ROOT/loadavg"; } 2>/dev/null || true
+      ;;
+    Darwin)
+      raw="$(sysctl -n vm.loadavg 2>/dev/null || true)"
+      raw="${raw#\{}"
+      raw="${raw%\}}"
+      ;;
+    *) return 0 ;;
+  esac
+  set -f
+  set -- $raw
+  set +f
+  val="${1:-}"
+  [ -n "$val" ] || return 0
+  val="$(normalize_decimal "$val" 2>/dev/null)" || return 0
+  [ -n "$val" ] || return 0
+  CPU_LOAD_BEFORE="$val"
+}
+detect_cpu_load
 
 parse_build_versions() {
   [ -n "${VERSIONS_FILE:-}" ] && [ -s "$VERSIONS_FILE" ] || return 0
@@ -384,7 +423,7 @@ parse_build_versions() {
 # --- result ------------------------------------------------------------------------------------
 emit_result() {
   parse_build_versions
-  local now secs json tasks_json vpairs piece i
+  local now secs json tasks_json vpairs piece i rpairs
   now="$(date +%s 2>/dev/null || echo "$START_EPOCH")"
   secs=$((now - START_EPOCH))
   [ "$secs" -lt 0 ] && secs=0
@@ -424,6 +463,13 @@ emit_result() {
 
   if [ "$STATUS" = ok ] && [ -n "$TIMINGS_JSON" ]; then
     json="$json,\"timings\":{$TIMINGS_JSON}"
+  fi
+  rpairs=""
+  if [ -n "$CPU_LOAD_BEFORE" ]; then rpairs="$rpairs,\"cpu_load_before\":$CPU_LOAD_BEFORE"; fi
+  if [ -n "$CPU_TEMP_C" ]; then rpairs="$rpairs,\"cpu_temperature_c\":$CPU_TEMP_C"; fi
+  if [ -n "$CPU_CLOCK_MHZ" ]; then rpairs="$rpairs,\"cpu_clock_mhz\":$CPU_CLOCK_MHZ"; fi
+  if [ -n "$rpairs" ]; then
+    json="$json,\"readings\":{${rpairs#,}}"
   fi
   json="$json}"
   printf 'BUILD_TIMING %s\n' "$json"

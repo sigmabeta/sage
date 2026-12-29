@@ -43,13 +43,29 @@ fatal() { echo "FATAL: $*" >&2; exit 1; }
 [ -f "$APP_SH" ] || fatal "app library not found: $APP_SH"
 
 REAL_UNAME="$(command -v uname)"
-mkdir -p "$TMP/bin"
+mkdir -p "$TMP/bin" "$TMP/empty-sys" "$TMP/empty-proc"
 export PATH="$TMP/bin:$PATH"
 cat >"$TMP/bin/uname" <<SCRIPT
 #!/usr/bin/env bash
+if [ "\${1:-}" = "-s" ] && [ -n "\${FAKE_UNAME_S:-}" ]; then
+  printf '%s\\n' "\$FAKE_UNAME_S"
+  exit 0
+fi
 if [ -n "\${FAKE_UNAME_R:-}" ]; then printf '%s\\n' "\$FAKE_UNAME_R"; else exec "$REAL_UNAME" "\$@"; fi
 SCRIPT
 chmod +x "$TMP/bin/uname"
+
+REAL_SYSCTL="$(command -v sysctl 2>/dev/null || true)"
+cat >"$TMP/bin/sysctl" <<SCRIPT
+#!/usr/bin/env bash
+if [ -n "\${FAKE_SYSCTL_LOADAVG:-}" ]; then
+  case "\$*" in *vm.loadavg*) printf '%s\\n' "\$FAKE_SYSCTL_LOADAVG"; exit 0 ;; esac
+fi
+if [ -n "\${FAKE_SYSCTL_FAIL:-}" ]; then exit 1; fi
+if [ -n "$REAL_SYSCTL" ]; then exec "$REAL_SYSCTL" "\$@"; fi
+exit 1
+SCRIPT
+chmod +x "$TMP/bin/sysctl"
 
 REAL_DATE="$(command -v date)"
 cat >"$TMP/bin/date" <<SCRIPT
@@ -170,6 +186,15 @@ if [ -n "${FAKE_GRADLE_BREAK_PATH:-}" ] && [ "${FAKE_GRADLE_BREAK_PROBE_COUNT:-0
   rm -f -- "$break_path"
   mkdir -p -- "$break_path/backup.incremental_app"
 fi
+if [ -n "${FAKE_GRADLE_READINGS_TABLE:-}" ] && [ -f "$FAKE_GRADLE_READINGS_TABLE" ]; then
+  _line="$(sed -n "${call}p" "$FAKE_GRADLE_READINGS_TABLE")"
+  if [ -n "$_line" ]; then
+    set -- $_line
+    if [ -n "${1:-}" ] && [ "$1" != - ] && [ -n "${FAKE_GRADLE_TEMP_FILE:-}" ]; then printf '%s\n' "$1" >"$FAKE_GRADLE_TEMP_FILE"; fi
+    if [ -n "${2:-}" ] && [ "$2" != - ] && [ -n "${FAKE_GRADLE_CPU0_FILE:-}" ]; then printf '%s\n' "$2" >"$FAKE_GRADLE_CPU0_FILE"; fi
+    if [ -n "${3:-}" ] && [ "$3" != - ] && [ -n "${FAKE_GRADLE_CPU1_FILE:-}" ]; then printf '%s\n' "$3" >"$FAKE_GRADLE_CPU1_FILE"; fi
+  fi
+fi
 exit 0
 GRADLE
 chmod +x "$TMP/fake-gradlew"
@@ -233,7 +258,12 @@ reset_env() {
   unset FAKE_GRADLE_IGNORE_TERM FAKE_GRADLE_BREAK_PATH FAKE_GRADLE_BREAK_PROBE_COUNT
   unset FAKE_GRADLE_TOUCH_FILE FAKE_GRADLE_TOUCH_CALL
   unset FAKE_DATE_WAIT_MARKER FAKE_DATE_STARTED_MARKER
-  unset FAKE_UNAME_R
+  unset FAKE_UNAME_R FAKE_UNAME_S FAKE_SYSCTL_LOADAVG FAKE_SYSCTL_FAIL
+  unset BUILD_TIMING_SYS_ROOT BUILD_TIMING_PROC_ROOT BUILD_TIMING_SAMPLE_INTERVAL
+  export BUILD_TIMING_SYS_ROOT="$TMP/empty-sys"
+  export BUILD_TIMING_PROC_ROOT="$TMP/empty-proc"
+  export FAKE_UNAME_S=Linux
+  unset FAKE_GRADLE_READINGS_TABLE FAKE_GRADLE_TEMP_FILE FAKE_GRADLE_CPU0_FILE FAKE_GRADLE_CPU1_FILE
   unset LC_ALL LC_NUMERIC LANG
   : >"$TMP/out"
   : >"$TMP/err"
@@ -1144,6 +1174,69 @@ assert_file_same "result SIGPIPE: restores app file" "$TMP/edit.before" "$APP/sr
 assert_temp_clean "result SIGPIPE"
 rm -f "$FAKE_GRADLE_TOUCH_FILE" "$FAKE_DATE_STARTED_MARKER"
 g -C "$APP" checkout -- src/Edit.kt
+
+# ============================================================================
+# 21. CPU load before the first build, on Linux and macOS
+# ============================================================================
+mkdir -p "$TMP/read-sys" "$TMP/read-proc"
+reset_env
+export BUILD_TIMING_SYS_ROOT="$TMP/read-sys"
+export BUILD_TIMING_PROC_ROOT="$TMP/read-proc"
+printf '0.42 0.15 0.10 1/100 1234\n' >"$TMP/read-proc/loadavg"
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --discard 0 --record 1 :app:loadlinux
+assert_rc "Linux load: run" 0
+assert_result_last "Linux load"
+assert_contains "Linux load: from /proc/loadavg" "$LAST_JSON" '"readings":{"cpu_load_before":0.42}'
+assert_not_contains "Linux load: no temperature" "$LAST_JSON" '"cpu_temperature_c"'
+assert_not_contains "Linux load: no clock" "$LAST_JSON" '"cpu_clock_mhz"'
+assert_temp_clean "Linux load"
+
+reset_env
+export BUILD_TIMING_SYS_ROOT="$TMP/read-sys"
+export BUILD_TIMING_PROC_ROOT="$TMP/read-proc"
+printf '0.00 0.00 0.00 1/100 1234\n' >"$TMP/read-proc/loadavg"
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --discard 0 --record 1 :app:loadzero
+assert_rc "Linux load zero: run" 0
+assert_result_last "Linux load zero"
+assert_contains "Linux load zero: zero is kept" "$LAST_JSON" '"cpu_load_before":0.00'
+assert_temp_clean "Linux load zero"
+
+for bad in missing garbage negative; do
+  reset_env
+  export BUILD_TIMING_SYS_ROOT="$TMP/read-sys"
+  export BUILD_TIMING_PROC_ROOT="$TMP/read-proc"
+  rm -f "$TMP/read-proc/loadavg"
+  case "$bad" in
+    garbage) printf 'not-a-number 0.1 0.1\n' >"$TMP/read-proc/loadavg" ;;
+    negative) printf -- '-0.50 0.15 0.10\n' >"$TMP/read-proc/loadavg" ;;
+  esac
+  run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --discard 0 --record 1 :app:loadbad
+  assert_rc "Linux load $bad: run" 0
+  assert_result_last "Linux load $bad"
+  assert_not_contains "Linux load $bad: no readings" "$LAST_JSON" '"readings"'
+  assert_temp_clean "Linux load $bad"
+done
+rm -f "$TMP/read-proc/loadavg"
+
+reset_env
+export FAKE_UNAME_S=Darwin
+export FAKE_SYSCTL_LOADAVG="{ 1.25 1.10 0.95 2/200 4321 }"
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --discard 0 --record 1 :app:loadmac
+assert_rc "macOS load: run" 0
+assert_result_last "macOS load"
+assert_contains "macOS load: from sysctl" "$LAST_JSON" '"readings":{"cpu_load_before":1.25}'
+assert_not_contains "macOS load: no temperature" "$LAST_JSON" '"cpu_temperature_c"'
+assert_not_contains "macOS load: no clock" "$LAST_JSON" '"cpu_clock_mhz"'
+assert_temp_clean "macOS load"
+
+reset_env
+export FAKE_UNAME_S=Darwin
+export FAKE_SYSCTL_FAIL=1
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --discard 0 --record 1 :app:loadmacfail
+assert_rc "macOS load failure: run" 0
+assert_result_last "macOS load failure"
+assert_not_contains "macOS load failure: no readings" "$LAST_JSON" '"readings"'
+assert_temp_clean "macOS load failure"
 
 echo "bash ${BASH_VERSION}: $PASSED passed, $FAILED failed"
 [ "$FAILED" -eq 0 ]
