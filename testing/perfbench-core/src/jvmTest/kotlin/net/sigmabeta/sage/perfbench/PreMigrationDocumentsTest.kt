@@ -21,6 +21,8 @@ class PreMigrationDocumentsTest {
         assertEquals(listOf("startup.cold", "startup.warm"), startupScenarios)
         assertEquals(null, ui.fixtureHash)
         assertEquals(null, ui.provenance)
+        assertEquals(null, ui.machine.androidRelease)
+        assertEquals(null, ui.machine.rom)
     }
 
     @Test

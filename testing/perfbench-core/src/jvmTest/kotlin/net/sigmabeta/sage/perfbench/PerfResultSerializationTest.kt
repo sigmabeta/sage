@@ -64,6 +64,8 @@ class PerfResultSerializationTest {
         assertTrue(json.contains("\"android_build\""))
         assertTrue(json.contains("\"thermal_status\""))
         assertTrue(json.contains("\"app_version\""))
+        assertTrue(json.contains("\"android_release\""))
+        assertTrue(json.contains("\"rom\""))
         assertTrue(json.contains("\"frame_p50_ms\""))
         assertTrue(json.contains("\"jank_percent\""))
         assertTrue(json.contains("\"slow_frame_percent\""))
@@ -152,6 +154,40 @@ class PerfResultSerializationTest {
         ),
     )
 
+    @Test
+    fun `leaves the Android release and ROM out when unset`() {
+        val unset = minimalResult().copy(machine = fingerprint().copy(androidRelease = null, rom = null))
+
+        val json = PerfbenchJson.encodeToString(unset)
+
+        assertFalse(json.contains("android_release"))
+        assertFalse(json.contains("\"rom\""))
+    }
+
+    @Test
+    fun `reads the Android release and ROM from an older document as null`() {
+        val document = """
+            {
+              "generated": "2026-11-11T12:00:00+00:00",
+              "config": { "scenarios": ["ui.home_scroll"] },
+              "machine": {
+                "manufacturer": "Google",
+                "model": "Pixel 8",
+                "android_build": "AP1A.240505.004",
+                "abi": "arm64-v8a",
+                "thermal_status": "none",
+                "app_version": "0.1.0"
+              },
+              "axes": {}
+            }
+        """.trimIndent()
+
+        val machine = PerfbenchJson.decodeFromString<PerfResult>(document).machine
+
+        assertNull(machine.androidRelease)
+        assertNull(machine.rom)
+    }
+
     private fun fingerprint(): DeviceFingerprint = DeviceFingerprint(
         manufacturer = "Google",
         model = "Pixel 8",
@@ -159,5 +195,7 @@ class PerfResultSerializationTest {
         abi = "arm64-v8a",
         thermalStatus = "none",
         appVersion = "0.1.0",
+        androidRelease = "17",
+        rom = "LineageOS 24.0",
     )
 }
