@@ -17,7 +17,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(cd "$HERE/.." && pwd)"
-TOOLS="paparazzi-diff worktree-add worktree-rm check-worktree-hygiene incremental-build-impact"
+TOOLS="paparazzi-diff worktree-add worktree-rm check-worktree-hygiene incremental-build-impact build-timing"
 
 TMP_LOGICAL="$(mktemp -d)"
 TMP="$(cd "$TMP_LOGICAL" && pwd -P)"   # physical: /var/folders is a symlink on macOS
