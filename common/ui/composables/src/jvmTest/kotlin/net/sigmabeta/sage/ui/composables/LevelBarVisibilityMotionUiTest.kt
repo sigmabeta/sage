@@ -16,6 +16,11 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.LayoutDirection
 import net.sigmabeta.sage.components.LevelBarListModel
+import kotlin.math.E
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -197,7 +202,21 @@ class LevelBarVisibilityMotionUiTest : LevelBarMotionTestBase() {
             assertTrue(shrinking > 0.05 && shrinking < 0.25, "shrinking toward the start: $shrinking")
             change(bar("used" to 24.0))
             val turned = primaryEnd()
-            assertEquals(shrinking, turned, 0.03, "no jump")
+            // The motion's spring is critically damped (the default damping ratio). From
+            // displacement d it moves at most d * sqrt(stiffness) / e per second, so one 16 ms frame
+            // moves at most this many bar pixels; reading the drawn end can round across one more
+            // whole pixel.
+            val omega = sqrt(scaledStiffness(BASE_SLIDE_STIFFNESS, 1f).toDouble())
+            val startFraction = 8.0 / 32.0
+            val maxFrameFraction = startFraction * omega / E * FRAME_SECONDS
+            val barWidth = bounds(LEVEL_BAR_GRAPHIC_TAG).width
+            val maxFramePx = floor(maxFrameFraction * barWidth).toInt() + 1
+            val shrinkingPx = (shrinking * barWidth).roundToInt()
+            val turnedPx = (turned * barWidth).roundToInt()
+            assertTrue(
+                abs(shrinkingPx - turnedPx) <= maxFramePx,
+                "no jump: $shrinkingPx px then $turnedPx px, at most $maxFramePx px in a frame",
+            )
             val frames = (1..12).map {
                 mainClock.advanceTimeByFrame()
                 primaryEnd()
@@ -358,5 +377,10 @@ class LevelBarVisibilityMotionUiTest : LevelBarMotionTestBase() {
         assertEquals(ToggleableState.Off, item.config[SemanticsProperties.ToggleableState])
         settle()
         assertContentEquals(row().buffer, first)
+    }
+
+    private companion object {
+        /** The test clock's frame interval. */
+        const val FRAME_SECONDS = 0.016
     }
 }
