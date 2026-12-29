@@ -1,15 +1,27 @@
 #include "audio_engine.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <thread>
 
 #include <android/log.h>
+#include <oboe/OboeExtensions.h>
 
 namespace sage::audio {
 namespace {
 
 constexpr const char *kLogTag = "SageAudioOutput";
+
+/** The longest mixing period of Android's mixer on a device whose own period is shorter. */
+constexpr int64_t kMixerMicros = 24'000;
+/** Room for the mixer waking late and for the mix itself. */
+constexpr int64_t kLateMixMicros = 8'000;
+/** What a pause waits at most, however large the device's buffer. */
+constexpr int64_t kMaxLastMixMicros = 100'000;
+constexpr int32_t kUsualDeviceRate = 48'000;
+constexpr int64_t kMicrosPerSecond = 1'000'000;
 
 }  // namespace
 
@@ -71,8 +83,22 @@ oboe::Result AudioEngine::pause() {
     oboe::Result result = stream_->requestPause();
     if (result != oboe::Result::OK) {
         __android_log_print(ANDROID_LOG_ERROR, kLogTag, "requestPause failed: %s", oboe::convertToText(result));
+        return result;
     }
+    awaitLastMix();
     return result;
+}
+
+void AudioEngine::awaitLastMix() const {
+    // OpenSL ES settles its count in requestPause(), and an MMAP stream has no mixer in between.
+    if (!stream_->usesAAudio() || oboe::OboeExtensions::isMMapUsed(stream_.get())) return;
+    // The buffer holds at least two periods. Oboe gives its size in frames at the device's rate, which
+    // may be higher than the stream's; taking a rate that is too low only waits longer.
+    const int64_t rate = std::clamp(stream_->getSampleRate(), 1, kUsualDeviceRate);
+    const int64_t halfBufferMicros = stream_->getBufferSizeInFrames() * kMicrosPerSecond / rate / 2;
+    const int64_t waitMicros =
+        std::min(std::max(halfBufferMicros, kMixerMicros) + kLateMixMicros, kMaxLastMixMicros);
+    std::this_thread::sleep_for(std::chrono::microseconds(waitMicros));
 }
 
 void AudioEngine::stop() {

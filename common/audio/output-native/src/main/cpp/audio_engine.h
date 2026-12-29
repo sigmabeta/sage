@@ -72,7 +72,10 @@ public:
     /** Starts the stream, or resumes it after pause(). */
     oboe::Result start();
 
-    /** Pauses the stream; the device keeps what it buffered, and the ring keeps its frames. */
+    /**
+     * Pauses the stream; the device keeps what it buffered, and the ring keeps its frames. Returns once
+     * framesRead() stands still, which takes up to 100 ms (see awaitLastMix()).
+     */
     oboe::Result pause();
 
     /** Drops every frame in the ring; the stream's next callback plays what is written after it. */
@@ -131,6 +134,16 @@ private:
     private:
         std::atomic<int32_t> error_{0};
     };
+
+    /**
+     * Waits until Android's mixer can no longer take frames from the stream that was just paused.
+     *
+     * AAudio returns from a pause at once, but the mixer still fades the stream out over one more
+     * period, taken from the device's buffer, and those frames count as read when it does. AAudio's
+     * own Paused state can't tell: it is reached as soon as the count stands still between two looks,
+     * which may both fall within one period.
+     */
+    void awaitLastMix() const;
 
     const StreamConfig config_;
     int32_t channelCount_;

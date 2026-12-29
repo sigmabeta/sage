@@ -226,6 +226,37 @@ class AndroidAudioOutputDeviceTest {
     }
 
     @Test
+    fun theClockIsFrozenAsSoonAsPauseReturns() = assertFrozenOncePaused(AudioStreamOptions())
+
+    @Test
+    fun theClockIsFrozenAsSoonAsPauseReturnsWithoutLatencyTuning() =
+        assertFrozenOncePaused(AudioStreamOptions(performanceMode = AudioPerformanceMode.None))
+
+    /** Pauses at different points of the platform's mixing period, and flushes on every other pause. */
+    private fun assertFrozenOncePaused(options: AudioStreamOptions) {
+        val output = AndroidAudioOutput(SAMPLE_RATE, options, SineRenderer(SAMPLE_RATE, TONE_HZ))
+        try {
+            output.start()
+            awaitFramesPlayed(output) { it > 0L }
+            val moved = (0 until FROZEN_PAUSES).map { round ->
+                SystemClock.sleep(QUICK_PLAY_MILLIS + round)
+                output.pause()
+                val paused = output.framesPlayed
+                if (round % 2 == 1) output.flush()
+                SystemClock.sleep(FROZEN_CHECK_MILLIS)
+                val late = output.framesPlayed - paused
+                output.resume()
+                awaitFramesPlayed(output) { it > paused }
+                late
+            }
+            Log.i(LOG_TAG, "frames played after pause() returned: $moved")
+            assertTrue(moved.all { it == 0L }, "frames played after pause() returned: $moved")
+        } finally {
+            output.stop()
+        }
+    }
+
+    @Test
     fun flushWhilePlayingOrPausedKeepsTheClockMovingForward() {
         val output = AndroidAudioOutput(SAMPLE_RATE, SineRenderer(SAMPLE_RATE, TONE_HZ))
         try {
@@ -529,6 +560,7 @@ class AndroidAudioOutputDeviceTest {
         const val POLL_MILLIS = 10L
         const val STALL_MILLIS = 300L
         const val STALL_FRAMES = STALL_MILLIS * SAMPLE_RATE / 1_000L
+        const val FROZEN_PAUSES = 20
         const val QUICK_RESUMES = 20
         const val QUICK_PAUSE_MILLIS = 50L
         const val QUICK_PLAY_MILLIS = 150L

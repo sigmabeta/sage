@@ -396,7 +396,7 @@ class AndroidAudioOutput(
                 } else {
                     LockSupport.parkNanos(waitNanos)
                 }
-                stream.framesRead = maxOf(stream.framesRead, stream.native { nativeFramesRead(handle) })
+                publishFramesRead()
                 if (System.nanoTime() - nextFactsAt >= 0) {
                     publishFacts(stream, handle)
                     // The callbacks still running into a pause may find the ring empty, which is no underrun.
@@ -426,6 +426,8 @@ class AndroidAudioOutput(
                 if (pause) {
                     stream.silence.underrunsReported(underruns())
                     stream.native { nativePause(handle) }
+                    // Before whoever asked is woken, so the clock they read is the one that stays.
+                    publishFramesRead()
                 } else {
                     prime()
                     stream.silence.underrunsIgnored(underruns())
@@ -449,6 +451,10 @@ class AndroidAudioOutput(
             stream.native { nativeFlush(handle) }
             prime()
             stream.silence.underrunsIgnored(underruns())
+        }
+
+        private fun publishFramesRead() {
+            stream.framesRead = maxOf(stream.framesRead, stream.native { nativeFramesRead(handle) })
         }
 
         private fun underruns(): Long = stream.native { nativeUnderrunFrames(handle) }

@@ -40,7 +40,9 @@ The desktop output is `javax.sound` in `:output-real`'s `jvmMain`, so this nativ
   in the requested layout; a stream that still opens with another channel count is closed and the
   open fails. Sample-rate conversion is `Medium` quality, or `None` when the options turn it off.
 - **Pause and flush.** `pause()` calls `requestPause()`, which keeps the device's buffer, and
-  `start()` resumes it. `flush()` only discards the ring; Oboe's own flush is not called, because
+  `start()` resumes it. On an AAudio stream that isn't MMAP, Android's mixer still plays one more period
+  after `requestPause()` returns (up to 32 ms on a slow tablet), so `pause()` waits half the device's
+  buffer, at least 24 ms, plus 8 ms, and at most 100 ms; the frames read then stand still. `flush()` only discards the ring; Oboe's own flush is not called, because
   AAudio counts flushed frames as read and the clock would jump.
 - **The clock and the facts.** Frames read come from the stream's `getFramesRead()` (Oboe scales it
   to the requested rate when it resamples). The facts are the stream's granted performance and
