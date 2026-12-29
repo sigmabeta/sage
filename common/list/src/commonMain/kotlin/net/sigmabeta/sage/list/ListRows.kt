@@ -11,8 +11,8 @@ import net.sigmabeta.sage.components.LoadingType
  * The standard loading rows for [operationName]: an optional section-header placeholder, then
  * [loadingItemCount] placeholders of [loadingType], either inline or inside a horizontal scroller.
  *
- * [checkForDupes] folds the scroller's own id back to its operation name, so the scroller and its
- * items stay keyed by [operationName] whatever the caller's operation names are.
+ * Every row's id derives from [operationName], so use a different name for each set of rows on a
+ * screen.
  */
 fun loadingRows(
     operationName: String,

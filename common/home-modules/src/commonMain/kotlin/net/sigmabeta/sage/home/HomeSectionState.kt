@@ -81,7 +81,7 @@ private fun HomeSectionState.scroller(items: ImmutableList<ListModel>): Horizont
         scrollingItems = items,
     )
 
-/** The initial slots for [modules], sorted by priority (stable for equal priorities). */
+/** The initial slot of each of these modules, sorted by priority (stable for equal priorities). */
 fun Iterable<HomeModule>.toSections(): ImmutableList<HomeSectionState> =
     sortedBy { it.priority }.map {
         HomeSectionState(
