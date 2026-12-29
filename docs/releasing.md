@@ -589,9 +589,10 @@ without whitespace, quotes or backslashes (kept exactly as written, not as a bas
 token follows `NIGHTLY_TOKEN`'s rules. Errors name the key, never the value. `NIGHTLY_TOKEN` is
 never printed, never in a process argument, and is passed to `curl` only through a private `-K`
 config file; `NIGHTLY_TELEMETRY_TOKEN` is never printed and goes only into the Installable builds'
-environment. The `NIGHTLY_APK_TASK` Gradle task must produce exactly one APK directly under
-`<module>/build/outputs/release-apks/` (the plain release variant, no flavour subdirectory such as
-`<variant>/`, and no ABI splits producing several APKs).
+environment. The `NIGHTLY_APK_TASK` Gradle task must produce exactly two APKs directly under
+`<module>/build/outputs/release-apks/`: one ending `-arm64-v8a.apk` and one ending `-x86_64.apk`,
+with no universal APK. Set `sageAndroidApp { abiApks = true }` in the app module; the task builds
+the plain release variant, with no flavour subdirectory such as `<variant>/`.
 
 The flow, in order:
 
@@ -617,13 +618,15 @@ The flow, in order:
    both keys the builds run with both Telemetry build variables unset, whatever the caller's
    environment holds; the Gate never sees them. The module directory is derived from the task:
    `:apps:android:collectReleaseApks` is module `apps/android`. An APK is discovered as
-   `<module>/build/outputs/release-apks/*.apk` and an RPM as
-   `<module>/build/compose/binaries/main/rpm/*.rpm`, or `main-release/rpm/*.rpm` when the task is a
-   release one such as `packageReleaseRpm`; each must match exactly one file. Files already there are
-   deleted just before the build, so an older package is never uploaded.
-   The APK task therefore has to produce one plain release APK directly in
-   `<module>/build/outputs/release-apks/`, not in a flavour subdirectory such as `<variant>/` and not
-   split per ABI into several APKs. A build or discovery failure reports a Failed Attempt and exits 1.
+   `<module>/build/outputs/release-apks/*.apk` and must be exactly two files, one ending
+   `-arm64-v8a.apk` and one ending `-x86_64.apk`; a missing ABI, an extra APK or a `-universal.apk`
+   fails the run with a message naming what was found and saying to set `abiApks = true`. An RPM is
+   discovered as `<module>/build/compose/binaries/main/rpm/*.rpm`, or `main-release/rpm/*.rpm` when
+   the task is a release one such as `packageReleaseRpm`, and must match exactly one file. Files
+   already there are deleted just before the build, so an older package is never uploaded.
+   The APK task therefore has to produce one plain release APK per ABI directly in
+   `<module>/build/outputs/release-apks/`, not in a flavour subdirectory such as `<variant>/`. A
+   build or discovery failure reports a Failed Attempt and exits 1.
 7. Build the changelog: when there was a previous Nightly, `git log --format=%s <previous>..<HEAD>`,
    one subject per line, newest first; otherwise it is empty. If the previous commit is unknown in
    this clone, the changelog is empty and a warning is printed. Empty lines are dropped and subjects
@@ -639,8 +642,9 @@ The HTTP contract, for an app `<app>` on a host `<host>`:
   `{"commit":"<sha>"}` or `{"commit":null}`. It is the previous Nightly's commit.
 - **`POST <host>/api/apps/<app>/nightlies`**, `Authorization: Bearer <token>`, multipart/form-data
   with a `metadata` part (plain form field, JSON
-  `{"date":"YYYY-MM-DD","commit":"<full sha>","changelog":["subject",...]}`) and one file part per
-  Installable, named `apk` or `rpm`, in configured order.
+  `{"date":"YYYY-MM-DD","commit":"<full sha>","changelog":["subject",...]}`), file parts
+  `apk-arm64-v8a` then `apk-x86_64` for an APK (never a plain `apk`) and `rpm` for an RPM, in
+  configured order.
   - `201` means the Nightly is published.
   - `409` whose body's `error` is `A Nightly already exists for that date` means today's Nightly is
     already published: print that and exit 0 **without** posting a Failed Attempt. An earlier run
@@ -668,7 +672,8 @@ host is reachable); 2 usage, configuration, dirty tree or precondition error bef
 
 #### One-off builds
 
-An app hosted outside GitHub can also build any commit on demand and upload it as a One-off Build:
+An app hosted outside GitHub can also build a commit on demand and upload it as a One-off Build. For
+an app with `APK` in `NIGHTLY_INSTALLABLES`, the commit must already set `abiApks = true`:
 
 ```sh
 scripts/oneoff.sh [--gate] <commit>
@@ -687,7 +692,8 @@ on every exit. `--gate` runs `NIGHTLY_GATE` first in that worktree without `SAGE
 the Telemetry build variables;
 each Installable is built there with `SAGE_NIGHTLY_DATE` as today's UTC `YYMMDD`, located exactly
 as for a Nightly, and uploaded to `POST <host>/api/apps/<app>/one-off-builds` with a `metadata`
-part `{"commit":"<full sha>"}` and one `apk`/`rpm` file part per Installable. `201` or `200`
+part `{"commit":"<full sha>"}` and the same file parts as a Nightly: `apk-arm64-v8a` and `apk-x86_64` for
+an APK, `rpm` for an RPM. `201` or `200`
 (an existing build for the commit replaced) succeeds. One-off failures are never reported as
 Nightly Failed Attempts, and nothing is ever posted to `/failed-attempts`. The 14-day retention
 lives on the host, not here.

@@ -18,6 +18,7 @@ NIGHTLY="$SCRIPTS/nightly.sh"
 TEMPLATE="$SCRIPTS/templates/nightly-entry-point.sh"
 APP_SH="$SCRIPTS/lib/app.sh"
 CONF_SH="$SCRIPTS/lib/nightly-conf.sh"
+INSTALLABLES_SH="$SCRIPTS/lib/installables.sh"
 
 TMP_LOGICAL="$(mktemp -d)"
 TMP="$(cd "$TMP_LOGICAL" && pwd -P)"   # physical: /var/folders is a symlink on macOS
@@ -63,6 +64,7 @@ fatal() { echo "FATAL: $*" >&2; exit 1; }
 [ -f "$TEMPLATE" ] || fatal "template not found: $TEMPLATE"
 [ -f "$APP_SH" ] || fatal "app library not found: $APP_SH"
 [ -f "$CONF_SH" ] || fatal "config library not found: $CONF_SH"
+[ -f "$INSTALLABLES_SH" ] || fatal "installables library not found: $INSTALLABLES_SH"
 
 mkdir -p "$TMP/bin"
 export PATH="$TMP/bin:$PATH"
@@ -208,6 +210,7 @@ make_app() {
   cp "$NIGHTLY" "$dir/sage/scripts/nightly.sh"
   cp "$APP_SH" "$dir/sage/scripts/lib/app.sh"
   cp "$CONF_SH" "$dir/sage/scripts/lib/nightly-conf.sh"
+  cp "$INSTALLABLES_SH" "$dir/sage/scripts/lib/installables.sh"
   cp -p "$TEMPLATE" "$dir/scripts/nightly.sh"
   chmod +x "$dir/scripts/nightly.sh" "$dir/sage/scripts/nightly.sh"
   echo "src" >"$dir/src/README"
@@ -249,11 +252,14 @@ if [ "$kind" = rpm ]; then
   if [ "$count" -ge 2 ]; then : >"$outdir/example-app-nightly-2-${SAGE_NIGHTLY_DATE}.rpm"; fi
 else
   outdir="$modpath/build/outputs/release-apks"
-  count="${FAKE_APK_COUNT:-1}"
   mkdir -p "$outdir"
-  apk1="${FAKE_APK_NAME:-app-${SAGE_NIGHTLY_DATE}.apk}"
-  if [ "$count" -ge 1 ]; then : >"$outdir/$apk1"; fi
-  if [ "$count" -ge 2 ]; then : >"$outdir/app-2-${SAGE_NIGHTLY_DATE}.apk"; fi
+  if [ "${FAKE_APK_ARM64:-1}" = 1 ]; then
+    : >"$outdir/${FAKE_APK_ARM64_NAME:-app-${SAGE_NIGHTLY_DATE}-arm64-v8a.apk}"
+  fi
+  if [ "${FAKE_APK_X86_64:-1}" = 1 ]; then
+    : >"$outdir/${FAKE_APK_X86_64_NAME:-app-${SAGE_NIGHTLY_DATE}-x86_64.apk}"
+  fi
+  if [ -n "${FAKE_APK_EXTRA_NAME:-}" ]; then : >"$outdir/$FAKE_APK_EXTRA_NAME"; fi
 fi
 exit 0
 GRADLE
@@ -292,7 +298,8 @@ reset_env() {
   export CURL_UPLOAD_BODY='{"ok":true}'
   export CURL_FAILED_STATUS=201
   export CURL_FAILED_BODY='{"ok":true}'
-  unset CURL_LAST_FAIL CURL_UPLOAD_FAIL CURL_FAILED_FAIL FAKE_GATE_FAIL FAKE_GATE_LEAVES FAKE_GRADLE_FAIL FAKE_APK_COUNT FAKE_RPM_COUNT FAKE_APK_NAME SAGE_NIGHTLY_DATE
+  unset CURL_LAST_FAIL CURL_UPLOAD_FAIL CURL_FAILED_FAIL FAKE_GATE_FAIL FAKE_GATE_LEAVES FAKE_GRADLE_FAIL FAKE_RPM_COUNT SAGE_NIGHTLY_DATE
+  unset FAKE_APK_ARM64 FAKE_APK_X86_64 FAKE_APK_ARM64_NAME FAKE_APK_X86_64_NAME FAKE_APK_EXTRA_NAME
   unset NIGHTLY_TELEMETRY_URL NIGHTLY_TELEMETRY_TOKEN SAGE_TELEMETRY_BUILD_URL SAGE_TELEMETRY_BUILD_TOKEN
   : >"$CURL_LOG"; : >"$CURL_AUTH_LOG"; : >"$GRADLE_LOG"; : >"$GATE_LOG"
 }
@@ -428,7 +435,8 @@ assert_rc "full run" 0
 assert_contains "full run: output names the app" "$OUT" "$APPNAME"
 assert_contains "full run: output names the date" "$OUT" "$DATE"
 assert_contains "full run: output names the short sha" "$OUT" "${HEAD:0:7}"
-assert_contains "full run: output names the APK" "$OUT" "app-${YYMMDD}.apk"
+assert_contains "full run: output names the arm64-v8a APK" "$OUT" "app-${YYMMDD}-arm64-v8a.apk"
+assert_contains "full run: output names the x86_64 APK" "$OUT" "app-${YYMMDD}-x86_64.apk"
 assert_contains "full run: output names the RPM" "$OUT" "example-app-nightly-${YYMMDD}.rpm"
 assert_no_token_output "full run"
 
@@ -448,9 +456,12 @@ assert_contains "full run: GET last-nightly-commit" "$C" "URL:$HOST/api/apps/$AP
 assert_contains "full run: POST nightlies" "$C" "URL:$HOST/api/apps/$APPNAME/nightlies"
 assert_contains "full run: metadata is empty changelog" "$C" "METADATA:{\"date\":\"$DATE\",\"commit\":\"$HEAD\",\"changelog\":[]}"
 assert_contains "full run: metadata part first" "$C" "FORM:metadata=<"
-assert_contains "full run: APK part" "$C" "FORM:apk=@$APP/apps/android/build/outputs/release-apks/app-${YYMMDD}.apk"
+assert_contains "full run: arm64-v8a APK part" "$C" "FORM:apk-arm64-v8a=@$APP/apps/android/build/outputs/release-apks/app-${YYMMDD}-arm64-v8a.apk"
+assert_contains "full run: x86_64 APK part" "$C" "FORM:apk-x86_64=@$APP/apps/android/build/outputs/release-apks/app-${YYMMDD}-x86_64.apk"
 assert_contains "full run: RPM part" "$C" "FORM:rpm=@$APP/apps/jvm/build/compose/binaries/main/rpm/example-app-nightly-${YYMMDD}.rpm"
-assert_order "full run: APK part before RPM part" "$CURL_LOG" "FORM:apk=@" "FORM:rpm=@"
+assert_order "full run: arm64-v8a APK part before x86_64 APK part" "$CURL_LOG" "FORM:apk-arm64-v8a=@" "FORM:apk-x86_64=@"
+assert_order "full run: x86_64 APK part before RPM part" "$CURL_LOG" "FORM:apk-x86_64=@" "FORM:rpm=@"
+assert_not_contains "full run: never a plain apk part" "$C" "FORM:apk=@"
 assert_not_contains "full run: token never in curl argv" "$C" "$TOKEN"
 assert_not_contains "full run: no Failed Attempt" "$C" "failed-attempts"
 assert_contains "full run: token in -K config" "$(cat "$CURL_AUTH_LOG")" "header = \"Authorization: Bearer $TOKEN\""
@@ -528,7 +539,7 @@ assert_eq "build failure: Failed Attempt posted once" "1" "$(grep -c 'URL:.*fail
 assert_no_token_output "build failure"
 
 # ============================================================================
-# 8. Artifact discovery: exactly one file per Installable
+# 8. Artifact discovery: RPM exactly one file, APK one per ABI (arm64-v8a, x86_64)
 # ============================================================================
 run_artifact_failure() { # run_artifact_failure <name> <conf> <gradle-env assignments...> <label>
   local name="$1" conf="$2" label="$3"
@@ -545,11 +556,29 @@ run_artifact_failure() { # run_artifact_failure <name> <conf> <gradle-env assign
   assert_no_token_output "$label"
 }
 
-run_artifact_failure "apk-zero" "$(conf_apk)" "zero APKs" FAKE_APK_COUNT=0
-run_artifact_failure "apk-two" "$(conf_apk)" "two APKs" FAKE_APK_COUNT=2
-run_artifact_failure "apk-semicolon" "$(conf_apk)" "APK path with semicolon" 'FAKE_APK_NAME=app;bad.apk'
+run_artifact_failure "apk-missing-arm64" "$(conf_apk)" "missing arm64-v8a APK" FAKE_APK_ARM64=0
+assert_contains "missing arm64-v8a APK: message names found" "$ERR" "found 1: app-${YYMMDD}-x86_64.apk"
+assert_contains "missing arm64-v8a APK: message says to set abiApks" "$ERR" "set abiApks = true"
+run_artifact_failure "apk-missing-x86-64" "$(conf_apk)" "missing x86_64 APK" FAKE_APK_X86_64=0
+assert_contains "missing x86_64 APK: message names found" "$ERR" "found 1: app-${YYMMDD}-arm64-v8a.apk"
+assert_contains "missing x86_64 APK: message says to set abiApks" "$ERR" "set abiApks = true"
+run_artifact_failure "apk-universal-only" "$(conf_apk)" "only a universal APK" FAKE_APK_ARM64=0 FAKE_APK_X86_64=0 "FAKE_APK_EXTRA_NAME=app-${YYMMDD}-universal.apk"
+assert_contains "only a universal APK: message names found" "$ERR" "found 1: app-${YYMMDD}-universal.apk"
+assert_contains "only a universal APK: message says to set abiApks" "$ERR" "set abiApks = true"
+run_artifact_failure "apk-none" "$(conf_apk)" "no APKs" FAKE_APK_ARM64=0 FAKE_APK_X86_64=0
+assert_contains "no APKs: message names none found" "$ERR" "found 0: none"
+assert_contains "no APKs: message says to set abiApks" "$ERR" "set abiApks = true"
+run_artifact_failure "apk-universal" "$(conf_apk)" "universal APK" "FAKE_APK_EXTRA_NAME=app-${YYMMDD}-universal.apk"
+assert_contains "universal APK: message names found" "$ERR" "app-${YYMMDD}-universal.apk"
+assert_contains "universal APK: message says to set abiApks" "$ERR" "set abiApks = true"
+run_artifact_failure "apk-extra" "$(conf_apk)" "extra APK" "FAKE_APK_EXTRA_NAME=app-extra-${YYMMDD}.apk"
+assert_contains "extra APK: message names found" "$ERR" "app-extra-${YYMMDD}.apk"
+assert_contains "extra APK: message says to set abiApks" "$ERR" "set abiApks = true"
+run_artifact_failure "apk-x86-not-x86-64" "$(conf_apk)" "x86 APK does not match x86_64" FAKE_APK_X86_64=0 "FAKE_APK_EXTRA_NAME=app-${YYMMDD}-x86.apk"
+assert_contains "x86 APK: message names x86 file" "$ERR" "app-${YYMMDD}-x86.apk"
+run_artifact_failure "apk-semicolon" "$(conf_apk)" "APK path with semicolon" 'FAKE_APK_ARM64_NAME=app;bad-arm64-v8a.apk'
 assert_contains "APK path with semicolon: clear message" "$ERR" "artifact path contains an unsafe character"
-run_artifact_failure "apk-quote" "$(conf_apk)" "APK path with double quote" 'FAKE_APK_NAME=app"bad.apk'
+run_artifact_failure "apk-quote" "$(conf_apk)" "APK path with double quote" 'FAKE_APK_ARM64_NAME=app"bad-arm64-v8a.apk'
 assert_contains "APK path with double quote: clear message" "$ERR" "artifact path contains an unsafe character"
 run_artifact_failure "rpm-zero" "$(conf_rpm)" "zero RPMs" FAKE_RPM_COUNT=0
 run_artifact_failure "rpm-two" "$(conf_rpm)" "two RPMs in module path wildcard" FAKE_RPM_COUNT=2

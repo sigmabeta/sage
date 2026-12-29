@@ -10,7 +10,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android library targets |
 | `sage.kmp.js` | `sage.kmp` modules the browser app consumes (opt-in JS/Node target) | none; when `-Psage.js=true`, adds a `js { nodejs() }` target, uses the system Node and gives its Mocha tests a 30 s timeout, otherwise a no-op |
 | `sage.compose.android` | Android library modules with Compose (alongside `sage.android`) | Compose compiler plugin, Compose BOM + `material3`/`foundation`/`runtime-tracing`/`ui-tooling-preview`, debug `ui-tooling`, `kotlinx-collections-immutable` |
-| `sage.android.app` | Android application modules | none; on request a [`build-info.properties` asset](#android-build-info) per variant, and a [Telemetry endpoint](#telemetry-endpoint) |
+| `sage.android.app` | Android application modules | none; on request a [`build-info.properties` asset](#android-build-info) per variant, a [Telemetry endpoint](#telemetry-endpoint), and [per-ABI APKs](#per-abi-apks) |
 | `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin + `buildFeatures.compose` |
 | `sage.android.benchmark` | Macrobenchmark (`com.android.test`) modules | none |
 | `sage.android.native` | Android library modules with C/C++ code built by CMake | same as `sage.android`; the [NDK, CMake and prefab](#what-sageandroidnative-configures) |
@@ -241,6 +241,22 @@ is not covered.
 
 `isShrinkResources = false` alone keeps R8. Because of the opt-out, `isShrinkResources = true` on an unminified build
 type is ignored, where AGP by itself would fail the build.
+
+### Per-ABI APKs
+
+`sage.android.app` can split every variant into one APK per ABI, arm64-v8a and x86_64, with no universal APK:
+
+```kotlin
+sageAndroidApp {
+    abiApks = true
+}
+```
+
+The default is off, which leaves a module's own `splits` block alone (an app may split for other ABIs or keep a
+universal APK). With `abiApks = true`, AGP's ABI split is reset to exactly those two ABIs and no universal APK, and
+`collect<Variant>Apks` writes one APK for each (`<prefix>-<versionName>-arm64-v8a.apk` and
+`<prefix>-<versionName>-x86_64.apk`; see [Release APKs](app-versioning.md#release-apks)). The nightly and one-off
+scripts require the two files and upload them as the `apk-arm64-v8a` and `apk-x86_64` parts.
 
 ### Android build info
 

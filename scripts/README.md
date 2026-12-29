@@ -19,7 +19,7 @@ wrapper around them.
 | `incremental-build-impact.sh [--repo <dir>] [--app …] [--task …] […]` | For each module an app compiles, how many compile tasks one ABI change to it re-runs. |
 | `build-timing.sh [--repo <dir>] [--discard <N>] [--record <N>] [--app-file <path>] [--sage-file <path>] <task>...` | Times full, configuration and optional incremental builds, then prints one `BUILD_TIMING` JSON line. See [`build-timing.md`](build-timing.md). |
 | `nightly.sh` | The shared nightly for an app hosted outside GitHub: runs the Gate, builds the Installables and uploads the Nightly. An app's entry point at `scripts/nightly.sh` runs this; settings are in `.sage/nightly.conf`. See [Releasing](../docs/releasing.md#nightlies-for-apps-hosted-outside-github). |
-| `oneoff.sh [--gate] <commit>` | Builds any commit of an app hosted outside GitHub in a temporary detached worktree and uploads it as a One-off Build. An app's entry point at `scripts/oneoff.sh` runs this; it reuses `.sage/nightly.conf` (no new keys). See [Releasing](../docs/releasing.md#one-off-builds). |
+| `oneoff.sh [--gate] <commit>` | Builds a commit of an app hosted outside GitHub in a temporary detached worktree and uploads it as a One-off Build. For an app with `APK` in `NIGHTLY_INSTALLABLES`, the commit must already set `abiApks = true`. An app's entry point at `scripts/oneoff.sh` runs this; it reuses `.sage/nightly.conf` (no new keys). See [Releasing](../docs/releasing.md#one-off-builds). |
 | `verify-lib.sh` | Sourced by an app's `verify.sh`; see [`verify-lib.md`](verify-lib.md). |
 
 Each prints its options with `--help` (except verify-lib.sh, which is sourced, not run). The worktree scripts are described in
@@ -187,7 +187,7 @@ NIGHTLY_GATE=scripts/ci/verify.sh
 | `NIGHTLY_HOST` | yes | Host base URL starting `http://` or `https://`; trailing `/`s are stripped | none |
 | `NIGHTLY_TOKEN` | yes | Bearer token for the host's write routes; never printed or put in a process argument | none |
 | `NIGHTLY_INSTALLABLES` | yes | Comma-separated list of `APK` and `RPM`; built and uploaded in that order | none |
-| `NIGHTLY_APK_TASK` | when `APK` is listed | Gradle task that builds the release APK set. It must produce exactly one APK directly under `<module>/build/outputs/release-apks/`: the plain release variant, with no flavour subdirectory such as `<variant>/` and no ABI splits producing several APKs. | none |
+| `NIGHTLY_APK_TASK` | when `APK` is listed | Gradle task that builds the release APK set. It must produce exactly two APKs directly under `<module>/build/outputs/release-apks/`, one ending `-arm64-v8a.apk` and one ending `-x86_64.apk`, with no universal APK (set `abiApks = true` in `sageAndroidApp`): the plain release variant, with no flavour subdirectory such as `<variant>/`. Uploaded as the parts `apk-arm64-v8a` then `apk-x86_64`. | none |
 | `NIGHTLY_RPM_TASK` | when `RPM` is listed | Compose's Gradle task that builds the RPM: `packageRpm`, or `packageReleaseRpm` for a shrunk one. The script looks in that task's own folder | none |
 | `NIGHTLY_GATE` | no | Gate script relative to the app root | `scripts/ci/verify.sh` |
 | `NIGHTLY_TELEMETRY_URL` | no, with `NIGHTLY_TELEMETRY_TOKEN` | Full `http://` or `https://` Telemetry URL passed to the Installable builds as `SAGE_TELEMETRY_BUILD_URL`, exactly as written | none |
