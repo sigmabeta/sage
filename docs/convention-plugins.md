@@ -188,6 +188,9 @@ The input follows Gradle's compile classpath rules: a changed function body in a
 code, and a changed declaration, a private one included, runs KSP again over the whole module. A module on none of
 these plugins does not get the input.
 
+The input matters for the JVM and Android targets only. For the others (JS, common metadata), KSP itself tracks the full
+content of the libraries, so any change to one of them runs KSP again.
+
 ## What the app and benchmark plugins configure
 
 `sage.android.app`, `sage.compose.android.app` and `sage.android.benchmark` set what an application and its

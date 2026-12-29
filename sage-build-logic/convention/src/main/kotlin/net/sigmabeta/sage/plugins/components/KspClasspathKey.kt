@@ -16,6 +16,10 @@ import org.gradle.kotlin.dsl.withType
  * Gradle's compile classpath normalization keeps that annotation and drops what no processor sees, such as function
  * bodies, so a change there still reuses the generated code. KSP doesn't know the input, so a change to it processes
  * the module's sources in full, which is needed: KSP would find no class in its summaries to process again.
+ *
+ * This matters for the JVM and Android targets only. For the others (JS, common metadata), whose libraries are klibs,
+ * KSP takes the libraries' full content as an input itself, and this normalization, which reads only class files, adds
+ * nothing.
  */
 internal fun Project.configureKspClasspathKey() {
     pluginManager.withPlugin("com.google.devtools.ksp") {
