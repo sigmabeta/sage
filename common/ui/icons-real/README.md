@@ -11,10 +11,17 @@ copies of the Material icons this module uses (from Compose Multiplatform's
 `Android`) and the handful of custom vectors that are not compared with the library.
 
 The module does **not** depend on `material-icons-extended` at runtime: the vectors
-it uses are copied into `icons/Ic*24dp.kt` with their upstream path data, name,
-viewport, size, fill and `autoMirror` unchanged. Each copied Material vector keeps
-its upstream copyright and Apache License 2.0 header (Android Open Source Project
-for the vectors from Compose's `material-icons` 1.7.3, Google LLC for the Material
+it uses are copied into `icons/Ic*24dp.kt`. All eight copied vectors keep their
+upstream path shape, size (24 dp), viewport dimensions (24×24, or 960×960 for the
+Material Symbols vector) and `autoMirror` (false), and all are renamed from the
+upstream icon name to the `Ic*` extension property. Of the seven Material icons
+1.7.3 copies, five keep their upstream path data and black fill; `IcAlbum24dp`
+and `IcDescription24dp` keep the path data but use SAGE's `#FF999999` fill instead
+of black. The Material Symbols `cloud_download` copy keeps the black fill; its
+path is translated by +960 in y into the 0..960 viewport, with relative curves
+written as absolute `quadTo`s (the same shape). Each copied vector keeps its
+upstream copyright and Apache License 2.0 header (Android Open Source Project for
+the vectors from Compose's `material-icons` 1.7.3, Google LLC for the Material
 Symbols one), and each is marked as modified for SAGE. The full licence text is in
 [LICENSE-APACHE-2.0.txt](LICENSE-APACHE-2.0.txt); it covers only the vectors copied
 from Material icons and Material Symbols, not the rest of SAGE. The library is a
@@ -23,23 +30,29 @@ equals the library vector it was copied from.
 
 ## Custom vectors and their sources
 
-The icons the library test exempts from comparison, with their sources:
+The icons the library test exempts from comparison, with their sources and what
+differs from the source:
 
-| Icon | Vector file | Source |
-|---|---|---|
-| `Icon.Album` | `IcAlbum24dp.kt` | Material icons 1.7.3 `Filled.Album` path data; fill differs |
-| `Icon.CrossOut` | `IcCrossOut24dp.kt` | Original SAGE vector: a line and an offset halo |
-| `Icon.CrossOutError` | `IcCrossOutError24dp.kt` | Original SAGE vector: a line and an offset halo |
-| `Icon.CrossOutMenu` | `IcCrossOutMenu24dp.kt` | Original SAGE vector: a line and an offset halo |
-| `Icon.Description` | `IcDescription24dp.kt` | Material icons 1.7.3 `Filled.Description` path data; fill differs |
-| `Icon.Difficulty` | `IcBarChart24dp.kt` | Material icons 1.7.3 `Filled.BarChart` |
-| `Icon.FavoriteEmpty` | `IcFavoriteEmpty.kt` | Original SAGE vector: an outlined jam bottle |
-| `Icon.FavoriteFilled` | `IcFavoriteFilled.kt` | Original SAGE vector: a filled jam bottle |
-| `Icon.Minus` | `IcRemove24dp.kt` | Material icons 1.7.3 `Filled.Remove` |
-| `Icon.OfflineFilled` | `IcCloudDone24dp.kt` | Material icons 1.7.3 `Filled.CloudDone` |
-| `Icon.OfflineOutline` | `IcCloudDownloadOutline24dp.kt` | Material Symbols Outlined `cloud_download`, 24px |
-| `Icon.SearchYoutube` | `IcPlayCircleFilled24.kt` | Material icons 1.7.3 `Filled.PlayCircleFilled` |
-| `Icon.Tag` | `IcTagBlack24dp.kt` | Material icons 1.7.3 `Filled.LocalOffer` |
+| Icon | Vector file | Source | Differs from source |
+|---|---|---|---|
+| `Icon.Album` | `IcAlbum24dp.kt` | Material icons 1.7.3 `Filled.Album` | Name; fill (`#FF999999` vs black); unused stroke defaults |
+| `Icon.CrossOut` | `IcCrossOut24dp.kt` | Original SAGE vector: a line and an offset halo | — |
+| `Icon.CrossOutError` | `IcCrossOutError24dp.kt` | Original SAGE vector: a line and an offset halo | — |
+| `Icon.CrossOutMenu` | `IcCrossOutMenu24dp.kt` | Original SAGE vector: a line and an offset halo | — |
+| `Icon.Description` | `IcDescription24dp.kt` | Material icons 1.7.3 `Filled.Description` | Name; fill (`#FF999999` vs black); unused stroke defaults |
+| `Icon.Difficulty` | `IcBarChart24dp.kt` | Material icons 1.7.3 `Filled.BarChart` | Name; unused stroke defaults |
+| `Icon.FavoriteEmpty` | `IcFavoriteEmpty.kt` | Original SAGE vector: an outlined jam bottle | — |
+| `Icon.FavoriteFilled` | `IcFavoriteFilled.kt` | Original SAGE vector: a filled jam bottle | — |
+| `Icon.Minus` | `IcRemove24dp.kt` | Material icons 1.7.3 `Filled.Remove` | Name; unused stroke defaults |
+| `Icon.OfflineFilled` | `IcCloudDone24dp.kt` | Material icons 1.7.3 `Filled.CloudDone` | Name; unused stroke defaults |
+| `Icon.OfflineOutline` | `IcCloudDownloadOutline24dp.kt` | Material Symbols Outlined `cloud_download`, 24px | Name; path translated +960 in y and relative curves made absolute (same shape) |
+| `Icon.SearchYoutube` | `IcPlayCircleFilled24.kt` | Material icons 1.7.3 `Filled.PlayCircleFilled` | Name; unused stroke defaults |
+| `Icon.Tag` | `IcTagBlack24dp.kt` | Material icons 1.7.3 `Filled.LocalOffer` | Name; unused stroke defaults |
+
+The seven Material icons 1.7.3 copies set their fill-only path defaults
+(`stroke = null`, `strokeLineWidth = 0`, Miter join, miter limit 4) rather than
+`materialPath`'s unused stroke defaults (width 1, Bevel join, limit 1); the drawn
+paths are unchanged.
 
 ## Contents
 
