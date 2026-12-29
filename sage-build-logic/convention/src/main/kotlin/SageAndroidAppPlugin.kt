@@ -9,6 +9,7 @@ import net.sigmabeta.sage.plugins.buildinfo.overrideDefaults
 import net.sigmabeta.sage.plugins.components.configureCollectReleaseApksTask
 import net.sigmabeta.sage.plugins.components.configureKotlinAndroidApp
 import net.sigmabeta.sage.plugins.components.configurePrintApksTask
+import net.sigmabeta.sage.plugins.components.failOnEmptyConnectedDeviceTests
 import net.sigmabeta.sage.plugins.telemetry.TelemetryEndpointSettings
 import net.sigmabeta.sage.plugins.versioning.configureStandardAppVersioning
 import org.gradle.api.Plugin
@@ -87,6 +88,7 @@ class SageAndroidAppPlugin : Plugin<Project> {
             }
 
             configureStandardAppVersioning()
+            failOnEmptyConnectedDeviceTests()
 
             extensions.configure<ApplicationAndroidComponentsExtension> {
                 configureCollectReleaseApksTask(this)

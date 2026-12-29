@@ -49,6 +49,22 @@ name contains a `:`. Windows refuses that as a file name, so a JVM compile on Wi
 With `-Psage.android.skipNative=true`, `sage.android`, `sage.android.app` and `sage.android.benchmark` leave the NDK
 unset, removing that pin from every module.
 
+## Connected device tests fail when no test ran
+
+Every connected device test task (`connected<Variant>AndroidTest` from `sage.android`,
+`sage.android.app` and `sage.android.benchmark`, and `connectedAndroidDeviceTest` from `sage.kmp`)
+fails unless its JUnit results report at least one executed test. AGP 9.5.3 otherwise returns
+success when the test APK cannot be installed (the engine logs `AndroidTestRunner failed` but
+writes an exit code of `0` and an empty result) or when an instrumentation filter matches nothing.
+
+A module with no device test classes is unaffected: AGP skips the task as before. In a module that
+does have device tests, a filter that matches nothing (for example
+`-Pandroid.testInstrumentationRunnerArguments.package=...` or a class filter that rejects every
+test) fails that module's task with a message naming the task and saying the test APK may have
+failed to install or the filter matched no tests. A multi-module filtered run therefore fails
+every module whose device test classes exist but whose filter selected none; run the module the
+filter targets, or use a filter each module's tests satisfy.
+
 ## What `sage.android.native` configures
 
 Everything `sage.android` does, plus the native build of a library module's C/C++ code:
