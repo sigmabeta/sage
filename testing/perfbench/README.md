@@ -98,12 +98,13 @@ screen) is named with the benchmark's own reason and fails the axis, but the oth
 `build/perfbench-device/<axis>/last-run.log`. Device label = `<model>-<abi>` with characters outside
 `[A-Za-z0-9._-]` as `_`.
 
-**Leftovers:** before measuring a phone (a plain run or `--serial`), the script clears what an
-interrupted earlier run left on that phone: a leftover macrobenchmark wrapper script or trace
-recording is stopped, its trace server ended, and `/data/misc/perfetto-traces/trace_output.pb`
-deleted. Only the benchmark's own files are touched; the system `traced` services and unrelated
-traces are left alone. The cleanup is best effort and never fails the run: it is given up on after
-20 seconds. When it removed something it prints `==> Cleaned up leftovers on <label> (<serial>): …`.
+**Leftovers:** before measuring a phone (a plain run or `--serial`), the script wakes and unlocks
+it, then clears what an interrupted earlier run left on that phone: a leftover macrobenchmark
+wrapper script or trace recording is stopped, its trace server ended, and
+`/data/misc/perfetto-traces/trace_output.pb` deleted. Only the benchmark's own files are touched;
+the system `traced` services and unrelated traces are left alone. Both steps are best effort and
+never fail the run: each is given up on after 20 seconds, and a phone that does not answer is named.
+When it removed something it prints `==> Cleaned up leftovers on <label> (<serial>): …`.
 
 ### Instrumentation arguments (contract with the device library)
 

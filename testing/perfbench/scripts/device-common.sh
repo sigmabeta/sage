@@ -64,11 +64,12 @@
 # build/perfbench-device/<axis>/current/<label>/results-<axis>.json. It measures and reports; it does
 # not judge the numbers. Each device with a document gets one `<label>  measured` line.
 #
-# Before measuring a phone (in a plain run or with --serial), the script removes what an interrupted
-# earlier run left on it: a leftover macrobenchmark wrapper script or trace recording, its trace
-# server, and the stale perfetto trace file /data/misc/perfetto-traces/trace_output.pb. Only the
-# benchmark's own files are touched; the system traced services and unrelated traces are left alone.
-# The cleanup is best effort and never fails the run: it is given up on after 20 seconds, and what was
+# Before measuring a phone (in a plain run or with --serial), the script wakes and unlocks it, then
+# removes what an interrupted earlier run left on it: a leftover macrobenchmark wrapper script or
+# trace recording, its trace server, and the stale perfetto trace file
+# /data/misc/perfetto-traces/trace_output.pb. Only the benchmark's own files are touched; the system
+# traced services and unrelated traces are left alone. Both steps are best effort and never fail the
+# run: each is given up on after 20 seconds, a phone that does not answer is named, and what was
 # removed is printed.
 #
 # One phone at a time, without Gradle. The run above waits for the slowest phone. Two modes split it, so
@@ -947,8 +948,9 @@ measure_serial() {
   esac
   say "${B}On-device $AXIS benchmark${Z} — 1 device(s): $SERIAL"
 
-  ready_phone "$SERIAL" &
-  wait $!
+  within "$PHONE_LIMIT" ready_phone "$SERIAL" &
+  wait $! ||
+    say "${Y}warning:${Z} $label did not answer in time while being made ready"
   # AGP removes both apps when its tests end, so its next run is a fresh install. A run that was killed
   # leaves them, perhaps still running: an update would keep the old app's data and compiled code. They are
   # stopped first, so that they start nothing more once the leftovers are gone.
@@ -1128,7 +1130,8 @@ benchmark_device_main() {
   local s cleanup
   while IFS= read -r s; do
     [ -n "$s" ] || continue
-    ready_phone "$s"
+    within "$PHONE_LIMIT" ready_phone "$s" ||
+      flag "$s did not answer in time while being made ready"
     cleanup="$(within "$PHONE_LIMIT" clean_leftovers "$s")"
     [ -z "$cleanup" ] || echo "$cleanup"
   done <<<"$online"

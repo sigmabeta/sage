@@ -103,6 +103,34 @@ run_wrapper() {
   OUTPUT="$(printf '%s\n' "$OUTPUT" | sed "s#$CASE_DIR#<CASE>#g")"
 }
 
+# run_wrapper_within <seconds> <args…>: like run_wrapper, but kills the wrapper's process group if it
+# takes longer, so a hang fails the case instead of the whole test run. RC is 124 on timeout.
+run_wrapper_within() {
+  local limit="$1" log="$CASE_DIR/out.log" began=$SECONDS pid
+  shift
+  : >"$log"
+  set -m
+  (cd "$CASE_DIR" && PATH="$CASE_DIR/bin:$PATH" exec /bin/bash "$ROOT/scripts/benchmark/device-ui.sh" "$@" \
+    2>&1 </dev/null) >"$log" 2>&1 &
+  pid=$!
+  set +m
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ $((SECONDS - began)) -ge "$limit" ]; then
+      kill -TERM -- "-$pid" 2>/dev/null
+      sleep 0.2
+      kill -KILL -- "-$pid" 2>/dev/null
+      wait "$pid" 2>/dev/null
+      RC=124
+      OUTPUT="$(sed "s#$CASE_DIR#<CASE>#g" "$log")"
+      return 0
+    fi
+    sleep 0.1
+  done
+  wait "$pid"
+  RC=$?
+  OUTPUT="$(sed "s#$CASE_DIR#<CASE>#g" "$log")"
+}
+
 files_listing() {
   (cd "$CASE_DIR" && find app/build app/benchmark -type f 2>/dev/null | LC_ALL=C sort)
 }
@@ -287,6 +315,21 @@ TOOK=$((SECONDS - TOOK))
 assert_eq "full run with a stalled cleanup exit" 0 "$RC"
 if [ "$TOOK" -lt 15 ]; then ok; else bad "full run with a stalled cleanup: took $TOOK s"; fi
 assert_contains "full run with a stalled cleanup still measures" "$OUTPUT" "measured the ui axis on 1 device(s)"
+
+# A phone whose adb stops answering while it is made ready must not hang the run; it gets the outcome of
+# any unusable phone (no result, the run fails).
+new_case stalled_ready_phone_does_not_hang
+one_phone
+STUB_RESULT_SERIALS=""; export STUB_RESULT_SERIALS
+echo 'KEYCODE_WAKEUP' >"$STUB_DIR/dev/FAKE0001/hang"
+TOOK=$SECONDS
+run_wrapper_within 12
+TOOK=$((SECONDS - TOOK))
+assert_eq "full run with a stalled phone exit" 1 "$RC"
+if [ "$TOOK" -lt 12 ]; then ok; else bad "full run with a stalled phone: took $TOOK s"; fi
+assert_contains "stalled phone is named" "$OUTPUT" "FAKE0001 did not answer in time"
+assert_contains "stalled phone: no result flag" "$OUTPUT" "flag: $BASE_LABEL: no ui result"
+assert_contains "stalled phone: the verdict" "$OUTPUT" "x no ui result from $BASE_LABEL"
 
 # -- a single scenario never touches the full run's artifacts -----------------
 new_case single_scenario

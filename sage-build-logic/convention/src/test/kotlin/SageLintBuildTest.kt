@@ -1,5 +1,6 @@
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.UnexpectedBuildSuccess
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -143,7 +144,28 @@ class SageLintBuildTest {
 
     private fun lint(): BuildResult = runner(":app:lintDebug").build()
 
-    private fun failingLint(): BuildResult = runner(":app:lintDebug").buildAndFail()
+    private fun failingLint(): BuildResult = try {
+        runner(":app:lintDebug").buildAndFail()
+    } catch (e: UnexpectedBuildSuccess) {
+        throw AssertionError(controlPassedMessage(e.buildResult), e)
+    }
+
+    /** What a control build that passed unexpectedly left behind, so its next occurrence explains itself. */
+    private fun controlPassedMessage(result: BuildResult): String {
+        val configs = listOf("app/lint.xml", "app/empty-lint.xml", ".gradle/sage/sage-lint.xml")
+            .joinToString("\n") { path ->
+                "${if (File(dir, path).isFile) "present" else "absent"}: $path"
+            }
+        return buildString {
+            appendLine("The control lint build passed when it should have failed.")
+            appendLine("Build output:")
+            appendLine(result.output)
+            appendLine("Lint configuration files:")
+            appendLine(configs)
+            appendLine("app/build.gradle.kts:")
+            append(File(dir, "app/build.gradle.kts").readText())
+        }
+    }
 
     private fun BuildResult.reports(issue: String): Boolean = "[$issue]" in output
 
