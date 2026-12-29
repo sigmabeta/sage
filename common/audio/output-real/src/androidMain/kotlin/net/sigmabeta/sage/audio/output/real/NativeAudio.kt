@@ -50,6 +50,12 @@ internal object NativeAudio {
     external fun nativeFramesRead(handle: Long): Long
 
     /**
+     * Frames of silence the stream has played because the ring was empty. Only grows; includes the
+     * silence around a pause or a flush.
+     */
+    external fun nativeUnderrunFrames(handle: Long): Long
+
+    /**
      * Writes the stream's facts into [out] (five entries): performance mode, sharing mode, frames
      * per burst, latency in milliseconds and channel count. See [AndroidAudioOutput] for the codes.
      */

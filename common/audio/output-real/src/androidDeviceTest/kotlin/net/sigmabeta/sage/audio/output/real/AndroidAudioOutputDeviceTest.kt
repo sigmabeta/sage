@@ -319,6 +319,93 @@ class AndroidAudioOutputDeviceTest {
         assertEquals(0, heard.get())
     }
 
+    @Test
+    fun aRendererThatReturnsShortRaisesTheShortfallCountAndWarns() {
+        val short = AtomicBoolean(false)
+        val warnings = LinkedBlockingQueue<Pair<String, String>>()
+        val sine = SineRenderer(SAMPLE_RATE, TONE_HZ)
+        val output = AndroidAudioOutput(SAMPLE_RATE) { buffer, frames ->
+            sine.render(buffer, if (short.get()) frames / 2 else frames)
+        }
+        output.warn = { warnings += it to Thread.currentThread().name }
+        try {
+            output.start()
+            SystemClock.sleep(PLAY_MILLIS)
+            assertEquals(0L, output.streamFacts.shortfallFrames, "a renderer that fills every window adds nothing")
+            assertTrue(warnings.isEmpty(), "$warnings")
+
+            short.set(true)
+            // Half of every window is missing, so the warning's 250 ms add up in half a second.
+            val (message, thread) = assertNotNull(warnings.poll(CLOCK_DEADLINE_MILLIS, TimeUnit.MILLISECONDS))
+            Log.i(LOG_TAG, "warned: $message")
+            assertEquals(RENDER_THREAD_NAME, thread)
+            assertTrue(output.streamFacts.shortfallFrames > 0L)
+            assertTrue(warnings.isEmpty(), "one warning per interval: $warnings")
+
+            output.stop()
+            assertEquals(0L, output.streamFacts.shortfallFrames, "the count belongs to the open stream")
+        } finally {
+            output.stop()
+        }
+    }
+
+    @Test
+    fun aLateRendererRaisesTheUnderrunCountButNotTheShortfall() {
+        val stall = AtomicBoolean(false)
+        val sine = SineRenderer(SAMPLE_RATE, TONE_HZ)
+        val output = AndroidAudioOutput(SAMPLE_RATE) { buffer, frames ->
+            if (stall.getAndSet(false)) SystemClock.sleep(STALL_MILLIS)
+            sine.render(buffer, frames)
+        }
+        try {
+            output.start()
+            awaitFramesPlayed(output) { it > 0L }
+            stall.set(true)
+            awaitCondition { (output.streamFacts.underrunFrames ?: 0L) >= STALL_FRAMES / 2 }
+
+            val facts = output.streamFacts
+            assertTrue((facts.underrunFrames ?: 0L) >= STALL_FRAMES / 2, "the stall was heard: $facts")
+            assertEquals(0L, facts.shortfallFrames)
+        } finally {
+            output.stop()
+        }
+    }
+
+    @Test
+    fun theSilenceWhileAFlushRefillsIsNotAnUnderrun() {
+        val flush = AtomicBoolean(false)
+        val refilled = CountDownLatch(1)
+        val sine = SineRenderer(SAMPLE_RATE, TONE_HZ)
+        lateinit var output: AndroidAudioOutput
+        // Render-thread only: the render after the one that asked for the flush is the refill's first.
+        var isRefilling = false
+        output = AndroidAudioOutput(SAMPLE_RATE) { buffer, frames ->
+            if (isRefilling) {
+                SystemClock.sleep(STALL_MILLIS)
+                isRefilling = false
+                refilled.countDown()
+            }
+            if (flush.getAndSet(false)) {
+                output.flush()
+                isRefilling = true
+            }
+            sine.render(buffer, frames)
+        }
+        try {
+            output.start()
+            awaitFramesPlayed(output) { it > 0L }
+            flush.set(true)
+            assertTrue(refilled.await(CLOCK_DEADLINE_MILLIS, TimeUnit.MILLISECONDS), "the flush refilled the ring")
+            // Past the next refresh of the count.
+            SystemClock.sleep(PLAY_MILLIS)
+
+            val underrun = output.streamFacts.underrunFrames ?: 0L
+            assertTrue(underrun < STALL_FRAMES / 2, "the refill counted as an underrun: $underrun")
+        } finally {
+            output.stop()
+        }
+    }
+
     private fun awaitCondition(condition: () -> Boolean) {
         val deadline = SystemClock.elapsedRealtime() + CLOCK_DEADLINE_MILLIS
         while (!condition() && SystemClock.elapsedRealtime() < deadline) {
@@ -396,6 +483,8 @@ class AndroidAudioOutputDeviceTest {
         const val SETTLE_MILLIS = 200L
         const val CLOCK_DEADLINE_MILLIS = 3_000L
         const val POLL_MILLIS = 10L
+        const val STALL_MILLIS = 300L
+        const val STALL_FRAMES = STALL_MILLIS * SAMPLE_RATE / 1_000L
         const val STATUS_IN_PROGRESS = 2
         const val LOG_TAG = "SageAudioOutput"
         const val RENDER_THREAD_NAME = "sage-audio-output"

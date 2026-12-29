@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.LockSupport
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.time.TimeSource
 
 /**
  * The Android [AudioOutput]: an Oboe stream (interleaved float, low latency and exclusive by
@@ -44,6 +45,10 @@ import kotlin.concurrent.withLock
  * so the renderer is never called from two threads at once. After [start] has returned, a renderer
  * exception or a stream error (a disconnect, say) is logged on the render thread, which stops
  * feeding, closes the stream and tells the [AudioOutputErrorListener].
+ *
+ * The silence added after short renders counts in [AudioStreamFacts.shortfallFrames] and the silence
+ * Oboe's callback plays from an empty ring in [AudioStreamFacts.underrunFrames]; the render thread logs
+ * a warning when they keep growing.
  */
 class AndroidAudioOutput(
     override val sampleRate: Int,
@@ -93,6 +98,12 @@ class AndroidAudioOutput(
         if (options.sampleRateConversion) 1 else 0,
     )
 
+    /** Test hook: the time the warning about a renderer that runs short is limited by. */
+    internal var timeSource: TimeSource = TimeSource.Monotonic
+
+    /** Test hook: where that warning goes. Called on the render thread. */
+    internal var warn: (String) -> Unit = { Log.w(LOG_TAG, it) }
+
     /** Names of the threads that made native calls, for the confinement test. */
     private val nativeCallers: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
 
@@ -107,14 +118,18 @@ class AndroidAudioOutput(
         get() {
             val open = synchronized(stateLock) { activeStream }
             val granted = open?.granted ?: return requestedFacts
-            return granted.copy(latencyMillis = open.latencyMillis)
+            return granted.copy(
+                latencyMillis = open.latencyMillis,
+                shortfallFrames = open.silence.shortfallFrames,
+                underrunFrames = open.silence.underrunFrames,
+            )
         }
 
     override fun start() {
         lifecycleLock.withLock {
             if (synchronized(stateLock) { activeStream } != null) return
             awaitPreviousWorker()
-            val stream = Stream()
+            val stream = Stream(SilenceMeter(sampleRate, timeSource, warn))
             val worker = Thread({ runStream(stream) }, THREAD_NAME)
             worker.isDaemon = true
             stream.thread = worker
@@ -356,6 +371,7 @@ class AndroidAudioOutput(
          */
         fun prime() {
             var queued = stream.native { nativeQueuedFrames(handle) }
+            stream.silence.restarted(primingFrames = target - queued)
             while (queued < target && stream.running) {
                 val added = renderInto(minOf(burst, target - queued))
                 // Cannot happen with one writer and target <= capacity; stops a spin if it ever does.
@@ -383,6 +399,9 @@ class AndroidAudioOutput(
                 stream.framesRead = maxOf(stream.framesRead, stream.native { nativeFramesRead(handle) })
                 if (System.nanoTime() - nextFactsAt >= 0) {
                     publishFacts(stream, handle)
+                    // The callbacks still running into a pause may find the ring empty, which is no underrun.
+                    if (!stream.pauseApplied) stream.silence.underrunsReported(underruns())
+                    stream.silence.warnIfGrowing()
                     nextFactsAt = System.nanoTime() + FACTS_REFRESH_NANOS
                 }
                 error = pendingError()
@@ -405,9 +424,11 @@ class AndroidAudioOutput(
             val pause = stream.pauseRequested
             if (pause != stream.pauseApplied) {
                 if (pause) {
+                    stream.silence.underrunsReported(underruns())
                     stream.native { nativePause(handle) }
                 } else {
                     prime()
+                    stream.silence.underrunsIgnored(underruns())
                     stream.native { nativeStart(handle) }
                 }
                 stream.pauseApplied = pause
@@ -415,13 +436,22 @@ class AndroidAudioOutput(
             }
             val flushes = stream.flushRequests.get()
             if (flushes != stream.flushesApplied) {
-                stream.native { nativeFlush(handle) }
                 // A paused stream primes when it resumes.
-                if (!stream.pauseApplied) prime()
+                if (stream.pauseApplied) stream.native { nativeFlush(handle) } else flushPlaying()
                 stream.flushesApplied = flushes
                 stream.acknowledge()
             }
         }
+
+        /** Empties the ring and fills it again, leaving out the silence played in between. */
+        private fun flushPlaying() {
+            stream.silence.underrunsReported(underruns())
+            stream.native { nativeFlush(handle) }
+            prime()
+            stream.silence.underrunsIgnored(underruns())
+        }
+
+        private fun underruns(): Long = stream.native { nativeUnderrunFrames(handle) }
 
         /**
          * Renders [frames] frames (silence after a short render) and writes them. Only this thread
@@ -431,6 +461,7 @@ class AndroidAudioOutput(
             inRenderer = true
             val written = renderer.render(buffer, frames).coerceIn(0, frames)
             inRenderer = false
+            stream.silence.rendered(frames, written)
             if (written < frames) buffer.fill(SILENCE, written * channels, frames * channels)
             return stream.native { nativeWrite(handle, buffer, frames) }
         }
@@ -495,7 +526,7 @@ class AndroidAudioOutput(
      * than on the output, so a restart can open a new stream while an old thread is still closing its
      * own, and an old thread only ever writes its own stream.
      */
-    private class Stream {
+    private class Stream(val silence: SilenceMeter) {
         @Volatile
         var running = true
 
