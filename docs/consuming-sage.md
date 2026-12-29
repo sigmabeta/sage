@@ -166,6 +166,22 @@ use `verify-lib`. If one job needs a larger heap, lower its concurrency instead 
 command-line override. Change the values only in SAGE's root `gradle.properties`; apps copy them on their
 next SAGE bump, and the check fails until they do.
 
+### Release class names after R8
+
+An app that sends Telemetry should keep its first-party class names in the release mapping: SAGE's
+`StackTagHatchet` turns a class name into a log tag for error events and crash reports, and R8 renames
+any class its keep rule does not cover. Add the keep rules to the app's `proguard-rules.pro` as
+[`common/telemetry/README.md`](../common/telemetry/README.md#class-names-in-a-minified-app) explains,
+then have the release build check the mapping with:
+
+```sh
+sage/scripts/check-r8-keepnames.sh --package <app-package-prefix>. <mapping.txt[.gz]>...
+```
+
+Run it from the `verify.sh` task that builds the release APKs, after the build succeeds, and from the
+CI job that builds the release APKs after it uploads the mapping. The command and examples are in
+[`scripts/check-r8-keepnames.md`](../scripts/check-r8-keepnames.md).
+
 ### Parallel IDE sync
 
 An app that sets `org.gradle.parallel=true` also sets this in its root `gradle.properties`:

@@ -1,5 +1,7 @@
 package net.sigmabeta.sage.plugins.desktop
 
+import net.sigmabeta.sage.plugins.components.WriteBundledResourceTask
+import net.sigmabeta.sage.plugins.components.bundledResourceText
 import org.gradle.api.DefaultTask
 import org.gradle.api.Project
 import org.gradle.api.file.ConfigurableFileCollection
@@ -51,23 +53,10 @@ private const val SERVICES_DIRECTORY = "META-INF/services"
 
 /** The ProGuard rules SAGE ships for every desktop app, bundled with the build logic as a resource. */
 internal object SageProguardRules {
-    private const val RESOURCE = "/net/sigmabeta/sage/desktop/sage-desktop-app-rules.pro"
+    const val RESOURCE = "/net/sigmabeta/sage/desktop/sage-desktop-app-rules.pro"
+    const val MISSING = "SAGE's shared ProGuard rules are missing from the build logic"
 
-    fun text(): String = requireNotNull(SageProguardRules::class.java.getResourceAsStream(RESOURCE)) {
-        "SAGE's shared ProGuard rules are missing from the build logic: $RESOURCE"
-    }.use { it.readBytes().toString(Charsets.UTF_8) }
-}
-
-/** Writes the shared rules to a file, because ProGuard reads files and the bundled copy lives in the build-logic jar. */
-@CacheableTask
-internal abstract class SageProguardRulesTask : DefaultTask() {
-    @get:OutputFile
-    abstract val outputFile: RegularFileProperty
-
-    @TaskAction
-    fun write() {
-        outputFile.get().asFile.writeText(SageProguardRules.text())
-    }
+    fun text(): String = bundledResourceText(RESOURCE, MISSING)
 }
 
 /**
@@ -244,8 +233,10 @@ internal fun Project.configureDesktopReleaseShrinking(optimize: Provider<Boolean
         val proguard = tasks.named(name, AbstractProguardTask::class.java)
         val generated = layout.buildDirectory.dir("generated/sage/proguard")
 
-        val sharedRules = tasks.register<SageProguardRulesTask>(SHARED_PROGUARD_RULES_TASK) {
+        val sharedRules = tasks.register<WriteBundledResourceTask>(SHARED_PROGUARD_RULES_TASK) {
             description = "Writes SAGE's shared ProGuard rules, which the release packages use."
+            resource.set(SageProguardRules.RESOURCE)
+            missingMessage.set(SageProguardRules.MISSING)
             outputFile.set(generated.map { it.file("sage-desktop-app-rules.pro") })
         }
         val libraryRules = tasks.register<CollectLibraryProguardRules>(LIBRARY_PROGUARD_RULES_TASK) {

@@ -2,12 +2,9 @@ package net.sigmabeta.sage.plugins.android
 
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
-import org.gradle.api.DefaultTask
+import net.sigmabeta.sage.plugins.components.WriteBundledResourceTask
+import net.sigmabeta.sage.plugins.components.bundledResourceText
 import org.gradle.api.Project
-import org.gradle.api.file.RegularFileProperty
-import org.gradle.api.tasks.CacheableTask
-import org.gradle.api.tasks.OutputFile
-import org.gradle.api.tasks.TaskAction
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.register
 
@@ -19,23 +16,10 @@ const val SHARED_R8_RULES_TASK = "generateSageR8Rules"
 
 /** The R8 rules SAGE ships for every app, bundled with the build logic as a resource. */
 internal object SageR8Rules {
-    private const val RESOURCE = "/net/sigmabeta/sage/r8/sage-android-app-rules.pro"
+    const val RESOURCE = "/net/sigmabeta/sage/r8/sage-android-app-rules.pro"
+    const val MISSING = "SAGE's shared R8 rules are missing from the build logic"
 
-    fun text(): String = requireNotNull(SageR8Rules::class.java.getResourceAsStream(RESOURCE)) {
-        "SAGE's shared R8 rules are missing from the build logic: $RESOURCE"
-    }.use { it.readBytes().toString(Charsets.UTF_8) }
-}
-
-/** Writes the shared rules to a file, because R8 reads rules from files and the bundled copy lives in the build-logic jar. */
-@CacheableTask
-internal abstract class SageR8RulesTask : DefaultTask() {
-    @get:OutputFile
-    abstract val outputFile: RegularFileProperty
-
-    @TaskAction
-    fun write() {
-        outputFile.get().asFile.writeText(SageR8Rules.text())
-    }
+    fun text(): String = bundledResourceText(RESOURCE, MISSING)
 }
 
 /**
@@ -60,8 +44,10 @@ internal fun Project.configureReleaseShrinking() {
         }
     }
 
-    val sharedRules = tasks.register<SageR8RulesTask>(SHARED_R8_RULES_TASK) {
+    val sharedRules = tasks.register<WriteBundledResourceTask>(SHARED_R8_RULES_TASK) {
         description = "Writes SAGE's shared R8 rules, which every minified variant uses."
+        resource.set(SageR8Rules.RESOURCE)
+        missingMessage.set(SageR8Rules.MISSING)
         outputFile.set(layout.buildDirectory.file("generated/sage/r8/sage-android-app-rules.pro"))
     }
     extensions.configure<ApplicationAndroidComponentsExtension> {
