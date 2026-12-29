@@ -90,6 +90,7 @@ if [ -n "\${FAKE_SAMPLES:-}" ]; then
   s="\$FAKE_GRADLE_STATE"
   case "\$1" in
     0.5)
+      echo x >>"\$s/samplers"
       while [ ! -e "\$s/ready" ]; do "$REAL_SLEEP" 0.02; done
       rm -f "\$s/ready"
       exit 0 ;;
@@ -205,6 +206,7 @@ if [ "${FAKE_GRADLE_SPOIL_TIME_CALL:-0}" = "$call" ]; then # replace the file th
   done
 fi
 if [ "${FAKE_GRADLE_READ_STDIN:-0}" = 1 ] && IFS= read -r _; then echo "$call" >>"$state/read-stdin"; fi
+if [ "${FAKE_GRADLE_LOSE_TMP_CALL:-0}" = "$call" ]; then rm -rf "$TMPDIR"/sage-build-timing.*; fi
 printf 'fake gradle call %s output\n' "$call"
 if [ "$call" = 1 ] && [ "${FAKE_GRADLE_HANG_UNTIMED:-0}" = 1 ]; then printf 'unfinished line'; hang; fi
 if [ "$timed" = 0 ] && [ "${FAKE_GRADLE_FAIL_UNTIMED:-0}" = 1 ]; then
@@ -302,6 +304,7 @@ reset_env() {
   unset FAKE_GRADLE_IGNORE_TERM FAKE_GRADLE_BREAK_PATH FAKE_GRADLE_BREAK_PROBE_COUNT
   unset FAKE_GRADLE_READ_STDIN FAKE_DATE_HOLD FAKE_GRADLE_HANG_UNTIMED FAKE_GRADLE_SPOIL_TIME_CALL FAKE_GRADLE_SPOIL_TIME
   unset FAKE_SAMPLES FAKE_NEXT_TEMP FAKE_GRADLE_SAMPLED_CALLS BASH_ENV SIGNAL_BEFORE SIGNAL_NTH
+  unset SIGNAL_NAME FAKE_GRADLE_LOSE_TMP_CALL
   unset FAKE_UNAME_R FAKE_UNAME_S FAKE_SYSCTL_LOADAVG FAKE_SYSCTL_FAIL
   unset BUILD_TIMING_SYS_ROOT BUILD_TIMING_PROC_ROOT BUILD_TIMING_SAMPLE_INTERVAL
   export BUILD_TIMING_SYS_ROOT="$TMP/empty-sys"
@@ -1039,7 +1042,8 @@ assert_app_clean "failed incremental passes" "$APP"
 # 15. Signals during an incremental pass restore the file
 # ============================================================================
 cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
-for spec in INT:130 TERM:143 HUP:129; do
+# USR1 and USR2 have other numbers on macOS than on Linux.
+for spec in INT:130 TERM:143 HUP:129 QUIT:131 PIPE:141 ALRM:142 USR1:$((128 + $(kill -l USR1))) USR2:$((128 + $(kill -l USR2))); do
   sig="${spec%%:*}"
   reset_env
   export FAKE_GRADLE_HANG_PROBE_COUNT=1
@@ -1084,9 +1088,9 @@ done
 
 
 # ============================================================================
-# 18. Signals at the moments between two commands, and signals that are not caught
+# 18. Signals at the moments between two commands
 # ============================================================================
-# BASH_ENV makes the script send itself SIGTERM just before the SIGNAL_NTH command that matches
+# BASH_ENV makes the script send itself a signal just before the SIGNAL_NTH command that matches
 # SIGNAL_BEFORE.
 cat >"$TMP/signal-env.sh" <<'ENV'
 signal_before() {
@@ -1094,20 +1098,28 @@ signal_before() {
   case "$1" in
     $SIGNAL_BEFORE)
       SIGNAL_NTH=$((SIGNAL_NTH - 1))
-      if [ "$SIGNAL_NTH" -eq 0 ]; then : >"$FAKE_GRADLE_STATE/signalled"; kill -TERM "$$"; fi ;;
+      if [ "$SIGNAL_NTH" -eq 0 ]; then : >"$FAKE_GRADLE_STATE/signalled"; kill -"$SIGNAL_NAME" "$$"; fi ;;
   esac
 }
 set -T
 trap 'signal_before "$BASH_COMMAND"' DEBUG
 ENV
-run_signalled() { # label pattern [nth]: SIGTERM just before the nth command matching the pattern
-  export SIGNAL_BEFORE="$2" SIGNAL_NTH="${3:-1}" BASH_ENV="$TMP/signal-env.sh"
+signal_run() { # label pattern nth signal: sends it just before the nth command matching the pattern
+  export SIGNAL_BEFORE="$2" SIGNAL_NTH="$3" SIGNAL_NAME="$4" BASH_ENV="$TMP/signal-env.sh"
   start_bt --app-file src/Edit.kt --discard 0 --record 1 ":app:awkward$$"
   await_exit "$1"
   if [ -e "$FAKE_GRADLE_STATE/signalled" ]; then ok; else bad "$1: the signal was never sent"; fi
-  assert_interrupted "$1" 143
   assert_file_same "$1: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
+  cp -p "$TMP/edit.before" "$APP/src/Edit.kt"   # a failure here must not spoil the next test
 }
+run_signalled() { # label pattern [nth]: the same with SIGTERM, which ends the run
+  signal_run "$1" "$2" "${3:-1}" TERM
+  assert_interrupted "$1" 143
+}
+
+reset_env
+run_signalled "SIGTERM while reading the start time" '*date -u*'
+assert_eq "SIGTERM while reading the start time: no gradle call" "0" "$(call_count)"
 
 reset_env
 run_signalled "SIGTERM while reading the facts" '*uname -r*'
@@ -1133,15 +1145,23 @@ for nth in 1 2 3; do # the untimed build, then a full pass and its sampler
   fi
 done
 
-# SIGALRM is not caught, so it still ends the script, but Gradle is stopped and the file restored.
+# A second signal while the run is already ending changes nothing. fail_run, end_run and finish each
+# ignore signals, so the third time is the start of the EXIT trap.
+for at in 'exit "$1"/1' "trap ''*/3"; do
+  reset_env
+  export FAKE_GRADLE_FAIL_PROBE_COUNT=1
+  signal_run "SIGALRM before ${at%/*}" "${at%/*}" "${at#*/}" ALRM
+  assert_rc "SIGALRM before ${at%/*}" 1
+  assert_result_last "SIGALRM before ${at%/*}"
+  assert_contains "SIGALRM before ${at%/*}: reason" "$LAST_JSON" '"reason":"incremental_app pass 1 failed"'
+  assert_temp_clean "SIGALRM before ${at%/*}"
+done
 reset_env
-export FAKE_GRADLE_HANG_PROBE_COUNT=1
-start_bt --app-file src/Edit.kt --discard 0 --record 1 :app:alarm
-await_gradle "SIGALRM"
-kill -ALRM "$spid" 2>/dev/null || true
-await_exit "SIGALRM"
-assert_interrupted "SIGALRM" 142
-assert_file_same "SIGALRM: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
+signal_run "SIGALRM after success" 'end_run 0' 1 ALRM
+assert_rc "SIGALRM after success" 0
+assert_result_last "SIGALRM after success"
+assert_contains "SIGALRM after success: status" "$LAST_JSON" '"status":"ok"'
+assert_temp_clean "SIGALRM after success"
 
 # The untimed build streams, so a signal can leave its last line unfinished.
 reset_env
@@ -1176,6 +1196,36 @@ if [ -n "$bak" ]; then rm -rf -- "$(dirname "$bak")"; fi
 assert_temp_clean "restore failure"
 assert_app_clean "restore failure" "$APP"
 
+# The backup is gone, as when a cleaner empties /tmp: the edited file is left as it is.
+assert_backup_gone() { # label exit-code reason
+  assert_rc "$1" "$2"
+  assert_result_last "$1"
+  assert_contains "$1: status" "$LAST_JSON" '"status":"failed"'
+  assert_contains "$1: reason" "$LAST_JSON" "\"reason\":\"$3\""
+  head -c "$(wc -c <"$TMP/edit.before" | tr -d ' ')" "$APP/src/Edit.kt" >"$TMP/edit.prefix"
+  if cmp -s "$TMP/edit.before" "$TMP/edit.prefix"; then ok; else bad "$1: the original content is lost"; fi
+  assert_contains "$1: says the backup is gone" "$ERR" "is gone"
+  assert_contains "$1: says what the file holds" "$ERR" "still holds the added functions"
+  assert_not_contains "$1: does not claim a backup" "$ERR" "backup kept at"
+  assert_temp_clean "$1"
+  cp -p "$TMP/edit.before" "$APP/src/Edit.kt"
+}
+cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
+reset_env
+export FAKE_GRADLE_HANG_PROBE_COUNT=1
+start_bt --app-file src/Edit.kt --discard 0 --record 1 :app:gonesig
+await_gradle "backup gone, SIGTERM"
+rm -rf "$TMPDIR"/sage-build-timing.*
+kill -TERM "$spid" 2>/dev/null || true
+await_exit "backup gone, SIGTERM"
+assert_backup_gone "backup gone, SIGTERM" 143 interrupted
+assert_gradle_stopped "backup gone, SIGTERM"
+
+reset_env
+export FAKE_GRADLE_LOSE_TMP_CALL=5
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 1 :app:gone
+assert_backup_gone "backup gone" 1 "incremental_app pass 1 gave no time"
+
 # ============================================================================
 # 20. A closed stdout, and a pipe that breaks during an incremental timing, still restore
 # ============================================================================
@@ -1183,7 +1233,8 @@ cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
 reset_env
 ( cd "$APP" && /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 1 :app:closed >&- 2>"$TMP/closed.err" )
 RC=$?
-ERR="$(cat "$TMP/closed.err")"
+assert_rc "stdout closed: the result line is lost" 1
+assert_eq "stdout closed: every build ran" "5" "$(call_count)"
 assert_file_same "stdout closed: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
 assert_temp_clean "stdout closed"
 g -C "$APP" checkout -- src/Edit.kt
@@ -1474,6 +1525,7 @@ assert_rc "phase sampling: run" 0
 assert_result_last "phase sampling"
 assert_contains "phase sampling: mean over recorded full samples and CPUs" "$LAST_JSON" '"cpu_temperature_c":65.0'
 assert_contains "phase sampling: clock mean over samples and CPUs" "$LAST_JSON" '"cpu_clock_mhz":4250.0'
+assert_eq "phase sampling: one sampler per recorded full pass" "2" "$(wc -l <"$FAKE_GRADLE_STATE/samplers" | tr -d ' ')"
 assert_temp_clean "phase sampling"
 g -C "$APP" checkout -- src/Edit.kt
 

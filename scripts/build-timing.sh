@@ -28,7 +28,8 @@
 # Environment (for tests): BUILD_TIMING_SYS_ROOT and BUILD_TIMING_PROC_ROOT replace /sys and /proc;
 # BUILD_TIMING_SAMPLE_INTERVAL is the seconds between two CPU samples (default 5).
 #
-# Exit status: 0 success; 1 the run failed; 2 usage error; 128 + the signal's number when interrupted.
+# Exit status: 0 success; 1 the run failed or its result line could not be written; 2 usage error;
+# 128 + the signal's number when interrupted.
 #
 set -uo pipefail
 set -m   # each background job is its own process group, so stop_group ends all of it
@@ -190,8 +191,8 @@ ACTIVE_BACKUP=""
 EDIT_FILE=""
 EDIT_SEQ=0
 
-STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
-START_EPOCH="$(date +%s 2>/dev/null || echo 0)"
+STARTED_AT=""
+START_EPOCH=""
 
 APP_COMMIT=""
 SAGE_COMMIT=""
@@ -209,14 +210,19 @@ CPU_CLOCK_MHZ=""
 # --- editing and restoring a source file -------------------------------------------------------
 restore_active() {
   [ -n "$ACTIVE_FILE" ] || return 0
-  if ! cp -p "$ACTIVE_BACKUP" "$ACTIVE_FILE" 2>/dev/null &&
-    ! cat "$ACTIVE_BACKUP" 2>/dev/null >"$ACTIVE_FILE"; then
+  local rc=0
+  if [ ! -f "$ACTIVE_BACKUP" ] || [ ! -r "$ACTIVE_BACKUP" ]; then
+    echo "error: the backup of $ACTIVE_FILE is gone; the file still holds the added functions" >&2
+    rc=1
+  # The backup is opened first, so the file is not emptied if the backup goes at this moment.
+  elif ! cp -p "$ACTIVE_BACKUP" "$ACTIVE_FILE" 2>/dev/null &&
+    ! { cat <"$ACTIVE_BACKUP" >"$ACTIVE_FILE"; } 2>/dev/null; then
     KEEP_TMP_DIR=1
     echo "error: could not restore $ACTIVE_FILE; backup kept at $ACTIVE_BACKUP" >&2
-    ACTIVE_FILE=""
-    return 1
+    rc=1
   fi
   ACTIVE_FILE=""
+  return "$rc"
 }
 
 begin_edit() { # label file
@@ -264,8 +270,8 @@ json_string() {
 # --- result ------------------------------------------------------------------------------------
 emit_result() {
   local now secs json tasks_json="" vpairs="" piece i=0 rpairs=""
-  now="$(date +%s 2>/dev/null || echo "$START_EPOCH")"
-  secs=$((now - START_EPOCH))
+  now="$(date +%s 2>/dev/null || echo "${START_EPOCH:-0}")"
+  secs=$((now - ${START_EPOCH:-$now}))
   [ "$secs" -lt 0 ] && secs=0
 
   json="{\"schema\":1,\"status\":\"$STATUS\""
@@ -309,7 +315,7 @@ emit_result() {
   fi
   json="$json}"
   # The untimed build may have left an unfinished line.
-  printf '\nBUILD_TIMING %s\n' "$json" >&3
+  { printf '\nBUILD_TIMING %s\n' "$json" >&3; } 2>/dev/null
 }
 
 read_versions() { # what the untimed build's init script reported
@@ -325,8 +331,9 @@ read_versions() { # what the untimed build's init script reported
 }
 
 # --- ending a run ------------------------------------------------------------------------------
-# Every way out ends in finish, the EXIT trap: success, fail_run, a caught signal, and any other
-# signal bash can clean up after.
+# Every way out ends in finish, the EXIT trap: success, fail_run and a caught signal.
+STOP_SIGNALS="HUP INT QUIT PIPE ALRM TERM USR1 USR2"
+
 mean_of_samples() { # file of thousandths
   [ -s "$1" ] || return 0
   awk '{ s += $1 } END { printf "%.1f", s / 1000 / NR }' "$1" 2>/dev/null
@@ -344,8 +351,8 @@ stop_group() { # pid of a background job: ends its process group, by force after
 }
 
 finish() {
-  trap '' INT TERM HUP QUIT PIPE ALRM USR1 USR2
-  local pid
+  local rc=$? pid
+  trap '' $STOP_SIGNALS
   # From the job table, not a variable: a signal can come before a new job's pid is stored.
   for pid in $(jobs -p); do stop_group "$pid"; done
   restore_active
@@ -355,29 +362,30 @@ finish() {
     CPU_CLOCK_MHZ="$(mean_of_samples "$TMP_DIR/cpu_clock.samples")"
     [ "$KEEP_TMP_DIR" -eq 1 ] || rm -rf -- "$TMP_DIR"
   fi
-  emit_result
+  emit_result || [ "$rc" -ne 0 ] || exit 1
 }
 
 # Signals are ignored before the exit, so none can end the shell before finish has run.
 end_run() { # exit-code
-  trap '' INT TERM HUP QUIT
+  trap '' $STOP_SIGNALS
   exit "$1"
 }
 
 fail_run() { # reason
-  trap '' INT TERM HUP QUIT
+  trap '' $STOP_SIGNALS
   REASON="$1"
   end_run 1
 }
 
 # The result line goes to this copy of stdout, wherever stdout points when a trap runs. Jobs get it
 # closed, so that they can't hold the caller's stdout open.
-{ exec 3>&1; } 2>/dev/null || exec 3>/dev/null
+# If stdout is closed, fd 3 can't be written, so the lost result line fails the run.
+{ exec 3>&1; } 2>/dev/null || exec 3</dev/null >/dev/null
 trap finish EXIT
-trap 'end_run 129' HUP
-trap 'end_run 130' INT
-trap 'end_run 131' QUIT
-trap 'end_run 143' TERM
+for sig in $STOP_SIGNALS; do trap "end_run $((128 + $(kill -l "$sig")))" "$sig"; done
+
+STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
+START_EPOCH="$(date +%s 2>/dev/null || true)"
 
 # --- facts -------------------------------------------------------------------------------------
 get_commit() {
@@ -723,6 +731,6 @@ if [ -n "$SAGE_FILE" ]; then
   time_incremental incremental_sage "$SAGE_FILE"
 fi
 
-trap '' INT TERM HUP QUIT
+trap '' $STOP_SIGNALS
 STATUS=ok
 end_run 0
