@@ -12,6 +12,7 @@ import java.nio.file.attribute.PosixFilePermissions
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import org.junit.After
 import org.junit.Assume.assumeTrue
@@ -185,6 +186,114 @@ class AtomicFilesTest {
     }
 
     @Test
+    fun `replace ignores a cleanup failure after the move commits`() {
+        val tmp = dir.resolve("staged")
+        val target = dir.resolve("out.txt")
+        Files.writeString(tmp, "new")
+        Files.writeString(target, "old")
+        val mover = moverLeavingUndeletableSource()
+
+        AtomicFiles.replace(tmp, target, mover)
+
+        assertEquals("new", Files.readString(target))
+        assertTrue(Files.isDirectory(tmp), "the leftover at the source path should remain")
+    }
+
+    @Test
+    fun `write ignores a cleanup failure after the move commits`() {
+        val target = dir.resolve("out.txt")
+        Files.writeString(target, "old")
+        val mover = moverLeavingUndeletableSource()
+
+        AtomicFiles.write(target, "new", mover = mover)
+
+        assertEquals("new", Files.readString(target))
+        assertTrue(Files.isDirectory(mover.source), "the leftover at the temp path should remain")
+    }
+
+    @Test
+    fun `replace throws the move failure and suppresses a cleanup failure`() {
+        val tmp = dir.resolve("staged")
+        val target = dir.resolve("out.txt")
+        Files.writeString(tmp, "new")
+        Files.writeString(target, "old")
+        val failure = IOException("move failed")
+        val mover = failingMover(failure)
+
+        val thrown = assertFailsWith<IOException> { AtomicFiles.replace(tmp, target, mover) }
+
+        assertSame(failure, thrown)
+        assertTrue(thrown.suppressed.single() is IOException)
+        assertEquals("old", Files.readString(target))
+        assertTrue(Files.isDirectory(tmp), "the undeletable source should remain")
+    }
+
+    @Test
+    fun `write throws the move failure and suppresses a cleanup failure`() {
+        val target = dir.resolve("out.txt")
+        Files.writeString(target, "old")
+        val failure = IOException("move failed")
+        val mover = failingMover(failure)
+
+        val thrown = assertFailsWith<IOException> { AtomicFiles.write(target, "new", mover = mover) }
+
+        assertSame(failure, thrown)
+        assertTrue(thrown.suppressed.single() is IOException)
+        assertEquals("old", Files.readString(target))
+        assertTrue(Files.isDirectory(mover.source), "the undeletable source should remain")
+    }
+
+    @Test
+    fun `write throws the fill failure and suppresses a cleanup failure`() {
+        val target = dir.resolve("out.txt")
+        val failure = IOException("disk full")
+
+        val thrown = assertFailsWith<IOException> {
+            AtomicFiles.writeVia(target, null, FileMover.Default) { tmp ->
+                makeUndeletable(tmp)
+                throw failure
+            }
+        }
+
+        assertSame(failure, thrown)
+        assertTrue(thrown.suppressed.single() is IOException)
+        assertTrue(Files.notExists(target))
+    }
+
+    @Test
+    fun `a non-IOException from the move keeps propagating with cleanup suppressed`() {
+        val tmp = dir.resolve("staged")
+        val target = dir.resolve("out.txt")
+        Files.writeString(tmp, "new")
+        Files.writeString(target, "old")
+        val failure = IllegalStateException("bug")
+        val mover = failingMover(failure)
+
+        val thrown = assertFailsWith<IllegalStateException> { AtomicFiles.replace(tmp, target, mover) }
+
+        assertSame(failure, thrown)
+        assertTrue(thrown.suppressed.single() is IOException)
+        assertEquals("old", Files.readString(target))
+    }
+
+    @Test
+    fun `a non-IOException from filling keeps propagating with cleanup suppressed`() {
+        val target = dir.resolve("out.txt")
+        val failure = IllegalStateException("bug")
+
+        val thrown = assertFailsWith<IllegalStateException> {
+            AtomicFiles.writeVia(target, null, FileMover.Default) { tmp ->
+                makeUndeletable(tmp)
+                throw failure
+            }
+        }
+
+        assertSame(failure, thrown)
+        assertTrue(thrown.suppressed.single() is IOException)
+        assertTrue(Files.notExists(target))
+    }
+
+    @Test
     fun `without permissions the file gets the mode a normally created file gets`() {
         val sibling = Files.createFile(dir.resolve("sibling"))
         val target = dir.resolve("out.txt")
@@ -221,5 +330,37 @@ class AtomicFilesTest {
         }
     }
 
+    private class LeavingUndeletableSource : FileMover {
+        lateinit var source: Path
+            private set
+
+        override fun move(source: Path, target: Path, options: Array<out CopyOption>) {
+            FileMover.Default.move(source, target, options)
+            this.source = source
+            makeUndeletable(source)
+        }
+    }
+
+    private fun moverLeavingUndeletableSource(): LeavingUndeletableSource = LeavingUndeletableSource()
+
+    private class FailingMover(private val failure: Throwable) : FileMover {
+        lateinit var source: Path
+            private set
+
+        override fun move(source: Path, target: Path, options: Array<out CopyOption>) {
+            this.source = source
+            makeUndeletable(source)
+            throw failure
+        }
+    }
+
+    private fun failingMover(failure: Throwable): FailingMover = FailingMover(failure)
+
     private fun names(): List<String> = Files.list(dir).use { s -> s.map { it.fileName.toString() }.sorted().toList() }
+}
+
+private fun makeUndeletable(path: Path) {
+    Files.deleteIfExists(path)
+    Files.createDirectory(path)
+    Files.writeString(path.resolve("child"), "keep")
 }

@@ -11,22 +11,22 @@ copies of the Material icons this module uses (from Compose Multiplatform's
 `Android`) and the handful of custom vectors that are not compared with the library.
 
 The module does **not** depend on `material-icons-extended` at runtime: the vectors
-it uses are copied into `icons/Ic*24dp.kt`. All eight copied vectors keep their
-upstream path shape, size (24 dp), viewport dimensions (24×24, or 960×960 for the
-Material Symbols vector) and `autoMirror` (false), and all are renamed from the
-upstream icon name to the `Ic*` extension property. Of the seven Material icons
-1.7.3 copies, five keep their upstream path data and black fill; `IcAlbum24dp`
-and `IcDescription24dp` keep the path data but use SAGE's `#FF999999` fill instead
-of black. The Material Symbols `cloud_download` copy keeps the black fill; its
-path is translated by +960 in y into the 0..960 viewport, with relative curves
-written as absolute `quadTo`s (the same shape). Each copied vector keeps its
-upstream copyright and Apache License 2.0 header (Android Open Source Project for
-the vectors from Compose's `material-icons` 1.7.3, Google LLC for the Material
-Symbols one), and each is marked as modified for SAGE. The full licence text is in
+it uses are copied into `icons/Ic*.kt`. The 40 vectors the `jvmTest` compares with
+the library keep their upstream path data, name, viewport, size, fill and
+`autoMirror`. The test exempts 13 icons: five are original SAGE vectors and eight
+are copies, whose sources and differences are listed in the table below. The eight
+copies are renamed to `Ic*` and keep their sources' viewport dimensions, size
+and `autoMirror`; the table lists their path, fill and unused-stroke differences.
+
+Each of the 47 vectors copied from Compose's `material-icons` 1.7.3 keeps its
+upstream Android Open Source Project copyright and Apache License 2.0 header. The
+Material Symbols `cloud_download` SVG has no header upstream, so
+`IcCloudDownloadOutline24dp.kt` adds a Google LLC Apache License 2.0 notice. Every
+copied vector is marked as modified for SAGE. The full licence text is in
 [LICENSE-APACHE-2.0.txt](LICENSE-APACHE-2.0.txt); it covers only the vectors copied
 from Material icons and Material Symbols, not the rest of SAGE. The library is a
-`jvmTest`-only dependency, where a test asserts every Material-backed icon still
-equals the library vector it was copied from.
+`jvmTest`-only dependency, where a test asserts every Material-backed icon outside
+the exemptions still equals the library vector it was copied from.
 
 ## Custom vectors and their sources
 
