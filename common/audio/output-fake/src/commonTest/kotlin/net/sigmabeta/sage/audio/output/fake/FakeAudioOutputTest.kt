@@ -336,6 +336,68 @@ class FakeAudioOutputTest {
         assertEquals(8L, output.framesPlayed)
     }
 
+    @Test
+    fun `a short render counts the frames it missed and a full one counts none`() {
+        val renderer = RecordingRenderer(shortFrames = 10)
+        val output = FakeAudioOutput(renderer)
+
+        output.start()
+        output.renderFrames(32)
+        assertEquals(22L, output.streamFacts.shortfallFrames)
+
+        output.renderFrames(10)
+        assertEquals(22L, output.streamFacts.shortfallFrames)
+        assertEquals(0L, output.streamFacts.underrunFrames)
+    }
+
+    @Test
+    fun `a return value outside the window is clamped before it is counted`() {
+        var answer = -5
+        val output = FakeAudioOutput(renderer = { _, _ -> answer })
+
+        output.start()
+        output.renderFrames(16)
+        answer = 99
+        output.renderFrames(16)
+
+        assertEquals(16L, output.streamFacts.shortfallFrames)
+    }
+
+    @Test
+    fun `an underrun plays silence without asking the renderer`() {
+        val renderer = RecordingRenderer()
+        val output = FakeAudioOutput(renderer)
+
+        output.underrun(8)
+        output.start()
+        output.underrun(16)
+        output.pause()
+        output.underrun(32)
+
+        assertEquals(16L, output.streamFacts.underrunFrames)
+        assertEquals(0L, output.streamFacts.shortfallFrames)
+        assertEquals(16L, output.framesPlayed, "the device played that silence")
+        assertTrue(renderer.calls.isEmpty())
+    }
+
+    @Test
+    fun `the silence counts belong to the open stream`() {
+        val output = FakeAudioOutput(RecordingRenderer(shortFrames = 0))
+        assertEquals(0L, output.streamFacts.shortfallFrames)
+        assertNull(output.streamFacts.underrunFrames)
+
+        output.start()
+        output.renderFrames(16)
+        output.underrun(4)
+        output.stop()
+        assertEquals(0L, output.streamFacts.shortfallFrames)
+        assertNull(output.streamFacts.underrunFrames)
+
+        output.start()
+        assertEquals(0L, output.streamFacts.shortfallFrames)
+        assertEquals(0L, output.streamFacts.underrunFrames)
+    }
+
     private companion object {
         const val LEFT = 0.25f
         const val RIGHT = 0.75f
