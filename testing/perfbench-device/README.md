@@ -324,4 +324,6 @@ A fixed `stroke` out and back would fail there with `No vertical scrollable cont
 
 Runs the JVM unit tests (`jvmTest`), ktlint and detekt over every source set, including `androidMain`,
 and compiles the Android driver. Nothing runs on a device here: that needs an app's benchmark module and a
-phone.
+phone. The module's own instrumented test APK (`assembleAndroidTest`) carries `DeviceFingerprintDeviceTest`,
+which prints the probed `android_release` and `rom` on a phone; it is a manual check and the gate does not
+run it.
