@@ -8,6 +8,10 @@ import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.LoadingItemListModel
 import net.sigmabeta.sage.components.LoadingType
 import net.sigmabeta.sage.components.SectionHeaderListModel
+import net.sigmabeta.sage.components.TitleBarModel
+import net.sigmabeta.sage.list.ListState
+import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.ui.StringProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -458,5 +462,43 @@ class HomeSectionRenderingTest {
         val allIds = (rows + nested).map { it.dataId }
 
         assertEquals(allIds.size, allIds.toSet().size)
+    }
+
+    @Test
+    fun `two sections with distinct titles and summaries render through toActual`() {
+        val firstSummary = TestItem("first summary")
+        val secondSummary = TestItem("second summary")
+        val firstItems = items("a", "b")
+        val sections = listOf(
+            section(
+                id = "first",
+                lce = LCE.Content(HomeModuleSection("First", firstItems, firstSummary)),
+            ),
+            section(
+                id = "second",
+                lce = LCE.Content(HomeModuleSection("Second", items("c"), secondSummary)),
+            ),
+        )
+        val state = object : ListState() {
+            override fun title(stringProvider: StringProvider) = TitleBarModel()
+
+            override fun toListItems(stringProvider: StringProvider): List<ListModel> =
+                sections.flatMap { it.toListItems() }
+        }
+
+        val actual = state.toActual(FakeStringProvider.ids())
+        val expected: List<ListModel> = listOf(
+            SectionHeaderListModel("First"),
+            firstSummary,
+            HorizontalScrollerListModel(
+                dataId = "home.first.scroller".hashCode().toLong(),
+                scrollingItems = firstItems,
+            ),
+            SectionHeaderListModel("Second"),
+            secondSummary,
+            TestItem("c"),
+        )
+
+        assertEquals(expected, actual.listItems)
     }
 }

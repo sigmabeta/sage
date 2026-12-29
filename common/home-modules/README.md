@@ -42,8 +42,12 @@ data class HomeSectionState(
 )
 ```
 
-`id` is unique within a plan: it keys the section slot, its loading operation (`home.$id.load`)
-and its scroller id. `priority` orders sections, lower first.
+All rows of all sections share one screen. `id` is unique within a plan: it keys the section slot,
+its loading operation (`home.$id.load`) and its scroller id. Section titles must be distinct across
+sections (a section header's dataId is the title's hash), and summary rows and lone full-width items
+must have dataIds unique across sections too, not only within their own scroller: a duplicate
+dataId makes the list state replace the whole screen with an error. `priority` orders sections,
+lower first.
 
 **Keep `state()` cheap.** Home collects every module's flow when the screen opens, so a module must
 not pull the whole catalog and filter or shuffle it in memory. Push the filter, limit and any random
@@ -74,7 +78,8 @@ pick down into a bounded repository query.
 - **Content**: the header (when `showHeader`), then `summary` if present, then:
   - **0 items**: nothing at all by default; header and summary when `keepHeaderWhenEmpty` is true.
   - **1 item**: that item full width by default; in a horizontal scroller when `singleItemAsCard` is
-    true.
+    true. The lone full-width item shares the screen with every other section's rows, so its dataId
+    (and a summary's) must be unique across sections.
   - **2 or more items**: a `HorizontalScrollerListModel` with dataId
     `"home.$id.scroller".hashCode().toLong()`.
 
@@ -84,10 +89,12 @@ pick down into a bounded repository query.
   (stable), each starting at `LCE.Uninitialized` with `hasEmitted = false` and the module's optional
   settings copied in.
 - `ImmutableList<HomeSectionState>.withReport(id, lce)` replaces that one slot's `lce` and sets
-  `hasEmitted = true`, leaving every other slot alone. `hasEmitted` records that the module's flow
-  published at least one value for this plan; it is true even when the report itself is
-  `LCE.Uninitialized`, which is how a plan that is still starting is told apart from a module that
-  genuinely resolved to nothing.
+  `hasEmitted = true`, leaving every other slot alone. It matches by `id` only, so an app that
+  rebuilds its plan with the same ids must drop late reports from cancelled collectors itself (for
+  example with a plan generation check), or a stale collector can overwrite a slot in the new plan.
+  `hasEmitted` records that the module's flow published at least one value for this plan; it is true
+  even when the report itself is `LCE.Uninitialized`, which is how a plan that is still starting is
+  told apart from a module that genuinely resolved to nothing.
 
 ## Usage
 
@@ -123,6 +130,7 @@ class HomeViewModel(
     override fun initialState() = HomeState(sections = modules.toSections())
 
     init {
+        sendAction(SageAction.InitNoArgs)
         modules.forEach { module ->
             module.state()
                 .onEach { lce ->
@@ -139,6 +147,10 @@ class HomeViewModel(
     }
 }
 ```
+
+If the ViewModel rebuilds its plan with the same ids, guard `withReport` with its own plan
+generation check: `withReport` matches by id only, and a collector cancelled from the old plan can
+still deliver a queued report that would otherwise overwrite a slot in the new plan.
 
 ## Extra ordering and visibility policies
 

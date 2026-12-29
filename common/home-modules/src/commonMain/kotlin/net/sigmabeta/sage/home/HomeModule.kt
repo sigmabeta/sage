@@ -11,9 +11,13 @@ import net.sigmabeta.sage.components.LoadingType
  * One pluggable row of the Home screen.
  *
  * A screen collects every module's [state] flow in parallel and patches the corresponding slot in
- * its section list with [withReport], so rows appear independently as their data arrives. Ids must
- * be unique within a plan because the id keys the section slot, its loading operation and its
- * scroller.
+ * its section list with [withReport], so rows appear independently as their data arrives.
+ *
+ * All sections' rows share one screen, and the list state rejects duplicate dataIds by replacing
+ * the whole screen with an error. Module [id]s must be unique within a plan because the id keys the
+ * section slot, its loading operation and its scroller. Section titles (a section header's dataId
+ * is the title's hash), summary rows and lone full-width items must also have dataIds unique across
+ * sections, not only within their own section.
  *
  * **Keep [state] cheap.** Home collects every module's flow when the screen opens, so a row must
  * not pull the whole catalog and filter or shuffle it in memory. Push the filter, limit, and any
@@ -69,8 +73,11 @@ interface HomeModule {
  * A module's resolved row: the visible title, the pre-built items that go inside it, and an
  * optional [summary] row shown between the header and the scroller.
  *
- * Modules build the [ListModel]s (image, aspect ratio, click action); [toListItems] prepends the
- * section header and wraps multi-item rows in a horizontal scroller.
+ * All sections' rows share one screen, so [title] must be distinct across sections (a section
+ * header's dataId is the title's hash), and [summary] and a lone full-width item must have dataIds
+ * unique across sections, or the list state replaces the whole screen with an error. Modules build
+ * the [ListModel]s (image, aspect ratio, click action); [toListItems] prepends the section header
+ * and wraps multi-item rows in a horizontal scroller.
  */
 data class HomeModuleSection(
     val title: String,

@@ -96,7 +96,13 @@ fun Iterable<HomeModule>.toSections(): ImmutableList<HomeSectionState> =
         )
     }.toImmutableList()
 
-/** This section list with the slot for [id] patched to [lce] and marked as having emitted. */
+/**
+ * This section list with the slot for [id] patched to [lce] and marked as having emitted.
+ *
+ * Matches by [id] only. An app that rebuilds its plan with the same ids must drop late reports
+ * from cancelled collectors itself (for example with a plan generation check), or a stale collector
+ * can overwrite a slot in the new plan.
+ */
 fun ImmutableList<HomeSectionState>.withReport(
     id: String,
     lce: LCE<HomeModuleSection>,

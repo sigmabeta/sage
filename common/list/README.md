@@ -295,6 +295,8 @@ or a failed page, is retried when the user leaves that edge and returns.
 - **Tests:** rendering, updates, foreground coalescing, analytics, events, background loads and
   clearing of `ListViewModel`, in virtual time (`commonTest`) and on real threads (`jvmSharedTest`).
   `ListStateTest` pins that `toActual()` carries `staysAtBottom` and that it defaults to false.
+  `ListRowsTest` pins the public `loadingRows`/`errorRows` builders and the `ListState`
+  `loading`/`error` helpers that delegate to them.
 - **What is re-exported:** the `api` dependencies above are on your compile
   classpath transitively — including `LCE`/`SageAction`/`ActionSink` from
   `:common:appcomm` and `StringProvider` from `:common:ui:strings`.

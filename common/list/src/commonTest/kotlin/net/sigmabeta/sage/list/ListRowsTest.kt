@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.list
 
+import kotlinx.collections.immutable.toImmutableList
 import net.sigmabeta.sage.components.ErrorStateListModel
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.ListModel
@@ -82,20 +83,50 @@ class ListRowsTest {
         }
 
         val rows = state.toListItems(FakeStringProvider.ids())
-
-        assertEquals(
+        val expected: List<ListModel> = listOf(
             LoadingItemListModel(
                 loadingType = LoadingType.SECTION_HEADER,
                 loadOperationName = "home.hero.load.section.header",
                 loadPositionOffset = 0,
             ),
-            rows.first(),
+            HorizontalScrollerListModel(
+                dataId = "home.hero.load.scroller".hashCode().toLong(),
+                scrollingItems = List(3) { index ->
+                    LoadingItemListModel(
+                        loadingType = LoadingType.COVER,
+                        loadOperationName = "home.hero.load",
+                        loadPositionOffset = index,
+                    )
+                }.toImmutableList(),
+            ),
+            ErrorStateListModel(
+                failedOperationName = "home.hero.load",
+                errorString = "Failed to load data for home.hero.load.",
+                error = failure,
+            ),
         )
-        val scroller = assertIs<HorizontalScrollerListModel>(rows[1])
-        assertEquals(3, scroller.scrollingItems.size)
-        val error = assertIs<ErrorStateListModel>(rows.last())
-        assertEquals("home.hero.load", error.failedOperationName)
-        assertEquals("Failed to load data for home.hero.load.", error.errorString)
-        assertEquals(failure, error.error)
+
+        assertEquals(expected, rows)
+    }
+
+    @Test
+    fun `ListState loading with only an operation name uses the defaults`() {
+        val state = object : ListState() {
+            override fun title(stringProvider: StringProvider) = TitleBarModel()
+
+            override fun toListItems(stringProvider: StringProvider): List<ListModel> =
+                loading("items")
+        }
+
+        val rows = state.toListItems(FakeStringProvider.ids())
+        val expected: List<ListModel> = List(5) { index ->
+            LoadingItemListModel(
+                loadingType = LoadingType.SQUARE,
+                loadOperationName = "items",
+                loadPositionOffset = index,
+            )
+        }
+
+        assertEquals(expected, rows)
     }
 }
