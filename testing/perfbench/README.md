@@ -163,8 +163,9 @@ after 20 seconds and reports the result with a warning. The setup hook runs for 
 and gets the phone's folder as `<out-dir>`.
 
 SIGTERM, SIGINT or SIGHUP stops the tests on the phone, removes both apps and ends the script's adb processes; the script
-then dies of that signal. That takes about 8 seconds at most, even when adb stalls. After such a stall, or a kill it can't
-handle, the next `--serial` run for that phone removes what was left.
+then dies of that signal. A setup hook that is running gets SIGTERM and may tidy up in that time. It all takes about 8
+seconds at most, even when adb or the hook stalls. After such a stall, or a
+kill it can't handle, the next `--serial` run for that phone removes what was left.
 
 `device-common.sh` has the literal line `PERFBENCH_PER_DEVICE=1`, so a runner can tell from the text that both modes exist.
 
