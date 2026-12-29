@@ -306,6 +306,7 @@ lines it lost, and any that looks exactly like a frame is sent.
   sends all five as `sage.*` events, `sage.error` with both messages redacted.
 - **Failing storage** never reaches the app: it is logged, and consent or the whole launch stays off.
 - **The reporter's own failures** are logged through `withoutTelemetry()` and never become Events.
+- **Slow composables are not errors.** `:common:ui:perf-compose` logs at WARN at most, and names the error threshold in the message when it is crossed. An app that provides its Telemetry logger to `LocalLogger` sends no `error` Event for a slow screen or component.
 - **Stored keys and wire names are fixed.** Installed apps already use them. The tests pin the literals.
 
 ## Screens
