@@ -127,6 +127,10 @@ golden_check() {
   TRANSCRIPT=""
 }
 
+leftovers_for() { # a leftover wrapper script, recording, trace server and stale trace file
+  touch "$STUB_DIR/dev/$1/leftover_wrapper" "$STUB_DIR/dev/$1/leftover_recording" \
+    "$STUB_DIR/dev/$1/leftover_server" "$STUB_DIR/dev/$1/leftover_trace"
+}
 one_phone() { add_device FAKE0001 "Fake Phone 1" arm64-v8a; STUB_RESULT_SERIALS="FAKE0001"; export STUB_RESULT_SERIALS; }
 two_phones() {
   add_device FAKE0001 "Fake Phone 1" arm64-v8a
@@ -225,6 +229,47 @@ run_wrapper --iterations=0
 assert_eq "iterations 0 is usage" 2 "$RC"
 run_wrapper --iterations x
 assert_eq "iterations x is usage" 2 "$RC"
+
+# -- cleaning up what an interrupted earlier run left on a phone -----------------
+new_case full_run_cleans_leftovers_before_measuring
+one_phone
+leftovers_for FAKE0001
+run_wrapper
+assert_eq "full run with leftovers exit" 0 "$RC"
+assert_contains "full run says what it cleaned up" "$OUTPUT" \
+  "==> Cleaned up leftovers on $BASE_LABEL (FAKE0001): leftover wrapper script, leftover trace recording, leftover trace server, stale trace_output.pb"
+assert_eq "cleanup happens before measuring" "cleanup-before-measuring" \
+  "$(printf '%s\n' "$OUTPUT" | awk '
+    /^==> Cleaned up leftovers / && !cleanup { cleanup = NR }
+    /^==> Running / && !running { running = NR }
+    END { print (cleanup && running && cleanup < running) ? "cleanup-before-measuring" : "wrong order" }
+  ')"
+for leftover in wrapper recording server trace; do
+  assert_no_file "full run removed leftover $leftover" "$STUB_DIR/dev/FAKE0001/leftover_$leftover"
+done
+assert_file "full run measures after cleanup" \
+  "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/results-ui.json"
+assert_contains "cleanup deletes the benchmark trace" "$(cat "$STUB_DIR/adb.log")" \
+  "rm -f /data/misc/perfetto-traces/trace_output.pb"
+assert_not_contains "cleanup leaves system tracing alone" "$(cat "$STUB_DIR/adb.log")" "traced_probes"
+
+new_case clean_device_has_nothing_to_clean
+one_phone
+run_wrapper
+assert_eq "clean device exit" 0 "$RC"
+assert_not_contains "clean device says nothing about cleanup" "$OUTPUT" "Cleaned up leftovers"
+assert_contains "clean device measures as before" "$OUTPUT" "measured the ui axis on 1 device(s)"
+
+new_case cleanup_failure_does_not_stop_the_run
+one_phone
+echo "rm: /data/misc/perfetto-traces/trace_output.pb: Read-only file system" \
+  >"$STUB_DIR/dev/FAKE0001/cleanup_error"
+run_wrapper
+assert_eq "full run with a failing cleanup exit" 0 "$RC"
+assert_contains "full run with a failing cleanup still measures" "$OUTPUT" \
+  "measured the ui axis on 1 device(s)"
+assert_file "full run with a failing cleanup keeps its result" \
+  "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/results-ui.json"
 
 # -- a single scenario never touches the full run's artifacts -----------------
 new_case single_scenario
@@ -787,6 +832,31 @@ uninstall com.example.app.macro" \
   "$(sed 's/^adb -s FAKE0001 //' "$STUB_DIR/adb.log" | sed -n '/verifier_verify/,$p' | grep -vE '^(get-state|logcat |shell getprop |shell date )')"
 assert_contains "a leftover app is removed before installing" "${ADB_LOG%%verifier_verify*}" "uninstall com.example.app.macro"
 assert_contains "the phone is woken" "$ADB_LOG" "shell input keyevent KEYCODE_WAKEUP"
+
+bundled_case serial_cleans_leftovers_on_its_phone_only
+leftovers_for FAKE0001
+leftovers_for FAKE0002
+run_wrapper --serial FAKE0001
+assert_eq "serial with leftovers exit" 0 "$RC"
+assert_contains "serial says what it cleaned up" "$OUTPUT" \
+  "==> Cleaned up leftovers on $BASE_LABEL (FAKE0001): leftover wrapper script, leftover trace recording, leftover trace server, stale trace_output.pb"
+assert_contains "serial cleanup is in the run log" "$(cat "$(phone_dir FAKE0001)/run.log")" \
+  "Cleaned up leftovers on $BASE_LABEL (FAKE0001)"
+assert_not_contains "the other phone is not touched" "$OUTPUT" "$FAKE2_LABEL"
+for leftover in wrapper recording server trace; do
+  assert_no_file "serial removed leftover $leftover" "$STUB_DIR/dev/FAKE0001/leftover_$leftover"
+  assert_file "serial left the other phone's leftover $leftover" "$STUB_DIR/dev/FAKE0002/leftover_$leftover"
+done
+assert_file "serial measures after cleanup" "$(phone_dir FAKE0001)/results-ui.json"
+
+bundled_case serial_cleanup_failure_does_not_stop_the_run
+echo "pkill: Operation not permitted" >"$STUB_DIR/dev/FAKE0001/cleanup_error"
+run_wrapper --serial FAKE0001
+assert_eq "serial with a failing cleanup exit" 0 "$RC"
+assert_contains "serial with a failing cleanup still measures" "$OUTPUT" \
+  "measured the ui axis on 1 device(s)"
+assert_file "serial with a failing cleanup keeps its result" \
+  "$(phone_dir FAKE0001)/results-ui.json"
 
 bundled_case serial_follows_the_phone
 echo 36 >"$STUB_DIR/dev/FAKE0002/sdk"

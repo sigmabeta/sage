@@ -98,6 +98,13 @@ screen) is named with the benchmark's own reason and fails the axis, but the oth
 `build/perfbench-device/<axis>/last-run.log`. Device label = `<model>-<abi>` with characters outside
 `[A-Za-z0-9._-]` as `_`.
 
+**Leftovers:** before measuring a phone (a plain run or `--serial`), the script clears what an
+interrupted earlier run left on that phone: a leftover macrobenchmark wrapper script or trace
+recording is stopped, its trace server ended, and `/data/misc/perfetto-traces/trace_output.pb`
+deleted. Only the benchmark's own files are touched; the system `traced` services and unrelated
+traces are left alone. The cleanup is best effort and never fails the run; when it removed
+something it prints `==> Cleaned up leftovers on <label> (<serial>): …`.
+
 ### Instrumentation arguments (contract with the device library)
 
 The script passes these as `-Pandroid.testInstrumentationRunnerArguments.<name>=<value>`, so the test
@@ -218,8 +225,10 @@ line per device, `--scenario`, `--iterations`, the wrapper variables (including 
 ignored), the one-phone modes (the adb calls and their order, each kind of failure, two overlapping
 phones, interrupts at each stage and with a stalled adb), the minimal wrapper the README documents (run as written, and checked against the farm
 runner's source-line pattern), the defaults `ROOT`, `BENCHMARK_TASK` and `ADDITIONAL_OUT` fill in,
-and the setup hook (its order, arguments and environment, failure and skip handling, paths with
-spaces, a stdin-reading `adb`, and that nothing runs for a refused run).
+the setup hook (its order, arguments and environment, failure and skip handling, paths with
+spaces, a stdin-reading `adb`, and that nothing runs for a refused run), a serial name with a
+space, and the leftover cleanup (leftover wrapper/recording/trace, a clean phone, a failing
+cleanup, and `--serial` touching only its own phone).
 
 Regenerating goldens (only if the output is changed on purpose): run
 `UPDATE_GOLDEN=1 /bin/bash scripts/test/device-script-test.sh`, then review every changed file.
