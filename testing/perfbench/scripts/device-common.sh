@@ -653,8 +653,16 @@ clean_phone() {
 # phone, then dies of the same signal, so the caller sees an interrupted run and not a failed one. An adb that
 # stalls is given up on after INTERRUPT_LIMIT; the phone's next --serial run cleans up what was left.
 interrupt_serial() {
-  local processes
+  local processes this_shell
+  # The trap may have come during an `IFS= read`; the lists of processes below are split into words.
+  local IFS=$' \t\n'
   trap '' TERM INT HUP
+  # A signal that arrives while bash forks can be pending in the copy too (a command substitution, a background
+  # command), and the copy then runs this trap. The script has the signal as well, so the copy only ends: otherwise
+  # both clean the phone, and the script starts only when the copy is done. BASHPID would name the copy, but bash 3.2
+  # has none.
+  this_shell="$(exec sh -c 'echo "$PPID"')"
+  if [ -n "$this_shell" ] && [ "$this_shell" != "$$" ]; then exit "$((128 + $(kill -l "$1")))"; fi
   say "==> Interrupted (SIG$1): stopping the tests on $SERIAL"
   processes="$(stop_tree $(jobs -pr))"
   # SIGTERM first, so that a hook can tidy up; a stopped process takes it when it continues.

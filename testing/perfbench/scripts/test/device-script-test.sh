@@ -1218,6 +1218,35 @@ for tidy in 'adb -s "$1" shell echo tidy; exit 1' 'adb -s "$1" shell echo tidy &
   assert_eq "a hook that traps SIGTERM ($tidy): nothing is left" "" "$LEFT"
 done
 
+# A signal that arrives while bash forks can be pending in the copy too, which then runs the trap itself. The window is
+# too short to hit on purpose, so a hook function, which runs in such a copy, calls the trap's command.
+bundled_case serial_interrupted_in_a_copy_of_the_shell
+WRAPPER_EXTRA='in_a_copy() { interrupt_serial TERM; }
+PRE_RUN_HOOK=in_a_copy'
+write_wrapper
+run_wrapper --serial FAKE0001
+assert_eq "a signal in a copy of the shell: the script itself goes on" 1 "$RC"
+assert_contains "a signal in a copy of the shell: ends the copy" "$OUTPUT" "pre-run hook failed (exit 143)"
+assert_not_contains "a signal in a copy of the shell: is left to the script" "$OUTPUT" "==> Interrupted"
+assert_eq "a signal in a copy of the shell: no cleanup but the one before the hook" 2 "$(grep -c uninstall "$STUB_DIR/adb.log")"
+
+# The trap can run during the `IFS= read` that names the started tests, and then has that empty IFS. The function
+# sends the signal at just that point.
+bundled_case serial_interrupted_while_reading_the_started_tests
+echo stuck >"$STUB_DIR/dev/FAKE0001/delay"
+WRAPPER_EXTRA='read() {
+  builtin read "$@"
+  local rc=$?
+  [ "${FUNCNAME[1]}" != run_tests_on_phone ] || kill -TERM $$
+  return "$rc"
+}'
+write_wrapper
+: >"$STUB_DIR/pids"
+run_wrapper --serial FAKE0001
+assert_eq "a signal with an empty IFS: dies of the signal" 143 "$RC"
+assert_eq "a signal with an empty IFS: nothing is left" "" "$(left_behind)"
+while read -r pid _; do kill -KILL "$pid" 2>/dev/null; done <"$STUB_DIR/pids"
+
 # A question to the phone that gets no answer must not hold the signal up.
 for question in 'get-state' 'KEYCODE_WAKEUP' 'getprop ro.product.model' 'getprop ro.product.cpu.abilist' 'shell date'; do
   bundled_case "serial_interrupted_at_$(printf '%s' "$question" | tr -c 'A-Za-z0-9\n' '_')"
