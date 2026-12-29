@@ -38,13 +38,17 @@ class LevelBarVisibilityMotionUiTest : LevelBarMotionTestBase() {
     ) {
         val beforeLine = settledMiddleLine(before)
         val afterLine = settledMiddleLine(after)
-        val solidFraction = minOf(solidPrimaryFraction(before), solidPrimaryFraction(after))
-        val solidLimit = (solidFraction * beforeLine.size).toInt()
-        val solid = (0 until solidLimit).filter {
-            beforeLine[it] == colors.primary && afterLine[it] == colors.primary
-        }
-        assertTrue(solid.isNotEmpty(), "some solid primary pixels exist before and after")
         runComposeUiTest {
+            // At other densities the edges of the striped part's stripes fall between pixels, so a pixel that is
+            // primary before and after can blend while the stripe directions crossfade.
+            val checked = if (density.density == 1f) {
+                beforeLine.indices
+            } else {
+                val solidFraction = minOf(solidPrimaryFraction(before), solidPrimaryFraction(after))
+                0 until (solidFraction * beforeLine.size).toInt()
+            }
+            val solid = checked.filter { beforeLine[it] == colors.primary && afterLine[it] == colors.primary }
+            assertTrue(solid.isNotEmpty(), "some solid primary pixels exist before and after")
             prepare()
             change(after)
             fun check(frame: String) {
