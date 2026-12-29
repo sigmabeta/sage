@@ -346,6 +346,16 @@ assert_eq "old wrapper: only the benchmark task ran" 1 "$(grep -c . "$STUB_DIR/g
 assert_eq "old wrapper: nothing written outside app/build/perfbench-device" "" \
   "$(cd "$ROOT/build" && find . -mindepth 1 -maxdepth 1 ! -name perfbench-device)"
 
+# Only a --serial run knows the test package; a value the caller happens to have must not narrow the cleanup.
+new_case an_inherited_test_package_is_ignored
+one_phone
+export TEST_PACKAGE=com.example.other
+run_wrapper
+unset TEST_PACKAGE
+assert_eq "inherited TEST_PACKAGE exit" 0 "$RC"
+assert_contains "inherited TEST_PACKAGE: any wrapper script is stopped" "$(cat "$STUB_DIR/adb.log")" "pkill -f '[t]emporaryScript_'"
+assert_not_contains "inherited TEST_PACKAGE: not used" "$(cat "$STUB_DIR/adb.log")" "com.example.other"
+
 new_case ADDITIONAL_OUT_absolute
 one_phone
 WRAPPER_EXTRA='ADDITIONAL_OUT="'"$STUB_ADDITIONAL_OUT"'"'
@@ -849,6 +859,13 @@ uninstall com.example.app.macro" \
   "$(sed 's/^adb -s FAKE0001 //' "$STUB_DIR/adb.log" | sed -n '/verifier_verify/,$p' | grep -vE '^(get-state|logcat |shell getprop |shell date )')"
 assert_contains "a leftover app is removed before installing" "${ADB_LOG%%verifier_verify*}" "uninstall com.example.app.macro"
 assert_contains "the phone is woken" "$ADB_LOG" "shell input keyevent KEYCODE_WAKEUP"
+assert_eq "before installing: both apps are stopped, then what they started, each once" \
+"am force-stop com.example.app.macro
+am force-stop com.example.app
+pkill -f '[/]media/com.example.app.macro/temporaryScript'
+pkill -HUP -f '[t]race_output.pb'
+pkill -f '[t]race_processor_shell -D'" \
+  "$(printf '%s\n' "${ADB_LOG%%verifier_verify*}" | sed -nE "s/^adb -s FAKE0001 shell ((am force-stop|pkill) .*)/\1/p" | sed 's/ >.*//')"
 
 bundled_case serial_cleans_leftovers_on_its_phone_only
 leftovers_for FAKE0001

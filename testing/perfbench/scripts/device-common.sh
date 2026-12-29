@@ -494,23 +494,31 @@ ready_phone() {
   adb -s "$1" shell settings put system user_rotation 0 </dev/null >/dev/null 2>&1
 }
 
-# Removes what an interrupted earlier run left on the phone $1 (label $2): its macrobenchmark wrapper
-# script, a trace recording still writing trace_output.pb, its trace server, and the stale perfetto
-# trace file. Only the benchmark's own files are touched; the system traced services and unrelated
-# traces are left alone. Best effort: a failure never fails the run, and whatever was removed is
-# printed. stdin is /dev/null so an adb shell can't read the caller's device list.
+# The device shell command that ends one of the things Macrobenchmark runs in the shell, outside both apps: its
+# helper scripts ("wrapper"; those of the test package $2, or any when it isn't known), its trace "recording" or
+# its trace "server". SIGTERM makes perfetto flush for seconds before it ends, and the phone doesn't let the shell
+# send it SIGKILL; SIGHUP ends it at once. The bracket keeps a pattern from matching the shell that carries it.
+stop_command() {
+  case "$1" in
+    wrapper)
+      if [ -n "${2:-}" ]; then echo "pkill -f '[/]media/$2/temporaryScript'"; else echo "pkill -f '[t]emporaryScript_'"; fi ;;
+    recording) echo "pkill -HUP -f '[t]race_output.pb'" ;;
+    server) echo "pkill -f '[t]race_processor_shell -D'" ;;
+  esac
+}
+
+# Removes what an interrupted earlier run left on the phone $1 (label $2, test package $3; a run on every
+# device knows only the phone, because Gradle picks the package): its macrobenchmark wrapper script, a trace
+# recording still writing trace_output.pb, its trace server, and the stale perfetto trace file. Only the
+# benchmark's own files are touched; the system traced services and unrelated traces are left alone. Best
+# effort: a failure never fails the run, and whatever was removed is printed. stdin is /dev/null so an adb
+# shell can't read the caller's device list.
 clean_leftovers() {
-  local serial="$1" label="${2:-}" items="" output token cmd wrapper
-  # The full run lets Gradle pick the test package, so it only knows the tooling's script name then.
-  if [ -n "${TEST_PACKAGE:-}" ]; then
-    wrapper="[/]media/$TEST_PACKAGE/temporaryScript"
-  else
-    wrapper="[t]emporaryScript_"
-  fi
+  local serial="$1" label="${2:-}" package="${3:-}" items="" output token cmd
   for cmd in \
-    "pkill -f '$wrapper' >/dev/null 2>&1 && echo wrapper" \
-    "pkill -HUP -f '[t]race_output.pb' >/dev/null 2>&1 && echo recording" \
-    "pkill -f '[t]race_processor_shell -D' >/dev/null 2>&1 && echo server" \
+    "$(stop_command wrapper "$package") >/dev/null 2>&1 && echo wrapper" \
+    "$(stop_command recording) >/dev/null 2>&1 && echo recording" \
+    "$(stop_command server) >/dev/null 2>&1 && echo server" \
     "if [ -e /data/misc/perfetto-traces/trace_output.pb ]; then rm -f /data/misc/perfetto-traces/trace_output.pb >/dev/null 2>&1 && echo trace; fi"
   do
     output="$(bounded_probe adb -s "$serial" shell "$cmd" 2>/dev/null | tr -d '\r' || true)"
@@ -582,18 +590,20 @@ ask() {
 
 phone_property() { bounded_probe adb -s "$SERIAL" shell getprop "$1" 2>/dev/null | tr -d '\r'; }
 
-# Ends tests that were cut short. Macrobenchmark runs perfetto, its trace server and its helper scripts in the
-# shell, outside both apps, so they outlive them: a trace left recording would disturb whatever is measured
-# next, and an old server would keep the port the next one needs. The scripts get their signal first, so that none
-# starts perfetto later; a shell acts on it once its child has ended. SIGTERM makes perfetto flush for seconds
-# before it ends, and the phone doesn't let the shell send it SIGKILL; SIGHUP ends it at once.
-# The bracket keeps a pattern from matching the shell that carries it.
-stop_tests() {
+# Stops both apps, the tests first.
+stop_apps() {
   on_phone shell am force-stop "$TEST_PACKAGE"
   on_phone shell am force-stop "$APP_PACKAGE"
-  on_phone shell "pkill -f '[/]media/$TEST_PACKAGE/temporaryScript'"
-  on_phone shell "pkill -HUP -f '[t]race_output.pb'"
-  on_phone shell "pkill -f '[t]race_processor_shell -D'"
+}
+
+# Ends tests that were cut short. What Macrobenchmark runs in the shell outlives both apps: a trace left recording
+# would disturb whatever is measured next, and an old server would keep the port the next one needs. The scripts
+# get their signal first, so that none starts perfetto later; a shell acts on it once its child has ended.
+stop_tests() {
+  stop_apps
+  on_phone shell "$(stop_command wrapper "$TEST_PACKAGE")"
+  on_phone shell "$(stop_command recording)"
+  on_phone shell "$(stop_command server)"
 }
 
 # Removes both apps, as AGP does after its tests.
@@ -938,11 +948,12 @@ measure_serial() {
 
   ready_phone "$SERIAL" &
   wait $!
-  ask clean_leftovers "$SERIAL" "$label"
-  [ -z "$ANSWER" ] || say "$ANSWER"
   # AGP removes both apps when its tests end, so its next run is a fresh install. A run that was killed
-  # leaves them, perhaps still running: an update would keep the old app's data and compiled code.
-  stop_tests
+  # leaves them, perhaps still running: an update would keep the old app's data and compiled code. They are
+  # stopped first, so that they start nothing more once the leftovers are gone.
+  stop_apps
+  ask clean_leftovers "$SERIAL" "$label" "$TEST_PACKAGE"
+  [ -z "$ANSWER" ] || say "$ANSWER"
   remove_apps
 
   if [ -n "$PRE_RUN_HOOK" ]; then
