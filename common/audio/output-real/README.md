@@ -240,5 +240,7 @@ output.stop()
   paused; check a stream error raised from a native thread reaches the listener on the render thread
   as `Disconnected`, stops the clock and recovers on a restart; check a throwing renderer reaches the
   listener, which restarts the output from inside the callback; check `stop()` never reaches it; and check a short renderer raises `shortfallFrames` and warns, a late one
-  raises `underrunFrames`, and the silence while a flush refills the ring raises neither.
+  raises `underrunFrames`, and the silence while a flush refills the ring raises neither; and check a steady
+  renderer raises neither, and warns of nothing, across a start and 20 quick resumes, with and without
+  latency tuning.
   A real unplug (headphones, Bluetooth) is a manual check.

@@ -372,6 +372,50 @@ class AndroidAudioOutputDeviceTest {
     }
 
     @Test
+    fun aSteadyRendererAddsNoSilenceAcrossAStartAndQuickResumes() = assertNoSilenceAcrossResumes(AudioStreamOptions())
+
+    @Test
+    fun aSteadyRendererAddsNoSilenceAcrossResumesWithoutLatencyTuning() =
+        assertNoSilenceAcrossResumes(AudioStreamOptions(performanceMode = AudioPerformanceMode.None))
+
+    /** Starts, then pauses and resumes quickly, all well within one interval of the warning. */
+    private fun assertNoSilenceAcrossResumes(options: AudioStreamOptions) {
+        val warnings = LinkedBlockingQueue<String>()
+        val output = AndroidAudioOutput(SAMPLE_RATE, options, SineRenderer(SAMPLE_RATE, TONE_HZ))
+        output.warn = { warnings += it }
+        try {
+            output.start()
+            awaitFramesPlayed(output) { it > 0L }
+            SystemClock.sleep(PLAY_MILLIS)
+            val afterStart = output.streamFacts
+            val playedBefore = output.framesPlayed
+            repeat(QUICK_RESUMES) {
+                output.pause()
+                SystemClock.sleep(QUICK_PAUSE_MILLIS)
+                output.resume()
+                SystemClock.sleep(QUICK_PLAY_MILLIS)
+            }
+            val played = output.framesPlayed - playedBefore
+            // Past the next refresh of the count.
+            SystemClock.sleep(PLAY_MILLIS)
+
+            val facts = output.streamFacts
+            Log.i(
+                LOG_TAG,
+                "silence across resumes: played=$played start=${afterStart.underrunFrames} end=$facts " +
+                    "warnings=$warnings",
+            )
+            assertTrue(played >= QUICK_PLAY_FRAMES / 2, "the stream played between the pauses: $played")
+            assertEquals(0L, facts.shortfallFrames)
+            val underrun = assertNotNull(facts.underrunFrames)
+            assertTrue(underrun <= NEAR_ZERO_FRAMES, "after the start ${afterStart.underrunFrames}, at the end $facts")
+            assertTrue(warnings.isEmpty(), "$warnings")
+        } finally {
+            output.stop()
+        }
+    }
+
+    @Test
     fun theSilenceWhileAFlushRefillsIsNotAnUnderrun() {
         val flush = AtomicBoolean(false)
         val refilled = CountDownLatch(1)
@@ -485,6 +529,13 @@ class AndroidAudioOutputDeviceTest {
         const val POLL_MILLIS = 10L
         const val STALL_MILLIS = 300L
         const val STALL_FRAMES = STALL_MILLIS * SAMPLE_RATE / 1_000L
+        const val QUICK_RESUMES = 20
+        const val QUICK_PAUSE_MILLIS = 50L
+        const val QUICK_PLAY_MILLIS = 150L
+        const val QUICK_PLAY_FRAMES = QUICK_RESUMES * QUICK_PLAY_MILLIS * SAMPLE_RATE / 1_000L
+
+        /** 10 ms over the whole test: room for one scheduling hiccup, not for a gap at every resume. */
+        const val NEAR_ZERO_FRAMES = SAMPLE_RATE / 100
         const val STATUS_IN_PROGRESS = 2
         const val LOG_TAG = "SageAudioOutput"
         const val RENDER_THREAD_NAME = "sage-audio-output"
