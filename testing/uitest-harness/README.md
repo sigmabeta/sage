@@ -204,15 +204,18 @@ unaffected:
   spec, not at each. They stay so between specs, and for any other test that runs after it in that process. A later
   spec only reads them, and sets them again if an earlier one rotated the phone.
 
-The activity's prior orientation and keep-screen-on flag are restored after each spec, passed or failed. The
-phone's own rotation settings (or their absence) are restored when the run ends, by a JUnit `RunListener` that
-AndroidJUnitRunner finds through this module's `META-INF/services`; a consumer declares nothing.
+The activity's prior orientation and keep-screen-on flag are restored after each spec, passed or failed.
 
-A run whose process dies (a crash, `am force-stop`) does not get that far. Before it locks anything, the harness
-therefore notes the phone's settings in `global sage_uitest_own_rotation`, which outlives the process and an
-uninstall. The next run with a spec restores what the note says when it ends, unless the settings were changed since
-the crash. Until then, Android itself turns auto-rotate back on if it was on, but may leave `user_rotation` at `0`.
-To put a phone right without another run, read the note (`<auto>,<user>`), set both and delete it:
+The phone's own rotation settings (or their absence) are restored a second or two after the test process is gone,
+however it ended: a normal end, a crash or `am force-stop`. A small shell process on the phone, started through
+`UiAutomation` before the first lock, waits for that. The test process cannot do it itself: when instrumentation
+ends, Android writes back the rotation it found when `UiAutomation` first connected, over what a test restored, and
+when the process dies, Android restores nothing. A consumer declares nothing.
+
+Until they are restored, the phone's settings are also noted in `global sage_uitest_own_rotation`, as
+`<auto>,<user>,<process>`. If the shell process dies too (a reboot, or `adbd` restarting), the phone stays locked
+and the note stays. The next run with a spec then restores what the note says when it ends, unless the settings were
+changed since. To put such a phone right without another run, set both and delete the note:
 
 ```sh
 adb shell settings get global sage_uitest_own_rotation
@@ -220,10 +223,6 @@ adb shell settings put system user_rotation <user>
 adb shell settings put system accelerometer_rotation <auto>
 adb shell settings delete global sage_uitest_own_rotation
 ```
-
-Android has the last word on a phone whose auto-rotate is off: when instrumentation that used `UiAutomation` ends,
-it sets `user_rotation` to the rotation the display had when that began. A phone locked to landscape whose home
-screen was in portrait then ends up locked to portrait, whatever the harness restored.
 
 This preparation assumes a portrait-natural phone. On a landscape-natural device such as a tablet,
 forcing portrait rotation may recreate the test activity, so those devices may need orientation

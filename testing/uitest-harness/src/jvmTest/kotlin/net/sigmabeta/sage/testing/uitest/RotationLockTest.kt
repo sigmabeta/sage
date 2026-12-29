@@ -12,36 +12,15 @@ class RotationLockTest {
     private val lock = RotationLock(phone)
 
     @Test
-    fun locksOnceForAllSpecsAndRestoresAtTheEnd() {
+    fun locksOnceForAllSpecs() {
         repeat(3) {
             lock.lock()
             assertEquals(RotationLock.LOCKED, phone.settings)
         }
-        lock.restore()
 
+        assertEquals(listOf("arrange restore", "write"), phone.calls)
+        phone.endProcess()
         assertEquals(own, phone.settings)
-        assertNull(phone.note)
-        assertEquals(listOf("note", "settings", "settings", "note"), phone.writes)
-    }
-
-    @Test
-    fun aRunWithoutSpecsChangesNothing() {
-        lock.restore()
-
-        assertEquals(own, phone.settings)
-        assertEquals(emptyList(), phone.writes)
-    }
-
-    @Test
-    fun aSettingThatWasNeverSetIsRestoredAsAbsent() {
-        val absent = RotationSettings(autoRotate = null, userRotation = null)
-        val phone = FakePhone(absent)
-        RotationLock(phone).lock()
-        val next = RotationLock(phone)
-        next.lock()
-        next.restore()
-
-        assertEquals(absent, phone.settings)
     }
 
     @Test
@@ -51,43 +30,34 @@ class RotationLockTest {
         lock.lock()
         assertEquals(RotationLock.LOCKED, phone.settings)
 
-        lock.restore()
+        phone.endProcess()
         assertEquals(own, phone.settings)
     }
 
     @Test
-    fun aSpecThatFailsWhileLockingLeavesTheNextOneAndTheEndToPutItRight() {
+    fun aSpecThatFailsWhileLockingLeavesTheNextOneToLock() {
         phone.failingWrites = 1
         assertFailsWith<IllegalStateException> { lock.lock() }
 
         lock.lock()
         assertEquals(RotationLock.LOCKED, phone.settings)
-        lock.restore()
+        phone.endProcess()
         assertEquals(own, phone.settings)
     }
 
     @Test
-    fun nothingIsLockedWithoutANote() {
-        phone.failingNotes = 1
+    fun nothingIsLockedUnlessTheRestoreIsArranged() {
+        phone.failingArrangements = 1
         assertFailsWith<IllegalStateException> { lock.lock() }
-
         assertEquals(own, phone.settings)
-    }
 
-    @Test
-    fun aFailedRestoreKeepsTheNoteForTheNextRun() {
         lock.lock()
-        phone.failingWrites = 1
-        assertFailsWith<IllegalStateException> { lock.restore() }
-
-        val next = RotationLock(phone)
-        next.lock()
-        next.restore()
-        assertEquals(own, phone.settings)
+        assertEquals(RotationLock.LOCKED, phone.settings)
+        assertEquals(own, phone.note)
     }
 
     @Test
-    fun aRunAfterACrashRestoresThePhonesOwnSettings() {
+    fun aRunAfterOneThatWasNotRestoredTakesTheSettingsFromTheNote() {
         val leftovers = listOf(
             RotationLock.LOCKED,
             // The system turned auto-rotate back on, but kept the locked rotation.
@@ -99,56 +69,68 @@ class RotationLockTest {
             RotationLock(phone).lock()
             phone.settings = leftover
 
-            val next = RotationLock(phone)
-            next.lock()
+            RotationLock(phone).lock()
             assertEquals(RotationLock.LOCKED, phone.settings)
-            next.restore()
-            assertEquals(own, phone.settings, "after a crash that left $leftover")
+            phone.endProcess()
+            assertEquals(own, phone.settings, "after a run that left $leftover")
+            assertNull(phone.note)
         }
     }
 
     @Test
-    fun settingsChangedSinceACrashAreThePhonesOwn() {
+    fun aRunThatStartsWhileTheLastOneIsRestoredNeverTakesTheLockForThePhonesOwn() {
+        lock.lock()
+        phone.afterRead = { phone.endProcess() }
+
+        RotationLock(phone).lock()
+        assertEquals(own, phone.note)
+    }
+
+    @Test
+    fun settingsChangedSinceTheNoteAreThePhonesOwn() {
         lock.lock()
         val changed = RotationSettings(autoRotate = "0", userRotation = "3")
         phone.settings = changed
 
-        val next = RotationLock(phone)
-        next.lock()
-        next.restore()
+        RotationLock(phone).lock()
+        phone.endProcess()
         assertEquals(changed, phone.settings)
     }
 
-    @Test
-    fun anUnreadableNoteIsReplaced() {
-        phone.note = "1"
-        lock.lock()
-        assertEquals("1,1", phone.note)
-
-        lock.restore()
-        assertEquals(own, phone.settings)
-    }
-
     private class FakePhone(var settings: RotationSettings) : PhoneRotation {
-        var note: String? = null
+        var note: RotationSettings? = null
         var failingWrites = 0
-        var failingNotes = 0
-        val writes = mutableListOf<String>()
+        var failingArrangements = 0
 
-        override fun read() = settings
+        /** Runs once, right after the next read of the note or the settings. */
+        var afterRead: (() -> Unit)? = null
+        val calls = mutableListOf<String>()
+
+        override fun read(): RotationSettings = settings.also { interleave() }
 
         override fun write(settings: RotationSettings) {
             check(failingWrites-- <= 0) { "cannot write the settings" }
-            writes += "settings"
+            calls += "write"
             this.settings = settings
         }
 
-        override fun readNote() = note
+        override fun readNote(): RotationSettings? = note.also { interleave() }
 
-        override fun writeNote(note: String?) {
-            check(failingNotes-- <= 0) { "cannot write the note" }
-            writes += "note"
-            this.note = note
+        override fun restoreWhenProcessEnds(own: RotationSettings) {
+            check(failingArrangements-- <= 0) { "cannot arrange the restore" }
+            calls += "arrange restore"
+            note = own
+        }
+
+        fun endProcess() {
+            settings = note ?: return
+            note = null
+        }
+
+        private fun interleave() {
+            val action = afterRead
+            afterRead = null
+            action?.invoke()
         }
     }
 }
