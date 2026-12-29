@@ -8,7 +8,7 @@ Running 6 verification task(s); logs -> build/verification/logs
       no failing test in JUnit XML; log is empty
 ──▶ shot             app_shot
     FAIL in Ns (see build/verification/logs/shot.log)
-      no failing test in JUnit XML; last lines of the log:
+      no failing test in JUnit XML; excerpt from the log:
       shot
 ──▶ web              ./gradlew webTask
     SKIP in Ns (see build/verification/logs/web.log)
@@ -37,7 +37,7 @@ Failures:
   unit (see build/verification/logs/unit.log)
     no failing test in JUnit XML; log is empty
   shot (see build/verification/logs/shot.log)
-    no failing test in JUnit XML; last lines of the log:
+    no failing test in JUnit XML; excerpt from the log:
     shot
 
 Artifacts under build/verification/:
@@ -70,7 +70,7 @@ Failures:
   unit (see build/verification/logs/unit.log)
     no failing test in JUnit XML; log is empty
   shot (see build/verification/logs/shot.log)
-    no failing test in JUnit XML; last lines of the log:
+    no failing test in JUnit XML; excerpt from the log:
     shot
 
 Artifacts under build/verification/:

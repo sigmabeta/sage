@@ -270,15 +270,22 @@ verify_device_describe() {
 VERIFY__MAX_TESTS=10
 VERIFY__MAX_MSG=160
 VERIFY__MAX_LOG_LINES=10
+VERIFY__MAX_LOG_ERRORS=3
 
 # verify__xml_failures <marker>: one line per failing test in the JUnit XML written after <marker>
 # (module, class, test name, first line of the failure message), capped at VERIFY__MAX_TESTS. When
-# capped, the last line says how many were left out.
+# capped, the last line says how many were left out. Files without a failure are filtered out by
+# grep before awk reads them.
 verify__xml_failures() {
-  local marker="$1" xml files=()
-  while IFS= read -r xml; do files+=("$xml"); done < <(
+  local marker="$1" xml candidates=() files=()
+  while IFS= read -r xml; do candidates+=("$xml"); done < <(
     find . ${VERIFY__PRUNE[@]+"${VERIFY__PRUNE[@]}"} \
       -path '*/build/test-results/*' -name 'TEST-*.xml' -newer "$marker" -print | LC_ALL=C sort
+  )
+  if [ "${#candidates[@]}" -eq 0 ]; then return 0; fi
+  while IFS= read -r xml; do files+=("$xml"); done < <(
+    { grep -l -e '<failure' -e '<error' -- ${candidates[@]+"${candidates[@]}"} 2>/dev/null || true; } \
+      | LC_ALL=C sort
   )
   if [ "${#files[@]}" -eq 0 ]; then return 0; fi
   awk -v max_tests="$VERIFY__MAX_TESTS" -v max_msg="$VERIFY__MAX_MSG" '
@@ -363,42 +370,76 @@ verify__xml_failures() {
   ' ${files[@]+"${files[@]}"}
 }
 
-# verify__log_tail <log>: the last VERIFY__MAX_LOG_LINES non-empty lines of a log, each cut at
-# VERIFY__MAX_MSG characters. Prints nothing for a missing or empty log.
-verify__log_tail() {
+# verify__log_excerpt <log>: the useful part of a failed task's log, capped at VERIFY__MAX_LOG_LINES
+# lines and VERIFY__MAX_MSG characters each, with any line containing OVERALL: dropped. A Gradle
+# "* What went wrong:" block is shown from the first such line up to "* Try:" or "* Exception is:",
+# preceded by a few Kotlin compiler error lines ("e: "). Without such a block, the last non-empty
+# lines are shown. Prints nothing for a missing or empty log.
+verify__log_excerpt() {
   local log="$1"
   [ -s "$log" ] || return 0
-  awk -v max_lines="$VERIFY__MAX_LOG_LINES" -v max_len="$VERIFY__MAX_MSG" '
+  awk -v max_lines="$VERIFY__MAX_LOG_LINES" -v max_err="$VERIFY__MAX_LOG_ERRORS" -v max_len="$VERIFY__MAX_MSG" '
+    function clip(s) {
+      if (length(s) > max_len) s = substr(s, 1, max_len - 3) "..."
+      return s
+    }
     {
       line = $0
-      gsub(/\r$/, "", line)
+      sub(/\r$/, "", line)
       if (line ~ /^[ \t]*$/) next
-      if (length(line) > max_len) line = substr(line, 1, max_len - 3) "..."
-      n++; lines[n] = line
+      if (index(line, "OVERALL:") > 0) next
+      if (line ~ /^e: / && nerr < max_err) {
+        nerr++; errs[nerr] = clip(line)
+      }
+      if (!seen_block && line ~ /^\* What went wrong:/) {
+        seen_block = 1; in_block = 1
+      }
+      if (in_block) {
+        if (line ~ /^\* Try:/ || line ~ /^\* Exception is:/) {
+          in_block = 0
+        } else if (nblock < max_lines) {
+          nblock++; block[nblock] = clip(line)
+        }
+        next
+      }
+      if (!seen_block) {
+        ntail++
+        tail[((ntail - 1) % max_lines) + 1] = clip(line)
+      }
     }
     END {
-      start = 1
-      if (n > max_lines) start = n - max_lines + 1
-      for (i = start; i <= n; i++) print lines[i]
+      if (seen_block) {
+        out = 0
+        for (i = 1; i <= nerr && out < max_lines; i++) { print errs[i]; out++ }
+        for (i = 1; i <= nblock && out < max_lines; i++) { print block[i]; out++ }
+      } else if (ntail <= max_lines) {
+        for (i = 1; i <= ntail; i++) print tail[i]
+      } else {
+        start = (ntail % max_lines) + 1
+        for (j = 0; j < max_lines; j++) {
+          i = ((start - 1 + j) % max_lines) + 1
+          print tail[i]
+        }
+      }
     }
   ' "$log"
 }
 
 # verify__describe_failure <marker> <log>: the lines printed under a FAIL and repeated in the
-# summary — the failing tests from XML written during the step, or the log's tail if there are none.
+# summary — the failing tests from XML written during the step, or a log excerpt if there are none.
 verify__describe_failure() {
-  local marker="$1" log="$2" tests tail
+  local marker="$1" log="$2" tests excerpt
   tests="$(verify__xml_failures "$marker")"
   if [ -n "$tests" ]; then
     printf '%s\n' "$tests"
     return 0
   fi
-  tail="$(verify__log_tail "$log")"
-  if [ -z "$tail" ]; then
+  excerpt="$(verify__log_excerpt "$log")"
+  if [ -z "$excerpt" ]; then
     printf '%s\n' "no failing test in JUnit XML; log is empty"
   else
-    printf '%s\n' "no failing test in JUnit XML; last lines of the log:"
-    printf '%s\n' "$tail"
+    printf '%s\n' "no failing test in JUnit XML; excerpt from the log:"
+    printf '%s\n' "$excerpt"
   fi
 }
 

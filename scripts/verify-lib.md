@@ -88,6 +88,20 @@ result — return the first non-zero status). `shell` and `fn` tasks run in a **
 inside one ends or moves only that task, and variables it sets are not visible afterwards. Output goes to
 `<out>/logs/<name>.log`.
 
+### Hooks (all optional functions in the wrapper)
+
+- `verify_option "$@"` — handle an option the library does not know. Return 0 if handled, after
+  setting `VERIFY_CONSUMED` to the number of arguments used (default 1); non-zero if it is not yours.
+  Call `verify_enable <task>` to select an opt-in task. Use it for options that take a value.
+- `verify_validate` — after selection; return non-zero (after printing why) to stop with exit 2.
+  `verify_is_selected <task>` tells whether a task will run.
+- `verify_collect` — after the generic sweeps: copy task-specific artifacts into `$VERIFY_OUT_DIR`.
+  Collect only what a task that ran this time produced (`verify_ran <task>`), so a partial run does not
+  surface stale files. `verify_collect_tree <path-below-module> <dest>` copies every
+  `<module>/<path>` directory, keyed by module path, skipping the submodule and the output folder.
+- `verify_describe` — print one `verify_desc <dir> <text>` line per artifact folder for `summary.txt`.
+- `verify_warn <text>` — add a warning of your own at any point before the run starts.
+
 ## Failing tests
 
 When a task fails, the run prints under its `FAIL` line (and repeats in a `Failures:` section of
@@ -102,25 +116,14 @@ module, the test class, the test name and the first line of its `<failure>`/`<er
 ```
 
 If the step has no failing test in freshly written XML (a compile or lint failure, a shell check, a
-crashed test JVM), the last non-empty lines of its log are printed instead, after
-`no failing test in JUnit XML; last lines of the log:`. At most 10 failing tests are named (the last
-line says how many were left out), each message is cut at 160 characters, and at most 10 log lines
-are shown, each cut at 160 characters. Passing output, exit codes and the `OVERALL:` line are
-unchanged.
-
-### Hooks (all optional functions in the wrapper)
-
-- `verify_option "$@"` — handle an option the library does not know. Return 0 if handled, after
-  setting `VERIFY_CONSUMED` to the number of arguments used (default 1); non-zero if it is not yours.
-  Call `verify_enable <task>` to select an opt-in task. Use it for options that take a value.
-- `verify_validate` — after selection; return non-zero (after printing why) to stop with exit 2.
-  `verify_is_selected <task>` tells whether a task will run.
-- `verify_collect` — after the generic sweeps: copy task-specific artifacts into `$VERIFY_OUT_DIR`.
-  Collect only what a task that ran this time produced (`verify_ran <task>`), so a partial run does not
-  surface stale files. `verify_collect_tree <path-below-module> <dest>` copies every
-  `<module>/<path>` directory, keyed by module path, skipping the submodule and the output folder.
-- `verify_describe` — print one `verify_desc <dir> <text>` line per artifact folder for `summary.txt`.
-- `verify_warn <text>` — add a warning of your own at any point before the run starts.
+crashed test JVM), a log excerpt is printed instead, after
+`no failing test in JUnit XML; excerpt from the log:`. When the log has a `* What went wrong:` line,
+the first such block is shown — from that line up to `* Try:` or `* Exception is:` (those marker
+lines excluded) — preceded by up to 3 Kotlin compiler error lines (`e: `). Otherwise the last
+non-empty lines of the log are shown. At most 10 failing tests are named (the last line says how many
+were left out), each message is cut at 160 characters, and at most 10 log lines are shown, each cut
+at 160 characters. Log lines containing `OVERALL:` are dropped so the run's own `OVERALL:` line is
+the only one. Passing output, exit codes and the `OVERALL:` line are unchanged.
 
 ## Device tasks
 

@@ -394,7 +394,7 @@ unset STUB_SKIP
 # ---- naming failing tests --------------------------------------------------
 new_case failing-tests
 WRAPPER_EXTRA='fail_xml() {
-  mkdir -p mod-a/build/test-results/test apps/b/build/test-results/test
+  mkdir -p mod-a/build/test-results/test apps/b/build/test-results/test "mods/with space/build/test-results/test"
   cat >mod-a/build/test-results/test/TEST-com.example.FooTest.xml <<XML
 <testsuite name="com.example.FooTest" tests="3" failures="1" errors="1">
   <testcase name="passes" classname="com.example.FooTest" time="0.1"/>
@@ -409,6 +409,9 @@ XML
   cat >apps/b/build/test-results/test/TEST-B.xml <<XML
 <testsuite><testcase name="bFails" classname="apps.B"><failure message="bad b"/></testcase></testsuite>
 XML
+  cat >"mods/with space/build/test-results/test/TEST-space.xml" <<XML
+<testsuite><testcase name="spaceFails" classname="Spaced"><failure message="space ok"/></testcase></testsuite>
+XML
   return 1
 }
 VERIFY_TASKS=("unit|fn|fail_xml")
@@ -419,6 +422,7 @@ assert_eq "failing test: the run fails" "1" "$RC"
 assert_contains "the failing test is named under its FAIL line" "$OUT_TXT" "mod-a  com.example.FooTest > explodes: expected 1 but got 2"
 assert_contains "an error is named too" "$OUT_TXT" "mod-a  com.example.FooTest > errors: boom"
 assert_contains "a failure from another module is named with its module path" "$OUT_TXT" "apps/b  apps.B > bFails: bad b"
+assert_contains "a module path with a space is handled" "$OUT_TXT" "mods/with space  Spaced > spaceFails: space ok"
 assert_not_contains "only the first line of the failure message is shown" "$OUT_TXT" "at Foo.kt:1"
 assert_not_contains "a passing test is not named" "$OUT_TXT" "passes"
 assert_contains "the failing tests are repeated in summary.txt" \
@@ -437,12 +441,73 @@ VERIFY_OPT_IN=""; VERIFY_HEAVY=""; VERIFY_FLAGS=()'
 write_wrapper
 run_case boom
 assert_eq "no XML failure: the run fails" "1" "$RC"
-assert_contains "no XML failure: says so" "$OUT_TXT" "no failing test in JUnit XML; last lines of the log:"
+assert_contains "no XML failure: says so" "$OUT_TXT" "no failing test in JUnit XML; excerpt from the log:"
 assert_contains "no XML failure: prints the last lines of the log" "$OUT_TXT" "compile line 12"
 assert_contains "no XML failure: starts ten lines from the end" "$OUT_TXT" "compile line 03"
 assert_not_contains "no XML failure: leaves earlier lines out" "$OUT_TXT" "compile line 02"
 assert_contains "no XML failure: repeated in summary.txt" \
   "$(cat "$ROOT/build/verification/summary.txt")" "compile line 12"
+
+new_case gradle-failure-log
+WRAPPER_EXTRA='gradle_compile_fail() {
+  cat <<LOG
+e: file:///src/Foo.kt:10:5 Unresolved reference: nope
+e: file:///src/Foo.kt:11:9 Unresolved reference: other
+e: file:///src/Foo.kt:12:1 Unresolved reference: third
+e: file:///src/Foo.kt:13:2 Unresolved reference: fourth
+* What went wrong:
+Execution failed for task app:compileDebugKotlin.
+> A failure occurred while executing the compiler runner.
+   > Compilation error. See log for more details
+* Try:
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+BUILD FAILED in 5s
+7 actionable tasks: 2 executed, 5 up-to-date
+Configuration cache entry stored.
+LOG
+  return 1
+}
+VERIFY_TASKS=("compile|fn|gradle_compile_fail")
+VERIFY_OPT_IN=""; VERIFY_HEAVY=""; VERIFY_FLAGS=()'
+write_wrapper
+run_case compile
+assert_eq "gradle log: the run fails" "1" "$RC"
+assert_contains "gradle log: uses the excerpt header" "$OUT_TXT" "no failing test in JUnit XML; excerpt from the log:"
+assert_contains "gradle log: prints Kotlin compiler errors first" "$OUT_TXT" "e: file:///src/Foo.kt:10:5 Unresolved reference: nope"
+assert_contains "gradle log: prints a few compiler errors" "$OUT_TXT" "e: file:///src/Foo.kt:12:1 Unresolved reference: third"
+assert_not_contains "gradle log: caps the compiler errors" "$OUT_TXT" "Unresolved reference: fourth"
+assert_contains "gradle log: prints the What went wrong block" "$OUT_TXT" "* What went wrong:"
+assert_contains "gradle log: prints the failing task" "$OUT_TXT" "Execution failed for task app:compileDebugKotlin."
+assert_contains "gradle log: prints the cause line" "$OUT_TXT" "Compilation error. See log for more details"
+assert_not_contains "gradle log: drops the Try boilerplate" "$OUT_TXT" "* Try:"
+assert_not_contains "gradle log: drops the Run with lines" "$OUT_TXT" "Run with --scan"
+assert_not_contains "gradle log: drops the build summary" "$OUT_TXT" "BUILD FAILED in 5s"
+assert_not_contains "gradle log: drops the configuration cache line" "$OUT_TXT" "Configuration cache entry stored."
+assert_contains "gradle log: repeated in summary.txt" \
+  "$(cat "$ROOT/build/verification/summary.txt")" "Compilation error. See log for more details"
+
+new_case log-overall-line
+WRAPPER_EXTRA='overall_log() {
+  echo "some output"
+  echo "OVERALL: PASS"
+  echo "more output"
+  echo "OVERALL: FAIL"
+  return 1
+}
+VERIFY_TASKS=("checks|fn|overall_log")
+VERIFY_OPT_IN=""; VERIFY_HEAVY=""; VERIFY_FLAGS=()'
+write_wrapper
+run_case checks
+assert_eq "log OVERALL: the run fails" "1" "$RC"
+assert_contains "log OVERALL: keeps other log lines" "$OUT_TXT" "some output"
+assert_contains "log OVERALL: keeps later log lines" "$OUT_TXT" "more output"
+assert_not_contains "log OVERALL: drops an OVERALL: PASS line from the run output" "$OUT_TXT" "OVERALL: PASS"
+assert_eq "log OVERALL: the run output has only its own OVERALL: line" "1" \
+  "$(printf '%s\n' "$OUT_TXT" | grep -c 'OVERALL:')"
+assert_eq "log OVERALL: summary.txt has only its own OVERALL: line" "1" \
+  "$(grep -c 'OVERALL:' "$ROOT/build/verification/summary.txt")"
 
 new_case stale-xml
 WRAPPER_EXTRA='write_fail() {
