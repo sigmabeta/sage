@@ -49,21 +49,28 @@ name contains a `:`. Windows refuses that as a file name, so a JVM compile on Wi
 With `-Psage.android.skipNative=true`, `sage.android`, `sage.android.app` and `sage.android.benchmark` leave the NDK
 unset, removing that pin from every module.
 
-## Connected device tests fail when no test ran
+## Connected device tests fail when a device ran no test
 
 Every connected device test task (`connected<Variant>AndroidTest` from `sage.android`,
 `sage.android.app` and `sage.android.benchmark`, and `connectedAndroidDeviceTest` from `sage.kmp`)
-fails unless its JUnit results report at least one executed test. AGP 9.5.3 otherwise returns
-success when the test APK cannot be installed (the engine logs `AndroidTestRunner failed` but
-writes an exit code of `0` and an empty result) or when an instrumentation filter matches nothing.
+checks each device's own JUnit result file (`TEST-<device>.xml`) and fails unless every device
+reported at least one test. AGP 9.5.3 otherwise returns success when the test APK cannot be
+installed (the engine logs `AndroidTestRunner failed` but writes an exit code of `0` and a
+zero-test result file for that device) or when an instrumentation filter matches nothing. AGP
+clears the task's results directory before each run, so an earlier run's files cannot satisfy the
+check.
+
+A skipped test counts as a test run, because the engine found and started it. If every test on a
+device was skipped, the task passes and logs a warning naming that device.
 
 A module with no device test classes is unaffected: AGP skips the task as before. In a module that
-does have device tests, a filter that matches nothing (for example
+does have device tests, the failure message names every device whose result file reported zero
+tests and says the test APK may have failed to install or the filter matched no tests. A filter
+that matches nothing in one module (for example
 `-Pandroid.testInstrumentationRunnerArguments.package=...` or a class filter that rejects every
-test) fails that module's task with a message naming the task and saying the test APK may have
-failed to install or the filter matched no tests. A multi-module filtered run therefore fails
-every module whose device test classes exist but whose filter selected none; run the module the
-filter targets, or use a filter each module's tests satisfy.
+test) therefore fails that module's task; a multi-module filtered run fails every module whose
+device test classes exist but whose filter selected none, so run the module the filter targets or
+use a filter each module's tests satisfy.
 
 ## What `sage.android.native` configures
 
