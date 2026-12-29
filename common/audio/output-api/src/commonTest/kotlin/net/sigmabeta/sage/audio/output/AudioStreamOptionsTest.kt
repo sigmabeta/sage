@@ -33,6 +33,19 @@ class AudioStreamOptionsTest {
     }
 
     @Test
+    fun `facts built without silence counts report none added and underruns unknown`() {
+        val facts = AudioStreamFacts(
+            performanceMode = AudioPerformanceMode.None,
+            sharingMode = AudioSharingMode.Shared,
+            framesPerBurst = 256,
+            latencyMillis = null,
+        )
+
+        assertEquals(0L, facts.shortfallFrames)
+        assertNull(facts.underrunFrames)
+    }
+
+    @Test
     fun `stereo and the channel limit are accepted`() {
         assertEquals(2, AudioStreamOptions(channelCount = AudioStreamOptions.STEREO).channelCount)
         assertEquals(8, AudioStreamOptions(channelCount = AudioStreamOptions.MAX_CHANNELS).channelCount)

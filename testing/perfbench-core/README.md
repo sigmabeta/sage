@@ -12,7 +12,7 @@ on-device script that collects the documents is in [`:testing:perfbench`](../per
 | Area | Types |
 |---|---|
 | Result document | `PerfResult` (+ optional `fixtureHash`, `provenance`), `PerfConfig`, `Axis` = `UiAxis` / `StartupAxis` / `GenericAxis` |
-| Device identity | `DeviceFingerprint`, `DeviceEnvironment`, `deviceFingerprint(...)` |
+| Device identity | `DeviceFingerprint`, `DeviceEnvironment`, `deviceFingerprint(...)`, `romFromLineageVersion(...)` |
 | Report math | `uiResult`, `startupResult`, `percentile`, `jankPercent`, `slowFramePercent`, `FRAME_BUDGET_60HZ_MS` |
 | Artifacts / JSON | `axisResultFileName(axis)`, `RESULTS_FILE_NAME`, `PerfbenchJson`, `AxisSerializer` |
 
@@ -38,11 +38,28 @@ axes are plain strings in the app's own results.
   }
   ```
 
+## Machine identity
+
+The `machine` object describes the phone a run measured:
+
+| Field | Meaning |
+|---|---|
+| `manufacturer`, `model`, `abi` | From `Build`, as before. |
+| `android_build` | `Build.FINGERPRINT`. On a custom ROM this can name the manufacturer's old Android version. |
+| `android_release` | `Build.VERSION.RELEASE` (`ro.build.version.release`), e.g. `"17"`. Optional; left out when unset. |
+| `rom` | The custom ROM and its version, e.g. `"LineageOS 24.0"` (no build date, build type or device). Optional; left out when no known ROM is found. |
+| `thermal_status`, `app_version` | Thermal status at the start of the run and the measured app's `versionName`. |
+
+`romFromLineageVersion` maps `ro.lineage.version` (e.g. `"24.0-20261221-NIGHTLY-guacamole"`) to
+`"LineageOS 24.0"`; a missing or odd value means no known ROM (`null`).
+
 ## Compatibility
 
 Documents written before `fixture_hash` and `provenance` existed read unchanged and are written back
 byte for byte (both are left out of the file when unset). The same holds for `slow_frame_percent` and
 `frame_budget_ms`: a document without them decodes with both `null` and is written back untouched.
+`machine.android_release` and `machine.rom` follow the same rule: a document without them decodes
+with both `null` and is written back untouched.
 
 ## Two frame figures, two questions
 

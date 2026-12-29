@@ -6,7 +6,8 @@
 The production implementations of `:common:audio:output-api`. Both pull interleaved floats (mono by
 default) from the renderer on their own thread. On Android the thread writes them into a lock-free
 ring that an Oboe stream's audio callback drains; on desktop it converts them to signed 16-bit PCM
-and writes them to a line. `commonMain` is empty: each target's implementation lives in its own source set.
+and writes them to a line. Each target's implementation lives in its own source set; `commonMain` holds
+only the counting of added silence they share.
 
 The Android native code (the Oboe stream, the ring and the JNI functions) is in
 `:common:audio:output-native`, which this module pulls in at run time for Android only.
@@ -16,10 +17,23 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
 | Type | Source set | What it is |
 | --- | --- | --- |
 | `AndroidAudioOutput` | `androidMain` | `class AndroidAudioOutput(sampleRate: Int, options: AudioStreamOptions, renderer: AudioRenderer)`, plus `(sampleRate, renderer)` for the defaults: the `AudioOutput` over an Oboe stream (interleaved float, low latency and exclusive by default, where granted). The renderer comes last so it can be a trailing lambda. |
+| `SilenceMeter` | `commonMain` | `internal class`: counts the silence one stream adds and warns when it keeps growing. |
 | `NativeAudio` | `androidMain` | `internal object`: the thin JNI surface, `external` functions plus `loadNativeLib()`. |
 | `DesktopAudioOutput` | `jvmMain` | `class DesktopAudioOutput(sampleRate: Int, renderer: AudioRenderer, framesPerBurst: Int = 512, options: AudioStreamOptions = AudioStreamOptions())`: the `AudioOutput` over `javax.sound.sampled.SourceDataLine`. |
 
 ## Behaviour to know
+
+### Added silence, on both targets
+
+- **What counts.** `streamFacts.shortfallFrames` grows by what a render returned too few. Not counted:
+  the renders that prime an empty buffer (Android's ring; on desktop as many frames as the line holds)
+  after a start or a flush, and then, as after a resume, the short renders until the first full one,
+  for at most 500 ms of audio. A renderer that never fills a window is therefore counted from then on.
+- **The warning.** Once 250 ms of silence is added within 10 s, the render thread warns and says how
+  much; it then stays quiet for 10 s. An occasional hiccup only shows in the counts. The warning
+  goes to logcat at WARN under `SageAudioOutput` on Android and to `System.err` on desktop.
+- **Per stream.** Both counts read `0` and `null` after `stop()`, and the next stream counts from `0`.
+  After a stream has failed they stay readable until `stop()`, so an error listener can read them.
 
 ### Android
 
@@ -51,6 +65,10 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   stream reads while it winds down are not counted, so a restart continues from exactly the frozen
   value. A consumer that lines a visual beat up with this clock subtracts
   `streamFacts.latencyMillis`, which approximates what is audible.
+- **Underruns.** `streamFacts.underrunFrames` is the silence Oboe's callback played from an empty ring
+  while the stream was playing. The callback only bumps an atomic; the render thread reads it every 250 ms
+  and leaves out what a pause or a flush added. What the platform's own mixer drops after the callback
+  isn't in it.
 - **Facts.** While a stream is open, `streamFacts` reports what Oboe granted that stream: the
   performance and sharing modes, the burst size and `calculateLatencyMillis()`, which the render
   thread refreshes every 250 ms. Devices on OpenSL ES report no latency. While none is open (before
@@ -113,6 +131,8 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
 - **Latency.** The line has no latency getter, so `streamFacts.latencyMillis` is the line buffer's
   duration, in milliseconds, and is `null` until `start()` has opened the line. It describes how far
   ahead writes run on this target, not a correction to subtract from the clock.
+- **Underruns.** `javax.sound` doesn't say when a line ran empty, so `streamFacts.underrunFrames` is
+  always `null` and a renderer that is late, rather than short, goes unreported.
 - **Facts.** Performance mode `None`, sharing mode `Shared`, burst size the constructor's
   `framesPerBurst`, channel count from the options.
 - **Options.** Honours the channel count (the line's format is interleaved 16-bit PCM with that many
@@ -174,7 +194,7 @@ output.stop()
 
 - **Plugin:** `sage.kmp`
 - **Targets:** Android, JVM
-- **Source sets:** `commonMain` (empty), `androidMain` (the Oboe output and its JNI object),
+- **Source sets:** `commonMain` (`SilenceMeter`) and its `commonTest`, `androidMain` (the Oboe output and its JNI object),
   `jvmMain` (the desktop output), `jvmTest` (the desktop tests), `androidDeviceTest` (the
   instrumented test)
 - **SAGE dependencies:** `:common:audio:output-api` (`api`), `:common:audio:output-native`
@@ -201,7 +221,9 @@ output.stop()
   each that needs a line prints why and passes. `StaleStreamFailureTest` needs no line: over a stand-in
   one it holds a failing render thread past `stop()`'s join, and checks the listener set for the next
   stream does not hear the old failure. `LineFailureClassificationTest` pins how a line failure is
-  classified.
+  classified. `SilenceMeterTest` pins what counts as added silence and when it warns, on a test clock,
+  and `DesktopShortfallTest` the same through a desktop output over a stand-in line: short and full
+  renderers, the start, a flush, a resume and a restart.
   `AndroidAudioOutputDeviceTest` (instrumented, run with
   `./gradlew :common:audio:output-real:connectedAndroidDeviceTest` on a connected device; the gate
   does not run it) opens a 48 kHz stream, plays a quiet 440 Hz sine for about 300 ms, checks the clock
@@ -217,5 +239,8 @@ output.stop()
   check pause freezes the clock and the renderer and resume carries on; check flush while playing and
   paused; check a stream error raised from a native thread reaches the listener on the render thread
   as `Disconnected`, stops the clock and recovers on a restart; check a throwing renderer reaches the
-  listener, which restarts the output from inside the callback; and check `stop()` never reaches it.
+  listener, which restarts the output from inside the callback; check `stop()` never reaches it; and check a short renderer raises `shortfallFrames` and warns, a late one
+  raises `underrunFrames`, and the silence while a flush refills the ring raises neither; and check a steady
+  renderer raises neither, and warns of nothing, across a start and 20 quick resumes, with and without
+  latency tuning.
   A real unplug (headphones, Bluetooth) is a manual check.

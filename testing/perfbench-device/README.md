@@ -39,7 +39,7 @@ be unit-tested on the JVM without a device; the driver lives in `androidMain`.
 | Startup trace | `startupTraceConfig`, `STARTUP_TRACE_DATA_SOURCES` (the Perfetto config a startup Scenario records with) | yes |
 | UI trace | `uiTraceConfig` (the Perfetto config a `ui` Scenario records with) | yes |
 | Results | `AxisAccumulator`, `AxisOutcome`, `runScenarios`, `writeResult` | yes |
-| Device plumbing | `launchChecked` (a seed's launch: wakes the screen, fails on an `am start` error), `wakeScreen`, `lockPortrait`, `probeEnvironment`, `artifactFile`, `keepFailureArtifacts`, progress lines | device |
+| Device plumbing | `launchChecked` (a seed's launch: wakes the screen, fails on an `am start` error), `wakeScreen`, `lockPortrait`, `probeEnvironment` (also reads the Android release and `ro.lineage.version` once per run), `artifactFile`, `keepFailureArtifacts`, progress lines | device |
 
 ## Instrumentation arguments
 
@@ -213,7 +213,7 @@ Each cost a device run to find.
   dropped so the measured launch still starts cold.
 - **Portrait lock.** Auto-rotate off and the natural rotation, held for the test. UiAutomation restores the
   rotation state it saw at connect when it disconnects, so the device script locks the phone from the host
-  before the instrumentation starts as well.
+  before the instrumentation starts as well, once a UI test that has just ended has restored its rotation.
 - **No-fling strokes.** A stroke drags at a constant speed and holds still before lifting, so nothing flings.
   `device.drag` flings and the next drag catches the list at a random offset (frame counts varied by up to
   45% between nightlies); a fling at the end of a screen times out without moving.
@@ -324,4 +324,6 @@ A fixed `stroke` out and back would fail there with `No vertical scrollable cont
 
 Runs the JVM unit tests (`jvmTest`), ktlint and detekt over every source set, including `androidMain`,
 and compiles the Android driver. Nothing runs on a device here: that needs an app's benchmark module and a
-phone.
+phone. The module's own instrumented test APK (`assembleAndroidTest`) carries `DeviceFingerprintDeviceTest`,
+which prints the probed `android_release` and `rom` on a phone; it is a manual check and the gate does not
+run it.

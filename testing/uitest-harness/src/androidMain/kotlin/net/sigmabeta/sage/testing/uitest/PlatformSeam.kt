@@ -24,27 +24,18 @@ internal actual fun platformTestArgument(key: String): String? =
 internal actual fun runUiTestScene(config: UiTestConfig, block: suspend ComposeUiTest.() -> Unit) {
     val preparation = DevicePreparation()
     preparation.requireReady()
-    val outcome = runCatching {
-        preparation.lockRotation()
-        runComposeUiTest(effectContext = MainThreadTestDispatcher()) {
-            preparation.prepareActivity()
-            val body = runCatching<Unit> { block(this) }
-            val activityCleanup = runCatching<Unit> { preparation.restoreActivity() }
-            val bodyFailure = body.exceptionOrNull()
-            if (bodyFailure != null) {
-                activityCleanup.exceptionOrNull()?.takeIf { it !== bodyFailure }?.let(bodyFailure::addSuppressed)
-                throw bodyFailure
-            }
-            activityCleanup.getOrThrow()
+    deviceRotationLock.lock()
+    runComposeUiTest(effectContext = MainThreadTestDispatcher()) {
+        preparation.prepareActivity()
+        val body = runCatching<Unit> { block(this) }
+        val activityCleanup = runCatching<Unit> { preparation.restoreActivity() }
+        val bodyFailure = body.exceptionOrNull()
+        if (bodyFailure != null) {
+            activityCleanup.exceptionOrNull()?.takeIf { it !== bodyFailure }?.let(bodyFailure::addSuppressed)
+            throw bodyFailure
         }
+        activityCleanup.getOrThrow()
     }
-    val rotationCleanup = runCatching<Unit> { preparation.restoreRotation() }
-    val failure = outcome.exceptionOrNull()
-    if (failure != null) {
-        rotationCleanup.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
-        throw failure
-    }
-    rotationCleanup.getOrThrow()
 }
 
 internal actual fun platformLayoutWidthDp(config: UiTestConfig): Float {

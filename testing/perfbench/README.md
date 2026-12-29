@@ -228,7 +228,7 @@ phones, interrupts at each stage and with a stalled adb), the minimal wrapper th
 runner's source-line pattern), the defaults `ROOT`, `BENCHMARK_TASK` and `ADDITIONAL_OUT` fill in,
 the setup hook (its order, arguments and environment, failure and skip handling, paths with
 spaces, a stdin-reading `adb`, and that nothing runs for a refused run), a serial name with a
-space, and the leftover cleanup (leftover wrapper/recording/trace, a clean phone, a failing
+space, the rotation lock after a UI test's pending restore, and the leftover cleanup (leftover wrapper/recording/trace, a clean phone, a failing
 cleanup, and `--serial` touching only its own phone).
 
 Regenerating goldens (only if the output is changed on purpose): run

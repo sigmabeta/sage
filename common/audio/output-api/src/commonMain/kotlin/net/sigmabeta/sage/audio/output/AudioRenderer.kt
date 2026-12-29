@@ -15,7 +15,10 @@ package net.sigmabeta.sage.audio.output
  * A source that runs dry may fill fewer frames and return the number it did write. The output pads
  * the rest of that render window with silence and plays the whole window, so
  * [AudioOutput.framesPlayed] advances by [frames], silence included, not by the return value. A
- * return value outside `0..frames` is clamped to that range.
+ * return value outside `0..frames` is clamped to that range. In steady playback that silence counts
+ * in [AudioStreamFacts.shortfallFrames], and an output may log a warning when it keeps growing. So a
+ * source that is silent on purpose, or has ended while the output keeps running, writes the silence
+ * itself and returns [frames]: to the output, a short return means that the source fell behind.
  *
  * **One thread at a time.** An output never calls [render] from two threads at once, including
  * across a restart: a [AudioOutput.start] that would overlap a render thread still winding down

@@ -40,6 +40,9 @@ interface AudioOutput {
      * built, or, on a platform that negotiates them, become what it granted once [start] has opened
      * the stream. [AudioStreamFacts.latencyMillis] may be `null` until [start] has opened the
      * platform stream.
+     *
+     * [AudioStreamFacts.shortfallFrames] and [AudioStreamFacts.underrunFrames] change during playback, so read
+     * this again for current values. They belong to the open stream and reset on [stop].
      */
     val streamFacts: AudioStreamFacts
 

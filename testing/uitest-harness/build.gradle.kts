@@ -17,6 +17,13 @@ kotlin {
         }
     }
 
+    jvm {
+        compilerOptions {
+            // UiThreadTestDispatcher does so too.
+            freeCompilerArgs.add("-Xdont-warn-on-error-suppression")
+        }
+    }
+
     sourceSets {
         named("commonMain") {
             dependencies {

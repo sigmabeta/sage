@@ -40,8 +40,8 @@ struct StreamConfig {
  *
  * The render thread is the only caller of every method except onAudioReady, which Oboe calls on its
  * own real-time thread, and the error callback, which Oboe calls on a thread of its own. The data
- * callback only copies from the ring and pads with silence on an underrun: no locks, no allocation,
- * no logging, no JNI. The error callback only records the error for the render thread to poll.
+ * callback only copies from the ring, pads with silence on an underrun and adds that silence to a
+ * counter: no locks, no allocation, no logging, no JNI. The error callback only records the error for the render thread to poll.
  */
 class AudioEngine : public oboe::AudioStreamDataCallback {
 public:
@@ -93,6 +93,12 @@ public:
     int64_t framesRead() const;
 
     /**
+     * Frames of silence the callback has played because the ring was empty. Only grows; includes the
+     * silence around a pause or a flush, which the render thread knows about and leaves out.
+     */
+    int64_t underrunFrames() const { return underrunFrames_.load(std::memory_order_relaxed); }
+
+    /**
      * Writes the stream's facts into `out`: performance mode, sharing mode, frames per burst, the
      * latency in milliseconds (kNoLatency when the platform reports none) and the channel count.
      */
@@ -131,6 +137,8 @@ private:
     std::shared_ptr<oboe::AudioStream> stream_;
     std::shared_ptr<ErrorState> errorState_;
     Ring ring_;
+    /** Written by the audio callback only. */
+    std::atomic<int64_t> underrunFrames_{0};
 };
 
 }  // namespace sage::audio

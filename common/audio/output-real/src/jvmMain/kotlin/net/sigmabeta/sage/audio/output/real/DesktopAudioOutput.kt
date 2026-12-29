@@ -16,6 +16,7 @@ import javax.sound.sampled.LineUnavailableException
 import javax.sound.sampled.SourceDataLine
 import kotlin.concurrent.withLock
 import kotlin.math.roundToInt
+import kotlin.time.TimeSource
 
 /**
  * The desktop [AudioOutput]: a [SourceDataLine] at [sampleRate], interleaved signed 16-bit
@@ -40,6 +41,10 @@ import kotlin.math.roundToInt
  * from two threads at once. An exception from the renderer, or a line that fails or closes under the
  * render thread, is logged to `System.err`; the thread stops feeding the line and tells the
  * [AudioOutputErrorListener].
+ *
+ * The silence added after short renders counts in [AudioStreamFacts.shortfallFrames], and a warning
+ * goes to `System.err` when it keeps growing. `javax.sound` does not report a line that ran empty, so
+ * [AudioStreamFacts.underrunFrames] is always `null`.
  */
 class DesktopAudioOutput(
     override val sampleRate: Int,
@@ -72,20 +77,29 @@ class DesktopAudioOutput(
     /** Test hook: where [start] gets its line, so a test needs no audio hardware. */
     internal var lineForFormat: (AudioFormat) -> SourceDataLine = AudioSystem::getSourceDataLine
 
+    /** Test hook: the time the warning about a renderer that runs short is limited by. */
+    internal var timeSource: TimeSource = TimeSource.Monotonic
+
+    /** Test hook: where that warning goes. Called on the render thread. */
+    internal var warn: (String) -> Unit = { System.err.println("$THREAD_NAME: $it") }
+
     override val framesPlayed: Long
         get() = lock.withLock { currentFramesPlayed() }
 
     override val streamFacts: AudioStreamFacts
         get() = lock.withLock {
-            val line = activeStream?.line
+            val stream = activeStream
             AudioStreamFacts(
                 performanceMode = AudioPerformanceMode.None,
                 sharingMode = AudioSharingMode.Shared,
                 framesPerBurst = framesPerBurst,
-                latencyMillis = line?.let {
+                latencyMillis = stream?.line?.let {
                     it.bufferSize * MILLIS_PER_SECOND / (bytesPerFrame * sampleRate)
                 },
                 channelCount = channelCount,
+                shortfallFrames = stream?.shortfallFrames ?: 0L,
+                // A line that starved says nothing about it.
+                underrunFrames = null,
             )
         }
 
@@ -101,7 +115,8 @@ class DesktopAudioOutput(
         lock.withLock {
             if (activeStream != null) return
             awaitPreviousWorker()
-            val stream = Stream(openLine())
+            val line = openLine()
+            val stream = Stream(line, line.bufferSize / bytesPerFrame, SilenceMeter(sampleRate, timeSource, warn))
             val worker = Thread({ renderLoop(stream) }, THREAD_NAME)
             worker.isDaemon = true
             stream.thread = worker
@@ -250,6 +265,7 @@ class DesktopAudioOutput(
             rendererFailure = rendered.exceptionOrNull()
             if (rendererFailure != null) break
             val written = rendered.getOrDefault(0).coerceIn(0, framesPerBurst)
+            stream.recordRender(framesPerBurst, written)
             if (written < framesPerBurst) samples.fill(SILENCE, written * channelCount, samples.size)
             encode(samples, bytes)
             outcome = writeFully(stream, bytes)
@@ -338,7 +354,11 @@ class DesktopAudioOutput(
      * One opened line and its render thread. The stop and pause flags live here rather than on the
      * output so a restart can open a new stream while the old thread is still winding down.
      */
-    private class Stream(val line: SourceDataLine) {
+    private class Stream(
+        val line: SourceDataLine,
+        private val bufferFrames: Int,
+        private val silence: SilenceMeter,
+    ) {
         private val pauseLock = ReentrantLock()
         private val playing = pauseLock.newCondition()
 
@@ -355,6 +375,40 @@ class DesktopAudioOutput(
 
         var thread: Thread? = null
 
+        /** How many times [resume] has run on this stream. */
+        @Volatile
+        private var resumes = 0
+
+        // Render-thread only: the flushes and resumes [silence] has heard about.
+        private var recordedFlushes = 0
+        private var recordedResumes = 0
+
+        init {
+            silence.restarted(primingFrames = bufferFrames)
+        }
+
+        val shortfallFrames: Long
+            get() = silence.shortfallFrames
+
+        /**
+         * Counts one render, on the render thread. An empty line takes [bufferFrames] back to back
+         * before it plays in step, so a start and a flush prime that much; a resume plays on from what
+         * the line kept. A flush or a resume during the render already applies to it.
+         */
+        fun recordRender(frames: Int, written: Int) {
+            val flushesNow = flushes
+            val resumesNow = resumes
+            if (flushesNow != recordedFlushes) {
+                silence.restarted(primingFrames = bufferFrames)
+            } else if (resumesNow != recordedResumes) {
+                silence.restarted(primingFrames = 0)
+            }
+            recordedFlushes = flushesNow
+            recordedResumes = resumesNow
+            silence.rendered(frames, written)
+            silence.warnIfGrowing()
+        }
+
         /** Waits while paused; returns whether the stream is still running. */
         fun awaitPlaying(): Boolean = pauseLock.withLock {
             while (paused && running) playing.await()
@@ -362,6 +416,7 @@ class DesktopAudioOutput(
         }
 
         fun resume() = pauseLock.withLock {
+            resumes++
             paused = false
             playing.signalAll()
         }

@@ -12,6 +12,7 @@ import net.sigmabeta.sage.perfbench.DeviceEnvironment
 import net.sigmabeta.sage.perfbench.PerfResult
 import net.sigmabeta.sage.perfbench.PerfbenchJson
 import net.sigmabeta.sage.perfbench.axisResultFileName
+import net.sigmabeta.sage.perfbench.romFromLineageVersion
 
 private const val NANOS_PER_MILLI = 1_000_000L
 
@@ -37,8 +38,9 @@ fun wakeScreen(device: UiDevice) {
  * This holds the lock for the length of the test, even when a run starts straight from Gradle. It
  * cannot make the lock outlast the test: when UiAutomation disconnects it restores the rotation
  * state it saw at connect. A device script (or any unattended runner) therefore locks the phone from the
- * host before the instrumentation starts, and nothing turns auto-rotate back on. Call this in each
- * Scenario's setup, before the launch.
+ * host before the instrumentation starts. Only a UI test that ended just before can still turn auto-rotate
+ * back on, when the phone restores its own rotation: `device-common.sh` waits for that before it locks. Call
+ * this in each Scenario's setup, before the launch.
  */
 fun lockPortrait(device: UiDevice) {
     wakeScreen(device)
@@ -56,8 +58,20 @@ fun probeEnvironment(targetPackage: String): DeviceEnvironment {
         abi = Build.SUPPORTED_ABIS.firstOrNull() ?: UNKNOWN,
         thermalStatus = thermalStatusLabel(context),
         appVersion = appVersion(context, targetPackage),
+        androidRelease = Build.VERSION.RELEASE,
+        rom = romLabel(),
     )
 }
+
+/**
+ * The custom ROM label, read from `ro.lineage.version` through the shell once per run. An app
+ * cannot read that property directly, and an unreadable or odd value must leave [DeviceEnvironment.rom]
+ * unset rather than fail the benchmark.
+ */
+private fun romLabel(): String? = runCatching {
+    val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    romFromLineageVersion(device.executeShellCommand("getprop ro.lineage.version"))
+}.getOrNull()
 
 /** The app's versionName, so a result is visibly tied to the build it measured. */
 @Suppress("DEPRECATION")

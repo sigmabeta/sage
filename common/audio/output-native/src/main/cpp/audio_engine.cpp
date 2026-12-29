@@ -125,6 +125,8 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream * /*stream*
     if (copied < samples) {
         // Underrun: the render thread fell behind, so play silence rather than wait.
         std::memset(output + copied, 0, (samples - copied) * sizeof(float));
+        underrunFrames_.fetch_add(static_cast<int64_t>((samples - copied) / static_cast<size_t>(channelCount_)),
+                                  std::memory_order_relaxed);
     }
     return oboe::DataCallbackResult::Continue;
 }

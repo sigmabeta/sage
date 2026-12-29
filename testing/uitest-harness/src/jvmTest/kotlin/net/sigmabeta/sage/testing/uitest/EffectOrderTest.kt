@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import java.util.Collections
+import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -167,6 +168,26 @@ class EffectOrderTest {
         assertEquals(listOf("channels", "flows"), order)
     }
 
+    /** The collector's resume waits for the UI thread, which an effect that only yields never lets go of. */
+    @Test
+    fun anEffectThatOnlyYieldsHoldsBackWhatAnotherThreadResumed() {
+        val emitted = MutableStateFlow(false)
+        val order = orderOf(
+            {
+                emitted.first { it }
+                log += "collected"
+            },
+            {
+                go.first { it }
+                thread { emitted.value = true }.join()
+                repeat(YIELDS) { yield() }
+                log += "yielded"
+            },
+        )
+
+        assertEquals(listOf("yielded", "collected"), order)
+    }
+
     /** What [effects], started in that order and all waiting, log once `go` is set on the main thread. */
     private fun orderOf(vararg effects: suspend CoroutineScope.() -> Unit): List<String> {
         Run().host(content = { Effects(effects.asList()) }) {
@@ -185,5 +206,6 @@ class EffectOrderTest {
 
     private companion object {
         const val MANY = 100_000
+        const val YIELDS = 1_000
     }
 }

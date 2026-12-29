@@ -128,6 +128,12 @@ Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeFramesRead(JNIEnv * 
     return static_cast<jlong>(engineFrom(handle)->framesRead());
 }
 
+JNIEXPORT jlong JNICALL
+Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeUnderrunFrames(JNIEnv * /*env*/, jobject /*thiz*/,
+                                                                          jlong handle) {
+    return static_cast<jlong>(engineFrom(handle)->underrunFrames());
+}
+
 JNIEXPORT void JNICALL
 Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeStreamFacts(JNIEnv *env, jobject /*thiz*/, jlong handle,
                                                                        jintArray out) {

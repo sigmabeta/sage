@@ -32,6 +32,7 @@ export SAGE_DEVICE_TEST_POLL_INTERVAL=0.05
 export SAGE_DEVICE_TEST_LOGCAT_SETTLE=0.05
 export SAGE_DEVICE_TEST_PHONE_LIMIT=4
 export SAGE_DEVICE_TEST_INTERRUPT_LIMIT=4
+export SAGE_DEVICE_TEST_ROTATION_LIMIT=2
 
 PASSED=0
 FAILED=0
@@ -350,6 +351,32 @@ assert_contains "serial stalled phone is named" "$OUTPUT" "warning: $BASE_LABEL 
 assert_contains "serial stalled phone is in its run log" \
   "$(cat "$ROOT/build/perfbench-device/ui/devices/FAKE0001/run.log")" \
   "warning: $BASE_LABEL did not answer in time while being made ready"
+
+# A UI test that has just ended has the phone restore its rotation a moment later, which would undo a lock
+# taken before that.
+new_case rotation_is_locked_after_a_pending_restore
+one_phone
+echo 2 >"$STUB_DIR/dev/FAKE0001/rotation_note"
+run_wrapper
+assert_eq "pending rotation restore exit" 0 "$RC"
+assert_eq "the lock waits for the restore" "get get get put put" \
+  "$(grep -oE 'settings (get global sage_uitest_own_rotation|put system [a-z]+_rotation 0)' "$STUB_DIR/adb.log" |
+    awk '{ printf "%s%s", (NR > 1 ? " " : ""), $2 }')"
+assert_not_contains "a restore that came in time is not reported" "$OUTPUT" "rotation"
+
+# A note nobody will act on, such as one from before a reboot, must not hold the run up.
+new_case rotation_is_locked_despite_a_note_that_stays
+one_phone
+echo 100000 >"$STUB_DIR/dev/FAKE0001/rotation_note"
+TOOK=$SECONDS
+run_wrapper
+TOOK=$((SECONDS - TOOK))
+assert_eq "stale rotation note exit" 0 "$RC"
+if [ "$TOOK" -lt 12 ]; then ok; else bad "stale rotation note: took $TOOK s"; fi
+assert_contains "stale rotation note is reported" "$OUTPUT" "FAKE0001: a UI test's rotation is still to be restored"
+assert_not_contains "stale rotation note is no stall" "$OUTPUT" "did not answer in time"
+assert_contains "stale rotation note: the phone is locked" "$(cat "$STUB_DIR/adb.log")" \
+  "settings put system user_rotation 0"
 
 # -- a single scenario never touches the full run's artifacts -----------------
 new_case single_scenario
