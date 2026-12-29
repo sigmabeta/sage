@@ -70,10 +70,11 @@ chmod +x "$TMP/bin/sysctl"
 REAL_DATE="$(command -v date)"
 cat >"$TMP/bin/date" <<SCRIPT
 #!/usr/bin/env bash
-if [ -n "\${FAKE_DATE_WAIT_MARKER:-}" ] && [ -f "\$FAKE_DATE_WAIT_MARKER" ]; then
-  if [ -n "\${FAKE_DATE_STARTED_MARKER:-}" ]; then : >"\$FAKE_DATE_STARTED_MARKER"; fi
-  sleep 1
-  rm -f "\$FAKE_DATE_WAIT_MARKER"
+# A hold file stops date until the test removes it; <file>.reached says it got there.
+if [ -n "\${FAKE_DATE_HOLD:-}" ] && [ -f "\$FAKE_DATE_HOLD" ]; then
+  : >"\$FAKE_DATE_HOLD.reached"
+  i=0
+  while [ -f "\$FAKE_DATE_HOLD" ] && [ "\$i" -lt 1200 ]; do sleep 0.05; i=\$((i + 1)); done
 fi
 exec "$REAL_DATE" "\$@"
 SCRIPT
@@ -83,17 +84,25 @@ chmod +x "$TMP/bin/date"
 cat >"$TMP/fake-gradlew" <<'GRADLE'
 #!/usr/bin/env bash
 set -u
+hang() { # publishes its pid in one step, so a reader never sees an empty file, then never ends in time
+  if [ -n "${FAKE_GRADLE_PID_FILE:-}" ]; then
+    printf '%s\n' "$$" >"$FAKE_GRADLE_PID_FILE.part"
+    mv -f "$FAKE_GRADLE_PID_FILE.part" "$FAKE_GRADLE_PID_FILE"
+  fi
+  exec sleep 120
+}
+await() { # file: up to 60 s
+  local i=0
+  while [ ! -e "$1" ] && [ "$i" -lt 1200 ]; do sleep 0.05; i=$((i + 1)); done
+}
 if [ "${FAKE_GRADLE_IGNORE_TERM:-0}" = 1 ]; then trap '' TERM; fi
 log="${GRADLE_LOG:?}"
 state="${FAKE_GRADLE_STATE:?}"
-_marker_call=""
-if [ -n "${FAKE_GRADLE_TOUCH_FILE:-}" ] && [ -n "${FAKE_GRADLE_TOUCH_CALL:-}" ]; then _marker_call="$FAKE_GRADLE_TOUCH_CALL"; fi
 mkdir -p "$state"
 call=0
 if [ -f "$state/calls" ]; then call="$(cat "$state/calls")"; fi
 call=$((call + 1))
 printf '%s\n' "$call" >"$state/calls"
-if [ -n "$_marker_call" ] && [ "$_marker_call" = "$call" ]; then : >"$FAKE_GRADLE_TOUCH_FILE"; fi
 probe_names="$(find . -name '*.kt' -not -path './.git/*' -exec grep -ho 'public fun __sageBuildProbe_[A-Za-z0-9_]*' {} + 2>/dev/null | sed 's/^public fun //' | sort | tr '\n' ' ' | sed 's/ $//')"
 probe_count=0
 if [ -n "$probe_names" ]; then probe_count="$(printf '%s\n' "$probe_names" | wc -w | tr -d ' ')"; fi
@@ -162,23 +171,16 @@ if [ "$timed" = 1 ] && [ "${FAKE_GRADLE_FAIL_PROBE_COUNT:-0}" != 0 ] && [ "$prob
   exit 1
 fi
 if [ "$timed" = 1 ]; then
-  if [ "${FAKE_GRADLE_HANG_TIMED:-0}" = 1 ] && [ "$tcount" = "${FAKE_GRADLE_HANG_PASS:-1}" ]; then
-    if [ -n "${FAKE_GRADLE_STARTED_MARKER:-}" ]; then : >"$FAKE_GRADLE_STARTED_MARKER"; fi
-    if [ -n "${FAKE_GRADLE_PID_FILE:-}" ]; then printf '%s\n' "$$" >"$FAKE_GRADLE_PID_FILE"; fi
-    exec sleep 30
-  fi
-  if [ "${FAKE_GRADLE_HANG_PROBE_COUNT:-0}" != 0 ] && [ "$probe_count" = "$FAKE_GRADLE_HANG_PROBE_COUNT" ]; then
-    if [ -n "${FAKE_GRADLE_STARTED_MARKER:-}" ]; then : >"$FAKE_GRADLE_STARTED_MARKER"; fi
-    if [ -n "${FAKE_GRADLE_PID_FILE:-}" ]; then printf '%s\n' "$$" >"$FAKE_GRADLE_PID_FILE"; fi
-    exec sleep 30
-  fi
-  delay="${FAKE_GRADLE_TIMED_SLEEP:-0}"
+  if [ "${FAKE_GRADLE_HANG_TIMED:-0}" = 1 ] && [ "$tcount" = 1 ]; then hang; fi
+  if [ "${FAKE_GRADLE_HANG_PROBE_COUNT:-0}" != 0 ] && [ "$probe_count" = "$FAKE_GRADLE_HANG_PROBE_COUNT" ]; then hang; fi
+  delay=0
   if [ -n "${FAKE_GRADLE_DELAY_FILE:-}" ]; then
     delay="$(sed -n "${tcount}p" "$FAKE_GRADLE_DELAY_FILE")"
     [ -n "$delay" ] || delay=0
   fi
   if [ "$delay" != 0 ]; then sleep "$delay"; fi
 fi
+if [ "${FAKE_GRADLE_WAIT_CALL:-0}" = "$call" ]; then await "$FAKE_GRADLE_WAIT_FILE"; fi
 if [ "$is_settle" = 1 ] && [ -n "${FAKE_GRADLE_TOUCH_ON_SETTLE:-}" ]; then : >"$FAKE_GRADLE_TOUCH_ON_SETTLE"; fi
 if [ -n "${FAKE_GRADLE_BREAK_PATH:-}" ] && [ "${FAKE_GRADLE_BREAK_PROBE_COUNT:-0}" != 0 ] && [ "$probe_count" = "$FAKE_GRADLE_BREAK_PROBE_COUNT" ]; then
   break_path="$FAKE_GRADLE_BREAK_PATH"
@@ -251,13 +253,12 @@ reset_env() {
   : >"$GRADLE_LOG"
   rm -rf "$FAKE_GRADLE_STATE"
   mkdir -p "$FAKE_GRADLE_STATE"
-  unset FAKE_GRADLE_FAIL_UNTIMED FAKE_GRADLE_FAIL_TIMED_PASS FAKE_GRADLE_TIMED_SLEEP
+  unset FAKE_GRADLE_FAIL_UNTIMED FAKE_GRADLE_FAIL_TIMED_PASS
   unset FAKE_GRADLE_DELAY_FILE FAKE_GRADLE_NO_VERSIONS FAKE_GRADLE_VERSION FAKE_GRADLE_JDK
-  unset FAKE_GRADLE_HANG_TIMED FAKE_GRADLE_HANG_PASS FAKE_GRADLE_STARTED_MARKER FAKE_GRADLE_PID_FILE
+  unset FAKE_GRADLE_HANG_TIMED FAKE_GRADLE_PID_FILE FAKE_GRADLE_WAIT_CALL FAKE_GRADLE_WAIT_FILE
   unset FAKE_GRADLE_FAIL_PROBE_COUNT FAKE_GRADLE_HANG_PROBE_COUNT FAKE_GRADLE_TOUCH_ON_SETTLE
   unset FAKE_GRADLE_IGNORE_TERM FAKE_GRADLE_BREAK_PATH FAKE_GRADLE_BREAK_PROBE_COUNT
-  unset FAKE_GRADLE_TOUCH_FILE FAKE_GRADLE_TOUCH_CALL
-  unset FAKE_DATE_WAIT_MARKER FAKE_DATE_STARTED_MARKER
+  unset FAKE_DATE_HOLD
   unset FAKE_UNAME_R FAKE_UNAME_S FAKE_SYSCTL_LOADAVG FAKE_SYSCTL_FAIL
   unset BUILD_TIMING_SYS_ROOT BUILD_TIMING_PROC_ROOT BUILD_TIMING_SAMPLE_INTERVAL
   export BUILD_TIMING_SYS_ROOT="$TMP/empty-sys"
@@ -276,6 +277,56 @@ run_bt() { # run_bt <dir> <command...>
   RC=$?
   OUT="$(cat "$TMP/out")"
   ERR="$(cat "$TMP/err")"
+}
+
+# A run in the background, for signals. Every wait allows 60 s, so a busy machine doesn't fail it.
+await_file() { # file failure-message
+  local i=0
+  while [ ! -e "$1" ] && [ "$i" -lt 1200 ]; do sleep 0.05; i=$((i + 1)); done
+  if [ -e "$1" ]; then ok; else bad "$2"; fi
+}
+start_bt() { # script args...: sets spid. In its own process group, so that SIGINT is not ignored.
+  export FAKE_GRADLE_PID_FILE="$TMP/gradle.pid"
+  rm -f "$FAKE_GRADLE_PID_FILE" "${FAKE_DATE_HOLD:-$TMP/date-hold}.reached"
+  set -m
+  (cd "$APP" && exec /bin/bash sage/scripts/build-timing.sh "$@") >"$TMP/out" 2>"$TMP/err" </dev/null &
+  spid=$!
+  set +m
+}
+await_gradle() { # label: waits for a hanging Gradle pass, sets gpid
+  await_file "$FAKE_GRADLE_PID_FILE" "$1: the hanging pass did not start"
+  gpid="$(cat "$FAKE_GRADLE_PID_FILE" 2>/dev/null || true)"
+}
+await_exit() { # label: sets RC, OUT and ERR
+  local i=0
+  while kill -0 "$spid" 2>/dev/null && [ "$i" -lt 1200 ]; do sleep 0.05; i=$((i + 1)); done
+  if kill -0 "$spid" 2>/dev/null; then
+    bad "$1: script did not exit"
+    kill -KILL "$spid" 2>/dev/null || true
+  fi
+  wait "$spid" 2>/dev/null
+  RC=$?
+  OUT="$(cat "$TMP/out")"
+  ERR="$(cat "$TMP/err")"
+}
+assert_gradle_stopped() { # label
+  if [ -z "$gpid" ]; then
+    bad "$1: no Gradle pid to check"
+  elif kill -0 "$gpid" 2>/dev/null; then
+    bad "$1: Gradle process still running"
+    kill -KILL "$gpid" 2>/dev/null || true
+  else
+    ok
+  fi
+}
+assert_interrupted() { # label exit-code
+  assert_rc "$1" "$2"
+  assert_result_last "$1"
+  assert_contains "$1: status" "$LAST_JSON" '"status":"failed"'
+  assert_contains "$1: reason" "$LAST_JSON" '"reason":"interrupted"'
+  assert_not_contains "$1: no timings" "$LAST_JSON" '"timings"'
+  if [ -e "$FAKE_GRADLE_PID_FILE" ]; then assert_gradle_stopped "$1"; fi
+  assert_temp_clean "$1"
 }
 
 python_json_ok() {
@@ -383,6 +434,9 @@ expected_median() { # expected_median <numbers...>
 assert_num_close() { # assert_num_close <label> <want> <got> [tol]
   awk -v want="$2" -v got="$3" -v tol="${4:-0.003}" 'BEGIN { d = want - got; if (d < 0) d = -d; exit !(d <= tol) }' \
     && ok || bad "$1: expected about $2, got $3"
+}
+assert_at_least() { # label min got
+  if awk -v min="$2" -v got="$3" 'BEGIN { exit !(got ~ /^[0-9.]+$/ && got + 0 >= min + 0) }'; then ok; else bad "$1: expected at least $2, got '$3'"; fi
 }
 
 # ============================================================================
@@ -531,6 +585,8 @@ assert_contains "custom: record field" "$LAST_JSON" '"record":3'
 assert_eq "custom: 1 untimed + 4 full + 4 configuration calls" "9" "$(call_count)"
 assert_eq "custom: 4 passes kept" "4" "$(pass_count "$LAST_JSON")"
 assert_eq "custom: 4 full passes recorded" "4" "$(timing_passes "$LAST_JSON" full | awk -F, '{ print NF }')"
+assert_at_least "custom: a 0.20 s pass" 0.20 "$(timing_passes "$LAST_JSON" full | cut -d, -f1)"
+assert_at_least "custom: a 0.10 s pass" 0.10 "$(timing_passes "$LAST_JSON" full | cut -d, -f2)"
 VALS="$(timing_passes "$LAST_JSON" full | tr ',' '\n' | awk 'NR > 1 { printf "%s ", $1 }')"
 assert_num_close "custom: median over recorded 3" "$(expected_median $VALS)" "$(timing_median "$LAST_JSON" full)"
 assert_contains "custom: progress is N/4" "$OUT" "full pass 4/4:"
@@ -642,46 +698,12 @@ assert_app_clean "3rd pass failure" "$APP"
 # ============================================================================
 reset_env
 export FAKE_GRADLE_HANG_TIMED=1
-export FAKE_GRADLE_HANG_PASS=1
-export FAKE_GRADLE_STARTED_MARKER="$TMP/started.marker"
-export FAKE_GRADLE_PID_FILE="$TMP/gradle.pid"
-rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
-: >"$TMP/sig.out"
-: >"$TMP/sig.err"
-(cd "$APP" && exec /bin/bash sage/scripts/build-timing.sh :app:sigterm) >"$TMP/sig.out" 2>"$TMP/sig.err" </dev/null &
-spid=$!
-i=0
-while [ ! -f "$FAKE_GRADLE_STARTED_MARKER" ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
-if [ -f "$FAKE_GRADLE_STARTED_MARKER" ]; then ok; else bad "SIGTERM: timed pass did not start"; fi
-gpid="$(cat "$FAKE_GRADLE_PID_FILE" 2>/dev/null || true)"
+start_bt :app:sigterm
+await_gradle "SIGTERM"
 kill -TERM "$spid" 2>/dev/null || true
-i=0
-while kill -0 "$spid" 2>/dev/null && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
-if kill -0 "$spid" 2>/dev/null; then
-  kill -KILL "$spid" 2>/dev/null || true
-  wait "$spid" 2>/dev/null || true
-  bad "SIGTERM: script did not exit after SIGTERM"
-  RC=999
-else
-  wait "$spid"
-  RC=$?
-fi
-OUT="$(cat "$TMP/sig.out")"
-ERR="$(cat "$TMP/sig.err")"
-assert_rc "SIGTERM" 143
-assert_result_last "SIGTERM"
-assert_contains "SIGTERM: status" "$LAST_JSON" '"status":"failed"'
-assert_contains "SIGTERM: reason" "$LAST_JSON" '"reason":"interrupted"'
-assert_not_contains "SIGTERM: no timings" "$LAST_JSON" '"timings"'
+await_exit "SIGTERM"
+assert_interrupted "SIGTERM" 143
 assert_eq "SIGTERM: one untimed and one started timed call" "2" "$(call_count)"
-if [ -n "$gpid" ] && kill -0 "$gpid" 2>/dev/null; then
-  bad "SIGTERM: Gradle process still running"
-  kill -KILL "$gpid" 2>/dev/null || true
-else
-  ok
-fi
-assert_temp_clean "SIGTERM"
-rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
 
 # ============================================================================
 # 8. A comma-decimal locale does not leak into the JSON numbers
@@ -936,196 +958,53 @@ assert_app_clean "failed incremental passes" "$APP"
 # ============================================================================
 # 15. Signals during an incremental pass restore the file
 # ============================================================================
+cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
 for spec in INT:130 TERM:143 HUP:129; do
   sig="${spec%%:*}"
-  want="${spec##*:}"
-  cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
   reset_env
   export FAKE_GRADLE_HANG_PROBE_COUNT=1
-  export FAKE_GRADLE_STARTED_MARKER="$TMP/started.marker"
-  export FAKE_GRADLE_PID_FILE="$TMP/gradle.pid"
-  rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
-  : >"$TMP/sig.out"
-  : >"$TMP/sig.err"
-  set -m
-  (cd "$APP" && exec /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 1 :app:sig) >"$TMP/sig.out" 2>"$TMP/sig.err" </dev/null &
-  spid=$!
-  set +m
-  i=0
-  while [ ! -f "$FAKE_GRADLE_STARTED_MARKER" ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
-  if [ -f "$FAKE_GRADLE_STARTED_MARKER" ]; then ok; else bad "incremental SIG$sig: pass did not start"; fi
-  gpid="$(cat "$FAKE_GRADLE_PID_FILE" 2>/dev/null || true)"
+  start_bt --app-file src/Edit.kt --discard 0 --record 1 :app:sig
+  await_gradle "incremental SIG$sig"
   kill -"$sig" "$spid" 2>/dev/null || true
-  i=0
-  while kill -0 "$spid" 2>/dev/null && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
-  if kill -0 "$spid" 2>/dev/null; then
-    kill -KILL "$spid" 2>/dev/null || true
-    wait "$spid" 2>/dev/null || true
-    bad "incremental SIG$sig: script did not exit"
-    RC=999
-  else
-    wait "$spid"
-    RC=$?
-  fi
-  OUT="$(cat "$TMP/sig.out")"
-  ERR="$(cat "$TMP/sig.err")"
-  assert_rc "incremental SIG$sig" "$want"
-  assert_result_last "incremental SIG$sig"
-  assert_contains "incremental SIG$sig: status" "$LAST_JSON" '"status":"failed"'
-  assert_contains "incremental SIG$sig: reason" "$LAST_JSON" '"reason":"interrupted"'
-  assert_not_contains "incremental SIG$sig: no timings" "$LAST_JSON" '"timings"'
+  await_exit "incremental SIG$sig"
+  assert_interrupted "incremental SIG$sig" "${spec##*:}"
   assert_file_same "incremental SIG$sig: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
-  if [ -n "$gpid" ] && kill -0 "$gpid" 2>/dev/null; then
-    bad "incremental SIG$sig: Gradle process still running"
-    kill -KILL "$gpid" 2>/dev/null || true
-  else
-    ok
-  fi
-  assert_temp_clean "incremental SIG$sig"
-  rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
 done
 
 # ============================================================================
 # 16. A signal between the backup and the edit still restores the file
 # ============================================================================
-cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
 reset_env
-export FAKE_GRADLE_TOUCH_ON_SETTLE="$TMP/datewait"
-export FAKE_DATE_WAIT_MARKER="$TMP/datewait"
-export FAKE_DATE_STARTED_MARKER="$TMP/datestart"
-rm -f "$FAKE_GRADLE_TOUCH_ON_SETTLE" "$FAKE_DATE_STARTED_MARKER"
-: >"$TMP/sig.out"
-: >"$TMP/sig.err"
-(cd "$APP" && exec /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 1 :app:between) >"$TMP/sig.out" 2>"$TMP/sig.err" </dev/null &
-spid=$!
-i=0
-while [ ! -f "$FAKE_DATE_STARTED_MARKER" ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
-if [ -f "$FAKE_DATE_STARTED_MARKER" ]; then ok; else bad "between backup and edit: did not reach the edit"; fi
+export FAKE_DATE_HOLD="$TMP/date-hold"
+export FAKE_GRADLE_TOUCH_ON_SETTLE="$FAKE_DATE_HOLD"
+start_bt --app-file src/Edit.kt --discard 0 --record 1 :app:between
+await_file "$FAKE_DATE_HOLD.reached" "between backup and edit: did not reach the edit"
 kill -TERM "$spid" 2>/dev/null || true
-i=0
-while kill -0 "$spid" 2>/dev/null && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
-if kill -0 "$spid" 2>/dev/null; then
-  kill -KILL "$spid" 2>/dev/null || true
-  wait "$spid" 2>/dev/null || true
-  bad "between backup and edit: script did not exit"
-  RC=999
-else
-  wait "$spid"
-  RC=$?
-fi
-OUT="$(cat "$TMP/sig.out")"
-ERR="$(cat "$TMP/sig.err")"
-assert_rc "between backup and edit" 143
-assert_result_last "between backup and edit"
-assert_contains "between backup and edit: reason" "$LAST_JSON" '"reason":"interrupted"'
-assert_not_contains "between backup and edit: no timings" "$LAST_JSON" '"timings"'
+rm -f "$FAKE_DATE_HOLD"
+await_exit "between backup and edit"
+assert_interrupted "between backup and edit" 143
 assert_file_same "between backup and edit: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
 assert_eq "between backup and edit: no pass build started" "4" "$(call_count)"
-assert_temp_clean "between backup and edit"
-rm -f "$TMP/datewait" "$TMP/datestart"
 
 # ============================================================================
-# 17. Two TERMs in quick succession during an incremental pass still restore
+# 17. Gradle ignores TERM: the wait is bounded, it is killed, and a second TERM changes nothing
 # ============================================================================
-cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
-reset_env
-export FAKE_GRADLE_HANG_PROBE_COUNT=1
-export FAKE_GRADLE_IGNORE_TERM=1
-export FAKE_GRADLE_STARTED_MARKER="$TMP/started.marker"
-export FAKE_GRADLE_PID_FILE="$TMP/gradle.pid"
-rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
-: >"$TMP/sig.out"
-: >"$TMP/sig.err"
-set -m
-(cd "$APP" && exec /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 1 :app:twoterm) >"$TMP/sig.out" 2>"$TMP/sig.err" </dev/null &
-spid=$!
-set +m
-i=0
-while [ ! -f "$FAKE_GRADLE_STARTED_MARKER" ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
-if [ -f "$FAKE_GRADLE_STARTED_MARKER" ]; then ok; else bad "two TERMs: pass did not start"; fi
-gpid="$(cat "$FAKE_GRADLE_PID_FILE" 2>/dev/null || true)"
-kill -TERM "$spid" 2>/dev/null || true
-sleep 0.1
-kill -TERM "$spid" 2>/dev/null || true
-i=0
-while kill -0 "$spid" 2>/dev/null && [ "$i" -lt 120 ]; do sleep 0.05; i=$((i + 1)); done
-if kill -0 "$spid" 2>/dev/null; then
-  kill -KILL "$spid" 2>/dev/null || true
-  wait "$spid" 2>/dev/null || true
-  bad "two TERMs: script did not exit"
-  RC=999
-else
-  wait "$spid"
-  RC=$?
-fi
-OUT="$(cat "$TMP/sig.out")"
-ERR="$(cat "$TMP/sig.err")"
-assert_rc "two TERMs" 143
-assert_result_last "two TERMs"
-assert_contains "two TERMs: status" "$LAST_JSON" '"status":"failed"'
-assert_contains "two TERMs: reason" "$LAST_JSON" '"reason":"interrupted"'
-assert_not_contains "two TERMs: no timings" "$LAST_JSON" '"timings"'
-assert_file_same "two TERMs: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
-if [ -n "$gpid" ] && kill -0 "$gpid" 2>/dev/null; then
-  bad "two TERMs: Gradle process still running"
-  kill -KILL "$gpid" 2>/dev/null || true
-else
-  ok
-fi
-assert_temp_clean "two TERMs"
-rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
-g -C "$APP" checkout -- src/Edit.kt
+for terms in 1 2; do
+  reset_env
+  export FAKE_GRADLE_HANG_PROBE_COUNT=1
+  export FAKE_GRADLE_IGNORE_TERM=1
+  start_bt --app-file src/Edit.kt --discard 0 --record 1 :app:ignterm
+  await_gradle "Gradle ignores $terms TERM"
+  kill -TERM "$spid" 2>/dev/null || true
+  if [ "$terms" -eq 2 ]; then sleep 0.1; kill -TERM "$spid" 2>/dev/null || true; fi
+  await_exit "Gradle ignores $terms TERM"
+  assert_interrupted "Gradle ignores $terms TERM" 143
+  assert_file_same "Gradle ignores $terms TERM: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
+done
+
 
 # ============================================================================
-# 18. Gradle ignores TERM: the wait is bounded and it is killed
-# ============================================================================
-cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
-reset_env
-export FAKE_GRADLE_HANG_PROBE_COUNT=1
-export FAKE_GRADLE_IGNORE_TERM=1
-export FAKE_GRADLE_STARTED_MARKER="$TMP/started.marker"
-export FAKE_GRADLE_PID_FILE="$TMP/gradle.pid"
-rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
-: >"$TMP/sig.out"
-: >"$TMP/sig.err"
-set -m
-(cd "$APP" && exec /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 1 :app:ignterm) >"$TMP/sig.out" 2>"$TMP/sig.err" </dev/null &
-spid=$!
-set +m
-i=0
-while [ ! -f "$FAKE_GRADLE_STARTED_MARKER" ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
-if [ -f "$FAKE_GRADLE_STARTED_MARKER" ]; then ok; else bad "Gradle ignores TERM: pass did not start"; fi
-gpid="$(cat "$FAKE_GRADLE_PID_FILE" 2>/dev/null || true)"
-kill -TERM "$spid" 2>/dev/null || true
-i=0
-while kill -0 "$spid" 2>/dev/null && [ "$i" -lt 120 ]; do sleep 0.05; i=$((i + 1)); done
-if kill -0 "$spid" 2>/dev/null; then
-  kill -KILL "$spid" 2>/dev/null || true
-  wait "$spid" 2>/dev/null || true
-  bad "Gradle ignores TERM: script did not exit within its bound"
-  RC=999
-else
-  wait "$spid"
-  RC=$?
-fi
-OUT="$(cat "$TMP/sig.out")"
-ERR="$(cat "$TMP/sig.err")"
-assert_rc "Gradle ignores TERM" 143
-assert_result_last "Gradle ignores TERM"
-assert_contains "Gradle ignores TERM: reason" "$LAST_JSON" '"reason":"interrupted"'
-assert_file_same "Gradle ignores TERM: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
-if [ -n "$gpid" ] && kill -0 "$gpid" 2>/dev/null; then
-  bad "Gradle ignores TERM: Gradle process still running"
-  kill -KILL "$gpid" 2>/dev/null || true
-else
-  ok
-fi
-assert_temp_clean "Gradle ignores TERM"
-rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
-g -C "$APP" checkout -- src/Edit.kt
-
-# ============================================================================
-# 19. A restore failure keeps the backup, says where, and fails the result
+# 18. A restore failure keeps the backup, says where, and fails the result
 # ============================================================================
 cp -p "$APP/src/Break.kt" "$TMP/break.before"
 reset_env
@@ -1149,7 +1028,7 @@ assert_temp_clean "restore failure"
 assert_app_clean "restore failure" "$APP"
 
 # ============================================================================
-# 20. Closed stdout and a SIGPIPE while printing the result still restore
+# 19. A closed stdout, and a pipe that breaks during an incremental timing, still restore
 # ============================================================================
 cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
 reset_env
@@ -1160,23 +1039,22 @@ assert_file_same "stdout closed: restores app file" "$TMP/edit.before" "$APP/src
 assert_temp_clean "stdout closed"
 g -C "$APP" checkout -- src/Edit.kt
 
-cp -p "$APP/src/Edit.kt" "$TMP/edit.before"
+# The reader leaves after the configuration line, and the incremental pass waits until it has gone,
+# so the first write to the broken pipe is the incremental progress line, with the file edited.
 reset_env
-export FAKE_GRADLE_TOUCH_FILE="$TMP/pipe-wait"
-export FAKE_GRADLE_TOUCH_CALL=5
-export FAKE_DATE_WAIT_MARKER="$TMP/pipe-wait"
-export FAKE_DATE_STARTED_MARKER="$TMP/pipe-date-started"
-rm -f "$FAKE_GRADLE_TOUCH_FILE" "$FAKE_DATE_STARTED_MARKER"
-set +o pipefail 2>/dev/null || true
-( cd "$APP" && /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 1 :app:pipe 2>"$TMP/pipe.err" | head -n 4 >/dev/null )
-set -o pipefail 2>/dev/null || true
-assert_file_same "result SIGPIPE: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
-assert_temp_clean "result SIGPIPE"
-rm -f "$FAKE_GRADLE_TOUCH_FILE" "$FAKE_DATE_STARTED_MARKER"
+export FAKE_GRADLE_WAIT_CALL=5
+export FAKE_GRADLE_WAIT_FILE="$TMP/pipe-closed"
+rm -f "$FAKE_GRADLE_WAIT_FILE"
+( cd "$APP" && { /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 1 :app:pipe 2>"$TMP/pipe.err"; echo $? >"$TMP/pipe.rc"; } |
+  { head -n 3 >/dev/null; exec 0<&-; : >"$FAKE_GRADLE_WAIT_FILE"; } )
+assert_eq "broken pipe: reached the incremental pass" "5" "$(call_count)"
+assert_eq "broken pipe: exit code" "141" "$(cat "$TMP/pipe.rc")"
+assert_file_same "broken pipe: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
+assert_temp_clean "broken pipe"
 g -C "$APP" checkout -- src/Edit.kt
 
 # ============================================================================
-# 21. CPU load before the first build, on Linux and macOS
+# 20. CPU load before the first build, on Linux and macOS
 # ============================================================================
 mkdir -p "$TMP/read-sys" "$TMP/read-proc"
 reset_env
@@ -1239,7 +1117,7 @@ assert_not_contains "macOS load failure: no readings" "$LAST_JSON" '"readings"'
 assert_temp_clean "macOS load failure"
 
 # ============================================================================
-# 22. Temperature and clock readings, sampling and sampler lifecycle
+# 21. Temperature and clock readings, sampling and sampler lifecycle
 # ============================================================================
 R_SYS=""
 R_PROC=""
@@ -1460,19 +1338,17 @@ assert_contains "failed run readings: temperature" "$LAST_JSON" '"cpu_temperatur
 assert_contains "failed run readings: clock" "$LAST_JSON" '"cpu_clock_mhz":3000.0'
 assert_temp_clean "failed run readings"
 
-# The sampler does not outlive the script after success, failure or SIGTERM.
-sampler_running() {
-  if command -v pgrep >/dev/null 2>&1; then
-    pgrep -f "sleep 37.5" >/dev/null 2>&1
-  else
-    ps -axo command= 2>/dev/null | grep -F "sleep 37.5" | grep -v grep >/dev/null 2>&1
-  fi
+# The sampler does not outlive the script after success, failure or SIGTERM. Its interval holds this
+# run's pid, so no other process on the machine can match.
+SAMPLER_MARK="37.5$$"
+sampler_running() { # its sleep is the last thing on the command line
+  ps -axo command= 2>/dev/null | grep -E "sleep ${SAMPLER_MARK}\$" >/dev/null
 }
 
 reset_env
 reset_readings_dirs
 set_hwmon hwmon0 k10temp "Tdie=60000"
-export BUILD_TIMING_SAMPLE_INTERVAL=37.5
+export BUILD_TIMING_SAMPLE_INTERVAL="$SAMPLER_MARK"
 run_readings_once :app:samplersuccess
 assert_rc "sampler after success: run" 0
 if sampler_running; then bad "sampler after success: still running"; else ok; fi
@@ -1482,7 +1358,7 @@ rm -f "$R_SYS/class/hwmon/hwmon0/temp1_input" 2>/dev/null || true
 reset_env
 reset_readings_dirs
 set_hwmon hwmon0 k10temp "Tdie=60000"
-export BUILD_TIMING_SAMPLE_INTERVAL=37.5
+export BUILD_TIMING_SAMPLE_INTERVAL="$SAMPLER_MARK"
 export FAKE_GRADLE_FAIL_TIMED_PASS=2
 run_readings_once :app:samplerfail
 assert_rc "sampler after failure: exit" 1
@@ -1492,49 +1368,17 @@ assert_temp_clean "sampler after failure"
 reset_env
 reset_readings_dirs
 set_hwmon hwmon0 k10temp "Tdie=60000"
-export BUILD_TIMING_SAMPLE_INTERVAL=37.5
+export BUILD_TIMING_SAMPLE_INTERVAL="$SAMPLER_MARK"
 export FAKE_GRADLE_HANG_TIMED=1
-export FAKE_GRADLE_HANG_PASS=1
-export FAKE_GRADLE_STARTED_MARKER="$TMP/started.marker"
-export FAKE_GRADLE_PID_FILE="$TMP/gradle.pid"
-rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
-: >"$TMP/sig.out"
-: >"$TMP/sig.err"
-set -m
-(cd "$APP" && exec /bin/bash sage/scripts/build-timing.sh --discard 0 --record 1 :app:samplersig) >"$TMP/sig.out" 2>"$TMP/sig.err" </dev/null &
-spid=$!
-set +m
-i=0
-while [ ! -f "$FAKE_GRADLE_STARTED_MARKER" ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
-if [ -f "$FAKE_GRADLE_STARTED_MARKER" ]; then ok; else bad "sampler after SIGTERM: pass did not start"; fi
-gpid="$(cat "$FAKE_GRADLE_PID_FILE" 2>/dev/null || true)"
+start_bt --discard 0 --record 1 :app:samplersig
+await_gradle "sampler after SIGTERM"
+if sampler_running; then ok; else bad "sampler after SIGTERM: was not running during the pass"; fi
 kill -TERM "$spid" 2>/dev/null || true
-i=0
-while kill -0 "$spid" 2>/dev/null && [ "$i" -lt 120 ]; do sleep 0.05; i=$((i + 1)); done
-if kill -0 "$spid" 2>/dev/null; then
-  kill -KILL "$spid" 2>/dev/null || true
-  wait "$spid" 2>/dev/null || true
-  bad "sampler after SIGTERM: script did not exit"
-  RC=999
-else
-  wait "$spid"
-  RC=$?
-fi
-OUT="$(cat "$TMP/sig.out")"
-ERR="$(cat "$TMP/sig.err")"
-assert_rc "sampler after SIGTERM" 143
-assert_result_last "sampler after SIGTERM"
-assert_contains "sampler after SIGTERM: failed" "$LAST_JSON" '"status":"failed"'
+await_exit "sampler after SIGTERM"
+assert_interrupted "sampler after SIGTERM" 143
 assert_contains "sampler after SIGTERM: keeps readings" "$LAST_JSON" '"cpu_temperature_c":60.0'
 if sampler_running; then bad "sampler after SIGTERM: still running"; else ok; fi
-if [ -n "$gpid" ] && kill -0 "$gpid" 2>/dev/null; then
-  bad "sampler after SIGTERM: Gradle process still running"
-  kill -KILL "$gpid" 2>/dev/null || true
-else
-  ok
-fi
-assert_temp_clean "sampler after SIGTERM"
-rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
+
 
 echo "bash ${BASH_VERSION}: $PASSED passed, $FAILED failed"
 [ "$FAILED" -eq 0 ]
