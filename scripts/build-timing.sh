@@ -193,6 +193,10 @@ V_JDK=""
 V_OS=""
 V_KERNEL=""
 
+ignore_shutdown_signals() {
+  trap '' INT TERM HUP 2>/dev/null || true
+}
+
 restore_active() {
   local file bak ok=1
   if [ -z "${ACTIVE_FILE:-}" ]; then
@@ -200,8 +204,6 @@ restore_active() {
   fi
   file="$ACTIVE_FILE"
   bak="$ACTIVE_BACKUP"
-  ACTIVE_FILE=""
-  ACTIVE_BACKUP=""
   if [ -n "$bak" ] && [ -f "$bak" ]; then
     if cp -p "$bak" "$file" 2>/dev/null; then
       ok=0
@@ -209,20 +211,33 @@ restore_active() {
       ok=0
     fi
   fi
-  if [ "$ok" -ne 0 ]; then
+  if [ "$ok" -eq 0 ]; then
+    ACTIVE_FILE=""
+    ACTIVE_BACKUP=""
+    return 0
+  fi
+  RESTORE_FAILED=1
+  if [ -n "$bak" ]; then
+    echo "error: could not restore $file; backup kept at $bak" >&2
+  else
     echo "error: could not restore $file" >&2
-    RESTORE_FAILED=1
   fi
   return "$ok"
 }
 
-cleanup() {
-  trap - INT TERM HUP 2>/dev/null || true
-  restore_active || true
+remove_tmp_dir() {
   if [ -n "${TMP_DIR:-}" ] && [ "${RESTORE_FAILED:-0}" -eq 0 ]; then
     rm -rf -- "$TMP_DIR"
     TMP_DIR=""
   fi
+}
+
+cleanup() {
+  ignore_shutdown_signals
+  if [ "${RESTORE_FAILED:-0}" -eq 0 ]; then
+    restore_active || true
+  fi
+  remove_tmp_dir
 }
 
 begin_edit() { # label file
@@ -415,6 +430,16 @@ emit_result() {
 }
 
 finish_ok() {
+  ignore_shutdown_signals
+  if [ "${RESTORE_FAILED:-0}" -eq 0 ]; then
+    restore_active || true
+  fi
+  if [ "${RESTORE_FAILED:-0}" -ne 0 ]; then
+    fail_run "cannot restore edited file" 1
+    return
+  fi
+  parse_build_versions
+  remove_tmp_dir
   RESULT_PRINTED=1
   STATUS=ok
   emit_result
@@ -424,6 +449,15 @@ finish_ok() {
 
 fail_run() { # reason exit-code
   local reason="$1" code="$2"
+  ignore_shutdown_signals
+  if [ "${RESTORE_FAILED:-0}" -eq 0 ]; then
+    restore_active || true
+  fi
+  if [ "${RESTORE_FAILED:-0}" -ne 0 ] && [ "$code" -eq 0 ]; then
+    code=1
+  fi
+  parse_build_versions
+  remove_tmp_dir
   if [ "$RESULT_PRINTED" -eq 0 ]; then
     RESULT_PRINTED=1
     STATUS=failed
@@ -435,16 +469,25 @@ fail_run() { # reason exit-code
 }
 
 stop_child() {
-  if [ -n "${CHILD_PID:-}" ]; then
-    kill -TERM -"$CHILD_PID" 2>/dev/null || kill -TERM "$CHILD_PID" 2>/dev/null || true
-    wait "$CHILD_PID" 2>/dev/null || true
-    CHILD_PID=""
+  local pid="${CHILD_PID:-}" i=0
+  if [ -z "$pid" ]; then
+    return 0
   fi
+  kill -TERM -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+  while { kill -0 "$pid" 2>/dev/null || kill -0 -"$pid" 2>/dev/null; } && [ "$i" -lt 40 ]; do
+    sleep 0.05
+    i=$((i + 1))
+  done
+  if kill -0 "$pid" 2>/dev/null || kill -0 -"$pid" 2>/dev/null; then
+    kill -KILL -"$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+  fi
+  wait "$pid" 2>/dev/null || true
+  CHILD_PID=""
 }
 
 on_signal() { # exit-code
   local code="$1"
-  trap - INT TERM HUP
+  ignore_shutdown_signals
   stop_child
   fail_run "interrupted" "$code"
 }
