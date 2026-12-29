@@ -64,6 +64,12 @@
 # build/perfbench-device/<axis>/current/<label>/results-<axis>.json. It measures and reports; it does
 # not judge the numbers. Each device with a document gets one `<label>  measured` line.
 #
+# Before measuring a phone (in a plain run or with --serial), the script removes what an interrupted
+# earlier run left on it: a leftover macrobenchmark wrapper script or trace recording, its trace
+# server, and the stale perfetto trace file /data/misc/perfetto-traces/trace_output.pb. Only the
+# benchmark's own files are touched; the system traced services and unrelated traces are left alone.
+# The cleanup is best effort and never fails the run, and what was removed is printed.
+#
 # One phone at a time, without Gradle. The run above waits for the slowest phone. Two modes split it, so
 # that phones can be measured independently of each other:
 #   --prepare           builds the bundle (both APKs and how to launch them) into
@@ -487,6 +493,42 @@ ready_phone() {
   adb -s "$1" shell settings put system user_rotation 0 </dev/null >/dev/null 2>&1
 }
 
+# Removes what an interrupted earlier run left on the phone $1 (label $2): its macrobenchmark wrapper
+# script, a trace recording still writing trace_output.pb, its trace server, and the stale perfetto
+# trace file. Only the benchmark's own files are touched; the system traced services and unrelated
+# traces are left alone. Best effort: a failure never fails the run, and whatever was removed is
+# printed. stdin is /dev/null so an adb shell can't read the caller's device list.
+clean_leftovers() {
+  local serial="$1" label="${2:-}" items="" output token cmd wrapper
+  # The full run lets Gradle pick the test package, so it only knows the tooling's script name then.
+  if [ -n "${TEST_PACKAGE:-}" ]; then
+    wrapper="[/]media/$TEST_PACKAGE/temporaryScript"
+  else
+    wrapper="[t]emporaryScript_"
+  fi
+  for cmd in \
+    "pkill -f '$wrapper' >/dev/null 2>&1 && echo wrapper" \
+    "pkill -HUP -f '[t]race_output.pb' >/dev/null 2>&1 && echo recording" \
+    "pkill -f '[t]race_processor_shell -D' >/dev/null 2>&1 && echo server" \
+    "if [ -e /data/misc/perfetto-traces/trace_output.pb ]; then rm -f /data/misc/perfetto-traces/trace_output.pb >/dev/null 2>&1 && echo trace; fi"
+  do
+    output="$(bounded_probe adb -s "$serial" shell "$cmd" 2>/dev/null | tr -d '\r' || true)"
+    while IFS= read -r token; do
+      case "$token" in
+        wrapper) token="leftover wrapper script" ;;
+        recording) token="leftover trace recording" ;;
+        server) token="leftover trace server" ;;
+        trace) token="stale trace_output.pb" ;;
+        *) continue ;;
+      esac
+      items="${items:+$items, }$token"
+    done <<<"$output"
+  done
+  [ -n "$items" ] || return 0
+  [ -n "$label" ] || label="$(device_label_for "$serial")"
+  printf '==> Cleaned up leftovers on %s (%s): %s\n' "$label" "$serial" "$items"
+}
+
 # ---- one phone at a time, without Gradle: --prepare and --serial -----------
 
 # Builds the bundle a --serial run measures from. The export task sits beside BENCHMARK_TASK and is named
@@ -844,7 +886,7 @@ is_document() { jq -es 'length == 1 and (.[0] | type == "object" and length > 0)
 # Measures the one phone $SERIAL from the bundle. Its lines, verdicts and exit codes are those of a run on
 # every device with just this phone attached.
 measure_serial() {
-  local label state document bad_document="" note="" rc=0
+  local label state document bad_document="" note="" rc=0 cleanup
   [ -f "$BUNDLE/bundle.json" ] ||
     usage "--serial measures from a prepared bundle and there is none: run scripts/benchmark/device-$AXIS.sh --prepare first"
   mkdir -p "$RUN_DIR" || die "cannot make the phone's folder $RUN_DIR"
@@ -881,6 +923,8 @@ measure_serial() {
 
   ready_phone "$SERIAL" &
   wait $!
+  cleanup="$(clean_leftovers "$SERIAL" "$label")"
+  [ -z "$cleanup" ] || say "$cleanup"
   # AGP removes both apps when its tests end, so its next run is a fresh install. A run that was killed
   # leaves them, perhaps still running: an update would keep the old app's data and compiled code.
   stop_tests
@@ -1025,7 +1069,9 @@ benchmark_device_main() {
   # Plain newline-separated strings rather than arrays: macOS bash 3.2 errors on `${#empty[@]}` under
   # `set -u`, and this script is also run on macOS.
   local online
-  online="$(adb devices | awk 'NR > 1 && $2 == "device" { print $1 }')"
+  # adb separates the serial from its state with a tab, and a serial may contain a space (an mDNS
+  # name already taken gains a " (2)" suffix): split on the tab, not on any whitespace.
+  online="$(adb devices | awk -F '\t' 'NR > 1 { sub(/\r$/, "", $2) } $2 == "device" { print $1 }')"
   [ -n "$online" ] || skip "no device attached — attach a physical device (or fix adb authorization) and re-run"
 
   local device_count
@@ -1047,12 +1093,17 @@ benchmark_device_main() {
     skip "a device is attached over more than one transport ($(printf '%s' "$duplicated" | tr '\n' ' ')) — adb disconnect the duplicate(s) and re-run"
   fi
 
-  echo "${B}On-device $AXIS benchmark${Z} — $device_count device(s): $(printf '%s' "$online" | tr '\n' ' ')"
+  # Comma-separated, so a serial with a space stays one entry in the printed list.
+  local listed
+  listed="$(printf '%s\n' "$online" | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')"
+  echo "${B}On-device $AXIS benchmark${Z} — $device_count device(s): $listed"
 
-  local s
+  local s cleanup
   while IFS= read -r s; do
     [ -n "$s" ] || continue
     ready_phone "$s"
+    cleanup="$(clean_leftovers "$s")"
+    [ -z "$cleanup" ] || echo "$cleanup"
   done <<<"$online"
 
   # ---- the app's own per-device setup --------------------------------------

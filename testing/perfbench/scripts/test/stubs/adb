@@ -17,6 +17,9 @@
 #                     which still writes its document
 #   document          what the result document holds instead of a valid one (may be empty)
 #   abilist_error     present: asking for its ABI list fails
+#   leftover_{wrapper,recording,server,trace}  present: an interrupted earlier run left that behind;
+#                     the script's cleanup command removes it and reports what it removed
+#   cleanup_error     what the cleanup command prints before failing
 # The process id of every call goes to $STUB_DIR/pids, so a test can tell whether one outlived the run.
 echo "$$ $*" >>"$STUB_DIR/pids"
 echo "adb $*" >>"$STUB_DIR/adb.log"
@@ -27,11 +30,24 @@ if [ "${1:-}" = "devices" ]; then
   while IFS= read -r s; do [ -n "$s" ] && printf '%s\tdevice\n' "$s"; done <"$STUB_DIR/devices"
   exit 0
 fi
+# A cleanup command the script runs before measuring reports each leftover it removed with its own
+# `&& echo <token>`; a dev/<serial>/leftover_<token> file stands for one.
+simulate_leftover() { # <dev> <leftover-file> <token>
+  if [ -f "$1/cleanup_error" ]; then cat "$1/cleanup_error" >&2; exit 1; fi
+  if [ -f "$1/$2" ]; then rm -f "$1/$2"; echo "$3"; fi
+  exit 0
+}
 if [ "${1:-}" = "-s" ]; then
   serial="$2"; shift 2
   dev="$STUB_DIR/dev/$serial"
   if [ -e "$dev/gone" ]; then echo "error: device '$serial' not found" >&2; exit 1; fi
   if [ -f "$dev/hang" ] && printf '%s\n' "$*" | grep -qE -f "$dev/hang"; then exec sleep 300; fi
+  case "$*" in
+    *"echo wrapper"*) simulate_leftover "$dev" leftover_wrapper wrapper ;;
+    *"echo recording"*) simulate_leftover "$dev" leftover_recording recording ;;
+    *"echo server"*) simulate_leftover "$dev" leftover_server server ;;
+    *"echo trace"*) simulate_leftover "$dev" leftover_trace trace ;;
+  esac
   case "$*" in
     get-state) echo device ;;
     "shell getprop ro.build.version.sdk") cat "$dev/sdk" 2>/dev/null || echo 34 ;;
