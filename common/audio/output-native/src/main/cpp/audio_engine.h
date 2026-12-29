@@ -74,7 +74,7 @@ public:
 
     /**
      * Pauses the stream; the device keeps what it buffered, and the ring keeps its frames. Returns once
-     * framesRead() stands still, which takes up to 100 ms (see awaitLastMix()).
+     * framesRead() stands still, at most 100 ms later (see lastMixMicros()), or the stream has failed.
      */
     oboe::Result pause();
 
@@ -112,9 +112,10 @@ public:
 
     /**
      * Records `error` from a thread of its own, as Oboe's error callback does: the device test's way
-     * to exercise the error path without unplugging anything.
+     * to exercise the error path without unplugging anything. With a delay it returns at once and the
+     * error follows that much later.
      */
-    void raiseError(int32_t error);
+    void raiseError(int32_t error, int32_t delayMillis);
 
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream *stream, void *audioData, int32_t numFrames) override;
 
@@ -136,7 +137,9 @@ private:
     };
 
     /**
-     * Waits until Android's mixer can no longer take frames from the stream that was just paused.
+     * Waits until Android's mixer can no longer take frames from the stream that was just paused, or
+     * until the stream fails. It touches no Oboe or AAudio stream: an error closes one from Oboe's own
+     * thread at any time.
      *
      * AAudio returns from a pause at once, but the mixer still fades the stream out over one more
      * period, taken from the device's buffer, and those frames count as read when it does. AAudio's
@@ -145,7 +148,17 @@ private:
      */
     void awaitLastMix() const;
 
+    /**
+     * How long awaitLastMix() waits, worked out while the stream is open but not started: half the
+     * device's buffer, which holds at least two mixing periods, or a usual period if that is more, plus
+     * some room. At most 100 ms, and the cap wins: with a mixing period of over 90 ms or so, the last
+     * frames may still count after pause() has returned.
+     */
+    int64_t lastMixMicros() const;
+
     const StreamConfig config_;
+    /** lastMixMicros() of the open stream; 0 when a pause has nothing to wait for. */
+    int64_t lastMixMicros_ = 0;
     int32_t channelCount_;
     std::shared_ptr<oboe::AudioStream> stream_;
     std::shared_ptr<ErrorState> errorState_;

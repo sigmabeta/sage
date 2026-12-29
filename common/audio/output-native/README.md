@@ -13,7 +13,7 @@ The desktop output is `javax.sound` in `:output-real`'s `jvmMain`, so this nativ
 
 | File (`src/main/cpp/`) | What it is |
 | --- | --- |
-| `CMakeLists.txt` | The `sage_audio_output` shared library, C++17, `-Wall -Wextra -Werror`, `find_package(oboe REQUIRED CONFIG)`, linked to `oboe::oboe` and `log`. |
+| `CMakeLists.txt` | The `sage_audio_output` shared library, C++17, `-Wall -Wextra -Werror`, `find_package(oboe REQUIRED CONFIG)`, linked to `oboe::oboe`, `aaudio` and `log`. |
 | `spsc_float_ring.h` | `SpscFloatRing<Capacity>`: a lock-free single-producer/single-consumer ring of float samples that moves whole interleaved frames and can discard what it holds. |
 | `audio_engine.h` / `.cpp` | `StreamConfig` (the open-time options as codes) and `AudioEngine`: one Oboe output stream, its ring, the data callback and an error callback that records the error. |
 | `jni_bridge.cpp` | The JNI functions behind `:output-real`'s `NativeAudio` object. |
@@ -42,9 +42,11 @@ The desktop output is `javax.sound` in `:output-real`'s `jvmMain`, so this nativ
 - **Pause and flush.** `pause()` calls `requestPause()`, which keeps the device's buffer, and
   `start()` resumes it. On an AAudio stream that isn't MMAP, Android's mixer still plays one more
   period after `requestPause()` returns (up to 32 ms on a slow tablet), so `pause()` waits half the
-  device's buffer, at least 24 ms, plus 8 ms, and at most 100 ms; the frames read then stand still.
-  `flush()` only discards the ring; Oboe's own flush is not called, because AAudio counts flushed
-  frames as read and the clock would jump.
+  device's buffer, at least 24 ms, plus 8 ms, for the frames read to stand still. The wait is worked
+  out once, when the stream opens, and ends early when the stream fails. It is capped at 100 ms, and
+  the cap wins: on a device whose mixer runs in periods longer than about 90 ms, the last frames may
+  still count after `pause()` has returned. `flush()` only discards the ring; Oboe's own flush is not
+  called, because AAudio counts flushed frames as read and the clock would jump.
 - **The clock and the facts.** Frames read come from the stream's `getFramesRead()` (Oboe scales it
   to the requested rate when it resamples). The facts are the stream's granted performance and
   sharing modes, `getFramesPerBurst()`, `calculateLatencyMillis()` rounded to whole milliseconds

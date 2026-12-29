@@ -15,4 +15,4 @@ add_library(sage_audio_output SHARED
 
 target_compile_options(sage_audio_output PRIVATE -Wall -Wextra -Werror)
 
-target_link_libraries(sage_audio_output oboe::oboe log)
+target_link_libraries(sage_audio_output oboe::oboe aaudio log)

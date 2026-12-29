@@ -100,7 +100,8 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   stays on it; the caller waits for it, at most 1 s. `pause()` pauses the Oboe stream; the ring and
   the device keep their audio, the renderer is not called and the clock freezes. Where the stream goes
   through Android's mixer, which plays a last few milliseconds after a pause, the call waits for them
-  (about 30 to 50 ms, 100 at most), so the clock already includes them when it returns. `resume()` refills
+  (about 30 to 60 ms, 100 at most), so the clock already includes them when it returns. A stream error
+  ends that wait. `resume()` refills
   the ring to its target, then restarts the stream. `flush()` discards the ring (the audio callback
   skips to the newest frame) and, while playing, refills it at once; the few milliseconds already in
   the device's own buffer still play and are counted, because the device does play them. Oboe's own
@@ -239,7 +240,8 @@ output.stop()
   pin the defaults before open; play a stereo sine; open and play once per option (performance
   `None`, sharing `Shared`, two usage/content pairs, resampling off, and the ignored line buffer);
   check pause freezes the clock and the renderer and resume carries on; check the clock stands still from the moment
-  `pause()` returns, over 20 pauses with and without latency tuning; check flush while playing and
+  `pause()` returns, over 20 pauses with and without latency tuning and on a shared stream; check a
+  stream error during a pause ends its wait; check flush while playing and
   paused; check a stream error raised from a native thread reaches the listener on the render thread
   as `Disconnected`, stops the clock and recovers on a restart; check a throwing renderer reaches the
   listener, which restarts the output from inside the callback; check `stop()` never reaches it; and check a short renderer raises `shortfallFrames` and warns, a late one

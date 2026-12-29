@@ -235,10 +235,12 @@ class AndroidAudioOutput(
 
     /**
      * Test hook: makes the live stream's native error state record [error] (an Oboe result code) from
-     * a native thread, as Oboe's error callback does on a disconnect.
+     * a native thread, as Oboe's error callback does on a disconnect, [delayMillis] after the render
+     * thread hears of it.
      */
-    internal fun raiseStreamErrorForTest(error: Int = OBOE_ERROR_DISCONNECTED) {
+    internal fun raiseStreamErrorForTest(error: Int = OBOE_ERROR_DISCONNECTED, delayMillis: Int = 0) {
         val stream = synchronized(stateLock) { activeStream } ?: return
+        stream.errorDelayMillis = delayMillis
         stream.errorToRaise = error
         stream.thread?.let(LockSupport::unpark)
     }
@@ -414,7 +416,7 @@ class AndroidAudioOutput(
             val raise = stream.errorToRaise
             if (raise != OBOE_NO_ERROR) {
                 stream.errorToRaise = OBOE_NO_ERROR
-                stream.native { nativeRaiseError(handle, raise) }
+                stream.native { nativeRaiseError(handle, raise, stream.errorDelayMillis) }
             }
             return stream.native { nativeStreamError(handle) }
         }
@@ -579,6 +581,10 @@ class AndroidAudioOutput(
         /** Test hook: an Oboe result code for the render thread to raise natively, or [OBOE_NO_ERROR]. */
         @Volatile
         var errorToRaise = OBOE_NO_ERROR
+
+        /** Test hook: how long after that the error is raised; written before [errorToRaise]. */
+        @Volatile
+        var errorDelayMillis = 0
 
         /** Render-thread scratch for the native facts call. */
         val factCodes = IntArray(FACT_COUNT)

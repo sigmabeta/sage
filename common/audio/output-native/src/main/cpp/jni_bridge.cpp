@@ -151,8 +151,8 @@ Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeStreamError(JNIEnv *
 
 JNIEXPORT void JNICALL
 Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeRaiseError(JNIEnv * /*env*/, jobject /*thiz*/,
-                                                                      jlong handle, jint error) {
-    engineFrom(handle)->raiseError(error);
+                                                                      jlong handle, jint error, jint delayMillis) {
+    engineFrom(handle)->raiseError(error, delayMillis);
 }
 
 JNIEXPORT void JNICALL
