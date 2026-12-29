@@ -33,7 +33,11 @@ class LevelBarVisibilityMotionUiTest : LevelBarMotionTestBase() {
     ) {
         val beforeLine = settledMiddleLine(before)
         val afterLine = settledMiddleLine(after)
-        val solid = beforeLine.indices.filter { beforeLine[it] == colors.primary && afterLine[it] == colors.primary }
+        val solidFraction = minOf(solidPrimaryFraction(before), solidPrimaryFraction(after))
+        val solidLimit = (solidFraction * beforeLine.size).toInt()
+        val solid = (0 until solidLimit).filter {
+            beforeLine[it] == colors.primary && afterLine[it] == colors.primary
+        }
         assertTrue(solid.isNotEmpty(), "some solid primary pixels exist before and after")
         runComposeUiTest {
             prepare()
@@ -51,6 +55,26 @@ class LevelBarVisibilityMotionUiTest : LevelBarMotionTestBase() {
             settle()
             check("settled")
         }
+    }
+
+    /**
+     * The fraction of the bar covered by the primary Level's solid part, before its first crossing
+     * with a lower visible Level or the end value. Striped parts crossfade between directions, so
+     * their pixels can blend while a lower Level shows or hides.
+     */
+    private fun solidPrimaryFraction(model: LevelBarListModel): Double {
+        val hidden = model.hiddenLevelIds.orEmpty()
+        val visible = model.levels.filterIndexed { index, level -> index == 0 || level.id !in hidden }
+        val primary = model.levels.first()
+        val scaleEnd = maxOf(model.end, visible.maxOfOrNull { it.value } ?: model.end)
+        val crossing = buildList {
+            visible.drop(1).forEach { lower ->
+                if (lower.value < primary.value) add(maxOf(lower.value, model.start))
+            }
+            if (primary.value > model.end) add(model.end)
+        }.minOrNull()
+        val solidEnd = crossing ?: primary.value
+        return ((maxOf(solidEnd, model.start) - model.start) / (scaleEnd - model.start)).coerceIn(0.0, 1.0)
     }
 
     @Test
