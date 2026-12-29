@@ -39,7 +39,7 @@ be unit-tested on the JVM without a device; the driver lives in `androidMain`.
 | Startup trace | `startupTraceConfig`, `STARTUP_TRACE_DATA_SOURCES` (the Perfetto config a startup Scenario records with) | yes |
 | UI trace | `uiTraceConfig` (the Perfetto config a `ui` Scenario records with) | yes |
 | Results | `AxisAccumulator`, `AxisOutcome`, `runScenarios`, `writeResult` | yes |
-| Device plumbing | `launchChecked` (a seed's launch: wakes the screen, fails on an `am start` error), `wakeScreen`, `lockPortrait`, `probeEnvironment`, `artifactFile`, `keepFailureArtifacts`, progress lines | device |
+| Device plumbing | `launchChecked` (a seed's launch: wakes the screen, fails on an `am start` error), `wakeScreen`, `lockPortrait`, `probeEnvironment` (also reads the Android release and `ro.lineage.version` once per run), `artifactFile`, `keepFailureArtifacts`, progress lines | device |
 
 ## Instrumentation arguments
 

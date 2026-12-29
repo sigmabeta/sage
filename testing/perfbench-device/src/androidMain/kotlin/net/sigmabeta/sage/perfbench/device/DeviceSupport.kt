@@ -12,6 +12,7 @@ import net.sigmabeta.sage.perfbench.DeviceEnvironment
 import net.sigmabeta.sage.perfbench.PerfResult
 import net.sigmabeta.sage.perfbench.PerfbenchJson
 import net.sigmabeta.sage.perfbench.axisResultFileName
+import net.sigmabeta.sage.perfbench.romFromLineageVersion
 
 private const val NANOS_PER_MILLI = 1_000_000L
 
@@ -56,8 +57,20 @@ fun probeEnvironment(targetPackage: String): DeviceEnvironment {
         abi = Build.SUPPORTED_ABIS.firstOrNull() ?: UNKNOWN,
         thermalStatus = thermalStatusLabel(context),
         appVersion = appVersion(context, targetPackage),
+        androidRelease = Build.VERSION.RELEASE,
+        rom = romLabel(),
     )
 }
+
+/**
+ * The custom ROM label, read from `ro.lineage.version` through the shell once per run. An app
+ * cannot read that property directly, and an unreadable or odd value must leave [DeviceEnvironment.rom]
+ * unset rather than fail the benchmark.
+ */
+private fun romLabel(): String? = runCatching {
+    val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    romFromLineageVersion(device.executeShellCommand("getprop ro.lineage.version"))
+}.getOrNull()
 
 /** The app's versionName, so a result is visibly tied to the build it measured. */
 @Suppress("DEPRECATION")
