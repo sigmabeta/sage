@@ -238,13 +238,13 @@ on an unlocked, awake device.
 - **Targets:** Android + JVM; no JS
 - **Source sets:** `commonMain` (host and verbs), `jvmSharedMain` in `src/main/java` (entry point, artifacts,
   PNG encoder, rotation lock, platform seams), `jvmMain` and `androidMain` (platform seam), `jvmTest` (mirrored to
-  `androidDeviceTest`), `src/jvmTest/desktop` (added to `jvmTest` only, not mirrored: ImageIO and system
-  properties), `androidDeviceTest` (device-only preparation, width and main-thread tests)
+  `androidDeviceTest`), `src/jvmTest/desktop` (added to `jvmTest` only, not mirrored: ImageIO, system
+  properties and the host's shell), `androidDeviceTest` (device-only preparation, width and main-thread tests)
 - **Dependencies:** `api` Compose `ui-test`, lifecycle, `metrox-viewmodel`, `:common:list` (for `WidthClass`),
   `:common:logging`, `:common:ui:components`, because an app's subclass names their types; `implementation`
   `:common:ui:perf-compose` (`LocalLogger`), `metrox-viewmodel-compose`, and AndroidX test runner on Android
 - **Tests:** that content resumed by another thread runs on the UI thread and is waited for, what the content is
   given and when it is torn down, the artifacts for each kind of failure, the delay, every verb passing and
   failing, the order effects run in, the desktop configuration/scene/layout width, when rotation is
-  locked and restored, and device preparation and main-thread specs in `src/androidDeviceTest`. The Android seam
+  locked, that the shell restores it in each case, and device preparation and main-thread specs in `src/androidDeviceTest`. The Android seam
   is compiled, and the device tests run only on a device.
