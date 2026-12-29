@@ -16,6 +16,11 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.LayoutDirection
 import net.sigmabeta.sage.components.LevelBarListModel
+import kotlin.math.E
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -33,7 +38,11 @@ class LevelBarVisibilityMotionUiTest : LevelBarMotionTestBase() {
     ) {
         val beforeLine = settledMiddleLine(before)
         val afterLine = settledMiddleLine(after)
-        val solid = beforeLine.indices.filter { beforeLine[it] == colors.primary && afterLine[it] == colors.primary }
+        val solidFraction = minOf(solidPrimaryFraction(before), solidPrimaryFraction(after))
+        val solidLimit = (solidFraction * beforeLine.size).toInt()
+        val solid = (0 until solidLimit).filter {
+            beforeLine[it] == colors.primary && afterLine[it] == colors.primary
+        }
         assertTrue(solid.isNotEmpty(), "some solid primary pixels exist before and after")
         runComposeUiTest {
             prepare()
@@ -51,6 +60,26 @@ class LevelBarVisibilityMotionUiTest : LevelBarMotionTestBase() {
             settle()
             check("settled")
         }
+    }
+
+    /**
+     * The fraction of the bar covered by the primary Level's solid part, before its first crossing
+     * with a lower visible Level or the end value. Striped parts crossfade between directions, so
+     * their pixels can blend while a lower Level shows or hides.
+     */
+    private fun solidPrimaryFraction(model: LevelBarListModel): Double {
+        val hidden = model.hiddenLevelIds.orEmpty()
+        val visible = model.levels.filterIndexed { index, level -> index == 0 || level.id !in hidden }
+        val primary = model.levels.first()
+        val scaleEnd = maxOf(model.end, visible.maxOfOrNull { it.value } ?: model.end)
+        val crossing = buildList {
+            visible.drop(1).forEach { lower ->
+                if (lower.value < primary.value) add(maxOf(lower.value, model.start))
+            }
+            if (primary.value > model.end) add(model.end)
+        }.minOrNull()
+        val solidEnd = crossing ?: primary.value
+        return ((maxOf(solidEnd, model.start) - model.start) / (scaleEnd - model.start)).coerceIn(0.0, 1.0)
     }
 
     @Test
@@ -162,26 +191,42 @@ class LevelBarVisibilityMotionUiTest : LevelBarMotionTestBase() {
     }
 
     @Test
-    fun `a Level hidden and shown again midway turns around without a jump`() = runComposeUiTest {
+    fun `a Level hidden and shown again midway turns around without a jump`() {
         val target = bar("used" to 24.0)
         val expected = freshPixels(target)
-        render(bar("used" to 8.0))
-        assertEquals(0.25, primaryEnd(), 0.01)
-        change(bar("used" to 24.0, hidden = setOf("used")), millis = 64)
-        val shrinking = primaryEnd()
-        assertTrue(shrinking > 0.05 && shrinking < 0.25, "shrinking toward the start: $shrinking")
-        change(bar("used" to 24.0))
-        val turned = primaryEnd()
-        assertEquals(shrinking, turned, 0.03, "no jump")
-        val frames = (1..12).map {
-            mainClock.advanceTimeByFrame()
-            primaryEnd()
+        runComposeUiTest {
+            render(bar("used" to 8.0))
+            assertEquals(0.25, primaryEnd(), 0.01)
+            change(bar("used" to 24.0, hidden = setOf("used")), millis = 64)
+            val shrinking = primaryEnd()
+            assertTrue(shrinking > 0.05 && shrinking < 0.25, "shrinking toward the start: $shrinking")
+            change(bar("used" to 24.0))
+            val turned = primaryEnd()
+            // The motion's spring is critically damped (the default damping ratio). From
+            // displacement d it moves at most d * sqrt(stiffness) / e per second, so one 16 ms frame
+            // moves at most this many bar pixels; reading the drawn end can round across one more
+            // whole pixel.
+            val omega = sqrt(scaledStiffness(BASE_SLIDE_STIFFNESS, 1f).toDouble())
+            val startFraction = 8.0 / 32.0
+            val maxFrameFraction = startFraction * omega / E * FRAME_SECONDS
+            val barWidth = bounds(LEVEL_BAR_GRAPHIC_TAG).width
+            val maxFramePx = floor(maxFrameFraction * barWidth).toInt() + 1
+            val shrinkingPx = (shrinking * barWidth).roundToInt()
+            val turnedPx = (turned * barWidth).roundToInt()
+            assertTrue(
+                abs(shrinkingPx - turnedPx) <= maxFramePx,
+                "no jump: $shrinkingPx px then $turnedPx px, at most $maxFramePx px in a frame",
+            )
+            val frames = (1..12).map {
+                mainClock.advanceTimeByFrame()
+                primaryEnd()
+            }
+            assertTrue(frames.last() > turned + 0.01, "turned around from $turned: $frames")
+            assertTrue(frames.all { it < 0.75 - 0.01 }, "still growing toward its value: $frames")
+            settle()
+            assertEquals(0.75, primaryEnd(), 0.01)
+            assertContentEquals(expected, row().buffer)
         }
-        assertTrue(frames.last() > turned + 0.01, "turned around from $turned: $frames")
-        assertTrue(frames.all { it < 0.75 - 0.01 }, "still growing toward its value: $frames")
-        settle()
-        assertEquals(0.75, primaryEnd(), 0.01)
-        assertContentEquals(expected, row().buffer)
     }
 
     @Test
@@ -332,5 +377,10 @@ class LevelBarVisibilityMotionUiTest : LevelBarMotionTestBase() {
         assertEquals(ToggleableState.Off, item.config[SemanticsProperties.ToggleableState])
         settle()
         assertContentEquals(row().buffer, first)
+    }
+
+    private companion object {
+        /** The test clock's frame interval. */
+        const val FRAME_SECONDS = 0.016
     }
 }
