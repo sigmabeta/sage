@@ -57,6 +57,8 @@
 #             other devices are measured, then the run exits 1. If no device is left, Gradle is never
 #             started and the run exits 1. AGP still runs the test on every attached phone (see
 #             below), so a failed or skipped device's document is thrown away, not kept.
+# An interrupted --serial run sends the hook and what it started SIGTERM, so that they can tidy up, and ends
+# what is still running about 8 seconds after the interrupt.
 # Two phones of one model share a result label; one cleared phone keeps that label's results.
 #
 # It runs the axis once on EVERY attached device: only that axis's test class (AGP fans out to all
@@ -702,10 +704,10 @@ clean_phone() {
 }
 
 # SIGTERM, SIGINT or SIGHUP during a --serial run: ends this script's adb children and the tests on the
-# phone, then dies of the same signal, so the caller sees an interrupted run and not a failed one. An adb that
-# stalls is given up on after INTERRUPT_LIMIT; the phone's next --serial run cleans up what was left.
+# phone, then dies of the same signal, so the caller sees an interrupted run and not a failed one. An adb or a hook
+# that stalls is given up on after INTERRUPT_LIMIT; the phone's next --serial run cleans up what was left.
 interrupt_serial() {
-  local processes this_shell
+  local processes this_shell began=$SECONDS
   # The trap may have come during an `IFS= read`; the lists of processes below are split into words.
   local IFS=$' \t\n'
   trap '' TERM INT HUP
@@ -722,6 +724,10 @@ interrupt_serial() {
   kill -CONT $processes 2>/dev/null
   within "$INTERRUPT_LIMIT" clean_phone interrupted ||
     say "==> $SERIAL did not answer in time: its next --serial run removes what is left on it"
+  # The cleanup can be done long before a hook has tidied up: the hook, and what it started, gets the rest of the limit.
+  while [ -n "$HOOK_GROUP" ] && kill -0 -- "-$HOOK_GROUP" 2>/dev/null && [ $((SECONDS - began)) -lt "$INTERRUPT_LIMIT" ]; do
+    sleep 0.1
+  done
   # Listed again, for what a hook started when it got SIGTERM. If the hook has ended, its children have another
   # parent, but still its process group; only a process that also left that group is missed.
   kill -KILL $processes $(stop_tree $processes) 2>/dev/null

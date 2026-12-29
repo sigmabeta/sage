@@ -1351,7 +1351,9 @@ assert_eq "during the hook: dies of the signal" 143 "$RC"
 assert_eq "during the hook: cleans the phone" "$PHONE_CLEANUP" "$CLEANUP"
 assert_eq "during the hook: neither it nor its adb call is left" "" "$LEFT"
 
-# A hook that tidies up on SIGTERM may start another adb call, and may be gone before that call is.
+# A hook that tidies up on SIGTERM may start another adb call, and may be gone before that call is. The call is slow,
+# so it takes longer than the script's own cleanup, and then hangs, so the script has to end it.
+echo 'echo tidy' >"$STUB_DIR/dev/FAKE0001/slow"
 for tidy in 'adb -s "$1" shell echo tidy; exit 1' 'adb -s "$1" shell echo tidy & exit 1'; do
   printf '#!/usr/bin/env bash\ntrap '"'%s'"' TERM\nadb -s "$1" shell echo staged\nsleep 60\n' "$tidy" >"$CASE_DIR/$HOOK_NAME"
   echo 'echo (staged|tidy)' >"$STUB_DIR/dev/FAKE0001/hang"
@@ -1359,6 +1361,12 @@ for tidy in 'adb -s "$1" shell echo tidy; exit 1' 'adb -s "$1" shell echo tidy &
   assert_eq "a hook that traps SIGTERM ($tidy): dies of the signal" 143 "$RC"
   assert_contains "a hook that traps SIGTERM ($tidy): tidies up" "$CLEANUP" "shell echo tidy"
   assert_eq "a hook that traps SIGTERM ($tidy): nothing is left" "" "$LEFT"
+  if [ "$TOOK" -lt 10 ]; then ok; else bad "a hook that traps SIGTERM ($tidy): took $TOOK s"; fi
+  # A hook that gets done is not waited for any longer.
+  echo 'echo staged' >"$STUB_DIR/dev/FAKE0001/hang"
+  interrupt_at TERM 'echo staged'
+  assert_contains "a hook that is soon done ($tidy): tidies up" "$CLEANUP" "shell echo tidy"
+  if [ "$TOOK" -lt "$SAGE_DEVICE_TEST_INTERRUPT_LIMIT" ]; then ok; else bad "a hook that is soon done ($tidy): took $TOOK s"; fi
 done
 
 # A signal that arrives while bash forks can be pending in the copy too, which then runs the trap itself. The window is
