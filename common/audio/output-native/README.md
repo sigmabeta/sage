@@ -29,7 +29,8 @@ The desktop output is `javax.sound` in `:output-real`'s `jvmMain`, so this nativ
   writer never touches the reader's index. The storage is a fixed array inside the engine, so neither
   side allocates. The render thread keeps only a few milliseconds queued; the rest is slack.
 - **The audio callback.** Oboe's data callback only copies from the ring into Oboe's buffer and pads
-  with silence when the ring runs short (an underrun). It never locks, allocates, logs or calls into
+  with silence when the ring runs short (an underrun), adding that silence to a relaxed atomic counter
+  only it writes. It never locks, allocates, logs or calls into
   the JVM. All rendering happens on `:output-real`'s render thread.
 - **The Oboe stream.** Output, `Float`, the requested channel count (interleaved) and sample rate,
   and the requested performance mode, sharing mode, usage and content type; `:output-real`'s defaults
@@ -58,7 +59,8 @@ The desktop output is `javax.sound` in `:output-real`'s `jvmMain`, so this nativ
   `nativeWrite(handle, frames, count): Int` (copies `count` interleaved frames straight into the ring
   with `GetFloatArrayRegion`, returns how many fitted; a count that is not positive or needs more than
   the array holds writes nothing and returns 0), `nativeQueuedFrames`, `nativeRingCapacity(handle)`
-  (in frames), `nativeFramesRead`, `nativeStreamFacts(handle, IntArray(5))`, `nativeStreamError`,
+  (in frames), `nativeFramesRead`, `nativeUnderrunFrames` (the callback's silence so far, a pause's and
+  a flush's included; `:output-real` leaves those out), `nativeStreamFacts(handle, IntArray(5))`, `nativeStreamError`,
   `nativeRaiseError`, `nativeStop` and `nativeClose` (closes the stream and frees the engine). Counts
   are in frames. Every call for one handle comes from the same render thread.
 - **The package-name coupling.** The JNI symbols are `Java_net_sigmabeta_sage_audio_output_real_NativeAudio_*`,

@@ -35,6 +35,11 @@ kotlin {
                 runtimeOnly(projects.common.audio.outputNative)
             }
         }
+        named("commonTest") {
+            dependencies {
+                implementation(kotlin("test"))
+            }
+        }
         named("jvmTest") {
             dependencies {
                 implementation(kotlin("test"))
