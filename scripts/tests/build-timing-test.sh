@@ -10,6 +10,17 @@
 # Usage: /bin/bash scripts/tests/build-timing-test.sh
 set -uo pipefail
 
+# Bash can't trap a signal that was ignored when it started, and some callers ignore some: CI runners
+# SIGPIPE, nohup SIGHUP. Start again with the default for each, so the tests don't depend on the caller.
+# The cases that need a signal ignored set that themselves.
+STOP_SIGNALS="HUP INT QUIT PIPE ALRM TERM USR1 USR2"
+if [ "${1:-}" != --default-signals ]; then
+  exec perl -e '$SIG{$_} = "DEFAULT" for split " ", shift; exec @ARGV; die "exec: $!\n"' \
+    "$STOP_SIGNALS" "$BASH" "${BASH_SOURCE[0]}" --default-signals
+  echo "FATAL: this test needs perl" >&2
+  exit 1
+fi
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(cd "$HERE/.." && pwd)"
 BUILD_TIMING="$SCRIPTS/build-timing.sh"
@@ -304,7 +315,7 @@ reset_env() {
   unset FAKE_GRADLE_IGNORE_TERM FAKE_GRADLE_BREAK_PATH FAKE_GRADLE_BREAK_PROBE_COUNT
   unset FAKE_GRADLE_READ_STDIN FAKE_DATE_HOLD FAKE_GRADLE_HANG_UNTIMED FAKE_GRADLE_SPOIL_TIME_CALL FAKE_GRADLE_SPOIL_TIME
   unset FAKE_SAMPLES FAKE_NEXT_TEMP FAKE_GRADLE_SAMPLED_CALLS BASH_ENV SIGNAL_BEFORE SIGNAL_NTH
-  unset SIGNAL_NAME FAKE_GRADLE_LOSE_TMP_CALL
+  unset SIGNAL_NAME FAKE_GRADLE_LOSE_TMP_CALL IGNORED_SIGNALS
   unset FAKE_UNAME_R FAKE_UNAME_S FAKE_SYSCTL_LOADAVG FAKE_SYSCTL_FAIL
   unset BUILD_TIMING_SYS_ROOT BUILD_TIMING_PROC_ROOT BUILD_TIMING_SAMPLE_INTERVAL
   export BUILD_TIMING_SYS_ROOT="$TMP/empty-sys"
@@ -331,11 +342,12 @@ await_file() { # file failure-message
   while [ ! -e "$1" ] && [ "$i" -lt 1200 ]; do sleep 0.05; i=$((i + 1)); done
   if [ -e "$1" ]; then ok; else bad "$2"; fi
 }
+ignore_signals() { if [ -n "${IGNORED_SIGNALS:-}" ]; then trap '' $IGNORED_SIGNALS; fi; }
 start_bt() { # script args...: sets spid. In its own process group, so that SIGINT is not ignored.
   export FAKE_GRADLE_PID_FILE="$TMP/gradle.pid"
   rm -f "$FAKE_GRADLE_PID_FILE" "${FAKE_DATE_HOLD:-$TMP/date-hold}.reached"
   set -m
-  (cd "$APP" && exec /bin/bash sage/scripts/build-timing.sh "$@") >"$TMP/out" 2>"$TMP/err" </dev/null &
+  (ignore_signals; cd "$APP" && exec /bin/bash sage/scripts/build-timing.sh "$@") >"$TMP/out" 2>"$TMP/err" </dev/null &
   spid=$!
   set +m
 }
@@ -399,10 +411,12 @@ assert_result_last() { # assert_result_last <label>
   validate_json "$1: result is valid JSON" "$LAST_JSON"
 }
 
+# This and assert_file_same clean up after a failure, so that it doesn't spoil the next cases.
 assert_temp_clean() {
   local n
   n="$(find "$TMPDIR" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | tr -d ' ')"
   assert_eq "$1: no temporary files left" "0" "$n"
+  if [ "$n" != 0 ]; then rm -rf "$TMPDIR"/sage-build-timing.*; fi
 }
 
 assert_app_clean() { # assert_app_clean <label> <app>
@@ -429,6 +443,7 @@ file_mode() {
 assert_file_same() { # label expected-file actual-file
   if cmp -s "$2" "$3"; then ok; else bad "$1: bytes differ"; fi
   assert_eq "$1: mode" "$(file_mode "$2")" "$(file_mode "$3")"
+  cp -p "$2" "$3"
 }
 assert_probe_growth() { # label first-call last-call
   local label="$1" first="$2" last="$3" i="$2" want=1 names prev="" n
@@ -1055,6 +1070,24 @@ for spec in INT:130 TERM:143 HUP:129 QUIT:131 PIPE:141 ALRM:142 USR1:$((128 + $(
   assert_file_same "incremental SIG$sig: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
 done
 
+# Signals that were ignored when the script started stay ignored, and the run still ends normally. Its
+# own jobs ignore SIGTERM then too, so the sampler has to be killed.
+reset_env
+export IGNORED_SIGNALS="$STOP_SIGNALS"
+export FAKE_GRADLE_WAIT_CALL=5 FAKE_GRADLE_WAIT_FILE="$TMP/signals-sent"
+rm -f "$FAKE_GRADLE_WAIT_FILE"
+start_bt --app-file src/Edit.kt --discard 0 --record 1 :app:ignored
+i=0
+while [ "$(call_count)" != 5 ] && [ "$i" -lt 1200 ]; do sleep 0.05; i=$((i + 1)); done
+for sig in $STOP_SIGNALS; do kill -"$sig" "$spid" 2>/dev/null || true; done
+: >"$FAKE_GRADLE_WAIT_FILE"
+await_exit "ignored signals"
+assert_rc "ignored signals" 0
+assert_result_last "ignored signals"
+assert_contains "ignored signals: status" "$LAST_JSON" '"status":"ok"'
+assert_temp_clean "ignored signals"
+assert_file_same "ignored signals: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
+
 # ============================================================================
 # 16. A signal between the backup and the edit still restores the file
 # ============================================================================
@@ -1112,7 +1145,6 @@ signal_run() { # label pattern nth signal: sends it just before the nth command 
   await_exit "$1"
   if [ -e "$FAKE_GRADLE_STATE/signalled" ]; then ok; else bad "$1: the signal was never sent"; fi
   assert_file_same "$1: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
-  cp -p "$TMP/edit.before" "$APP/src/Edit.kt"   # a failure here must not spoil the next test
 }
 run_signalled() { # label pattern [nth]: the same with SIGTERM, which ends the run
   signal_run "$1" "$2" "${3:-1}" TERM
@@ -1241,19 +1273,33 @@ assert_file_same "stdout closed: restores app file" "$TMP/edit.before" "$APP/src
 assert_temp_clean "stdout closed"
 g -C "$APP" checkout -- src/Edit.kt
 
-# The reader leaves after the configuration line, and the incremental pass waits until it has gone,
-# so the first write to the broken pipe is the incremental progress line, with the file edited.
-reset_env
-export FAKE_GRADLE_WAIT_CALL=5
-export FAKE_GRADLE_WAIT_FILE="$TMP/pipe-closed"
-rm -f "$FAKE_GRADLE_WAIT_FILE"
-( cd "$APP" && { /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 1 :app:pipe 2>"$TMP/pipe.err"; echo $? >"$TMP/pipe.rc"; } |
-  { head -n 3 >/dev/null; exec 0<&-; : >"$FAKE_GRADLE_WAIT_FILE"; } )
-assert_eq "broken pipe: reached the incremental pass" "5" "$(call_count)"
-assert_eq "broken pipe: exit code" "141" "$(cat "$TMP/pipe.rc")"
-assert_file_same "broken pipe: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
-assert_temp_clean "broken pipe"
-g -C "$APP" checkout -- src/Edit.kt
+# The reader leaves after the configuration line, and the first incremental pass waits until it has
+# gone, so the first write to the broken pipe is that pass's progress line, with the file edited.
+broken_pipe() { # label exit-code ignored-signals
+  reset_env
+  export IGNORED_SIGNALS="$3"
+  export FAKE_GRADLE_WAIT_CALL=7 FAKE_GRADLE_WAIT_FILE="$TMP/pipe-closed"
+  rm -f "$FAKE_GRADLE_WAIT_FILE"
+  ( cd "$APP" && {
+    ( ignore_signals
+      exec /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 2 ":app:pipe$$" 2>"$TMP/pipe.err" )
+    echo $? >"$TMP/pipe.rc"
+  } | { head -n 5 >/dev/null; exec 0<&-; : >"$FAKE_GRADLE_WAIT_FILE"; } )
+  assert_eq "$1: ends at the first incremental pass" "7" "$(call_count)"
+  assert_eq "$1: exit code" "$2" "$(cat "$TMP/pipe.rc")"
+  if [ "$2" = 1 ]; then assert_contains "$1: says why" "$(cat "$TMP/pipe.err")" "cannot write to stdout"; fi
+  assert_file_same "$1: restores app file" "$TMP/edit.before" "$APP/src/Edit.kt"
+  assert_temp_clean "$1"
+  if script_running ":app:pipe$$"; then
+    bad "$1: a process still runs"
+    pkill -KILL -f ":app:pipe$$" 2>/dev/null || true
+  else
+    ok
+  fi
+}
+broken_pipe "broken pipe" 141 ""
+broken_pipe "broken pipe, SIGPIPE ignored" 1 PIPE
+broken_pipe "broken pipe, all signals ignored" 1 "$STOP_SIGNALS"
 
 # ============================================================================
 # 21. CPU load before the first build, on Linux and macOS

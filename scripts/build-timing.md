@@ -90,15 +90,19 @@ BUILD_TIMING {"schema":1,...}
 
 Exit status is 0 on success and 2 on a usage error. It is 1 when the run fails for any other reason:
 a failed build, a pass without a time, no executable `gradlew`, no temporary directory, or a file that
-cannot be backed up, edited or restored. It is also 1 when every build passed but the result line could
-not be written, for example because stdout is closed.
+cannot be backed up, edited or restored. It is also 1 when a progress line can't be written, which ends
+the run at once, and when every build passed but the result line could not be written, for example
+because stdout is closed.
 
 SIGHUP, SIGINT, SIGQUIT, SIGPIPE, SIGALRM, SIGTERM, SIGUSR1 and SIGUSR2 give 128 plus the signal's
 number, such as 130 for SIGINT or 143 for SIGTERM. The numbers of SIGUSR1 and SIGUSR2 differ between
-macOS and Linux. A pipe that closes while the script prints progress gives 141 (SIGPIPE). On a signal
-the script stops the Gradle client, which makes the daemon cancel the build. The daemon itself stays,
-as after any Gradle build. The edited file is restored, temporary files are removed and a failed result
-with reason `interrupted` is printed.
+macOS and Linux. On a signal the script stops the Gradle client, which makes the daemon cancel the
+build. The daemon itself stays, as after any Gradle build. The edited file is restored, temporary files
+are removed and a failed result with reason `interrupted` is printed.
+
+A pipe that closes while the script prints progress gives 141 (SIGPIPE), or 1 if the caller ignores
+SIGPIPE, as some CI runners do. Any signal the caller ignores stays ignored, such as SIGHUP under
+`nohup`: it does not end the run.
 
 ## Result JSON
 
@@ -185,5 +189,6 @@ The scan's rows for the candidates that compile for both apps:
 `/bin/bash scripts/tests/build-timing-test.sh` tests the script with a fake Gradle wrapper and a
 throwaway git app with a real `sage/` submodule. It covers the configuration timing, order and flags
 of every call, incremental edits and restoration, failed passes, signals during and around an edit,
-the moments between starting a job and noting its pid, usage errors, left-out timings, the CPU
-readings, their Linux sensors and macOS handling, sampling phases, and the sampler's exit.
+signals the caller ignores, a closed stdout and a broken pipe, the moments between starting a job and
+noting its pid, usage errors, left-out timings, the CPU readings, their Linux sensors and macOS
+handling, sampling phases, and the sampler's exit. It needs `perl`, to undo ignored signals.

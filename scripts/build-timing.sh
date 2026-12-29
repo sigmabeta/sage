@@ -382,6 +382,7 @@ fail_run() { # reason
 # If stdout is closed, fd 3 can't be written, so the lost result line fails the run.
 { exec 3>&1; } 2>/dev/null || exec 3</dev/null >/dev/null
 trap finish EXIT
+# A signal the caller ignored stays ignored: bash can't trap it.
 for sig in $STOP_SIGNALS; do trap "end_run $((128 + $(kill -l "$sig")))" "$sig"; done
 
 STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
@@ -679,6 +680,13 @@ append_timing() { # label median passes-csv
   fi
 }
 
+# With SIGPIPE trapped, a closed pipe ends the run in the trap, before printf's status is seen here.
+print_progress() { # text: fails if it can't be written, as when SIGPIPE is ignored
+  { printf '%s\n' "$1"; } 2>/dev/null && return 0
+  echo "error: cannot write to stdout" >&2
+  return 1
+}
+
 # time_passes <label> <gradle args...>: run discard + record passes, print progress, record timing.
 time_passes() {
   local label="$1"
@@ -691,11 +699,11 @@ time_passes() {
     sample=0
     if [ "$label" = full ] && [ "$pass" -gt "$DISCARD" ] && [ "$UNAME_S" = Linux ]; then sample=1; fi
     if ! run_logged "$sample" "$@"; then
-      printf '%s pass %d/%d: failed\n' "$label" "$pass" "$total"
+      print_progress "$label pass $pass/$total: failed"   # the run ends here anyway
       fail_logged "$label pass $pass"
     fi
     [[ $RUN_SECS =~ ^[0-9]+\.[0-9]+$ ]] || fail_run "$label pass $pass gave no time"
-    printf '%s pass %d/%d: %ss\n' "$label" "$pass" "$total" "$RUN_SECS"
+    print_progress "$label pass $pass/$total: ${RUN_SECS}s" || fail_run "cannot write to stdout"
     csv="$csv,$RUN_SECS"
     if [ "$pass" -gt "$DISCARD" ]; then
       recorded[$nrec]="$RUN_SECS"
