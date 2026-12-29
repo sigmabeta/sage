@@ -54,6 +54,8 @@ dependencies {
     // (`alias(libs.plugins.ktlint) apply false`), same as detekt. No library alias exists in the
     // catalog (only a plugin marker), so pull the marker artifact at the `ktlintGradle` version.
     compileOnly("org.jlleitschuh.gradle.ktlint:org.jlleitschuh.gradle.ktlint.gradle.plugin:${libs.versions.ktlintGradle.get()}")
+    // Like ktlint, by its marker: the consuming build's root brings KSP, and configureKspClasspathKey() names its task type.
+    compileOnly("com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin:${libs.versions.ksp.get()}")
     compileOnly(libs.kotlin.gradlePlugin)
     compileOnly(libs.kotlin.compose.compiler.gradlePlugin)
     // implementation, not compileOnly: SageFeatureApiPlugin calls
@@ -99,6 +101,8 @@ dependencies {
     testKitPlugins(libs.android.gradlePlugin)
     testKitPlugins(libs.detekt.gradlePlugin)
     testKitPlugins("org.jlleitschuh.gradle.ktlint:org.jlleitschuh.gradle.ktlint.gradle.plugin:${libs.versions.ktlintGradle.get()}")
+    // KspClasspathKeyBuildTest runs KSP, which an app's root brings.
+    testKitPlugins("com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin:${libs.versions.ksp.get()}")
 }
 
 // SageLintBuildTest runs real lint and SageAndroidNativePluginTest evaluates an Android library, and both need the
