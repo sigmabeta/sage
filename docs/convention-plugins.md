@@ -480,8 +480,10 @@ branch or build time would make them miss the build cache. `build-info.js` is no
 Kotlin/JS copies resources into the directory webpack bundles from (`jsProductionExecutableCompileSync`), so a resource
 would be an input of `jsBrowserProductionWebpack`. It joins only the distribution `Sync`, which runs after webpack.
 With the same sources, `compileKotlinJs`, `compileProductionExecutableKotlinJs` and `jsBrowserProductionWebpack` take
-identical inputs whatever the commit. `sage.server.web` serves the file like the rest of the bundle; the `server-support`
-static routes send no caching headers, so browsers fetch it again rather than keep a stale identity.
+identical inputs whatever the commit. `sage.server.web` serves the file like the rest of the bundle; `:common:server-support`'s
+`spaBundle` serves `build-info.js`, `telemetry-config.js` and the shell with `Cache-Control: no-cache`, so browsers check
+them again rather than keep a stale identity. It sends no `ETag` or `Last-Modified`, so that means a full download of
+those small files each time.
 
 **The production bundle's terser step.** Webpack's default terser `compress` options spend nearly all of a production
 bundle's time in `collapse_vars`: sage-sample takes 526s with the defaults and 26s with it off, for a bundle that grows

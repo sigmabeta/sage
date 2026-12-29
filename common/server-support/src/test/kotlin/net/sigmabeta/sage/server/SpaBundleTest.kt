@@ -7,9 +7,13 @@ import io.ktor.client.request.request
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.head
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import java.nio.file.Files
@@ -170,6 +174,98 @@ class SpaBundleTest {
     fun `HEAD without a bundle is 503`() {
         withBundle(BundleDir()) {
             assertEquals(HttpStatusCode.ServiceUnavailable, client.head("/some/route").status)
+        }
+    }
+
+    @Test
+    fun `revalidated assets and the shell are served no-cache for GET and HEAD, others without`() {
+        val dir = BundleDir().withShell()
+        dir.write("telemetry-config.js", "globalThis.sageTelemetry = {};")
+        dir.write("build-info.js", "globalThis.sageBuildInfo = {};")
+        dir.write("app.js", "console.log('bundle')")
+        withBundle(dir) {
+            for (path in listOf("/telemetry-config.js", "/build-info.js", "/index.html", "/", "/library/game/42")) {
+                val get = client.get(path)
+                assertEquals(HttpStatusCode.OK, get.status, path)
+                assertEquals("no-cache", get.headers[HttpHeaders.CacheControl], "GET $path")
+
+                val head = client.head(path)
+                assertEquals(HttpStatusCode.OK, head.status, "HEAD $path")
+                assertEquals("no-cache", head.headers[HttpHeaders.CacheControl], "HEAD $path")
+                assertEquals("", head.bodyAsText(), "HEAD $path")
+            }
+            for (path in listOf("/app.js")) {
+                assertEquals(null, client.get(path).headers[HttpHeaders.CacheControl], "GET $path")
+                assertEquals(null, client.head(path).headers[HttpHeaders.CacheControl], "HEAD $path")
+            }
+        }
+    }
+
+    @Test
+    fun `the revalidated assets are the caller's`() {
+        val dir = BundleDir().withShell()
+        dir.write("custom.json", "{}")
+        dir.write("telemetry-config.js", "globalThis.sageTelemetry = {};")
+        withBundle(dir, revalidateAssets = setOf("custom.json", "index.html")) {
+            assertEquals("no-cache", client.get("/custom.json").headers[HttpHeaders.CacheControl])
+            assertEquals("no-cache", client.get("/index.html").headers[HttpHeaders.CacheControl])
+            assertEquals("no-cache", client.get("/library/game/42").headers[HttpHeaders.CacheControl])
+            assertEquals(null, client.get("/telemetry-config.js").headers[HttpHeaders.CacheControl])
+        }
+    }
+
+    @Test
+    fun `404s and a missing bundle carry no cache header`() {
+        val dir = BundleDir().withShell()
+        withBundle(dir) {
+            for (path in listOf("/missing.js", "/telemetry-config.js")) {
+                val get = client.get(path)
+                assertEquals(HttpStatusCode.NotFound, get.status, path)
+                assertEquals(null, get.headers[HttpHeaders.CacheControl], "GET $path")
+                val head = client.head(path)
+                assertEquals(HttpStatusCode.NotFound, head.status, "HEAD $path")
+                assertEquals(null, head.headers[HttpHeaders.CacheControl], "HEAD $path")
+            }
+        }
+        val emptyDir = BundleDir()
+        withBundle(emptyDir) {
+            for (path in listOf("/", "/library/game/42")) {
+                val get = client.get(path)
+                assertEquals(HttpStatusCode.ServiceUnavailable, get.status, path)
+                assertEquals(null, get.headers[HttpHeaders.CacheControl], "GET $path")
+                val head = client.head(path)
+                assertEquals(HttpStatusCode.ServiceUnavailable, head.status, "HEAD $path")
+                assertEquals(null, head.headers[HttpHeaders.CacheControl], "HEAD $path")
+            }
+        }
+    }
+
+    @Test
+    fun `an app route for a revalidated path still wins`() {
+        val dir = BundleDir().withShell()
+        dir.write("telemetry-config.js", "bundle-copy")
+        dir.write("build-info.js", "bundle-info")
+        try {
+            testApplication {
+                routing {
+                    get("/telemetry-config.js") { call.respondText("app-route") }
+                    head("/telemetry-config.js") { call.respondText("app-route") }
+                    spaBundle(bundleFor(DirectorySource(dir.root)))
+                }
+                val get = client.get("/telemetry-config.js")
+                assertEquals(HttpStatusCode.OK, get.status)
+                assertEquals("app-route", get.bodyAsText())
+                assertEquals(null, get.headers[HttpHeaders.CacheControl])
+
+                val head = client.head("/telemetry-config.js")
+                assertEquals(HttpStatusCode.OK, head.status)
+                assertEquals(null, head.headers[HttpHeaders.CacheControl])
+
+                assertEquals("bundle-info", client.get("/build-info.js").bodyAsText())
+                assertEquals("no-cache", client.get("/build-info.js").headers[HttpHeaders.CacheControl])
+            }
+        } finally {
+            dir.delete()
         }
     }
 

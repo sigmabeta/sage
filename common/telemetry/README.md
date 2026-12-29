@@ -275,6 +275,13 @@ fun main() {
 The reporter takes `browserTelemetryEndpoint()`, `HttpClient(Js)`, `FakeFileSystem()` and
 `"/telemetry/queue.jsonl".toPath()`.
 
+A server that serves the browser bundle should return `Cache-Control: no-cache` for
+`telemetry-config.js`, since it holds the endpoint and write token and changes with a deployment.
+`:common:server-support`'s `spaBundle` does this by default, for `telemetry-config.js`,
+`build-info.js` and the shell (`index.html`, also when served for an app route). The server sends
+no `ETag` or `Last-Modified`, so `no-cache` means a full download each time. 404s and
+`missingBundle` responses are not given the header.
+
 `ConsoleHatchet` has one fixed tag, which is the `operation` of every error it logs. An operation is sent once a
 Session, so in a browser all logged errors together make one `error` Event. `recordError` and `Analytics.logError` name
 their own operation and are not affected.
