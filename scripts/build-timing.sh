@@ -344,7 +344,7 @@ stop_group() { # pid of a background job: ends its process group, by force after
 }
 
 finish() {
-  trap '' INT TERM HUP QUIT PIPE
+  trap '' INT TERM HUP QUIT PIPE ALRM USR1 USR2
   local pid
   # From the job table, not a variable: a signal can come before a new job's pid is stored.
   for pid in $(jobs -p); do stop_group "$pid"; done

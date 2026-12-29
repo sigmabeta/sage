@@ -204,6 +204,7 @@ if [ "${FAKE_GRADLE_SPOIL_TIME_CALL:-0}" = "$call" ]; then # replace the file th
     if [ -n "${FAKE_GRADLE_SPOIL_TIME:-}" ]; then printf '%s\n' "$FAKE_GRADLE_SPOIL_TIME" >"$f"; fi
   done
 fi
+if [ "${FAKE_GRADLE_READ_STDIN:-0}" = 1 ] && IFS= read -r _; then echo "$call" >>"$state/read-stdin"; fi
 printf 'fake gradle call %s output\n' "$call"
 if [ "$call" = 1 ] && [ "${FAKE_GRADLE_HANG_UNTIMED:-0}" = 1 ]; then printf 'unfinished line'; hang; fi
 if [ "$timed" = 0 ] && [ "${FAKE_GRADLE_FAIL_UNTIMED:-0}" = 1 ]; then
@@ -299,7 +300,7 @@ reset_env() {
   unset FAKE_GRADLE_HANG_TIMED FAKE_GRADLE_PID_FILE FAKE_GRADLE_WAIT_CALL FAKE_GRADLE_WAIT_FILE
   unset FAKE_GRADLE_FAIL_PROBE_COUNT FAKE_GRADLE_HANG_PROBE_COUNT FAKE_GRADLE_TOUCH_ON_SETTLE
   unset FAKE_GRADLE_IGNORE_TERM FAKE_GRADLE_BREAK_PATH FAKE_GRADLE_BREAK_PROBE_COUNT
-  unset FAKE_DATE_HOLD FAKE_GRADLE_HANG_UNTIMED FAKE_GRADLE_SPOIL_TIME_CALL FAKE_GRADLE_SPOIL_TIME
+  unset FAKE_GRADLE_READ_STDIN FAKE_DATE_HOLD FAKE_GRADLE_HANG_UNTIMED FAKE_GRADLE_SPOIL_TIME_CALL FAKE_GRADLE_SPOIL_TIME
   unset FAKE_SAMPLES FAKE_NEXT_TEMP FAKE_GRADLE_SAMPLED_CALLS BASH_ENV SIGNAL_BEFORE SIGNAL_NTH
   unset FAKE_UNAME_R FAKE_UNAME_S FAKE_SYSCTL_LOADAVG FAKE_SYSCTL_FAIL
   unset BUILD_TIMING_SYS_ROOT BUILD_TIMING_PROC_ROOT BUILD_TIMING_SAMPLE_INTERVAL
@@ -745,6 +746,15 @@ assert_contains "3rd pass failure: progress marks the failed pass" "$OUT" "full 
 assert_contains "3rd pass failure: prints log tail" "$ERR" "FAKE_GRADLE_TAIL_MARKER"
 assert_temp_clean "3rd pass failure"
 assert_app_clean "3rd pass failure" "$APP"
+
+# Gradle never gets the caller's stdin: a background job that reads a terminal is stopped.
+reset_env
+export FAKE_GRADLE_READ_STDIN=1
+printf '%s\n' 1 2 3 4 5 >"$TMP/stdin"
+(cd "$APP" && /bin/bash sage/scripts/build-timing.sh --app-file src/Edit.kt --discard 0 --record 1 :app:stdin) \
+  >/dev/null 2>&1 <"$TMP/stdin"
+assert_eq "stdin: every build ran" "5" "$(call_count)"
+assert_eq "stdin: no build read it" "" "$(cat "$FAKE_GRADLE_STATE/read-stdin" 2>/dev/null)"
 
 # A pass whose time is missing or not a number fails; it never counts as 0.
 for time in "" "0m1.2s"; do
