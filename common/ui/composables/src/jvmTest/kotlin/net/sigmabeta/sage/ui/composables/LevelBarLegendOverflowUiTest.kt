@@ -15,7 +15,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -57,9 +60,16 @@ class LevelBarLegendOverflowUiTest {
         endLabel = "32 GB",
     )
 
-    private fun ComposeUiTest.render(initial: LevelBarListModel, direction: LayoutDirection, width: Int) {
+    private fun ComposeUiTest.render(
+        initial: LevelBarListModel,
+        direction: LayoutDirection,
+        width: Int,
+        keyboard: Boolean = false,
+    ) {
         model = initial
         mainClock.autoAdvance = false
+        var keyboardRequested = false
+        var inputModes: InputModeManager? = null
         setContent {
             MaterialTheme {
                 background = MaterialTheme.colorScheme.background
@@ -68,6 +78,11 @@ class LevelBarLegendOverflowUiTest {
                         LocalLayoutDirection provides direction,
                         LocalDensity provides Density(density.density, fontScale),
                     ) {
+                        if (keyboard) {
+                            val manager = LocalInputModeManager.current
+                            inputModes = manager
+                            keyboardRequested = manager.requestInputMode(InputMode.Keyboard)
+                        }
                         val margins = Modifier.padding(start = 80.dp, end = 80.dp, bottom = 80.dp)
                         Box(Modifier.testTag(HOST).background(background).then(margins)) {
                             Box(Modifier.width(width.dp)) {
@@ -77,6 +92,13 @@ class LevelBarLegendOverflowUiTest {
                     }
                 }
             }
+        }
+        if (keyboard) {
+            waitForIdle()
+            assertTrue(
+                keyboardRequested || inputModes?.inputMode == InputMode.Keyboard,
+                "keyboard input mode was refused and inputMode is ${inputModes?.inputMode}",
+            )
         }
     }
 
@@ -168,7 +190,7 @@ class LevelBarLegendOverflowUiTest {
         LayoutDirection.entries.forEach { direction ->
             listOf("hover", "focus").forEach { state ->
                 runComposeUiTest {
-                    render(bar("Used" to "6 GB"), direction, width = 264)
+                    render(bar("Used" to "6 GB"), direction, width = 264, keyboard = state == "focus")
                     val node = onNodeWithTag(LEVEL_BAR_LEGEND_ITEM_TAG_PREFIX + "level-0")
                     if (state == "hover") {
                         node.performMouseInput { moveTo(center) }
