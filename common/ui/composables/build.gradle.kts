@@ -53,6 +53,8 @@ kotlin {
             named(tests) {
                 dependencies {
                     implementation(projects.common.ui.keyboardFocus)
+                    // Runs the image semantics specs through the UI-test harness's main-thread dispatcher.
+                    implementation(projects.testing.uitestHarness)
                 }
             }
         }
