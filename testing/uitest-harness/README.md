@@ -99,10 +99,19 @@ post work from another thread to the main thread. For a spec that means:
   `waitForIdle`, not on the next line. To see it on the next line, emit in `runOnUiThread`.
 - On the desktop, `waitForIdle` waits for posted work with `mainClock.autoAdvance = false` too, so a spec needs
   nothing more there. As ever with the clock held, it does not recompose; moving the clock does.
-- On the desktop, an exception in posted work fails the test, at the next wait or when the test ends.
+- On the desktop, work posted before the test ends runs before it ends, and an exception in it fails the test, at
+  the next wait or at the end. A thread that outlives its test, such as one still in uncancellable work that an
+  effect gave `Dispatchers.IO`, can post later: that work may run during the next test, and an exception in it
+  does not fail the test it came from.
 - An effect that loops on `yield()` until a coroutine of the content reacts to another thread's emission never
   sees it: that coroutine's resume waits for the main thread, which the loop never lets go of. Suspend until it
   happens instead, as `first { }` on a flow does.
+- An effect that blocks the main thread, with a latch, `join` or `runBlocking`, until a coroutine of the content
+  reacts to another thread's emission waits for ever, for the same reason. On the desktop the test then hangs: the
+  60 s timeout is only noticed once the main thread is free. A `runBlocking` that itself collects what the other
+  thread emits is fine, because it resumes in its own event loop.
+- On the desktop, an effect that another thread resumed cannot call `waitForIdle`, or a verb, which waits too: the
+  scene is not idle until that effect suspends, so the wait fails after 60 s.
 
 On the desktop, one order is not certain: what a worker resumes while the UI thread is starting a frame can run
 nested in that frame, and then what it resumes in turn runs at once, not after it suspends.

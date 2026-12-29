@@ -95,6 +95,21 @@ class OffThreadResumeTest {
         assertEquals(listOf("collected", "waited"), log)
     }
 
+    /** A wait looks at the scene once more after posted work, which costs a frame unless the clock has moved since. */
+    @Test
+    fun waitingForIdleLeavesTheClockWhereTheTestMovedItTo() {
+        Run().host(content = { Effect { log += "collected" } }) {
+            onScene {
+                onWorker { go.value = true }
+                mainClock.advanceTimeByFrame()
+                assertEquals(listOf("collected"), log)
+                val movedTo = mainClock.currentTime
+                waitForIdle()
+                assertEquals(movedTo, mainClock.currentTime)
+            }
+        }
+    }
+
     @Test
     fun anEffectResumedByAnotherThreadGoesOnBeforeWhatItResumes() {
         orderOf {

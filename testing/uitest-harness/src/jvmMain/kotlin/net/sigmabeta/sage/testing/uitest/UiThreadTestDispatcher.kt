@@ -32,6 +32,9 @@ import kotlin.coroutines.resume
  * It is also an [IdlingResource], to register with the scene. Compose stops waiting for coroutines while the
  * clock is held, and never knows of those that a resumed one resumes in turn.
  *
+ * What is posted before the test ends runs before it ends, and fails it by throwing. A thread that outlives the
+ * test can still post after that; nothing waits for it, and what it throws does not fail that test.
+ *
  * One per scene. Compose takes its clock from the scene's dispatcher, so it accepts only a [TestDispatcher],
  * whose constructor is internal to kotlinx.coroutines. The README lists all this relies on there.
  */
@@ -64,15 +67,19 @@ internal class UiThreadTestDispatcher :
             return
         }
         unfinished.incrementAndGet()
-        posted += Posted(context, block)
-        SwingUtilities.invokeLater(::runNextPosted)
+        // One step, so that events come in the order of the blocks: a block has then run once the UI thread gets
+        // to anything that follows its posting, such as the end of the test.
+        synchronized(posted) {
+            posted += Posted(context, block)
+            SwingUtilities.invokeLater(::runNextPosted)
+        }
     }
 
     /**
      * Runs the next block in the UI thread's unconfined event loop, so that what it resumes waits for it to
      * suspend, as when it is resumed on that thread. What it resumed has run too when this returns.
      */
-    @Suppress("TooGenericExceptionCaught") // whatever it throws has to fail the test, not end in the UI thread
+    @Suppress("TooGenericExceptionCaught") // whatever it throws is for the test to report, not for the UI thread
     private fun runNextPosted() {
         val next = posted.poll() ?: return
         var ran = false
