@@ -315,7 +315,7 @@ reset_env() {
   unset FAKE_GRADLE_IGNORE_TERM FAKE_GRADLE_BREAK_PATH FAKE_GRADLE_BREAK_PROBE_COUNT
   unset FAKE_GRADLE_READ_STDIN FAKE_DATE_HOLD FAKE_GRADLE_HANG_UNTIMED FAKE_GRADLE_SPOIL_TIME_CALL FAKE_GRADLE_SPOIL_TIME
   unset FAKE_SAMPLES FAKE_NEXT_TEMP FAKE_GRADLE_SAMPLED_CALLS BASH_ENV SIGNAL_BEFORE SIGNAL_NTH
-  unset SIGNAL_NAME FAKE_GRADLE_LOSE_TMP_CALL IGNORED_SIGNALS
+  unset SIGNAL_NAME FAKE_GRADLE_LOSE_TMP_CALL IGNORED_SIGNALS SAGE_BUILD_TIMING_TEST_STOP_TICKS
   unset FAKE_UNAME_R FAKE_UNAME_S FAKE_SYSCTL_LOADAVG FAKE_SYSCTL_FAIL
   unset BUILD_TIMING_SYS_ROOT BUILD_TIMING_PROC_ROOT BUILD_TIMING_SAMPLE_INTERVAL
   export BUILD_TIMING_SYS_ROOT="$TMP/empty-sys"
@@ -326,6 +326,9 @@ reset_env() {
   : >"$TMP/out"
   : >"$TMP/err"
 }
+# A process gets 2 seconds to end on SIGTERM before SIGKILL. For a case whose process ignores SIGTERM, and only for
+# such a case, a tenth of that: any other process may need the time on a loaded machine.
+shorten_stop_grace() { export SAGE_BUILD_TIMING_TEST_STOP_TICKS=4; }
 
 run_bt() { # run_bt <dir> <command...>
   local dir="$1"
@@ -1074,6 +1077,7 @@ done
 # own jobs ignore SIGTERM then too, so the sampler has to be killed.
 reset_env
 export IGNORED_SIGNALS="$STOP_SIGNALS"
+shorten_stop_grace
 export FAKE_GRADLE_WAIT_CALL=5 FAKE_GRADLE_WAIT_FILE="$TMP/signals-sent"
 rm -f "$FAKE_GRADLE_WAIT_FILE"
 start_bt --app-file src/Edit.kt --discard 0 --record 1 :app:ignored
@@ -1110,6 +1114,7 @@ for terms in 1 2; do
   reset_env
   export FAKE_GRADLE_HANG_PROBE_COUNT=1
   export FAKE_GRADLE_IGNORE_TERM=1
+  shorten_stop_grace
   start_bt --app-file src/Edit.kt --discard 0 --record 1 :app:ignterm
   await_gradle "Gradle ignores $terms TERM"
   kill -TERM "$spid" 2>/dev/null || true
@@ -1278,6 +1283,7 @@ g -C "$APP" checkout -- src/Edit.kt
 broken_pipe() { # label exit-code ignored-signals
   reset_env
   export IGNORED_SIGNALS="$3"
+  case " $3 " in *" TERM "*) shorten_stop_grace ;; esac
   export FAKE_GRADLE_WAIT_CALL=7 FAKE_GRADLE_WAIT_FILE="$TMP/pipe-closed"
   rm -f "$FAKE_GRADLE_WAIT_FILE"
   ( cd "$APP" && {

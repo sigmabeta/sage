@@ -631,9 +631,15 @@ within() {
 }
 
 # How long, in seconds, a question to the phone or the cleanup after a run may take before it is given up on.
-PHONE_LIMIT=20
+# The script's own tests override these timings so their timeout cases don't wait them out for real; unset,
+# they are the values a phone needs.
+PHONE_LIMIT="${SAGE_DEVICE_TEST_PHONE_LIMIT:-20}"
 # The same for the cleanup of an interrupted run. Callers give a script about 10 before they kill it.
-INTERRUPT_LIMIT=8
+INTERRUPT_LIMIT="${SAGE_DEVICE_TEST_INTERRUPT_LIMIT:-8}"
+# How often a running test is checked for started-test lines, and how long logcat gets to deliver its last
+# lines after the pull. Same test-only overrides.
+POLL_INTERVAL="${SAGE_DEVICE_TEST_POLL_INTERVAL:-2}"
+LOGCAT_SETTLE="${SAGE_DEVICE_TEST_LOGCAT_SETTLE:-1}"
 
 # Leaves the phone without this run's apps; $1 is not empty when the tests were cut short or failed. Those may
 # have left their tracing running, and uninstalling the apps doesn't end it.
@@ -647,8 +653,16 @@ clean_phone() {
 # phone, then dies of the same signal, so the caller sees an interrupted run and not a failed one. An adb that
 # stalls is given up on after INTERRUPT_LIMIT; the phone's next --serial run cleans up what was left.
 interrupt_serial() {
-  local processes
+  local processes this_shell
+  # The trap may have come during an `IFS= read`; the lists of processes below are split into words.
+  local IFS=$' \t\n'
   trap '' TERM INT HUP
+  # A signal that arrives while bash forks can be pending in the copy too (a command substitution, a background
+  # command), and the copy then runs this trap. The script has the signal as well, so the copy only ends: otherwise
+  # both clean the phone, and the script starts only when the copy is done. BASHPID would name the copy, but bash 3.2
+  # has none.
+  this_shell="$(exec sh -c 'echo "$PPID"')"
+  if [ -n "$this_shell" ] && [ "$this_shell" != "$$" ]; then exit "$((128 + $(kill -l "$1")))"; fi
   say "==> Interrupted (SIG$1): stopping the tests on $SERIAL"
   processes="$(stop_tree $(jobs -pr))"
   # SIGTERM first, so that a hook can tidy up; a stopped process takes it when it continues.
@@ -765,7 +779,7 @@ run_tests_on_phone() {
   pid=$!
   # Name each test as it starts: an axis can take long, and a caller may take silence for a hang.
   while kill -0 "$pid" 2>/dev/null; do
-    sleep 2 &
+    sleep "$POLL_INTERVAL" &
     wait $!
     while IFS= read -r name; do
       [ -n "$name" ] || continue
@@ -781,7 +795,7 @@ run_tests_on_phone() {
   on_phone pull "$phone_out" "$RUN_DIR/additional-output" ||
     PULL_NOTE="could not pull the tests' output from the phone: $(phone_error)"
   # Let the last log lines arrive before the reader goes.
-  sleep 1 &
+  sleep "$LOGCAT_SETTLE" &
   wait $!
   kill "$logcat_pid" 2>/dev/null
   wait "$logcat_pid" 2>/dev/null

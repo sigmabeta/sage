@@ -342,7 +342,7 @@ mean_of_samples() { # file of thousandths
 stop_group() { # pid of a background job: ends its process group, by force after about 2 seconds
   local i=0
   kill -TERM -"$1" 2>/dev/null
-  while kill -0 -"$1" 2>/dev/null && [ "$i" -lt 40 ]; do
+  while kill -0 -"$1" 2>/dev/null && [ "$i" -lt "${SAGE_BUILD_TIMING_TEST_STOP_TICKS:-40}" ]; do
     sleep 0.05
     i=$((i + 1))
   done

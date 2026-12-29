@@ -244,6 +244,9 @@ missing-submodule message.
 default and custom pass counts, untimed and timed flags, odd and even medians, result fields and escaping,
 configuration and incremental timings, accumulated edits and file restoration, build failures,
 interruption, usage errors and app discovery.
+`/bin/bash scripts/tests/verify-shell-tests-test.sh` covers the shell-test task of SAGE's own `verify.sh`
+with fake test scripts and a fake Gradle wrapper: each script runs once and must report a pass count, the summary
+names a failed script and its checks, and an interrupted run leaves nothing behind.
 `/bin/bash scripts/tests/check-desktop-image-test.sh` covers the desktop app check with a fake launcher and a fake Xvfb:
 every way an app can fail it, the baseline comparison, linking real classes, and that nothing it starts outlives it.
 Where Xvfb is installed it also types into a real window.
