@@ -592,10 +592,22 @@ say() { printf '%s\n' "$*" | tee -a "$RUN_DIR/run.log"; }
 
 # One adb command on this run's phone, logged with its output. It runs in the background and is waited for,
 # because bash handles a signal during `wait` at once but only after a foreground command has ended.
+#
+# `wait` can also return while adb still runs, with a signal's status: bash remembers a signal that came in a command
+# substitution just after a `wait`, and the next `wait`, the cleanup's first, returns for it. So it waits again until
+# adb has ended; otherwise the cleanup's next command would overtake this one. When a signal comes during the wait,
+# its trap still runs at once, and ends the script.
 on_phone() {
+  local pid rc=0
   printf '+ adb %s\n' "$*" >>"$RUN_DIR/run.log"
   adb -s "$SERIAL" "$@" </dev/null >>"$RUN_DIR/run.log" 2>&1 &
-  wait $!
+  pid=$!
+  wait "$pid" || rc=$?
+  while [ "$rc" -gt 128 ] && kill -0 "$pid" 2>/dev/null; do
+    rc=0
+    wait "$pid" || rc=$?
+  done
+  return "$rc"
 }
 
 # What adb said last about the command on_phone ran last, for a reason.

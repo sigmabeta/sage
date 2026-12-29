@@ -1390,6 +1390,35 @@ assert_eq "a signal with an empty IFS: dies of the signal" 143 "$RC"
 assert_eq "a signal with an empty IFS: nothing is left" "" "$(left_behind)"
 while read -r pid _; do kill -KILL "$pid" 2>/dev/null; done <"$STUB_DIR/pids"
 
+# A signal in the command substitution after a `wait` makes the cleanup's first `wait` return early. The function
+# sends the signal at just that point, and the slow first command shows whether the next one waits for it.
+bundled_case serial_interrupted_just_after_a_wait
+echo stuck >"$STUB_DIR/dev/FAKE0001/delay"
+WRAPPER_EXTRA='awk() {
+  if [ "${FUNCNAME[1]}" = run_tests_on_phone ] && [ ! -e "$STUB_DIR/dev/FAKE0001/slow" ]; then
+    : >"$STUB_DIR/adb.log"
+    echo "force-stop com.example.app.macro" >"$STUB_DIR/dev/FAKE0001/slow"
+    kill -s "$TEST_SIGNAL" $$
+  fi
+  command awk "$@"
+}'
+write_wrapper
+for signal in TERM INT HUP; do
+  rm -f "$STUB_DIR/dev/FAKE0001/slow"
+  : >"$STUB_DIR/pids"
+  # Job control, as in interrupt_at, so that the script can trap SIGINT.
+  set -m
+  TEST_SIGNAL="$signal" start_wrapper "$CASE_DIR/1.log" --serial FAKE0001
+  set +m
+  wait $! 2>/dev/null
+  RC=$?
+  assert_eq "just after a wait, SIG$signal: dies of the signal" "$((128 + $(kill -l "$signal")))" "$RC"
+  assert_eq "just after a wait, SIG$signal: cleans the phone in order" "$PHONE_CLEANUP" \
+    "$(sed 's/^adb -s FAKE0001 //' "$STUB_DIR/adb.log")"
+  assert_eq "just after a wait, SIG$signal: nothing is left" "" "$(left_behind)"
+  while read -r pid _; do kill -KILL "$pid" 2>/dev/null; done <"$STUB_DIR/pids"
+done
+
 # A question to the phone that gets no answer must not hold the signal up.
 for question in 'get-state' 'KEYCODE_WAKEUP' 'getprop ro.product.model' 'echo recording' 'getprop ro.product.cpu.abilist' 'shell date'; do
   bundled_case "serial_interrupted_at_$(printf '%s' "$question" | tr -c 'A-Za-z0-9\n' '_')"
