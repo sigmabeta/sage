@@ -278,6 +278,16 @@ assert_contains "full run with a failing cleanup still measures" "$OUTPUT" \
 assert_file "full run with a failing cleanup keeps its result" \
   "$ROOT/build/perfbench-device/ui/current/$BASE_LABEL/results-ui.json"
 
+new_case stalled_cleanup_does_not_stop_the_run
+one_phone
+echo 'echo recording' >"$STUB_DIR/dev/FAKE0001/hang"
+TOOK=$SECONDS
+run_wrapper
+TOOK=$((SECONDS - TOOK))
+assert_eq "full run with a stalled cleanup exit" 0 "$RC"
+if [ "$TOOK" -lt 15 ]; then ok; else bad "full run with a stalled cleanup: took $TOOK s"; fi
+assert_contains "full run with a stalled cleanup still measures" "$OUTPUT" "measured the ui axis on 1 device(s)"
+
 # -- a single scenario never touches the full run's artifacts -----------------
 new_case single_scenario
 one_phone
@@ -1248,7 +1258,7 @@ assert_eq "a signal with an empty IFS: nothing is left" "" "$(left_behind)"
 while read -r pid _; do kill -KILL "$pid" 2>/dev/null; done <"$STUB_DIR/pids"
 
 # A question to the phone that gets no answer must not hold the signal up.
-for question in 'get-state' 'KEYCODE_WAKEUP' 'getprop ro.product.model' 'getprop ro.product.cpu.abilist' 'shell date'; do
+for question in 'get-state' 'KEYCODE_WAKEUP' 'getprop ro.product.model' 'echo recording' 'getprop ro.product.cpu.abilist' 'shell date'; do
   bundled_case "serial_interrupted_at_$(printf '%s' "$question" | tr -c 'A-Za-z0-9\n' '_')"
   echo "$question" >"$STUB_DIR/dev/FAKE0001/hang"
   interrupt_at TERM "$question"

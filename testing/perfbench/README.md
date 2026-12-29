@@ -102,8 +102,8 @@ screen) is named with the benchmark's own reason and fails the axis, but the oth
 interrupted earlier run left on that phone: a leftover macrobenchmark wrapper script or trace
 recording is stopped, its trace server ended, and `/data/misc/perfetto-traces/trace_output.pb`
 deleted. Only the benchmark's own files are touched; the system `traced` services and unrelated
-traces are left alone. The cleanup is best effort and never fails the run; when it removed
-something it prints `==> Cleaned up leftovers on <label> (<serial>): …`.
+traces are left alone. The cleanup is best effort and never fails the run: it is given up on after
+20 seconds. When it removed something it prints `==> Cleaned up leftovers on <label> (<serial>): …`.
 
 ### Instrumentation arguments (contract with the device library)
 

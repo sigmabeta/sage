@@ -68,7 +68,8 @@
 # earlier run left on it: a leftover macrobenchmark wrapper script or trace recording, its trace
 # server, and the stale perfetto trace file /data/misc/perfetto-traces/trace_output.pb. Only the
 # benchmark's own files are touched; the system traced services and unrelated traces are left alone.
-# The cleanup is best effort and never fails the run, and what was removed is printed.
+# The cleanup is best effort and never fails the run: it is given up on after 20 seconds, and what was
+# removed is printed.
 #
 # One phone at a time, without Gradle. The run above waits for the slowest phone. Two modes split it, so
 # that phones can be measured independently of each other:
@@ -900,7 +901,7 @@ is_document() { jq -es 'length == 1 and (.[0] | type == "object" and length > 0)
 # Measures the one phone $SERIAL from the bundle. Its lines, verdicts and exit codes are those of a run on
 # every device with just this phone attached.
 measure_serial() {
-  local label state document bad_document="" note="" rc=0 cleanup
+  local label state document bad_document="" note="" rc=0
   [ -f "$BUNDLE/bundle.json" ] ||
     usage "--serial measures from a prepared bundle and there is none: run scripts/benchmark/device-$AXIS.sh --prepare first"
   mkdir -p "$RUN_DIR" || die "cannot make the phone's folder $RUN_DIR"
@@ -937,8 +938,8 @@ measure_serial() {
 
   ready_phone "$SERIAL" &
   wait $!
-  cleanup="$(clean_leftovers "$SERIAL" "$label")"
-  [ -z "$cleanup" ] || say "$cleanup"
+  ask clean_leftovers "$SERIAL" "$label"
+  [ -z "$ANSWER" ] || say "$ANSWER"
   # AGP removes both apps when its tests end, so its next run is a fresh install. A run that was killed
   # leaves them, perhaps still running: an update would keep the old app's data and compiled code.
   stop_tests
@@ -1116,7 +1117,7 @@ benchmark_device_main() {
   while IFS= read -r s; do
     [ -n "$s" ] || continue
     ready_phone "$s"
-    cleanup="$(clean_leftovers "$s")"
+    cleanup="$(within "$PHONE_LIMIT" clean_leftovers "$s")"
     [ -z "$cleanup" ] || echo "$cleanup"
   done <<<"$online"
 
