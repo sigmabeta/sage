@@ -75,6 +75,7 @@ include(
     ":common:di",
     ":common:events",
     ":common:freeform",
+    ":common:home-modules",
     ":common:host",
     ":common:igdb",
     ":common:images",
