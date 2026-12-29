@@ -200,11 +200,30 @@ unaffected:
   later "No compose hierarchies found".
 - The test activity's window gets `FLAG_KEEP_SCREEN_ON` and is locked to portrait
   (`ActivityInfo.SCREEN_ORIENTATION_PORTRAIT`).
-- Through instrumentation shell settings, `system accelerometer_rotation` is set to `0` and
-  `system user_rotation` to `0` for the run. Both prior values (or their absence) are restored in a
-  teardown path after the spec, including when the spec fails; a restore failure never hides the
-  spec's own failure. The activity's prior orientation and keep-screen-on flag are also restored
-  before the run ends.
+- `system accelerometer_rotation` and `system user_rotation` are set to `0`, once per test process: at its first
+  spec, not at each. They stay so between specs, and for any other test that runs after it in that process. A later
+  spec only reads them, and sets them again if an earlier one rotated the phone.
+
+The activity's prior orientation and keep-screen-on flag are restored after each spec, passed or failed. The
+phone's own rotation settings (or their absence) are restored when the run ends, by a JUnit `RunListener` that
+AndroidJUnitRunner finds through this module's `META-INF/services`; a consumer declares nothing.
+
+A run whose process dies (a crash, `am force-stop`) does not get that far. Before it locks anything, the harness
+therefore notes the phone's settings in `global sage_uitest_own_rotation`, which outlives the process and an
+uninstall. The next run with a spec restores what the note says when it ends, unless the settings were changed since
+the crash. Until then, Android itself turns auto-rotate back on if it was on, but may leave `user_rotation` at `0`.
+To put a phone right without another run, read the note (`<auto>,<user>`), set both and delete it:
+
+```sh
+adb shell settings get global sage_uitest_own_rotation
+adb shell settings put system user_rotation <user>
+adb shell settings put system accelerometer_rotation <auto>
+adb shell settings delete global sage_uitest_own_rotation
+```
+
+Android has the last word on a phone whose auto-rotate is off: when instrumentation that used `UiAutomation` ends,
+it sets `user_rotation` to the rotation the display had when that began. A phone locked to landscape whose home
+screen was in portrait then ends up locked to portrait, whatever the harness restored.
 
 This preparation assumes a portrait-natural phone. On a landscape-natural device such as a tablet,
 forcing portrait rotation may recreate the test activity, so those devices may need orientation
@@ -219,7 +238,7 @@ on an unlocked, awake device.
 - **Plugin:** `sage.kmp` + `sage.compose.kmp` + `sage.compose.uitest`
 - **Targets:** Android + JVM; no JS
 - **Source sets:** `commonMain` (host and verbs), `jvmSharedMain` in `src/main/java` (entry point, artifacts,
-  PNG encoder, platform seams), `jvmMain` and `androidMain` (platform seam), `jvmTest` (mirrored to
+  PNG encoder, rotation lock, platform seams), `jvmMain` and `androidMain` (platform seam), `jvmTest` (mirrored to
   `androidDeviceTest`), `src/jvmTest/desktop` (added to `jvmTest` only, not mirrored: ImageIO and system
   properties), `androidDeviceTest` (device-only preparation, width and main-thread tests)
 - **Dependencies:** `api` Compose `ui-test`, lifecycle, `metrox-viewmodel`, `:common:list` (for `WidthClass`),
@@ -227,6 +246,6 @@ on an unlocked, awake device.
   `:common:ui:perf-compose` (`LocalLogger`), `metrox-viewmodel-compose`, and AndroidX test runner on Android
 - **Tests:** that content resumed by another thread runs on the UI thread and is waited for, what the content is
   given and when it is torn down, the artifacts for each kind of failure, the delay, every verb passing and
-  failing, the order effects run in, the desktop configuration/scene/layout width, and device preparation and
-  main-thread specs in `src/androidDeviceTest`. The Android seam is compiled, and the device tests run only on a
-  device.
+  failing, the order effects run in, the desktop configuration/scene/layout width, when rotation is
+  locked and restored, and device preparation and main-thread specs in `src/androidDeviceTest`. The Android seam
+  is compiled, and the device tests run only on a device.

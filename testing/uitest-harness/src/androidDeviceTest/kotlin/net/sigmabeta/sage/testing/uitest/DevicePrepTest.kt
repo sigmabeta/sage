@@ -3,90 +3,84 @@ package net.sigmabeta.sage.testing.uitest
 import android.content.pm.ActivityInfo
 import android.view.WindowManager
 import net.sigmabeta.sage.list.WidthClass
+import org.junit.runner.Result
+import org.junit.runner.notification.RunListener
+import java.util.ServiceLoader
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Device only: preparation, rotation restore, fail-fast on a locked device and real-window width. */
+/** Device only: preparation, the rotation lock, fail-fast on a locked device and real-window width. */
 class DevicePrepTest {
-    private val autoRotate = "accelerometer_rotation"
-    private val userRotation = "user_rotation"
-
-    private fun withRotationSettings(auto: String, user: String, block: () -> Unit) {
-        val savedAuto = readSystemSetting(autoRotate)
-        val savedUser = readSystemSetting(userRotation)
+    /** Runs [block] as if no spec had run yet on a phone set to [own], then puts its real settings back. */
+    private fun withOwnRotation(own: RotationSettings, block: () -> Unit) {
+        deviceRotationLock.restore()
+        val real = DeviceRotation.read()
         try {
-            writeSystemSetting(autoRotate, auto)
-            writeSystemSetting(userRotation, user)
+            DeviceRotation.write(own)
             block()
         } finally {
-            writeSystemSetting(userRotation, savedUser)
-            writeSystemSetting(autoRotate, savedAuto)
+            deviceRotationLock.restore()
+            DeviceRotation.write(real)
         }
     }
 
     @Test
-    fun keepsScreenOnAndPortraitAndRestoresRotationSettings() {
-        withRotationSettings("1", "2") {
-            val run = Run()
-            var autoDuring: String? = null
-            var userDuring: String? = null
-            var portrait = false
-            var keepScreenOn = false
-            run.host {
-                autoDuring = readSystemSetting(autoRotate)
-                userDuring = readSystemSetting(userRotation)
-                val activity = assertNotNull(currentActivity())
-                onMainThread {
-                    portrait = activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                    keepScreenOn =
-                        (activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
-                }
+    fun keepsScreenOnAndPortrait() {
+        var portrait = false
+        var keepScreenOn = false
+        Run().host {
+            val activity = assertNotNull(currentActivity())
+            onMainThread {
+                portrait = activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                keepScreenOn =
+                    (activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
             }
+        }
 
-            assertEquals("0", autoDuring)
-            assertEquals("0", userDuring)
-            assertTrue(portrait, "test activity was not locked to portrait")
-            assertTrue(keepScreenOn, "test activity did not keep the screen on")
-            assertEquals("1", readSystemSetting(autoRotate))
-            assertEquals("2", readSystemSetting(userRotation))
+        assertTrue(portrait, "test activity was not locked to portrait")
+        assertTrue(keepScreenOn, "test activity did not keep the screen on")
+    }
+
+    @Test
+    fun rotationStaysLockedBetweenSpecsAndIsRestoredWhenTheRunEnds() {
+        val own = RotationSettings(autoRotate = "1", userRotation = "2")
+        withOwnRotation(own) {
+            var during: RotationSettings? = null
+            Run().host { during = DeviceRotation.read() }
+            assertEquals(RotationLock.LOCKED, during)
+            assertEquals(RotationLock.LOCKED, DeviceRotation.read())
+            assertEquals("1,2", DeviceRotation.readNote())
+
+            Run().failing(AssertionError("expected failure"))
+            assertEquals(RotationLock.LOCKED, DeviceRotation.read())
+
+            endRun()
+            assertEquals(own, DeviceRotation.read())
+            assertNull(DeviceRotation.readNote())
         }
     }
 
     @Test
-    fun restoresRotationSettingsWhenSpecFails() {
-        withRotationSettings("1", "2") {
-            val run = Run()
-            run.failing(AssertionError("expected failure"))
+    fun aSpecAfterOneThatRotatedThePhoneStartsInPortrait() {
+        withOwnRotation(RotationSettings(autoRotate = "1", userRotation = "0")) {
+            Run().host { DeviceRotation.write(RotationSettings(autoRotate = "0", userRotation = "1")) }
 
-            assertEquals("1", readSystemSetting(autoRotate))
-            assertEquals("2", readSystemSetting(userRotation))
+            var during: RotationSettings? = null
+            Run().host { during = DeviceRotation.read() }
+            assertEquals(RotationLock.LOCKED, during)
         }
     }
 
-    @Test
-    fun restoresRotationSettingsBetweenSpecs() {
-        withRotationSettings("1", "2") {
-            val run = Run()
-            run.host {
-                assertEquals("0", readSystemSetting(autoRotate))
-                assertEquals("0", readSystemSetting(userRotation))
-            }
-            assertEquals("1", readSystemSetting(autoRotate))
-            assertEquals("2", readSystemSetting(userRotation))
-
-            writeSystemSetting(autoRotate, "0")
-            writeSystemSetting(userRotation, "3")
-            run.host {
-                assertEquals("0", readSystemSetting(autoRotate))
-                assertEquals("0", readSystemSetting(userRotation))
-            }
-            assertEquals("0", readSystemSetting(autoRotate))
-            assertEquals("3", readSystemSetting(userRotation))
-        }
+    /** Ends the run for the listener the runner itself finds, which must be there without a declaration. */
+    private fun endRun() {
+        val listeners = ServiceLoader.load(RunListener::class.java).filterIsInstance<RotationRestorer>()
+        assertEquals(1, listeners.size, "the runner finds no RotationRestorer, or several")
+        listeners.single().testRunFinished(Result())
     }
 
     @Test
