@@ -1091,18 +1091,20 @@ done
 # 18. Signals at the moments between two commands
 # ============================================================================
 # BASH_ENV makes the script send itself a signal just before the SIGNAL_NTH command that matches
-# SIGNAL_BEFORE.
+# SIGNAL_BEFORE, or that runs in the function of that name: in an EXIT trap, some bash versions keep
+# giving "exit" as the command.
 cat >"$TMP/signal-env.sh" <<'ENV'
 signal_before() {
   case "$0" in *build-timing.sh) ;; *) return ;; esac
   case "$1" in
-    $SIGNAL_BEFORE)
-      SIGNAL_NTH=$((SIGNAL_NTH - 1))
-      if [ "$SIGNAL_NTH" -eq 0 ]; then : >"$FAKE_GRADLE_STATE/signalled"; kill -"$SIGNAL_NAME" "$$"; fi ;;
+    $SIGNAL_BEFORE) ;;
+    *) [ "$2" = "$SIGNAL_BEFORE" ] || return ;;
   esac
+  SIGNAL_NTH=$((SIGNAL_NTH - 1))
+  if [ "$SIGNAL_NTH" -eq 0 ]; then : >"$FAKE_GRADLE_STATE/signalled"; kill -"$SIGNAL_NAME" "$$"; fi
 }
 set -T
-trap 'signal_before "$BASH_COMMAND"' DEBUG
+trap 'signal_before "$BASH_COMMAND" "${FUNCNAME[0]:-}"' DEBUG
 ENV
 signal_run() { # label pattern nth signal: sends it just before the nth command matching the pattern
   export SIGNAL_BEFORE="$2" SIGNAL_NTH="$3" SIGNAL_NAME="$4" BASH_ENV="$TMP/signal-env.sh"
@@ -1145,9 +1147,9 @@ for nth in 1 2 3; do # the untimed build, then a full pass and its sampler
   fi
 done
 
-# A second signal while the run is already ending changes nothing. fail_run, end_run and finish each
-# ignore signals, so the third time is the start of the EXIT trap.
-for at in 'exit "$1"/1' "trap ''*/3"; do
+# A second signal while the run is already ending changes nothing: before the exit, and at the start of
+# finish, the EXIT trap.
+for at in 'exit "$1"/1' finish/1; do
   reset_env
   export FAKE_GRADLE_FAIL_PROBE_COUNT=1
   signal_run "SIGALRM before ${at%/*}" "${at%/*}" "${at#*/}" ALRM
