@@ -5,8 +5,11 @@ Running 6 verification task(s); logs -> build/verification/logs
     PASS in Ns
 ──▶ unit             ./gradlew test --continue
     FAIL in Ns (see build/verification/logs/unit.log)
+      no failing test in JUnit XML; log is empty
 ──▶ shot             app_shot
     FAIL in Ns (see build/verification/logs/shot.log)
+      no failing test in JUnit XML; last lines of the log:
+      shot
 ──▶ web              ./gradlew webTask
     SKIP in Ns (see build/verification/logs/web.log)
 ──▶ apk              ./gradlew assemble
@@ -29,6 +32,13 @@ Verification summary — DATE
 OVERALL: FAIL
 WARNING: sage submodule is not initialised — run 'git submodule update --init --recursive'
 WARNING: web was skipped — see build/verification/logs/web.log
+
+Failures:
+  unit (see build/verification/logs/unit.log)
+    no failing test in JUnit XML; log is empty
+  shot (see build/verification/logs/shot.log)
+    no failing test in JUnit XML; last lines of the log:
+    shot
 
 Artifacts under build/verification/:
   logs/          full output per task (start here for any FAIL)
@@ -55,6 +65,13 @@ Verification summary — DATE
 OVERALL: FAIL
 WARNING: sage submodule is not initialised — run 'git submodule update --init --recursive'
 WARNING: web was skipped — see build/verification/logs/web.log
+
+Failures:
+  unit (see build/verification/logs/unit.log)
+    no failing test in JUnit XML; log is empty
+  shot (see build/verification/logs/shot.log)
+    no failing test in JUnit XML; last lines of the log:
+    shot
 
 Artifacts under build/verification/:
   logs/          full output per task (start here for any FAIL)

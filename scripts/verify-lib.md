@@ -19,9 +19,11 @@ It is **sourced**, never executed. It runs under bash 3.2 (macOS's `/bin/bash`) 
 - Warns, without failing, when the run may not match what CI will see: uncommitted or untracked
   changes, and a SAGE submodule that is uninitialised, modified, at a commit no remote branch contains,
   or behind its pinned branch.
+- Names the failing tests under a failed task's `FAIL` line and repeats them in `summary.txt` (see
+  below). Passing runs print no extra lines.
 - Collates `build/reports` and JUnit XML from every module, calls the app's hook for the rest, and
-  writes `summary.txt` (task table, `OVERALL: PASS|FAIL`, warnings, artifact list). A device task
-  registered with `verify_device_tasks` has its results collected and described without a hook.
+  writes `summary.txt` (task table, `OVERALL: PASS|FAIL`, warnings, failures, artifact list). A device
+  task registered with `verify_device_tasks` has its results collected and described without a hook.
 - **Guards the output folder** (see below) before wiping it.
 
 ## A wrapper
@@ -85,6 +87,26 @@ line; `fn` runs a function the wrapper defines (use it for a task that is severa
 result — return the first non-zero status). `shell` and `fn` tasks run in a **subshell**: an `exit` or `cd`
 inside one ends or moves only that task, and variables it sets are not visible afterwards. Output goes to
 `<out>/logs/<name>.log`.
+
+## Failing tests
+
+When a task fails, the run prints under its `FAIL` line (and repeats in a `Failures:` section of
+`summary.txt`) one line per failing test from the JUnit XML (`*/build/test-results/*/TEST-*.xml`) that
+was **written during that step** — files from an earlier step or run are ignored. A line names the
+module, the test class, the test name and the first line of its `<failure>`/`<error>` message:
+
+```
+──▶ unit             ./gradlew test --continue
+    FAIL in 2s (see build/verification/logs/unit.log)
+      app  com.example.FooTest > explodes: expected 1 but got 2
+```
+
+If the step has no failing test in freshly written XML (a compile or lint failure, a shell check, a
+crashed test JVM), the last non-empty lines of its log are printed instead, after
+`no failing test in JUnit XML; last lines of the log:`. At most 10 failing tests are named (the last
+line says how many were left out), each message is cut at 160 characters, and at most 10 log lines
+are shown, each cut at 160 characters. Passing output, exit codes and the `OVERALL:` line are
+unchanged.
 
 ### Hooks (all optional functions in the wrapper)
 
@@ -213,3 +235,5 @@ directory is ever deleted, and a missing guard shows up as a recorded `rm` call 
 `golden/` holds the expected output of whole runs with times and dates normalised;
 `UPDATE_GOLDEN=1` rewrites them, and the diff is what to review. `VERIFY_LIB_UNDER_TEST=<file>` runs the
 same checks against another copy of the library, which is how to confirm they catch a broken guard.
+The checks also cover naming failing tests from freshly written JUnit XML, falling back to the log
+tail, ignoring stale XML, and the test and message caps.

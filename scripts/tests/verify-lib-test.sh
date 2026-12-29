@@ -391,6 +391,113 @@ assert_contains "…and is reported FAIL" "$(grep -E '^  unit ' "$ROOT/build/ver
 assert_contains "…and the summary says OVERALL: FAIL" "$(cat "$ROOT/build/verification/summary.txt")" "OVERALL: FAIL"
 unset STUB_SKIP
 
+# ---- naming failing tests --------------------------------------------------
+new_case failing-tests
+WRAPPER_EXTRA='fail_xml() {
+  mkdir -p mod-a/build/test-results/test apps/b/build/test-results/test
+  cat >mod-a/build/test-results/test/TEST-com.example.FooTest.xml <<XML
+<testsuite name="com.example.FooTest" tests="3" failures="1" errors="1">
+  <testcase name="passes" classname="com.example.FooTest" time="0.1"/>
+  <testcase name="explodes" classname="com.example.FooTest" time="0.2">
+    <failure message="expected 1 but got 2&#10;at Foo.kt:1" type="AssertionError">stack trace</failure>
+  </testcase>
+  <testcase name="errors" classname="com.example.FooTest" time="0.3">
+    <error message="boom" type="RuntimeException">trace</error>
+  </testcase>
+</testsuite>
+XML
+  cat >apps/b/build/test-results/test/TEST-B.xml <<XML
+<testsuite><testcase name="bFails" classname="apps.B"><failure message="bad b"/></testcase></testsuite>
+XML
+  return 1
+}
+VERIFY_TASKS=("unit|fn|fail_xml")
+VERIFY_OPT_IN=""; VERIFY_HEAVY=""; VERIFY_FLAGS=()'
+write_wrapper
+run_case unit
+assert_eq "failing test: the run fails" "1" "$RC"
+assert_contains "the failing test is named under its FAIL line" "$OUT_TXT" "mod-a  com.example.FooTest > explodes: expected 1 but got 2"
+assert_contains "an error is named too" "$OUT_TXT" "mod-a  com.example.FooTest > errors: boom"
+assert_contains "a failure from another module is named with its module path" "$OUT_TXT" "apps/b  apps.B > bFails: bad b"
+assert_not_contains "only the first line of the failure message is shown" "$OUT_TXT" "at Foo.kt:1"
+assert_not_contains "a passing test is not named" "$OUT_TXT" "passes"
+assert_contains "the failing tests are repeated in summary.txt" \
+  "$(cat "$ROOT/build/verification/summary.txt")" "mod-a  com.example.FooTest > explodes: expected 1 but got 2"
+assert_contains "…and the summary keeps the OVERALL: line" \
+  "$(cat "$ROOT/build/verification/summary.txt")" "OVERALL: FAIL"
+
+new_case no-xml-failure
+WRAPPER_EXTRA='boom_task() {
+  i=1
+  while [ $i -le 12 ]; do printf "compile line %02d\n" "$i"; i=$((i+1)); done
+  return 1
+}
+VERIFY_TASKS=("boom|fn|boom_task")
+VERIFY_OPT_IN=""; VERIFY_HEAVY=""; VERIFY_FLAGS=()'
+write_wrapper
+run_case boom
+assert_eq "no XML failure: the run fails" "1" "$RC"
+assert_contains "no XML failure: says so" "$OUT_TXT" "no failing test in JUnit XML; last lines of the log:"
+assert_contains "no XML failure: prints the last lines of the log" "$OUT_TXT" "compile line 12"
+assert_contains "no XML failure: starts ten lines from the end" "$OUT_TXT" "compile line 03"
+assert_not_contains "no XML failure: leaves earlier lines out" "$OUT_TXT" "compile line 02"
+assert_contains "no XML failure: repeated in summary.txt" \
+  "$(cat "$ROOT/build/verification/summary.txt")" "compile line 12"
+
+new_case stale-xml
+WRAPPER_EXTRA='write_fail() {
+  mkdir -p mod-a/build/test-results/test
+  cat >mod-a/build/test-results/test/TEST-fresh.xml <<XML
+<testsuite><testcase name="freshTest" classname="Fresh"><failure message="from the first step"/></testcase></testsuite>
+XML
+  return 1
+}
+second_task() { echo second failure; return 1; }
+VERIFY_TASKS=("first|fn|write_fail" "second|fn|second_task")
+VERIFY_OPT_IN=""; VERIFY_HEAVY=""; VERIFY_FLAGS=()'
+write_wrapper
+mkdir -p "$ROOT/mod-a/build/test-results/test"
+printf '<testsuite><testcase name="staleTest" classname="Stale"><failure message="from an earlier run"/></testcase></testsuite>\n' \
+  >"$ROOT/mod-a/build/test-results/test/TEST-stale.xml"
+touch -t 202001010000 "$ROOT/mod-a/build/test-results/test/TEST-stale.xml"
+run_case first second
+assert_eq "stale XML: the run fails" "1" "$RC"
+assert_contains "XML written during the failing step is reported" "$OUT_TXT" "Fresh > freshTest"
+assert_not_contains "an XML failure from an earlier run is not reported" "$OUT_TXT" "staleTest"
+assert_eq "a test from an earlier step is not repeated for a later step" "1" \
+  "$(grep -c 'freshTest' "$ROOT/build/verification/summary.txt")"
+assert_contains "the later step falls back to its log" "$OUT_TXT" "second failure"
+
+new_case failing-tests-cap
+WRAPPER_EXTRA='many_fail() {
+  mkdir -p mod-a/build/test-results/test
+  {
+    echo "<testsuite>"
+    n=1
+    while [ $n -le 12 ]; do
+      if [ "$n" -eq 1 ]; then msg="$(printf "%0300d" 0)"; else msg="message $n"; fi
+      printf "<testcase name=\"test%d\" classname=\"com.example.Many\"><failure message=\"%s\"/></testcase>\n" "$n" "$msg"
+      n=$((n+1))
+    done
+    echo "</testsuite>"
+  } >mod-a/build/test-results/test/TEST-many.xml
+  return 1
+}
+VERIFY_TASKS=("many|fn|many_fail")
+VERIFY_OPT_IN=""; VERIFY_HEAVY=""; VERIFY_FLAGS=()'
+write_wrapper
+run_case many
+assert_eq "cap: the run fails" "1" "$RC"
+assert_eq "cap: only ten failing tests are named" "10" \
+  "$(grep -c 'com.example.Many' "$ROOT/build/verification/summary.txt")"
+assert_contains "cap: the first test is named" "$OUT_TXT" "com.example.Many > test1:"
+assert_contains "cap: the tenth test is named" "$OUT_TXT" "com.example.Many > test10: message 10"
+assert_not_contains "cap: the eleventh test is left out" "$OUT_TXT" "test11"
+assert_contains "cap: the summary says how many were left out" "$OUT_TXT" "… 2 more failing tests not shown"
+assert_contains "cap: the message is truncated" "$OUT_TXT" "..."
+zeros="$(printf '%0200d' 0)"
+assert_not_contains "cap: a long message is cut, not printed whole" "$OUT_TXT" "$zeros"
+
 # ---- a task cannot end or move the run ------------------------------------
 new_case isolation
 WRAPPER_EXTRA='app_exit() { exit 7; }
