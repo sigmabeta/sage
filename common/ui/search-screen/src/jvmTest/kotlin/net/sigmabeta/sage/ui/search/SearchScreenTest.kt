@@ -28,6 +28,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
@@ -47,6 +48,7 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -149,6 +151,54 @@ class SearchScreenTest {
             onNodeWithText("Search").assertDoesNotExist()
             onNodeWithContentDescription("Clear").assertIsDisplayed()
         }
+
+    private fun ComposeUiTest.hintLayout(hint: String): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = onNodeWithText(hint).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        assertTrue(action?.invoke(results) == true, "the hint reports its text layout")
+        return results.single()
+    }
+
+    private fun ComposeUiTest.hostHeight(): Float = onNodeWithTag("host").fetchSemanticsNode().boundsInRoot.height
+
+    @Test
+    fun `a long hint stays on one line and does not make the field taller`() = runComposeUiTest {
+        val short = "Search"
+        val long = "Search by title, artist, album, year or anything else you can think of"
+        var hint by mutableStateOf(long)
+        setContent {
+            MaterialTheme {
+                Box(Modifier.width(360.dp).testTag("host")) {
+                    SearchField("", hint, "Clear", "Back", {}, {}, {})
+                }
+            }
+        }
+        waitForIdle()
+        val longLayout = hintLayout(long)
+        assertEquals(1, longLayout.lineCount, "a long hint wraps")
+        assertTrue(longLayout.isLineEllipsized(0), "a long hint is clipped, not ellipsized")
+        val longHeight = hostHeight()
+
+        hint = short
+        waitForIdle()
+        assertEquals(1, hintLayout(short).lineCount, "a short hint wraps")
+        assertEquals(hostHeight(), longHeight, "a long hint makes the field taller")
+    }
+
+    @Test
+    fun `a short hint is not ellipsized`() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Box(Modifier.width(360.dp)) {
+                    SearchField("", "Search", "Clear", "Back", {}, {}, {})
+                }
+            }
+        }
+        waitForIdle()
+        val layout = hintLayout("Search")
+        assertEquals(1, layout.lineCount, "a short hint wraps")
+        assertTrue(!layout.isLineEllipsized(0), "a short hint is ellipsized")
+    }
 
     // --- a host whose text lags behind the field ---------------------------------------------
 
