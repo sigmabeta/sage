@@ -100,8 +100,9 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   stays on it; the caller waits for it, at most 1 s. `pause()` pauses the Oboe stream; the ring and
   the device keep their audio, the renderer is not called and the clock freezes. Where the stream goes
   through Android's mixer, which plays a last few milliseconds after a pause, the call waits for them
-  (about 30 to 60 ms, 100 at most), so the clock already includes them when it returns. A stream error
-  ends that wait. `resume()` refills
+  (about 30 to 60 ms, 100 at most), so the clock already includes them when it returns. The cap
+  wins: with a mixer period of over about 90 ms, the last frames may still count after that. A stream
+  error ends that wait. `resume()` refills
   the ring to its target, then restarts the stream. `flush()` discards the ring (the audio callback
   skips to the newest frame) and, while playing, refills it at once; the few milliseconds already in
   the device's own buffer still play and are counted, because the device does play them. Oboe's own

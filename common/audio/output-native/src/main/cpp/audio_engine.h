@@ -153,6 +153,9 @@ private:
      * device's buffer, which holds at least two mixing periods, or a usual period if that is more, plus
      * some room. At most 100 ms, and the cap wins: with a mixing period of over 90 ms or so, the last
      * frames may still count after pause() has returned.
+     *
+     * The answer stays as it was at open(): if Android rebuilds the track on the same device with a
+     * longer mixing period, the wait may be too short.
      */
     int64_t lastMixMicros() const;
 

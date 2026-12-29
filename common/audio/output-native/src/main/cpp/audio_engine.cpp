@@ -96,7 +96,8 @@ int64_t AudioEngine::lastMixMicros() const {
     // OpenSL ES settles its count in requestPause().
     if (!stream_->usesAAudio()) return 0;
     auto *handle = static_cast<AAudioStream *>(stream_->getUnderlyingStream());
-    if (handle == nullptr) return 0;
+    // Closed already, so there is nothing to ask: the shortest wait is the safe answer.
+    if (handle == nullptr) return kMixerMicros + kLateMixMicros;
     // AAudio pauses an MMAP stream before the call returns, a shared one that its service mixes included.
     const bool isMMap = oboe::OboeExtensions::isMMapUsed(stream_.get());
     // The rate the buffer's frames are counted at: the device's where Oboe resamples, else the stream's.
