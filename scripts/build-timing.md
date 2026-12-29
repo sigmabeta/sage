@@ -76,7 +76,8 @@ while Gradle runs or between the backup and the edit. An uncommitted change alre
 kept. The script never uses `git checkout` to restore a file.
 
 If the file cannot be restored, the run fails, and the message on stderr names the backup, which is
-kept in the temporary directory. SIGKILL and power loss cannot be caught: they can leave the added
+kept in the temporary directory. If the backup itself is gone, for example because a cleaner emptied
+`/tmp`, the script leaves the file as it is, with the added functions, and says so. SIGKILL and power loss cannot be caught: they can leave the added
 functions in the file, the temporary directory behind, and Gradle running. The backup is then
 `backup.<timing>` in `sage-build-timing.*` under `$TMPDIR` (or `/tmp`).
 
@@ -89,9 +90,15 @@ BUILD_TIMING {"schema":1,...}
 
 Exit status is 0 on success and 2 on a usage error. It is 1 when the run fails for any other reason:
 a failed build, a pass without a time, no executable `gradlew`, no temporary directory, or a file that
-cannot be backed up, edited or restored. A signal gives 128 plus its number, such as 129, 130 or 143
-for SIGHUP, SIGINT or SIGTERM. On a signal the running build is stopped, the edited file
-is restored, temporary files are removed and a failed result with reason `interrupted` is printed.
+cannot be backed up, edited or restored. It is also 1 when every build passed but the result line could
+not be written, for example because stdout is closed.
+
+SIGHUP, SIGINT, SIGQUIT, SIGPIPE, SIGALRM, SIGTERM, SIGUSR1 and SIGUSR2 give 128 plus the signal's
+number, such as 130 for SIGINT or 143 for SIGTERM. The numbers of SIGUSR1 and SIGUSR2 differ between
+macOS and Linux. A pipe that closes while the script prints progress gives 141 (SIGPIPE). On a signal
+the script stops the Gradle client, which makes the daemon cancel the build. The daemon itself stays,
+as after any Gradle build. The edited file is restored, temporary files are removed and a failed result
+with reason `interrupted` is printed.
 
 ## Result JSON
 
