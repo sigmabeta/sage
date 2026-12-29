@@ -186,11 +186,13 @@ verify_shell_tests() {
   return "$rc"
 }
 
-# The process id of the shell this runs in, a subshell included: bash 3.2 has no BASHPID.
+# The process id of the shell this runs in, a subshell included: bash 3.2 has no BASHPID. Keep in step with
+# interrupt_serial in testing/perfbench/scripts/device-common.sh.
 verify__this_shell() { exec sh -c 'echo "$PPID"'; }
 
 # Stops (SIGSTOP) each process given and everything under it, and prints their ids. A parent is stopped before its
-# children are listed, so it can't start another one in between.
+# children are listed, so it can't start another one in between. Keep in step with stop_tree in
+# testing/perfbench/scripts/device-common.sh, which is also used on its own, so they can't share it.
 verify__stop_tree() {
   local pid
   for pid; do

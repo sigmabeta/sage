@@ -613,7 +613,8 @@ remove_apps() {
 }
 
 # Stops (SIGSTOP) each process given and everything under it, and prints their ids. A parent is stopped before
-# its children are listed, so it can't start another one in between.
+# its children are listed, so it can't start another one in between. Keep in step with verify__stop_tree in SAGE's
+# scripts/verify.sh; this file is also used on its own, so they can't share it.
 stop_tree() {
   local pid
   for pid; do
@@ -671,7 +672,7 @@ interrupt_serial() {
   # A signal that arrives while bash forks can be pending in the copy too (a command substitution, a background
   # command), and the copy then runs this trap. The script has the signal as well, so the copy only ends: otherwise
   # both clean the phone, and the script starts only when the copy is done. BASHPID would name the copy, but bash 3.2
-  # has none.
+  # has none. Keep in step with verify__this_shell and its caller in SAGE's scripts/verify.sh.
   this_shell="$(exec sh -c 'echo "$PPID"')"
   if [ -n "$this_shell" ] && [ "$this_shell" != "$$" ]; then exit "$((128 + $(kill -l "$1")))"; fi
   say "==> Interrupted (SIG$1): stopping the tests on $SERIAL"
