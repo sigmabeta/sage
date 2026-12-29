@@ -1025,7 +1025,9 @@ benchmark_device_main() {
   # Plain newline-separated strings rather than arrays: macOS bash 3.2 errors on `${#empty[@]}` under
   # `set -u`, and this script is also run on macOS.
   local online
-  online="$(adb devices | awk 'NR > 1 && $2 == "device" { print $1 }')"
+  # adb separates the serial from its state with a tab, and a serial may contain a space (an mDNS
+  # name already taken gains a " (2)" suffix): split on the tab, not on any whitespace.
+  online="$(adb devices | awk -F '\t' 'NR > 1 { sub(/\r$/, "", $2) } $2 == "device" { print $1 }')"
   [ -n "$online" ] || skip "no device attached — attach a physical device (or fix adb authorization) and re-run"
 
   local device_count
@@ -1047,7 +1049,10 @@ benchmark_device_main() {
     skip "a device is attached over more than one transport ($(printf '%s' "$duplicated" | tr '\n' ' ')) — adb disconnect the duplicate(s) and re-run"
   fi
 
-  echo "${B}On-device $AXIS benchmark${Z} — $device_count device(s): $(printf '%s' "$online" | tr '\n' ' ')"
+  # Comma-separated, so a serial with a space stays one entry in the printed list.
+  local listed
+  listed="$(printf '%s\n' "$online" | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')"
+  echo "${B}On-device $AXIS benchmark${Z} — $device_count device(s): $listed"
 
   local s
   while IFS= read -r s; do

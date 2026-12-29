@@ -40,13 +40,25 @@ JSON
 fi
 if [ "$task" = "bench" ]; then
   echo "> Task stub benchmark"
-  for s in ${STUB_RESULT_SERIALS:-}; do
-    model="$(cat "$STUB_DIR/dev/$s/model")"
-    abi="$(cat "$STUB_DIR/dev/$s/abi")"
-    d="$STUB_ADDITIONAL_OUT/connected/$model - 13"
-    mkdir -p "$d"
-    printf '{"machine":{"model":"%s","abi":"%s"},"axes":{}}\n' "$model" "$abi" >"$d/results-${STUB_AXIS:-ui}.json"
-  done
+  if [ -f "$STUB_DIR/result_serials" ]; then
+    # One serial per line, so a serial may contain a space.
+    while IFS= read -r s; do
+      [ -n "$s" ] || continue
+      model="$(cat "$STUB_DIR/dev/$s/model")"
+      abi="$(cat "$STUB_DIR/dev/$s/abi")"
+      d="$STUB_ADDITIONAL_OUT/connected/$model - 13"
+      mkdir -p "$d"
+      printf '{"machine":{"model":"%s","abi":"%s"},"axes":{}}\n' "$model" "$abi" >"$d/results-${STUB_AXIS:-ui}.json"
+    done <"$STUB_DIR/result_serials"
+  else
+    for s in ${STUB_RESULT_SERIALS:-}; do
+      model="$(cat "$STUB_DIR/dev/$s/model")"
+      abi="$(cat "$STUB_DIR/dev/$s/abi")"
+      d="$STUB_ADDITIONAL_OUT/connected/$model - 13"
+      mkdir -p "$d"
+      printf '{"machine":{"model":"%s","abi":"%s"},"axes":{}}\n' "$model" "$abi" >"$d/results-${STUB_AXIS:-ui}.json"
+    done
+  fi
   for s in ${STUB_REFUSE_SERIALS:-}; do
     model="$(cat "$STUB_DIR/dev/$s/model")"
     d="$STUB_ADDITIONAL_OUT/connected/$model - 13"

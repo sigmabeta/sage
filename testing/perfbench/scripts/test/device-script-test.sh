@@ -136,6 +136,7 @@ two_phones() {
 
 BASE_LABEL="Fake_Phone_1-arm64-v8a"
 FAKE2_LABEL="Fake_Phone_2-armeabi-v7a"
+SPACE_SERIAL="adb-GCC1WE0421860PE7-y5Wz2g (2)._adb-tls-connect._tcp"
 
 # =============================================================================
 # golden cases: whole transcripts
@@ -147,6 +148,12 @@ golden_check
 new_case duplicate_transport
 add_device FAKE0001 "Fake Phone 1" arm64-v8a SAME-HW
 add_device FAKE0002 "Fake Phone 1" arm64-v8a SAME-HW
+record_step run
+golden_check
+
+new_case duplicate_transport_with_space_in_serial
+add_device "adb-GCC1WE0421860PE7-y5Wz2g._adb-tls-connect._tcp" "Fake Phone 1" arm64-v8a SAME-HW
+add_device "$SPACE_SERIAL" "Fake Phone 1" arm64-v8a SAME-HW
 record_step run
 golden_check
 
@@ -585,6 +592,22 @@ add_device FAKE0002 "Fake Phone 1" arm64-v8a SAME-HW
 run_wrapper
 assert_eq "duplicate transport exit" 3 "$RC"
 assert_no_file "duplicate transport runs no hook" "$STUB_DIR/hook.log"
+
+# A serial whose adb name has a space (an mDNS name already taken gains a " (2)" suffix) is
+# still one device: counted, listed unambiguously, prepared by the hook and measured.
+hook_case serial_with_space_is_counted_prepared_and_measured
+add_device FAKE0001 "Fake Phone 1" arm64-v8a
+add_device "$SPACE_SERIAL" "Fake Phone 2" armeabi-v7a
+printf '%s\n' FAKE0001 "$SPACE_SERIAL" >"$STUB_DIR/result_serials"
+run_wrapper
+assert_eq "serial with a space exit" 0 "$RC"
+assert_contains "serial with a space is counted and listed" "$OUTPUT" \
+  "On-device ui benchmark — 2 device(s): FAKE0001, $SPACE_SERIAL"
+assert_contains "serial with a space reaches the hook" "$(cat "$STUB_DIR/hook.log")" \
+  "args=[$SPACE_SERIAL|ui|$FAKE2_LABEL|"
+assert_contains "serial with a space is measured" "$OUTPUT" "$FAKE2_LABEL"
+assert_file "serial with a space keeps its result" \
+  "$ROOT/build/perfbench-device/ui/current/$FAKE2_LABEL/results-ui.json"
 
 # A hook that cannot be run is a wrapper typo: usage error, before adb or Gradle is touched
 new_case hook_not_runnable
