@@ -20,6 +20,7 @@
 #   leftover_{wrapper,recording,server,trace}  present: an interrupted earlier run left that behind;
 #                     the script's cleanup command removes it and reports what it removed
 #   cleanup_error     what the cleanup command prints before failing
+#   rotation_note     how many more times it reports that a UI test has yet to restore its rotation
 # The process id of every call goes to $STUB_DIR/pids, so a test can tell whether one outlived the run.
 echo "$$ $*" >>"$STUB_DIR/pids"
 echo "adb $*" >>"$STUB_DIR/adb.log"
@@ -52,6 +53,9 @@ if [ "${1:-}" = "-s" ]; then
     get-state) echo device ;;
     "shell getprop ro.build.version.sdk") cat "$dev/sdk" 2>/dev/null || echo 34 ;;
     "shell am get-current-user") echo 0 ;;
+    "shell settings get global sage_uitest_own_rotation")
+      left="$(cat "$dev/rotation_note" 2>/dev/null || echo 0)"
+      if [ "$left" -gt 0 ]; then echo $((left - 1)) >"$dev/rotation_note"; echo "1,0,/proc/123"; else echo null; fi ;;
     install\ *)
       if [ -f "$dev/install_error" ]; then cat "$dev/install_error"; exit 1; fi
       echo Success ;;

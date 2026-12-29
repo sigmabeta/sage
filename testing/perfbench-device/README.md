@@ -213,7 +213,7 @@ Each cost a device run to find.
   dropped so the measured launch still starts cold.
 - **Portrait lock.** Auto-rotate off and the natural rotation, held for the test. UiAutomation restores the
   rotation state it saw at connect when it disconnects, so the device script locks the phone from the host
-  before the instrumentation starts as well.
+  before the instrumentation starts as well, once a UI test that has just ended has restored its rotation.
 - **No-fling strokes.** A stroke drags at a constant speed and holds still before lifting, so nothing flings.
   `device.drag` flings and the next drag catches the list at a random offset (frame counts varied by up to
   45% between nightlies); a fling at the end of a screen times out without moving.

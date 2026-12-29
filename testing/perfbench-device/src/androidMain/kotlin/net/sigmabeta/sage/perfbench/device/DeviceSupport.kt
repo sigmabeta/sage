@@ -37,8 +37,9 @@ fun wakeScreen(device: UiDevice) {
  * This holds the lock for the length of the test, even when a run starts straight from Gradle. It
  * cannot make the lock outlast the test: when UiAutomation disconnects it restores the rotation
  * state it saw at connect. A device script (or any unattended runner) therefore locks the phone from the
- * host before the instrumentation starts, and nothing turns auto-rotate back on. Call this in each
- * Scenario's setup, before the launch.
+ * host before the instrumentation starts. Only a UI test that ended just before can still turn auto-rotate
+ * back on, when the phone restores its own rotation: `device-common.sh` waits for that before it locks. Call
+ * this in each Scenario's setup, before the launch.
  */
 fun lockPortrait(device: UiDevice) {
     wakeScreen(device)

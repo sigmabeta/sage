@@ -483,14 +483,28 @@ measure_axis() {
 # pinned too: a phone lying on its side otherwise turns the app to landscape, a different layout
 # from the one earlier runs measured. This must happen here, before the instrumentation connects.
 # When UiAutomation disconnects it restores the rotation state it saw at connect, so a lock set
-# only inside the test is undone at the end. Nothing turns auto-rotate back on afterwards.
+# only inside the test is undone at the end. The benchmark never turns auto-rotate back on, but a UI test
+# (:testing:uitest-harness) that has just ended can: the phone restores its own rotation a moment later, so the
+# lock waits for that.
 #
 # </dev/null: `adb shell` would otherwise read the rest of the device list from a caller's loop, so only
 # the first device was woken.
 ready_phone() {
+  local began=$SECONDS note
   adb -s "$1" shell svc power stayon true </dev/null >/dev/null 2>&1
   adb -s "$1" shell input keyevent KEYCODE_WAKEUP </dev/null >/dev/null 2>&1
   adb -s "$1" shell wm dismiss-keyguard </dev/null >/dev/null 2>&1
+  # The harness's note is there until the restore is done. One that stays belongs to a test that still runs or to
+  # a restore that never came, so the wait is short.
+  while :; do
+    note="$(adb -s "$1" shell settings get global sage_uitest_own_rotation </dev/null 2>/dev/null | tr -d '\r')"
+    case "$note" in '' | null) break ;; esac
+    if [ $((SECONDS - began)) -ge "$ROTATION_LIMIT" ]; then
+      echo "${Y}warning:${Z} $1: a UI test's rotation is still to be restored — auto-rotate may come back on during the run"
+      break
+    fi
+    sleep 0.5
+  done
   adb -s "$1" shell settings put system accelerometer_rotation 0 </dev/null >/dev/null 2>&1
   adb -s "$1" shell settings put system user_rotation 0 </dev/null >/dev/null 2>&1
 }
@@ -649,6 +663,8 @@ within() {
 # The script's own tests override these timings so their timeout cases don't wait them out for real; unset,
 # they are the values a phone needs.
 PHONE_LIMIT="${SAGE_DEVICE_TEST_PHONE_LIMIT:-20}"
+# How long a phone gets, in seconds, to restore the rotation after a UI test. Well below PHONE_LIMIT.
+ROTATION_LIMIT="${SAGE_DEVICE_TEST_ROTATION_LIMIT:-5}"
 # The same for the cleanup of an interrupted run. Callers give a script about 10 before they kill it.
 INTERRUPT_LIMIT="${SAGE_DEVICE_TEST_INTERRUPT_LIMIT:-8}"
 # How often a running test is checked for started-test lines, and how long logcat gets to deliver its last
