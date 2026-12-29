@@ -112,7 +112,7 @@ guessed.
 For sage-sample, use:
 
 - App: `--app-file core/models/api/src/commonMain/kotlin/net/sigmabeta/sage/sample/models/ContentDetail.kt`
-- SAGE: `--sage-file sage/common/ui/strings/src/commonMain/kotlin/net/sigmabeta/sage/ui/strings/MapStringProvider.kt`
+- SAGE: `--sage-file sage/common/ui/strings/src/commonMain/kotlin/net/sigmabeta/sage/ui/MapStringProvider.kt`
 
 The SAGE file is in `:sage:common:ui:strings`, a long-lived UI foundation module that both
 `:apps:android` and `:apps:jvm` compile. In an `incremental-build-impact.sh` scan of `:apps:android`
