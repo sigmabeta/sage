@@ -48,6 +48,14 @@ file, a file that is not writable, or a path outside the app is a usage error.
 5. `incremental_sage`, when `--sage-file` is given: the same as `incremental_app`, on its own file.
    It settles on and edits the restored file after `incremental_app` has put its file back.
 
+On sage-sample, both incremental timings take only about 2 seconds, so small changes in them are
+hard to see.
+
+Before the untimed build the script reads the 1-minute CPU load average. During the recorded `full`
+passes only, it samples the CPU temperature and clock every 5 seconds; a pass shorter than that still
+gets a sample. A small background sampler takes the samples and is stopped when the script exits,
+including after a failed build or a signal. Its samples are averaged for the result.
+
 Each timed pass writes its output to a temporary log. One progress line per pass names the timing,
 the pass number and its seconds, for example `full pass 3/7: 15.2s`. The settling builds are not
 timed and print no progress line. If a pass fails, the log's tail is printed to stderr.
@@ -85,7 +93,7 @@ The line is `BUILD_TIMING ` followed by one JSON object:
 | `sage_commit` | string | The app's `sage/` submodule HEAD commit. Left out when run on SAGE's own checkout. |
 | `versions` | object | Tool and host versions, below. Left out when none are known. |
 | `timings` | object | Only when `status` is `ok`. One entry per timing that ran, in order: `full`, `configuration`, `incremental_app`, `incremental_sage`. The incremental entries are left out when their option is not given. |
-| `readings` | object | Flat object of reading name to number. Absent when there are no readings; the `full` timing alone emits none. |
+| `readings` | object | Flat object of reading name to number, below. Absent when there are no readings. A failed run keeps any readings it has. |
 
 `versions` holds strings, each left out when it cannot be found:
 
@@ -97,6 +105,24 @@ The line is `BUILD_TIMING ` followed by one JSON object:
 | `jdk` | The JDK version of the Gradle daemon that ran the build. |
 | `os` | `PRETTY_NAME` from `/etc/os-release`, or `sw_vers` product name and version on macOS. |
 | `kernel` | `uname -r`. |
+
+`readings` holds these numbers, each left out when the machine does not give it:
+
+| Key | Meaning | Linux | macOS |
+|---|---|---|---|
+| `cpu_load_before` | 1-minute load average before the first build. May be 0. | `/proc/loadavg`. | `sysctl -n vm.loadavg`. |
+| `cpu_temperature_c` | Mean CPU package temperature in degrees Celsius during the recorded `full` passes. | The CPU package sensor under `/sys/class/hwmon`, or an `x86_pkg_temp` thermal zone. | Not read. |
+| `cpu_clock_mhz` | Mean CPU clock in MHz during the recorded `full` passes. | The mean over all CPUs of `cpufreq/scaling_cur_freq`. | Not read. |
+
+On Linux the temperature comes from an hwmon sensor whose driver is `k10temp` (`Tdie`, then `Tctl`),
+`coretemp` (`Package id 0`) or `zenpower`. If none is usable, an `x86_pkg_temp` thermal zone is used.
+GPU, NVMe and board sensors are never used. macOS is not read for temperature or clock: `powermetrics`
+needs root, and `hw.cpufrequency` is missing on Apple silicon and is the nominal rather than the
+current clock on Intel.
+
+A missing, unreadable, empty or non-numeric value is left out, as is an impossible one: a clock of
+zero or below, a temperature of zero or below or above 150 degrees, or a negative load. A load
+average may truly be 0. A reading problem never fails the run.
 
 Each entry in `timings` is an object with `median` and `passes`. `passes` holds every pass in
 order, including the discarded warm-up passes. `median` is the median of the recorded passes: the
@@ -133,4 +159,5 @@ The scan's rows for the candidates that compile for both apps:
 `/bin/bash scripts/tests/build-timing-test.sh` tests the script with a fake Gradle wrapper and a
 throwaway git app with a real `sage/` submodule. It covers the configuration timing, order and flags
 of every call, incremental edits and restoration, failed passes, signals during and around an edit,
-usage errors and left-out timings.
+usage errors, left-out timings, the CPU readings, their Linux sensors and macOS handling, sampling
+phases, and the sampler's exit.

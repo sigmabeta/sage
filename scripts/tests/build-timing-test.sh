@@ -1238,5 +1238,303 @@ assert_result_last "macOS load failure"
 assert_not_contains "macOS load failure: no readings" "$LAST_JSON" '"readings"'
 assert_temp_clean "macOS load failure"
 
+# ============================================================================
+# 22. Temperature and clock readings, sampling and sampler lifecycle
+# ============================================================================
+R_SYS=""
+R_PROC=""
+reset_readings_dirs() {
+  R_SYS="$TMP/read-sys-fake"
+  R_PROC="$TMP/read-proc-fake"
+  rm -rf "$R_SYS" "$R_PROC"
+  mkdir -p "$R_SYS/class/hwmon" "$R_SYS/class/thermal" "$R_SYS/devices/system/cpu" "$R_PROC"
+  export BUILD_TIMING_SYS_ROOT="$R_SYS"
+  export BUILD_TIMING_PROC_ROOT="$R_PROC"
+  export FAKE_UNAME_S=Linux
+  printf '0.42 0.15 0.10 1/100 1234\n' >"$R_PROC/loadavg"
+}
+set_hwmon() { # hwmon-dir name label=value...
+  local hw="$1" name="$2" spec label val n=1
+  shift 2
+  mkdir -p "$R_SYS/class/hwmon/$hw"
+  printf '%s\n' "$name" >"$R_SYS/class/hwmon/$hw/name"
+  for spec in "$@"; do
+    label="${spec%%=*}"
+    val="${spec#*=}"
+    if [ "$label" != "-" ]; then printf '%s\n' "$label" >"$R_SYS/class/hwmon/$hw/temp${n}_label"; fi
+    if [ "$val" != "MISSING" ]; then printf '%s\n' "$val" >"$R_SYS/class/hwmon/$hw/temp${n}_input"; fi
+    n=$((n + 1))
+  done
+}
+set_thermal() { # zone type temp
+  mkdir -p "$R_SYS/class/thermal/$1"
+  printf '%s\n' "$2" >"$R_SYS/class/thermal/$1/type"
+  if [ "$3" != "MISSING" ]; then printf '%s\n' "$3" >"$R_SYS/class/thermal/$1/temp"; fi
+}
+set_cpu_freq() { # cpu khz ...
+  while [ $# -ge 2 ]; do
+    mkdir -p "$R_SYS/devices/system/cpu/cpu$1/cpufreq"
+    if [ "$2" != "MISSING" ]; then printf '%s\n' "$2" >"$R_SYS/devices/system/cpu/cpu$1/cpufreq/scaling_cur_freq"; fi
+    shift 2
+  done
+}
+run_readings_once() { # [options...] task
+  run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --discard 0 --record 1 "$@"
+}
+
+# k10temp prefers Tdie over Tctl, by label not file order; clock is the mean over CPUs.
+reset_env
+reset_readings_dirs
+set_hwmon hwmon0 k10temp "Tctl=55000" "Tdie=61000"
+set_cpu_freq 0 2000000 1 4000000
+run_readings_once :app:k10temp
+assert_rc "k10temp: run" 0
+assert_result_last "k10temp"
+assert_contains "k10temp: prefers Tdie" "$LAST_JSON" '"cpu_temperature_c":61.0'
+assert_contains "k10temp: clock mean over CPUs in MHz" "$LAST_JSON" '"cpu_clock_mhz":3000.0'
+assert_contains "k10temp: load kept too" "$LAST_JSON" '"cpu_load_before":0.42'
+assert_temp_clean "k10temp"
+
+# k10temp falls back to Tctl when Tdie is impossible.
+reset_env
+reset_readings_dirs
+set_hwmon hwmon0 k10temp "Tdie=0" "Tctl=52000"
+run_readings_once :app:k10tc
+assert_rc "k10temp Tdie zero: run" 0
+assert_result_last "k10temp Tdie zero"
+assert_contains "k10temp Tdie zero: falls back to Tctl" "$LAST_JSON" '"cpu_temperature_c":52.0'
+assert_temp_clean "k10temp Tdie zero"
+
+# coretemp uses Package id 0, not a core label.
+reset_env
+reset_readings_dirs
+set_hwmon hwmon0 coretemp "Core 0=70000" "Package id 0=65000"
+run_readings_once :app:coretemp
+assert_rc "coretemp: run" 0
+assert_result_last "coretemp"
+assert_contains "coretemp: Package id 0" "$LAST_JSON" '"cpu_temperature_c":65.0'
+assert_temp_clean "coretemp"
+
+# zenpower is accepted, with Tdie and without a label.
+reset_env
+reset_readings_dirs
+set_hwmon hwmon0 zenpower "Tdie=48000"
+run_readings_once :app:zenpower
+assert_rc "zenpower: run" 0
+assert_result_last "zenpower"
+assert_contains "zenpower: Tdie" "$LAST_JSON" '"cpu_temperature_c":48.0'
+assert_temp_clean "zenpower"
+
+reset_env
+reset_readings_dirs
+set_hwmon hwmon0 zenpower "-=49000"
+run_readings_once :app:zenpower-nolabel
+assert_rc "zenpower no label: run" 0
+assert_result_last "zenpower no label"
+assert_contains "zenpower no label: first input" "$LAST_JSON" '"cpu_temperature_c":49.0'
+assert_temp_clean "zenpower no label"
+
+# No accepted hwmon sensor: an x86_pkg_temp thermal zone is used, not acpitz.
+reset_env
+reset_readings_dirs
+set_thermal thermal_zone0 acpitz 30000
+set_thermal thermal_zone1 x86_pkg_temp 52000
+run_readings_once :app:thermal
+assert_rc "thermal zone: run" 0
+assert_result_last "thermal zone"
+assert_contains "thermal zone: x86_pkg_temp" "$LAST_JSON" '"cpu_temperature_c":52.0'
+assert_temp_clean "thermal zone"
+
+# Wrong-sensor-only machines give no temperature or clock reading.
+reset_env
+reset_readings_dirs
+set_hwmon hwmon0 nouveau "GPU=72000"
+set_hwmon hwmon1 nvme "Composite=80000"
+set_hwmon hwmon2 nct6775 "SYSTIN=45000"
+set_thermal thermal_zone0 acpitz 40000
+set_cpu_freq 0 MISSING
+run_readings_once :app:wrongsensors
+assert_rc "wrong sensors: run" 0
+assert_result_last "wrong sensors"
+assert_contains "wrong sensors: only load remains" "$LAST_JSON" '"readings":{"cpu_load_before":0.42}'
+assert_temp_clean "wrong sensors"
+
+# Missing, garbage, empty, zero, negative and above 150 degree values are left out.
+for spec in "Tdie=MISSING" "Tdie=abc" "Tdie=" "Tdie=0" "Tdie=-5000" "Tdie=151000"; do
+  reset_env
+  reset_readings_dirs
+  set_hwmon hwmon0 k10temp "$spec"
+  run_readings_once :app:badtemp
+  assert_rc "bad temp $spec: run" 0
+  assert_result_last "bad temp $spec"
+  assert_not_contains "bad temp $spec: no temperature" "$LAST_JSON" '"cpu_temperature_c"'
+  assert_temp_clean "bad temp $spec"
+done
+
+reset_env
+reset_readings_dirs
+set_hwmon hwmon0 k10temp "Tdie=150000"
+run_readings_once :app:temptop
+assert_rc "temp 150: run" 0
+assert_result_last "temp 150"
+assert_contains "temp 150: allowed" "$LAST_JSON" '"cpu_temperature_c":150.0'
+assert_temp_clean "temp 150"
+
+# Clock skips impossible per-CPU values, and is absent when none are valid.
+reset_env
+reset_readings_dirs
+set_cpu_freq 0 2000000 1 0 2 abc
+run_readings_once :app:clockskip
+assert_rc "clock skips bad CPUs: run" 0
+assert_result_last "clock skips bad CPUs"
+assert_contains "clock skips bad CPUs: valid CPU only" "$LAST_JSON" '"cpu_clock_mhz":2000.0'
+assert_temp_clean "clock skips bad CPUs"
+
+reset_env
+reset_readings_dirs
+set_cpu_freq 0 0 1 MISSING 2 abc
+run_readings_once :app:clockbad
+assert_rc "clock all bad: run" 0
+assert_result_last "clock all bad"
+assert_not_contains "clock all bad: no clock" "$LAST_JSON" '"cpu_clock_mhz"'
+assert_temp_clean "clock all bad"
+
+# macOS gives load only even if a Linux sys tree is present.
+reset_env
+reset_readings_dirs
+set_hwmon hwmon0 k10temp "Tdie=61000"
+set_cpu_freq 0 3000000
+export FAKE_UNAME_S=Darwin
+export FAKE_SYSCTL_LOADAVG="{ 0.75 0.50 0.25 1/100 999 }"
+run_readings_once :app:macread
+assert_rc "macOS readings: run" 0
+assert_result_last "macOS readings"
+assert_contains "macOS readings: load from sysctl" "$LAST_JSON" '"cpu_load_before":0.75'
+assert_not_contains "macOS readings: no temperature" "$LAST_JSON" '"cpu_temperature_c"'
+assert_not_contains "macOS readings: no clock" "$LAST_JSON" '"cpu_clock_mhz"'
+assert_temp_clean "macOS readings"
+
+# Sampling happens only in recorded full passes: mean over samples and CPUs.
+reset_env
+reset_readings_dirs
+set_hwmon hwmon0 k10temp "Tdie=0"
+set_cpu_freq 0 0 1 0
+export FAKE_GRADLE_TEMP_FILE="$R_SYS/class/hwmon/hwmon0/temp1_input"
+export FAKE_GRADLE_CPU0_FILE="$R_SYS/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"
+export FAKE_GRADLE_CPU1_FILE="$R_SYS/devices/system/cpu/cpu1/cpufreq/scaling_cur_freq"
+export FAKE_GRADLE_READINGS_TABLE="$TMP/readings-table"
+cat >"$FAKE_GRADLE_READINGS_TABLE" <<'TABLE'
+11000 1100000 1300000
+31000 2100000 3300000
+57000 3100000 4500000
+73000 4100000 5300000
+91000 5100000 6300000
+112000 6100000 7300000
+131000 7100000 8300000
+151000 8100000 9300000
+171000 9100000 10300000
+191000 10100000 11300000
+211000 11100000 12300000
+TABLE
+run_bt "$APP" /bin/bash sage/scripts/build-timing.sh --discard 1 --record 2 --app-file src/Edit.kt :app:phase
+assert_rc "phase sampling: run" 0
+assert_result_last "phase sampling"
+assert_contains "phase sampling: mean over recorded full samples and CPUs" "$LAST_JSON" '"cpu_temperature_c":44.0'
+assert_contains "phase sampling: clock mean over samples and CPUs" "$LAST_JSON" '"cpu_clock_mhz":3250.0'
+assert_temp_clean "phase sampling"
+g -C "$APP" checkout -- src/Edit.kt
+
+# A failed run still carries the readings it has.
+reset_env
+reset_readings_dirs
+set_hwmon hwmon0 k10temp "Tdie=60000"
+set_cpu_freq 0 2000000 1 4000000
+export FAKE_GRADLE_FAIL_TIMED_PASS=2
+run_readings_once :app:failread
+assert_rc "failed run readings: exit" 1
+assert_result_last "failed run readings"
+assert_contains "failed run readings: status" "$LAST_JSON" '"status":"failed"'
+assert_not_contains "failed run readings: no timings" "$LAST_JSON" '"timings"'
+assert_contains "failed run readings: load" "$LAST_JSON" '"cpu_load_before":0.42'
+assert_contains "failed run readings: temperature" "$LAST_JSON" '"cpu_temperature_c":60.0'
+assert_contains "failed run readings: clock" "$LAST_JSON" '"cpu_clock_mhz":3000.0'
+assert_temp_clean "failed run readings"
+
+# The sampler does not outlive the script after success, failure or SIGTERM.
+sampler_running() {
+  if command -v pgrep >/dev/null 2>&1; then
+    pgrep -f "sleep 37.5" >/dev/null 2>&1
+  else
+    ps -axo command= 2>/dev/null | grep -F "sleep 37.5" | grep -v grep >/dev/null 2>&1
+  fi
+}
+
+reset_env
+reset_readings_dirs
+set_hwmon hwmon0 k10temp "Tdie=60000"
+export BUILD_TIMING_SAMPLE_INTERVAL=37.5
+run_readings_once :app:samplersuccess
+assert_rc "sampler after success: run" 0
+if sampler_running; then bad "sampler after success: still running"; else ok; fi
+assert_temp_clean "sampler after success"
+rm -f "$R_SYS/class/hwmon/hwmon0/temp1_input" 2>/dev/null || true
+
+reset_env
+reset_readings_dirs
+set_hwmon hwmon0 k10temp "Tdie=60000"
+export BUILD_TIMING_SAMPLE_INTERVAL=37.5
+export FAKE_GRADLE_FAIL_TIMED_PASS=2
+run_readings_once :app:samplerfail
+assert_rc "sampler after failure: exit" 1
+if sampler_running; then bad "sampler after failure: still running"; else ok; fi
+assert_temp_clean "sampler after failure"
+
+reset_env
+reset_readings_dirs
+set_hwmon hwmon0 k10temp "Tdie=60000"
+export BUILD_TIMING_SAMPLE_INTERVAL=37.5
+export FAKE_GRADLE_HANG_TIMED=1
+export FAKE_GRADLE_HANG_PASS=1
+export FAKE_GRADLE_STARTED_MARKER="$TMP/started.marker"
+export FAKE_GRADLE_PID_FILE="$TMP/gradle.pid"
+rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
+: >"$TMP/sig.out"
+: >"$TMP/sig.err"
+set -m
+(cd "$APP" && exec /bin/bash sage/scripts/build-timing.sh --discard 0 --record 1 :app:samplersig) >"$TMP/sig.out" 2>"$TMP/sig.err" </dev/null &
+spid=$!
+set +m
+i=0
+while [ ! -f "$FAKE_GRADLE_STARTED_MARKER" ] && [ "$i" -lt 100 ]; do sleep 0.05; i=$((i + 1)); done
+if [ -f "$FAKE_GRADLE_STARTED_MARKER" ]; then ok; else bad "sampler after SIGTERM: pass did not start"; fi
+gpid="$(cat "$FAKE_GRADLE_PID_FILE" 2>/dev/null || true)"
+kill -TERM "$spid" 2>/dev/null || true
+i=0
+while kill -0 "$spid" 2>/dev/null && [ "$i" -lt 120 ]; do sleep 0.05; i=$((i + 1)); done
+if kill -0 "$spid" 2>/dev/null; then
+  kill -KILL "$spid" 2>/dev/null || true
+  wait "$spid" 2>/dev/null || true
+  bad "sampler after SIGTERM: script did not exit"
+  RC=999
+else
+  wait "$spid"
+  RC=$?
+fi
+OUT="$(cat "$TMP/sig.out")"
+ERR="$(cat "$TMP/sig.err")"
+assert_rc "sampler after SIGTERM" 143
+assert_result_last "sampler after SIGTERM"
+assert_contains "sampler after SIGTERM: failed" "$LAST_JSON" '"status":"failed"'
+assert_contains "sampler after SIGTERM: keeps readings" "$LAST_JSON" '"cpu_temperature_c":60.0'
+if sampler_running; then bad "sampler after SIGTERM: still running"; else ok; fi
+if [ -n "$gpid" ] && kill -0 "$gpid" 2>/dev/null; then
+  bad "sampler after SIGTERM: Gradle process still running"
+  kill -KILL "$gpid" 2>/dev/null || true
+else
+  ok
+fi
+assert_temp_clean "sampler after SIGTERM"
+rm -f "$FAKE_GRADLE_STARTED_MARKER" "$FAKE_GRADLE_PID_FILE"
+
 echo "bash ${BASH_VERSION}: $PASSED passed, $FAILED failed"
 [ "$FAILED" -eq 0 ]

@@ -25,6 +25,8 @@
 #                        app's root. The file is restored after the timing.
 #   -h | --help          Show this help.
 #
+# Environment (for tests): BUILD_TIMING_SYS_ROOT and BUILD_TIMING_PROC_ROOT replace /sys and /proc.
+#
 # Exit status: 0 success; 1 build failure; 2 usage error; 129/130/143 interrupted.
 #
 set -uo pipefail
@@ -32,6 +34,7 @@ set -m
 export LC_ALL=C
 SYS_ROOT="${BUILD_TIMING_SYS_ROOT:-/sys}"
 PROC_ROOT="${BUILD_TIMING_PROC_ROOT:-/proc}"
+SAMPLE_INTERVAL="${BUILD_TIMING_SAMPLE_INTERVAL:-5}"
 
 usage_error() {
   echo "error: $*" >&2
@@ -198,6 +201,10 @@ V_KERNEL=""
 CPU_LOAD_BEFORE=""
 CPU_TEMP_C=""
 CPU_CLOCK_MHZ=""
+TEMP_SAMPLES_FILE=""
+CLOCK_SAMPLES_FILE=""
+SAMPLER_PID=""
+SAMPLER_STOP_FILE=""
 
 ignore_shutdown_signals() {
   trap '' INT TERM HUP 2>/dev/null || true
@@ -240,6 +247,7 @@ remove_tmp_dir() {
 
 cleanup() {
   ignore_shutdown_signals
+  stop_sampler
   if [ "${RESTORE_FAILED:-0}" -eq 0 ]; then
     restore_active || true
   fi
@@ -408,6 +416,174 @@ detect_cpu_load() {
 }
 detect_cpu_load
 
+read_trimmed() { # file -> trimmed first line
+  local file="$1" line=""
+  [ -r "$file" ] || return 1
+  { IFS= read -r line <"$file" || [ -n "$line" ]; } 2>/dev/null || return 1
+  line="${line%$'\r'}"
+  line="${line#"${line%%[![:space:]]*}"}"
+  line="${line%"${line##*[![:space:]]}"}"
+  [ -n "$line" ] || return 1
+  printf '%s' "$line"
+}
+
+valid_temp_milli() {
+  case "$1" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  [ "${#1}" -le 9 ] || return 1
+  [ "$((10#$1))" -gt 0 ] && [ "$((10#$1))" -le 150000 ]
+}
+
+valid_freq_khz() {
+  case "$1" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  [ "${#1}" -le 12 ] || return 1
+  [ "$((10#$1))" -gt 0 ]
+}
+
+hwmon_has_labels() {
+  local lf
+  for lf in "$1"/temp*_label; do
+    [ -f "$lf" ] && return 0
+  done
+  return 1
+}
+
+read_hwmon_input() { # hwmon-dir label ("" for first input)
+  local d="$1" want="$2" lf f lbl val
+  if [ -n "$want" ]; then
+    for lf in "$d"/temp*_label; do
+      [ -f "$lf" ] || continue
+      lbl="$(read_trimmed "$lf" 2>/dev/null)" || continue
+      [ "$lbl" = "$want" ] || continue
+      f="${lf%_label}_input"
+      val="$(read_trimmed "$f" 2>/dev/null)" || continue
+      if valid_temp_milli "$val"; then printf '%s' "$val"; return 0; fi
+    done
+    return 1
+  fi
+  for f in "$d"/temp*_input; do
+    [ -f "$f" ] || continue
+    val="$(read_trimmed "$f" 2>/dev/null)" || continue
+    if valid_temp_milli "$val"; then printf '%s' "$val"; return 0; fi
+  done
+  return 1
+}
+
+read_cpu_temp_milli() {
+  local d name val z type
+  for d in "$SYS_ROOT"/class/hwmon/hwmon*; do
+    [ -d "$d" ] || continue
+    name="$(read_trimmed "$d/name" 2>/dev/null)" || continue
+    case "$name" in
+      k10temp|zenpower)
+        val="$(read_hwmon_input "$d" Tdie 2>/dev/null)" && { printf '%s' "$val"; return 0; }
+        val="$(read_hwmon_input "$d" Tctl 2>/dev/null)" && { printf '%s' "$val"; return 0; }
+        if ! hwmon_has_labels "$d"; then
+          val="$(read_hwmon_input "$d" "" 2>/dev/null)" && { printf '%s' "$val"; return 0; }
+        fi
+        ;;
+      coretemp)
+        val="$(read_hwmon_input "$d" "Package id 0" 2>/dev/null)" && { printf '%s' "$val"; return 0; }
+        ;;
+    esac
+  done
+  for z in "$SYS_ROOT"/class/thermal/thermal_zone*; do
+    [ -d "$z" ] || continue
+    type="$(read_trimmed "$z/type" 2>/dev/null)" || continue
+    [ "$type" = "x86_pkg_temp" ] || continue
+    val="$(read_trimmed "$z/temp" 2>/dev/null)" || continue
+    if valid_temp_milli "$val"; then printf '%s' "$val"; return 0; fi
+  done
+  return 1
+}
+
+sample_temp() {
+  [ -n "${TEMP_SAMPLES_FILE:-}" ] || return 0
+  local val
+  val="$(read_cpu_temp_milli 2>/dev/null)" || return 0
+  [ -n "$val" ] || return 0
+  printf '%s\n' "$val" >>"$TEMP_SAMPLES_FILE" 2>/dev/null || true
+}
+
+sample_clock() {
+  [ -n "${CLOCK_SAMPLES_FILE:-}" ] || return 0
+  local f val any=0
+  for f in "$SYS_ROOT"/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq; do
+    [ -r "$f" ] || continue
+    val="$(read_trimmed "$f" 2>/dev/null)" || continue
+    if valid_freq_khz "$val"; then
+      printf '%s\n' "$val" >>"$CLOCK_SAMPLES_FILE" 2>/dev/null || true
+      any=1
+    fi
+  done
+  if [ "$any" -eq 0 ]; then
+    for f in "$SYS_ROOT"/devices/system/cpu/cpufreq/policy*/scaling_cur_freq; do
+      [ -r "$f" ] || continue
+      val="$(read_trimmed "$f" 2>/dev/null)" || continue
+      if valid_freq_khz "$val"; then
+        printf '%s\n' "$val" >>"$CLOCK_SAMPLES_FILE" 2>/dev/null || true
+      fi
+    done
+  fi
+}
+
+start_sampler() {
+  [ "${UNAME_S:-}" = Linux ] || return 0
+  [ -n "${TEMP_SAMPLES_FILE:-}" ] || return 0
+  local stop="$TMP_DIR/sampler.stop"
+  SAMPLER_STOP_FILE="$stop"
+  rm -f "$stop"
+  sample_temp
+  sample_clock
+  (
+    sp=""
+    trap 'if [ -n "$sp" ]; then kill -TERM "$sp" 2>/dev/null || true; fi; exit 0' TERM INT HUP
+    while [ ! -f "$stop" ]; do
+      sleep "$SAMPLE_INTERVAL" &
+      sp=$!
+      wait "$sp" 2>/dev/null || true
+      sp=""
+      [ -f "$stop" ] && break
+      sample_temp
+      sample_clock
+    done
+  ) &
+  SAMPLER_PID=$!
+}
+
+stop_sampler() {
+  local pid="${SAMPLER_PID:-}" i=0
+  [ -n "$pid" ] || return 0
+  if [ -n "${SAMPLER_STOP_FILE:-}" ]; then : >"$SAMPLER_STOP_FILE" 2>/dev/null || true; fi
+  kill -TERM -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+  while { kill -0 "$pid" 2>/dev/null || kill -0 -"$pid" 2>/dev/null; } && [ "$i" -lt 40 ]; do
+    sleep 0.05
+    i=$((i + 1))
+  done
+  if kill -0 "$pid" 2>/dev/null || kill -0 -"$pid" 2>/dev/null; then
+    kill -KILL -"$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+  fi
+  wait "$pid" 2>/dev/null || true
+  SAMPLER_PID=""
+  SAMPLER_STOP_FILE=""
+}
+
+resolve_cpu_readings() {
+  local mean
+  [ "${UNAME_S:-}" = Linux ] || return 0
+  if [ -z "$CPU_TEMP_C" ] && [ -n "${TEMP_SAMPLES_FILE:-}" ] && [ -s "$TEMP_SAMPLES_FILE" ]; then
+    mean="$(awk '{ s += $1; n++ } END { if (n == 0) exit 1; printf "%.1f", s / 1000 / n }' "$TEMP_SAMPLES_FILE" 2>/dev/null)" || mean=""
+    [ -n "$mean" ] && CPU_TEMP_C="$mean"
+  fi
+  if [ -z "$CPU_CLOCK_MHZ" ] && [ -n "${CLOCK_SAMPLES_FILE:-}" ] && [ -s "$CLOCK_SAMPLES_FILE" ]; then
+    mean="$(awk '{ s += $1; n++ } END { if (n == 0) exit 1; printf "%.1f", s / 1000 / n }' "$CLOCK_SAMPLES_FILE" 2>/dev/null)" || mean=""
+    [ -n "$mean" ] && CPU_CLOCK_MHZ="$mean"
+  fi
+}
+
 parse_build_versions() {
   [ -n "${VERSIONS_FILE:-}" ] && [ -s "$VERSIONS_FILE" ] || return 0
   local k v
@@ -423,6 +599,8 @@ parse_build_versions() {
 # --- result ------------------------------------------------------------------------------------
 emit_result() {
   parse_build_versions
+  stop_sampler
+  resolve_cpu_readings
   local now secs json tasks_json vpairs piece i rpairs
   now="$(date +%s 2>/dev/null || echo "$START_EPOCH")"
   secs=$((now - START_EPOCH))
@@ -477,6 +655,7 @@ emit_result() {
 
 finish_ok() {
   ignore_shutdown_signals
+  stop_sampler
   if [ "${RESTORE_FAILED:-0}" -eq 0 ]; then
     restore_active || true
   fi
@@ -485,6 +664,8 @@ finish_ok() {
     return
   fi
   parse_build_versions
+  stop_sampler
+  resolve_cpu_readings
   remove_tmp_dir
   RESULT_PRINTED=1
   STATUS=ok
@@ -496,6 +677,7 @@ finish_ok() {
 fail_run() { # reason exit-code
   local reason="$1" code="$2"
   ignore_shutdown_signals
+  stop_sampler
   if [ "${RESTORE_FAILED:-0}" -eq 0 ]; then
     restore_active || true
   fi
@@ -503,6 +685,8 @@ fail_run() { # reason exit-code
     code=1
   fi
   parse_build_versions
+  stop_sampler
+  resolve_cpu_readings
   remove_tmp_dir
   if [ "$RESULT_PRINTED" -eq 0 ]; then
     RESULT_PRINTED=1
@@ -546,6 +730,10 @@ trap 'cleanup' EXIT
 # --- temp files and Gradle version init script -------------------------------------------------
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/sage-build-timing.XXXXXX")" || fail_run "cannot create temp directory" 1
 VERSIONS_FILE="$TMP_DIR/versions.txt"
+TEMP_SAMPLES_FILE="$TMP_DIR/cpu_temp.samples"
+CLOCK_SAMPLES_FILE="$TMP_DIR/cpu_clock.samples"
+: >"$TEMP_SAMPLES_FILE"
+: >"$CLOCK_SAMPLES_FILE"
 INIT_SCRIPT="$TMP_DIR/versions.init.gradle"
 esc_path="$(printf '%s' "$VERSIONS_FILE" | sed "s/\\\\/\\\\\\\\/g; s/'/\\\\'/g")"
 {
@@ -628,7 +816,7 @@ time_passes() {
   local label="$1"
   shift
   local total=$((DISCARD + RECORD))
-  local pass=1 rc secs log median nrec=0
+  local pass=1 rc secs log median nrec=0 sample_pass=0
   local csv=""
   local recorded=()
   log="$TMP_DIR/$label.log"
@@ -636,7 +824,15 @@ time_passes() {
     if [ -n "${EDIT_FILE:-}" ]; then
       append_probe "$EDIT_FILE" "$label"
     fi
+    sample_pass=0
+    if [ "$label" = full ] && [ "$pass" -gt "$DISCARD" ]; then
+      sample_pass=1
+      start_sampler
+    fi
     run_timed_pass "$log" "$@"
+    if [ "$sample_pass" -eq 1 ]; then
+      stop_sampler
+    fi
     rc=$RUN_RC
     secs=$RUN_SECS
     if [ "$rc" -ne 0 ]; then
