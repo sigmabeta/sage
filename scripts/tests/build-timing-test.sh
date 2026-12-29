@@ -39,6 +39,10 @@ TMPDIR="$TMP/sys-tmp"
 mkdir -p "$TMPDIR"
 export TMPDIR
 
+# A real run gives Gradle 2 seconds to end on SIGTERM before SIGKILL; the same bound at a fifth of
+# the time keeps the two TERM-ignoring cases from waiting it out in real time.
+export SAGE_BUILD_TIMING_TEST_STOP_TICKS=4
+
 PASSED=0
 FAILED=0
 ok() { PASSED=$((PASSED + 1)); }

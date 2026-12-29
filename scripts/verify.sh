@@ -92,20 +92,76 @@ verify_unit_tests() {
 # shell-test: every script test in the repo (scripts/tests/*.sh, and scripts/test/*.sh under any
 # module, e.g. perfbench's), each of which must report a non-zero pass count; then the Gradle task
 # that wires perfbench's script test into `check`.
+# The test scripts are independent; a few run side by side and their output is reported in name
+# order. Each starts with the stop signals at their defaults, as it did when run in the foreground.
 verify_shell_tests() {
-  local t out passed ran=0 rc=0
-  while IFS= read -r t; do
+  local t trc passed ran=0 rc=0 i n jobs tmp any reaped j
+  local -a tests slot_pid
+  tests=(); n=0
+  while IFS= read -r t; do tests[$n]="$t"; n=$((n + 1)); done \
+    < <(find . -path ./.git -prune -o \( -path '*/scripts/tests/*-test.sh' -o -path '*/scripts/test/*-test.sh' -o -path './scripts/app-test/*-test.sh' \) -type f -print | grep -v '/build/' | sort)
+  slot_pid=()
+  if [ "$n" -eq 0 ]; then echo "error: no shell test found" >&2; return 1; fi
+  jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"
+  case "$jobs" in '' | *[!0-9]*) jobs=1 ;; esac
+  [ "$jobs" -ge 1 ] || jobs=1
+  [ "$jobs" -le 4 ] || jobs=4
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/verify-shell-tests.XXXXXX")" || { echo "error: cannot make a temp directory" >&2; return 1; }
+  j=0
+  while [ "$j" -lt "$jobs" ]; do slot_pid[$j]=""; j=$((j + 1)); done
+  i=0; any=0
+  while [ "$i" -lt "$n" ] || [ "$any" = 1 ]; do
+    j=0
+    while [ "$j" -lt "$jobs" ]; do
+      if [ -z "${slot_pid[$j]}" ] && [ "$i" -lt "$n" ]; then
+        # A background job starts with SIGINT and SIGQUIT ignored; reset the stop signals so a test
+        # that checks signal handling runs as it did in the foreground.
+        ( perl -e '$SIG{$_} = "DEFAULT" for split " ", shift; exec @ARGV; die "exec: $!\n"' \
+            "HUP INT QUIT PIPE ALRM TERM USR1 USR2" /bin/bash "${tests[$i]}" >"$tmp/$i.out" 2>&1
+          echo $? >"$tmp/$i.rc" ) &
+        slot_pid[$j]=$!
+        i=$((i + 1))
+      fi
+      j=$((j + 1))
+    done
+    any=0; reaped=0
+    j=0
+    while [ "$j" -lt "$jobs" ]; do
+      if [ -n "${slot_pid[$j]}" ]; then
+        if kill -0 "${slot_pid[$j]}" 2>/dev/null; then
+          any=1
+        else
+          wait "${slot_pid[$j]}" 2>/dev/null || true
+          slot_pid[$j]=""
+          reaped=1
+        fi
+      fi
+      j=$((j + 1))
+    done
+    [ "$reaped" -eq 1 ] || [ "$any" -eq 0 ] || sleep 0.05
+  done
+  i=0
+  while [ "$i" -lt "$n" ]; do
+    t="${tests[$i]}"
     echo "== $t"
-    out="$(/bin/bash "$t" 2>&1)" || { printf '%s\n' "$out"; echo "error: $t failed" >&2; rc=1; continue; }
-    printf '%s\n' "$out" | tail -3
-    passed="$(printf '%s\n' "$out" | sed -n 's/.*: \([0-9][0-9]*\) passed, 0 failed.*/\1/p' | tail -1)"
-    if [ -z "$passed" ] || [ "$passed" -le 0 ]; then
-      echo "error: $t did not report any passing test" >&2
+    trc=1
+    [ ! -f "$tmp/$i.rc" ] || trc="$(cat "$tmp/$i.rc")"
+    if [ "$trc" -ne 0 ]; then
+      cat "$tmp/$i.out"
+      echo "error: $t failed" >&2
       rc=1
+    else
+      tail -3 "$tmp/$i.out"
+      passed="$(sed -n 's/.*: \([0-9][0-9]*\) passed, 0 failed.*/\1/p' "$tmp/$i.out" | tail -1)"
+      if [ -z "$passed" ] || [ "$passed" -le 0 ]; then
+        echo "error: $t did not report any passing test" >&2
+        rc=1
+      fi
     fi
     ran=$((ran + 1))
-  done < <(find . -path ./.git -prune -o \( -path '*/scripts/tests/*-test.sh' -o -path '*/scripts/test/*-test.sh' -o -path './scripts/app-test/*-test.sh' \) -type f -print | grep -v '/build/' | sort)
-  if [ "$ran" -eq 0 ] && [ "$rc" -eq 0 ]; then echo "error: no shell test found" >&2; rc=1; fi
+    i=$((i + 1))
+  done
+  rm -rf "$tmp"
   echo "shell tests run: $ran"
   "$VERIFY_GRADLE" deviceScriptTest "${VERIFY_GRADLE_FLAGS[@]}" || rc=1
   return "$rc"

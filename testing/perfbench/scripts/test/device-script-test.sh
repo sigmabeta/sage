@@ -26,6 +26,13 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 TMP="$(cd "$TMP" && pwd)"
 
+# Run the harness's real-time waits at the shortest length that keeps their bounds meaningful here, so
+# the timeout cases don't wait 8 or 20 seconds each. The defaults a real phone gets are unchanged.
+export SAGE_DEVICE_TEST_POLL_INTERVAL=0.05
+export SAGE_DEVICE_TEST_LOGCAT_SETTLE=0.05
+export SAGE_DEVICE_TEST_PHONE_LIMIT=4
+export SAGE_DEVICE_TEST_INTERRUPT_LIMIT=4
+
 PASSED=0
 FAILED=0
 ok() { PASSED=$((PASSED + 1)); }

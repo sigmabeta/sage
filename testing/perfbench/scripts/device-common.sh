@@ -631,9 +631,15 @@ within() {
 }
 
 # How long, in seconds, a question to the phone or the cleanup after a run may take before it is given up on.
-PHONE_LIMIT=20
+# The script's own tests override these timings so their timeout cases don't wait them out for real; unset,
+# they are the values a phone needs.
+PHONE_LIMIT="${SAGE_DEVICE_TEST_PHONE_LIMIT:-20}"
 # The same for the cleanup of an interrupted run. Callers give a script about 10 before they kill it.
-INTERRUPT_LIMIT=8
+INTERRUPT_LIMIT="${SAGE_DEVICE_TEST_INTERRUPT_LIMIT:-8}"
+# How often a running test is checked for started-test lines, and how long logcat gets to deliver its last
+# lines after the pull. Same test-only overrides.
+POLL_INTERVAL="${SAGE_DEVICE_TEST_POLL_INTERVAL:-2}"
+LOGCAT_SETTLE="${SAGE_DEVICE_TEST_LOGCAT_SETTLE:-1}"
 
 # Leaves the phone without this run's apps; $1 is not empty when the tests were cut short or failed. Those may
 # have left their tracing running, and uninstalling the apps doesn't end it.
@@ -765,7 +771,7 @@ run_tests_on_phone() {
   pid=$!
   # Name each test as it starts: an axis can take long, and a caller may take silence for a hang.
   while kill -0 "$pid" 2>/dev/null; do
-    sleep 2 &
+    sleep "$POLL_INTERVAL" &
     wait $!
     while IFS= read -r name; do
       [ -n "$name" ] || continue
@@ -781,7 +787,7 @@ run_tests_on_phone() {
   on_phone pull "$phone_out" "$RUN_DIR/additional-output" ||
     PULL_NOTE="could not pull the tests' output from the phone: $(phone_error)"
   # Let the last log lines arrive before the reader goes.
-  sleep 1 &
+  sleep "$LOGCAT_SETTLE" &
   wait $!
   kill "$logcat_pid" 2>/dev/null
   wait "$logcat_pid" 2>/dev/null
