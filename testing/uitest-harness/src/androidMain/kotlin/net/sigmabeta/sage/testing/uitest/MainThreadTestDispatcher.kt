@@ -18,7 +18,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resume
 
 /**
- * Runs a scene's coroutines on the main thread, in the order the desktop's unconfined dispatcher runs them.
+ * Runs a scene's coroutines on the main thread, in the order the desktop's `UiThreadTestDispatcher` runs them.
  *
  * - Resumed on the main thread while no coroutine is running in place there: at once, before the resuming
  *   call returns.
@@ -37,7 +37,8 @@ import kotlin.coroutines.resume
  *   straight on when nothing is waiting.
  * - What waited for the same frame resumes as one batch, before anything that those coroutines resume.
  *
- * An effect that only yields also holds back what another thread resumed, which waits in the main looper.
+ * As on the desktop, an effect that only yields holds back what another thread resumed, which waits in the main
+ * looper.
  *
  * Compose takes its clock from the scene's dispatcher, so it accepts only a [TestDispatcher], whose
  * constructor is internal to kotlinx.coroutines. The README lists all this relies on in kotlinx.coroutines,
