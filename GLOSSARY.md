@@ -36,8 +36,9 @@ has no user to ask, so it has none.
 _Avoid_: opt-in, tracking permission
 
 **Reporting build**:
-A build given somewhere to send **Telemetry**: a release, a nightly or a deployment. Every other
-build is silent.
+A release or nightly build (as [App versioning](docs/app-versioning.md) defines them) that was given
+somewhere to send **Telemetry**. A dev build, and any version that is neither a release nor a
+nightly, is silent even with an endpoint.
 _Avoid_: production build, telemetry build
 
 **Server metrics**:

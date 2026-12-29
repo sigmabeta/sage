@@ -131,8 +131,8 @@ name, the function if known, and the offset in it.
 - **The first launch sends nothing.** It sets the marker (`telemetry.crash.reported_through_ms`), so crashes
   from before the app had Telemetry stay on the device.
 - **A build that doesn't report still writes crash files, and Android still records its exits.** It can share both,
-  and its storage, with a Reporting build: a desktop app run from its sources, or a One-off Build that a Nightly
-  replaces. Those crashes aren't the Reporting build's, so the silent build's drain clears every source's marker, and
+  and its storage, with a Reporting build: a dev build, a malformed version, a build with no endpoint, or a One-off
+  Build that a Nightly replaces. Those crashes aren't the Reporting build's, so the silent build's drain clears every source's marker, and
   the next Reporting launch counts as the first. So run the drain in every build. Three consequences:
   - a real crash of the Reporting build that it had not sent yet is lost;
   - a silent run that ends before its drain has cleared the markers leaves them as they were. If it crashed, the next

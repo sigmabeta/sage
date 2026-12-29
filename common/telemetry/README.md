@@ -12,7 +12,7 @@ text leaves the device. See
 
 | File | What it is |
 | --- | --- |
-| `Telemetry.kt` | `interface Telemetry`: `recordAppOpen`, `recordScreenView(destination)`, `recordError(operation)`, `recordCrash(crash)`, `recordSearch(resultCount, destination)`, `recordAction(action, detail)` and `record(event)` for the app's own Events. Every path checks consent, returns at once and never throws. `recordError` and `recordCrash` return whether the Event was recorded: not with consent off or in a silent build. `isReporting` says whether this is a Reporting build. A destination is sent as its simple class name only, so [give each screen its own class](#screens). |
+| `Telemetry.kt` | `interface Telemetry`: `recordAppOpen`, `recordScreenView(destination)`, `recordError(operation)`, `recordCrash(crash)`, `recordSearch(resultCount, destination)`, `recordAction(action, detail)` and `record(event)` for the app's own Events. Every path checks consent, returns at once and never throws. `recordError` and `recordCrash` return whether the Event was recorded: not with consent off or in a silent build. `isReporting` says whether this is a Reporting build: a release or nightly version with an endpoint. A destination is sent as its simple class name only, so [give each screen its own class](#screens). |
 | `ScreenViewRecorder.kt` | Records the screens a navigation shell settles on; [use it in a shell](#screens). |
 | `TelemetryAction.kt` | `interface TelemetryAction`, implemented by the app's enum of allowed actions. `recordAction` accepts only enum entries. |
 | `TelemetryDetail.kt` | An action's detail. `TelemetryDetail.of(…)` takes enums and booleans and nothing else: `album`, `on`, `kind=album`, `large_font=on`. |
@@ -20,11 +20,11 @@ text leaves the device. See
 | `StorageTelemetryConsent.kt` | The stored choice, under `setting.telemetry.enabled`. On by default, but reads as off until the stored value has loaded, and if it can't be read. The last choice wins, on disk too, even if saves land late or out of order; where storage can't say who wrote a value, off wins. |
 | `InstallIdStore.kt` | The Install id: a random UUID made on first read and kept under `telemetry.install_id`. Android's backup can restore it on another device, which then has the same id; an app that allows backup should say so on its privacy page. |
 | `TelemetrySession.kt` | This launch's Session id, in memory only. |
-| `TelemetryEndpoint.kt` | The collector's URL and write token. A blank URL turns reporting off; `toString()` hides the token. |
+| `TelemetryEndpoint.kt` | The collector's URL and write token. A blank URL turns reporting off, and a dev or malformed version sends nothing even with one; `toString()` hides the token. |
 | `androidTelemetryEndpoint(context)`, `browserTelemetryEndpoint()`, `serverTelemetryEndpoint(environment)` | Read the endpoint the build or the server was given; blank when it was given none. They never throw and log nothing. |
 | `TelemetryResourceAttributes.kt` | `TelemetryPlatform` (`android`, `desktop`, `web`, `server`) and `TelemetryDevice`. They are sent with every Event as `session.id`, `app.platform`, `os.version`, `device.model.identifier`, `device.abi` and `telemetry.schema_version`; a blank fact is sent as `unknown`. |
 | `androidTelemetryDevice()`, `jvmTelemetryDevice(platform)`, `browserTelemetryDevice()` | The device facts, one function per platform source set. |
-| `TelemetryReporter.kt` | One launch's reporter. `telemetry` and `analytics` are usable at once; `start()` waits for the Install id and the stored consent, records `app_open` (never on a `SERVER`) and starts sending. |
+| `TelemetryReporter.kt` | One launch's reporter. `telemetry` and `analytics` are usable at once; `start()` waits for the Install id and the stored consent, records `app_open` (never on a `SERVER`) and starts sending. It reports only when the version in `AppInfo` is a release or nightly ([`:common:appinfo`'s `appVersionKind`](../appinfo/README.md#contents)) and an endpoint was configured; otherwise it is inert and `start()` logs once at INFO why nothing is sent, touching no queue, Install id or consent. |
 | `TelemetryErrorForwarder.kt` | Turns errors a logger records into `error` Events that carry only the logger's tag: once per tag, at most 20 per Session (an error dropped for consent counts for neither), and nothing for an error logged while another is being recorded. |
 | `TelemetryCrash.kt` | What a `crash` Event says: exception type (or signal, or `ANR`), thread, stack, recent errors' tags, and when it happened. |
 | `TelemetryCrashFields.kt` | Reduces a crash to those fields: a stack has frames and types only, and what can't be told from a message is dropped. Script URLs keep only the file name; server names are taken out of thread names. |
@@ -104,7 +104,8 @@ but `release`. Then read it with the platform's function:
 | Browser | `sageJsApp { telemetryEndpoint = true }`, and the script tag in `index.html` | `browserTelemetryEndpoint()` |
 | Server | none: `SAGE_TELEMETRY_URL` and `SAGE_TELEMETRY_TOKEN` where it runs | `serverTelemetryEndpoint(System::getenv)` |
 
-All four are blank, and the app silent, when nothing was given. The URL is used as written, so give the whole path, without
+All four are blank, and the app silent, when nothing was given. A dev build, or any version that is neither a release
+nor a nightly, is silent even when an endpoint was given. The URL is used as written, so give the whole path, without
 a slash at the end: `https://collector.example.com/v1/logs`.
 
 ### 3. The graph
@@ -301,6 +302,13 @@ lines it lost, and any that looks exactly like a frame is sent.
 
 ## Rules to know
 
+- **Only release and nightly builds report.** The decision is in `TelemetryReporter`, from
+  `AppInfo.versionName`'s kind ([`appVersionKind`](../appinfo/README.md#contents)), on every platform
+  including servers, not from `isDebug`, the build type or the endpoint. A dev build (`0.0.0-dev`) or a
+  malformed version with an endpoint creates no queue file, makes no request and records nothing; `start()`
+  logs one INFO line saying why. It leaves the Install id, stored consent and any queue from an earlier
+  reporting build untouched. Its crash drain treats it as silent and clears the markers, so a later build
+  cannot send crashes from the dev session.
 - **Before consent has loaded, consent is off.** What is recorded in that moment is dropped, not held.
   A stored opt-out therefore never sends anything, `app_open` included. It can also lose the first `screen_view`, which
   `ScreenViewRecorder` prevents by waiting.
@@ -383,7 +391,8 @@ another way must keep the file of each release itself.
   `api`, in public signatures), `:common:di`; on Android `:android:logging` (`api`), whose
   `AndroidHatchet` the Android logger extends
 - **Tests:** `commonTest` pins the Events, the whole `app_open` request, the storage keys, consent
-  loading, the flush intervals, the screen recorder, server behaviour, error forwarding, crashes and the graph bindings, using Ktor's mock engine and
+  loading, the version gate on every platform, the flush intervals, the screen recorder, server behaviour, error
+  forwarding, crashes and the graph bindings, using Ktor's mock engine and
   okio's `FakeFileSystem`; `jvmTest` and `androidHostTest` pin the loggers' tags, `jsTest` the browser listeners, and all three their platform's endpoint reader, on
   the text the plugins write. Reading the Android asset itself needs a device and has no test. Run them with
   `./gradlew :common:telemetry:check`, and with `-Psage.js=true :common:telemetry:jsTest` for JS.

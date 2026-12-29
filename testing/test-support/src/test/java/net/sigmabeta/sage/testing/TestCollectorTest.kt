@@ -150,7 +150,7 @@ class TestCollectorTest {
             consent = FakeTelemetryConsent(),
             appInfo = AppInfo(
                 isDebug = false,
-                versionName = "1",
+                versionName = "1.0.0",
                 versionCode = 1,
                 buildTimeMs = null,
                 buildBranch = "main",

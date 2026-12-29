@@ -264,9 +264,9 @@ would not work, because a scheduled run does not set it. See [Pages](#pages).
 
 ### Passing the Telemetry endpoint
 
-An app that turns on [`telemetryEndpoint`](convention-plugins.md#telemetry-endpoint) sends Telemetry only from builds
-given both variables. Set them on the Gradle step that builds what people install, in the release workflow's `build` job
-and the nightly workflow's `build` job:
+An app that turns on [`telemetryEndpoint`](convention-plugins.md#telemetry-endpoint) sends Telemetry only from release
+and nightly builds given both variables; a dev build sends nothing even with them. Set them on the Gradle step that
+builds what people install, in the release workflow's `build` job and the nightly workflow's `build` job:
 
 ```yaml
       - run: ./gradlew :apps:android:collectReleaseApks

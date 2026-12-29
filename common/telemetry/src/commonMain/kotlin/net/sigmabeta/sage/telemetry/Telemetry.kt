@@ -11,8 +11,9 @@ import net.sigmabeta.sage.analytics.http.TelemetryEvent
  */
 interface Telemetry {
     /**
-     * Whether this is a **Reporting build**: one with a [TelemetryEndpoint]. In any other every call here records
-     * nothing. It doesn't change while the app runs, and it says nothing about consent.
+     * Whether this is a **Reporting build**: a release or nightly build with a [TelemetryEndpoint]. In any other,
+     * dev or malformed versions included, every call here records nothing. It doesn't change while the app runs,
+     * and it says nothing about consent.
      */
     val isReporting: Boolean
 

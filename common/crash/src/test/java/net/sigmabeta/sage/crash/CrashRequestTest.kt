@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
@@ -60,10 +61,6 @@ object SampleBindings {
     fun provideHatchet(): Hatchet = RecordingHatchet(
         RecentErrors().apply { add(HatchetError(100L, tag = "Importer", thread = "io", message = SECRET_TEXT)) },
     )
-
-    @Provides
-    fun provideAppInfo(): AppInfo =
-        AppInfo(isDebug = false, versionName = "1.2.3", versionCode = 7, buildTimeMs = null, buildBranch = "main")
 
     @Provides
     @SingleIn(AppScope::class)
@@ -118,6 +115,7 @@ interface CrashGraph {
             @Provides client: HttpClient,
             @Provides scope: CoroutineScope,
             @Provides dispatchers: SageDispatchers,
+            @Provides appInfo: AppInfo,
         ): CrashGraph
     }
 }
@@ -164,6 +162,27 @@ class CrashRequestTest {
     }
 
     @Test
+    fun `a crash from a dev build is not sent by a later release build`() = runTest {
+        val storage = FakeStorage()
+        val dev = launchApp(storage, versionName = "0.0.0-dev")
+        dev.crashReporter.install()
+        assertFalse(dev.telemetryReporter.telemetry.isReporting)
+        dev.telemetryReporter.start()
+        backgroundScope.launch { dev.drain.run() }
+        runCurrent()
+        val handler = assertNotNull(Thread.getDefaultUncaughtExceptionHandler())
+        handler.uncaughtException(Thread("reader"), secretCrash())
+        assertEquals(1, crashDir.listFiles().orEmpty().size)
+
+        val release = launchApp(storage)
+        release.telemetryReporter.start()
+        backgroundScope.launch { release.drain.run() }
+        advanceTimeBy(5.minutes)
+
+        assertEquals(emptyList(), bodies)
+    }
+
+    @Test
     fun `a report from before the structural stack is sent without its text`() = runTest {
         File(crashDir, "crash-12345.json").writeText(CRASH_12345_JSON)
         val graph = launchApp(FakeStorage(mapOf("telemetry.crash.reported_through_ms" to "0")))
@@ -204,7 +223,7 @@ class CrashRequestTest {
         assertSame(graph.drain, graph.drain)
     }
 
-    private fun TestScope.launchApp(storage: Storage): CrashGraph {
+    private fun TestScope.launchApp(storage: Storage, versionName: String = "1.2.3"): CrashGraph {
         val testDispatcher = StandardTestDispatcher(testScheduler)
         val client = HttpClient(MockEngine) {
             engine {
@@ -221,6 +240,13 @@ class CrashRequestTest {
             client = client,
             scope = backgroundScope,
             dispatchers = SageDispatchers.single(testDispatcher),
+            appInfo = AppInfo(
+                isDebug = false,
+                versionName = versionName,
+                versionCode = 7,
+                buildTimeMs = null,
+                buildBranch = "main",
+            ),
         )
     }
 

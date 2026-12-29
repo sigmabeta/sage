@@ -315,9 +315,10 @@ To adopt it, in the app module:
 
 ## Telemetry endpoint
 
-An app sends Telemetry only from a build that was told where to send it (see
-[the decision](adr/0001-telemetry-is-shared-and-silent-by-default.md)). `sage.android.app`, `sage.desktop.app` and
-`sage.js.app` can put that endpoint into the app, off by default:
+An app sends Telemetry only from a **Reporting build**: a release or nightly build (see
+[App versioning](app-versioning.md)) that was told where to send it (see
+[the decision](adr/0001-telemetry-is-shared-and-silent-by-default.md)). A dev build sends nothing even with an
+endpoint. `sage.android.app`, `sage.desktop.app` and `sage.js.app` can put that endpoint into the app, off by default:
 
 ```kotlin
 sageAndroidApp { telemetryEndpoint = true }
@@ -352,6 +353,7 @@ written, with its path (`https://collector.example.com/v1/logs`).
 The build type's exact name decides, so a `benchmark` type made with `initWith(release)` is blank too, and so are the
 types a baseline profile plugin adds. Product flavours of `release` do get the values. Desktop and browser apps have no
 build types: whatever is built with the variables set carries them, so set them only for a build that people install.
+Even where the endpoint is packaged, a dev build sends nothing: only release and nightly versions report.
 
 **The browser page** must load the script the way it loads `build-info.js`, and `checkWebIndexHtml` checks it the same
 way:
