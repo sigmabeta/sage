@@ -333,9 +333,10 @@ message_file_note() {
 }
 
 # The first failing test's "<test name>: <first line of its failure>" from the device's JUnit XML,
-# or nothing. The variant segment is not hard-coded. Several attached devices can share a model and
-# so a file-name pattern; the XML's `device` property (the serial, ':' written as '_') tells them
-# apart, and with more than one candidate and no match nothing is guessed.
+# "no test ran; the test APK may not have installed" for a file with zero tests, or nothing. The
+# variant segment is not hard-coded. Several attached devices can share a model and so a file-name
+# pattern; the XML's `device` property (the serial, ':' written as '_') tells them apart, and with
+# more than one candidate and no match nothing is guessed.
 junit_failure_note() {
   local model="$1" serial="$2" results want f candidates="" count=0 file="" dev
   results="$(dirname "$ADDITIONAL_OUT")/androidTest-results"
@@ -354,7 +355,8 @@ junit_failure_note() {
     if [ "$count" -eq 1 ] && [ -z "$dev" ]; then file="$f"; fi
   done <<<"$(find "$results" -type f -name "TEST-$model - *.xml" 2>/dev/null | LC_ALL=C sort)"
   [ -n "$file" ] || return 0
-  awk '
+  local note
+  note="$(awk '
     /<testcase / {
       name = $0
       sub(/.*<testcase( [^>]*)? name="/, "", name); sub(/".*/, "", name)
@@ -370,7 +372,14 @@ junit_failure_note() {
       printf "%s: %s", name, line
       exit
     }
-  ' "$file" 2>/dev/null | tr -d '\r' | cut -c1-200
+  ' "$file" 2>/dev/null | tr -d '\r' | cut -c1-200)"
+  if [ -n "$note" ]; then
+    printf '%s' "$note"
+    return 0
+  fi
+  if ! grep -q '<testcase[ >]' "$file" 2>/dev/null; then
+    printf '%s' "no test ran; the test APK may not have installed"
+  fi
 }
 
 # Whether a device's note says the phone itself refused (battery, locked or sleeping screen), the
