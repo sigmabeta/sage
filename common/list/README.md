@@ -51,7 +51,10 @@ classes, no `:real`/`:di` split of its own) — consumers subclass `ListState` a
   scheduler and derivation dispatcher from an injected `dispatchers` value.
 - **Free functions** — `ListUtils.kt` (`checkForDupes`, the `ifTrue` / `ifNotNull`
   `NoopListModel` guards used while building item lists, and
-  `ListStateActual.getErrors()`).
+  `ListStateActual.getErrors()`). `ListRows.kt` holds the public row builders
+  `loadingRows(operationName, …)` and `errorRows(operationName, error)` that `ListState`'s
+  protected `loading`/`error` delegate to, for code outside a `ListState` subclass (such as a
+  shared section contract) that builds the same standard loading and error rows.
 
 ## Why depend on this module
 
