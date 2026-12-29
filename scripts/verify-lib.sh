@@ -274,7 +274,8 @@ VERIFY__MAX_LOG_ERRORS=3
 
 # verify__xml_failures <marker>: one line per failing test in the JUnit XML written after <marker>
 # (module, class, test name, first line of the failure message), capped at VERIFY__MAX_TESTS. When
-# capped, the last line says how many were left out. Files without a failure are filtered out by
+# capped, the last line says how many were left out. "OVERALL:" loses its colon, so that only the
+# summary's verdict line has it. Files without a failure are filtered out by
 # grep before awk reads them.
 verify__xml_failures() {
   local marker="$1" xml candidates=() files=()
@@ -354,6 +355,7 @@ verify__xml_failures() {
         if (cls == "") line = name
         else line = cls " > " name
         if (msg != "") line = line ": " msg
+        gsub(/OVERALL:/, "OVERALL", line)
         printf "%s  %s\n", module_of(path), line
       }
     }

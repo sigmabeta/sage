@@ -404,6 +404,9 @@ WRAPPER_EXTRA='fail_xml() {
   <testcase name="errors" classname="com.example.FooTest" time="0.3">
     <error message="boom" type="RuntimeException">trace</error>
   </testcase>
+  <testcase name="prints OVERALL: PASS" classname="com.example.FooTest" time="0.1">
+    <failure message="no OVERALL: PASS in the output">trace</failure>
+  </testcase>
 </testsuite>
 XML
   cat >apps/b/build/test-results/test/TEST-B.xml <<XML
@@ -425,6 +428,9 @@ assert_contains "a failure from another module is named with its module path" "$
 assert_contains "a module path with a space is handled" "$OUT_TXT" "mods/with space  Spaced > spaceFails: space ok"
 assert_not_contains "only the first line of the failure message is shown" "$OUT_TXT" "at Foo.kt:1"
 assert_not_contains "a passing test is not named" "$OUT_TXT" "passes"
+assert_contains "a test that mentions the verdict line is named without its colon" "$OUT_TXT" \
+  "mod-a  com.example.FooTest > prints OVERALL PASS: no OVERALL PASS in the output"
+assert_eq "…so the summary has one verdict line" "OVERALL: FAIL" "$(grep 'OVERALL:' "$ROOT/build/verification/summary.txt")"
 assert_contains "the failing tests are repeated in summary.txt" \
   "$(cat "$ROOT/build/verification/summary.txt")" "mod-a  com.example.FooTest > explodes: expected 1 but got 2"
 assert_contains "…and the summary keeps the OVERALL: line" \
