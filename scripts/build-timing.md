@@ -27,8 +27,8 @@ acts on that checkout instead. In SAGE's own checkout it acts on SAGE and leaves
 
 A missing task, an unknown option, a non-number count or `--record 0` is a usage error: the message
 goes to stderr, nothing is built and the exit status is 2. Each file given with `--app-file` or
-`--sage-file` is checked before the first build; a missing file, something that is not a regular
-file, a file that is not writable, or a path outside the app is a usage error.
+`--sage-file` is checked before the first build; an empty path, a missing file, something that is not
+a regular file, a file that is not writable, or a path outside the app is a usage error.
 
 ## What each pass does
 
@@ -48,31 +48,49 @@ file, a file that is not writable, or a path outside the app is a usage error.
 5. `incremental_sage`, when `--sage-file` is given: the same as `incremental_app`, on its own file.
    It settles on and edits the restored file after `incremental_app` has put its file back.
 
+The `full` and incremental passes use the configuration cache when the app enables it. The untimed
+build and the first passes fill it, so a recorded `full` pass normally excludes configuration, which
+the `configuration` timing measures by itself.
+
+Gradle runs in the caller's own locale: `LC_ALL` is passed on as it was, set or unset. Only the script
+itself uses the C locale. Gradle's standard input is empty.
+
 On sage-sample, both incremental timings take only about 2 seconds, so small changes in them are
 hard to see.
 
 Before the untimed build the script reads the 1-minute CPU load average. During the recorded `full`
-passes only, it samples the CPU temperature and clock every 5 seconds; a pass shorter than that still
-gets a sample. A small background sampler takes the samples and is stopped when the script exits,
-including after a failed build or a signal. Its samples are averaged for the result.
+passes only, it samples the CPU temperature and clock: first about 0.5 seconds into the pass, then
+every 5 seconds. A pass shorter than 0.5 seconds gives no sample. `BUILD_TIMING_SAMPLE_INTERVAL` sets
+another number of seconds between samples; it is meant for tests. A small background sampler takes the
+samples and is stopped at the end of the pass, and when the script ends for any reason. Its samples are
+averaged for the result.
 
 Each timed pass writes its output to a temporary log. One progress line per pass names the timing,
 the pass number and its seconds, for example `full pass 3/7: 15.2s`. The settling builds are not
-timed and print no progress line. If a pass fails, the log's tail is printed to stderr.
+timed and print no progress line. If a pass fails, the log's tail is printed to stderr. A pass whose
+time cannot be read fails too, with a reason such as `full pass 3 gave no time`.
 
 Each incremental timing keeps a backup of its file before the first edit. The file is restored byte
-for byte, with its mode, after the timing, on a failed build, and on SIGINT, SIGTERM or SIGHUP, even
-when the signal arrives while Gradle runs or between the backup and the edit. An uncommitted change
-already in the file is kept. The script never uses `git checkout` to restore a file.
+for byte, with its mode, after the timing, on a failed build, and on a signal, even when it arrives
+while Gradle runs or between the backup and the edit. An uncommitted change already in the file is
+kept. The script never uses `git checkout` to restore a file.
 
-The result line is always the last line on stdout, on success and on failure:
+If the file cannot be restored, the run fails, and the message on stderr names the backup, which is
+kept in the temporary directory. SIGKILL and power loss cannot be caught: they can leave the added
+functions in the file, the temporary directory behind, and Gradle running. The backup is then
+`backup.<timing>` in `sage-build-timing.*` under `$TMPDIR` (or `/tmp`).
+
+The result line is always the last line on stdout, on success and on failure, and always starts on a
+new line:
 
 ```text
 BUILD_TIMING {"schema":1,...}
 ```
 
-Exit status is 0 on success, 1 when a build fails, 2 on a usage error, and 129, 130 or 143 when
-interrupted by SIGHUP, SIGINT or SIGTERM. On a signal the running build is stopped, the edited file
+Exit status is 0 on success and 2 on a usage error. It is 1 when the run fails for any other reason:
+a failed build, a pass without a time, no executable `gradlew`, no temporary directory, or a file that
+cannot be backed up, edited or restored. A signal gives 128 plus its number, such as 129, 130 or 143
+for SIGHUP, SIGINT or SIGTERM. On a signal the running build is stopped, the edited file
 is restored, temporary files are removed and a failed result with reason `interrupted` is printed.
 
 ## Result JSON
@@ -90,7 +108,7 @@ The line is `BUILD_TIMING ` followed by one JSON object:
 | `discard` | number | Warm-up passes per timing. |
 | `record` | number | Recorded passes per timing. |
 | `app_commit` | string | The app checkout's HEAD commit. |
-| `sage_commit` | string | The app's `sage/` submodule HEAD commit. Left out when run on SAGE's own checkout. |
+| `sage_commit` | string | The app's `sage/` submodule HEAD commit. Left out when run on SAGE's own checkout, or when the submodule is not initialised. |
 | `versions` | object | Tool and host versions, below. Left out when none are known. |
 | `timings` | object | Only when `status` is `ok`. One entry per timing that ran, in order: `full`, `configuration`, `incremental_app`, `incremental_sage`. The incremental entries are left out when their option is not given. |
 | `readings` | object | Flat object of reading name to number, below. Absent when there are no readings. A failed run keeps any readings it has. |
@@ -115,7 +133,8 @@ The line is `BUILD_TIMING ` followed by one JSON object:
 | `cpu_clock_mhz` | Mean CPU clock in MHz during the recorded `full` passes. | The mean over all CPUs of `cpufreq/scaling_cur_freq`. | Not read. |
 
 On Linux the temperature comes from an hwmon sensor whose driver is `k10temp` (`Tdie`, then `Tctl`),
-`coretemp` (`Package id 0`) or `zenpower`. If none is usable, an `x86_pkg_temp` thermal zone is used.
+`coretemp` (`Package id 0`) or `zenpower` (as `k10temp`). A `k10temp` or `zenpower` sensor without any
+labels gives its first usable input. If none is usable, an `x86_pkg_temp` thermal zone is used.
 GPU, NVMe and board sensors are never used. macOS is not read for temperature or clock: `powermetrics`
 needs root, and `hw.cpufrequency` is missing on Apple silicon and is the nominal rather than the
 current clock on Intel.
@@ -159,5 +178,5 @@ The scan's rows for the candidates that compile for both apps:
 `/bin/bash scripts/tests/build-timing-test.sh` tests the script with a fake Gradle wrapper and a
 throwaway git app with a real `sage/` submodule. It covers the configuration timing, order and flags
 of every call, incremental edits and restoration, failed passes, signals during and around an edit,
-usage errors, left-out timings, the CPU readings, their Linux sensors and macOS handling, sampling
-phases, and the sampler's exit.
+the moments between starting a job and noting its pid, usage errors, left-out timings, the CPU
+readings, their Linux sensors and macOS handling, sampling phases, and the sampler's exit.

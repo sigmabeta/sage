@@ -214,7 +214,7 @@ Telemetry build variables unset, so a One-off Build never reports Telemetry.
 
 ## Adopting this in an app
 
-1. Replace each wrapper in `scripts/dev/` for the five scripts above with a copy of
+1. Replace each wrapper in `scripts/dev/` for the six scripts above with a copy of
    `sage/scripts/templates/dev-entry-point.sh` under the same name (`chmod +x`). Move one that lives
    elsewhere to `scripts/dev/`.
 2. Move the parameters the old wrappers passed into `.sage/scripts.conf`, and commit it.
