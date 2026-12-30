@@ -315,7 +315,11 @@ class HorizontalScrollerRowArrowsUiTest {
 
         moveMouse(200f, BTN_Y)
         assertTrue(isButtonFillAt(RIGHT_SAMPLE_X, BTN_Y), "buttons are visible")
-        assertEquals(restNodes, semanticsNodeCount(), "no extra accessible semantics nodes while the buttons are visible")
+        assertEquals(
+            restNodes,
+            semanticsNodeCount(),
+            "no extra accessible semantics nodes while the buttons are visible",
+        )
         assertEquals(restFocusable, focusableCount(), "no extra focus stops while the buttons are visible")
 
         onNodeWithTag("card-4").requestFocus()

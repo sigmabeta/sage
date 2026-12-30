@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ internal val ROW_ARROW_SHADOW_BOUNDS: Dp = 12.dp
 private val ROW_ARROW_ELEVATION = 6.dp
 private val ROW_ARROW_ICON_SIZE = 24.dp
 private const val ROW_ARROW_DISABLED_ICON_ALPHA = 0.38f
+private const val ROW_ARROW_QUARTER_TURN = 90f
 
 /**
  * One round arrow button for a sideways row. It is an internal pointer-only control: it has no
@@ -79,7 +81,11 @@ internal fun RowArrowButton(
     val interactionSource = remember { MutableInteractionSource() }
     val currentOnClick = rememberUpdatedState(onClick)
     val rippleIndication = ripple(color = inverseOnSurface)
-    val forwardTurn = if (LocalLayoutDirection.current == LayoutDirection.Ltr) -90f else 90f
+    val forwardTurn = if (LocalLayoutDirection.current == LayoutDirection.Ltr) {
+        -ROW_ARROW_QUARTER_TURN
+    } else {
+        ROW_ARROW_QUARTER_TURN
+    }
     val turn = if (direction == RowArrowDirection.Next) forwardTurn else -forwardTurn
     val iconPainter = rememberVectorPainter(SageIcon.Caret.vector())
     val iconTint = if (enabled) {
@@ -88,17 +94,7 @@ internal fun RowArrowButton(
         inverseOnSurface.copy(alpha = ROW_ARROW_DISABLED_ICON_ALPHA)
     }
 
-    LaunchedEffect(enabled, hovered, interactionSource) {
-        if (enabled && hovered) {
-            val enter = HoverInteraction.Enter()
-            interactionSource.emit(enter)
-            try {
-                awaitCancellation()
-            } finally {
-                interactionSource.emit(HoverInteraction.Exit(enter))
-            }
-        }
-    }
+    RowArrowHoverEffect(enabled, hovered, interactionSource)
 
     Box(
         modifier = modifier
@@ -114,38 +110,7 @@ internal fun RowArrowButton(
                 .clip(CircleShape)
                 .drawBehind { drawRect(inverseSurface) }
                 .then(if (enabled) Modifier.indication(interactionSource, rippleIndication) else Modifier)
-                .then(
-                    if (takesClicks) {
-                        Modifier.pointerInput(enabled, interactionSource) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                if (down.type != PointerType.Mouse) return@awaitEachGesture
-                                down.consume()
-                                val press = if (enabled) PressInteraction.Press(down.position) else null
-                                if (press != null) interactionSource.tryEmit(press)
-                                var released = false
-                                try {
-                                    val up = waitForUpOrCancellation()
-                                    if (up != null) {
-                                        up.consume()
-                                        released = true
-                                    }
-                                } finally {
-                                    if (press != null) {
-                                        if (released) {
-                                            interactionSource.tryEmit(PressInteraction.Release(press))
-                                        } else {
-                                            interactionSource.tryEmit(PressInteraction.Cancel(press))
-                                        }
-                                    }
-                                }
-                                if (released && enabled) currentOnClick.value()
-                            }
-                        }
-                    } else {
-                        Modifier
-                    },
-                ),
+                .rowArrowClick(enabled, takesClicks, interactionSource, currentOnClick),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -154,6 +119,61 @@ internal fun RowArrowButton(
                     .rotate(turn)
                     .paint(iconPainter, colorFilter = ColorFilter.tint(iconTint)),
             )
+        }
+    }
+}
+
+@Composable
+private fun RowArrowHoverEffect(
+    enabled: Boolean,
+    hovered: Boolean,
+    interactionSource: MutableInteractionSource,
+) {
+    LaunchedEffect(enabled, hovered, interactionSource) {
+        if (enabled && hovered) {
+            val enter = HoverInteraction.Enter()
+            interactionSource.emit(enter)
+            try {
+                awaitCancellation()
+            } finally {
+                interactionSource.emit(HoverInteraction.Exit(enter))
+            }
+        }
+    }
+}
+
+private fun Modifier.rowArrowClick(
+    enabled: Boolean,
+    takesClicks: Boolean,
+    interactionSource: MutableInteractionSource,
+    currentOnClick: State<() -> Unit>,
+): Modifier = if (!takesClicks) {
+    this
+} else {
+    pointerInput(enabled, interactionSource) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (down.type != PointerType.Mouse) return@awaitEachGesture
+            down.consume()
+            val press = if (enabled) PressInteraction.Press(down.position) else null
+            if (press != null) interactionSource.tryEmit(press)
+            var released = false
+            try {
+                val up = waitForUpOrCancellation()
+                if (up != null) {
+                    up.consume()
+                    released = true
+                }
+            } finally {
+                if (press != null) {
+                    if (released) {
+                        interactionSource.tryEmit(PressInteraction.Release(press))
+                    } else {
+                        interactionSource.tryEmit(PressInteraction.Cancel(press))
+                    }
+                }
+            }
+            if (released && enabled) currentOnClick.value()
         }
     }
 }

@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -82,7 +81,8 @@ fun HorizontalScroller(
     val hoveredDirection by remember(rowSize, density, layoutDirection, buttonSize) {
         derivedStateOf {
             val pos = pointerPosition.value
-            if (!mouseOverState.value || pos == null || rowSize.width <= 0 || rowSize.height <= 0) {
+            val rowHasSize = rowSize.width > 0 && rowSize.height > 0
+            if (!mouseOverState.value || pos == null || !rowHasSize) {
                 null
             } else {
                 val size = with(density) { buttonSize.toPx() }
