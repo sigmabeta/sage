@@ -84,9 +84,11 @@ class ListItemDebugOverlayUiTest {
             "SectionListItem",
             "SliderListItem",
             "SmallText",
+            "StatusCard",
             "StepperListItem",
             "Subsection",
             "SubsectionHeader",
+            "SummaryLine",
             "TextFieldListItem",
             "WideItem",
         )

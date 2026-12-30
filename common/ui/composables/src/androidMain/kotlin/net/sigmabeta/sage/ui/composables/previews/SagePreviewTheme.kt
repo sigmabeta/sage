@@ -23,11 +23,12 @@ import net.sigmabeta.sage.ui.composables.ProvideSageRenderers
 @Composable
 internal fun SagePreview(
     forceDark: Boolean = false,
+    typography: Typography = Typography(),
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
         colorScheme = if (forceDark || isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(),
-        typography = Typography(),
+        typography = typography,
     ) {
         ProvideSageRenderers(stringProvider = PreviewStringProvider) {
             content()
