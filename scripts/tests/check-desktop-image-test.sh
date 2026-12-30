@@ -123,7 +123,12 @@ if command -v Xvfb >/dev/null 2>&1; then
   printf '#!/bin/sh\nexec "%s" "%s" "%s"\n' "$REAL_JAVA" "$STUBS/TextField.java" "$TMP/typed" > "$TMP/typing/bin/app"
   chmod +x "$TMP/typing/bin/app"
   OUT="$(PATH="$JDK:$PATH" /bin/bash "$SCRIPT" --out "$TMP/out" --settle 2 --input "click 600,10; type $ESCAPED; wait 1" "$TMP/typing" 2>&1)"
-  assert_eq "typing into a real window passes: $OUT" 0 "$?"
+  TYPING_RC=$?
+  # The app's own error comes first, because a gate's summary shows only the start of a failure.
+  [ "$TYPING_RC" -eq 0 ] || OUT="$(grep -v '^Picked up JAVA_TOOL_OPTIONS' "$TMP/out/app.log"
+    printf '%s\n' "$OUT" "-- display.log"
+    cat "$TMP/out/display.log")"
+  assert_eq "typing into a real window passes: $OUT" 0 "$TYPING_RC"
   assert_eq "every printable ASCII character arrives" "$ASCII" "$(cat "$TMP/typed" 2>/dev/null)"
 else
   echo "Xvfb is not installed: typing into a real window was not tested"

@@ -204,21 +204,22 @@ def check_links(image, baseline, options):
 class Display:
     """A private Xvfb whose frame buffer is a file, so nothing else is needed to see what was drawn."""
 
-    def __init__(self, work):
+    def __init__(self, work, log_path):
         frames = os.path.join(work, "frames")
         os.mkdir(frames)
         # No cursor: moving it would look like a change on the screen.
         reader, writer = os.pipe()
-        start(
-            ["Xvfb", "-displayfd", str(writer), "-screen", "0", f"{WIDTH}x{HEIGHT}x24", "-fbdir", frames,
-             "-nocursor", "-nolisten", "tcp"],
-            pass_fds=[writer], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        with open(log_path, "wb") as log:
+            self.server = start(
+                ["Xvfb", "-displayfd", str(writer), "-screen", "0", f"{WIDTH}x{HEIGHT}x24", "-fbdir", frames,
+                 "-nocursor", "-nolisten", "tcp", "-audit", "4"],
+                pass_fds=[writer], stdout=log, stderr=log)
         os.close(writer)
         try:
             ready = select.select([reader], [], [], 20)[0]
             number = os.read(reader, 16).decode().strip() if ready else ""
             if not number:
-                raise Unusable("Xvfb did not start")
+                raise Unusable(f"Xvfb did not start, see {log_path}")
             self.name = ":" + number
             with open(os.path.join(frames, "Xvfb_screen0"), "rb") as f:
                 self.buffer = mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ)
@@ -321,7 +322,7 @@ def run(image, options, prefix, known=None):
         work = tempfile.mkdtemp(prefix="desktop-image-")
         folders.append(work)
     try:
-        display = Display(work)
+        display = Display(work, os.path.join(options.out, prefix + "display.log"))
         log_file = AppLog(log_path, {work: "{work}", image: "{image}"}, known, fails=not prefix)
         env = environment(work, display.name, options)
         started = time.monotonic()
@@ -348,7 +349,10 @@ def run(image, options, prefix, known=None):
                 display.screen().save(os.path.join(options.out, prefix + "window.png"))
                 log_file.check()
                 if app.poll() is not None:
-                    raise Failure(f"the app ended before it drew anything, with exit code {app.returncode}, see {log_path}")
+                    server = display.server.poll()
+                    also = "" if server is None else f"; Xvfb had ended too, with exit code {server}"
+                    raise Failure(f"the app ended before it drew anything, with exit code {app.returncode}, see {log_path}"
+                                  + also)
                 raise Failure(f"no window with content after {options.timeout:g} seconds, see {log_path}")
             time.sleep(0.05)
         print(f"{prefix}window: content after {time.monotonic() - started:.1f} s", flush=True)
@@ -481,7 +485,7 @@ def check(options):
     options.image = image = app_image(options.image)
     baseline = app_image(options.baseline) if options.baseline else None
     os.makedirs(options.out, exist_ok=True)
-    for name in ("links.txt", "classes.txt", "app.log", "window.png", "after-input.png", "difference.png"):
+    for name in ("links.txt", "classes.txt", "app.log", "display.log", "window.png", "after-input.png", "difference.png"):
         for prefix in ("", "baseline-"):
             if os.path.exists(os.path.join(options.out, prefix + name)):
                 os.remove(os.path.join(options.out, prefix + name))
