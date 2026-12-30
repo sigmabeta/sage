@@ -2,9 +2,7 @@ package net.sigmabeta.sage.plugins.components
 
 import com.android.build.api.dsl.CommonExtension
 import org.gradle.api.Project
-import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.dependencies
-import org.gradle.kotlin.dsl.withType
 
 internal fun Project.configureAndroidCompose(
     commonExtension: CommonExtension,
@@ -43,7 +41,5 @@ private fun Project.configureKotlinCompose() {
     // path (SageComposeKmpModulePlugin) via this helper.
     configureComposeCompiler()
 
-    tasks.withType<Test> {
-        maxParallelForks = (Runtime.getRuntime().availableProcessors() / 3).coerceAtLeast(1)
-    }
+    configureTestTasks()
 }
