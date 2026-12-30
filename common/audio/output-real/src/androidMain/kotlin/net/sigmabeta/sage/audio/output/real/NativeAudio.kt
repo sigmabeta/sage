@@ -85,8 +85,10 @@ internal object NativeAudio {
     external fun nativeRaiseError(handle: Long, error: Int, delayMillis: Int)
 
     /**
-     * Makes the next [nativeStart] or [nativePause] fail with [result] instead of asking the stream, and
-     * then records [error] as [nativeRaiseError] does, unless it is `0`. For the device test too.
+     * Makes the next [nativeStart] or [nativePause] fail with [result] instead of asking the stream. Just
+     * before it fails, it raises [error] as [nativeRaiseError] does, unless that is `0`: without a
+     * [delayMillis] the error is recorded first, with one it follows the failure. A [result] of `0` asks
+     * for nothing. For the device test too.
      */
     external fun nativeFailNextCall(handle: Long, result: Int, error: Int, delayMillis: Int)
 

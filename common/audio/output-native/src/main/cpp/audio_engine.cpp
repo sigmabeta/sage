@@ -193,6 +193,7 @@ void AudioEngine::raiseError(int32_t error, int32_t delayMillis) {
 
 oboe::Result AudioEngine::takeCallFailure() {
     const CallFailure failure = std::exchange(callFailure_, {});
+    if (failure.result == 0) return oboe::Result::OK;
     if (failure.error != 0) raiseError(failure.error, failure.delayMillis);
     return static_cast<oboe::Result>(failure.result);
 }

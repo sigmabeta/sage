@@ -122,17 +122,22 @@ public:
     void raiseError(int32_t error, int32_t delayMillis);
 
     /**
-     * Makes the next start() or pause() fail with `result` instead of asking the stream, and then calls
-     * raiseError() with `error` and `delayMillis`, unless `error` is 0. For the device test too.
+     * Makes the next start() or pause() fail with `result` instead of asking the stream. Just before it
+     * fails it calls raiseError() with `error` and `delayMillis`, unless `error` is 0: without a delay the
+     * error is recorded first, with one it follows the failure. A `result` of 0 asks for nothing, whatever
+     * `error` is. For the device test too.
      */
-    void failNextCall(int32_t result, int32_t error, int32_t delayMillis) { callFailure_ = {result, error, delayMillis}; }
+    void failNextCall(int32_t result, int32_t error, int32_t delayMillis) {
+        callFailure_ = {result, error, delayMillis};
+    }
 
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream *stream, void *audioData, int32_t numFrames) override;
 
 private:
     /**
-     * Records the first stream error, or a disconnect over any other, for the render thread to poll, and logs it. Held by the stream
-     * through a shared_ptr, so Oboe's error thread can outlive the engine safely after a disconnect.
+     * Records the first stream error, or a disconnect over any other, for the render thread to poll, and
+     * logs it. Held by the stream through a shared_ptr, so Oboe's error thread can outlive the engine
+     * safely after a disconnect.
      */
     class ErrorState : public oboe::AudioStreamErrorCallback {
     public:
@@ -186,7 +191,7 @@ private:
         int32_t delayMillis = 0;
     };
 
-    /** The result failNextCall() asked for, once; OK when there is none. */
+    /** Raises the error and returns the result failNextCall() asked for, once; OK when it asked for nothing. */
     oboe::Result takeCallFailure();
 
     CallFailure callFailure_;

@@ -584,8 +584,9 @@ class AndroidAudioOutput(
     }
 
     /**
-     * A native start or pause that fails with the Oboe code [result], after which Oboe's error callback
-     * reports [error] [errorDelayMillis] later, or nothing when it is [OBOE_NO_ERROR].
+     * A native start or pause that fails with the Oboe code [result], which must be an error. The error
+     * callback reports [error] just before that, or [errorDelayMillis] later if that isn't `0`; it reports
+     * nothing when [error] is [OBOE_NO_ERROR].
      */
     internal class CallFailure(val result: Int, val error: Int = OBOE_NO_ERROR, val errorDelayMillis: Int = 0)
 

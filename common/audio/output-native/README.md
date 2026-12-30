@@ -58,8 +58,9 @@ The desktop output is `javax.sound` in `:output-real`'s `jvmMain`, so this nativ
   to the requested rate when it resamples). The facts are the stream's granted performance and
   sharing modes, `getFramesPerBurst()`, `calculateLatencyMillis()` rounded to whole milliseconds
   (OpenSL ES streams report none) and the channel count.
-- **Errors.** Oboe calls the error callback on a thread of its own. It records the first error in an
-  atomic for the render thread to poll (`nativeStreamError`) and logs to logcat under the tag
+- **Errors.** Oboe calls the error callback on a thread of its own. It records the error in an
+  atomic for the render thread to poll (`nativeStreamError`), where the first one stays unless a disconnect
+  replaces it, and logs to logcat under the tag
   `SageAudioOutput`; it makes no JNI call. After an error such as a device disconnect Oboe closes the
   stream, which stays silent until `:output-real` is stopped and started again. The callback is held
   through a `shared_ptr`, so Oboe's error thread can outlive the engine. `nativeRaiseError` records an
