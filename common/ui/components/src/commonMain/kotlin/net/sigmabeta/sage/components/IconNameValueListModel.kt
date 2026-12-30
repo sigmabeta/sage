@@ -26,7 +26,10 @@ data class IconNameValueListModel(
     override val columns = ListModel.COLUMNS_ALL
 }
 
-/** The leading glyph of an [IconNameValueListModel]. */
+/**
+ * The leading glyph of an [IconNameValueListModel] or a [StatusCardListModel], rendered by
+ * `IconNameValueListItem` and `StatusCard`.
+ */
 sealed interface RowGlyph {
     /** An entry of SAGE's shared icon registry. */
     data class Registry(val icon: Icon) : RowGlyph
@@ -41,7 +44,10 @@ sealed interface RowGlyph {
     data class Initial(val text: String) : RowGlyph
 }
 
-/** A trailing status icon of an [IconNameValueListModel], tinted by [tone]. */
+/**
+ * A trailing status icon of an [IconNameValueListModel] or a [StatusCardListModel], tinted by
+ * [tone].
+ */
 data class ValueIcon(
     val icon: Icon,
     val tone: StatusTone,
@@ -54,7 +60,9 @@ data class ValueIcon(
     }
 }
 
-/** The tone of an [IconNameValueListModel]'s trailing value icon. */
+/**
+ * The tone of an [IconNameValueListModel]'s value icon or a [StatusCardListModel]'s status icon.
+ */
 enum class StatusTone {
     /** The neutral surface-variant ink. */
     NEUTRAL,

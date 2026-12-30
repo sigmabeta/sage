@@ -55,9 +55,11 @@ internal val LIST_ITEM_DEBUG_OVERLAY_NAMES: List<String> = listOf(
     "SectionListItem",
     "SliderListItem",
     "SmallText",
+    "StatusCard",
     "StepperListItem",
     "Subsection",
     "SubsectionHeader",
+    "SummaryLine",
     "TextFieldListItem",
     "WideItem",
 )

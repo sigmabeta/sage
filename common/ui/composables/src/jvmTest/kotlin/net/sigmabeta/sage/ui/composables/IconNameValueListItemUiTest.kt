@@ -235,7 +235,7 @@ class IconNameValueListItemUiTest {
         val texts = rowNode().texts()
         assertEquals(listOf("Fetch the channel transcripts"), texts)
         assertTrue(texts.none { it == "F" }, "initial letter is decorative")
-        onNodeWithTag(ICON_NAME_VALUE_INITIAL_GLYPH_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithTag(ROW_GLYPH_INITIAL_TAG, useUnmergedTree = true).assertExists()
         onNodeWithTag("IconNameValueListModel").assertIsSelected()
     }
 
@@ -259,8 +259,8 @@ class IconNameValueListItemUiTest {
         assertTrue(requestedKeys.isNotEmpty(), "appGlyphFor was not consulted")
         val texts = rowNode().texts()
         assertEquals(listOf("Assemble the debug build"), texts)
-        onNodeWithTag(ICON_NAME_VALUE_INITIAL_GLYPH_TAG, useUnmergedTree = true).assertExists()
-        onNodeWithTag(ICON_NAME_VALUE_APP_GLYPH_TAG, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag(ROW_GLYPH_INITIAL_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithTag(ROW_GLYPH_APP_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -284,13 +284,13 @@ class IconNameValueListItemUiTest {
         val node = rowNode()
         assertEquals(listOf("Resolved"), node.texts())
         assertTrue(node.descriptions().isEmpty())
-        val glyph = onNodeWithTag(ICON_NAME_VALUE_APP_GLYPH_TAG, useUnmergedTree = true)
+        val glyph = onNodeWithTag(ROW_GLYPH_APP_TAG, useUnmergedTree = true)
         glyph.assertExists()
         val bounds = glyph.fetchSemanticsNode().boundsInRoot
         val pxPerDp = density.density
         assertEquals(24f * pxPerDp, bounds.width, 1.5f, "resolved app glyph width")
         assertEquals(24f * pxPerDp, bounds.height, 1.5f, "resolved app glyph height")
-        onNodeWithTag(ICON_NAME_VALUE_INITIAL_GLYPH_TAG, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag(ROW_GLYPH_INITIAL_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
