@@ -27,6 +27,19 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.js.emscripten` | A browser app that ships native C/C++ modules as WebAssembly | `checkEmsdk`, `configure<Dir>Wasm`/`build<Dir>Wasm` per module (Emscripten, cacheable build), `copyEmulatorWasm` into the app's resources, wired to webpack |
 | `sage.server.web` | A server that hosts the browser app's bundle | Copies the bundle into static resources; `installDist`/`distZip`/`distTar` ship the production one |
 
+## Test failure output
+
+The library conventions (`sage.jvm`, `sage.android`, `sage.kmp` with its JVM and Android host tests,
+and so the screenshot, UI-test and Compose modules built on them) configure every test task through
+one shared helper. `Test` tasks share the CPUs (`maxParallelForks`), and every test task (`Test` and
+Kotlin/JS `jsNodeTest`, which are both Gradle test tasks) logs only failures, each with its full
+message, causes and stack trace. Gradle's default `TRUNCATE` filter drops the Gradle and JUnit
+runner frames below the test method; the test's own frame and the calls above it remain. Passing
+and skipped tests print nothing new. Before this, a failed test printed only the short
+`AssertionError at File.kt:line` line, for both JVM and Kotlin/JS tests. A module's own
+`testLogging` block still overrides the defaults. The app and benchmark plugins leave test tasks to
+the module, as they do the fork count.
+
 ## Compose compiler reports and metrics
 
 The Compose plugins (`sage.compose.android`, `sage.compose.kmp`) write the Compose compiler's reports and metrics

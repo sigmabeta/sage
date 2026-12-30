@@ -7,7 +7,6 @@ import dev.detekt.gradle.extensions.DetektExtension
 import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.plugins.JavaPluginExtension
-import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.provideDelegate
@@ -99,9 +98,7 @@ private inline fun <reified T : KotlinBaseExtension> Project.configureKotlin(
     configureKotlinWarningsAsErrors(kotlin)
 
     if (libraryOptions) {
-        tasks.withType<Test> {
-            maxParallelForks = (Runtime.getRuntime().availableProcessors() / 3).coerceAtLeast(1)
-        }
+        configureTestTasks()
     }
 }
 
