@@ -653,15 +653,28 @@ remove_apps() {
 }
 
 # Stops (SIGSTOP) each process given and everything under it, and prints their ids. A parent is stopped before
-# its children are listed, so it can't start another one in between. Keep in step with verify__stop_tree in SAGE's
-# scripts/verify.sh; this file is also used on its own, so they can't share it.
+# its children are listed, so it can't start another one in between, but printed after them, for terminate_stopped. Keep
+# both in step with verify__stop_tree and verify__terminate_stopped in SAGE's scripts/verify.sh; this file is also used
+# on its own, so they can't share them.
 stop_tree() {
   local pid
   for pid; do
     kill -STOP "$pid" 2>/dev/null || continue
-    echo "$pid"
     stop_tree $(pgrep -P "$pid")
+    echo "$pid"
   done
+}
+
+# Sends SIGTERM to each process given, in the order stop_tree printed them, and lets it go on. One at a time, children
+# first: when the leader of a process group dies while something in the group is still stopped, the kernel sends the
+# whole group SIGHUP, and a hook would die of that before it has tidied up. The leader must not have its SIGTERM
+# earlier either, because on macOS a stopped process dies of it at once.
+terminate_stopped() {
+  local pid
+  for pid; do
+    kill -TERM "$pid"
+    kill -CONT "$pid"
+  done 2>/dev/null
 }
 
 # Runs a command for at most $1 seconds, then kills it with everything it started; fails only then. It runs in the
@@ -719,9 +732,8 @@ interrupt_serial() {
   if [ -n "$this_shell" ] && [ "$this_shell" != "$$" ]; then exit "$((128 + $(kill -l "$1")))"; fi
   say "==> Interrupted (SIG$1): stopping the tests on $SERIAL"
   processes="$(stop_tree $(jobs -pr))"
-  # SIGTERM first, so that a hook can tidy up; a stopped process takes it when it continues.
-  kill -TERM $processes 2>/dev/null
-  kill -CONT $processes 2>/dev/null
+  # SIGTERM first, so that a hook can tidy up.
+  terminate_stopped $processes
   within "$INTERRUPT_LIMIT" clean_phone interrupted ||
     say "==> $SERIAL did not answer in time: its next --serial run removes what is left on it"
   # The cleanup can be done long before a hook has tidied up: the hook, and what it started, gets the rest of the limit.

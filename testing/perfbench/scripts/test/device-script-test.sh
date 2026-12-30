@@ -1369,6 +1369,28 @@ for tidy in 'adb -s "$1" shell echo tidy; exit 1' 'adb -s "$1" shell echo tidy &
   if [ "$TOOK" -lt "$SAGE_DEVICE_TEST_INTERRUPT_LIMIT" ]; then ok; else bad "a hook that is soon done ($tidy): took $TOOK s"; fi
 done
 
+# The shell around the hook leads its process group and dies of the SIGTERM. If something in the group is still stopped
+# at that point, the kernel sends the whole group SIGHUP, which ends the hook before it has tidied up. The function
+# leaves time for that between one process and the next.
+hook_case serial_interrupted_hook_continued_slowly
+one_phone
+WRAPPER_EXTRA="$WRAPPER_EXTRA"'
+kill() {
+  local pid
+  if [ "$1" != -CONT ]; then builtin kill "$@"; return; fi
+  shift
+  for pid; do builtin kill -CONT "$pid"; sleep 0.2; done
+}'
+write_wrapper
+run_wrapper --prepare
+printf '#!/usr/bin/env bash\ntrap '"'%s'"' TERM\nadb -s "$1" shell echo staged\nsleep 60\n' \
+  'adb -s "$1" shell echo tidy; exit 1' >"$CASE_DIR/$HOOK_NAME"
+echo 'echo staged' >"$STUB_DIR/dev/FAKE0001/hang"
+interrupt_at TERM 'echo staged'
+assert_eq "a hook continued slowly: dies of the signal" 143 "$RC"
+assert_contains "a hook continued slowly: tidies up" "$CLEANUP" "shell echo tidy"
+assert_eq "a hook continued slowly: nothing is left" "" "$LEFT"
+
 # A signal that arrives while bash forks can be pending in the copy too, which then runs the trap itself. The window is
 # too short to hit on purpose, so a hook function, which runs in such a copy, calls the trap's command.
 bundled_case serial_interrupted_in_a_copy_of_the_shell

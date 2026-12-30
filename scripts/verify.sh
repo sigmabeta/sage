@@ -191,16 +191,29 @@ verify_shell_tests() {
 verify__this_shell() { exec sh -c 'echo "$PPID"'; }
 
 # Stops (SIGSTOP) each process given and everything under it, and prints their ids. A parent is stopped before its
-# children are listed, so it can't start another one in between. Keep in step with stop_tree in
-# testing/perfbench/scripts/device-common.sh, which is also used on its own, so they can't share it.
+# children are listed, so it can't start another one in between, but printed after them, for verify__terminate_stopped.
+# Keep both in step with stop_tree and terminate_stopped in testing/perfbench/scripts/device-common.sh, which is also
+# used on its own, so they can't share them.
 verify__stop_tree() {
   local pid
   for pid; do
     kill -STOP "$pid" 2>/dev/null || continue
-    echo "$pid"
     # shellcheck disable=SC2046
     verify__stop_tree $(pgrep -P "$pid")
+    echo "$pid"
   done
+}
+
+# Sends SIGTERM to each process given, in the order verify__stop_tree printed them, and lets it go on. One at a time,
+# children first: when the leader of a process group dies while something in the group is still stopped, the kernel
+# sends the whole group SIGHUP, which ends a script before it has tidied up. The leader must not have its SIGTERM
+# earlier either, because on macOS a stopped process dies of it at once.
+verify__terminate_stopped() {
+  local pid
+  for pid; do
+    kill -TERM "$pid"
+    kill -CONT "$pid"
+  done 2>/dev/null
 }
 
 # HUP, INT or TERM during the shell tests: ends the tests and all they started, by force after 5 seconds, then dies of
@@ -213,9 +226,9 @@ verify__stop_shell_tests() {
   if [ -n "$this_shell" ] && [ "$this_shell" != "$VERIFY__SHELL_TEST_SHELL" ]; then exit 1; fi
   # shellcheck disable=SC2086
   pids="$(verify__stop_tree ${VERIFY__SHELL_TEST_PIDS[*]:-})"
-  # SIGTERM first, so that a script can remove its files; a stopped process takes it when it continues.
+  # SIGTERM first, so that a script can remove its files.
   # shellcheck disable=SC2086
-  { kill -TERM $pids; kill -CONT $pids; } 2>/dev/null
+  verify__terminate_stopped $pids
   while [ "$i" -lt 100 ]; do
     alive=0
     for pid in $pids; do ! kill -0 "$pid" 2>/dev/null || alive=1; done
