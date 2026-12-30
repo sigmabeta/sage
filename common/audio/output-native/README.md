@@ -64,7 +64,12 @@ The desktop output is `javax.sound` in `:output-real`'s `jvmMain`, so this nativ
   stream, which stays silent until `:output-real` is stopped and started again. The callback is held
   through a `shared_ptr`, so Oboe's error thread can outlive the engine. `nativeRaiseError` records an
   error the same way from a short-lived native thread, for the device test. A failed open, start or
-  pause throws `IllegalStateException` into Kotlin with Oboe's reason.
+  pause throws `IllegalStateException` into Kotlin with Oboe's reason. Before a start or pause throws, it
+  settles whether the device is going away. If the call returned `ErrorDisconnected`, that is recorded:
+  AAudio doesn't call the error callback for a disconnect a pause returns. On `ErrorClosed`,
+  `ErrorInvalidState` or `ErrorInvalidHandle` it waits at most 50 ms for the callback, which may still be
+  on its way. Any other result throws at once. `nativeFailNextCall` makes the next start or pause fail,
+  for the device test.
 - **The JNI surface.** `nativeOpen(sampleRate, config: IntArray): Long` (the engine handle; `config`
   is channel count, performance mode, sharing mode, usage, content type and sample-rate conversion,
   in `StreamConfig`'s order), `nativeStart`, `nativePause`, `nativeFlush`,
@@ -74,7 +79,7 @@ The desktop output is `javax.sound` in `:output-real`'s `jvmMain`, so this nativ
   `nativeWrite` can take now), `nativeRingCapacity(handle)` (in frames), `nativeFramesRead`,
   `nativeUnderrunFrames` (the callback's silence so far, a pause's and
   a flush's included; `:output-real` leaves those out), `nativeStreamFacts(handle, IntArray(5))`, `nativeStreamError`,
-  `nativeRaiseError`, `nativeStop` and `nativeClose` (closes the stream and frees the engine). Counts
+  `nativeRaiseError`, `nativeFailNextCall`, `nativeStop` and `nativeClose` (closes the stream and frees the engine). Counts
   are in frames. Every call for one handle comes from the same render thread.
 - **The package-name coupling.** The JNI symbols are `Java_net_sigmabeta_sage_audio_output_real_NativeAudio_*`,
   so they embed the Kotlin package and name of `:output-real`'s `NativeAudio` object. Moving or renaming

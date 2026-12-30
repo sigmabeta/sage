@@ -163,6 +163,13 @@ Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeRaiseError(JNIEnv * 
 }
 
 JNIEXPORT void JNICALL
+Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeFailNextCall(JNIEnv * /*env*/, jobject /*thiz*/,
+                                                                        jlong handle, jint result, jint error,
+                                                                        jint delayMillis) {
+    engineFrom(handle)->failNextCall(result, error, delayMillis);
+}
+
+JNIEXPORT void JNICALL
 Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeStop(JNIEnv * /*env*/, jobject /*thiz*/, jlong handle) {
     engineFrom(handle)->stop();
 }

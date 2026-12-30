@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <thread>
+#include <utility>
 
 #include <aaudio/AAudio.h>
 #include <android/log.h>
@@ -22,7 +23,9 @@ constexpr int64_t kLateMixMicros = 8'000;
 /** What a pause waits at most, however large the device's buffer; a longer period is cut short. */
 constexpr int64_t kMaxLastMixMicros = 100'000;
 constexpr int64_t kMicrosPerSecond = 1'000'000;
-/** How often that wait looks for a stream error. */
+/** What a failed start or pause waits at most for Oboe's error callback, which runs on another thread. */
+constexpr int64_t kLateErrorMicros = 50'000;
+/** How often either wait looks for a stream error. */
 constexpr std::chrono::milliseconds kErrorCheckInterval{4};
 
 }  // namespace
@@ -74,21 +77,26 @@ oboe::Result AudioEngine::open() {
 
 oboe::Result AudioEngine::start() {
     if (!stream_) return oboe::Result::ErrorClosed;
-    oboe::Result result = stream_->requestStart();
+    oboe::Result result = takeCallFailure();
+    if (result == oboe::Result::OK) result = stream_->requestStart();
     if (result != oboe::Result::OK) {
         __android_log_print(ANDROID_LOG_ERROR, kLogTag, "requestStart failed: %s", oboe::convertToText(result));
+        settleError(result);
     }
     return result;
 }
 
 oboe::Result AudioEngine::pause() {
     if (!stream_) return oboe::Result::ErrorClosed;
-    oboe::Result result = stream_->requestPause();
+    oboe::Result result = takeCallFailure();
+    if (result == oboe::Result::OK) result = stream_->requestPause();
     if (result != oboe::Result::OK) {
         __android_log_print(ANDROID_LOG_ERROR, kLogTag, "requestPause failed: %s", oboe::convertToText(result));
+        settleError(result);
         return result;
     }
-    awaitLastMix();
+    // A failed stream plays nothing more, and its listener is told only after this returns.
+    awaitError(lastMixMicros_);
     return result;
 }
 
@@ -115,9 +123,23 @@ int64_t AudioEngine::lastMixMicros() const {
     return micros;
 }
 
-void AudioEngine::awaitLastMix() const {
-    const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(lastMixMicros_);
-    // A failed stream plays nothing more, and its listener is told only after this returns.
+void AudioEngine::settleError(oboe::Result result) {
+    switch (result) {
+        case oboe::Result::ErrorDisconnected:
+            errorState_->record(result);
+            break;
+        case oboe::Result::ErrorClosed:
+        case oboe::Result::ErrorInvalidState:
+        case oboe::Result::ErrorInvalidHandle:
+            awaitError(kLateErrorMicros);
+            break;
+        default:
+            break;
+    }
+}
+
+void AudioEngine::awaitError(int64_t micros) const {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(micros);
     while (streamError() == 0) {
         const auto left = until - std::chrono::steady_clock::now();
         if (left <= std::chrono::steady_clock::duration::zero()) return;
@@ -176,6 +198,12 @@ void AudioEngine::raiseError(int32_t error, int32_t delayMillis) {
     }
 }
 
+oboe::Result AudioEngine::takeCallFailure() {
+    const CallFailure failure = std::exchange(callFailure_, {});
+    if (failure.error != 0) raiseError(failure.error, failure.delayMillis);
+    return static_cast<oboe::Result>(failure.result);
+}
+
 oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream * /*stream*/, void *audioData,
                                                    int32_t numFrames) {
     auto *output = static_cast<float *>(audioData);
@@ -204,6 +232,10 @@ void AudioEngine::ErrorState::onErrorAfterClose(oboe::AudioStream * /*stream*/, 
 
 void AudioEngine::ErrorState::record(oboe::Result error) {
     if (error == oboe::Result::OK) return;
+    if (error == oboe::Result::ErrorDisconnected) {
+        error_.store(static_cast<int32_t>(error), std::memory_order_release);
+        return;
+    }
     int32_t none = 0;
     error_.compare_exchange_strong(none, static_cast<int32_t>(error), std::memory_order_acq_rel);
 }
