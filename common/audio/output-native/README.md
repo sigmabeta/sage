@@ -66,9 +66,10 @@ The desktop output is `javax.sound` in `:output-real`'s `jvmMain`, so this nativ
   error the same way from a short-lived native thread, for the device test. A failed open, start or
   pause throws `IllegalStateException` into Kotlin with Oboe's reason. Before a start or pause throws, it
   settles whether the device is going away. If the call returned `ErrorDisconnected`, that is recorded:
-  AAudio doesn't call the error callback for a disconnect a pause returns. On `ErrorClosed`,
-  `ErrorInvalidState` or `ErrorInvalidHandle` it waits at most 50 ms for the callback, which may still be
-  on its way. Any other result throws at once. `nativeFailNextCall` makes the next start or pause fail,
+  AAudio doesn't call the error callback for a disconnect a pause returns. On any other
+  failure it waits at most 50 ms for the callback, which may still be on its way: while a device goes away,
+  AAudio passes on whatever its service, the HAL or the `AudioTrack` returned, so the code doesn't rule a
+  disconnect out. `nativeFailNextCall` makes the next start or pause fail,
   for the device test.
 - **The JNI surface.** `nativeOpen(sampleRate, config: IntArray): Long` (the engine handle; `config`
   is channel count, performance mode, sharing mode, usage, content type and sample-rate conversion,

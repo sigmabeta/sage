@@ -29,8 +29,17 @@ class AndroidAudioCallFailureDeviceTest {
     }
 
     @Test
-    fun aPauseInAWrongStateWaitsForTheCallbackThatSaysDisconnected() {
-        for (result in listOf(INVALID_STATE, CLOSED, INVALID_HANDLE)) {
+    fun aDisconnectThePauseReturnsReplacesAnotherErrorRecordedFirst() {
+        assertPauseReports(
+            AudioOutputError.Kind.Disconnected,
+            CallFailure(OBOE_ERROR_DISCONNECTED, error = INTERNAL),
+        )
+    }
+
+    /** While a device goes away, a pause or a start may return nearly any code. */
+    @Test
+    fun aPauseThatFailsOtherwiseWaitsForTheCallbackThatSaysDisconnected() {
+        for (result in listOf(INVALID_STATE, CLOSED, INVALID_HANDLE, INTERNAL, NO_SERVICE)) {
             assertPauseReports(
                 AudioOutputError.Kind.Disconnected,
                 CallFailure(result, error = OBOE_ERROR_DISCONNECTED, errorDelayMillis = CALLBACK_DELAY_MILLIS),
@@ -39,14 +48,13 @@ class AndroidAudioCallFailureDeviceTest {
     }
 
     @Test
-    fun aPauseInAWrongStateWithoutACallbackIsAStreamFailureSoon() {
-        val took = assertPauseReports(AudioOutputError.Kind.StreamFailed, CallFailure(INVALID_STATE))
+    fun aPauseThatFailsWithoutACallbackIsAStreamFailureSoon() {
+        val took = assertPauseReports(AudioOutputError.Kind.StreamFailed, CallFailure(INTERNAL))
         assertTrue(took < SOON_MILLIS, "pause() took $took ms")
     }
 
     @Test
-    fun aPauseThatReallyFailsIsAStreamFailure() {
-        assertPauseReports(AudioOutputError.Kind.StreamFailed, CallFailure(INTERNAL))
+    fun aPauseWhoseCallbackReportsAnotherErrorIsAStreamFailure() {
         assertPauseReports(AudioOutputError.Kind.StreamFailed, CallFailure(INVALID_STATE, error = INTERNAL))
     }
 
@@ -128,6 +136,7 @@ class AndroidAudioCallFailureDeviceTest {
         const val INTERNAL = -896
         const val INVALID_STATE = -895
         const val INVALID_HANDLE = -892
+        const val NO_SERVICE = -881
         const val CLOSED = -869
 
         /** Well within the 50 ms a failed call waits for the callback. */

@@ -131,9 +131,8 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   thread polls it every step, stops feeding, closes the stream and then calls the error listener on
   itself (`Disconnected` for Oboe's `ErrorDisconnected`, `StreamFailed` otherwise, with the Oboe result
   code in the message). A pause or resume that fails because the device is going away reports `Disconnected`
-  too: at once when the call itself says so, and when it says the stream is closed or in a wrong state,
-  after waiting at most 50 ms for the callback to say it. Any other failure is a `StreamFailed` without a
-  wait. A renderer exception reports `RendererFailed`. The listener runs after the
+  too: at once when the call itself says so, and on any other failure of the call after waiting at most
+  50 ms for the callback to say it. If it doesn't, that is a `StreamFailed`. A renderer exception reports `RendererFailed`. The listener runs after the
   stream is closed and the thread will render no more, so it may call `stop()` and `start()`. A stream
   stopped before it could report tells nobody, so a listener set after `stop()` never hears it. A test
   hook raises an error through the same native path from a native thread of its own.

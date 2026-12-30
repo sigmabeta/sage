@@ -124,17 +124,10 @@ int64_t AudioEngine::lastMixMicros() const {
 }
 
 void AudioEngine::settleError(oboe::Result result) {
-    switch (result) {
-        case oboe::Result::ErrorDisconnected:
-            errorState_->record(result);
-            break;
-        case oboe::Result::ErrorClosed:
-        case oboe::Result::ErrorInvalidState:
-        case oboe::Result::ErrorInvalidHandle:
-            awaitError(kLateErrorMicros);
-            break;
-        default:
-            break;
+    if (result == oboe::Result::ErrorDisconnected) {
+        errorState_->record(result);
+    } else {
+        awaitError(kLateErrorMicros);
     }
 }
 

@@ -149,8 +149,10 @@ private:
     /**
      * Makes streamError() say why a start() or pause() failed with `result`, before the render thread
      * asks. A disconnect is recorded at once: AAudio doesn't call its error callback for one that the call
-     * itself returns. A closed stream, a wrong state or a dead handle may be a disconnect whose callback
-     * is still on its way, so those wait for it, at most 50 ms. Anything else is a failure of its own.
+     * itself returns. Any other failure waits for the callback, at most 50 ms, because it may be a
+     * disconnect whose callback is still on its way. The code can't tell: while a device goes away, AAudio
+     * passes on whatever its audio service, the audio HAL or the AudioTrack returned (a wrong state, a dead
+     * handle, no service, an internal error), and Oboe says closed once it has closed the stream itself.
      */
     void settleError(oboe::Result result);
 
