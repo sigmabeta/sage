@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
@@ -22,7 +23,11 @@ fun HorizontalScroller(
     modifier: Modifier,
     padding: PaddingValues,
 ) {
+    val items = model.scrollingItems
+    val keys = remember(items) { items.map { it.dataId } }
     val listState = rememberLazyListState()
+    val prependState = remember(listState) { listState.asPrependState() }
+    KeepStartOnPrepend(prependState, keys)
 
     LazyRow(
         state = listState,
@@ -34,7 +39,7 @@ fun HorizontalScroller(
             .wrapContentHeight()
     ) {
         items(
-            items = model.scrollingItems,
+            items = items,
             key = { it.dataId },
             contentType = { it::class.simpleName },
         ) {

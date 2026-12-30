@@ -72,16 +72,15 @@ gives you the state and model types).
   that emit `SageAction.LoadMoreRequested`/`LoadPreviousRequested` near the edges
   and re-pin the viewport when rows are prepended). Engaged only when
   `state.paginationType != PaginationType.None`.
-- **Top on prepend** — `TopPrependLazyState.kt` and `TopPrependEffect.kt` (`KeepTopOnPrepend`, with
-  `asTopPrependState()` adapters for the list, grid and staggered-grid states). On a
-  non-paginated screen scrolled exactly to the top (first item at index 0, offset 0),
-  rows prepended above the first row show at the top and the existing rows move down,
-  instead of landing above the viewport through the lazy layout's key anchoring. A
-  screen scrolled at all keeps its visible rows in place. Paginated list and
-  non-staggered grid screens leave it off, so `PaginationEffects` still pins the
-  first visible row when a previous page lands; the staggered grid has no
-  `PaginationEffects` (pre-existing), so a paginated staggered grid gets neither
-  behavior.
+- **Prepend at the start** — `ListScreen` and `GridScreen` call `KeepStartOnPrepend` from
+  `:common:ui:composables` (with `asPrependState()` adapters for the list, grid and staggered-grid
+  states). On a non-paginated screen scrolled exactly to the start (first item at index 0,
+  offset 0), rows prepended above the first row show at the start and the existing rows move
+  along, instead of landing past the viewport through the lazy layout's key anchoring. A screen
+  scrolled at all keeps its visible rows in place. Paginated list and non-staggered grid screens
+  leave it off, so `PaginationEffects` still pins the first visible row when a previous page
+  lands; the staggered grid has no `PaginationEffects` (pre-existing), so a paginated staggered
+  grid gets neither behavior. The same effect keeps `HorizontalScroller` at its start.
 - **Stay at bottom** — `StayAtBottomLazyState.kt` and `StayAtBottomEffect.kt` (`StayAtBottom`,
   with `asStayAtBottomState()` adapters for the list and grid states). On a non-paginated list
   or regular-grid screen whose state sets `staysAtBottom`, a viewport scrolled exactly to the
@@ -91,7 +90,7 @@ gives you the state and model types).
   treated as at the top, so the top rule wins; a replacement is ignored only when no key
   survives. Scrolled anywhere else, the visible rows stay in place. Paginated screens, staggered
   grids and `ReorderableScreen` ignore the flag; going to the end of a staggered grid can move
-  visible items to another column. The effect cannot fire together with `KeepTopOnPrepend`
+  visible items to another column. The effect cannot fire together with `KeepStartOnPrepend`
   because being at the bottom requires being scrolled off the top.
 - **Row placement** — `ListScreen` and `GridScreen` give each row `animatedRowModifier` from
   `:common:ui:composables`, so a focused row does not slide over the others when it scrolls out of

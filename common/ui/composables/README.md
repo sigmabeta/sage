@@ -503,6 +503,17 @@ it across the rows in view. This modifier has `animateItem()`'s default animatio
 animation while the layout scrolls or while a focused row is out of view. Rows fade in and out either
 way. A row recomposes for this when a scroll starts and stops, not on the frames in between.
 
+## Keeping a lazy row at its start
+
+`KeepStartOnPrepend(state, keys)` keeps a non-paginated lazy list, grid or row that is scrolled
+exactly to its start (first item at index 0, offset 0) at the start when items are prepended or a
+reorder moves the old first item further along. The new items show in the first slot and the
+existing ones move along; scrolled at all, the visible items stay where they are. `PrependLazyState`
+and `asPrependState()` adapt the list, grid and staggered-grid scroll states, so one effect drives
+`ListScreen`, `GridScreen` and `HorizontalScroller`. Pass the item ids remembered from the list, as
+those callers do, so an unchanged list costs nothing on recomposition. `isPrepend(previous,
+current)` is the pure key rule.
+
 ## Showing a snackbar
 
 ```kotlin
@@ -543,6 +554,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `Transitions.kt` | Push/pop and tab-switch transition specs and builders, scaled by the animation scale. |
 | `SageTopBar.kt`, `TopBarScroll.kt` | The top bar and its collapse state: `rememberTopBarScroll`, `topBarNestedScroll`, `ReExpandTopBarOnRouteChange`. |
 | `RowPlacement.kt` | `animatedRowModifier(state, key)` for the rows of a lazy list, grid or staggered grid (see above). |
+| `KeepStartOnPrepend.kt`, `PrependLazyState.kt` | `KeepStartOnPrepend(state, keys)` and `isPrepend`; the `PrependLazyState` seam and its list, grid and staggered-grid adapters (see above). |
 | `SwipeToRemoveBox.kt` | `SwipeToRemoveBox(onRemove, modifier, backgroundColor, content)` (see above). |
 | `DismissibleListModel.kt`, `DraggableListModel.kt`, `DraggableListItem.kt` | Row models an app can swipe away or drag, and the drag-handle row. |
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
@@ -585,5 +597,8 @@ if (info is ImageCollage) {
   `:common:appcomm`, `:common:ui:icons-real`, `:common:ui:perf-compose`, `:common:ui:theme`
   (status colours for the `IconNameValue` value icon); tests also use `:testing:uitest-harness`
 - **Tests:** `src/jvmTest` runs on the JVM and, mirrored by `sage.compose.uitest`, on a device;
-  `CrossfadeImageSemanticsTest` runs through `runSageUiTest` from `:testing:uitest-harness`
+  `CrossfadeImageSemanticsTest` runs through `runSageUiTest` from `:testing:uitest-harness`.
+  `HorizontalScrollerKeepStartTest` drives `HorizontalScroller` through prepends and reorders at
+  the start, scrolled away, partway into the first card and right-to-left; `HorizontalScrollerPinnedTileTest`
+  checks a focused tile stays off-screen while the row scrolls.
 - **Related:** `:common:ui:string-resources` loads a provider table from Compose resources
