@@ -30,6 +30,7 @@ import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.list.ListStateActual
 import net.sigmabeta.sage.list.PaginationType
+import net.sigmabeta.sage.ui.composables.isPrepend
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

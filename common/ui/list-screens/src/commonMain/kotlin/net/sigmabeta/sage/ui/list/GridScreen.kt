@@ -28,7 +28,9 @@ import net.sigmabeta.sage.components.SectionListModel
 import net.sigmabeta.sage.list.ListStateActual
 import net.sigmabeta.sage.list.PaginationType
 import net.sigmabeta.sage.ui.composables.KeepEditTextDrafts
+import net.sigmabeta.sage.ui.composables.KeepStartOnPrepend
 import net.sigmabeta.sage.ui.composables.animatedRowModifier
+import net.sigmabeta.sage.ui.composables.asPrependState
 
 @Composable
 @Suppress("MagicNumber", "LongMethod")
@@ -100,8 +102,8 @@ fun GridScreen(
         val staggeredState = rememberLazyStaggeredGridState()
 
         if (state.paginationType == PaginationType.None) {
-            val topPrependState = remember(staggeredState) { staggeredState.asTopPrependState() }
-            KeepTopOnPrepend(topPrependState, keys)
+            val prependState = remember(staggeredState) { staggeredState.asPrependState() }
+            KeepStartOnPrepend(prependState, keys)
         }
 
         KeepEditTextDrafts(items, actionSink) {
@@ -148,8 +150,8 @@ fun GridScreen(
             val paginationState = remember(gridState) { gridState.asPaginationState() }
             PaginationEffects(paginationState, unrolledItems, actionSink)
         } else {
-            val topPrependState = remember(gridState) { gridState.asTopPrependState() }
-            KeepTopOnPrepend(topPrependState, keys)
+            val prependState = remember(gridState) { gridState.asPrependState() }
+            KeepStartOnPrepend(prependState, keys)
             if (state.staysAtBottom) {
                 val stayAtBottomState = remember(gridState) { gridState.asStayAtBottomState() }
                 StayAtBottom(stayAtBottomState, keys)
