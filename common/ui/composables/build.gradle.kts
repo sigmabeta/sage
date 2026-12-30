@@ -43,6 +43,8 @@ kotlin {
         }
 
         named("jvmTest") {
+            // Specs that need the desktop JVM; the device tests mirror only src/jvmTest/kotlin.
+            kotlin.srcDir("src/jvmTest/desktopOnly")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)

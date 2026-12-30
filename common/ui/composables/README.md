@@ -531,8 +531,9 @@ row. The check is the pointer event's type, not the platform.
   mouse press inside a button's circle, and that press's release, so the card under it is not clicked.
   Touch, pen, both wheel directions and secondary clicks reach the row and its cards as if the button were
   not there, and so does a click in the corners outside the circle. A press that leaves the circle before
-  its release does nothing. The mouse is over the row only while its position is inside it, so a drag that
-  ends elsewhere leaves no buttons behind.
+  its release does nothing, and neither does one a parent has already consumed or whose release never
+  arrives. The mouse is over the row only while its position is inside it, so a drag that ends elsewhere
+  leaves no buttons behind.
 - A button is shown exactly when the row can scroll that way while the mouse is over the row, so it
   follows the wheel, keyboard, resize and changes to the cards. Buttons fade by opacity only, in
   over `BASE_FADE_IN_MILLIS` and out over `BASE_FADE_OUT_MILLIS`, scaled by `LocalAnimationScale`;
@@ -551,7 +552,7 @@ row. The check is the pointer event's type, not the platform.
   the wheel, a drag or a key press takes over during the motion.
 - The buttons are not focus stops, clicking one does not move focus, and they are hidden from
   accessibility services: they are pointer-only and duplicate the row's own scroll action. They add
-  no semantics, strings or focus stops to any app. This is the deliberate exception recorded in
+  no accessible semantics, strings or focus stops to any app. This is the deliberate exception recorded in
   `docs/ui-guidelines.md`.
 - `RowArrowDistance.kt` holds the pure distance rule with JVM tests, `RowArrowPointer.kt` the hit test,
   mouse tracking and clicks, and `RowArrowButton.kt` the internal button. `HorizontalScroller`'s
@@ -649,6 +650,7 @@ if (info is ImageCollage) {
   covers the row arrows' show rules, end hold, fading, right-to-left and unchanged layout,
   `HorizontalScrollerArrowStepUiTest` where each click leaves the cards, what interrupts a step and that
   scrolling recomposes nothing, `HorizontalScrollerArrowPointerUiTest` which input the buttons take and
-  which they leave to the row, and `RowArrowDistanceTest` and `RowArrowButtonUiTest` the pure distance
+  which they leave to the row, `RowArrowMissedReleaseTest` (desktop only, in `src/jvmTest/desktopOnly`) a
+  press whose release never arrives, and `RowArrowDistanceTest` and `RowArrowButtonUiTest` the pure distance
   rule and the button's look.
 - **Related:** `:common:ui:string-resources` loads a provider table from Compose resources

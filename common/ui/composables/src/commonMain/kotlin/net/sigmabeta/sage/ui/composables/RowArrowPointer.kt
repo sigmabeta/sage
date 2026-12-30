@@ -140,7 +140,9 @@ private class RowArrowClicks(
         if (event.type == PointerEventType.Press && primaryDown && !wasDown) {
             begin(change)
         } else if (wasDown && !primaryDown) {
-            end(change)
+            // Any other event with the button up means the release was missed.
+            if (event.type == PointerEventType.Release) end(change) else cancel()
+            press = null
         }
     }
 
@@ -152,7 +154,8 @@ private class RowArrowClicks(
     }
 
     private fun begin(change: PointerInputChange) {
-        val direction = mouse.buttonIn(geometry()) ?: return
+        // A parent has taken the press, as a screen that is leaving does.
+        val direction = (if (change.isConsumed) null else mouse.buttonIn(geometry())) ?: return
         val button = target(direction)
         if (!button.takesClicks) return
         change.consume()
@@ -170,7 +173,6 @@ private class RowArrowClicks(
         // A gesture cancelled by the system ends with a release that is already consumed.
         if (change.isConsumed) cancel()
         change.consume()
-        press = null
         val interaction = current.interaction ?: return
         current.source.tryEmit(PressInteraction.Release(interaction))
         if (target(current.direction).enabled) onClick(current.direction)

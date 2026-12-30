@@ -1,5 +1,8 @@
 package net.sigmabeta.sage.ui.composables
 
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
@@ -143,6 +146,34 @@ class HorizontalScrollerArrowPointerUiTest {
         row.settle()
         row.assertStart(0, 16f, "the row did not step")
         assertEquals(emptyList(), row.cardClicks)
+    }
+
+    /** A screen that is leaving takes presses this way, and may be back before the release. */
+    @Test
+    fun `a press a parent has already taken does nothing`() = runComposeUiTest {
+        var parentTakesInput = false
+        val parent = Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (parentTakesInput) event.changes.forEach { it.consume() }
+                }
+            }
+        }
+        val row = RowArrowsHost(this, count = 12, hostModifier = parent)
+        row.show()
+        row.mouse { moveTo(row.at(NEXT_X)) }
+        row.settle()
+        val hovered = row.buttonColor(NEXT_X)
+        parentTakesInput = true
+        row.mouse { press() }
+        parentTakesInput = false
+        row.settle()
+        val held = row.buttonColor(NEXT_X)
+        row.mouse { release() }
+        row.settle()
+        row.assertStart(0, 16f, "the row did not step")
+        assertTrue(channelsNearlyEqual(hovered, held), "no ripple: hovered $hovered, held $held")
     }
 
     @Test

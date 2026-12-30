@@ -54,6 +54,7 @@ internal class RowArrowsHost(
     private val padding: Dp = 16.dp,
     private val direction: LayoutDirection = LayoutDirection.Ltr,
     private val animationScale: Float = 1f,
+    private val hostModifier: Modifier = Modifier,
 ) {
     private class Card(override val dataId: Long) : ListModel() {
         override val columns = 1
@@ -97,7 +98,7 @@ internal class RowArrowsHost(
                         MapStringProvider(SageComponentStrings.english) { it.toString() },
                         renderers,
                     ) {
-                        Box(Modifier.size(width = ROW_WIDTH.dp, height = 200.dp).testTag(HOST)) {
+                        Box(hostModifier.size(width = ROW_WIDTH.dp, height = 200.dp).testTag(HOST)) {
                             HorizontalScroller(
                                 model = model,
                                 actionSink = ActionSink { },
