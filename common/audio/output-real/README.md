@@ -54,7 +54,8 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   renders one burst at a time, the size Oboe reports, while the ring
   holds no more than its target: 10 ms of audio or 4 bursts, whichever is more. Otherwise it parks for
   half a burst, between 0.25 and 2 ms, and checks again. It never renders frames the ring has no
-  room for, so every rendered frame is played unless a flush or a stop drops it.
+  room for, so every rendered frame is played unless a flush drops it or the stream closes with it still
+  queued: on a stop, a stream error or a renderer exception.
 - **The clock.** `framesPlayed` is the stream's `getFramesRead()` plus the frames read by earlier
   streams: the frames the stream has consumed, not the frames the speaker has finished. Oboe counts
   what its mixer or DSP took, which runs ahead of the speaker by roughly the output latency. It is
@@ -106,7 +107,8 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   the ring to its target, then restarts the stream. `flush()` discards the ring (the audio callback
   skips to the newest frame) and, while playing, refills it at once; what it dropped is free again
   right away, unless the callback is copying from the ring at that moment, when the refill waits for it
-  (microseconds, 20 ms at most). The few milliseconds already in
+  (microseconds, 20 ms at most; if that runs out, the silence until the ring is full again may count as
+  an underrun). The few milliseconds already in
   the device's own buffer still play and are counted, because the device does play them. Oboe's own
   flush is not used, since AAudio counts flushed frames as read and the clock would jump.
 - **Errors.** Oboe's error callback runs on Oboe's own thread and only records the error; the render

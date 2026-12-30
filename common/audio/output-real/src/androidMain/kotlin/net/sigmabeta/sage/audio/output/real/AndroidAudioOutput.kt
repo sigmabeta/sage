@@ -390,7 +390,8 @@ class AndroidAudioOutput(
         /**
          * Waits, at most [ROOM_TIMEOUT_NANOS], until the ring has room for [frames] frames, and returns
          * whether it has. It nearly always does at once: only a callback that was copying when a flush
-         * dropped its audio holds the room back, until it has copied. A stop ends the wait.
+         * dropped its audio holds the room back, until it has copied. A stop ends the wait. If the time
+         * runs out, the silence played until [run] has filled the ring may count as an underrun.
          */
         private fun awaitRoom(frames: Int): Boolean {
             val deadline = System.nanoTime() + ROOM_TIMEOUT_NANOS
