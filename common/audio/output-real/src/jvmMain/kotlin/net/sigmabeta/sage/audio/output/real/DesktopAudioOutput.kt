@@ -26,7 +26,7 @@ import kotlin.time.TimeSource
  * [start] opens and starts the line and hands rendering to that thread; [stop] stops and flushes
  * the line, joins the thread and closes the line. Neither call does the rendering on the caller's
  * thread. [pause] stops the line and parks the thread with the line's buffer kept; [resume] starts
- * it again; [flush] discards the line's buffer and the rest of the burst being written.
+ * it again; [flush] discards the line's buffer and the burst being rendered or written.
  *
  * [framesPlayed] is the line's own frame position (plus the frames played by earlier lines), so it
  * counts frames the device has played, not frames written into its buffer. A short render is padded
@@ -220,7 +220,7 @@ class DesktopAudioOutput(
     override fun flush() {
         lock.withLock {
             val stream = activeStream ?: return
-            // Counted first, so a write that the flush cuts short drops the rest of its burst.
+            // Counted first, so the render thread drops the burst it is rendering or writing.
             stream.flushes++
             stream.line.flush()
         }
@@ -259,16 +259,20 @@ class DesktopAudioOutput(
         val bytes = ByteArray(framesPerBurst * bytesPerFrame)
         var outcome = WriteOutcome.Written
         var rendererFailure: Throwable? = null
-        while (outcome == WriteOutcome.Written && stream.awaitPlaying()) {
+        while (outcome.goesOn && stream.awaitPlaying()) {
+            // Before the render, so a flush during it drops what it renders.
+            val flushes = stream.flushes
             // The renderer is consumer code, so any Throwable from it must end this thread quietly.
             val rendered = runCatching { renderer.render(samples, framesPerBurst) }
             rendererFailure = rendered.exceptionOrNull()
             if (rendererFailure != null) break
             val written = rendered.getOrDefault(0).coerceIn(0, framesPerBurst)
-            stream.recordRender(framesPerBurst, written)
+            val resumes = stream.resumes
             if (written < framesPerBurst) samples.fill(SILENCE, written * channelCount, samples.size)
             encode(samples, bytes)
-            outcome = writeFully(stream, bytes)
+            outcome = writeFully(stream, bytes, flushes)
+            // A dropped burst plays no silence and does nothing to fill the line.
+            if (outcome == WriteOutcome.Written) stream.recordRender(framesPerBurst, written, flushes, resumes)
         }
         return when {
             rendererFailure != null ->
@@ -309,11 +313,10 @@ class DesktopAudioOutput(
     }
 
     /**
-     * Writes every byte of one burst, waiting out a pause. A [flush] drops the rest of the burst; a
-     * stop, or a line that stops taking audio while playing, ends the loop.
+     * Writes every byte of one burst, waiting out a pause. A [flush] after the first [flushes] ones
+     * drops the burst; a stop, or a line that stops taking audio while playing, ends the loop.
      */
-    private fun writeFully(stream: Stream, bytes: ByteArray): WriteOutcome {
-        val flushes = stream.flushes
+    private fun writeFully(stream: Stream, bytes: ByteArray, flushes: Int): WriteOutcome {
         var offset = 0
         var outcome = WriteOutcome.Written
         while (offset < bytes.size && outcome == WriteOutcome.Written) {
@@ -336,7 +339,11 @@ class DesktopAudioOutput(
                 }
             }
         }
-        return if (outcome == WriteOutcome.Flushed) WriteOutcome.Written else outcome
+        if (outcome == WriteOutcome.Written && stream.flushes != flushes) outcome = WriteOutcome.Flushed
+        // A write may have reached the line after the flush emptied it. Only this thread writes, so all
+        // the line can hold now is this burst.
+        if (outcome == WriteOutcome.Flushed && offset > 0) stream.line.flush()
+        return outcome
     }
 
     /** One blocking write; `0` when [stop] closed the line under it. */
@@ -348,7 +355,13 @@ class DesktopAudioOutput(
         0
     }
 
-    private enum class WriteOutcome { Written, Flushed, Stopped, Failed }
+    /** How one burst's write ended, and whether the next burst follows. */
+    private enum class WriteOutcome(val goesOn: Boolean) {
+        Written(true),
+        Flushed(true),
+        Stopped(false),
+        Failed(false),
+    }
 
     /**
      * One opened line and its render thread. The stop and pause flags live here rather than on the
@@ -377,7 +390,8 @@ class DesktopAudioOutput(
 
         /** How many times [resume] has run on this stream. */
         @Volatile
-        private var resumes = 0
+        var resumes = 0
+            private set
 
         // Render-thread only: the flushes and resumes [silence] has heard about.
         private var recordedFlushes = 0
@@ -391,20 +405,21 @@ class DesktopAudioOutput(
             get() = silence.shortfallFrames
 
         /**
-         * Counts one render, on the render thread. An empty line takes [bufferFrames] back to back
-         * before it plays in step, so a start and a flush prime that much; a resume plays on from what
-         * the line kept. A flush or a resume during the render already applies to it.
+         * Counts one render whose burst the line has taken, on the render thread. An empty line takes
+         * [bufferFrames] back to back before it plays in step, so a start and a flush prime that much; a
+         * resume plays on from what the line kept.
+         *
+         * [flushesBefore] is [flushes] when the render began: a later flush applies to the next burst.
+         * [resumesAfter] is [resumes] when it ended: a resume during the render already applies to it.
          */
-        fun recordRender(frames: Int, written: Int) {
-            val flushesNow = flushes
-            val resumesNow = resumes
-            if (flushesNow != recordedFlushes) {
+        fun recordRender(frames: Int, written: Int, flushesBefore: Int, resumesAfter: Int) {
+            if (flushesBefore != recordedFlushes) {
                 silence.restarted(primingFrames = bufferFrames)
-            } else if (resumesNow != recordedResumes) {
+            } else if (resumesAfter != recordedResumes) {
                 silence.restarted(primingFrames = 0)
             }
-            recordedFlushes = flushesNow
-            recordedResumes = resumesNow
+            recordedFlushes = flushesBefore
+            recordedResumes = resumesAfter
             silence.rendered(frames, written)
             silence.warnIfGrowing()
         }
