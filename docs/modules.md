@@ -28,7 +28,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `di` | `net.sigmabeta.sage:di` | DI marker / scope types |
 | `events` | `net.sigmabeta.sage:events` | Event dispatcher |
 | `freeform` | `net.sigmabeta.sage:freeform` | Freeform / loosely-typed utilities |
-| `home-modules` | `net.sigmabeta.sage:home-modules` | Shared contract for modular Home screens: `HomeModule`, `HomeModuleSection`, `HomeSectionState`, per-section rendering to list rows and section planning/report helpers (KMP, Compose-free) |
+| `home-modules` | `net.sigmabeta.sage:home-modules` | Shared contract for modular Home screens: `HomeModule`, `HomeModuleSection`, `HomeSectionState`, `asSectionStates` state conversion, per-section rendering to list rows and section planning/report helpers (KMP, Compose-free) |
 | `host` | `net.sigmabeta.sage:host` | Host plumbing for long-running services: single-instance lock beside a Unix socket, owner-only files and directories, two-stage SIGINT/SIGTERM handling (plain JVM, host-only) |
 | `igdb` | `net.sigmabeta.sage:igdb` | IGDB game lookup over an injected Ktor `HttpClient` (Twitch token cache, rate limit, retries, fallback spellings, name matching and ranking, by name, id or slug) and the `[igdb]` credentials file: parser, masked credentials, blank template, okio load/write (KMP) |
 | `images` | `net.sigmabeta.sage:images` | Image loading abstractions |

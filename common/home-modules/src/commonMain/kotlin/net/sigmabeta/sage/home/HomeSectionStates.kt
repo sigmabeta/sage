@@ -40,18 +40,26 @@ fun Flow<HomeModuleSection?>.asSectionStates(id: String): Flow<LCE<HomeModuleSec
  * The states of the Home module named [id] whose states these already are: loading first, then each
  * state, or the failure.
  *
- * The leading [LCE.Loading] is emitted once, even when upstream starts with its own: an upstream
- * opening loading is dropped rather than shown twice. [LCE.Content] and [LCE.Uninitialized] pass
- * through unchanged; [LCE.Loading] and [LCE.Error] carry this module's operation name
- * (`home.$id.load`), keeping the error. A thrown failure, including a cancellation that is not the
- * collector's own, becomes [LCE.Error]; the collector's own cancellation is not a failure.
+ * With [loadingFirst] true (the default) the leading [LCE.Loading] is emitted once, even when
+ * upstream starts with its own: an upstream opening loading is dropped rather than shown twice.
+ * Set [loadingFirst] false for a module that may turn out to have nothing to show and must stay
+ * hidden rather than flash placeholders: nothing is emitted of its own first, and an upstream
+ * opening [LCE.Loading] passes through under this module's operation name exactly as it arrives.
+ *
+ * [LCE.Content] and [LCE.Uninitialized] pass through unchanged; [LCE.Loading] and [LCE.Error] carry
+ * this module's operation name (`home.$id.load`), keeping the error. A thrown failure, including a
+ * cancellation that is not the collector's own, becomes [LCE.Error]; the collector's own
+ * cancellation is not a failure.
  */
 @JvmName("asSectionStatesOfStates")
-fun Flow<LCE<HomeModuleSection>>.asSectionStates(id: String): Flow<LCE<HomeModuleSection>> {
+fun Flow<LCE<HomeModuleSection>>.asSectionStates(
+    id: String,
+    loadingFirst: Boolean = true,
+): Flow<LCE<HomeModuleSection>> {
     val operation = homeLoadOperation(id)
     return flow {
-        emit(LCE.Loading(operation))
-        var leading = true
+        if (loadingFirst) emit(LCE.Loading(operation))
+        var leading = loadingFirst
         emitAll(
             map { state -> state.forOperation(operation) }
                 .transform { state ->

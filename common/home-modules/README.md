@@ -42,7 +42,10 @@ data class HomeSectionState(
 )
 
 fun Flow<HomeModuleSection?>.asSectionStates(id: String): Flow<LCE<HomeModuleSection>>
-fun Flow<LCE<HomeModuleSection>>.asSectionStates(id: String): Flow<LCE<HomeModuleSection>>
+fun Flow<LCE<HomeModuleSection>>.asSectionStates(
+    id: String,
+    loadingFirst: Boolean = true,
+): Flow<LCE<HomeModuleSection>>
 ```
 
 All rows of all sections share one screen. `id` is unique within a plan: it keys the section slot,
@@ -68,13 +71,20 @@ so the two always agree.
   `LCE.Error("home.$id.load", error)`. A cancellation thrown by upstream that is not the
   collector's own is a failure too, so a started module's collection is not ended by it; the
   collector's own cancellation propagates.
-- `Flow<LCE<HomeModuleSection>>.asSectionStates(id)` does the same for a flow that already carries
-  states: `LCE.Content` and `LCE.Uninitialized` pass through, `LCE.Loading` and `LCE.Error` carry
-  `home.$id.load` (keeping the error), and a thrown failure or stray cancellation becomes
-  `LCE.Error`. It emits `LCE.Loading` first exactly once, dropping an upstream leading
-  `LCE.Loading` instead of showing two. The collector's own cancellation is not a failure.
+- `Flow<LCE<HomeModuleSection>>.asSectionStates(id, loadingFirst = true)` does the same for a flow
+  that already carries states: `LCE.Content` and `LCE.Uninitialized` pass through, `LCE.Loading` and
+  `LCE.Error` carry `home.$id.load` (keeping the error), and a thrown failure or stray cancellation
+  becomes `LCE.Error`. By default it emits `LCE.Loading` first exactly once, dropping an upstream
+  leading `LCE.Loading` instead of showing two. Pass `loadingFirst = false` for a module that may
+  turn out to have nothing to show and must stay hidden rather than flash placeholders: it emits
+  nothing of its own first, so an `LCE.Uninitialized`-only upstream produces only
+  `LCE.Uninitialized`, while an upstream opening `LCE.Loading` passes through once under this
+  module's operation name. Failure handling and operation names are unchanged. The collector's own
+  cancellation is not a failure.
 
-Both overloads share the same failure handling: only the collector's own cancellation propagates.
+Both overloads share the same failure handling: only the collector's own cancellation propagates. An
+exception thrown by the collector itself is not caught or turned into the module's error; it
+propagates out of the collection.
 
 ### Defaults and each choice
 
@@ -150,6 +160,10 @@ class MostPlayedModule(
 
     // For a repository flow that already carries LCE<HomeModuleSection>, the other overload applies.
     // repository.mostPlayedStates(id).asSectionStates(id)
+
+    // For a module that may turn out to have nothing to show, keep it hidden instead of
+    // flashing placeholders before its first Uninitialized state arrives.
+    // repository.mostPlayedStates(id).asSectionStates(id, loadingFirst = false)
 }
 ```
 
@@ -227,4 +241,6 @@ these rules without changing the shared contract.
   loaded and loading neighbours, `toSections` ordering, `withReport`, and distinct dataIds across
   several sections; `asSectionStates` on both overloads — loading first, a null section, content
   pass-through, operation names, a thrown failure, a stray cancellation, the collector's own
-  cancellation, and a single leading loading (`commonTest`).
+  cancellation, a single leading loading, `loadingFirst = false` (an `Uninitialized`-only upstream,
+  one upstream opening `Loading`, failure and cancellation), and a collector-thrown exception
+  propagating (`commonTest`).

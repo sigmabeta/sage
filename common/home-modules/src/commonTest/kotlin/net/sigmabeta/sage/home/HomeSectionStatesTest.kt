@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.appcomm.LCE
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeSectionStatesTest {
@@ -141,5 +142,112 @@ class HomeSectionStatesTest {
         runCurrent()
 
         assertEquals(listOf<LCE<HomeModuleSection>>(LCE.Loading("home.Cancelled.load")), seen)
+    }
+
+    @Test
+    fun aHiddenStateFlowWithOnlyUninitializedEmitsOnlyUninitialized() = runTest {
+        val states = flowOf<LCE<HomeModuleSection>>(LCE.Uninitialized)
+            .asSectionStates("Hidden", loadingFirst = false)
+            .toList()
+
+        assertEquals(listOf<LCE<HomeModuleSection>>(LCE.Uninitialized), states)
+    }
+
+    @Test
+    fun aHiddenStateFlowKeepsOneOpeningLoading() = runTest {
+        val section = HomeModuleSection("Continue", items("a"))
+
+        val states = flowOf<LCE<HomeModuleSection>>(
+            LCE.Loading("other"),
+            LCE.Content(section),
+        ).asSectionStates("Hidden", loadingFirst = false).toList()
+
+        assertEquals(
+            listOf<LCE<HomeModuleSection>>(LCE.Loading("home.Hidden.load"), LCE.Content(section)),
+            states,
+        )
+    }
+
+    @Test
+    fun aThrownFailureInAHiddenStateFlowBecomesAnErrorState() = runTest {
+        val failure = IllegalStateException("boom")
+
+        val states = flow<LCE<HomeModuleSection>> { throw failure }
+            .asSectionStates("Hidden", loadingFirst = false)
+            .toList()
+
+        assertEquals(
+            listOf<LCE<HomeModuleSection>>(LCE.Error("home.Hidden.load", failure)),
+            states,
+        )
+    }
+
+    @Test
+    fun aStrayCancellationInAHiddenStateFlowBecomesAnErrorState() = runTest {
+        val stray = CancellationException("stray")
+
+        val states = flow<LCE<HomeModuleSection>> { throw stray }
+            .asSectionStates("Hidden", loadingFirst = false)
+            .toList()
+
+        assertEquals(
+            listOf<LCE<HomeModuleSection>>(LCE.Error("home.Hidden.load", stray)),
+            states,
+        )
+    }
+
+    @Test
+    fun theCollectorsOwnCancellationOfAHiddenStateFlowIsNotAFailure() = runTest {
+        val seen = mutableListOf<LCE<HomeModuleSection>>()
+        val collection = flow<LCE<HomeModuleSection>> { awaitCancellation() }
+            .asSectionStates("Hidden", loadingFirst = false)
+            .onEach { seen += it }
+            .launchIn(this)
+        runCurrent()
+
+        collection.cancel()
+        runCurrent()
+
+        assertEquals(emptyList<LCE<HomeModuleSection>>(), seen)
+    }
+
+    @Test
+    fun anExceptionThrownByTheCollectorOfANullableSectionFlowPropagates() = runTest {
+        val failure = IllegalStateException("collector")
+        val section = HomeModuleSection("Continue", items("a"))
+        val seen = mutableListOf<LCE<HomeModuleSection>>()
+
+        val thrown = assertFailsWith<IllegalStateException> {
+            flowOf<HomeModuleSection?>(section)
+                .asSectionStates("Collector")
+                .onEach { state ->
+                    seen += state
+                    if (state is LCE.Content) throw failure
+                }
+                .toList()
+        }
+
+        assertEquals(failure, thrown)
+        assertEquals(listOf(LCE.Loading("home.Collector.load"), LCE.Content(section)), seen)
+    }
+
+    @Test
+    fun anExceptionThrownByTheCollectorOfAStateFlowPropagates() = runTest {
+        val failure = IllegalStateException("collector")
+        val section = HomeModuleSection("Continue", items("a"))
+        val seen = mutableListOf<LCE<HomeModuleSection>>()
+
+        val thrown = assertFailsWith<IllegalStateException> {
+            flowOf<LCE<HomeModuleSection>>(LCE.Content(section))
+                .asSectionStates("Collector")
+                .onEach { state ->
+                    seen += state
+                    if (state is LCE.Content) throw failure
+                }
+                .toList()
+        }
+
+        assertEquals(failure, thrown)
+        assertEquals(listOf(LCE.Loading("home.Collector.load"), LCE.Content(section)), seen)
     }
 }
