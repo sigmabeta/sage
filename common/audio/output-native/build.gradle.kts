@@ -10,9 +10,9 @@ android {
 
     defaultConfig {
         ndk {
-            // 64-bit only: every device the low-latency path targets ships a 64-bit ABI, and the
-            // emulator images are x86_64. A consumer that still needs 32-bit adds its ABIs here.
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            // 32-bit ARM is here for phones whose system is 32-bit only; the emulator images are
+            // x86_64.
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
 }
