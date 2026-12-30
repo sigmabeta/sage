@@ -5,9 +5,10 @@
 # and small jars made here. Typing (DriveInput.java) is tested with a real window when Xvfb is installed.
 #
 # Covers: a passing app and its files; its throwaway home, environment, JVM options and arguments; a crash, no window, a
-# flat window, an app that ends early, linkage errors at the start and swallowed ones; --input that changes the screen,
-# changes nothing or fails; a baseline that looks alike, looks different or fails itself; classes that don't link with
-# and without a baseline; processes stopped after a pass, a failure and a signal; missing Xvfb and usage errors.
+# flat window, an app that ends early, linkage errors at the start and swallowed ones; a display that is slow to start or
+# ends early; --input that changes the screen, changes nothing or fails; a baseline that looks alike, looks different or
+# fails itself; classes that don't link with and without a baseline; processes stopped after a pass, a failure and a
+# signal; missing Xvfb and usage errors.
 #
 # Runs under /bin/bash (macOS: 3.2) and bash 5, on macOS and Linux.
 #
@@ -90,6 +91,18 @@ assert_file "a failure saves a screenshot too" "$TMP/out/window.png"
 fails "an app that ends early" ends "the app ended by itself with exit code 0"
 fails "a linkage error at the start" linkage-at-start "java.lang.VerifyError: Bad return type"
 fails "a swallowed linkage error" swallowed "java.lang.UnsatisfiedLinkError"
+
+# ---- how the display starts ------------------------------------------------
+FAKE_XVFB=slow-number check "$GOOD"
+assert_eq "a display that is slow to finish its number: the app passes" 0 "$RC"
+assert_eq "a display that is slow to finish its number: it could write all of it" "" "$(cat "$TMP/out/display.log")"
+assert_stopped "a display that is slow to finish its number" 2
+for mode in no-number half-number; do
+  FAKE_XVFB="$mode" check "$GOOD"
+  assert_eq "a display that ends early ($mode) is no verdict on the app" 2 "$RC"
+  assert_contains "a display that ends early ($mode) says so" "$OUT" "Xvfb did not start, see $TMP/out/display.log"
+  assert_stopped "a display that ends early ($mode)" 1
+done
 
 # ---- input -----------------------------------------------------------------
 check --input 'click 1,1' "$GOOD"

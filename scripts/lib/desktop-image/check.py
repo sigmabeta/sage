@@ -212,15 +212,19 @@ class Display:
         with open(log_path, "wb") as log:
             self.server = start(
                 ["Xvfb", "-displayfd", str(writer), "-screen", "0", f"{WIDTH}x{HEIGHT}x24", "-fbdir", frames,
-                 "-nocursor", "-nolisten", "tcp", "-audit", "4"],
+                 "-nocursor", "-nolisten", "tcp"],
                 pass_fds=[writer], stdout=log, stderr=log)
         os.close(writer)
         try:
-            ready = select.select([reader], [], [], 20)[0]
-            number = os.read(reader, 16).decode().strip() if ready else ""
-            if not number:
-                raise Unusable(f"Xvfb did not start, see {log_path}")
-            self.name = ":" + number
+            # Xvfb writes the number and the newline separately, and ends if the pipe is closed before the second.
+            number, deadline = b"", time.monotonic() + 20
+            while not number.endswith(b"\n"):
+                ready = select.select([reader], [], [], max(0, deadline - time.monotonic()))[0]
+                part = os.read(reader, 16) if ready else b""
+                if not part:
+                    raise Unusable(f"Xvfb did not start, see {log_path}")
+                number += part
+            self.name = ":" + number.decode().strip()
             with open(os.path.join(frames, "Xvfb_screen0"), "rb") as f:
                 self.buffer = mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ)
         finally:
