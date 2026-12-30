@@ -45,12 +45,22 @@ import kotlin.time.TimeSource
  * The silence added after short renders counts in [AudioStreamFacts.shortfallFrames], and a warning
  * goes to `System.err` when it keeps growing. `javax.sound` does not report a line that ran empty, so
  * [AudioStreamFacts.underrunFrames] is always `null`.
+ *
+ * The app's `log` gets that warning instead when the constructor is given one, on a short-lived thread
+ * of its own, never on the render thread. It may block, throw or call this output without holding up
+ * the rendering, [stop] or a restart. Warnings reach it one at a time and in order, and one may still
+ * arrive after [stop] has returned. While it is busy only the latest warning waits, and then says how
+ * many it replaced; a `log` that never returns gets no more, and nothing goes to `System.err` instead. A
+ * warning no thread could be started for waits for the next one, and one from just before the process
+ * exits may be lost. The counts in [streamFacts] show the silence of the open stream regardless. What
+ * the `log` throws goes to `System.err`. Errors never go to it.
  */
 class DesktopAudioOutput(
     override val sampleRate: Int,
     private val renderer: AudioRenderer,
     private val framesPerBurst: Int = DEFAULT_FRAMES_PER_BURST,
     private val options: AudioStreamOptions = AudioStreamOptions(),
+    log: (String) -> Unit = STDERR_LOG,
 ) : AudioOutput {
     private val channelCount = options.channelCount
     private val bytesPerFrame = BYTES_PER_SAMPLE * channelCount
@@ -80,8 +90,8 @@ class DesktopAudioOutput(
     /** Test hook: the time the warning about a renderer that runs short is limited by. */
     internal var timeSource: TimeSource = TimeSource.Monotonic
 
-    /** Test hook: where that warning goes. Called on the render thread. */
-    internal var warn: (String) -> Unit = { System.err.println("$THREAD_NAME: $it") }
+    /** Test hook: where that warning goes. Called on the render thread, which only the platform's log may use. */
+    internal var warn: (String) -> Unit = if (log === STDERR_LOG) log else WarningHandOff(log, STDERR_LOG)::warn
 
     override val framesPlayed: Long
         get() = lock.withLock { currentFramesPlayed() }
@@ -454,6 +464,10 @@ class DesktopAudioOutput(
         const val THREAD_JOIN_TIMEOUT_MILLIS = 2_000L
         const val PREVIOUS_WORKER_JOIN_TIMEOUT_MILLIS = 2_000L
         const val THREAD_NAME = "sage-audio-output"
+
+        /** Where warnings go when the app passes no log of its own. */
+        val STDERR_LOG: (String) -> Unit = { System.err.println("$THREAD_NAME: $it") }
+
         const val SILENCE = 0f
         const val MIN_SAMPLE = -1.0f
         const val MAX_SAMPLE = 1.0f
