@@ -1,6 +1,5 @@
 package net.sigmabeta.sage.ui.composables
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -11,21 +10,27 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -72,9 +77,16 @@ internal fun RowArrowButton(
     val inverseSurface = colorScheme.inverseSurface
     val inverseOnSurface = colorScheme.inverseOnSurface
     val interactionSource = remember { MutableInteractionSource() }
+    val currentOnClick = rememberUpdatedState(onClick)
     val rippleIndication = ripple(color = inverseOnSurface)
     val forwardTurn = if (LocalLayoutDirection.current == LayoutDirection.Ltr) -90f else 90f
     val turn = if (direction == RowArrowDirection.Next) forwardTurn else -forwardTurn
+    val iconPainter = rememberVectorPainter(SageIcon.Caret.vector())
+    val iconTint = if (enabled) {
+        inverseOnSurface
+    } else {
+        inverseOnSurface.copy(alpha = ROW_ARROW_DISABLED_ICON_ALPHA)
+    }
 
     LaunchedEffect(enabled, hovered, interactionSource) {
         if (enabled && hovered) {
@@ -90,6 +102,7 @@ internal fun RowArrowButton(
 
     Box(
         modifier = modifier
+            .clearAndSetSemantics { hideFromAccessibility() }
             .size(size + ROW_ARROW_SHADOW_BOUNDS * 2)
             .graphicsLayer { this.alpha = alpha() },
         contentAlignment = Alignment.Center,
@@ -99,11 +112,11 @@ internal fun RowArrowButton(
                 .size(size)
                 .shadow(elevation = ROW_ARROW_ELEVATION, shape = CircleShape)
                 .clip(CircleShape)
-                .background(inverseSurface)
+                .drawBehind { drawRect(inverseSurface) }
                 .then(if (enabled) Modifier.indication(interactionSource, rippleIndication) else Modifier)
                 .then(
                     if (takesClicks) {
-                        Modifier.pointerInput(enabled, interactionSource, onClick) {
+                        Modifier.pointerInput(enabled, interactionSource) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 if (down.type != PointerType.Mouse) return@awaitEachGesture
@@ -126,7 +139,7 @@ internal fun RowArrowButton(
                                         }
                                     }
                                 }
-                                if (released && enabled) onClick()
+                                if (released && enabled) currentOnClick.value()
                             }
                         }
                     } else {
@@ -135,15 +148,11 @@ internal fun RowArrowButton(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = SageIcon.Caret.vector(),
-                contentDescription = null,
-                tint = if (enabled) {
-                    inverseOnSurface
-                } else {
-                    inverseOnSurface.copy(alpha = ROW_ARROW_DISABLED_ICON_ALPHA)
-                },
-                modifier = Modifier.size(ROW_ARROW_ICON_SIZE).rotate(turn),
+            Box(
+                modifier = Modifier
+                    .size(ROW_ARROW_ICON_SIZE)
+                    .rotate(turn)
+                    .paint(iconPainter, colorFilter = ColorFilter.tint(iconTint)),
             )
         }
     }

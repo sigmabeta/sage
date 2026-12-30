@@ -16,6 +16,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
@@ -147,7 +148,7 @@ class HorizontalScrollerKeepStartTest {
     fun `a row scrolled away keeps its visible cards in place on prepend`() = runComposeUiTest {
         render()
         waitForIdle()
-        onNodeWithTag(SCREEN).performScrollToIndex(5)
+        onNode(hasScrollAction()).performScrollToIndex(5)
         waitForIdle()
         val visible = startEdge(5, LayoutDirection.Ltr)
 
@@ -162,7 +163,7 @@ class HorizontalScrollerKeepStartTest {
         render()
         waitForIdle()
         val resting = endEdge(0, LayoutDirection.Ltr)
-        onNodeWithTag(SCREEN).performSemanticsAction(SemanticsActions.ScrollBy) {
+        onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) {
             assertTrue(it(40f, 0f), "the row accepted the horizontal scroll")
         }
         waitForIdle()
