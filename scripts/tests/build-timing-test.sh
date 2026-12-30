@@ -1139,7 +1139,11 @@ signal_before() {
     *) [ "$2" = "$SIGNAL_BEFORE" ] || return ;;
   esac
   SIGNAL_NTH=$((SIGNAL_NTH - 1))
-  if [ "$SIGNAL_NTH" -eq 0 ]; then : >"$FAKE_GRADLE_STATE/signalled"; kill -"$SIGNAL_NAME" "$$"; fi
+  [ "$SIGNAL_NTH" -eq 0 ] || return
+  : >"$FAKE_GRADLE_STATE/signalled"
+  # A new job that gets SIGTERM before it has reset the script's traps runs them itself. That moment is too short to
+  # hit on purpose, so this makes such a copy of the script.
+  if [ "$SIGNAL_NAME" = copy ]; then (trap finish EXIT; end_run 143); else kill -"$SIGNAL_NAME" "$$"; fi
 }
 set -T
 trap 'signal_before "$BASH_COMMAND" "${FUNCNAME[0]:-}"' DEBUG
@@ -1182,6 +1186,18 @@ for nth in 1 2 3; do # the untimed build, then a full pass and its sampler
   else
     ok
   fi
+done
+
+# A job that gets the signal while it is still a copy of the script leaves the result, the temporary files and the edit
+# to the script, so the run goes on as if nothing happened.
+for nth in 1 2 6; do # the untimed build, the full pass and the pass with the edited file
+  label="SIGTERM in job $nth before it has reset the traps"
+  reset_env
+  signal_run "$label" '*PID=$!' "$nth" copy
+  assert_rc "$label" 0
+  assert_result_last "$label"
+  assert_contains "$label: status" "$LAST_JSON" '"status":"ok"'
+  assert_temp_clean "$label"
 done
 
 # A second signal while the run is already ending changes nothing: before the exit, and at the start of
