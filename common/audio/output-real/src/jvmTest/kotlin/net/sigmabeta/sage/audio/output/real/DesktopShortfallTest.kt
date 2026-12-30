@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.audio.output.real
 
 import net.sigmabeta.sage.audio.output.AudioRenderer
+import java.io.OutputStream
 import java.io.PrintStream
 import java.lang.reflect.Proxy
 import java.util.Collections
@@ -176,6 +177,42 @@ class DesktopShortfallTest {
         } finally {
             release.countDown()
         }
+    }
+
+    @Test
+    fun `a log stuck on a full stderr holds up nothing when the next warning comes`() {
+        val heard = LinkedBlockingQueue<String>()
+        val release = CountDownLatch(1)
+        val stderr = System.err
+        // A plain PrintStream holds its lock while the write under it waits, as on a full pipe.
+        System.setErr(PrintStream(OutputStreamThatWaitsFor(release), true))
+        try {
+            output = outputLoggingTo {
+                heard += it
+                System.err.println(it)
+            }
+            runShort()
+            assertNotNull(heard.poll(DEADLINE_SECONDS, TimeUnit.SECONDS), "the log was called")
+
+            // Past the interval between two warnings.
+            render(BURST - 25, times = 110)
+            val stopNanos = measureNanoTime { stop() }
+            assertTrue(stopNanos < STOP_LIMIT_NANOS, "stop() took $stopNanos ns")
+            start()
+            render(BURST, times = PRIMING_BURSTS)
+            assertTrue(heard.isEmpty(), "one warning at a time: $heard")
+
+            release.countDown()
+            val second = assertNotNull(heard.poll(DEADLINE_SECONDS, TimeUnit.SECONDS), "the warning that waited")
+            assertTrue(second.startsWith(WARNING_START), second)
+        } finally {
+            release.countDown()
+            System.setErr(stderr)
+        }
+    }
+
+    private class OutputStreamThatWaitsFor(private val release: CountDownLatch) : OutputStream() {
+        override fun write(b: Int) = release.await()
     }
 
     @Test

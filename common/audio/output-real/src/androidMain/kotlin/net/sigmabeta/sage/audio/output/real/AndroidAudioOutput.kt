@@ -53,8 +53,11 @@ import kotlin.time.TimeSource
  * The app's `log` gets that warning instead when the constructor is given one, on a short-lived thread
  * of its own, never on the render thread. It may block, throw or call this output without holding up
  * the rendering, [stop] or a restart. Warnings reach it one at a time and in order, and one may still
- * arrive after [stop] has returned. A warning that comes while it is busy with the last one, and
- * anything it throws, goes to logcat. Errors never go to it.
+ * arrive after [stop] has returned. While it is busy only the latest warning waits, and then says how
+ * many it replaced; a `log` that never returns gets no more, and nothing goes to logcat instead. A
+ * warning no thread could be started for waits for the next one, and one from just before the process
+ * exits may be lost. The counts in [streamFacts] show the silence of the open stream regardless. What
+ * the `log` throws goes to logcat. Errors never go to it.
  */
 class AndroidAudioOutput(
     override val sampleRate: Int,

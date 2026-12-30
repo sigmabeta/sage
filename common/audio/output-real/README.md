@@ -39,8 +39,14 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   - An output calls it with one warning at a time, in order. Two outputs given the same `log` may call
     it at once.
   - A warning may still arrive after `stop()` has returned.
-  - A warning that comes while `log` is busy with the last one, and anything `log` throws, goes to the
-    platform's log above.
+  - While `log` is busy only the latest warning waits. Once `log` returns it gets that one, ending in
+    how many it replaced: `(Earlier warnings not passed on: 2.)`. A `log` that never returns gets no
+    more warnings, and nothing goes to the platform's log instead: writing there could block the render
+    thread too. The counts in `streamFacts` still show the open stream's silence.
+  - If no thread can be started, the warning waits for the next one in the same way, and is lost if none
+    follows.
+  - The thread is a daemon, so a warning from just before the process exits may be lost.
+  - Anything `log` throws goes to the platform's log above, from that same thread.
   - Only this warning goes there. Failures go to the error listener and the platform's log.
 - **Per stream.** Both counts read `0` and `null` after `stop()`, and the next stream counts from `0`.
   After a stream has failed they stay readable until `stop()`, so an error listener can read them.
@@ -243,8 +249,10 @@ output.stop()
   classified. `SilenceMeterTest` pins what counts as added silence and when it warns, on a test clock,
   and `DesktopShortfallTest` the same through a desktop output over a stand-in line: short and full
   renderers, the start, a flush, a resume and a restart. It also checks where the warning goes: `System.err`
-  on the render thread without a `log`, or the `log` on another thread, which may block or throw.
-  `WarningHandOffTest` pins the hand-off itself on both targets, and `AndroidWarningLogTest` that the
+  on the render thread without a `log`, or the `log` on another thread, which may block, even on
+  `System.err` itself with a second warning coming, or throw.
+  `WarningHandOffTest` pins the hand-off itself on both targets: a busy log, warnings that race it, no
+  thread to start, and exceptions that cannot be printed. `AndroidWarningLogTest` pins that the
   Android output uses it.
   `AndroidAudioOutputDeviceTest` (instrumented, run with
   `./gradlew :common:audio:output-real:connectedAndroidDeviceTest` on a connected device; the gate
