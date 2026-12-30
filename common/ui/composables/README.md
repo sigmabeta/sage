@@ -514,6 +514,51 @@ and `asPrependState()` adapt the list, grid and staggered-grid scroll states, so
 those callers do, so an unchanged list costs nothing on recomposition. `isPrepend(previous,
 current)` is the pure key rule.
 
+## Sideways row arrows
+
+`HorizontalScroller` shows round previous and next buttons over its edges while a mouse is over the
+row. They are built in, so every home row, detail-screen row and loading row gets them with no new
+model field, parameter, string or icon. The buttons are mouse-only: touch and pen drag the row as
+before, and any touch or pen contact fades the buttons out until the next mouse movement over the
+row. The check is the pointer event's type, not the platform.
+
+- Each button is a 40 dp `inverseSurface` circle with a 6 dp shadow and a 24 dp `inverseOnSurface`
+  `Icon.Caret` turned a quarter turn to point along the row (mirrored in right-to-left). It sits
+  8 dp in from the row's own edge, vertically centred, and shrinks to the row's height when the row
+  is shorter than 40 dp. Hovering and pressing use the theme's `inverseOnSurface` state layers, and a
+  disabled button draws its icon at 38% opacity.
+- The buttons only draw. The row's parent watches the pointer's initial pass and consumes just a primary
+  mouse press inside a button's circle, and that press's release, so the card under it is not clicked.
+  Touch, pen, both wheel directions and secondary clicks reach the row and its cards as if the button were
+  not there, and so does a click in the corners outside the circle. A press that leaves the circle before
+  its release does nothing, and neither does one a parent has already consumed or whose release never
+  arrives. The mouse is over the row only while its position is inside it, so a drag that ends elsewhere
+  leaves no buttons behind.
+- A button is shown exactly when the row can scroll that way while the mouse is over the row, so it
+  follows the wheel, keyboard, resize and changes to the cards. Buttons fade by opacity only, in
+  over `BASE_FADE_IN_MILLIS` and out over `BASE_FADE_OUT_MILLIS`, scaled by `LocalAnimationScale`;
+  nothing is composed when a button is neither showing nor fading, so a row at rest draws what it
+  did before. A button the pointer is on stays disabled and swallows clicks when a click reaches the
+  row's end, until the pointer leaves it; a button fading out for any other reason takes no clicks.
+- The row's clear area is its width less 56 dp at each end (8 dp inset, 40 dp button, 8 dp gap).
+  Distances are measured from the row's own edge, not from the first card.
+  **Next** moves the first card that reaches past the clear area's far end to the clear area's
+  start; **Previous** moves the last card that begins before the clear area's start so it ends at
+  the clear area's far end. Both use only laid-out cards, so mixed widths work. A card about as wide
+  as the clear area (or wider) falls through to its neighbour in that direction; when no neighbour
+  is laid out the step is the clear area's width, or half the row's width if the clear area is
+  narrower. Motion is one non-bouncy `Spring.StiffnessMediumLow` spring, stretched with
+  `scaledStiffness` and `LocalAnimationScale`; each click starts again from what is on screen, and
+  the wheel, a drag or a key press takes over during the motion.
+- The buttons are not focus stops, clicking one does not move focus, and they are hidden from
+  accessibility services: they are pointer-only and duplicate the row's own scroll action. They add
+  no accessible semantics, strings or focus stops to any app. This is the deliberate exception recorded in
+  `docs/ui-guidelines.md`.
+- `RowArrowDistance.kt` holds the pure distance rule with JVM tests, `RowArrowPointer.kt` the hit test,
+  mouse tracking and clicks, and `RowArrowButton.kt` the internal button. `HorizontalScroller`'s
+  outer parent owns the caller's `modifier` (placement animation, test tag and debug overlay); the scroll
+  action stays on the inner `LazyRow`.
+
 ## Showing a snackbar
 
 ```kotlin
@@ -555,6 +600,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `SageTopBar.kt`, `TopBarScroll.kt` | The top bar and its collapse state: `rememberTopBarScroll`, `topBarNestedScroll`, `ReExpandTopBarOnRouteChange`. |
 | `RowPlacement.kt` | `animatedRowModifier(state, key)` for the rows of a lazy list, grid or staggered grid (see above). |
 | `KeepStartOnPrepend.kt`, `PrependLazyState.kt` | `KeepStartOnPrepend(state, keys)` and `isPrepend`; the `PrependLazyState` seam and its list, grid and staggered-grid adapters (see above). |
+| `RowArrowButton.kt`, `RowArrowPointer.kt`, `RowArrowDistance.kt` | The row arrow button's drawing, its mouse handling and the pure click-distance rule behind `HorizontalScroller`'s overlay (see above). |
 | `SwipeToRemoveBox.kt` | `SwipeToRemoveBox(onRemove, modifier, backgroundColor, content)` (see above). |
 | `DismissibleListModel.kt`, `DraggableListModel.kt`, `DraggableListItem.kt` | Row models an app can swipe away or drag, and the drag-handle row. |
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
@@ -600,5 +646,11 @@ if (info is ImageCollage) {
   `CrossfadeImageSemanticsTest` runs through `runSageUiTest` from `:testing:uitest-harness`.
   `HorizontalScrollerKeepStartTest` drives `HorizontalScroller` through prepends and reorders at
   the start, scrolled away, partway into the first card and right-to-left; `HorizontalScrollerPinnedTileTest`
-  checks a focused tile stays off-screen while the row scrolls.
+  checks a focused tile stays off-screen while the row scrolls; `HorizontalScrollerRowArrowsUiTest`
+  covers the row arrows' show rules, end hold, fading, right-to-left and unchanged layout,
+  `HorizontalScrollerArrowStepUiTest` where each click leaves the cards, what interrupts a step and that
+  scrolling recomposes nothing, `HorizontalScrollerArrowPointerUiTest` which input the buttons take and
+  which they leave to the row, `RowArrowMissedReleaseTest` (desktop only, in `src/jvmTest/desktopOnly`) a
+  press whose release never arrives, and `RowArrowDistanceTest` and `RowArrowButtonUiTest` the pure distance
+  rule and the button's look.
 - **Related:** `:common:ui:string-resources` loads a provider table from Compose resources
