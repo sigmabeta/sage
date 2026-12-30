@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.audio.output.real
 
 import android.os.Bundle
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,6 +26,7 @@ import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -412,6 +414,107 @@ class AndroidAudioOutputDeviceTest {
     }
 
     @Test
+    fun withoutALogTheWarningGoesToLogcatOnTheRenderThread() {
+        val renderThreadId = AtomicInteger()
+        val output = AndroidAudioOutput(SAMPLE_RATE) { _, frames ->
+            renderThreadId.set(Process.myTid())
+            frames / 2
+        }
+        try {
+            output.start()
+            var line: String? = null
+            awaitCondition {
+                line = warningInLogcat(renderThreadId.get())
+                line != null
+            }
+            assertNotNull(line, "no warning from thread ${renderThreadId.get()} in logcat")
+        } finally {
+            output.stop()
+        }
+    }
+
+    /** This process's warning that thread [threadId] logged, or `null` if logcat has none. */
+    private fun warningInLogcat(threadId: Int): String? {
+        val logcat = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-s", "$LOG_TAG:W")
+            .redirectErrorStream(true)
+            .start()
+        val source = Regex("""\s${Process.myPid()}\s+$threadId\s+W\s""")
+        return logcat.inputStream.bufferedReader().useLines { lines ->
+            lines.firstOrNull { source.containsMatchIn(it) && WARNING_START in it }
+        }
+    }
+
+    @Test
+    fun theAppsLogGetsTheWarningOffTheRenderThread() {
+        val warnings = LinkedBlockingQueue<Pair<String, String>>()
+        val output = halfRenderingOutput { warnings += it to Thread.currentThread().name }
+        try {
+            output.start()
+
+            val (message, thread) = assertNotNull(warnings.poll(CLOCK_DEADLINE_MILLIS, TimeUnit.MILLISECONDS))
+            assertTrue(message.startsWith(WARNING_START), message)
+            assertNotEquals(RENDER_THREAD_NAME, thread)
+        } finally {
+            output.stop()
+        }
+    }
+
+    @Test
+    fun aBlockedLogHoldsUpNeitherRenderingNorAStopAndARestart() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val output = halfRenderingOutput {
+            entered.countDown()
+            release.await()
+        }
+        try {
+            output.start()
+            assertTrue(entered.await(CLOCK_DEADLINE_MILLIS, TimeUnit.MILLISECONDS), "the log was called")
+            val played = output.framesPlayed
+            awaitFramesPlayed(output) { it > played + PLAYING_ON_FRAMES }
+
+            val stopStart = SystemClock.elapsedRealtime()
+            output.stop()
+            val stopMillis = SystemClock.elapsedRealtime() - stopStart
+            assertTrue(stopMillis < STOP_LIMIT_MILLIS, "stop() took $stopMillis ms")
+
+            val stopped = output.framesPlayed
+            output.start()
+            awaitFramesPlayed(output) { it > stopped }
+        } finally {
+            release.countDown()
+            output.stop()
+        }
+    }
+
+    @Test
+    fun aThrowingLogEndsNeitherTheRenderingNorTheProcess() {
+        val logThreads = LinkedBlockingQueue<Thread>()
+        val output = halfRenderingOutput {
+            logThreads += Thread.currentThread()
+            error("log failure for the test")
+        }
+        try {
+            output.start()
+            val thread = assertNotNull(logThreads.poll(CLOCK_DEADLINE_MILLIS, TimeUnit.MILLISECONDS))
+            assertNotEquals(RENDER_THREAD_NAME, thread.name)
+            thread.join(CLOCK_DEADLINE_MILLIS)
+
+            val played = output.framesPlayed
+            awaitFramesPlayed(output) { it > played }
+        } finally {
+            output.stop()
+        }
+    }
+
+    /** An output that warns [log] within a second or so: its renderer fills half of every window with silence. */
+    private fun halfRenderingOutput(log: (String) -> Unit) =
+        AndroidAudioOutput(SAMPLE_RATE, AudioStreamOptions(), log) { buffer, frames ->
+            buffer.fill(0f, 0, frames)
+            frames / 2
+        }
+
+    @Test
     fun aLateRendererRaisesTheUnderrunCountButNotTheShortfall() {
         val stall = AtomicBoolean(false)
         val sine = SineRenderer(SAMPLE_RATE, TONE_HZ)
@@ -602,9 +705,16 @@ class AndroidAudioOutputDeviceTest {
 
         /** 10 ms over the whole test: room for one scheduling hiccup, not for a gap at every resume. */
         const val NEAR_ZERO_FRAMES = SAMPLE_RATE / 100
+
+        /** 100 ms: far more than the ring holds, so the renderer must have been called for it. */
+        const val PLAYING_ON_FRAMES = SAMPLE_RATE / 10
         const val STATUS_IN_PROGRESS = 2
         const val LOG_TAG = "SageAudioOutput"
         const val RENDER_THREAD_NAME = "sage-audio-output"
+        const val WARNING_START = "The renderer is not keeping up: "
+
+        /** Under the two seconds a stop waits for a render thread that hangs. */
+        const val STOP_LIMIT_MILLIS = 1_500L
         const val IGNORED_LINE_BUFFER_FRAMES = 4_096
         const val FRAMES_PER_BURST_BEFORE_OPEN = 256
     }

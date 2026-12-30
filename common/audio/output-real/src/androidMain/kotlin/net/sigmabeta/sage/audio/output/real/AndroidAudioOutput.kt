@@ -48,14 +48,25 @@ import kotlin.time.TimeSource
  *
  * The silence added after short renders counts in [AudioStreamFacts.shortfallFrames] and the silence
  * Oboe's callback plays from an empty ring in [AudioStreamFacts.underrunFrames]; the render thread logs
- * a warning when they keep growing.
+ * a warning to logcat when they keep growing.
+ *
+ * The app's `log` gets that warning instead when the constructor is given one, on a short-lived thread
+ * of its own, never on the render thread. It may block, throw or call this output without holding up
+ * the rendering, [stop] or a restart. Warnings reach it one at a time and in order, and one may still
+ * arrive after [stop] has returned. A warning that comes while it is busy with the last one, and
+ * anything it throws, goes to logcat. Errors go to the [AudioOutputErrorListener] only.
  */
 class AndroidAudioOutput(
     override val sampleRate: Int,
     private val options: AudioStreamOptions,
+    log: (String) -> Unit,
     private val renderer: AudioRenderer,
 ) : AudioOutput {
-    /** A mono stream with the default options; the renderer stays last, so it can be a trailing lambda. */
+    /** Logs its warnings to logcat; the renderer stays last, so it can be a trailing lambda. */
+    constructor(sampleRate: Int, options: AudioStreamOptions, renderer: AudioRenderer) :
+        this(sampleRate, options, LOGCAT_LOG, renderer)
+
+    /** A mono stream with the default options, which logs its warnings to logcat. */
     constructor(sampleRate: Int, renderer: AudioRenderer) : this(sampleRate, AudioStreamOptions(), renderer)
 
     /** Serialises [start], [stop], [pause], [resume] and [flush], including the bounded waits inside them. */
@@ -101,8 +112,8 @@ class AndroidAudioOutput(
     /** Test hook: the time the warning about a renderer that runs short is limited by. */
     internal var timeSource: TimeSource = TimeSource.Monotonic
 
-    /** Test hook: where that warning goes. Called on the render thread. */
-    internal var warn: (String) -> Unit = { Log.w(LOG_TAG, it) }
+    /** Test hook: where that warning goes. Called on the render thread, which only the platform's log may use. */
+    internal var warn: (String) -> Unit = if (log === LOGCAT_LOG) log else WarningHandOff(log, LOGCAT_LOG)::warn
 
     /** Names of the threads that made native calls, for the confinement test. */
     private val nativeCallers: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
@@ -614,6 +625,10 @@ class AndroidAudioOutput(
     private companion object {
         const val THREAD_NAME = "sage-audio-output"
         const val LOG_TAG = "SageAudioOutput"
+
+        /** Where warnings go when the app passes no log of its own. */
+        val LOGCAT_LOG: (String) -> Unit = { Log.w(LOG_TAG, it) }
+
         const val NO_HANDLE = 0L
         const val SILENCE = 0f
 

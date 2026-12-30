@@ -1,14 +1,21 @@
 package net.sigmabeta.sage.audio.output.real
 
 import net.sigmabeta.sage.audio.output.AudioRenderer
+import java.io.PrintStream
 import java.lang.reflect.Proxy
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.TimeUnit
 import javax.sound.sampled.SourceDataLine
+import kotlin.system.measureNanoTime
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -28,17 +35,13 @@ class DesktopShortfallTest {
     /** What the renderer returns next. */
     private val answers = SynchronousQueue<Int>()
 
-    private val output = DesktopAudioOutput(
-        sampleRate = SAMPLE_RATE,
-        renderer = AudioRenderer { _, _ ->
-            time += BURST_MILLIS.milliseconds
-            asked.release()
-            answers.poll(DEADLINE_SECONDS, TimeUnit.SECONDS) ?: BURST
-        },
-        framesPerBurst = BURST,
-    ).also {
-        it.lineForFormat = { instantLine() }
-        it.timeSource = time
+    private val renderer = AudioRenderer { _, _ ->
+        time += BURST_MILLIS.milliseconds
+        asked.release()
+        answers.poll(DEADLINE_SECONDS, TimeUnit.SECONDS) ?: BURST
+    }
+
+    private var output = DesktopAudioOutput(SAMPLE_RATE, renderer, BURST).onAnInstantLine().also {
         it.warn = { message -> synchronized(warnings) { warnings += message } }
     }
 
@@ -125,6 +128,117 @@ class DesktopShortfallTest {
         assertNull(output.streamFacts.underrunFrames)
     }
 
+    @Test
+    fun `without a log the warning goes to stderr on the render thread`() {
+        output = DesktopAudioOutput(SAMPLE_RATE, renderer, BURST).onAnInstantLine()
+
+        val printed = recordingStderr { runShort() }
+
+        val (line, thread) = printed.single()
+        assertTrue(line.startsWith("sage-audio-output: $WARNING_START"), line)
+        assertEquals(RENDER_THREAD_NAME, thread)
+    }
+
+    @Test
+    fun `the log gets the warning on a thread that renders nothing`() {
+        val heard = LinkedBlockingQueue<Pair<String, String>>()
+        output = outputLoggingTo { heard += it to Thread.currentThread().name }
+
+        val printed = recordingStderr {
+            runShort()
+            val (message, thread) = assertNotNull(heard.poll(DEADLINE_SECONDS, TimeUnit.SECONDS))
+            assertTrue(message.startsWith(WARNING_START), message)
+            assertNotEquals(RENDER_THREAD_NAME, thread)
+        }
+
+        assertTrue(heard.isEmpty(), "one warning per interval: $heard")
+        assertTrue(printed.isEmpty(), "the log replaces stderr: $printed")
+    }
+
+    @Test
+    fun `a blocked log holds up neither rendering nor a stop and a restart`() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        output = outputLoggingTo {
+            entered.countDown()
+            release.await()
+        }
+        try {
+            runShort()
+            assertTrue(entered.await(DEADLINE_SECONDS, TimeUnit.SECONDS), "the log was called")
+
+            render(BURST, times = PRIMING_BURSTS)
+            val stopNanos = measureNanoTime { stop() }
+            assertTrue(stopNanos < STOP_LIMIT_NANOS, "stop() took $stopNanos ns")
+
+            start()
+            render(BURST, times = PRIMING_BURSTS)
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test
+    fun `a throwing log ends neither the rendering nor the process`() {
+        val uncaught = LinkedBlockingQueue<Throwable>()
+        val handler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught += e }
+        try {
+            val logThread = LinkedBlockingQueue<Thread>()
+            output = outputLoggingTo {
+                logThread += Thread.currentThread()
+                error("log failure for the test")
+            }
+
+            val printed = recordingStderr {
+                runShort()
+                val thread = assertNotNull(logThread.poll(DEADLINE_SECONDS, TimeUnit.SECONDS))
+                assertNotEquals(RENDER_THREAD_NAME, thread.name)
+                thread.join(TimeUnit.SECONDS.toMillis(DEADLINE_SECONDS))
+                render(BURST, times = PRIMING_BURSTS)
+            }
+
+            assertTrue("log failure for the test" in printed.single().first, "$printed")
+            assertTrue(uncaught.isEmpty(), "$uncaught")
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(handler)
+        }
+    }
+
+    private fun outputLoggingTo(log: (String) -> Unit) =
+        DesktopAudioOutput(SAMPLE_RATE, renderer, BURST, log = log).onAnInstantLine()
+
+    private fun DesktopAudioOutput.onAnInstantLine() = apply {
+        lineForFormat = { instantLine() }
+        timeSource = time
+    }
+
+    /** Starts, then runs short for long enough to warn once. */
+    private fun runShort() {
+        start()
+        render(BURST, times = PRIMING_BURSTS + 1)
+        render(BURST - 25, times = 20)
+    }
+
+    /** What [block] printed to stderr a line at a time, each with the name of the thread that printed it. */
+    private fun recordingStderr(block: () -> Unit): List<Pair<String, String>> {
+        val printed = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
+        val stderr = System.err
+        System.setErr(
+            object : PrintStream(stderr, true) {
+                override fun println(x: String?) {
+                    printed += x.orEmpty() to Thread.currentThread().name
+                }
+            },
+        )
+        try {
+            block()
+        } finally {
+            System.setErr(stderr)
+        }
+        return printed.toList()
+    }
+
     private fun start() {
         output.start()
         awaitAsked()
@@ -170,5 +284,10 @@ class DesktopShortfallTest {
         const val PRIMING_BURSTS = 4
         const val BYTES_PER_FRAME = 2
         const val DEADLINE_SECONDS = 10L
+
+        /** Under the two seconds a stop waits for a render thread that hangs. */
+        const val STOP_LIMIT_NANOS = 1_500_000_000L
+        const val RENDER_THREAD_NAME = "sage-audio-output"
+        const val WARNING_START = "The renderer is not keeping up: "
     }
 }

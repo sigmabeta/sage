@@ -6,8 +6,8 @@
 The production implementations of `:common:audio:output-api`. Both pull interleaved floats (mono by
 default) from the renderer on their own thread. On Android the thread writes them into a lock-free
 ring that an Oboe stream's audio callback drains; on desktop it converts them to signed 16-bit PCM
-and writes them to a line. Each target's implementation lives in its own source set; `commonMain` holds
-only the counting of added silence they share.
+and writes them to a line. Each target's implementation lives in its own source set; they share only
+the counting of added silence and the hand-off of the warnings about it.
 
 The Android native code (the Oboe stream, the ring and the JNI functions) is in
 `:common:audio:output-native`, which this module pulls in at run time for Android only.
@@ -16,10 +16,11 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
 
 | Type | Source set | What it is |
 | --- | --- | --- |
-| `AndroidAudioOutput` | `androidMain` | `class AndroidAudioOutput(sampleRate: Int, options: AudioStreamOptions, renderer: AudioRenderer)`, plus `(sampleRate, renderer)` for the defaults: the `AudioOutput` over an Oboe stream (interleaved float, low latency and exclusive by default, where granted). The renderer comes last so it can be a trailing lambda. |
+| `AndroidAudioOutput` | `androidMain` | `class AndroidAudioOutput(sampleRate: Int, options: AudioStreamOptions, log: (String) -> Unit, renderer: AudioRenderer)`, plus `(sampleRate, options, renderer)`, which logs to logcat, and `(sampleRate, renderer)` for the default options too: the `AudioOutput` over an Oboe stream (interleaved float, low latency and exclusive by default, where granted). The renderer comes last so it can be a trailing lambda. |
 | `SilenceMeter` | `commonMain` | `internal class`: counts the silence one stream adds and warns when it keeps growing. |
+| `WarningHandOff` | `jvmSharedMain` | `internal class`: takes the warnings from the render thread to the app's `log`. |
 | `NativeAudio` | `androidMain` | `internal object`: the thin JNI surface, `external` functions plus `loadNativeLib()`. |
-| `DesktopAudioOutput` | `jvmMain` | `class DesktopAudioOutput(sampleRate: Int, renderer: AudioRenderer, framesPerBurst: Int = 512, options: AudioStreamOptions = AudioStreamOptions())`: the `AudioOutput` over `javax.sound.sampled.SourceDataLine`. |
+| `DesktopAudioOutput` | `jvmMain` | `class DesktopAudioOutput(sampleRate: Int, renderer: AudioRenderer, framesPerBurst: Int = 512, options: AudioStreamOptions = AudioStreamOptions(), log: (String) -> Unit = <System.err>)`: the `AudioOutput` over `javax.sound.sampled.SourceDataLine`. |
 
 ## Behaviour to know
 
@@ -32,6 +33,15 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
 - **The warning.** Once 250 ms of silence is added within 10 s, the render thread warns and says how
   much; it then stays quiet for 10 s. An occasional hiccup only shows in the counts. The warning
   goes to logcat at WARN under `SageAudioOutput` on Android and to `System.err` on desktop.
+- **The app's own log.** Pass `log` to the constructor and it gets the warning's text instead. It is
+  called on a short-lived daemon thread, never on the render thread or Oboe's callback, so it may be
+  slow, block, throw or call the output: rendering, `stop()` and a restart don't wait for it.
+  - An output calls it with one warning at a time, in order. Two outputs given the same `log` may call
+    it at once.
+  - A warning may still arrive after `stop()` has returned.
+  - A warning that comes while `log` is busy with the last one, and anything `log` throws, goes to the
+    platform's log above.
+  - Only this warning goes there. Failures go to the error listener and the platform's log.
 - **Per stream.** Both counts read `0` and `null` after `stop()`, and the next stream counts from `0`.
   After a stream has failed they stay readable until `stop()`, so an error listener can read them.
 
@@ -189,6 +199,10 @@ val stereo: AudioOutput = AndroidAudioOutput(48_000, options) { buffer, frames -
 }
 val desktopStereo: AudioOutput = DesktopAudioOutput(44_100, renderer, options = options)
 
+// With the app's own log for the warning about a renderer that doesn't keep up.
+val logged: AudioOutput = AndroidAudioOutput(48_000, options, log = { appLog.warn(it) }, renderer = renderer)
+val desktopLogged: AudioOutput = DesktopAudioOutput(44_100, renderer, log = { appLog.warn(it) })
+
 output.start()
 // ... read output.framesPlayed as the audio clock, size buffers from output.streamFacts
 output.stop()
@@ -198,9 +212,10 @@ output.stop()
 
 - **Plugin:** `sage.kmp`
 - **Targets:** Android, JVM
-- **Source sets:** `commonMain` (`SilenceMeter`) and its `commonTest`, `androidMain` (the Oboe output and its JNI object),
-  `jvmMain` (the desktop output), `jvmTest` (the desktop tests), `androidDeviceTest` (the
-  instrumented test)
+- **Source sets:** `commonMain` (`SilenceMeter`) and its `commonTest`, `jvmSharedMain` in `src/main/java`
+  (`WarningHandOff`) and its `jvmSharedTest`, `androidMain` (the Oboe output and its JNI object),
+  `jvmMain` (the desktop output), `jvmTest` (the desktop tests), `androidHostTest` (the mappings and
+  the warning log's wiring), `androidDeviceTest` (the instrumented test)
 - **SAGE dependencies:** `:common:audio:output-api` (`api`), `:common:audio:output-native`
   (`runtimeOnly`, Android only)
 - **Native toolchain:** the Android target builds `:common:audio:output-native` with CMake and the
@@ -227,7 +242,10 @@ output.stop()
   stream does not hear the old failure. `LineFailureClassificationTest` pins how a line failure is
   classified. `SilenceMeterTest` pins what counts as added silence and when it warns, on a test clock,
   and `DesktopShortfallTest` the same through a desktop output over a stand-in line: short and full
-  renderers, the start, a flush, a resume and a restart.
+  renderers, the start, a flush, a resume and a restart. It also checks where the warning goes: `System.err`
+  on the render thread without a `log`, or the `log` on another thread, which may block or throw.
+  `WarningHandOffTest` pins the hand-off itself on both targets, and `AndroidWarningLogTest` that the
+  Android output uses it.
   `AndroidAudioOutputDeviceTest` (instrumented, run with
   `./gradlew :common:audio:output-real:connectedAndroidDeviceTest` on a connected device; the gate
   does not run it) opens a 48 kHz stream, plays a quiet 440 Hz sine for about 300 ms, checks the clock
@@ -248,5 +266,6 @@ output.stop()
   listener, which restarts the output from inside the callback; check `stop()` never reaches it; and check a short renderer raises `shortfallFrames` and warns, a late one
   raises `underrunFrames`, and the silence while a flush refills the ring raises neither; and check a steady
   renderer raises neither, and warns of nothing, across a start and 20 quick resumes, with and without
-  latency tuning.
+  latency tuning. Four more check the warning: in logcat from the render thread without a `log`, on another
+  thread with one, and a `log` that blocks or throws while the stream plays, stops and restarts.
   A real unplug (headphones, Bluetooth) is a manual check.
