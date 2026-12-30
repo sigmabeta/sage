@@ -24,10 +24,13 @@ internal object NativeAudio {
      */
     external fun nativeOpen(sampleRate: Int, config: IntArray): Long
 
-    /** Starts the stream, or resumes it after [nativePause]. Throws [IllegalStateException] when it cannot. */
+    /**
+     * Starts the stream, or resumes it after [nativePause]. Throws [IllegalStateException] when it cannot;
+     * [nativeStreamError] then says whether the device disconnected, which may take up to 50 ms to settle.
+     */
     external fun nativeStart(handle: Long)
 
-    /** Pauses the stream, keeping what it holds. Throws [IllegalStateException] when it cannot. */
+    /** Pauses the stream, keeping what it holds. Throws when it cannot, as [nativeStart] does. */
     external fun nativePause(handle: Long)
 
     /** Drops every frame in the ring; the stream next plays what is written after this call. */
@@ -68,7 +71,10 @@ internal object NativeAudio {
      */
     external fun nativeStreamFacts(handle: Long, out: IntArray)
 
-    /** The first error Oboe's error callback recorded for the stream (an Oboe result code), or `0`. */
+    /**
+     * The first error Oboe's error callback recorded for the stream (an Oboe result code), or a disconnect
+     * that the callback, [nativeStart] or [nativePause] found; `0` when there is none.
+     */
     external fun nativeStreamError(handle: Long): Int
 
     /**
@@ -77,6 +83,14 @@ internal object NativeAudio {
      * much later. For the device test, which cannot unplug the device.
      */
     external fun nativeRaiseError(handle: Long, error: Int, delayMillis: Int)
+
+    /**
+     * Makes the next [nativeStart] or [nativePause] fail with [result] instead of asking the stream. Just
+     * before it fails, it raises [error] as [nativeRaiseError] does, unless that is `0`: without a
+     * [delayMillis] the error is recorded first, with one it follows the failure. A [result] of `0` asks
+     * for nothing. For the device test too.
+     */
+    external fun nativeFailNextCall(handle: Long, result: Int, error: Int, delayMillis: Int)
 
     /** Stops the stream; harmless when it already stopped or closed. */
     external fun nativeStop(handle: Long)

@@ -44,7 +44,8 @@ import kotlin.time.TimeSource
  * for a render thread left running by an abandoned [start] or a slow [stop] before starting another,
  * so the renderer is never called from two threads at once. After [start] has returned, a renderer
  * exception or a stream error (a disconnect, say) is logged on the render thread, which stops
- * feeding, closes the stream and tells the [AudioOutputErrorListener].
+ * feeding, closes the stream and tells the [AudioOutputErrorListener]. A pause or resume that fails
+ * because the device is going away counts as the disconnect.
  *
  * The silence added after short renders counts in [AudioStreamFacts.shortfallFrames] and the silence
  * Oboe's callback plays from an empty ring in [AudioStreamFacts.underrunFrames]; the render thread logs
@@ -117,6 +118,10 @@ class AndroidAudioOutput(
 
     /** Test hook: where that warning goes. Called on the render thread, which only the platform's log may use. */
     internal var warn: (String) -> Unit = if (log === LOGCAT_LOG) log else WarningHandOff(log, LOGCAT_LOG)::warn
+
+    /** Test hook: how the next native start or pause fails, the one that opens the stream included. */
+    @Volatile
+    internal var nextCallFailure: CallFailure? = null
 
     /** Names of the threads that made native calls, for the confinement test. */
     private val nativeCallers: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
@@ -310,7 +315,7 @@ class AndroidAudioOutput(
                 Feeder(stream, handle, granted).also { feeder ->
                     feeder.prime()
                     // Abandoned while priming: leave the stream unstarted; the loop below ends at once.
-                    if (stream.running) stream.native { nativeStart(handle) }
+                    if (stream.running) startNative(stream, handle)
                 }
             } catch (e: Throwable) {
                 stream.openFailure = e
@@ -347,7 +352,7 @@ class AndroidAudioOutput(
             stream.failure = if (feeder.inRenderer) {
                 AudioOutputError(AudioOutputError.Kind.RendererFailed, "The renderer threw", e)
             } else {
-                // Ask the stream whether a disconnect explains the failure; that call may fail too.
+                // A failed native call has settled whether a disconnect explains it; asking may fail too.
                 oboeStreamError(runCatching { feeder.pendingError() }.getOrDefault(OBOE_NO_ERROR), e)
             }
         } finally {
@@ -462,13 +467,14 @@ class AndroidAudioOutput(
             if (pause != stream.pauseApplied) {
                 if (pause) {
                     stream.silence.underrunsReported(underruns())
+                    failNextCallIfAsked(stream, handle)
                     stream.native { nativePause(handle) }
                     // Before whoever asked is woken, so the clock they read is the one that stays.
                     publishFramesRead()
                 } else {
                     prime()
                     stream.silence.underrunsIgnored(underruns())
-                    stream.native { nativeStart(handle) }
+                    startNative(stream, handle)
                 }
                 stream.pauseApplied = pause
                 stream.acknowledge()
@@ -515,6 +521,18 @@ class AndroidAudioOutput(
     private fun targetQueuedFrames(burst: Int, capacity: Int): Int {
         val forTime = (sampleRate.toLong() * HEADROOM_MILLIS / MILLIS_PER_SECOND).toInt()
         return maxOf(burst * HEADROOM_BURSTS, forTime).coerceAtMost(capacity)
+    }
+
+    private fun startNative(stream: Stream, handle: Long) {
+        failNextCallIfAsked(stream, handle)
+        stream.native { nativeStart(handle) }
+    }
+
+    /** Hands [nextCallFailure], if a test set one, to the native call that follows. */
+    private fun failNextCallIfAsked(stream: Stream, handle: Long) {
+        val failure = nextCallFailure ?: return
+        nextCallFailure = null
+        stream.native { nativeFailNextCall(handle, failure.result, failure.error, failure.errorDelayMillis) }
     }
 
     /** Reads the stream's facts into [Stream.granted] and [Stream.latencyMillis], and returns them. */
@@ -564,6 +582,13 @@ class AndroidAudioOutput(
             // Same: a platform that refuses the priority still plays.
         }
     }
+
+    /**
+     * A native start or pause that fails with the Oboe code [result], which must be an error. The error
+     * callback reports [error] just before that, or [errorDelayMillis] later if that isn't `0`; it reports
+     * nothing when [error] is [OBOE_NO_ERROR].
+     */
+    internal class CallFailure(val result: Int, val error: Int = OBOE_NO_ERROR, val errorDelayMillis: Int = 0)
 
     /**
      * One stream and its render thread. The stop flag, the requests and the facts live here rather

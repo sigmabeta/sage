@@ -130,7 +130,9 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
 - **Errors.** Oboe's error callback runs on Oboe's own thread and only records the error; the render
   thread polls it every step, stops feeding, closes the stream and then calls the error listener on
   itself (`Disconnected` for Oboe's `ErrorDisconnected`, `StreamFailed` otherwise, with the Oboe result
-  code in the message). A renderer exception reports `RendererFailed`. The listener runs after the
+  code in the message). A pause or resume that fails because the device is going away reports `Disconnected`
+  too: at once when the call itself says so, and on any other failure of the call after waiting at most
+  50 ms for the callback to say it. If it doesn't, that is a `StreamFailed`. A renderer exception reports `RendererFailed`. The listener runs after the
   stream is closed and the thread will render no more, so it may call `stop()` and `start()`. A stream
   stopped before it could report tells nobody, so a listener set after `stop()` never hears it. A test
   hook raises an error through the same native path from a native thread of its own.
@@ -287,6 +289,9 @@ output.stop()
   renderer raises neither, and warns of nothing, across a start and 20 quick resumes, with and without
   latency tuning. Four more check the warning: in logcat from the render thread without a `log`, on another
   thread with one, and a `log` that blocks or throws while the stream plays, stops and restarts.
+  `AndroidAudioCallFailureDeviceTest` (instrumented too) makes a pause, a resume or the opening start fail
+  with a given Oboe result, with and without a late error callback, and checks which are reported as
+  `Disconnected`, which as `StreamFailed`, and that a failed `start()` tells only its caller.
   `AndroidAudioFlushDeviceTest` (instrumented too) checks that a flushed ring takes a full load again with
   no callback running, and, in stereo with and without latency tuning, that no rendered frame is lost and
   the renderer isn't called ahead of the stream after flushes while playing, while paused and in quick
