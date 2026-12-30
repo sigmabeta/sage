@@ -50,7 +50,7 @@ import kotlin.time.TimeSource
  * of its own, never on the render thread. It may block, throw or call this output without holding up
  * the rendering, [stop] or a restart. Warnings reach it one at a time and in order, and one may still
  * arrive after [stop] has returned. A warning that comes while it is busy with the last one, and
- * anything it throws, goes to `System.err`. Errors go to the [AudioOutputErrorListener] only.
+ * anything it throws, goes to `System.err`. Errors never go to it.
  */
 class DesktopAudioOutput(
     override val sampleRate: Int,
