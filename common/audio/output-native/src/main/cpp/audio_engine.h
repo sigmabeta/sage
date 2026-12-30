@@ -46,9 +46,9 @@ struct StreamConfig {
 class AudioEngine : public oboe::AudioStreamDataCallback {
 public:
     /**
-     * 16384 samples: 8192 stereo frames, about 170 ms at 48 kHz. The render thread keeps only a few
-     * milliseconds queued, so the ring is never the limit; the spare room absorbs a render thread
-     * that briefly runs ahead.
+     * 16384 samples: 8192 stereo frames, about 170 ms at 48 kHz. The render thread keeps a few
+     * milliseconds queued, or four bursts where that is more: with the largest ones nearly the whole
+     * ring, so it asks space() before it renders.
      */
     using Ring = SpscFloatRing<16384>;
 

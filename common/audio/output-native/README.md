@@ -27,7 +27,14 @@ The desktop output is `javax.sound` in `:output-real`'s `jvmMain`, so this nativ
   round down to whole frames (the channel count is the granule), so the reader only sees whole frames.
   A flush moves the discard mark to the write index; the reader skips to it on its next read, so the
   writer never touches the reader's index. The storage is a fixed array inside the engine, so neither
-  side allocates. The render thread keeps only a few milliseconds queued; the rest is slack.
+  side allocates. The render thread keeps a few milliseconds queued, or four bursts where that is more:
+  7688 of the 8192 stereo frames on a phone with 1922-frame bursts.
+- **Room after a flush.** What a flush dropped is free again at once, playing or paused, without waiting
+  for a callback to skip it. The exception is a callback that is copying at that moment: the reader
+  raises a flag around each read, and while it is up the writer counts the dropped samples as used.
+  The writer sets the mark before it looks at the flag and the reader raises the flag before it loads the
+  mark, all sequentially consistent, so a reader the writer missed is sure to skip them. `space()` is the
+  room `write()` goes by.
 - **The audio callback.** Oboe's data callback only copies from the ring into Oboe's buffer and pads
   with silence when the ring runs short (an underrun), adding that silence to a relaxed atomic counter
   only it writes. It never locks, allocates, logs or calls into
@@ -63,8 +70,9 @@ The desktop output is `javax.sound` in `:output-real`'s `jvmMain`, so this nativ
   in `StreamConfig`'s order), `nativeStart`, `nativePause`, `nativeFlush`,
   `nativeWrite(handle, frames, count): Int` (copies `count` interleaved frames straight into the ring
   with `GetFloatArrayRegion`, returns how many fitted; a count that is not positive or needs more than
-  the array holds writes nothing and returns 0), `nativeQueuedFrames`, `nativeRingCapacity(handle)`
-  (in frames), `nativeFramesRead`, `nativeUnderrunFrames` (the callback's silence so far, a pause's and
+  the array holds writes nothing and returns 0), `nativeQueuedFrames`, `nativeFreeFrames` (what
+  `nativeWrite` can take now), `nativeRingCapacity(handle)` (in frames), `nativeFramesRead`,
+  `nativeUnderrunFrames` (the callback's silence so far, a pause's and
   a flush's included; `:output-real` leaves those out), `nativeStreamFacts(handle, IntArray(5))`, `nativeStreamError`,
   `nativeRaiseError`, `nativeStop` and `nativeClose` (closes the stream and frees the engine). Counts
   are in frames. Every call for one handle comes from the same render thread.
