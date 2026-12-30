@@ -31,6 +31,9 @@ data class HomeSectionState(
 
 internal const val DEFAULT_HOME_LOADING_ITEM_COUNT = 6
 
+/** The load operation name shared by a module's states and its section's loading and error rows. */
+internal fun homeLoadOperation(id: String): String = "home.$id.load"
+
 /**
  * The rows for this section alone.
  *
@@ -42,14 +45,14 @@ fun HomeSectionState.toListItems(): List<ListModel> = when (val section = lce) {
     LCE.Uninitialized -> emptyList()
 
     is LCE.Loading -> loadingRows(
-        operationName = "home.$id.load",
+        operationName = homeLoadOperation(id),
         loadingType = loadingType,
         loadingItemCount = loadingItemCount,
         loadingWithHeader = showHeader,
         loadingHorizScrollable = true,
     )
 
-    is LCE.Error -> errorRows("home.$id.load", section.error)
+    is LCE.Error -> errorRows(homeLoadOperation(id), section.error)
 
     is LCE.Content -> contentRows(section.data)
 }
