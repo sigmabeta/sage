@@ -171,9 +171,10 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   render thread waits (a write the stop cut short finishes after `resume()`), so the renderer is not
   called and the clock freezes. `resume()` starts the line again; it first plays the kept audio, then
   the thread renders on. `flush()` flushes the line and drops the burst being rendered or written,
-  so nothing whose render began before the flush plays after it. A dropped burst counts neither as added
-  silence nor towards refilling the line. The clock never moves backwards across a
-  flush.
+  so the next audio is freshly rendered. One exception: a write that races the flush may put old audio in
+  the emptied line, which can play for an instant before the render thread empties it again. A dropped
+  burst counts neither as added silence nor towards refilling the line. The clock never moves backwards
+  across a flush.
 - **No device.** `start()` throws `IllegalStateException` when the line cannot open or start; the
   cause is the platform's `LineUnavailableException`, `IllegalArgumentException` (format not
   supported) or `SecurityException`. `stop()` is safe to call afterwards.
@@ -261,7 +262,9 @@ output.stop()
   Android output uses it.
   `DesktopFlushTest` checks over a stand-in line that a
   flush during a render (from the renderer or another thread, playing or paused), during a pause or
-  just before a write leaves none of that burst to play, and that a dropped burst adds no shortfall.
+  just before a write leaves none of that burst in the line, that a dropped burst adds no shortfall, and
+  that neither a flush still on its way to the line nor a pause that ended at once loses the next burst or
+  passes for a failed line.
   `AndroidAudioOutputDeviceTest` (instrumented, run with
   `./gradlew :common:audio:output-real:connectedAndroidDeviceTest` on a connected device; the gate
   does not run it) opens a 48 kHz stream, plays a quiet 440 Hz sine for about 300 ms, checks the clock

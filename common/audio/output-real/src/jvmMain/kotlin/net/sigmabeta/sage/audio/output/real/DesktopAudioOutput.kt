@@ -229,10 +229,7 @@ class DesktopAudioOutput(
 
     override fun flush() {
         lock.withLock {
-            val stream = activeStream ?: return
-            // Counted first, so the render thread drops the burst it is rendering or writing.
-            stream.flushes++
-            stream.line.flush()
+            activeStream?.flush()
         }
     }
 
@@ -271,7 +268,7 @@ class DesktopAudioOutput(
         var rendererFailure: Throwable? = null
         while (outcome.goesOn && stream.awaitPlaying()) {
             // Before the render, so a flush during it drops what it renders.
-            val flushes = stream.flushes
+            val flushes = stream.awaitFlushes()
             // The renderer is consumer code, so any Throwable from it must end this thread quietly.
             val rendered = runCatching { renderer.render(samples, framesPerBurst) }
             rendererFailure = rendered.exceptionOrNull()
@@ -336,11 +333,12 @@ class DesktopAudioOutput(
                 stream.flushes != flushes -> WriteOutcome.Flushed
 
                 else -> {
+                    val resumes = stream.resumes
                     val written = writeSome(stream, bytes, offset)
                     offset += written
                     when {
-                        // A pause or a flush cuts a write short; the next pass waits or drops the rest.
-                        written > 0 || stream.paused || stream.flushes != flushes -> WriteOutcome.Written
+                        // The next pass waits, tries again or drops the rest.
+                        written > 0 || stream.hasCutShort(flushes, resumes) -> WriteOutcome.Written
 
                         stream.running -> WriteOutcome.Failed
 
@@ -350,8 +348,8 @@ class DesktopAudioOutput(
             }
         }
         if (outcome == WriteOutcome.Written && stream.flushes != flushes) outcome = WriteOutcome.Flushed
-        // A write may have reached the line after the flush emptied it. Only this thread writes, so all
-        // the line can hold now is this burst.
+        // A write that raced the flush may have reached the line after it was emptied, and may have played
+        // for an instant. Only this thread writes, so all the line can hold now is this burst.
         if (outcome == WriteOutcome.Flushed && offset > 0) stream.line.flush()
         return outcome
     }
@@ -392,9 +390,13 @@ class DesktopAudioOutput(
         @Volatile
         var paused = false
 
+        /** Held while a flush is counted and reaches the line, and never during a render or a write. */
+        private val flushLock = ReentrantLock()
+
         /** How many times [flush] has run on this stream; the writer drops its burst when it moves. */
         @Volatile
         var flushes = 0
+            private set
 
         var thread: Thread? = null
 
@@ -439,6 +441,25 @@ class DesktopAudioOutput(
             while (paused && running) playing.await()
             running
         }
+
+        /** Counts a flush first, so the render thread drops the burst it is rendering or writing. */
+        fun flush() = flushLock.withLock {
+            flushes++
+            line.flush()
+        }
+
+        /**
+         * [flushes], for a render about to begin. A flush that is counted but has not emptied the line yet
+         * is waited for: it would otherwise take the coming burst with it, or cut its write short.
+         */
+        fun awaitFlushes(): Int = flushLock.withLock { flushes }
+
+        /**
+         * Whether a pause or a flush explains a write that took nothing. [flushesBefore] and
+         * [resumesBefore] are the counts before it: a pause may already have ended again.
+         */
+        fun hasCutShort(flushesBefore: Int, resumesBefore: Int): Boolean =
+            paused || flushes != flushesBefore || resumes != resumesBefore
 
         fun resume() = pauseLock.withLock {
             resumes++

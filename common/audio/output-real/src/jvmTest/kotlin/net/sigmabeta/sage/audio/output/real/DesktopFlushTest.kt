@@ -1,7 +1,9 @@
 package net.sigmabeta.sage.audio.output.real
 
+import net.sigmabeta.sage.audio.output.AudioOutputError
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sound.sampled.SourceDataLine
@@ -30,6 +32,15 @@ class DesktopFlushTest {
     /** Runs inside the write of burst number `it`, before the line has taken it. */
     private var onWrite: (Int) -> Unit = {}
 
+    // Around the calls to the line of [startIntercepted], on the thread that makes them.
+    private var beforeFlush: () -> Unit = {}
+    private var afterFlush: () -> Unit = {}
+
+    /** Returns whether the line takes burst number `it`; if not, the write returns `0`. */
+    private var beforeWrite: (Int) -> Boolean = { true }
+
+    private val errors = LinkedBlockingQueue<AudioOutputError>()
+
     @Volatile
     private var renderThread: Thread? = null
 
@@ -46,7 +57,10 @@ class DesktopFlushTest {
             onRender(number)
         },
         framesPerBurst = BURST,
-    ).also { it.lineForFormat = { keepingLine() } }
+    ).also {
+        it.lineForFormat = { keepingLine() }
+        it.setErrorListener { error -> errors += error }
+    }
 
     @AfterTest
     fun stop() {
@@ -115,14 +129,65 @@ class DesktopFlushTest {
     fun `a dropped burst does not count towards filling the line again`() {
         onRender = { number ->
             if (number == STEADY) output.flush()
-            // One full burst after the flush, then the short ones that are normal until the line is full.
-            if (number in STEADY + 2..STEADY + LINE_BURSTS) 0 else BURST
+            // The first burst after the line is full again. It is silent, which is still normal as long as
+            // no full burst came after the line filled; counting the dropped one would make the last one that.
+            if (number == STEADY + LINE_BURSTS + 1) 0 else BURST
         }
         output.start()
 
-        val silent = List(LINE_BURSTS - 1) { SILENT }
-        assertKeptInTheEnd(listOf(STEADY + 1) + silent + (STEADY + LINE_BURSTS + 1 until LAST))
+        assertKeptInTheEnd((STEADY + 1..STEADY + LINE_BURSTS) + SILENT + (STEADY + LINE_BURSTS + 2 until LAST))
         assertEquals(0L, output.streamFacts.shortfallFrames)
+    }
+
+    @Test
+    fun `a flush still on its way to the line does not empty it of the next burst`() {
+        flushOnceTheRenderThreadRanAhead()
+
+        assertKeptInTheEnd(FLUSHED + 1 until LAST)
+    }
+
+    @Test
+    fun `a flush still on its way to a full line does not look like a failed one to the next burst`() {
+        val emptied = CountDownLatch(1)
+        afterFlush = { emptied.countDown() }
+        // Full until the flush reaches the line, which then cuts the waiting write short.
+        beforeWrite = { number ->
+            val isCutShort = number == FLUSHED + 1 && emptied.count > 0
+            if (isCutShort) emptied.await()
+            !isCutShort
+        }
+        flushOnceTheRenderThreadRanAhead()
+
+        assertKeptInTheEnd(FLUSHED + 1 until LAST)
+        assertEquals(emptyList(), errors.toList())
+    }
+
+    @Test
+    fun `a write cut short by a pause that has already ended is tried again`() {
+        val attempts = AtomicInteger()
+        beforeWrite = { number ->
+            val isCutShort = number == FLUSHED && attempts.incrementAndGet() == 1
+            if (isCutShort) pauseAndResume()
+            !isCutShort
+        }
+        startIntercepted()
+
+        assertKeptInTheEnd(1 until LAST)
+        assertEquals(emptyList(), errors.toList())
+    }
+
+    @Test
+    fun `a line that takes nothing after a quick pause has still failed`() {
+        val attempts = AtomicInteger()
+        beforeWrite = { number ->
+            if (number == FLUSHED && attempts.incrementAndGet() == 1) pauseAndResume()
+            number != FLUSHED
+        }
+        startIntercepted()
+
+        val error = errors.poll(DEADLINE_SECONDS, TimeUnit.SECONDS)
+        assertEquals(AudioOutputError.Kind.StreamFailed, error?.kind)
+        assertEquals(2, attempts.get(), "one more try, since the pause may have cut the first one short")
     }
 
     @Test
@@ -147,14 +212,66 @@ class DesktopFlushTest {
         assertTrue(held.await(DEADLINE_SECONDS, TimeUnit.SECONDS), "render $number was reached")
     }
 
-    /** The render thread has left the renderer and waits for the pause to end. */
-    private fun awaitRenderThreadWaiting() {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(DEADLINE_SECONDS)
-        while (!isWaitingForPlay() && System.nanoTime() - deadline < 0) Thread.sleep(1)
-        assertTrue(isWaitingForPlay(), "the render thread waits out the pause")
+    private fun pauseAndResume() {
+        output.pause()
+        output.resume()
     }
 
-    private fun isWaitingForPlay(): Boolean = renderThread?.stackTrace.orEmpty().any { it.methodName == "awaitPlaying" }
+    /**
+     * Flushes during render [FLUSHED] and holds that flush just before it reaches the line, until the
+     * render thread has gone as far as it can: that burst is dropped, and it waits for something.
+     */
+    private fun flushOnceTheRenderThreadRanAhead() {
+        val left = CountDownLatch(1)
+        beforeFlush = {
+            if (Thread.currentThread() !== renderThread && left.count > 0) {
+                release.countDown()
+                assertTrue(left.await(DEADLINE_SECONDS, TimeUnit.SECONDS), "the held render ended")
+                awaitRenderThread("waits") { it.state == Thread.State.WAITING }
+            }
+        }
+        onRender = { number ->
+            if (number == FLUSHED) {
+                held.countDown()
+                release.await()
+                left.countDown()
+            }
+            BURST
+        }
+        startIntercepted()
+        assertTrue(held.await(DEADLINE_SECONDS, TimeUnit.SECONDS), "render $FLUSHED was reached")
+        output.flush()
+    }
+
+    /** Starts the output on a [keepingLine] with [beforeFlush], [afterFlush] and [beforeWrite] around it. */
+    private fun startIntercepted() {
+        output.lineForFormat = {
+            val line = keepingLine()
+            Proxy.newProxyInstance(
+                SourceDataLine::class.java.classLoader,
+                arrayOf(SourceDataLine::class.java),
+            ) { _, method, args ->
+                if (method.name == "flush") beforeFlush()
+                val isTaken = method.name != "write" || beforeWrite(numberOf(args[0] as ByteArray, args[1] as Int))
+                val result = if (isTaken) method.invoke(line, *args.orEmpty()) else 0
+                if (method.name == "flush") afterFlush()
+                result
+            } as SourceDataLine
+        }
+        output.start()
+    }
+
+    /** The render thread has left the renderer and waits for the pause to end. */
+    private fun awaitRenderThreadWaiting() = awaitRenderThread("waits out the pause") { thread ->
+        thread.stackTrace.any { it.methodName == "awaitPlaying" }
+    }
+
+    private fun awaitRenderThread(what: String, condition: (Thread) -> Boolean) {
+        val thread = checkNotNull(renderThread)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(DEADLINE_SECONDS)
+        while (!condition(thread) && System.nanoTime() - deadline < 0) Thread.sleep(1)
+        assertTrue(condition(thread), "the render thread $what")
+    }
 
     /** Waits for the last render, which is never written, and checks what the line holds by then. */
     private fun assertKeptInTheEnd(bursts: Iterable<Int>) {
@@ -164,11 +281,16 @@ class DesktopFlushTest {
 
     /** Takes a burst whole and at once, and keeps its number; one that is all silence is [SILENT]. */
     private fun write(bytes: ByteArray, offset: Int, length: Int): Int {
-        val sample = (bytes[offset + 1].toInt() shl Byte.SIZE_BITS) or (bytes[offset].toInt() and 0xFF)
-        val number = (sample / (STEP * Short.MAX_VALUE)).roundToInt()
+        val number = numberOf(bytes, offset)
         onWrite(number)
         synchronized(kept) { kept += number }
         return length
+    }
+
+    /** The number of the burst at [offset], from its first sample. */
+    private fun numberOf(bytes: ByteArray, offset: Int): Int {
+        val sample = (bytes[offset + 1].toInt() shl Byte.SIZE_BITS) or (bytes[offset].toInt() and 0xFF)
+        return (sample / (STEP * Short.MAX_VALUE)).roundToInt()
     }
 
     private fun keepingLine(): SourceDataLine = Proxy.newProxyInstance(
