@@ -51,7 +51,10 @@ classes, no `:real`/`:di` split of its own) — consumers subclass `ListState` a
   scheduler and derivation dispatcher from an injected `dispatchers` value.
 - **Free functions** — `ListUtils.kt` (`checkForDupes`, the `ifTrue` / `ifNotNull`
   `NoopListModel` guards used while building item lists, and
-  `ListStateActual.getErrors()`).
+  `ListStateActual.getErrors()`). `ListRows.kt` holds the public row builders
+  `loadingRows(operationName, …)` and `errorRows(operationName, error)` that `ListState`'s
+  protected `loading`/`error` delegate to, for code outside a `ListState` subclass (such as a
+  shared section contract) that builds the same standard loading and error rows.
 
 ## Why depend on this module
 
@@ -292,6 +295,8 @@ or a failed page, is retried when the user leaves that edge and returns.
 - **Tests:** rendering, updates, foreground coalescing, analytics, events, background loads and
   clearing of `ListViewModel`, in virtual time (`commonTest`) and on real threads (`jvmSharedTest`).
   `ListStateTest` pins that `toActual()` carries `staysAtBottom` and that it defaults to false.
+  `ListRowsTest` pins the public `loadingRows`/`errorRows` builders and the `ListState`
+  `loading`/`error` helpers that delegate to them.
 - **What is re-exported:** the `api` dependencies above are on your compile
   classpath transitively — including `LCE`/`SageAction`/`ActionSink` from
   `:common:appcomm` and `StringProvider` from `:common:ui:strings`.

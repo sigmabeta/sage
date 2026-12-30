@@ -304,6 +304,7 @@ sage-common-appinfo = { group = "net.sigmabeta.sage", name = "appinfo" }
 sage-common-atomic-files = { group = "net.sigmabeta.sage", name = "atomic-files" }
 sage-common-cli = { group = "net.sigmabeta.sage", name = "cli" }
 sage-common-config = { group = "net.sigmabeta.sage", name = "config" }
+sage-common-home-modules = { group = "net.sigmabeta.sage", name = "home-modules" }
 sage-common-host = { group = "net.sigmabeta.sage", name = "host" }
 sage-common-influx = { group = "net.sigmabeta.sage", name = "influx" }
 sage-common-local-service = { group = "net.sigmabeta.sage", name = "local-service" }
