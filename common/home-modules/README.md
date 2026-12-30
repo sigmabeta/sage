@@ -40,6 +40,9 @@ data class HomeSectionState(
     val loadingType: LoadingType = LoadingType.COVER,
     val loadingItemCount: Int = 6,
 )
+
+fun Flow<HomeModuleSection?>.asSectionStates(id: String): Flow<LCE<HomeModuleSection>>
+fun Flow<LCE<HomeModuleSection>>.asSectionStates(id: String): Flow<LCE<HomeModuleSection>>
 ```
 
 All rows of all sections share one screen. `id` is unique within a plan: it keys the section slot,
@@ -52,6 +55,26 @@ lower first.
 **Keep `state()` cheap.** Home collects every module's flow when the screen opens, so a module must
 not pull the whole catalog and filter or shuffle it in memory. Push the filter, limit and any random
 pick down into a bounded repository query.
+
+### Building section states
+
+`asSectionStates(id)` is the way a module builds `state()`. It owns the operation name
+`home.$id.load` for the module's state flow, the same name its section's loading and error rows use,
+so the two always agree.
+
+- `Flow<HomeModuleSection?>.asSectionStates(id)` emits `LCE.Loading("home.$id.load")` first, then
+  each section as `LCE.Content`; a `null` section becomes `LCE.Uninitialized` (nothing to show,
+  without holding back the sections below). An ordinary failure becomes
+  `LCE.Error("home.$id.load", error)`. A cancellation thrown by upstream that is not the
+  collector's own is a failure too, so a started module's collection is not ended by it; the
+  collector's own cancellation propagates.
+- `Flow<LCE<HomeModuleSection>>.asSectionStates(id)` does the same for a flow that already carries
+  states: `LCE.Content` and `LCE.Uninitialized` pass through, `LCE.Loading` and `LCE.Error` carry
+  `home.$id.load` (keeping the error), and a thrown failure or stray cancellation becomes
+  `LCE.Error`. It emits `LCE.Loading` first exactly once, dropping an upstream leading
+  `LCE.Loading` instead of showing two. The collector's own cancellation is not a failure.
+
+Both overloads share the same failure handling: only the collector's own cancellation propagates.
 
 ### Defaults and each choice
 
@@ -109,6 +132,24 @@ data class HomeState(
 
     override fun toListItems(stringProvider: StringProvider): List<ListModel> =
         sections.flatMap { it.toListItems() }
+}
+```
+
+Build each module's `state()` with `asSectionStates(id)`, whether the repository emits nullable
+sections or states that already carry `LCE`:
+
+```kotlin
+class MostPlayedModule(
+    override val id: String,
+    override val priority: Int,
+    private val repository: Repository,
+) : HomeModule {
+    // For a repository flow of HomeModuleSection?.
+    override fun state(): Flow<LCE<HomeModuleSection>> =
+        repository.mostPlayed(id).asSectionStates(id)
+
+    // For a repository flow that already carries LCE<HomeModuleSection>, the other overload applies.
+    // repository.mostPlayedStates(id).asSectionStates(id)
 }
 ```
 
@@ -184,4 +225,6 @@ these rules without changing the shared contract.
   loading and error row builders).
 - **Tests:** every default, each rendering choice and their combinations, a failing module beside
   loaded and loading neighbours, `toSections` ordering, `withReport`, and distinct dataIds across
-  several sections (`commonTest`).
+  several sections; `asSectionStates` on both overloads — loading first, a null section, content
+  pass-through, operation names, a thrown failure, a stray cancellation, the collector's own
+  cancellation, and a single leading loading (`commonTest`).
