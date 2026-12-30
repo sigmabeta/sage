@@ -14,7 +14,7 @@ contract stays free of Android and `javax.sound` types, so every target compiles
 | `AudioRenderer.kt` | `fun interface AudioRenderer`: `render(buffer: FloatArray, frames: Int): Int` — the pull callback an output calls for the next chunk of interleaved frames. |
 | `AudioOutput.kt` | `interface AudioOutput`: `sampleRate`, `framesPlayed` (the audio clock), `streamFacts`, `start()`, `stop()`, `pause()`, `resume()`, `flush()` and `setErrorListener(listener)`. |
 | `AudioStreamOptions.kt` | `data class AudioStreamOptions`: how an output opens its stream — channel count, requested performance and sharing modes, desktop line buffer, usage, content type and sample-rate conversion. Constants `MONO`, `STEREO`, `MAX_CHANNELS` (8). |
-| `AudioStreamFacts.kt` | `data class AudioStreamFacts`: performance mode, sharing mode, frames per burst, the reported latency in milliseconds (nullable) and the channel count (default `1`). |
+| `AudioStreamFacts.kt` | `data class AudioStreamFacts`: performance mode, sharing mode, frames per burst, the reported latency in milliseconds (nullable), the channel count (default `1`) and the silence the output added: `shortfallFrames` (default `0`) and `underrunFrames` (nullable). |
 | `AudioOutputError.kt` | `class AudioOutputError(kind, message, cause)` with `Kind` `Disconnected`, `StreamFailed`, `RendererFailed`; and `fun interface AudioOutputErrorListener`. |
 | `AudioPerformanceMode.kt` | `enum AudioPerformanceMode`: `LowLatency`, `None`. |
 | `AudioSharingMode.kt` | `enum AudioSharingMode`: `Exclusive`, `Shared`, `Unspecified`. |
@@ -39,6 +39,15 @@ contract stays free of Android and `javax.sound` types, so every target compiles
   `pause()` freeze it; a later `start` or `resume` continues from where it stopped. Frames rendered
   but never played (those discarded by `stop` or `flush`) do not advance it. Subtracting `streamFacts.latencyMillis` (as frames)
   approximates what is audible now.
+- **Added silence.** Two counts in `streamFacts` say how much silence the output added in steady
+  playback, in frames. `shortfallFrames` is what renders returned too few; the platform sees full
+  buffers then, so nothing else reports it. `underrunFrames` is what the stream played because a render
+  came too late, or `null` when the output cannot tell. No frame is in both. They only grow while the
+  stream is open, are `0` and `null` while none is, and start again from `0` when `start` opens the next
+  one, so read them before `stop()`. Left out as normal: short renders while an output primes, those
+  until the renderer first fills a window after a start, a resume or a flush (at most half a second
+  of audio), and the gaps a pause, a flush or a stop makes. The end of a source looks just like a source that fell
+  behind, so a renderer that is silent on purpose writes the silence and returns `frames`.
 - **Options.** `AudioStreamOptions` is fixed when the output is built. Its defaults are the
   behaviour from before options existed: mono, each output's own performance and sharing modes
   (`null` means "the output's default"), its own line buffer, `Media` usage with `Music` content, and
@@ -99,5 +108,5 @@ try {
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android, JVM, JS
 - **Source sets:** `commonMain`, `commonTest` (`AudioStreamOptionsTest`: the option defaults, the
-  mono default of `AudioStreamFacts.channelCount`, and the channel-count and line-buffer checks)
+  defaults of `AudioStreamFacts`' channel count and silence counts, and the channel-count and line-buffer checks)
 - **SAGE dependencies:** none (leaf)

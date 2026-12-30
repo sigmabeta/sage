@@ -21,8 +21,9 @@ import androidx.compose.runtime.remember
  * opts in through `ListState.staysAtBottom`. [PaginationEffects] deliberately pins the first
  * visible row when a previous page lands, and the two must not compete. Staggered grids and
  * `ReorderableScreen` ignore the flag too: going to the end of a staggered grid can move visible
- * items to another column. [KeepTopOnPrepend] uses the same keys and position; the two cannot
- * both fire, because being at the bottom requires being scrolled off the top.
+ * items to another column. [net.sigmabeta.sage.ui.composables.KeepStartOnPrepend] uses the same
+ * keys and position; the two cannot both fire, because being at the bottom requires being
+ * scrolled off the top.
  *
  * It is [NonRestartableComposable] because Compose otherwise skips the call when the new key list
  * equals the old one by `==` (the same key values, as when a row grows in place), so the

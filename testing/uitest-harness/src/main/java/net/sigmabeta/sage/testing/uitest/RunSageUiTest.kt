@@ -21,8 +21,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
  * fun runExampleUiTest(block: ExampleUiTest.() -> Unit) = runSageUiTest(create = ::ExampleUiTest, block = block)
  * ```
  *
- * It uses Compose's first-generation `runComposeUiTest`, which runs the content's coroutines as they
- * are resumed; on a device, always on the main thread. The second generation queues them for the next
+ * It uses Compose's first-generation UI test, which runs the content's coroutines as they are resumed,
+ * but always on the main thread: what another thread resumes, the test's own included, has run after a
+ * verb or `waitForIdle`, not on the next line. The second generation queues them for the next
  * clock step, which changes when a spec's assertion sees a result, so moving to it needs every
  * consumer's specs run against it.
  */

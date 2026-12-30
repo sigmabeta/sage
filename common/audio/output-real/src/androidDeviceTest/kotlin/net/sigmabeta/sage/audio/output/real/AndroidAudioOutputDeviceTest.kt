@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.audio.output.real
 
 import android.os.Bundle
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,6 +26,7 @@ import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -226,6 +228,42 @@ class AndroidAudioOutputDeviceTest {
     }
 
     @Test
+    fun theClockIsFrozenAsSoonAsPauseReturns() = assertFrozenOncePaused(AudioStreamOptions())
+
+    @Test
+    fun theClockIsFrozenAsSoonAsPauseReturnsWithoutLatencyTuning() =
+        assertFrozenOncePaused(AudioStreamOptions(performanceMode = AudioPerformanceMode.None))
+
+    /** Where the platform grants it, AAudio's own service mixes this stream with others. */
+    @Test
+    fun theClockIsFrozenAsSoonAsPauseReturnsOnASharedStream() =
+        assertFrozenOncePaused(AudioStreamOptions(sharingMode = AudioSharingMode.Shared))
+
+    /** Pauses at different points of the platform's mixing period, and flushes on every other pause. */
+    private fun assertFrozenOncePaused(options: AudioStreamOptions) {
+        val output = AndroidAudioOutput(SAMPLE_RATE, options, SineRenderer(SAMPLE_RATE, TONE_HZ))
+        try {
+            output.start()
+            awaitFramesPlayed(output) { it > 0L }
+            val moved = (0 until FROZEN_PAUSES).map { round ->
+                SystemClock.sleep(QUICK_PLAY_MILLIS + round)
+                output.pause()
+                val paused = output.framesPlayed
+                if (round % 2 == 1) output.flush()
+                SystemClock.sleep(FROZEN_CHECK_MILLIS)
+                val late = output.framesPlayed - paused
+                output.resume()
+                awaitFramesPlayed(output) { it > paused }
+                late
+            }
+            Log.i(LOG_TAG, "frames played after pause() returned: $moved")
+            assertTrue(moved.all { it == 0L }, "frames played after pause() returned: $moved")
+        } finally {
+            output.stop()
+        }
+    }
+
+    @Test
     fun flushWhilePlayingOrPausedKeepsTheClockMovingForward() {
         val output = AndroidAudioOutput(SAMPLE_RATE, SineRenderer(SAMPLE_RATE, TONE_HZ))
         try {
@@ -276,6 +314,32 @@ class AndroidAudioOutputDeviceTest {
         }
     }
 
+    /** Without latency tuning, so the stream has a mixer whose last period a pause waits for: over 30 ms. */
+    @Test
+    fun aStreamErrorDuringAPauseEndsItsWait() {
+        val pauses = (0 until ERROR_PAUSES).map {
+            val options = AudioStreamOptions(performanceMode = AudioPerformanceMode.None)
+            val output = AndroidAudioOutput(SAMPLE_RATE, options, SineRenderer(SAMPLE_RATE, TONE_HZ))
+            val heard = CountDownLatch(1)
+            output.setErrorListener { heard.countDown() }
+            try {
+                output.start()
+                awaitFramesPlayed(output) { it > 0L }
+                output.raiseStreamErrorForTest(delayMillis = ERROR_DELAY_MILLIS)
+                val before = SystemClock.elapsedRealtime()
+                output.pause()
+                val took = SystemClock.elapsedRealtime() - before
+                assertTrue(heard.await(CLOCK_DEADLINE_MILLIS, TimeUnit.MILLISECONDS), "the listener was told")
+                took
+            } finally {
+                output.stop()
+            }
+        }
+        Log.i(LOG_TAG, "pauses cut short by an error took: $pauses ms")
+        val median = pauses.sorted()[ERROR_PAUSES / 2]
+        assertTrue(median < SHORT_PAUSE_MILLIS, "pauses cut short by an error took: $pauses ms")
+    }
+
     @Test
     fun aThrowingRendererReachesTheListenerAndTheListenerMayRestart() {
         val armed = AtomicBoolean(false)
@@ -317,6 +381,238 @@ class AndroidAudioOutputDeviceTest {
         SystemClock.sleep(SETTLE_MILLIS)
 
         assertEquals(0, heard.get())
+    }
+
+    @Test
+    fun aRendererThatReturnsShortRaisesTheShortfallCountAndWarns() {
+        val short = AtomicBoolean(false)
+        val warnings = LinkedBlockingQueue<Pair<String, String>>()
+        val sine = SineRenderer(SAMPLE_RATE, TONE_HZ)
+        val output = AndroidAudioOutput(SAMPLE_RATE) { buffer, frames ->
+            sine.render(buffer, if (short.get()) frames / 2 else frames)
+        }
+        output.warn = { warnings += it to Thread.currentThread().name }
+        try {
+            output.start()
+            SystemClock.sleep(PLAY_MILLIS)
+            assertEquals(0L, output.streamFacts.shortfallFrames, "a renderer that fills every window adds nothing")
+            assertTrue(warnings.isEmpty(), "$warnings")
+
+            short.set(true)
+            // Half of every window is missing, so the warning's 250 ms add up in half a second.
+            val (message, thread) = assertNotNull(warnings.poll(CLOCK_DEADLINE_MILLIS, TimeUnit.MILLISECONDS))
+            Log.i(LOG_TAG, "warned: $message")
+            assertEquals(RENDER_THREAD_NAME, thread)
+            assertTrue(output.streamFacts.shortfallFrames > 0L)
+            assertTrue(warnings.isEmpty(), "one warning per interval: $warnings")
+
+            output.stop()
+            assertEquals(0L, output.streamFacts.shortfallFrames, "the count belongs to the open stream")
+        } finally {
+            output.stop()
+        }
+    }
+
+    @Test
+    fun withoutALogTheWarningGoesToLogcatOnTheRenderThread() {
+        val renderThreadId = AtomicInteger()
+        val output = AndroidAudioOutput(SAMPLE_RATE) { _, frames ->
+            renderThreadId.set(Process.myTid())
+            frames / 2
+        }
+        try {
+            output.start()
+            var line: String? = null
+            awaitCondition {
+                line = warningInLogcat(renderThreadId.get())
+                line != null
+            }
+            assertNotNull(line, "no warning from thread ${renderThreadId.get()} in logcat")
+        } finally {
+            output.stop()
+        }
+    }
+
+    /** This process's warning that thread [threadId] logged, or `null` if logcat has none. */
+    private fun warningInLogcat(threadId: Int): String? {
+        val logcat = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-s", "$LOG_TAG:W")
+            .redirectErrorStream(true)
+            .start()
+        val source = Regex("""\s${Process.myPid()}\s+$threadId\s+W\s""")
+        return logcat.inputStream.bufferedReader().useLines { lines ->
+            lines.firstOrNull { source.containsMatchIn(it) && WARNING_START in it }
+        }
+    }
+
+    @Test
+    fun theAppsLogGetsTheWarningOffTheRenderThread() {
+        val warnings = LinkedBlockingQueue<Pair<String, String>>()
+        val output = halfRenderingOutput { warnings += it to Thread.currentThread().name }
+        try {
+            output.start()
+
+            val (message, thread) = assertNotNull(warnings.poll(CLOCK_DEADLINE_MILLIS, TimeUnit.MILLISECONDS))
+            assertTrue(message.startsWith(WARNING_START), message)
+            assertNotEquals(RENDER_THREAD_NAME, thread)
+        } finally {
+            output.stop()
+        }
+    }
+
+    @Test
+    fun aBlockedLogHoldsUpNeitherRenderingNorAStopAndARestart() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val output = halfRenderingOutput {
+            entered.countDown()
+            release.await()
+        }
+        try {
+            output.start()
+            assertTrue(entered.await(CLOCK_DEADLINE_MILLIS, TimeUnit.MILLISECONDS), "the log was called")
+            val played = output.framesPlayed
+            awaitFramesPlayed(output) { it > played + PLAYING_ON_FRAMES }
+
+            val stopStart = SystemClock.elapsedRealtime()
+            output.stop()
+            val stopMillis = SystemClock.elapsedRealtime() - stopStart
+            assertTrue(stopMillis < STOP_LIMIT_MILLIS, "stop() took $stopMillis ms")
+
+            val stopped = output.framesPlayed
+            output.start()
+            awaitFramesPlayed(output) { it > stopped }
+        } finally {
+            release.countDown()
+            output.stop()
+        }
+    }
+
+    @Test
+    fun aThrowingLogEndsNeitherTheRenderingNorTheProcess() {
+        val logThreads = LinkedBlockingQueue<Thread>()
+        val output = halfRenderingOutput {
+            logThreads += Thread.currentThread()
+            error("log failure for the test")
+        }
+        try {
+            output.start()
+            val thread = assertNotNull(logThreads.poll(CLOCK_DEADLINE_MILLIS, TimeUnit.MILLISECONDS))
+            assertNotEquals(RENDER_THREAD_NAME, thread.name)
+            thread.join(CLOCK_DEADLINE_MILLIS)
+
+            val played = output.framesPlayed
+            awaitFramesPlayed(output) { it > played }
+        } finally {
+            output.stop()
+        }
+    }
+
+    /** An output that warns [log] within a second or so: its renderer fills half of every window with silence. */
+    private fun halfRenderingOutput(log: (String) -> Unit) =
+        AndroidAudioOutput(SAMPLE_RATE, AudioStreamOptions(), log) { buffer, frames ->
+            buffer.fill(0f, 0, frames)
+            frames / 2
+        }
+
+    @Test
+    fun aLateRendererRaisesTheUnderrunCountButNotTheShortfall() {
+        val stall = AtomicBoolean(false)
+        val sine = SineRenderer(SAMPLE_RATE, TONE_HZ)
+        val output = AndroidAudioOutput(SAMPLE_RATE) { buffer, frames ->
+            if (stall.getAndSet(false)) SystemClock.sleep(STALL_MILLIS)
+            sine.render(buffer, frames)
+        }
+        try {
+            output.start()
+            awaitFramesPlayed(output) { it > 0L }
+            stall.set(true)
+            awaitCondition { (output.streamFacts.underrunFrames ?: 0L) >= STALL_FRAMES / 2 }
+
+            val facts = output.streamFacts
+            assertTrue((facts.underrunFrames ?: 0L) >= STALL_FRAMES / 2, "the stall was heard: $facts")
+            assertEquals(0L, facts.shortfallFrames)
+        } finally {
+            output.stop()
+        }
+    }
+
+    @Test
+    fun aSteadyRendererAddsNoSilenceAcrossAStartAndQuickResumes() = assertNoSilenceAcrossResumes(AudioStreamOptions())
+
+    @Test
+    fun aSteadyRendererAddsNoSilenceAcrossResumesWithoutLatencyTuning() =
+        assertNoSilenceAcrossResumes(AudioStreamOptions(performanceMode = AudioPerformanceMode.None))
+
+    /** Starts, then pauses and resumes quickly, all well within one interval of the warning. */
+    private fun assertNoSilenceAcrossResumes(options: AudioStreamOptions) {
+        val warnings = LinkedBlockingQueue<String>()
+        val output = AndroidAudioOutput(SAMPLE_RATE, options, SineRenderer(SAMPLE_RATE, TONE_HZ))
+        output.warn = { warnings += it }
+        try {
+            output.start()
+            awaitFramesPlayed(output) { it > 0L }
+            SystemClock.sleep(PLAY_MILLIS)
+            val afterStart = output.streamFacts
+            val playedBefore = output.framesPlayed
+            repeat(QUICK_RESUMES) {
+                output.pause()
+                SystemClock.sleep(QUICK_PAUSE_MILLIS)
+                output.resume()
+                SystemClock.sleep(QUICK_PLAY_MILLIS)
+            }
+            val played = output.framesPlayed - playedBefore
+            // Past the next refresh of the count.
+            SystemClock.sleep(PLAY_MILLIS)
+
+            val facts = output.streamFacts
+            Log.i(
+                LOG_TAG,
+                "silence across resumes: played=$played start=${afterStart.underrunFrames} end=$facts " +
+                    "warnings=$warnings",
+            )
+            assertTrue(played >= QUICK_PLAY_FRAMES / 2, "the stream played between the pauses: $played")
+            assertEquals(0L, facts.shortfallFrames)
+            val underrun = assertNotNull(facts.underrunFrames)
+            assertTrue(underrun <= NEAR_ZERO_FRAMES, "after the start ${afterStart.underrunFrames}, at the end $facts")
+            assertTrue(warnings.isEmpty(), "$warnings")
+        } finally {
+            output.stop()
+        }
+    }
+
+    @Test
+    fun theSilenceWhileAFlushRefillsIsNotAnUnderrun() {
+        val flush = AtomicBoolean(false)
+        val refilled = CountDownLatch(1)
+        val sine = SineRenderer(SAMPLE_RATE, TONE_HZ)
+        lateinit var output: AndroidAudioOutput
+        // Render-thread only: the render after the one that asked for the flush is the refill's first.
+        var isRefilling = false
+        output = AndroidAudioOutput(SAMPLE_RATE) { buffer, frames ->
+            if (isRefilling) {
+                SystemClock.sleep(STALL_MILLIS)
+                isRefilling = false
+                refilled.countDown()
+            }
+            if (flush.getAndSet(false)) {
+                output.flush()
+                isRefilling = true
+            }
+            sine.render(buffer, frames)
+        }
+        try {
+            output.start()
+            awaitFramesPlayed(output) { it > 0L }
+            flush.set(true)
+            assertTrue(refilled.await(CLOCK_DEADLINE_MILLIS, TimeUnit.MILLISECONDS), "the flush refilled the ring")
+            // Past the next refresh of the count.
+            SystemClock.sleep(PLAY_MILLIS)
+
+            val underrun = output.streamFacts.underrunFrames ?: 0L
+            assertTrue(underrun < STALL_FRAMES / 2, "the refill counted as an underrun: $underrun")
+        } finally {
+            output.stop()
+        }
     }
 
     private fun awaitCondition(condition: () -> Boolean) {
@@ -396,9 +692,29 @@ class AndroidAudioOutputDeviceTest {
         const val SETTLE_MILLIS = 200L
         const val CLOCK_DEADLINE_MILLIS = 3_000L
         const val POLL_MILLIS = 10L
+        const val STALL_MILLIS = 300L
+        const val STALL_FRAMES = STALL_MILLIS * SAMPLE_RATE / 1_000L
+        const val FROZEN_PAUSES = 20
+        const val ERROR_PAUSES = 7
+        const val ERROR_DELAY_MILLIS = 5
+        const val SHORT_PAUSE_MILLIS = 25L
+        const val QUICK_RESUMES = 20
+        const val QUICK_PAUSE_MILLIS = 50L
+        const val QUICK_PLAY_MILLIS = 150L
+        const val QUICK_PLAY_FRAMES = QUICK_RESUMES * QUICK_PLAY_MILLIS * SAMPLE_RATE / 1_000L
+
+        /** 10 ms over the whole test: room for one scheduling hiccup, not for a gap at every resume. */
+        const val NEAR_ZERO_FRAMES = SAMPLE_RATE / 100
+
+        /** 100 ms: far more than the ring holds, so the renderer must have been called for it. */
+        const val PLAYING_ON_FRAMES = SAMPLE_RATE / 10
         const val STATUS_IN_PROGRESS = 2
         const val LOG_TAG = "SageAudioOutput"
         const val RENDER_THREAD_NAME = "sage-audio-output"
+        const val WARNING_START = "The renderer is not keeping up: "
+
+        /** Under the two seconds a stop waits for a render thread that hangs. */
+        const val STOP_LIMIT_MILLIS = 1_500L
         const val IGNORED_LINE_BUFFER_FRAMES = 4_096
         const val FRAMES_PER_BURST_BEFORE_OPEN = 256
     }

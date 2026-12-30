@@ -83,6 +83,8 @@ class StaleStreamFailureTest {
 
             "getLongFramePosition" -> 0L
 
+            "getBufferSize" -> LINE_BUFFER_BYTES
+
             "write" -> {
                 Thread.sleep(WRITE_MILLIS)
                 args[2]
@@ -101,5 +103,6 @@ class StaleStreamFailureTest {
     private companion object {
         const val DEADLINE_SECONDS = 10L
         const val WRITE_MILLIS = 1L
+        const val LINE_BUFFER_BYTES = 4_096
     }
 }

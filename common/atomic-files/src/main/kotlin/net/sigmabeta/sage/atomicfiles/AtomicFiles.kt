@@ -15,7 +15,10 @@ import java.util.UUID
  *
  * Content goes to a temporary file in the target's own directory (so the final move never crosses
  * a filesystem), then moves over the target. A reader that already has the old file open keeps its
- * handle and its bytes. The temporary file never outlives a call, whether it succeeds or fails.
+ * handle and its bytes. The temporary file is removed whenever the filesystem allows it. If
+ * removing it fails with an [IOException] after the move commits, the call still succeeds and the
+ * temporary file may remain. If staging or the move fails, that exception is thrown, with any
+ * cleanup [IOException] attached as suppressed.
  *
  * File mode: with no `permissions`, the temporary file is created like any ordinary new file, so
  * the result has the mode the process umask gives (typically 0644), the same as `File.createTempFile`
@@ -53,8 +56,10 @@ object AtomicFiles {
 
     /**
      * Moves [tmp] over [target], atomically where the filesystem supports it and by a plain
-     * replace where it does not. [tmp] is deleted afterwards if it still exists, so a failed move
-     * leaves no stray file and leaves [target] as it was.
+     * replace where it does not. [tmp] is deleted afterwards if it still exists. A failed move
+     * leaves [target] as it was. If cleanup fails after the move commits, the call still succeeds
+     * and [tmp] may remain; if the move fails, any cleanup [IOException] is attached as
+     * suppressed to the move's exception.
      */
     fun replace(tmp: Path, target: Path, mover: FileMover = FileMover.Default) {
         try {
@@ -63,12 +68,14 @@ object AtomicFiles {
             } catch (@Suppress("SwallowedException") e: AtomicMoveNotSupportedException) {
                 mover.move(tmp, target, arrayOf(StandardCopyOption.REPLACE_EXISTING))
             }
-        } finally {
-            Files.deleteIfExists(tmp)
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
+            deleteAfterFailure(tmp, failure)
+            throw failure
         }
+        deleteAfterCommit(tmp)
     }
 
-    private fun writeVia(
+    internal fun writeVia(
         target: Path,
         permissions: Set<PosixFilePermission>?,
         mover: FileMover,
@@ -76,16 +83,31 @@ object AtomicFiles {
     ) {
         val directory = target.toAbsolutePath().parent
         val tmp = createTemp(directory, permissions != null)
-        var staged = false
         try {
             fill(tmp)
             // Before the move, so the target is never visible with the wrong access.
             if (permissions != null) applyPermissions(tmp, permissions, mover)
-            staged = true
-        } finally {
-            if (!staged) Files.deleteIfExists(tmp)
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
+            deleteAfterFailure(tmp, failure)
+            throw failure
         }
         replace(tmp, target, mover)
+    }
+
+    private fun deleteAfterCommit(tmp: Path) {
+        try {
+            Files.deleteIfExists(tmp)
+        } catch (@Suppress("SwallowedException") ignored: IOException) {
+            // The move already committed the target; the leftover temporary file is harmless.
+        }
+    }
+
+    private fun deleteAfterFailure(tmp: Path, failure: Throwable) {
+        try {
+            Files.deleteIfExists(tmp)
+        } catch (cleanup: IOException) {
+            failure.addSuppressed(cleanup)
+        }
     }
 
     /** Creates a uniquely named empty file in [directory], retrying on a name clash. */

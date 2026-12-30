@@ -94,6 +94,9 @@ table. Don't ship it in a user-facing surface.
   emphasis and enabled state, one form message per tone, and code blocks with and without a
   label. The buttons send `SageAction.Noop` and the ViewModel ignores the text field actions, so
   typing and pressing are harmless.
+- The list layout includes a `StatusCard / SummaryLine` section showing the status card with
+  registry, initial and app glyphs, captions, status tones and a plain variant, and the summary
+  line both tappable (with a click label) and plain.
 - The sample text comes from `componentLibraryContent(seed)`: `StringGenerator` on JVM/Android,
   deterministic placeholders on JS. Pass the same seed for the same text.
 - `ComponentLibraryHost` forces `LocalInspectionMode = true`, so the catalog's synthetic `SourceInfo`s

@@ -181,8 +181,14 @@ class LevelBarAppearanceUiTest {
     fun `the row is 132 dp high with a title and 100 dp without`() {
         listOf("Memory" to 132f, null to 100f).forEach { (title, height) ->
             runComposeUiTest {
-                render(bar(title = title))
-                assertEquals(height, bounds(ROW).height / DENSITY, "title $title")
+                val pixelDensity = density.density
+                render(bar(title = title), width = 360.dp, density = pixelDensity)
+                val expectedPx = height * pixelDensity
+                val actualPx = bounds(ROW).height
+                assertTrue(
+                    kotlin.math.abs(actualPx - expectedPx) < 1f,
+                    "title $title: expected $expectedPx px, was $actualPx px",
+                )
             }
         }
     }

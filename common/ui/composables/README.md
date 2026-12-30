@@ -82,6 +82,34 @@ the value icon's content description; the leading glyph is decorative. Tones map
 defaults are `error` for `negative`, `outline` for `muted`, and accessible green and amber for
 `positive` and `caution`.
 
+## Status card and summary line
+
+`StatusCard` renders `StatusCardListModel`: a card for a sideways row, with a 24 dp leading glyph,
+a 12 dp gap, a `titleSmall`/`onSurface` name over a `bodySmall`/`onSurfaceVariant` caption, and an
+optional 8 dp-gapped 24 dp toned status icon. It sets its own width from the font scale, 240 dp at
+1.0 up to a 320 dp cap at 1.5 and above, unless the cell constrains it; in a grid cell the cell's
+width wins. Its height comes from the measured `titleSmall` and `bodySmall` line heights (16 dp
+plus two name lines plus one caption line: 72 dp at scale 1.0, 100 at 1.5 and 128 at 2.0), so
+one-line, two-line and no-caption cards in a row share a height. It uses `surfaceContainer` fill,
+`RoundedCornerShape(style.wideItemCornerRadius)`, `style.cardElevation` shadow and
+`style.itemVerticalSpacing` outer vertical padding. The name takes two lines and the caption one,
+each ending in an ellipsis; a card without a status icon leaves its space to the text, and an
+empty caption centres the name. The whole card is one target: with `SageAction.Noop`
+there is no ripple, focus or click semantics; otherwise tap, Enter or Space sends the action with
+Button role, and the state layers are clipped to the card shape. The merged accessibility node
+reads the name, caption then the status icon's content description; the glyph is decorative, and
+the status description is dropped when it equals the caption so the word is spoken once.
+
+`SummaryLine` renders `SummaryLineListModel`: a full-width `labelLarge` line with 8 dp above and
+below the text (36 dp at scale 1.0), wrapping without a line limit. A tappable line is `primary`
+with Button role, its `clickLabel` as the click action's label, and the standard state layers over
+the full-width `FocusAreaShape` area with `outerFocusPadding`/`innerFocusPadding`; Compose extends
+its touch area to 48 dp. A plain line (`SageAction.Noop`) is `onSurfaceVariant` with no ripple or
+click semantics. It is not a live region.
+
+The leading glyph and status-icon drawing of `IconNameValueListItem` and `StatusCard` lives in one
+shared internal file, `RowGlyphDrawing.kt`.
+
 ## Top bar
 
 `SageTopBar` is a collapsing top bar with a crossfading single-line title, a leading affordance and
@@ -226,11 +254,11 @@ val renderers = SageRenderers(
 
 ### `SageRenderers.appGlyphFor`
 
-`(String) -> ImageVector?`, consulted by `IconNameValueListItem` for a `RowGlyph.App(key)` leading
-glyph. Return the app's bundled monochrome vector for the key, or `null` to fall through to an
-initial made from the key's first letter. The glyph is drawn 24 dp and tinted like a SAGE icon, with
-no content description of its own. `ComponentLibraryHost` copies this hook along with the other
-fields.
+`(String) -> ImageVector?`, consulted by `IconNameValueListItem` and `StatusCard` for a
+`RowGlyph.App(key)` leading glyph. Return the app's bundled monochrome vector for the key, or `null`
+to fall through to an initial made from the key's first letter. The glyph is drawn 24 dp and tinted
+like a SAGE icon, with no content description of its own. `ComponentLibraryHost` copies this hook
+along with the other fields.
 
 ### `SageRenderers.showListItemDebugOverlay`
 
@@ -475,6 +503,62 @@ it across the rows in view. This modifier has `animateItem()`'s default animatio
 animation while the layout scrolls or while a focused row is out of view. Rows fade in and out either
 way. A row recomposes for this when a scroll starts and stops, not on the frames in between.
 
+## Keeping a lazy row at its start
+
+`KeepStartOnPrepend(state, keys)` keeps a non-paginated lazy list, grid or row that is scrolled
+exactly to its start (first item at index 0, offset 0) at the start when items are prepended or a
+reorder moves the old first item further along. The new items show in the first slot and the
+existing ones move along; scrolled at all, the visible items stay where they are. `PrependLazyState`
+and `asPrependState()` adapt the list, grid and staggered-grid scroll states, so one effect drives
+`ListScreen`, `GridScreen` and `HorizontalScroller`. Pass the item ids remembered from the list, as
+those callers do, so an unchanged list costs nothing on recomposition. `isPrepend(previous,
+current)` is the pure key rule.
+
+## Sideways row arrows
+
+`HorizontalScroller` shows round previous and next buttons over its edges while a mouse is over the
+row. They are built in, so every home row, detail-screen row and loading row gets them with no new
+model field, parameter, string or icon. The buttons are mouse-only: touch and pen drag the row as
+before, and any touch or pen contact fades the buttons out until the next mouse movement over the
+row. The check is the pointer event's type, not the platform.
+
+- Each button is a 40 dp `inverseSurface` circle with a 6 dp shadow and a 24 dp `inverseOnSurface`
+  `Icon.Caret` turned a quarter turn to point along the row (mirrored in right-to-left). It sits
+  8 dp in from the row's own edge, vertically centred, and shrinks to the row's height when the row
+  is shorter than 40 dp. Hovering and pressing use the theme's `inverseOnSurface` state layers, and a
+  disabled button draws its icon at 38% opacity.
+- The buttons only draw. The row's parent watches the pointer's initial pass and consumes just a primary
+  mouse press inside a button's circle, and that press's release, so the card under it is not clicked.
+  Touch, pen, both wheel directions and secondary clicks reach the row and its cards as if the button were
+  not there, and so does a click in the corners outside the circle. A press that leaves the circle before
+  its release does nothing, and neither does one a parent has already consumed or whose release never
+  arrives. The mouse is over the row only while its position is inside it, so a drag that ends elsewhere
+  leaves no buttons behind.
+- A button is shown exactly when the row can scroll that way while the mouse is over the row, so it
+  follows the wheel, keyboard, resize and changes to the cards. Buttons fade by opacity only, in
+  over `BASE_FADE_IN_MILLIS` and out over `BASE_FADE_OUT_MILLIS`, scaled by `LocalAnimationScale`;
+  nothing is composed when a button is neither showing nor fading, so a row at rest draws what it
+  did before. A button the pointer is on stays disabled and swallows clicks when a click reaches the
+  row's end, until the pointer leaves it; a button fading out for any other reason takes no clicks.
+- The row's clear area is its width less 56 dp at each end (8 dp inset, 40 dp button, 8 dp gap).
+  Distances are measured from the row's own edge, not from the first card.
+  **Next** moves the first card that reaches past the clear area's far end to the clear area's
+  start; **Previous** moves the last card that begins before the clear area's start so it ends at
+  the clear area's far end. Both use only laid-out cards, so mixed widths work. A card about as wide
+  as the clear area (or wider) falls through to its neighbour in that direction; when no neighbour
+  is laid out the step is the clear area's width, or half the row's width if the clear area is
+  narrower. Motion is one non-bouncy `Spring.StiffnessMediumLow` spring, stretched with
+  `scaledStiffness` and `LocalAnimationScale`; each click starts again from what is on screen, and
+  the wheel, a drag or a key press takes over during the motion.
+- The buttons are not focus stops, clicking one does not move focus, and they are hidden from
+  accessibility services: they are pointer-only and duplicate the row's own scroll action. They add
+  no accessible semantics, strings or focus stops to any app. This is the deliberate exception recorded in
+  `docs/ui-guidelines.md`.
+- `RowArrowDistance.kt` holds the pure distance rule with JVM tests, `RowArrowPointer.kt` the hit test,
+  mouse tracking and clicks, and `RowArrowButton.kt` the internal button. `HorizontalScroller`'s
+  outer parent owns the caller's `modifier` (placement animation, test tag and debug overlay); the scroll
+  action stays on the inner `LazyRow`.
+
 ## Showing a snackbar
 
 ```kotlin
@@ -515,10 +599,14 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `Transitions.kt` | Push/pop and tab-switch transition specs and builders, scaled by the animation scale. |
 | `SageTopBar.kt`, `TopBarScroll.kt` | The top bar and its collapse state: `rememberTopBarScroll`, `topBarNestedScroll`, `ReExpandTopBarOnRouteChange`. |
 | `RowPlacement.kt` | `animatedRowModifier(state, key)` for the rows of a lazy list, grid or staggered grid (see above). |
+| `KeepStartOnPrepend.kt`, `PrependLazyState.kt` | `KeepStartOnPrepend(state, keys)` and `isPrepend`; the `PrependLazyState` seam and its list, grid and staggered-grid adapters (see above). |
+| `RowArrowButton.kt`, `RowArrowPointer.kt`, `RowArrowDistance.kt` | The row arrow button's drawing, its mouse handling and the pure click-distance rule behind `HorizontalScroller`'s overlay (see above). |
 | `SwipeToRemoveBox.kt` | `SwipeToRemoveBox(onRemove, modifier, backgroundColor, content)` (see above). |
 | `DismissibleListModel.kt`, `DraggableListModel.kt`, `DraggableListItem.kt` | Row models an app can swipe away or drag, and the drag-handle row. |
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
 | `IconNameValueListItem.kt` | The status-first row: leading glyph, name, optional trailing value text and toned value icon (see above). |
+| `RowGlyphDrawing.kt` | Shared internal drawing for a 24 dp leading `RowGlyph` and toned `ValueIcon`, used by `IconNameValueListItem` and `StatusCard`. |
+| `StatusCard.kt`, `SummaryLine.kt` | The sideways-row status card and the wrapping summary line (see above). |
 | `SliderListItem.kt`, `StepperListItem.kt` | Numeric setting rows: a label line above a full-width slider, and a single-row stepper. Only the slider and the enabled step buttons take input; the row itself is not clickable, and the label line uses the same padding handling as the other labelled rows. |
 | `LevelBarListItem.kt`, `LevelBarGeometry.kt`, `LevelBarFrame.kt`, `LevelBarMotion.kt`, `LevelBarLabelPlacement.kt`, `LevelBarDrawing.kt` | The Level Bar row (see above); the pure geometry of its Levels (scale, crossings, solid and striped parts, stripe direction and tint); the pure animation targets, frames and stripe phase; the animated values themselves; the pure end position, label placement and collision rule; and the drawing of one frame. |
 | `TextFieldListItem.kt`, `ButtonListItem.kt`, `FormMessageListItem.kt`, `CodeBlockListItem.kt` | Shared form rows: a labelled text field with optional placeholder, supporting text and error state; a full-width filled or outlined button; an info, heading or error message; and a selectable monospace code block with an optional label (see above). |
@@ -547,11 +635,22 @@ if (info is ImageCollage) {
 
 ## Module facts
 
-- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp`
+- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest` (tests)
 - **Targets:** Android + JVM; JS when built with `-Psage.js`
 - **Source sets:** `commonMain`, `jvmSharedMain` (`src/main/java`), `androidMain`, `jvmMain`,
   `jsMain`
 - **SAGE dependencies:** `:common:images`, `:common:ui:components`, `:common:ui:strings`,
   `:common:appcomm`, `:common:ui:icons-real`, `:common:ui:perf-compose`, `:common:ui:theme`
-  (status colours for the `IconNameValue` value icon)
+  (status colours for the `IconNameValue` value icon); tests also use `:testing:uitest-harness`
+- **Tests:** `src/jvmTest` runs on the JVM and, mirrored by `sage.compose.uitest`, on a device;
+  `CrossfadeImageSemanticsTest` runs through `runSageUiTest` from `:testing:uitest-harness`.
+  `HorizontalScrollerKeepStartTest` drives `HorizontalScroller` through prepends and reorders at
+  the start, scrolled away, partway into the first card and right-to-left; `HorizontalScrollerPinnedTileTest`
+  checks a focused tile stays off-screen while the row scrolls; `HorizontalScrollerRowArrowsUiTest`
+  covers the row arrows' show rules, end hold, fading, right-to-left and unchanged layout,
+  `HorizontalScrollerArrowStepUiTest` where each click leaves the cards, what interrupts a step and that
+  scrolling recomposes nothing, `HorizontalScrollerArrowPointerUiTest` which input the buttons take and
+  which they leave to the row, `RowArrowMissedReleaseTest` (desktop only, in `src/jvmTest/desktopOnly`) a
+  press whose release never arrives, and `RowArrowDistanceTest` and `RowArrowButtonUiTest` the pure distance
+  rule and the button's look.
 - **Related:** `:common:ui:string-resources` loads a provider table from Compose resources

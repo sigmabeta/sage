@@ -8,6 +8,11 @@ plugins {
 kotlin {
     android {
         namespace = "net.sigmabeta.sage.testing.perfbench.device"
+
+        // The instrumented test that prints the probed fingerprint on a phone. The gate does not run it.
+        withDeviceTest {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
     }
 
     sourceSets {
@@ -33,6 +38,14 @@ kotlin {
             dependencies {
                 implementation(libs.junit4)
                 implementation(libs.kotlin.test.junit)
+            }
+        }
+
+        named("androidDeviceTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.androidx.test.runner)
+                implementation(libs.androidx.test.ext.junit)
             }
         }
     }

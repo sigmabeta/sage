@@ -31,6 +31,16 @@ fun sageTestProjectIn(directory: File?, gitInit: Boolean, vararg plugins: String
     }
 }
 
+/**
+ * A child project named [name] under [parent] in [directory], with [plugins] applied and the same placeholder
+ * catalog as [sageTestProjectIn].
+ */
+fun sageTestChildProject(parent: Project, name: String, directory: File, vararg plugins: String): Project =
+    ProjectBuilder.builder().withParent(parent).withName(name).withProjectDir(directory).build().also { project ->
+        project.extensions.add(VersionCatalogsExtension::class.java, "sageTestVersionCatalogs", catalog(project, "1.8.0"))
+        plugins.forEach { project.pluginManager.apply(it) }
+    }
+
 private fun gitInit(directory: File) {
     val process = ProcessBuilder("git", "init", "-q").directory(directory).redirectErrorStream(true).start()
     val output = process.inputStream.bufferedReader().readText()

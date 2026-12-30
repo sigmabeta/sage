@@ -27,6 +27,19 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.js.emscripten` | A browser app that ships native C/C++ modules as WebAssembly | `checkEmsdk`, `configure<Dir>Wasm`/`build<Dir>Wasm` per module (Emscripten, cacheable build), `copyEmulatorWasm` into the app's resources, wired to webpack |
 | `sage.server.web` | A server that hosts the browser app's bundle | Copies the bundle into static resources; `installDist`/`distZip`/`distTar` ship the production one |
 
+## Test failure output
+
+The library conventions (`sage.jvm`, `sage.android`, `sage.kmp` with its JVM and Android host tests,
+and so the screenshot, UI-test and Compose modules built on them) configure every test task through
+one shared helper. `Test` tasks share the CPUs (`maxParallelForks`), and every test task (`Test` and
+Kotlin/JS `jsNodeTest`, which are both Gradle test tasks) logs only failures, each with its full
+message, causes and stack trace. Gradle's default `TRUNCATE` filter drops the Gradle and JUnit
+runner frames below the test method; the test's own frame and the calls above it remain. Passing
+and skipped tests print nothing new. Before this, a failed test printed only the short
+`AssertionError at File.kt:line` line, for both JVM and Kotlin/JS tests. A module's own
+`testLogging` block still overrides the defaults. The app and benchmark plugins leave test tasks to
+the module, as they do the fork count.
+
 ## Compose compiler reports and metrics
 
 The Compose plugins (`sage.compose.android`, `sage.compose.kmp`) write the Compose compiler's reports and metrics
@@ -48,6 +61,33 @@ name contains a `:`. Windows refuses that as a file name, so a JVM compile on Wi
 
 With `-Psage.android.skipNative=true`, `sage.android`, `sage.android.app` and `sage.android.benchmark` leave the NDK
 unset, removing that pin from every module.
+
+## Connected device tests fail when a device ran no test
+
+Every connected device test task (`connected<Variant>AndroidTest` from `sage.android`,
+`sage.android.app` and `sage.android.benchmark`, and `connectedAndroidDeviceTest` from `sage.kmp`)
+checks the JUnit result file (`TEST-<device>.xml`) of every device that has one, and fails unless
+each one reported at least one test. A phone AGP skips as incompatible may leave no result file
+and is not checked. AGP 9.5.3 otherwise returns success when the test APK cannot be installed (the
+engine logs `AndroidTestRunner failed` but writes an exit code of `0` and a zero-test result file
+for that device) or when an instrumentation filter matches nothing. AGP clears the task's results
+directory before each run, so an earlier run's files cannot satisfy the check.
+
+A skipped test counts as a test run, because the engine found and started it. If every test on a
+device was skipped, the task passes and logs a warning naming that device. Zero tests on a device
+is still a failure even when it is legitimate: giving a run more shards (`numShards`) than tests,
+or `@SdkSuppress`/`@RequiresDevice` removing every test on that phone, leaves no test to run and
+fails the run.
+
+A module with no device test classes is unaffected: AGP skips the task as before. In a module that
+does have device tests, the failure message names every device whose result file reported zero
+tests and says the test APK may have failed to install, the instrumentation filter matched no
+tests, there were more shards than tests, or `@SdkSuppress`/`@RequiresDevice` removed every test.
+A filter that matches nothing in one module (for example
+`-Pandroid.testInstrumentationRunnerArguments.package=...` or a class filter that rejects every
+test) therefore fails that module's task; a multi-module filtered run fails every module whose
+device test classes exist but whose filter selected none, so run the module the filter targets or
+use a filter each module's tests satisfy.
 
 ## What `sage.android.native` configures
 
@@ -174,6 +214,22 @@ needs no `duplicatesStrategy`: `EXCLUDE` keeps whichever jar comes first, which 
 
 Not covered: files the app itself adds to `lib/`, a class path edited in the script after `startScripts` has written it,
 and distributions other than `main`. A module without a clash installs as it does with Gradle alone.
+
+## Modules that run KSP
+
+A module applies KSP itself (`alias(libs.plugins.ksp)`) and adds its processors; the root build script declares the
+plugin `apply false`, as it does ktlint and detekt. When the module also applies `sage.android`, `sage.jvm`, `sage.kmp`
+or an Android app plugin, SAGE adds its compile classpath to the inputs of its KSP tasks. KSP tracks only a summary of
+that classpath, which leaves out Kotlin's metadata. Without the input, making a suspend function's result nullable in
+another module leaves the generated code as it was, or takes the old version from the build cache. Either the generated
+code then fails to compile, or it compiles and throws on the null.
+
+The input follows Gradle's compile classpath rules: a changed function body in a dependency still reuses the generated
+code, and a changed declaration, a private one included, runs KSP again over the whole module. A module on none of
+these plugins does not get the input.
+
+The input matters for the JVM and Android targets only. For the others (JS, common metadata), KSP itself tracks the full
+content of the libraries, so any change to one of them runs KSP again.
 
 ## What the app and benchmark plugins configure
 

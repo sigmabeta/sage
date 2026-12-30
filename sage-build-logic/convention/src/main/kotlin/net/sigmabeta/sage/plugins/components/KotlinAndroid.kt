@@ -7,7 +7,6 @@ import dev.detekt.gradle.extensions.DetektExtension
 import org.gradle.api.Project
 import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.plugins.JavaPluginExtension
-import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.provideDelegate
@@ -88,6 +87,7 @@ private inline fun <reified T : KotlinBaseExtension> Project.configureKotlin(
 ) = configure<T> {
     configureDetekt()
     configureKtlint()
+    configureKspClasspathKey()
 
     val kotlin: HasConfigurableKotlinCompilerOptions<KotlinJvmCompilerOptions> = when (this) {
         is KotlinAndroidProjectExtension -> this
@@ -98,9 +98,7 @@ private inline fun <reified T : KotlinBaseExtension> Project.configureKotlin(
     configureKotlinWarningsAsErrors(kotlin)
 
     if (libraryOptions) {
-        tasks.withType<Test> {
-            maxParallelForks = (Runtime.getRuntime().availableProcessors() / 3).coerceAtLeast(1)
-        }
+        configureTestTasks()
     }
 }
 
@@ -120,7 +118,10 @@ internal fun Project.configureDetekt() {
     // the setup is the one apps have always had, so bumping SAGE alone changes no findings.
     val setup = detektSetup(providers.gradleProperty("sage.detekt.sharedRules").orNull)
     val sharedConfig = if (DetektConfigLayer.Shared in setup.layers) {
-        tasks.register<SageDetektConfigTask>("sageDetektConfig") {
+        tasks.register<WriteBundledResourceTask>("sageDetektConfig") {
+            description = "Writes SAGE's shared detekt rule set, which opted-in modules use."
+            resource.set(SageDetektRules.RESOURCE)
+            missingMessage.set(SageDetektRules.MISSING)
             outputFile.set(layout.buildDirectory.file("sage/detekt-config.yml"))
         }
     } else {

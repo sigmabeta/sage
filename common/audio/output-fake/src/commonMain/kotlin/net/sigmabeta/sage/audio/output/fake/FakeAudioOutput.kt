@@ -31,13 +31,21 @@ class FakeAudioOutput(
     /** The options the fake was built with, so a test can assert what a consumer asked for. */
     val options: AudioStreamOptions = AudioStreamOptions(),
 ) : AudioOutput {
-    override val streamFacts = AudioStreamFacts(
+    private val openFacts = AudioStreamFacts(
         performanceMode = options.performanceMode ?: performanceMode,
         sharingMode = options.sharingMode?.takeUnless { it == AudioSharingMode.Unspecified } ?: sharingMode,
         framesPerBurst = framesPerBurst,
         latencyMillis = latencyMillis,
         channelCount = options.channelCount,
     )
+
+    /** What the fake was built with, plus the open stream's silence counts, as a real output reports them. */
+    override val streamFacts: AudioStreamFacts
+        get() = if (started) {
+            openFacts.copy(shortfallFrames = shortfallFrames, underrunFrames = underrunFrames)
+        } else {
+            openFacts
+        }
 
     override var framesPlayed: Long = 0L
         private set
@@ -63,12 +71,17 @@ class FakeAudioOutput(
 
     private var started = false
     private var paused = false
+    private var shortfallFrames = 0L
+    private var underrunFrames = 0L
     private var errorListener: AudioOutputErrorListener? = null
 
     /**
      * Pulls [frames] frames from the renderer once and advances [framesPlayed] by [frames], the
      * whole window, as a real output does: a short render is padded with silence that still plays,
      * so the renderer's return value never shrinks the clock.
+     *
+     * The frames a short render missed count in [AudioStreamFacts.shortfallFrames] at once: the fake
+     * neither primes nor settles, so every pump is steady playback.
      *
      * Does nothing unless the output is playing (started, not paused, not failed), so a test can
      * stop or pause it and assert the clock froze. The renderer receives a fresh array of exactly
@@ -77,7 +90,8 @@ class FakeAudioOutput(
      */
     fun renderFrames(frames: Int) {
         if (!isPlaying || frames <= 0) return
-        renderer.render(FloatArray(frames * streamFacts.channelCount), frames)
+        val written = renderer.render(FloatArray(frames * openFacts.channelCount), frames).coerceIn(0, frames)
+        shortfallFrames += frames - written
         framesPlayed += frames
     }
 
@@ -92,11 +106,24 @@ class FakeAudioOutput(
         errorListener?.onError(error)
     }
 
+    /**
+     * Plays an underrun, as when the renderer is late: [frames] frames of silence the renderer is never
+     * asked for, which advance [framesPlayed] and count in [AudioStreamFacts.underrunFrames]. Does
+     * nothing unless the output is playing.
+     */
+    fun underrun(frames: Int) {
+        if (!isPlaying || frames <= 0) return
+        underrunFrames += frames
+        framesPlayed += frames
+    }
+
     override fun start() {
         if (started) return
         started = true
         paused = false
         failure = null
+        shortfallFrames = 0L
+        underrunFrames = 0L
     }
 
     override fun stop() {

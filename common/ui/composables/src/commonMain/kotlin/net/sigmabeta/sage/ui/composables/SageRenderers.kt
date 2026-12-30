@@ -44,16 +44,22 @@ data class SageRendererStyle(
     /** [net.sigmabeta.sage.ui.composables.GridImage]'s cell corner (its `ElevatedRoundRect` radius). */
     val gridCellCornerRadius: Dp = 16.dp,
 
-    /** [net.sigmabeta.sage.ui.composables.WideItem]'s thumbnail corner and shared-transition clip. */
+    /**
+     * [net.sigmabeta.sage.ui.composables.WideItem]'s thumbnail corner and shared-transition clip,
+     * and [net.sigmabeta.sage.ui.composables.StatusCard]'s card corner.
+     */
     val wideItemCornerRadius: Dp = 8.dp,
 
     /** The hero's corner: the shape every destination's artwork returns to. */
     val heroCornerRadius: Dp = 16.dp,
 
-    /** The vertical rhythm between stacked rows (wide items, notif placeholders). */
+    /** The vertical rhythm between stacked rows (wide items, status cards, notif placeholders). */
     val itemVerticalSpacing: Dp = 4.dp,
 
-    /** The shadow elevation under [net.sigmabeta.sage.ui.composables.WideItem] and its placeholder. */
+    /**
+     * The shadow elevation under [net.sigmabeta.sage.ui.composables.WideItem] and its placeholder,
+     * and [net.sigmabeta.sage.ui.composables.StatusCard].
+     */
     val cardElevation: Dp = 4.dp,
 
     /**
@@ -101,10 +107,10 @@ class SageRenderers(
     val imageContentFor: (SourceInfo) -> SageImageContent? = { null },
 
     /**
-     * App bundled monochrome glyphs, looked up by key through `IconNameValueListItem` for a
-     * `RowGlyph.App`. Return `null` to fall through: an unresolved key draws an initial made from
-     * the key's first letter. The glyph is tinted like a SAGE icon and has no description of its
-     * own.
+     * App bundled monochrome glyphs, looked up by key through `IconNameValueListItem` and
+     * `StatusCard` for a `RowGlyph.App`. Return `null` to fall through: an unresolved key draws an
+     * initial made from the key's first letter. The glyph is tinted like a SAGE icon and has no
+     * description of its own.
      */
     val appGlyphFor: (key: String) -> ImageVector? = { null },
 

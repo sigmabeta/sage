@@ -1,15 +1,32 @@
 #include "audio_engine.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <thread>
+#include <utility>
 
+#include <aaudio/AAudio.h>
 #include <android/log.h>
+#include <oboe/OboeExtensions.h>
 
 namespace sage::audio {
 namespace {
 
 constexpr const char *kLogTag = "SageAudioOutput";
+
+/** The longest mixing period of Android's mixer on a device whose own period is shorter. */
+constexpr int64_t kMixerMicros = 24'000;
+/** Room for the mixer waking late and for the mix itself. */
+constexpr int64_t kLateMixMicros = 8'000;
+/** What a pause waits at most, however large the device's buffer; a longer period is cut short. */
+constexpr int64_t kMaxLastMixMicros = 100'000;
+constexpr int64_t kMicrosPerSecond = 1'000'000;
+/** What a failed start or pause waits at most for Oboe's error callback, which runs on another thread. */
+constexpr int64_t kLateErrorMicros = 50'000;
+/** How often either wait looks for a stream error. */
+constexpr std::chrono::milliseconds kErrorCheckInterval{4};
 
 }  // namespace
 
@@ -54,25 +71,73 @@ oboe::Result AudioEngine::open() {
         close();
         return oboe::Result::ErrorInvalidFormat;
     }
+    lastMixMicros_ = lastMixMicros();
     return result;
 }
 
 oboe::Result AudioEngine::start() {
     if (!stream_) return oboe::Result::ErrorClosed;
-    oboe::Result result = stream_->requestStart();
+    oboe::Result result = takeCallFailure();
+    if (result == oboe::Result::OK) result = stream_->requestStart();
     if (result != oboe::Result::OK) {
         __android_log_print(ANDROID_LOG_ERROR, kLogTag, "requestStart failed: %s", oboe::convertToText(result));
+        settleError(result);
     }
     return result;
 }
 
 oboe::Result AudioEngine::pause() {
     if (!stream_) return oboe::Result::ErrorClosed;
-    oboe::Result result = stream_->requestPause();
+    oboe::Result result = takeCallFailure();
+    if (result == oboe::Result::OK) result = stream_->requestPause();
     if (result != oboe::Result::OK) {
         __android_log_print(ANDROID_LOG_ERROR, kLogTag, "requestPause failed: %s", oboe::convertToText(result));
+        settleError(result);
+        return result;
     }
+    // A failed stream plays nothing more, and its listener is told only after this returns.
+    awaitError(lastMixMicros_);
     return result;
+}
+
+int64_t AudioEngine::lastMixMicros() const {
+    // OpenSL ES settles its count in requestPause().
+    if (!stream_->usesAAudio()) return 0;
+    auto *handle = static_cast<AAudioStream *>(stream_->getUnderlyingStream());
+    // Closed already, so there is nothing to ask: the shortest wait is the safe answer.
+    if (handle == nullptr) return kMixerMicros + kLateMixMicros;
+    // AAudio pauses an MMAP stream before the call returns, a shared one that its service mixes included.
+    const bool isMMap = oboe::OboeExtensions::isMMapUsed(stream_.get());
+    // The rate the buffer's frames are counted at: the device's where Oboe resamples, else the stream's.
+    const int64_t rate = std::max(AAudioStream_getSampleRate(handle), 1);
+    const int64_t halfBufferMicros = stream_->getBufferSizeInFrames() * kMicrosPerSecond / rate / 2;
+    const int64_t micros =
+        isMMap ? 0 : std::min(std::max(halfBufferMicros, kMixerMicros) + kLateMixMicros, kMaxLastMixMicros);
+    __android_log_print(ANDROID_LOG_INFO, kLogTag,
+                        "opened: performance=%s sharing=%s mmap=%d buffer=%d frames at %lld Hz, burst=%d, "
+                        "a pause waits %lld us",
+                        oboe::convertToText(stream_->getPerformanceMode()),
+                        oboe::convertToText(stream_->getSharingMode()), isMMap ? 1 : 0,
+                        stream_->getBufferSizeInFrames(), static_cast<long long>(rate),
+                        stream_->getFramesPerBurst(), static_cast<long long>(micros));
+    return micros;
+}
+
+void AudioEngine::settleError(oboe::Result result) {
+    if (result == oboe::Result::ErrorDisconnected) {
+        errorState_->record(result);
+    } else {
+        awaitError(kLateErrorMicros);
+    }
+}
+
+void AudioEngine::awaitError(int64_t micros) const {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(micros);
+    while (streamError() == 0) {
+        const auto left = until - std::chrono::steady_clock::now();
+        if (left <= std::chrono::steady_clock::duration::zero()) return;
+        std::this_thread::sleep_for(std::min<std::chrono::steady_clock::duration>(left, kErrorCheckInterval));
+    }
 }
 
 void AudioEngine::stop() {
@@ -112,9 +177,25 @@ void AudioEngine::facts(int32_t out[kFactCount]) const {
     out[4] = channelCount_;
 }
 
-void AudioEngine::raiseError(int32_t error) {
+void AudioEngine::raiseError(int32_t error, int32_t delayMillis) {
     std::shared_ptr<ErrorState> state = errorState_;
-    std::thread([state, error] { state->onErrorBeforeClose(nullptr, static_cast<oboe::Result>(error)); }).join();
+    std::thread thread([state, error, delayMillis] {
+        if (delayMillis > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delayMillis));
+        state->onErrorBeforeClose(nullptr, static_cast<oboe::Result>(error));
+    });
+    // A delayed one holds the state, not the engine, so it may outlive the stream.
+    if (delayMillis > 0) {
+        thread.detach();
+    } else {
+        thread.join();
+    }
+}
+
+oboe::Result AudioEngine::takeCallFailure() {
+    const CallFailure failure = std::exchange(callFailure_, {});
+    if (failure.result == 0) return oboe::Result::OK;
+    if (failure.error != 0) raiseError(failure.error, failure.delayMillis);
+    return static_cast<oboe::Result>(failure.result);
 }
 
 oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream * /*stream*/, void *audioData,
@@ -125,6 +206,8 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream * /*stream*
     if (copied < samples) {
         // Underrun: the render thread fell behind, so play silence rather than wait.
         std::memset(output + copied, 0, (samples - copied) * sizeof(float));
+        underrunFrames_.fetch_add(static_cast<int64_t>((samples - copied) / static_cast<size_t>(channelCount_)),
+                                  std::memory_order_relaxed);
     }
     return oboe::DataCallbackResult::Continue;
 }
@@ -143,6 +226,10 @@ void AudioEngine::ErrorState::onErrorAfterClose(oboe::AudioStream * /*stream*/, 
 
 void AudioEngine::ErrorState::record(oboe::Result error) {
     if (error == oboe::Result::OK) return;
+    if (error == oboe::Result::ErrorDisconnected) {
+        error_.store(static_cast<int32_t>(error), std::memory_order_release);
+        return;
+    }
     int32_t none = 0;
     error_.compare_exchange_strong(none, static_cast<int32_t>(error), std::memory_order_acq_rel);
 }

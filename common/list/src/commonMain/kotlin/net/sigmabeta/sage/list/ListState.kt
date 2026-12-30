@@ -5,9 +5,7 @@ import kotlinx.collections.immutable.toImmutableList
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageState
 import net.sigmabeta.sage.components.ErrorStateListModel
-import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.ListModel
-import net.sigmabeta.sage.components.LoadingItemListModel
 import net.sigmabeta.sage.components.LoadingType
 import net.sigmabeta.sage.components.NoopListModel
 import net.sigmabeta.sage.components.SectionListModel
@@ -152,51 +150,13 @@ abstract class ListState : SageState {
         loadingItemCount: Int = 5,
         loadingWithHeader: Boolean = false,
         loadingHorizScrollable: Boolean = false,
-    ) = if (loadingWithHeader) {
-        listOf(
-            LoadingItemListModel(
-                loadingType = LoadingType.SECTION_HEADER,
-                loadOperationName = "$operationName.section.header",
-                loadPositionOffset = 0
-            )
-        )
-    } else {
-        emptyList()
-    } + loadingItems(loadingHorizScrollable, loadingItemCount, loadingType, operationName)
-
-    private fun loadingItems(
-        horizScrollable: Boolean,
-        itemCount: Int,
-        loadingType: LoadingType,
-        operationName: String
-    ) = if (horizScrollable) {
-        listOf(
-            HorizontalScrollerListModel(
-                dataId = "$operationName.scroller".hashCode().toLong(),
-                scrollingItems = subItems(itemCount, loadingType, operationName).toImmutableList()
-            )
-        )
-    } else {
-        subItems(itemCount, loadingType, operationName)
-    }
-
-    private fun subItems(
-        itemCount: Int,
-        loadingType: LoadingType,
-        operationName: String
-    ) = List(itemCount) { index ->
-        LoadingItemListModel(
-            loadingType = loadingType,
-            loadOperationName = operationName,
-            loadPositionOffset = index
-        )
-    }
-
-    protected fun error(operationName: String, error: Throwable) = listOf(
-        ErrorStateListModel(
-            failedOperationName = operationName,
-            errorString = "Failed to load data for $operationName.",
-            error = error
-        )
+    ) = loadingRows(
+        operationName = operationName,
+        loadingType = loadingType,
+        loadingItemCount = loadingItemCount,
+        loadingWithHeader = loadingWithHeader,
+        loadingHorizScrollable = loadingHorizScrollable,
     )
+
+    protected fun error(operationName: String, error: Throwable) = errorRows(operationName, error)
 }

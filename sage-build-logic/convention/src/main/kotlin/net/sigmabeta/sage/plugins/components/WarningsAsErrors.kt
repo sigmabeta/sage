@@ -73,10 +73,7 @@ internal abstract class SageLintConfigFile : ValueSource<String, SageLintConfigF
     }
 
     override fun obtain(): String {
-        val text = requireNotNull(SageLintConfigFile::class.java.getResourceAsStream(SAGE_LINT_RESOURCE)) {
-            "SAGE's lint configuration $SAGE_LINT_RESOURCE is missing from the build logic"
-        }.bufferedReader().use { it.readText() }
-
+        val text = bundledResourceText(SAGE_LINT_RESOURCE, SAGE_LINT_MISSING)
         installSageLintConfig(parameters.target.get().asFile, text)
         return text
     }
@@ -127,5 +124,6 @@ private fun File.holds(text: String): Boolean = try {
 }
 
 private const val SAGE_LINT_RESOURCE = "/net/sigmabeta/sage/lint/sage-lint.xml"
+private const val SAGE_LINT_MISSING = "SAGE's lint configuration is missing from the build logic"
 private const val LINT_CONFIG_WRITE_ATTEMPTS = 5
 private const val LINT_CONFIG_RETRY_MILLIS = 50L

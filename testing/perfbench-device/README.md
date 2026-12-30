@@ -39,7 +39,7 @@ be unit-tested on the JVM without a device; the driver lives in `androidMain`.
 | Startup trace | `startupTraceConfig`, `STARTUP_TRACE_DATA_SOURCES` (the Perfetto config a startup Scenario records with) | yes |
 | UI trace | `uiTraceConfig` (the Perfetto config a `ui` Scenario records with) | yes |
 | Results | `AxisAccumulator`, `AxisOutcome`, `runScenarios`, `writeResult` | yes |
-| Device plumbing | `launchChecked` (a seed's launch: wakes the screen, fails on an `am start` error), `wakeScreen`, `lockPortrait`, `probeEnvironment`, `artifactFile`, `keepFailureArtifacts`, progress lines | device |
+| Device plumbing | `launchChecked` (a seed's launch: wakes the screen, fails on an `am start` error), `wakeScreen`, `lockPortrait`, `probeEnvironment` (also reads the Android release and `ro.lineage.version` once per run), `artifactFile`, `keepFailureArtifacts`, progress lines | device |
 
 ## Instrumentation arguments
 
@@ -213,7 +213,7 @@ Each cost a device run to find.
   dropped so the measured launch still starts cold.
 - **Portrait lock.** Auto-rotate off and the natural rotation, held for the test. UiAutomation restores the
   rotation state it saw at connect when it disconnects, so the device script locks the phone from the host
-  before the instrumentation starts as well.
+  before the instrumentation starts as well, once a UI test that has just ended has restored its rotation.
 - **No-fling strokes.** A stroke drags at a constant speed and holds still before lifting, so nothing flings.
   `device.drag` flings and the next drag catches the list at a random offset (frame counts varied by up to
   45% between nightlies); a fling at the end of a screen times out without moving.
@@ -264,6 +264,27 @@ Each cost a device run to find.
 - **Measurement output.** Each result is written after its own measurement, because the macrobenchmark
   library wipes the additional-test-output directory the first time it initialises.
 
+## Compose and UiAutomator limits
+
+Three things UiAutomator does to Compose-built screens, with the workaround an app's Scenario code
+needs:
+
+- **`UiObject2.scroll`'s return value means nothing on a Compose list.** It reports `false` ("can't
+  scroll further") after every stroke, because Compose sends no scroll accessibility events. The
+  library's `Gestures.stroke` no longer calls it: it sends the same constant-speed drag itself and
+  waits a fixed 750 ms after the lift (see [No wait for a scroll event](#the-fixes-this-library-keeps)).
+  To scroll until something shows from your own code, stop when a stroke leaves the visible text
+  unchanged and cap the number of strokes.
+- **Searching the accessibility tree by text finds nothing in Compose.**
+  `findAccessibilityNodeInfosByText` returns nothing for Compose's virtual nodes, and a
+  `UiObject2.click()` on a label can land beside the clickable row. Walk the tree from
+  `rootInActiveWindow`, climb a bounded number of parents to the first clickable node, and
+  `performAction(ACTION_CLICK)`, with a tap as the fallback.
+- **An overlay over the bottom of a list still covers it in the tree.** A persistent bar — a mini
+  player, say — intercepts any swipe that starts under it, so the gesture drags the bar, not the list.
+  Raise the list's bottom gesture margin clear of it (`setGestureMargins`) and tap rows only while they
+  are above it.
+
 ## A scroll gesture from the primitives
 
 A gesture that is more than one list scrolling is app code, built on `reveal`, `position`, `stroke`,
@@ -303,4 +324,6 @@ A fixed `stroke` out and back would fail there with `No vertical scrollable cont
 
 Runs the JVM unit tests (`jvmTest`), ktlint and detekt over every source set, including `androidMain`,
 and compiles the Android driver. Nothing runs on a device here: that needs an app's benchmark module and a
-phone.
+phone. The module's own instrumented test APK (`assembleAndroidTest`) carries `DeviceFingerprintDeviceTest`,
+which prints the probed `android_release` and `rom` on a phone; it is a manual check and the gate does not
+run it.

@@ -11,7 +11,7 @@ until a real device catches up. Add it to a module's test source set, never to i
 
 | File | What it is |
 | --- | --- |
-| `FakeAudioOutput.kt` | `class FakeAudioOutput(renderer, sampleRate, framesPerBurst, performanceMode, sharingMode, latencyMillis, options)`: the `AudioOutput` implementation, plus `renderFrames(frames)`, `raiseError(error)`, `isStarted`, `isPaused`, `flushCount`, `failure` and `options`. |
+| `FakeAudioOutput.kt` | `class FakeAudioOutput(renderer, sampleRate, framesPerBurst, performanceMode, sharingMode, latencyMillis, options)`: the `AudioOutput` implementation, plus `renderFrames(frames)`, `underrun(frames)`, `raiseError(error)`, `isStarted`, `isPaused`, `flushCount`, `failure` and `options`. |
 
 ## Behaviour to know
 
@@ -22,6 +22,11 @@ until a real device catches up. Add it to a module's test source set, never to i
   padded with silence that still plays, so the renderer's return value never shrinks the clock.
   Unless the output is playing (started, not paused, not failed) it does nothing and does not call
   the renderer.
+- The frames a short render missed count in `streamFacts.shortfallFrames` at once: the fake neither
+  primes nor settles, so unlike on a real output the first renders after a start, a resume or a flush
+  count too. `underrun(frames)` plays silence without asking the renderer: it advances
+  `framesPlayed` and counts in `streamFacts.underrunFrames`. Both start from `0` on each `start()`, and
+  read `0` and `null` while stopped. The fake logs nothing.
 - `pause()` and `resume()` flip `isPaused` while started. The fake queues no audio, so `flush()` only
   counts itself in `flushCount` while started.
 - `raiseError(error)` while started records `failure`, stops pumping and calls the error listener
@@ -32,7 +37,7 @@ until a real device catches up. Add it to a module's test source set, never to i
   test with the clock unchanged; the real outputs catch and log it on their render thread instead.
 - `framesPlayed` starts at `0`, never moves backwards, and a restart continues from where it
   stopped.
-- `streamFacts` reports what the constructor was given; the defaults are 44 100 Hz, a 128-frame
+- Apart from those counts, `streamFacts` reports what the constructor was given; the defaults are 44 100 Hz, a 128-frame
   burst, `AudioPerformanceMode.None`, `AudioSharingMode.Unspecified`, no latency and one channel.
   `options` (default `AudioStreamOptions()`) set the channel count, and a performance or sharing mode
   it requests is reported as granted in place of the constructor's. The rest of `options` is only
@@ -74,5 +79,5 @@ output.renderFrames(128)                    // failed: still 256 until stop() an
   before start, a 128-frame pump, the buffer the renderer receives, the frozen clock after stop,
   repeated pumps, a restart, a short render advancing by the whole window, a return value that
   never shrinks the clock, and the stream facts it was built with; then the mono and stereo
-  (interleaved) buffers, requested modes reported as granted, pause and resume, flush, and a raised
+  (interleaved) buffers, requested modes reported as granted, the silence counts, pause and resume, flush, and a raised
   error reaching the listener once, stopping pumps until a restart, and letting the listener restart.

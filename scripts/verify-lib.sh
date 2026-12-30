@@ -264,6 +264,193 @@ verify_device_describe() {
   done
 }
 
+# ---- naming failures -----------------------------------------------------------------------------
+# A failed task's output names its failing tests, or the tail of its log when the JUnit XML names
+# none. Both the run output and summary.txt show the same capped list.
+VERIFY__MAX_TESTS=10
+VERIFY__MAX_MSG=160
+VERIFY__MAX_LOG_LINES=10
+VERIFY__MAX_LOG_ERRORS=3
+
+# verify__xml_failures <marker>: one line per failing test in the JUnit XML written after <marker>
+# (module, class, test name, first line of the failure message), capped at VERIFY__MAX_TESTS. When
+# capped, the last line says how many were left out. "OVERALL:" loses its colon, so that only the
+# summary's verdict line has it. Files without a failure are filtered out by
+# grep before awk reads them.
+verify__xml_failures() {
+  local marker="$1" xml candidates=() files=()
+  while IFS= read -r xml; do candidates+=("$xml"); done < <(
+    find . ${VERIFY__PRUNE[@]+"${VERIFY__PRUNE[@]}"} \
+      -path '*/build/test-results/*' -name 'TEST-*.xml' -newer "$marker" -print | LC_ALL=C sort
+  )
+  if [ "${#candidates[@]}" -eq 0 ]; then return 0; fi
+  while IFS= read -r xml; do files+=("$xml"); done < <(
+    { grep -l -e '<failure' -e '<error' -- ${candidates[@]+"${candidates[@]}"} 2>/dev/null || true; } \
+      | LC_ALL=C sort
+  )
+  if [ "${#files[@]}" -eq 0 ]; then return 0; fi
+  awk -v max_tests="$VERIFY__MAX_TESTS" -v max_msg="$VERIFY__MAX_MSG" '
+    function decode(s) {
+      gsub(/&lt;/, "<", s); gsub(/&gt;/, ">", s); gsub(/&quot;/, "\"", s)
+      gsub(/&apos;/, "\047", s)
+      gsub(/&#10;/, "\n", s); gsub(/&#13;/, "", s); gsub(/&#9;/, " ", s)
+      gsub(/&#0*10;/, "\n", s); gsub(/&#[xX]0*[aA];/, "\n", s)
+      gsub(/&amp;/, "\\&", s)
+      return s
+    }
+    function attr(tag, name,   sq, key, i, rest, q, j) {
+      sq = sprintf("%c", 39)
+      key = " " name "="
+      i = index(tag, key)
+      if (i == 0) return ""
+      rest = substr(tag, i + length(key))
+      q = substr(rest, 1, 1)
+      if (q != "\"" && q != sq) return ""
+      rest = substr(rest, 2)
+      j = index(rest, q)
+      if (j == 0) return ""
+      return substr(rest, 1, j - 1)
+    }
+    function module_of(path,   p) {
+      p = path
+      sub(/^\.\//, "", p)
+      sub(/\/build\/test-results\/.*$/, "", p)
+      return p
+    }
+    function process(buf, path,   s, i, gt, tag, end, block, fi, fb, gt2, ftag, fbody, msg, cls, name, line) {
+      s = buf
+      while ((i = index(s, "<testcase")) > 0) {
+        s = substr(s, i + 9)
+        gt = index(s, ">")
+        if (gt == 0) break
+        tag = substr(s, 1, gt - 1)
+        s = substr(s, gt + 1)
+        if (substr(tag, length(tag), 1) == "/") continue
+        end = index(s, "</testcase>")
+        if (end == 0) { block = s; s = "" } else { block = substr(s, 1, end - 1); s = substr(s, end + 11) }
+        fi = index(block, "<failure")
+        if (fi == 0) fi = index(block, "<error")
+        if (fi == 0) continue
+        fb = substr(block, fi)
+        gt2 = index(fb, ">")
+        if (gt2 > 0) { ftag = substr(fb, 1, gt2 - 1); fbody = substr(fb, gt2 + 1) } else { ftag = fb; fbody = "" }
+        msg = attr(ftag, "message")
+        if (msg == "") {
+          msg = fbody
+          gsub(/<[^>]*>/, "", msg)
+        }
+        msg = decode(msg)
+        gsub(/\r/, "", msg)
+        sub(/\n.*/, "", msg)
+        gsub(/^[ \t]+/, "", msg)
+        gsub(/[ \t]+$/, "", msg)
+        total++
+        if (shown >= max_tests) continue
+        shown++
+        cls = attr(tag, "classname")
+        if (cls == "") cls = attr(tag, "class")
+        cls = decode(cls)
+        name = decode(attr(tag, "name"))
+        if (length(msg) > max_msg) msg = substr(msg, 1, max_msg - 3) "..."
+        if (cls == "") line = name
+        else line = cls " > " name
+        if (msg != "") line = line ": " msg
+        gsub(/OVERALL:/, "OVERALL", line)
+        printf "%s  %s\n", module_of(path), line
+      }
+    }
+    FNR == 1 {
+      if (have_prev) process(buf, prev)
+      buf = ""; prev = FILENAME; have_prev = 1
+    }
+    { buf = buf $0 "\n" }
+    END {
+      if (have_prev) process(buf, prev)
+      if (total > max_tests)
+        printf "… %d more failing test%s not shown\n", total - max_tests, (total - max_tests == 1 ? "" : "s")
+    }
+  ' ${files[@]+"${files[@]}"}
+}
+
+# verify__log_excerpt <log>: the useful part of a failed task's log, capped at VERIFY__MAX_LOG_LINES
+# lines and VERIFY__MAX_MSG characters each, with any line containing OVERALL: dropped. A Gradle
+# "* What went wrong:" block is shown from the first such line up to "* Try:" or "* Exception is:",
+# preceded by a few Kotlin compiler error lines ("e: "). Without such a block, the last non-empty
+# lines are shown. Prints nothing for a missing or empty log.
+verify__log_excerpt() {
+  local log="$1"
+  [ -s "$log" ] || return 0
+  awk -v max_lines="$VERIFY__MAX_LOG_LINES" -v max_err="$VERIFY__MAX_LOG_ERRORS" -v max_len="$VERIFY__MAX_MSG" '
+    function clip(s) {
+      if (length(s) > max_len) s = substr(s, 1, max_len - 3) "..."
+      return s
+    }
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      if (line ~ /^[ \t]*$/) next
+      if (index(line, "OVERALL:") > 0) next
+      if (line ~ /^e: / && nerr < max_err) {
+        nerr++; errs[nerr] = clip(line)
+      }
+      if (!seen_block && line ~ /^\* What went wrong:/) {
+        seen_block = 1; in_block = 1
+      }
+      if (in_block) {
+        if (line ~ /^\* Try:/ || line ~ /^\* Exception is:/) {
+          in_block = 0
+        } else if (nblock < max_lines) {
+          nblock++; block[nblock] = clip(line)
+        }
+        next
+      }
+      if (!seen_block) {
+        ntail++
+        tail[((ntail - 1) % max_lines) + 1] = clip(line)
+      }
+    }
+    END {
+      if (seen_block) {
+        out = 0
+        for (i = 1; i <= nerr && out < max_lines; i++) { print errs[i]; out++ }
+        for (i = 1; i <= nblock && out < max_lines; i++) { print block[i]; out++ }
+      } else if (ntail <= max_lines) {
+        for (i = 1; i <= ntail; i++) print tail[i]
+      } else {
+        start = (ntail % max_lines) + 1
+        for (j = 0; j < max_lines; j++) {
+          i = ((start - 1 + j) % max_lines) + 1
+          print tail[i]
+        }
+      }
+    }
+  ' "$log"
+}
+
+# verify__describe_failure <marker> <log>: the lines printed under a FAIL and repeated in the
+# summary — the failing tests from XML written during the step, or a log excerpt if there are none.
+verify__describe_failure() {
+  local marker="$1" log="$2" tests excerpt
+  tests="$(verify__xml_failures "$marker")"
+  if [ -n "$tests" ]; then
+    printf '%s\n' "$tests"
+    return 0
+  fi
+  excerpt="$(verify__log_excerpt "$log")"
+  if [ -z "$excerpt" ]; then
+    printf '%s\n' "no failing test in JUnit XML; log is empty"
+  else
+    printf '%s\n' "no failing test in JUnit XML; excerpt from the log:"
+    printf '%s\n' "$excerpt"
+  fi
+}
+
+# verify__print_indented <indent> <text>: print each line of <text> prefixed with <indent>.
+verify__print_indented() {
+  local indent="$1" text="$2" line
+  while IFS= read -r line; do printf '%s%s\n' "$indent" "$line"; done <<<"$text"
+}
+
 # ---- warnings about what this run does not check -------------------------------------------------
 
 # verify_check_submodule: the working tree is what is verified, but CI sees the commit pushed with
@@ -300,7 +487,7 @@ verify_main() {
   local script="${BASH_SOURCE[1]:-}" arg flag_entry matched i rest out_abs
   local filter=() skip_apps=0 rerun=0
   local filter_text="" valid_names=" " entry name kind cmd named opt_in
-  local selected=() results=() overall=0 R G Y B Z start dur rc log label
+  local selected=() results=() result_details=() overall=0 R G Y B Z start dur rc log label marker detail
 
   if [ -z "$VERIFY_ROOT" ]; then echo "verify-lib: VERIFY_ROOT is not set" >&2; exit 2; fi
   cd "$VERIFY_ROOT" || exit 2
@@ -395,12 +582,19 @@ verify_main() {
     || { echo "cannot create the output folder '$VERIFY_OUT_DIR'" >&2; exit 2; }
   echo "${B}Running ${#selected[@]} verification task(s); logs -> $VERIFY_OUT_DIR/logs${Z}"
 
+  # Prune the submodule (a separate build) and our own output from artifact and failure sweeps.
+  VERIFY__PRUNE=()
+  [ -z "$VERIFY_SUBMODULE" ] || VERIFY__PRUNE+=(-path "./$VERIFY_SUBMODULE" -prune -o)
+  case "$out_abs" in "$VERIFY__ROOT_RESOLVED"/*) VERIFY__PRUNE+=(-path "./${out_abs#"$VERIFY__ROOT_RESOLVED"/}" -prune -o) ;; esac
+
   # ---- run
   for entry in "${selected[@]}"; do
     name="${entry%%|*}"; rest="${entry#*|}"; kind="${rest%%|*}"; cmd="${rest#*|}"
     log="$VERIFY_OUT_DIR/logs/$name.log"
     if [ "$kind" = gradle ]; then label="$VERIFY_GRADLE $cmd"; else label="$cmd"; fi
     printf '%s──▶ %-16s%s %s\n' "$B" "$name" "$Z" "$label"
+    marker="$out_abs/.verify-step-start"
+    : >"$marker"
     start=$SECONDS
     case "$kind" in
       gradle)
@@ -422,6 +616,7 @@ verify_main() {
     esac
     dur=$((SECONDS - start))
     VERIFY__RAN="$VERIFY__RAN$name "
+    detail=""
     if [ "$rc" -eq 0 ]; then
       printf '    %sPASS%s in %ds\n' "$G" "$Z" "$dur"
       results+=("$name|PASS|$dur")
@@ -433,17 +628,19 @@ verify_main() {
       verify_warn "$name was skipped — see $log"
     else
       printf '    %sFAIL%s in %ds (see %s)\n' "$R" "$Z" "$dur" "$log"
+      detail="$(verify__describe_failure "$marker" "$log")"
       results+=("$name|FAIL|$dur")
+      [ -z "$detail" ] || verify__print_indented "      " "$detail"
       overall=1
     fi
+    result_details+=("$detail")
+    rm -f -- "$marker"
   done
 
   # ---- collate artifacts
-  # Same sweeps CI uses, keyed by module path. Prune the submodule (a separate build) and our own output.
+  # Same sweeps CI uses, keyed by module path; VERIFY__PRUNE already leaves out the submodule and
+  # our own output.
   echo "${B}Collating artifacts -> $VERIFY_OUT_DIR${Z}"
-  VERIFY__PRUNE=()
-  [ -z "$VERIFY_SUBMODULE" ] || VERIFY__PRUNE+=(-path "./$VERIFY_SUBMODULE" -prune -o)
-  case "$out_abs" in "$VERIFY__ROOT_RESOLVED"/*) VERIFY__PRUNE+=(-path "./${out_abs#"$VERIFY__ROOT_RESOLVED"/}" -prune -o) ;; esac
   # build/reports and JUnit XML from every module: generic, any task can produce them. On a partial
   # run they may include files an earlier full run left in build/.
   verify_collect_tree build/reports reports
@@ -464,13 +661,24 @@ verify_main() {
     echo
     printf '  %-16s %-6s %8s\n' "TASK" "RESULT" "TIME"
     printf '  %-16s %-6s %8s\n' "----" "------" "----"
-    for arg in "${results[@]}"; do
-      IFS='|' read -r name kind dur <<<"$arg"
+    for ((i = 0; i < ${#results[@]}; i++)); do
+      IFS='|' read -r name kind dur <<<"${results[$i]}"
       printf '  %-16s %-6s %7ds\n' "$name" "$kind" "$dur"
     done
     echo
     if [ "$overall" -eq 0 ]; then echo "OVERALL: PASS"; else echo "OVERALL: FAIL"; fi
     for arg in ${VERIFY__WARNINGS[@]+"${VERIFY__WARNINGS[@]}"}; do echo "WARNING: $arg"; done
+    if [ "$overall" -ne 0 ]; then
+      echo
+      echo "Failures:"
+      for ((i = 0; i < ${#results[@]}; i++)); do
+        IFS='|' read -r name kind dur <<<"${results[$i]}"
+        [ "$kind" = "FAIL" ] || continue
+        echo "  $name (see $VERIFY_OUT_DIR/logs/$name.log)"
+        detail="${result_details[$i]}"
+        [ -z "$detail" ] || verify__print_indented "    " "$detail"
+      done
+    fi
     echo
     echo "Artifacts under $VERIFY_OUT_DIR/:"
     printf '  %-14s %s\n' "logs/" "full output per task (start here for any FAIL)"

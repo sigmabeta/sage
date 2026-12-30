@@ -16,6 +16,7 @@ import javax.sound.sampled.LineUnavailableException
 import javax.sound.sampled.SourceDataLine
 import kotlin.concurrent.withLock
 import kotlin.math.roundToInt
+import kotlin.time.TimeSource
 
 /**
  * The desktop [AudioOutput]: a [SourceDataLine] at [sampleRate], interleaved signed 16-bit
@@ -25,7 +26,7 @@ import kotlin.math.roundToInt
  * [start] opens and starts the line and hands rendering to that thread; [stop] stops and flushes
  * the line, joins the thread and closes the line. Neither call does the rendering on the caller's
  * thread. [pause] stops the line and parks the thread with the line's buffer kept; [resume] starts
- * it again; [flush] discards the line's buffer and the rest of the burst being written.
+ * it again; [flush] discards the line's buffer and the burst being rendered or written.
  *
  * [framesPlayed] is the line's own frame position (plus the frames played by earlier lines), so it
  * counts frames the device has played, not frames written into its buffer. A short render is padded
@@ -40,12 +41,26 @@ import kotlin.math.roundToInt
  * from two threads at once. An exception from the renderer, or a line that fails or closes under the
  * render thread, is logged to `System.err`; the thread stops feeding the line and tells the
  * [AudioOutputErrorListener].
+ *
+ * The silence added after short renders counts in [AudioStreamFacts.shortfallFrames], and a warning
+ * goes to `System.err` when it keeps growing. `javax.sound` does not report a line that ran empty, so
+ * [AudioStreamFacts.underrunFrames] is always `null`.
+ *
+ * The app's `log` gets that warning instead when the constructor is given one, on a short-lived thread
+ * of its own, never on the render thread. It may block, throw or call this output without holding up
+ * the rendering, [stop] or a restart. Warnings reach it one at a time and in order, and one may still
+ * arrive after [stop] has returned. While it is busy only the latest warning waits, and then says how
+ * many it replaced; a `log` that never returns gets no more, and nothing goes to `System.err` instead. A
+ * warning no thread could be started for waits for the next one, and one from just before the process
+ * exits may be lost. The counts in [streamFacts] show the silence of the open stream regardless. What
+ * the `log` throws goes to `System.err`. Errors never go to it.
  */
 class DesktopAudioOutput(
     override val sampleRate: Int,
     private val renderer: AudioRenderer,
     private val framesPerBurst: Int = DEFAULT_FRAMES_PER_BURST,
     private val options: AudioStreamOptions = AudioStreamOptions(),
+    log: (String) -> Unit = STDERR_LOG,
 ) : AudioOutput {
     private val channelCount = options.channelCount
     private val bytesPerFrame = BYTES_PER_SAMPLE * channelCount
@@ -72,20 +87,29 @@ class DesktopAudioOutput(
     /** Test hook: where [start] gets its line, so a test needs no audio hardware. */
     internal var lineForFormat: (AudioFormat) -> SourceDataLine = AudioSystem::getSourceDataLine
 
+    /** Test hook: the time the warning about a renderer that runs short is limited by. */
+    internal var timeSource: TimeSource = TimeSource.Monotonic
+
+    /** Test hook: where that warning goes. Called on the render thread, which only the platform's log may use. */
+    internal var warn: (String) -> Unit = if (log === STDERR_LOG) log else WarningHandOff(log, STDERR_LOG)::warn
+
     override val framesPlayed: Long
         get() = lock.withLock { currentFramesPlayed() }
 
     override val streamFacts: AudioStreamFacts
         get() = lock.withLock {
-            val line = activeStream?.line
+            val stream = activeStream
             AudioStreamFacts(
                 performanceMode = AudioPerformanceMode.None,
                 sharingMode = AudioSharingMode.Shared,
                 framesPerBurst = framesPerBurst,
-                latencyMillis = line?.let {
+                latencyMillis = stream?.line?.let {
                     it.bufferSize * MILLIS_PER_SECOND / (bytesPerFrame * sampleRate)
                 },
                 channelCount = channelCount,
+                shortfallFrames = stream?.shortfallFrames ?: 0L,
+                // A line that starved says nothing about it.
+                underrunFrames = null,
             )
         }
 
@@ -101,7 +125,8 @@ class DesktopAudioOutput(
         lock.withLock {
             if (activeStream != null) return
             awaitPreviousWorker()
-            val stream = Stream(openLine())
+            val line = openLine()
+            val stream = Stream(line, line.bufferSize / bytesPerFrame, SilenceMeter(sampleRate, timeSource, warn))
             val worker = Thread({ renderLoop(stream) }, THREAD_NAME)
             worker.isDaemon = true
             stream.thread = worker
@@ -204,10 +229,7 @@ class DesktopAudioOutput(
 
     override fun flush() {
         lock.withLock {
-            val stream = activeStream ?: return
-            // Counted first, so a write that the flush cuts short drops the rest of its burst.
-            stream.flushes++
-            stream.line.flush()
+            activeStream?.flush()
         }
     }
 
@@ -244,15 +266,20 @@ class DesktopAudioOutput(
         val bytes = ByteArray(framesPerBurst * bytesPerFrame)
         var outcome = WriteOutcome.Written
         var rendererFailure: Throwable? = null
-        while (outcome == WriteOutcome.Written && stream.awaitPlaying()) {
+        while (outcome.goesOn && stream.awaitPlaying()) {
+            // Before the render, so a flush during it drops what it renders.
+            val flushes = stream.awaitFlushes()
             // The renderer is consumer code, so any Throwable from it must end this thread quietly.
             val rendered = runCatching { renderer.render(samples, framesPerBurst) }
             rendererFailure = rendered.exceptionOrNull()
             if (rendererFailure != null) break
             val written = rendered.getOrDefault(0).coerceIn(0, framesPerBurst)
+            val resumes = stream.resumes
             if (written < framesPerBurst) samples.fill(SILENCE, written * channelCount, samples.size)
             encode(samples, bytes)
-            outcome = writeFully(stream, bytes)
+            outcome = writeFully(stream, bytes, flushes)
+            // A dropped burst plays no silence and does nothing to fill the line.
+            if (outcome == WriteOutcome.Written) stream.recordRender(framesPerBurst, written, flushes, resumes)
         }
         return when {
             rendererFailure != null ->
@@ -293,11 +320,10 @@ class DesktopAudioOutput(
     }
 
     /**
-     * Writes every byte of one burst, waiting out a pause. A [flush] drops the rest of the burst; a
-     * stop, or a line that stops taking audio while playing, ends the loop.
+     * Writes every byte of one burst, waiting out a pause. A [flush] after the first [flushes] ones
+     * drops the burst; a stop, or a line that stops taking audio while playing, ends the loop.
      */
-    private fun writeFully(stream: Stream, bytes: ByteArray): WriteOutcome {
-        val flushes = stream.flushes
+    private fun writeFully(stream: Stream, bytes: ByteArray, flushes: Int): WriteOutcome {
         var offset = 0
         var outcome = WriteOutcome.Written
         while (offset < bytes.size && outcome == WriteOutcome.Written) {
@@ -307,11 +333,12 @@ class DesktopAudioOutput(
                 stream.flushes != flushes -> WriteOutcome.Flushed
 
                 else -> {
+                    val resumes = stream.resumes
                     val written = writeSome(stream, bytes, offset)
                     offset += written
                     when {
-                        // A pause or a flush cuts a write short; the next pass waits or drops the rest.
-                        written > 0 || stream.paused || stream.flushes != flushes -> WriteOutcome.Written
+                        // The next pass waits, tries again or drops the rest.
+                        written > 0 || stream.hasCutShort(flushes, resumes) -> WriteOutcome.Written
 
                         stream.running -> WriteOutcome.Failed
 
@@ -320,7 +347,11 @@ class DesktopAudioOutput(
                 }
             }
         }
-        return if (outcome == WriteOutcome.Flushed) WriteOutcome.Written else outcome
+        if (outcome == WriteOutcome.Written && stream.flushes != flushes) outcome = WriteOutcome.Flushed
+        // A write that raced the flush may have reached the line after it was emptied, and may have played
+        // for an instant. Only this thread writes, so all the line can hold now is this burst.
+        if (outcome == WriteOutcome.Flushed && offset > 0) stream.line.flush()
+        return outcome
     }
 
     /** One blocking write; `0` when [stop] closed the line under it. */
@@ -332,13 +363,23 @@ class DesktopAudioOutput(
         0
     }
 
-    private enum class WriteOutcome { Written, Flushed, Stopped, Failed }
+    /** How one burst's write ended, and whether the next burst follows. */
+    private enum class WriteOutcome(val goesOn: Boolean) {
+        Written(true),
+        Flushed(true),
+        Stopped(false),
+        Failed(false),
+    }
 
     /**
      * One opened line and its render thread. The stop and pause flags live here rather than on the
      * output so a restart can open a new stream while the old thread is still winding down.
      */
-    private class Stream(val line: SourceDataLine) {
+    private class Stream(
+        val line: SourceDataLine,
+        private val bufferFrames: Int,
+        private val silence: SilenceMeter,
+    ) {
         private val pauseLock = ReentrantLock()
         private val playing = pauseLock.newCondition()
 
@@ -349,11 +390,51 @@ class DesktopAudioOutput(
         @Volatile
         var paused = false
 
+        /** Held while a flush is counted and reaches the line, and never during a render or a write. */
+        private val flushLock = ReentrantLock()
+
         /** How many times [flush] has run on this stream; the writer drops its burst when it moves. */
         @Volatile
         var flushes = 0
+            private set
 
         var thread: Thread? = null
+
+        /** How many times [resume] has run on this stream. */
+        @Volatile
+        var resumes = 0
+            private set
+
+        // Render-thread only: the flushes and resumes [silence] has heard about.
+        private var recordedFlushes = 0
+        private var recordedResumes = 0
+
+        init {
+            silence.restarted(primingFrames = bufferFrames)
+        }
+
+        val shortfallFrames: Long
+            get() = silence.shortfallFrames
+
+        /**
+         * Counts one render whose burst the line has taken, on the render thread. An empty line takes
+         * [bufferFrames] back to back before it plays in step, so a start and a flush prime that much; a
+         * resume plays on from what the line kept.
+         *
+         * [flushesBefore] is [flushes] when the render began: a later flush applies to the next burst.
+         * [resumesAfter] is [resumes] when it ended: a resume during the render already applies to it.
+         */
+        fun recordRender(frames: Int, written: Int, flushesBefore: Int, resumesAfter: Int) {
+            if (flushesBefore != recordedFlushes) {
+                silence.restarted(primingFrames = bufferFrames)
+            } else if (resumesAfter != recordedResumes) {
+                silence.restarted(primingFrames = 0)
+            }
+            recordedFlushes = flushesBefore
+            recordedResumes = resumesAfter
+            silence.rendered(frames, written)
+            silence.warnIfGrowing()
+        }
 
         /** Waits while paused; returns whether the stream is still running. */
         fun awaitPlaying(): Boolean = pauseLock.withLock {
@@ -361,7 +442,27 @@ class DesktopAudioOutput(
             running
         }
 
+        /** Counts a flush first, so the render thread drops the burst it is rendering or writing. */
+        fun flush() = flushLock.withLock {
+            flushes++
+            line.flush()
+        }
+
+        /**
+         * [flushes], for a render about to begin. A flush that is counted but has not emptied the line yet
+         * is waited for: it would otherwise take the coming burst with it, or cut its write short.
+         */
+        fun awaitFlushes(): Int = flushLock.withLock { flushes }
+
+        /**
+         * Whether a pause or a flush explains a write that took nothing. [flushesBefore] and
+         * [resumesBefore] are the counts before it: a pause may already have ended again.
+         */
+        fun hasCutShort(flushesBefore: Int, resumesBefore: Int): Boolean =
+            paused || flushes != flushesBefore || resumes != resumesBefore
+
         fun resume() = pauseLock.withLock {
+            resumes++
             paused = false
             playing.signalAll()
         }
@@ -384,6 +485,10 @@ class DesktopAudioOutput(
         const val THREAD_JOIN_TIMEOUT_MILLIS = 2_000L
         const val PREVIOUS_WORKER_JOIN_TIMEOUT_MILLIS = 2_000L
         const val THREAD_NAME = "sage-audio-output"
+
+        /** Where warnings go when the app passes no log of its own. */
+        val STDERR_LOG: (String) -> Unit = { System.err.println("$THREAD_NAME: $it") }
+
         const val SILENCE = 0f
         const val MIN_SAMPLE = -1.0f
         const val MAX_SAMPLE = 1.0f

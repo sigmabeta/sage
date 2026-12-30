@@ -20,8 +20,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -97,9 +100,17 @@ class LevelBarLegendUiTest {
         model: () -> LevelBarListModel,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         width: Dp = 360.dp,
+        keyboard: Boolean = false,
     ) {
+        var keyboardRequested = false
+        var inputModes: InputModeManager? = null
         setContent {
             MaterialTheme {
+                if (keyboard) {
+                    val manager = LocalInputModeManager.current
+                    inputModes = manager
+                    keyboardRequested = manager.requestInputMode(InputMode.Keyboard)
+                }
                 colorScheme = MaterialTheme.colorScheme
                 ProvideSageRenderers(
                     stringProvider = MapStringProvider(SageComponentStrings.english) { it.toString() },
@@ -121,6 +132,13 @@ class LevelBarLegendUiTest {
                     }
                 }
             }
+        }
+        if (keyboard) {
+            waitForIdle()
+            assertTrue(
+                keyboardRequested || inputModes?.inputMode == InputMode.Keyboard,
+                "keyboard input mode was refused and inputMode is ${inputModes?.inputMode}",
+            )
         }
     }
 
@@ -421,13 +439,13 @@ class LevelBarLegendUiTest {
 
     @Test
     fun `legend item toggles with Space`() = runComposeUiTest {
-        render({ memoryModel() })
+        render({ memoryModel() }, keyboard = true)
         toggleWithKey(Key.Spacebar)
     }
 
     @Test
     fun `legend item toggles with Enter`() = runComposeUiTest {
-        render({ memoryModel() })
+        render({ memoryModel() }, keyboard = true)
         toggleWithKey(Key.Enter)
     }
 }

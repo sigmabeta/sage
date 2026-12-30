@@ -98,6 +98,14 @@ screen) is named with the benchmark's own reason and fails the axis, but the oth
 `build/perfbench-device/<axis>/last-run.log`. Device label = `<model>-<abi>` with characters outside
 `[A-Za-z0-9._-]` as `_`.
 
+**Leftovers:** before measuring a phone (a plain run or `--serial`), the script wakes and unlocks
+it, then clears what an interrupted earlier run left on that phone: a leftover macrobenchmark
+wrapper script or trace recording is stopped, its trace server ended, and
+`/data/misc/perfetto-traces/trace_output.pb` deleted. Only the benchmark's own files are touched;
+the system `traced` services and unrelated traces are left alone. Both steps are best effort and
+never fail the run: each is given up on after 20 seconds, and a phone that does not answer is named.
+When it removed something it prints `==> Cleaned up leftovers on <label> (<serial>): …`.
+
 ### Instrumentation arguments (contract with the device library)
 
 The script passes these as `-Pandroid.testInstrumentationRunnerArguments.<name>=<value>`, so the test
@@ -155,8 +163,9 @@ after 20 seconds and reports the result with a warning. The setup hook runs for 
 and gets the phone's folder as `<out-dir>`.
 
 SIGTERM, SIGINT or SIGHUP stops the tests on the phone, removes both apps and ends the script's adb processes; the script
-then dies of that signal. That takes about 8 seconds at most, even when adb stalls. After such a stall, or a kill it can't
-handle, the next `--serial` run for that phone removes what was left.
+then dies of that signal. A setup hook that is running gets SIGTERM and may tidy up in that time. It all takes about 8
+seconds at most, even when adb or the hook stalls. After such a stall, or a
+kill it can't handle, the next `--serial` run for that phone removes what was left.
 
 `device-common.sh` has the literal line `PERFBENCH_PER_DEVICE=1`, so a runner can tell from the text that both modes exist.
 
@@ -218,8 +227,10 @@ line per device, `--scenario`, `--iterations`, the wrapper variables (including 
 ignored), the one-phone modes (the adb calls and their order, each kind of failure, two overlapping
 phones, interrupts at each stage and with a stalled adb), the minimal wrapper the README documents (run as written, and checked against the farm
 runner's source-line pattern), the defaults `ROOT`, `BENCHMARK_TASK` and `ADDITIONAL_OUT` fill in,
-and the setup hook (its order, arguments and environment, failure and skip handling, paths with
-spaces, a stdin-reading `adb`, and that nothing runs for a refused run).
+the setup hook (its order, arguments and environment, failure and skip handling, paths with
+spaces, a stdin-reading `adb`, and that nothing runs for a refused run), a serial name with a
+space, the rotation lock after a UI test's pending restore, and the leftover cleanup (leftover wrapper/recording/trace, a clean phone, a failing
+cleanup, and `--serial` touching only its own phone).
 
 Regenerating goldens (only if the output is changed on purpose): run
 `UPDATE_GOLDEN=1 /bin/bash scripts/test/device-script-test.sh`, then review every changed file.

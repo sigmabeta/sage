@@ -23,4 +23,23 @@ data class AudioStreamFacts(
      * [AudioStreamOptions.channelCount].
      */
     val channelCount: Int = AudioStreamOptions.MONO,
+    /**
+     * Frames of silence the output added because [AudioRenderer.render] returned fewer frames than it
+     * was asked for while the stream was playing steadily. A count that keeps growing means the
+     * source can't keep up, or the output asks for more at once than it holds: the audio is slowed
+     * and broken up, though the platform sees full buffers and reports nothing.
+     *
+     * It belongs to the open stream: it only grows until [AudioOutput.stop], and it is `0` while no
+     * stream is open, so a reopened stream counts from `0`. The short renders that are normal just
+     * after a start, a resume or a flush are left out. A source that has ended and returns short is
+     * counted, since the output cannot tell the two apart; see [AudioRenderer].
+     */
+    val shortfallFrames: Long = 0L,
+    /**
+     * Frames of silence the stream played because [AudioRenderer.render] was late: nothing rendered
+     * was left when the device asked. Counted apart from [shortfallFrames] (no frame is in both), over
+     * the same span, without the gaps a pause or a flush makes. `null` when no stream is open or the
+     * output cannot tell.
+     */
+    val underrunFrames: Long? = null,
 )

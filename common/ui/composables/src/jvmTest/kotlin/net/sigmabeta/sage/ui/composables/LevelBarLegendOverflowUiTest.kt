@@ -2,6 +2,7 @@ package net.sigmabeta.sage.ui.composables
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -15,7 +16,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -35,6 +39,8 @@ import net.sigmabeta.sage.components.Level
 import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.SageComponentStrings
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -46,6 +52,7 @@ class LevelBarLegendOverflowUiTest {
     private var model by mutableStateOf(bar("Used" to "6 GB"))
     private var fontScale = 1f
     private var background = Color.Unspecified
+    private var pixelDensity = 1f
 
     private fun bar(vararg levels: Pair<String, String>) = LevelBarListModel(
         levelBarId = "memory",
@@ -57,26 +64,54 @@ class LevelBarLegendOverflowUiTest {
         endLabel = "32 GB",
     )
 
-    private fun ComposeUiTest.render(initial: LevelBarListModel, direction: LayoutDirection, width: Int) {
+    private fun ComposeUiTest.render(
+        initial: LevelBarListModel,
+        direction: LayoutDirection,
+        width: Int,
+        keyboard: Boolean = false,
+    ) {
         model = initial
         mainClock.autoAdvance = false
+        var keyboardRequested = false
+        var inputModes: InputModeManager? = null
         setContent {
             MaterialTheme {
                 background = MaterialTheme.colorScheme.background
                 ProvideSageRenderers(MapStringProvider(SageComponentStrings.english) { it.toString() }) {
-                    CompositionLocalProvider(
-                        LocalLayoutDirection provides direction,
-                        LocalDensity provides Density(density.density, fontScale),
-                    ) {
-                        val margins = Modifier.padding(start = 80.dp, end = 80.dp, bottom = 80.dp)
-                        Box(Modifier.testTag(HOST).background(background).then(margins)) {
-                            Box(Modifier.width(width.dp)) {
-                                LevelBarListItem(model, ActionSink { }, Modifier, PaddingValues(horizontal = 16.dp))
+                    BoxWithConstraints {
+                        val host = LocalDensity.current
+                        val requiredWidth = (width + HORIZONTAL_MARGINS).toFloat()
+                        val density = Density(
+                            density = minOf(host.density, constraints.maxWidth / requiredWidth),
+                            fontScale = fontScale,
+                        )
+                        pixelDensity = density.density
+                        CompositionLocalProvider(
+                            LocalLayoutDirection provides direction,
+                            LocalDensity provides density,
+                        ) {
+                            if (keyboard) {
+                                val manager = LocalInputModeManager.current
+                                inputModes = manager
+                                keyboardRequested = manager.requestInputMode(InputMode.Keyboard)
+                            }
+                            val margins = Modifier.padding(start = 80.dp, end = 80.dp, bottom = 80.dp)
+                            Box(Modifier.testTag(HOST).background(background).then(margins)) {
+                                Box(Modifier.width(width.dp)) {
+                                    LevelBarListItem(model, ActionSink { }, Modifier, PaddingValues(horizontal = 16.dp))
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+        if (keyboard) {
+            waitForIdle()
+            assertTrue(
+                keyboardRequested || inputModes?.inputMode == InputMode.Keyboard,
+                "keyboard input mode was refused and inputMode is ${inputModes?.inputMode}",
+            )
         }
     }
 
@@ -99,12 +134,19 @@ class LevelBarLegendOverflowUiTest {
     private fun ComposeUiTest.assertInsideWhileGrowing(to: LevelBarListModel) {
         model = to
         val bar = bounds(LEVEL_BAR_GRAPHIC_TAG)
-        val outset = 8 * density.density
+        val outset = 8 * pixelDensity
         repeat(30) { frame ->
             mainClock.advanceTimeByFrame()
             val ink = legendInk()
-            assertTrue(ink.first >= bar.left - outset, "frame $frame starts at ${ink.first}, the bar at ${bar.left}")
-            assertTrue(ink.last < bar.right + outset, "frame $frame ends at ${ink.last}, the bar at ${bar.right}")
+            // Ink may fill a pixel the outset only partly covers, so round the limits outward.
+            assertTrue(
+                ink.first >= floor(bar.left - outset).toInt(),
+                "frame $frame starts at ${ink.first}, the bar at ${bar.left}",
+            )
+            assertTrue(
+                ink.last < ceil(bar.right + outset).toInt(),
+                "frame $frame ends at ${ink.last}, the bar at ${bar.right}",
+            )
         }
         mainClock.advanceTimeBy(5_000)
     }
@@ -168,7 +210,7 @@ class LevelBarLegendOverflowUiTest {
         LayoutDirection.entries.forEach { direction ->
             listOf("hover", "focus").forEach { state ->
                 runComposeUiTest {
-                    render(bar("Used" to "6 GB"), direction, width = 264)
+                    render(bar("Used" to "6 GB"), direction, width = 264, keyboard = state == "focus")
                     val node = onNodeWithTag(LEVEL_BAR_LEGEND_ITEM_TAG_PREFIX + "level-0")
                     if (state == "hover") {
                         node.performMouseInput { moveTo(center) }
@@ -185,5 +227,6 @@ class LevelBarLegendOverflowUiTest {
 
     private companion object {
         const val HOST = "host"
+        const val HORIZONTAL_MARGINS = 160
     }
 }

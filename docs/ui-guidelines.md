@@ -84,6 +84,10 @@ the components named here; `sage-sample` is the worked reference.
   `ListDetailLayout` on expanded windows and pushes the detail otherwise.
 - Icon-only actions take their accessibility description from the app's string table; feedback uses
   the shell's snackbar host.
+  - **Exception:** `HorizontalScroller`'s row arrow buttons are hidden from accessibility services,
+    are not focus stops and take their description from no string. They appear only under a mouse,
+    duplicate the row's own scroll action, and clicking one does not move focus. They are
+    pointer-only, so every app does not need two more strings for them.
 
 ## Reuse existing SAGE UI components first
 
@@ -108,6 +112,9 @@ component does.
   unrelated to the UI.
 - Add both halves of a state: a `@DevicePreviews` composable and a matching Paparazzi `@Test`.
   Check goldens with the check task; record only for an intentional UI change.
+- Build an `LCE.Error` fixture with `screenshotError()` from the screenshot harness. Error rows show
+  the exception's first stack frame, so a plain exception would put the fixture's file and line in
+  the golden.
 - The screenshot module is never a runtime dependency of an app.
 
 ### Presenting screenshots for review

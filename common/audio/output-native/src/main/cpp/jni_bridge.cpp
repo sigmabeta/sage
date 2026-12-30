@@ -117,6 +117,13 @@ Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeQueuedFrames(JNIEnv 
 }
 
 JNIEXPORT jint JNICALL
+Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeFreeFrames(JNIEnv * /*env*/, jobject /*thiz*/,
+                                                                      jlong handle) {
+    AudioEngine *engine = engineFrom(handle);
+    return static_cast<jint>(engine->ring().space() / static_cast<size_t>(engine->channelCount()));
+}
+
+JNIEXPORT jint JNICALL
 Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeRingCapacity(JNIEnv * /*env*/, jobject /*thiz*/,
                                                                         jlong handle) {
     return static_cast<jint>(AudioEngine::Ring::kCapacity / static_cast<size_t>(engineFrom(handle)->channelCount()));
@@ -126,6 +133,12 @@ JNIEXPORT jlong JNICALL
 Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeFramesRead(JNIEnv * /*env*/, jobject /*thiz*/,
                                                                       jlong handle) {
     return static_cast<jlong>(engineFrom(handle)->framesRead());
+}
+
+JNIEXPORT jlong JNICALL
+Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeUnderrunFrames(JNIEnv * /*env*/, jobject /*thiz*/,
+                                                                          jlong handle) {
+    return static_cast<jlong>(engineFrom(handle)->underrunFrames());
 }
 
 JNIEXPORT void JNICALL
@@ -145,8 +158,15 @@ Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeStreamError(JNIEnv *
 
 JNIEXPORT void JNICALL
 Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeRaiseError(JNIEnv * /*env*/, jobject /*thiz*/,
-                                                                      jlong handle, jint error) {
-    engineFrom(handle)->raiseError(error);
+                                                                      jlong handle, jint error, jint delayMillis) {
+    engineFrom(handle)->raiseError(error, delayMillis);
+}
+
+JNIEXPORT void JNICALL
+Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeFailNextCall(JNIEnv * /*env*/, jobject /*thiz*/,
+                                                                        jlong handle, jint result, jint error,
+                                                                        jint delayMillis) {
+    engineFrom(handle)->failNextCall(result, error, delayMillis);
 }
 
 JNIEXPORT void JNICALL

@@ -11,18 +11,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 
-private const val AUTO_ROTATE_SETTING = "accelerometer_rotation"
-private const val USER_ROTATION_SETTING = "user_rotation"
-
 /**
- * Keeps a device spec's activity awake and in portrait, and the device's rotation settings locked
- * to portrait for the run, restoring everything afterwards.
+ * Keeps a device spec's activity awake and in portrait, and restores both afterwards. The phone's own
+ * rotation is locked for the whole run instead: see [RotationLock].
  */
 internal class DevicePreparation {
-    private var savedAutoRotate: String? = null
-    private var savedUserRotation: String? = null
-    private var rotationLocked = false
-
     private var preparedActivity: Activity? = null
     private var savedOrientation: Int = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     private var savedKeepScreenOn: Boolean = false
@@ -37,29 +30,6 @@ internal class DevicePreparation {
             deviceLocked = keyguard?.isDeviceLocked == true,
             interactive = power?.isInteractive != false,
         )
-    }
-
-    /** Disables auto-rotate and pins user rotation to 0, remembering what to restore. */
-    fun lockRotation() {
-        savedAutoRotate = readSystemSetting(AUTO_ROTATE_SETTING)
-        savedUserRotation = readSystemSetting(USER_ROTATION_SETTING)
-        rotationLocked = true
-        writeSystemSetting(AUTO_ROTATE_SETTING, "0")
-        writeSystemSetting(USER_ROTATION_SETTING, "0")
-    }
-
-    /** Restores the saved auto-rotate and user-rotation values, if [lockRotation] ran. */
-    fun restoreRotation() {
-        if (!rotationLocked) return
-        rotationLocked = false
-        val user = runCatching<Unit> { writeSystemSetting(USER_ROTATION_SETTING, savedUserRotation) }
-        val auto = runCatching<Unit> { writeSystemSetting(AUTO_ROTATE_SETTING, savedAutoRotate) }
-        val failure = user.exceptionOrNull()
-        if (failure != null) {
-            auto.exceptionOrNull()?.takeIf { it !== failure }?.let(failure::addSuppressed)
-            throw failure
-        }
-        auto.getOrThrow()
     }
 
     /** Adds keep-screen-on and portrait to the running test activity, remembering its prior state. */
@@ -121,22 +91,4 @@ internal fun currentActivity(): Activity? = onMainThread {
 internal fun shellCommand(command: String): String {
     val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
     return ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }.trim()
-}
-
-/** Reads a system setting, treating `null` and blank as absent. */
-internal fun readSystemSetting(key: String): String? =
-    shellCommand("settings get system $key")
-        .lineSequence()
-        .firstOrNull()
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() && it != "null" }
-
-/** Writes a system setting, or deletes it when [value] is null. */
-internal fun writeSystemSetting(key: String, value: String?) {
-    val command = if (value == null) {
-        "settings delete system $key"
-    } else {
-        "settings put system $key $value"
-    }
-    shellCommand(command)
 }

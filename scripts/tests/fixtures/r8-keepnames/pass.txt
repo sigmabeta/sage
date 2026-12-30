@@ -1,0 +1,12 @@
+# compiler: R8
+# compiler_version: synthetic fixture for scripts/tests/check-r8-keepnames-test.sh
+# A compliant mapping: first-party classes kept, one removed, one synthesized, a library class renamed,
+# and a member line that mentions a first-party type.
+com.example.app.features.library.LibraryScreen -> com.example.app.features.library.LibraryScreen:
+    com.example.app.player.speaker.Speaker com.example.app.features.library.LibraryState.speaker -> a
+    void com.example.app.features.library.LibraryScreen.open() -> b
+com.example.app.player.Speaker -> com.example.app.player.Speaker:
+com.example.app.removed.Gone -> R8$$REMOVED$$CLASS$$0:
+com.example.app.use.Gone$$ExternalSyntheticLambda0 -> m6:
+androidx.compose.runtime.Composer -> a1:
+    void androidx.compose.runtime.Composer.changed(int) -> c

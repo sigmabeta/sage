@@ -342,7 +342,7 @@ mean_of_samples() { # file of thousandths
 stop_group() { # pid of a background job: ends its process group, by force after about 2 seconds
   local i=0
   kill -TERM -"$1" 2>/dev/null
-  while kill -0 -"$1" 2>/dev/null && [ "$i" -lt 40 ]; do
+  while kill -0 -"$1" 2>/dev/null && [ "$i" -lt "${SAGE_BUILD_TIMING_TEST_STOP_TICKS:-40}" ]; do
     sleep 0.05
     i=$((i + 1))
   done
@@ -351,8 +351,12 @@ stop_group() { # pid of a background job: ends its process group, by force after
 }
 
 finish() {
-  local rc=$? pid
+  local rc=$? pid this_shell
   trap '' $STOP_SIGNALS
+  # A signal that reaches a new job before it has reset these traps runs them in that copy of the script too. Only the
+  # script itself ends the run. bash 3.2 has no BASHPID, so a child tells whose child it is.
+  this_shell="$(exec sh -c 'echo "$PPID"' 2>/dev/null)"
+  if [ -n "$this_shell" ] && [ "$this_shell" != "$$" ]; then return; fi
   # From the job table, not a variable: a signal can come before a new job's pid is stored.
   for pid in $(jobs -p); do stop_group "$pid"; done
   restore_active

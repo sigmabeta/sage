@@ -18,7 +18,7 @@ or from `jvmSharedMain` if Android needs it too (it is not a `commonMain` depend
 1. A temporary file (`.tmp-<uuid>`) is created exclusively in the target's own directory (a name clash retries), so the final move never crosses a filesystem.
 2. The content is written, then the optional POSIX permissions are applied to the temporary file, so the target is never visible with the wrong access. A filesystem without POSIX attributes skips this step.
 3. The file moves over the target with `ATOMIC_MOVE`. If the filesystem throws `AtomicMoveNotSupportedException`, it moves with a plain `REPLACE_EXISTING` instead.
-4. The temporary file is deleted if it still exists, on success and on failure. A failed call leaves the old target as it was and rethrows the exception.
+4. The temporary file is deleted if it still exists. If cleanup fails with an `IOException` after a successful move, the call still succeeds and may leave a temporary file behind. If staging or the move fails, the call leaves the old target as it was and throws that exception, with any cleanup `IOException` attached as suppressed. Other exceptions propagate.
 
 **File mode.** With no `permissions`, the file is created like any ordinary new file, so it gets the mode the process umask gives (typically 0644), the same as `File.createTempFile` or `Files.createFile`. With `permissions`, the temporary file is created owner-only (0600) and the requested permissions are applied before the move. If the filesystem rejects the change (some network and FUSE mounts), the write goes on and the file stays owner-only, so nobody else gets access that was not asked for.
 

@@ -40,19 +40,42 @@ JSON
 fi
 if [ "$task" = "bench" ]; then
   echo "> Task stub benchmark"
-  for s in ${STUB_RESULT_SERIALS:-}; do
-    model="$(cat "$STUB_DIR/dev/$s/model")"
-    abi="$(cat "$STUB_DIR/dev/$s/abi")"
-    d="$STUB_ADDITIONAL_OUT/connected/$model - 13"
-    mkdir -p "$d"
-    printf '{"machine":{"model":"%s","abi":"%s"},"axes":{}}\n' "$model" "$abi" >"$d/results-${STUB_AXIS:-ui}.json"
-  done
+  if [ -f "$STUB_DIR/result_serials" ]; then
+    # One serial per line, so a serial may contain a space.
+    while IFS= read -r s; do
+      [ -n "$s" ] || continue
+      model="$(cat "$STUB_DIR/dev/$s/model")"
+      abi="$(cat "$STUB_DIR/dev/$s/abi")"
+      d="$STUB_ADDITIONAL_OUT/connected/$model - 13"
+      mkdir -p "$d"
+      printf '{"machine":{"model":"%s","abi":"%s"},"axes":{}}\n' "$model" "$abi" >"$d/results-${STUB_AXIS:-ui}.json"
+    done <"$STUB_DIR/result_serials"
+  else
+    for s in ${STUB_RESULT_SERIALS:-}; do
+      model="$(cat "$STUB_DIR/dev/$s/model")"
+      abi="$(cat "$STUB_DIR/dev/$s/abi")"
+      d="$STUB_ADDITIONAL_OUT/connected/$model - 13"
+      mkdir -p "$d"
+      printf '{"machine":{"model":"%s","abi":"%s"},"axes":{}}\n' "$model" "$abi" >"$d/results-${STUB_AXIS:-ui}.json"
+    done
+  fi
   for s in ${STUB_REFUSE_SERIALS:-}; do
     model="$(cat "$STUB_DIR/dev/$s/model")"
     d="$STUB_ADDITIONAL_OUT/connected/$model - 13"
     mkdir -p "$d"
     echo "ERRORS (not suppressed): LOW-BATTERY Benchmark is running with a low battery" \
       >"$d/additionaltestoutput.benchmark.message_1.txt"
+  done
+  # A run that wrote a JUnit XML with zero tests (for example an APK that did not install).
+  # $STUB_ZERO_TEST_SERIALS lists the serials; the file has no device property, as AGP writes it.
+  for s in ${STUB_ZERO_TEST_SERIALS:-}; do
+    model="$(cat "$STUB_DIR/dev/$s/model")"
+    r="$(dirname "$STUB_ADDITIONAL_OUT")/androidTest-results/connected/benchmark"
+    mkdir -p "$r"
+    cat >"$r/TEST-$model - 13.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="0" failures="0" errors="0" skipped="0" time="0.000" />
+XML
   done
   # A test that failed: AGP writes the per-device JUnit XML (no message file, no document) in a
   # sibling tree of the additional output. $STUB_FAIL_SERIALS lists the serials; the failure text is

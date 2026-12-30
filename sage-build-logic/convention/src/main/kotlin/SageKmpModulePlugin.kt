@@ -5,12 +5,14 @@ import net.sigmabeta.sage.plugins.components.configureDetekt
 import net.sigmabeta.sage.plugins.components.configureKmpAndroidApiCheck
 import net.sigmabeta.sage.plugins.components.configureKotlinWarningsAsErrors
 import net.sigmabeta.sage.plugins.components.configureKtlint
+import net.sigmabeta.sage.plugins.components.configureKspClasspathKey
 import net.sigmabeta.sage.plugins.components.configureLint
+import net.sigmabeta.sage.plugins.components.configureTestTasks
 import net.sigmabeta.sage.plugins.components.configureUniqueArchiveBaseName
+import net.sigmabeta.sage.plugins.components.failOnEmptyConnectedDeviceTests
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.plugins.ExtensionAware
-import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.provideDelegate
 import org.gradle.kotlin.dsl.withType
@@ -74,15 +76,15 @@ class SageKmpModulePlugin : Plugin<Project> {
             configureKtlint()
             configureUniqueArchiveBaseName()
             configureKmpAndroidApiCheck()
+            configureKspClasspathKey()
+            failOnEmptyConnectedDeviceTests()
 
             // The Android target's compilations too: they are KotlinJvmCompile tasks, and it compiles no Java.
             tasks.withType<KotlinJvmCompile>().configureEach {
                 compilerOptions.jvmTarget.set(SageJava.JVM_TARGET)
             }
 
-            tasks.withType<Test>().configureEach {
-                maxParallelForks = (Runtime.getRuntime().availableProcessors() / 3).coerceAtLeast(1)
-            }
+            configureTestTasks()
         }
     }
 }

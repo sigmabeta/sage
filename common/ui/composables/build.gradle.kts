@@ -43,6 +43,8 @@ kotlin {
         }
 
         named("jvmTest") {
+            // Specs that need the desktop JVM; the device tests mirror only src/jvmTest/kotlin.
+            kotlin.srcDir("src/jvmTest/desktopOnly")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)
@@ -53,6 +55,8 @@ kotlin {
             named(tests) {
                 dependencies {
                     implementation(projects.common.ui.keyboardFocus)
+                    // Runs the image semantics specs through the UI-test harness's main-thread dispatcher.
+                    implementation(projects.testing.uitestHarness)
                 }
             }
         }

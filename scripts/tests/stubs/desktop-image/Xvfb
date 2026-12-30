@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Stands in for Xvfb: a black frame buffer in the file and format the real one uses, which the fake app writes to."""
+"""Stands in for Xvfb: a black frame buffer in the file and format the real one uses, which the fake app writes to.
+FAKE_XVFB=slow-number leaves a moment between the display's number and its newline, no-number ends without either, and
+half-number ends between the two."""
 import os
 import struct
 import sys
@@ -13,5 +15,19 @@ with open(os.path.join(arguments[arguments.index("-fbdir") + 1], "Xvfb_screen0")
     f.write(struct.pack(">25I", *header) + bytes(width * height * 4))
 with open(os.environ["FAKE_PIDS"], "a") as f:
     f.write(f"{os.getpid()}\n")
-os.write(int(arguments[arguments.index("-displayfd") + 1]), b"99\n")
+mode = os.environ.get("FAKE_XVFB")
+if mode == "no-number":
+    sys.exit(1)
+# The real one writes the number and the newline separately too, and ends if it can't write either.
+number = int(arguments[arguments.index("-displayfd") + 1])
+os.write(number, b"99")
+if mode == "half-number":
+    sys.exit(1)
+if mode == "slow-number":
+    time.sleep(0.3)  # less than the check lets the app run on, or it would be stopped before it can fail
+try:
+    os.write(number, b"\n")
+except BrokenPipeError:
+    sys.exit("Cannot write display number")
+os.close(number)
 time.sleep(120)

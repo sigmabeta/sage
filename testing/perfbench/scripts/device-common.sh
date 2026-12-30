@@ -57,12 +57,22 @@
 #             other devices are measured, then the run exits 1. If no device is left, Gradle is never
 #             started and the run exits 1. AGP still runs the test on every attached phone (see
 #             below), so a failed or skipped device's document is thrown away, not kept.
+# An interrupted --serial run sends the hook and what it started SIGTERM, so that they can tidy up, and ends
+# what is still running about 8 seconds after the interrupt.
 # Two phones of one model share a result label; one cleared phone keeps that label's results.
 #
 # It runs the axis once on EVERY attached device: only that axis's test class (AGP fans out to all
 # connected devices, in the reused Gradle daemon), and keeps each device's result document under
 # build/perfbench-device/<axis>/current/<label>/results-<axis>.json. It measures and reports; it does
 # not judge the numbers. Each device with a document gets one `<label>  measured` line.
+#
+# Before measuring a phone (in a plain run or with --serial), the script wakes and unlocks it, then
+# removes what an interrupted earlier run left on it: a leftover macrobenchmark wrapper script or
+# trace recording, its trace server, and the stale perfetto trace file
+# /data/misc/perfetto-traces/trace_output.pb. Only the benchmark's own files are touched; the system
+# traced services and unrelated traces are left alone. Both steps are best effort and never fail the
+# run: each is given up on after 20 seconds, a phone that does not answer is named, and what was
+# removed is printed.
 #
 # One phone at a time, without Gradle. The run above waits for the slowest phone. Two modes split it, so
 # that phones can be measured independently of each other:
@@ -325,9 +335,10 @@ message_file_note() {
 }
 
 # The first failing test's "<test name>: <first line of its failure>" from the device's JUnit XML,
-# or nothing. The variant segment is not hard-coded. Several attached devices can share a model and
-# so a file-name pattern; the XML's `device` property (the serial, ':' written as '_') tells them
-# apart, and with more than one candidate and no match nothing is guessed.
+# "no test ran; the test APK may not have installed" for a file with zero tests, or nothing. The
+# variant segment is not hard-coded. Several attached devices can share a model and so a file-name
+# pattern; the XML's `device` property (the serial, ':' written as '_') tells them apart, and with
+# more than one candidate and no match nothing is guessed.
 junit_failure_note() {
   local model="$1" serial="$2" results want f candidates="" count=0 file="" dev
   results="$(dirname "$ADDITIONAL_OUT")/androidTest-results"
@@ -346,7 +357,8 @@ junit_failure_note() {
     if [ "$count" -eq 1 ] && [ -z "$dev" ]; then file="$f"; fi
   done <<<"$(find "$results" -type f -name "TEST-$model - *.xml" 2>/dev/null | LC_ALL=C sort)"
   [ -n "$file" ] || return 0
-  awk '
+  local note
+  note="$(awk '
     /<testcase / {
       name = $0
       sub(/.*<testcase( [^>]*)? name="/, "", name); sub(/".*/, "", name)
@@ -362,7 +374,14 @@ junit_failure_note() {
       printf "%s: %s", name, line
       exit
     }
-  ' "$file" 2>/dev/null | tr -d '\r' | cut -c1-200
+  ' "$file" 2>/dev/null | tr -d '\r' | cut -c1-200)"
+  if [ -n "$note" ]; then
+    printf '%s' "$note"
+    return 0
+  fi
+  if ! grep -q '<testcase[ >]' "$file" 2>/dev/null; then
+    printf '%s' "no test ran; the test APK may not have installed"
+  fi
 }
 
 # Whether a device's note says the phone itself refused (battery, locked or sleeping screen), the
@@ -475,16 +494,74 @@ measure_axis() {
 # pinned too: a phone lying on its side otherwise turns the app to landscape, a different layout
 # from the one earlier runs measured. This must happen here, before the instrumentation connects.
 # When UiAutomation disconnects it restores the rotation state it saw at connect, so a lock set
-# only inside the test is undone at the end. Nothing turns auto-rotate back on afterwards.
+# only inside the test is undone at the end. The benchmark never turns auto-rotate back on, but a UI test
+# (:testing:uitest-harness) that has just ended can: the phone restores its own rotation a moment later, so the
+# lock waits for that.
 #
 # </dev/null: `adb shell` would otherwise read the rest of the device list from a caller's loop, so only
 # the first device was woken.
 ready_phone() {
+  local began=$SECONDS note
   adb -s "$1" shell svc power stayon true </dev/null >/dev/null 2>&1
   adb -s "$1" shell input keyevent KEYCODE_WAKEUP </dev/null >/dev/null 2>&1
   adb -s "$1" shell wm dismiss-keyguard </dev/null >/dev/null 2>&1
+  # The harness's note is there until the restore is done. One that stays belongs to a test that still runs or to
+  # a restore that never came, so the wait is short.
+  while :; do
+    note="$(adb -s "$1" shell settings get global sage_uitest_own_rotation </dev/null 2>/dev/null | tr -d '\r')"
+    case "$note" in '' | null) break ;; esac
+    if [ $((SECONDS - began)) -ge "$ROTATION_LIMIT" ]; then
+      echo "${Y}warning:${Z} $1: a UI test's rotation is still to be restored — auto-rotate may come back on during the run"
+      break
+    fi
+    sleep 0.5
+  done
   adb -s "$1" shell settings put system accelerometer_rotation 0 </dev/null >/dev/null 2>&1
   adb -s "$1" shell settings put system user_rotation 0 </dev/null >/dev/null 2>&1
+}
+
+# The device shell command that ends one of the things Macrobenchmark runs in the shell, outside both apps: its
+# helper scripts ("wrapper"; those of the test package $2, or any when it isn't known), its trace "recording" or
+# its trace "server". SIGTERM makes perfetto flush for seconds before it ends, and the phone doesn't let the shell
+# send it SIGKILL; SIGHUP ends it at once. The bracket keeps a pattern from matching the shell that carries it.
+stop_command() {
+  case "$1" in
+    wrapper)
+      if [ -n "${2:-}" ]; then echo "pkill -f '[/]media/$2/temporaryScript'"; else echo "pkill -f '[t]emporaryScript_'"; fi ;;
+    recording) echo "pkill -HUP -f '[t]race_output.pb'" ;;
+    server) echo "pkill -f '[t]race_processor_shell -D'" ;;
+  esac
+}
+
+# Removes what an interrupted earlier run left on the phone $1 (label $2, test package $3; a run on every
+# device knows only the phone, because Gradle picks the package): its macrobenchmark wrapper script, a trace
+# recording still writing trace_output.pb, its trace server, and the stale perfetto trace file. Only the
+# benchmark's own files are touched; the system traced services and unrelated traces are left alone. Best
+# effort: a failure never fails the run, and whatever was removed is printed. stdin is /dev/null so an adb
+# shell can't read the caller's device list.
+clean_leftovers() {
+  local serial="$1" label="${2:-}" package="${3:-}" items="" output token cmd
+  for cmd in \
+    "$(stop_command wrapper "$package") >/dev/null 2>&1 && echo wrapper" \
+    "$(stop_command recording) >/dev/null 2>&1 && echo recording" \
+    "$(stop_command server) >/dev/null 2>&1 && echo server" \
+    "if [ -e /data/misc/perfetto-traces/trace_output.pb ]; then rm -f /data/misc/perfetto-traces/trace_output.pb >/dev/null 2>&1 && echo trace; fi"
+  do
+    output="$(bounded_probe adb -s "$serial" shell "$cmd" 2>/dev/null | tr -d '\r' || true)"
+    while IFS= read -r token; do
+      case "$token" in
+        wrapper) token="leftover wrapper script" ;;
+        recording) token="leftover trace recording" ;;
+        server) token="leftover trace server" ;;
+        trace) token="stale trace_output.pb" ;;
+        *) continue ;;
+      esac
+      items="${items:+$items, }$token"
+    done <<<"$output"
+  done
+  [ -n "$items" ] || return 0
+  [ -n "$label" ] || label="$(device_label_for "$serial")"
+  printf '==> Cleaned up leftovers on %s (%s): %s\n' "$label" "$serial" "$items"
 }
 
 # ---- one phone at a time, without Gradle: --prepare and --serial -----------
@@ -517,10 +594,22 @@ say() { printf '%s\n' "$*" | tee -a "$RUN_DIR/run.log"; }
 
 # One adb command on this run's phone, logged with its output. It runs in the background and is waited for,
 # because bash handles a signal during `wait` at once but only after a foreground command has ended.
+#
+# `wait` can also return while adb still runs, with a signal's status: bash remembers a signal that came in a command
+# substitution just after a `wait`, and the next `wait`, the cleanup's first, returns for it. So it waits again until
+# adb has ended; otherwise the cleanup's next command would overtake this one. When a signal comes during the wait,
+# its trap still runs at once, and ends the script.
 on_phone() {
+  local pid rc=0
   printf '+ adb %s\n' "$*" >>"$RUN_DIR/run.log"
   adb -s "$SERIAL" "$@" </dev/null >>"$RUN_DIR/run.log" 2>&1 &
-  wait $!
+  pid=$!
+  wait "$pid" || rc=$?
+  while [ "$rc" -gt 128 ] && kill -0 "$pid" 2>/dev/null; do
+    rc=0
+    wait "$pid" || rc=$?
+  done
+  return "$rc"
 }
 
 # What adb said last about the command on_phone ran last, for a reason.
@@ -532,25 +621,29 @@ phone_error() {
 # doesn't answer within PHONE_LIMIT.
 answer_of() { "$@" </dev/null >"$RUN_DIR/.answer" 2>/dev/null; }
 ask() {
-  within "$PHONE_LIMIT" answer_of "$@"
+  local rc=0
+  within "$PHONE_LIMIT" answer_of "$@" || rc=$?
   ANSWER="$(tr -d '\r' <"$RUN_DIR/.answer")"
   rm -f "$RUN_DIR/.answer"
+  return "$rc"
 }
 
 phone_property() { bounded_probe adb -s "$SERIAL" shell getprop "$1" 2>/dev/null | tr -d '\r'; }
 
-# Ends tests that were cut short. Macrobenchmark runs perfetto, its trace server and its helper scripts in the
-# shell, outside both apps, so they outlive them: a trace left recording would disturb whatever is measured
-# next, and an old server would keep the port the next one needs. The scripts get their signal first, so that none
-# starts perfetto later; a shell acts on it once its child has ended. SIGTERM makes perfetto flush for seconds
-# before it ends, and the phone doesn't let the shell send it SIGKILL; SIGHUP ends it at once.
-# The bracket keeps a pattern from matching the shell that carries it.
-stop_tests() {
+# Stops both apps, the tests first.
+stop_apps() {
   on_phone shell am force-stop "$TEST_PACKAGE"
   on_phone shell am force-stop "$APP_PACKAGE"
-  on_phone shell "pkill -f '[/]media/$TEST_PACKAGE/temporaryScript'"
-  on_phone shell "pkill -HUP -f '[t]race_output.pb'"
-  on_phone shell "pkill -f '[t]race_processor_shell -D'"
+}
+
+# Ends tests that were cut short. What Macrobenchmark runs in the shell outlives both apps: a trace left recording
+# would disturb whatever is measured next, and an old server would keep the port the next one needs. The scripts
+# get their signal first, so that none starts perfetto later; a shell acts on it once its child has ended.
+stop_tests() {
+  stop_apps
+  on_phone shell "$(stop_command wrapper "$TEST_PACKAGE")"
+  on_phone shell "$(stop_command recording)"
+  on_phone shell "$(stop_command server)"
 }
 
 # Removes both apps, as AGP does after its tests.
@@ -560,14 +653,28 @@ remove_apps() {
 }
 
 # Stops (SIGSTOP) each process given and everything under it, and prints their ids. A parent is stopped before
-# its children are listed, so it can't start another one in between.
+# its children are listed, so it can't start another one in between, but printed after them, for terminate_stopped. Keep
+# both in step with verify__stop_tree and verify__terminate_stopped in SAGE's scripts/verify.sh; this file is also used
+# on its own, so they can't share them.
 stop_tree() {
   local pid
   for pid; do
     kill -STOP "$pid" 2>/dev/null || continue
-    echo "$pid"
     stop_tree $(pgrep -P "$pid")
+    echo "$pid"
   done
+}
+
+# Sends SIGTERM to each process given, in the order stop_tree printed them, and lets it go on. One at a time, children
+# first: when the leader of a process group dies while something in the group is still stopped, the kernel sends the
+# whole group SIGHUP, and a hook would die of that before it has tidied up. The leader must not have its SIGTERM
+# earlier either, because on macOS a stopped process dies of it at once.
+terminate_stopped() {
+  local pid
+  for pid; do
+    kill -TERM "$pid"
+    kill -CONT "$pid"
+  done 2>/dev/null
 }
 
 # Runs a command for at most $1 seconds, then kills it with everything it started; fails only then. It runs in the
@@ -589,9 +696,17 @@ within() {
 }
 
 # How long, in seconds, a question to the phone or the cleanup after a run may take before it is given up on.
-PHONE_LIMIT=20
+# The script's own tests override these timings so their timeout cases don't wait them out for real; unset,
+# they are the values a phone needs.
+PHONE_LIMIT="${SAGE_DEVICE_TEST_PHONE_LIMIT:-20}"
+# How long a phone gets, in seconds, to restore the rotation after a UI test. Well below PHONE_LIMIT.
+ROTATION_LIMIT="${SAGE_DEVICE_TEST_ROTATION_LIMIT:-5}"
 # The same for the cleanup of an interrupted run. Callers give a script about 10 before they kill it.
-INTERRUPT_LIMIT=8
+INTERRUPT_LIMIT="${SAGE_DEVICE_TEST_INTERRUPT_LIMIT:-8}"
+# How often a running test is checked for started-test lines, and how long logcat gets to deliver its last
+# lines after the pull. Same test-only overrides.
+POLL_INTERVAL="${SAGE_DEVICE_TEST_POLL_INTERVAL:-2}"
+LOGCAT_SETTLE="${SAGE_DEVICE_TEST_LOGCAT_SETTLE:-1}"
 
 # Leaves the phone without this run's apps; $1 is not empty when the tests were cut short or failed. Those may
 # have left their tracing running, and uninstalling the apps doesn't end it.
@@ -602,18 +717,29 @@ clean_phone() {
 }
 
 # SIGTERM, SIGINT or SIGHUP during a --serial run: ends this script's adb children and the tests on the
-# phone, then dies of the same signal, so the caller sees an interrupted run and not a failed one. An adb that
-# stalls is given up on after INTERRUPT_LIMIT; the phone's next --serial run cleans up what was left.
+# phone, then dies of the same signal, so the caller sees an interrupted run and not a failed one. An adb or a hook
+# that stalls is given up on after INTERRUPT_LIMIT; the phone's next --serial run cleans up what was left.
 interrupt_serial() {
-  local processes
+  local processes this_shell began=$SECONDS
+  # The trap may have come during an `IFS= read`; the lists of processes below are split into words.
+  local IFS=$' \t\n'
   trap '' TERM INT HUP
+  # A signal that arrives while bash forks can be pending in the copy too (a command substitution, a background
+  # command), and the copy then runs this trap. The script has the signal as well, so the copy only ends: otherwise
+  # both clean the phone, and the script starts only when the copy is done. BASHPID would name the copy, but bash 3.2
+  # has none. Keep in step with verify__this_shell and its caller in SAGE's scripts/verify.sh.
+  this_shell="$(exec sh -c 'echo "$PPID"')"
+  if [ -n "$this_shell" ] && [ "$this_shell" != "$$" ]; then exit "$((128 + $(kill -l "$1")))"; fi
   say "==> Interrupted (SIG$1): stopping the tests on $SERIAL"
   processes="$(stop_tree $(jobs -pr))"
-  # SIGTERM first, so that a hook can tidy up; a stopped process takes it when it continues.
-  kill -TERM $processes 2>/dev/null
-  kill -CONT $processes 2>/dev/null
+  # SIGTERM first, so that a hook can tidy up.
+  terminate_stopped $processes
   within "$INTERRUPT_LIMIT" clean_phone interrupted ||
     say "==> $SERIAL did not answer in time: its next --serial run removes what is left on it"
+  # The cleanup can be done long before a hook has tidied up: the hook, and what it started, gets the rest of the limit.
+  while [ -n "$HOOK_GROUP" ] && kill -0 -- "-$HOOK_GROUP" 2>/dev/null && [ $((SECONDS - began)) -lt "$INTERRUPT_LIMIT" ]; do
+    sleep 0.1
+  done
   # Listed again, for what a hook started when it got SIGTERM. If the hook has ended, its children have another
   # parent, but still its process group; only a process that also left that group is missed.
   kill -KILL $processes $(stop_tree $processes) 2>/dev/null
@@ -723,7 +849,7 @@ run_tests_on_phone() {
   pid=$!
   # Name each test as it starts: an axis can take long, and a caller may take silence for a hang.
   while kill -0 "$pid" 2>/dev/null; do
-    sleep 2 &
+    sleep "$POLL_INTERVAL" &
     wait $!
     while IFS= read -r name; do
       [ -n "$name" ] || continue
@@ -739,7 +865,7 @@ run_tests_on_phone() {
   on_phone pull "$phone_out" "$RUN_DIR/additional-output" ||
     PULL_NOTE="could not pull the tests' output from the phone: $(phone_error)"
   # Let the last log lines arrive before the reader goes.
-  sleep 1 &
+  sleep "$LOGCAT_SETTLE" &
   wait $!
   kill "$logcat_pid" 2>/dev/null
   wait "$logcat_pid" 2>/dev/null
@@ -879,11 +1005,16 @@ measure_serial() {
   esac
   say "${B}On-device $AXIS benchmark${Z} — 1 device(s): $SERIAL"
 
-  ready_phone "$SERIAL" &
-  wait $!
+  within "$PHONE_LIMIT" ready_phone "$SERIAL" &
+  wait $! ||
+    say "${Y}warning:${Z} $label did not answer in time while being made ready"
   # AGP removes both apps when its tests end, so its next run is a fresh install. A run that was killed
-  # leaves them, perhaps still running: an update would keep the old app's data and compiled code.
-  stop_tests
+  # leaves them, perhaps still running: an update would keep the old app's data and compiled code. They are
+  # stopped first, so that they start nothing more once the leftovers are gone.
+  stop_apps
+  ask clean_leftovers "$SERIAL" "$label" "$TEST_PACKAGE" ||
+    say "${Y}warning:${Z} $label did not answer in time while cleaning up leftovers"
+  [ -z "$ANSWER" ] || say "$ANSWER"
   remove_apps
 
   if [ -n "$PRE_RUN_HOOK" ]; then
@@ -1025,7 +1156,9 @@ benchmark_device_main() {
   # Plain newline-separated strings rather than arrays: macOS bash 3.2 errors on `${#empty[@]}` under
   # `set -u`, and this script is also run on macOS.
   local online
-  online="$(adb devices | awk 'NR > 1 && $2 == "device" { print $1 }')"
+  # adb separates the serial from its state with a tab, and a serial may contain a space (an mDNS
+  # name already taken gains a " (2)" suffix): split on the tab, not on any whitespace.
+  online="$(adb devices | awk -F '\t' 'NR > 1 { sub(/\r$/, "", $2) } $2 == "device" { print $1 }')"
   [ -n "$online" ] || skip "no device attached — attach a physical device (or fix adb authorization) and re-run"
 
   local device_count
@@ -1047,12 +1180,21 @@ benchmark_device_main() {
     skip "a device is attached over more than one transport ($(printf '%s' "$duplicated" | tr '\n' ' ')) — adb disconnect the duplicate(s) and re-run"
   fi
 
-  echo "${B}On-device $AXIS benchmark${Z} — $device_count device(s): $(printf '%s' "$online" | tr '\n' ' ')"
+  # Comma-separated, so a serial with a space stays one entry in the printed list.
+  local listed
+  listed="$(printf '%s\n' "$online" | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')"
+  echo "${B}On-device $AXIS benchmark${Z} — $device_count device(s): $listed"
 
-  local s
+  local s cleanup
   while IFS= read -r s; do
     [ -n "$s" ] || continue
-    ready_phone "$s"
+    within "$PHONE_LIMIT" ready_phone "$s" ||
+      flag "$s did not answer in time while being made ready"
+    if cleanup="$(within "$PHONE_LIMIT" clean_leftovers "$s")"; then
+      [ -z "$cleanup" ] || echo "$cleanup"
+    else
+      flag "$s did not answer in time while cleaning up leftovers"
+    fi
   done <<<"$online"
 
   # ---- the app's own per-device setup --------------------------------------

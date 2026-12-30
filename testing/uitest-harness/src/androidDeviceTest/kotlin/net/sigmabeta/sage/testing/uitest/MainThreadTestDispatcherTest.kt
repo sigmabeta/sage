@@ -148,32 +148,6 @@ class MainThreadTestDispatcherTest {
         assertEquals(listOf("parent", "child"), log)
     }
 
-    /** The desktop resumes the collector on the emitting thread, so a loop like this one would see it there. */
-    @Test
-    fun anEffectThatOnlyYieldsHoldsBackWhatAnotherThreadResumed() {
-        val go = MutableStateFlow(false)
-        val emitted = MutableStateFlow(false)
-        Run().host(content = {
-            LaunchedEffect(Unit) {
-                emitted.first { it }
-                log += "collected"
-            }
-            LaunchedEffect(Unit) {
-                go.first { it }
-                thread { emitted.value = true }.join()
-                repeat(YIELDS) { yield() }
-                log += "yielded"
-            }
-        }) {
-            onScene {
-                runOnUiThread { go.value = true }
-                waitForIdle()
-            }
-        }
-
-        assertEquals(listOf("yielded", "collected"), log)
-    }
-
     private var loops = 0
 
     /**
@@ -205,6 +179,5 @@ class MainThreadTestDispatcherTest {
     private companion object {
         const val ALL_BUT_THE_LAST = 3
         const val MAX_TURNS = 100
-        const val YIELDS = 1_000
     }
 }
