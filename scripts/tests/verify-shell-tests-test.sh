@@ -159,5 +159,35 @@ interrupted TERM group
 interrupted INT group
 interrupted HUP group
 
+# If a test script dies of the SIGTERM while something it started is still stopped, the kernel sends its process group
+# SIGHUP, which ends what it started before that has tidied up. The function leaves time for that between one process
+# and the next.
+new_case interrupted_and_continued_slowly
+script a '/bin/bash -c '"'"'trap "echo tidied up >>\"\$RAN\"; exit 1" TERM; echo $$ >>"$RAN.pids"; sleep 300; exit 1'"'"'; exit 1'
+gradlew 'exit 0'
+: >"$RAN.pids"
+kill() {
+  local pid
+  if [ "$1" != -CONT ]; then builtin kill "$@"; return; fi
+  shift
+  for pid; do builtin kill -CONT "$pid"; sleep 0.2; done
+}
+export -f kill
+set -m
+(cd "$ROOT" && exec /bin/bash scripts/verify.sh shell-test) >"$TMP/out" 2>&1 </dev/null &
+run=$!
+set +m
+unset -f kill
+tries=0
+until [ -s "$RAN.pids" ] || [ "$tries" -ge 200 ]; do sleep 0.05; tries=$((tries + 1)); done
+sleep 0.3
+kill -s TERM "$run"
+wait "$run" 2>/dev/null
+assert_eq "continued slowly: exit" 143 $?
+# verify.sh itself ends at once; the shell its tasks run in stops the tests after that.
+tries=0
+while kill -0 "$(cat "$RAN.pids")" 2>/dev/null && [ "$tries" -lt 100 ]; do sleep 0.1; tries=$((tries + 1)); done
+assert_contains "continued slowly: what a script started tidies up" "$(cat "$RAN")" "tidied up"
+
 echo "verify-shell-tests-test: $PASSED passed, $FAILED failed"
 [ "$FAILED" -eq 0 ]
