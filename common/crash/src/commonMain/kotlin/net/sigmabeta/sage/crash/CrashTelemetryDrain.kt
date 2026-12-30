@@ -35,10 +35,11 @@ import kotlin.time.Instant
  * - the marker is later than now, because the clock was moved back. Without this nothing would be sent until
  *   the old time came round again.
  *
- * In a build that doesn't report ([Telemetry.isReporting]) no crash is even listed, and every marker is cleared.
- * Such a build can share its storage and its crashes with a **Reporting build** (a desktop app run from its
- * sources, a One-off Build a Nightly replaces), which would send them under its own version. Without a marker, that
- * build's next launch skips everything so far; a crash of its own among them is lost.
+ * In a build that doesn't report ([Telemetry.isReporting]: a dev or malformed version, a build with no
+ * endpoint) no crash is even listed, and every marker is cleared. Such a build can share its storage and its
+ * crashes with a **Reporting build** (a release or nightly that reports, a One-off Build a Nightly replaces),
+ * which would send them under its own version. Without a marker, that build's next launch skips everything so
+ * far; a crash of its own among them is lost.
  *
  * A silent build's crash can still be sent as the Reporting build's in two cases:
  * - the silent build ended before its [run] had cleared the marker;

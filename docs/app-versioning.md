@@ -14,6 +14,11 @@ The platform digit is 1 for Android, 2 for desktop and 3 for web. Setting both s
 switch is on only when it is exactly `true`; anything else is off. Each switch is read as the environment variable,
 else the Gradle property, through Gradle's providers, so the configuration cache tracks it.
 
+A **release** or **nightly** build is the only kind that can send Telemetry, and only when it was also given an
+endpoint: a dev build, or a version that parses as neither, sends nothing even with one. At run time
+`:common:appinfo`'s `appVersionKind(versionName)` classifies the version (`Release`, `Nightly`, `Dev` or `Other`)
+with these rules, and `TelemetryReporter` gates reporting on it on every platform.
+
 How a release is cut, step by step, is in [Releasing](releasing.md).
 
 ## Release
@@ -89,7 +94,8 @@ installs beside the release instead of over it, and its codes never compete with
 ## Dev
 
 Every other build is a dev build: local builds, pull requests, CI checks. Its version is a constant, `0.0.0-dev` and
-code 1, on every platform, and nothing reads git for it, so it needs no tag and no `.git`.
+code 1, on every platform, and nothing reads git for it, so it needs no tag and no `.git`. A dev build never sends
+Telemetry, even when it was given an endpoint.
 
 Why a constant: on Android, AGP hands the release version to R8's resource shrinking and writes it into the merged
 manifest, so a version that changes on every commit makes `minifyReleaseWithR8` and `lintVitalAnalyzeRelease` miss the

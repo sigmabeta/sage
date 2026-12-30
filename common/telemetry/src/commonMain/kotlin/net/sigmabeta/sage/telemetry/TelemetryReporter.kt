@@ -11,6 +11,8 @@ import net.sigmabeta.sage.analytics.http.AnalyticsHttpConfig
 import net.sigmabeta.sage.analytics.http.AnalyticsHttpReporter
 import net.sigmabeta.sage.analytics.http.TelemetryEvent
 import net.sigmabeta.sage.appinfo.AppInfo
+import net.sigmabeta.sage.appinfo.AppVersionKind
+import net.sigmabeta.sage.appinfo.appVersionKind
 import net.sigmabeta.sage.connectivity.NetworkStatusProvider
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.Hatchet
@@ -23,8 +25,9 @@ import kotlin.time.Duration.Companion.seconds
  * [session] and [device] as resource attributes, and [consent] as its consent check. Each app graph
  * builds one and binds [analytics] and [telemetry].
  *
- * A blank [endpoint] binds a [NoopAnalytics] and a [telemetry] that records nothing: no client is
- * made, no queue file is touched and nothing is sent, so a build that is not a **Reporting build** is silent.
+ * Only a **Reporting build** reports: one whose version is a release or a nightly (see [appVersionKind]) and
+ * that was given an [endpoint]. Any other build, dev included, binds a [NoopAnalytics] and a [telemetry] that
+ * records nothing: no client is made, no queue file is touched and nothing is sent.
  *
  * @param serviceName the OTLP `service.name` every Event is sent under: the app's name.
  * @param httpClient makes the client, on the app's choice of Ktor engine. Called once, and only when
@@ -58,16 +61,18 @@ class TelemetryReporter(
     private val started = MutableStateFlow(false)
     private val deferredSink = DeferredTelemetrySink()
     private val running = MutableStateFlow<AnalyticsHttpReporter?>(null)
+    private val versionReports = appVersionKind(appInfo.versionName) in REPORTING_KINDS
+    private val isReporting = !endpoint.isBlank && versionReports
 
-    /** Records the app's Events; inert when unconfigured. */
+    /** Records the app's Events; inert unless this is a Reporting build. */
     val telemetry: Telemetry =
-        if (endpoint.isBlank) InertTelemetry else SinkTelemetry(deferredSink, consent, onCrash = ::sendCrashSoon)
+        if (isReporting) SinkTelemetry(deferredSink, consent, onCrash = ::sendCrashSoon) else InertTelemetry
 
     /**
      * The app's [Analytics]. It sends errors, as `error` Events with the operation only, and drops screens, actions
-     * and the rest: those are recorded on [telemetry]. When unconfigured it only logs.
+     * and the rest: those are recorded on [telemetry]. Outside a Reporting build it only logs.
      */
-    val analytics: Analytics = if (endpoint.isBlank) NoopAnalytics(this.hatchet) else ErrorAnalytics(telemetry)
+    val analytics: Analytics = if (isReporting) ErrorAnalytics(telemetry) else NoopAnalytics(this.hatchet)
 
     /**
      * Starts reporting: reads the Install id and the stored consent, hands the reporter whatever was
@@ -77,8 +82,8 @@ class TelemetryReporter(
      */
     fun start() {
         if (!started.compareAndSet(expect = false, update = true)) return
-        if (endpoint.isBlank) {
-            hatchet.d("Telemetry is not configured for this build; nothing is sent.")
+        if (!isReporting) {
+            hatchet.i(notReportingReason())
             return
         }
         scope.launch {
@@ -93,6 +98,16 @@ class TelemetryReporter(
                 reporter.start()
             }
         }
+    }
+
+    private fun notReportingReason(): String = when {
+        endpoint.isBlank && !versionReports ->
+            "Telemetry is not configured and version '${appInfo.versionName}' is not a release or nightly; " +
+                "nothing is sent."
+
+        endpoint.isBlank -> "Telemetry is not configured for this build; nothing is sent."
+
+        else -> "Telemetry is not sent from version '${appInfo.versionName}'; only release and nightly builds report."
     }
 
     // A browser's queue is in memory and its user may close the page before the next flush. Elsewhere the
@@ -140,6 +155,8 @@ class TelemetryReporter(
     }
 
     private companion object {
+        val REPORTING_KINDS = setOf(AppVersionKind.Release, AppVersionKind.Nightly)
+
         val FLUSH_INTERVAL = 60.seconds
 
         // A browser's queue goes with its tab, so a short visit would otherwise send only app_open.

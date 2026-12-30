@@ -27,6 +27,7 @@ import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.logging.HatchetError
+import net.sigmabeta.sage.logging.Severity
 import net.sigmabeta.sage.storage.common.Storage
 import net.sigmabeta.sage.testing.FakeStorage
 import net.sigmabeta.sage.testing.FakeTelemetryConsent
@@ -38,6 +39,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -76,6 +78,9 @@ class TelemetryReporterTest {
         consent: TelemetryConsent = FakeTelemetryConsent(initial = true),
         platform: TelemetryPlatform = TelemetryPlatform.DESKTOP,
         hatchet: Hatchet = RecordingHatchet(),
+        versionName: String = "1.2.3",
+        isDebug: Boolean = false,
+        storage: Storage = this@TelemetryReporterTest.storage,
     ) = TelemetryReporter(
         serviceName = "sage-sample",
         endpoint = endpoint,
@@ -84,8 +89,8 @@ class TelemetryReporterTest {
         installIdStore = InstallIdStore(storage),
         consent = consent,
         appInfo = AppInfo(
-            isDebug = false,
-            versionName = "1.2.3",
+            isDebug = isDebug,
+            versionName = versionName,
             versionCode = 10203,
             buildTimeMs = null,
             buildBranch = "main",
@@ -114,6 +119,127 @@ class TelemetryReporterTest {
         }
         assertEquals(0, clientsMade)
         assertEquals(0, engineCalls)
+    }
+
+    @Test
+    fun `only release and nightly versions report on every platform`() = runTest {
+        val cases = listOf(
+            "1.2.3" to true,
+            "261210" to true,
+            "0.0.0-dev" to false,
+            "1.2" to false,
+            "3.0.1-beta02" to false,
+            "261332" to false,
+        )
+        cases.forEach { (versionName, reports) ->
+            TelemetryPlatform.entries.forEach { platform ->
+                fileSystem.deleteRecursively("/data".toPath())
+                clientsMade = 0
+                engineCalls = 0
+                val local = RecordingHatchet()
+                val reporter = reporter(
+                    platform = platform,
+                    versionName = versionName,
+                    // The environment flag must not decide: a release marked debug still reports.
+                    isDebug = reports,
+                    hatchet = local,
+                )
+
+                assertEquals(reports, reporter.telemetry.isReporting, "$versionName on $platform")
+                reporter.start()
+                if (reports && platform == TelemetryPlatform.SERVER) reporter.telemetry.recordError("Importer")
+                advanceTimeBy(5.minutes)
+
+                if (reports) {
+                    assertTrue(engineCalls > 0, "$versionName on $platform")
+                    assertEquals(1, clientsMade, "$versionName on $platform")
+                } else {
+                    assertIs<NoopAnalytics>(reporter.analytics, "$versionName on $platform")
+                    assertEquals(0, engineCalls, "$versionName on $platform")
+                    assertEquals(0, clientsMade, "$versionName on $platform")
+                    assertTrue(fileSystem.allPaths.isEmpty(), "$versionName on $platform: ${fileSystem.allPaths}")
+                    assertEquals(1, local.messagesAt(Severity.INFO).size, "$versionName on $platform")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a dev build with an endpoint logs once at INFO and creates no file on every platform`() = runTest {
+        TelemetryPlatform.entries.forEach { platform ->
+            fileSystem.deleteRecursively("/data".toPath())
+            clientsMade = 0
+            engineCalls = 0
+            val local = RecordingHatchet()
+            val reporter = reporter(platform = platform, versionName = "0.0.0-dev", hatchet = local)
+
+            assertFalse(reporter.telemetry.isReporting)
+            assertIs<NoopAnalytics>(reporter.analytics)
+            reporter.start()
+            reporter.start()
+            reporter.telemetry.recordScreenView(Home)
+            assertFalse(reporter.telemetry.recordError("Importer"))
+            assertFalse(reporter.telemetry.recordCrash(TelemetryCrash("Type", "main", "stack", emptyList())))
+            reporter.analytics.logError("load", "offline", IllegalStateException("offline"))
+            advanceTimeBy(5.minutes)
+
+            assertEquals(0, engineCalls, "$platform")
+            assertEquals(0, clientsMade, "$platform")
+            assertTrue(fileSystem.allPaths.isEmpty(), "$platform: ${fileSystem.allPaths}")
+            val info = local.messagesAt(Severity.INFO)
+            assertEquals(1, info.size, "$platform: ${local.formatted}")
+            assertTrue("0.0.0-dev" in info.single(), info.single())
+        }
+    }
+
+    @Test
+    fun `a dev build leaves a queue from an earlier reporting build untouched, and a release sends it`() = runTest {
+        val leftover = """{"resource":{},"logRecord":{"eventName":"app_open"}}""" + "\n"
+        fileSystem.createDirectories(queuePath.parent!!)
+        fileSystem.write(queuePath) { writeUtf8(leftover) }
+
+        val dev = reporter(versionName = "0.0.0-dev")
+        dev.start()
+        advanceTimeBy(5.minutes)
+
+        assertEquals(0, engineCalls)
+        assertEquals(leftover, fileSystem.read(queuePath) { readUtf8() })
+
+        reporter(versionName = "1.2.3").start()
+        advanceTimeBy(5.minutes)
+        assertTrue(engineCalls > 0)
+        assertTrue("app_open" in bodiesSent().joinToString("\n"))
+    }
+
+    @Test
+    fun `a dev build leaves the stored consent and install id untouched`() = runTest {
+        val fresh = FakeStorage(mapOf("setting.telemetry.enabled" to "false"))
+        val consent = StorageTelemetryConsent(fresh, backgroundScope, RecordingHatchet())
+
+        val dev = reporter(
+            consent = consent,
+            versionName = "0.0.0-dev",
+            storage = fresh,
+        )
+        dev.start()
+        advanceTimeBy(5.minutes)
+
+        assertEquals(0, engineCalls)
+        assertNull(fresh.raw("telemetry.install_id"))
+        assertEquals("false", fresh.raw("setting.telemetry.enabled"))
+    }
+
+    @Test
+    fun `a blank endpoint logs once at INFO why nothing is sent`() = runTest {
+        val local = RecordingHatchet()
+        val reporter = reporter(endpoint = TelemetryEndpoint(url = "", token = ""), hatchet = local)
+
+        reporter.start()
+        reporter.start()
+        advanceTimeBy(5.minutes)
+
+        assertEquals(1, local.messagesAt(Severity.INFO).size, local.formatted.toString())
+        assertTrue(local.messagesAt(Severity.DEBUG).isEmpty(), local.formatted.toString())
     }
 
     @Test

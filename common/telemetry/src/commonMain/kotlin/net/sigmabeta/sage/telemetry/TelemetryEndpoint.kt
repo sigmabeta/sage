@@ -2,8 +2,8 @@ package net.sigmabeta.sage.telemetry
 
 /**
  * Where **Telemetry** goes: the collector's OTLP/HTTP logs [url] and its write [token], both
- * supplied by the build (an app) or by the running configuration (a server). A blank [url], which is
- * every build that is not a **Reporting build**, turns reporting off entirely.
+ * supplied by the build (an app) or by the running configuration (a server). A blank [url] turns
+ * reporting off entirely; a dev or malformed build sends nothing even when [url] is set.
  * [toString] never shows the token.
  */
 class TelemetryEndpoint(val url: String, val token: String) {

@@ -11,6 +11,7 @@ with no dependencies at all.
 | File | What it is |
 | --- | --- |
 | `AppInfo.kt` | `data class AppInfo(isDebug, versionName, versionCode, buildTimeMs, buildBranch)`. |
+| `AppVersionKind.kt` | `enum class AppVersionKind` (`Release`, `Nightly`, `Dev`, `Other`) and `appVersionKind(versionName)`: classifies a build's version as [App versioning](../../docs/app-versioning.md) defines the modes. A release is strict `X.Y.Z`, a nightly is a real `YYMMDD` date in 20YY, a dev build is `0.0.0-dev`, and anything else is `Other`. |
 | `DevelopmentBuild.kt` | `isDevelopmentBuild(versionName)`: whether that is the version of a build that is neither a release nor a nightly. |
 | `AndroidAppInfo.kt` | Android only: `readAppInfo(context, isDebug)`, the running app's `AppInfo`. The version comes from `PackageManager`; the branch and commit time from the `build-info.properties` asset. |
 | `BuildInfoAsset.kt` | *internal*. Parses that asset's text. |
@@ -68,12 +69,16 @@ fun provideAppInfo(): AppInfo = AppInfo(
 A nightly is not a development build. An app that sets its own `fallbackVersionName` must compare with that name
 instead. Telemetry sends `isDebug` as the environment, `debug` or `release`.
 
+Telemetry gates reporting on the version kind, not `isDebug`: `TelemetryReporter` reports only when
+`appVersionKind(versionName)` is `Release` or `Nightly` and an endpoint was configured. A dev build, a
+malformed version or an app's own fallback name (`Other`) sends nothing.
+
 ## Module facts
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js`
 - **Targets:** Android + JVM; JS (Node) when built with `-Psage.js`
-- **Source sets:** `commonMain` (`AppInfo`, `isDevelopmentBuild`), `src/main/java` (the asset parser), `androidMain` (`readAppInfo`)
+- **Source sets:** `commonMain` (`AppInfo`, `AppVersionKind`, `appVersionKind`, `isDevelopmentBuild`), `src/main/java` (the asset parser), `androidMain` (`readAppInfo`)
 - **Tests:** `BuildInfoAssetTest` pins the asset's parsing, malformed input included, on the JVM and Android host.
-  `DevelopmentBuildTest`, on every target, pins the development version as the build logic's tests do.
-  `readAppInfo` itself needs a device and has no test here.
+  `DevelopmentBuildTest` and `VersionKindTest`, on every target, pin the version names and the malformed ones as the
+  build logic's tests do. `readAppInfo` itself needs a device and has no test here.
 - **SAGE dependencies:** none (leaf)

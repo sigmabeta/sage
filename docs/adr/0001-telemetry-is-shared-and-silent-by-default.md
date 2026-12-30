@@ -6,10 +6,18 @@ whole pipeline into SAGE: consent, the Install id, crash reports (native crashes
 error Events and the build-side endpoint. Each app sends **Telemetry** to a collector its maintainer
 runs, chosen per app, and no third-party SDK is involved.
 
-A build reports only when it is given an endpoint, and only a **Reporting build** is given one. Local
+A build reports only when it is a **Reporting build**: its version is a release (`X.Y.Z`) or a nightly
+(`YYMMDD`), as [App versioning](../app-versioning.md) defines them, and it was given an endpoint. A dev
+build, or a version that parses as neither, sends nothing even when it was given an endpoint. Local
 automated testing must never report, so silence does not depend on people remembering to leave a
 setting out:
 
+- The decision is made once, in `TelemetryReporter`, from the version in `AppInfo`, for Android,
+  desktop, browser and server alike. It does not depend on `isDebug`, the build type or the endpoint
+  alone. A silent build logs once at INFO why nothing is sent; it creates no queue file, makes no
+  request, leaves a queue from an earlier reporting build and the stored consent untouched, and its
+  crash drain clears the markers so a later build cannot send its crashes. A malformed version is
+  silent too.
 - The build-time endpoint comes from environment variables only. There is no Gradle property for it,
   because one line in a user-level `gradle.properties` would turn every local build into a
   Reporting build.

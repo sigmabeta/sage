@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import net.sigmabeta.sage.appinfo.AppInfo
 import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.di.AppScope
 import net.sigmabeta.sage.storage.common.Storage
@@ -68,6 +69,7 @@ interface RecordedExitGraph {
             @Provides client: HttpClient,
             @Provides scope: CoroutineScope,
             @Provides dispatchers: SageDispatchers,
+            @Provides appInfo: AppInfo,
         ): RecordedExitGraph
     }
 }
@@ -93,6 +95,13 @@ class ExitInfoRequestTest {
             client = client,
             scope = backgroundScope,
             dispatchers = SageDispatchers.single(testDispatcher),
+            appInfo = AppInfo(
+                isDebug = false,
+                versionName = "1.2.3",
+                versionCode = 7,
+                buildTimeMs = null,
+                buildBranch = "main",
+            ),
         )
 
         graph.telemetryReporter.start()
