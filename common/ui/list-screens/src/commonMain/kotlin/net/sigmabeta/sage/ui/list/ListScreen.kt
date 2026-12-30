@@ -16,7 +16,9 @@ import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.list.ListStateActual
 import net.sigmabeta.sage.list.PaginationType
 import net.sigmabeta.sage.ui.composables.KeepEditTextDrafts
+import net.sigmabeta.sage.ui.composables.KeepStartOnPrepend
 import net.sigmabeta.sage.ui.composables.animatedRowModifier
+import net.sigmabeta.sage.ui.composables.asPrependState
 
 @Composable
 fun ListScreen(
@@ -43,8 +45,8 @@ fun ListScreen(
         val paginationState = remember(listState) { listState.asPaginationState() }
         PaginationEffects(paginationState, items, actionSink)
     } else {
-        val topPrependState = remember(listState) { listState.asTopPrependState() }
-        KeepTopOnPrepend(topPrependState, keys)
+        val prependState = remember(listState) { listState.asPrependState() }
+        KeepStartOnPrepend(prependState, keys)
         if (state.staysAtBottom) {
             val stayAtBottomState = remember(listState) { listState.asStayAtBottomState() }
             StayAtBottom(stayAtBottomState, keys)

@@ -49,10 +49,12 @@ import net.sigmabeta.sage.components.SectionListModel
 import net.sigmabeta.sage.components.SingleTextListModel
 import net.sigmabeta.sage.components.SliderListModel
 import net.sigmabeta.sage.components.SmallTextListModel
+import net.sigmabeta.sage.components.StatusCardListModel
 import net.sigmabeta.sage.components.StepControl
 import net.sigmabeta.sage.components.StepperListModel
 import net.sigmabeta.sage.components.SubsectionHeaderListModel
 import net.sigmabeta.sage.components.SubsectionListModel
+import net.sigmabeta.sage.components.SummaryLineListModel
 import net.sigmabeta.sage.components.TextFieldListModel
 import net.sigmabeta.sage.components.WideItemListModel
 import net.sigmabeta.sage.images.SourceInfo
@@ -288,6 +290,60 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
             title = content.title(8),
             detailItems = List(COLLAPSIBLE_DETAIL_COUNT) { content.caption(it) }.toImmutableList(),
             initiallyCollapsed = true,
+        ),
+    )
+
+    add(SectionHeaderListModel("StatusCard / SummaryLine"))
+    add(
+        SummaryLineListModel(
+            dataId = id(50),
+            text = "3 ready, 1 paused",
+            clickAction = ComponentLibraryAction.ToggleChecked,
+            clickLabel = "Open printers",
+        ),
+    )
+    add(SummaryLineListModel(dataId = id(51), text = "2 open"))
+    add(
+        StatusCardListModel(
+            dataId = id(52),
+            name = content.title(0),
+            leading = RowGlyph.Registry(Icon.Computer),
+            caption = content.caption(0),
+            statusIcon = ValueIcon(
+                icon = Icon.CheckCircleOutline,
+                tone = StatusTone.POSITIVE,
+                contentDescription = "Ready",
+            ),
+            clickAction = ComponentLibraryAction.ToggleChecked,
+        ),
+    )
+    add(
+        StatusCardListModel(
+            dataId = id(53),
+            name = content.title(1),
+            leading = RowGlyph.Initial(content.title(1)),
+            caption = content.caption(1),
+            statusIcon = ValueIcon(
+                icon = Icon.Warning,
+                tone = StatusTone.CAUTION,
+                contentDescription = "Needs attention",
+            ),
+        ),
+    )
+    add(
+        StatusCardListModel(
+            dataId = id(54),
+            name = content.title(2),
+            leading = RowGlyph.App(content.title(2)),
+            caption = content.caption(2),
+            statusIcon = ValueIcon(icon = Icon.Pause, tone = StatusTone.MUTED, contentDescription = "Paused"),
+        ),
+    )
+    add(
+        StatusCardListModel(
+            dataId = id(55),
+            name = content.title(3),
+            leading = RowGlyph.Registry(Icon.Calendar),
         ),
     )
 

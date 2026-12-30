@@ -47,8 +47,10 @@ import net.sigmabeta.sage.components.SliderListModel
 import net.sigmabeta.sage.components.SmallTextListModel
 import net.sigmabeta.sage.components.StepperListModel
 import net.sigmabeta.sage.components.GridImageListModel
+import net.sigmabeta.sage.components.StatusCardListModel
 import net.sigmabeta.sage.components.SubsectionHeaderListModel
 import net.sigmabeta.sage.components.SubsectionListModel
+import net.sigmabeta.sage.components.SummaryLineListModel
 import net.sigmabeta.sage.components.TextFieldListModel
 import net.sigmabeta.sage.components.WideItemListModel
 
@@ -158,6 +160,10 @@ private fun ListModel.BuiltInContent(sink: ActionSink, debug: Boolean, mod: Modi
         is SmallTextListModel -> SmallText(model = this, actionSink = sink, modifier = mod, padding = pad)
 
         is StepperListModel -> StepperListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
+
+        is StatusCardListModel -> StatusCard(model = this, actionSink = sink, modifier = mod, padding = pad)
+
+        is SummaryLineListModel -> SummaryLine(model = this, actionSink = sink, modifier = mod, padding = pad)
 
         is GridImageListModel -> GridImage(model = this, actionSink = sink, modifier = mod, padding = pad)
 

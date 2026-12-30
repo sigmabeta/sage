@@ -8,6 +8,8 @@
 #   instrumentation   what `am instrument` prints (default: one test that passes)
 #   delay             seconds `am instrument` takes; it runs until killed or force-stopped with "forever",
 #                     and until killed with "stuck"
+#   slow              an extended regular expression: a call that matches it takes 0.5 s to get going, so
+#                     one that isn't waited for is logged after the next call
 #   hang              an extended regular expression: a call that matches it never returns
 #   no_document       present: the tests write no result document
 #   gone              present: the phone is not attached
@@ -23,6 +25,7 @@
 #   rotation_note     how many more times it reports that a UI test has yet to restore its rotation
 # The process id of every call goes to $STUB_DIR/pids, so a test can tell whether one outlived the run.
 echo "$$ $*" >>"$STUB_DIR/pids"
+if [ "${1:-}" = "-s" ] && [ -f "$STUB_DIR/dev/$2/slow" ] && printf '%s\n' "$*" | grep -qE -f "$STUB_DIR/dev/$2/slow"; then sleep 0.5; fi
 echo "adb $*" >>"$STUB_DIR/adb.log"
 # A real `adb shell` reads its stdin and forwards it to the device; set this to behave like that.
 [ -z "${STUB_ADB_READS_STDIN:-}" ] || cat >/dev/null

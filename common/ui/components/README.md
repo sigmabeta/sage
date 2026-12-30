@@ -22,6 +22,10 @@ lives in the consuming UI layer.
   `NameCaptionListModel`, `NameCaptionValueListModel`, `NameCaptionValueActionListModel` (a
   name/caption/value row with a trailing outlined action button and an optional error line),
   `LabelValueListModel`, `LabelRatingStarListModel`, `SectionHeaderListModel`, `SubsectionHeaderListModel`.
+- **Card and summary rows** — `StatusCardListModel` (a sideways-row card with a leading
+  `RowGlyph`, a two-line name, an optional one-line caption and an optional toned `ValueIcon`
+  status; `columns = 1`, no `active` field) and `SummaryLineListModel` (a wrapping summary line
+  with an optional click action and click label; `columns = COLUMNS_ALL`).
 - **Level Bar** — `LevelBarListModel` and its `Level` (`id`, `label`, `value`, `valueText`): a
   bar with one to three overlapping Levels in priority order against a shared `start`
   (default `0.0`) and `end`, with optional `title`, `startLabel`, `endLabel` and
@@ -116,6 +120,29 @@ valueIcon = null, active = false)` is a one-line status-first row: `leading` is 
 `valueIcon = ValueIcon(icon, tone, contentDescription)` is an optional 24 dp icon tinted by its
 `StatusTone` (`NEUTRAL`, `POSITIVE`, `CAUTION`, `NEGATIVE`, `MUTED`). With `SageAction.Noop` the
 row is not clickable. A `ValueIcon` must carry a non-blank content description.
+
+## Status card and summary line
+
+`StatusCardListModel(dataId, name, leading, caption = "", statusIcon = null, clickAction = SageAction.Noop)`
+is a small card for one item with a status, meant for a sideways row:
+
+- `dataId` is the caller's stable id, never derived from the name.
+- `name` is only the item's name; `caption` is one short secondary datum and an empty caption hides
+  the line.
+- `leading` is a `RowGlyph` (a SAGE icon, an app glyph looked up through `SageRenderers.appGlyphFor`,
+  or an initial); `statusIcon` is an optional `ValueIcon` with its tone and spoken description.
+- With `SageAction.Noop` the card is not clickable. There is no `active` field.
+- `columns = 1`, so a grid gives the card its own cell; in a sideways row it sets its own width.
+
+`SummaryLineListModel(dataId, text, clickAction = SageAction.Noop, clickLabel = null)` is a summary
+line that wraps without a line limit, for a module's count line:
+
+- `text` is the line; `dataId` is the caller's stable id.
+- With a real `clickAction` the line is tappable and `clickLabel` is what the tap does for screen
+  readers; with `SageAction.Noop` it is plain text.
+- `columns = COLUMNS_ALL`.
+
+Their renderers are `StatusCard` and `SummaryLine` in `:common:ui:composables`.
 
 ## Name/caption/value rows
 

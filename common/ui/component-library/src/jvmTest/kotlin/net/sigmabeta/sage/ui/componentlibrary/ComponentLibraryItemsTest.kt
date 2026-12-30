@@ -19,8 +19,10 @@ import net.sigmabeta.sage.components.LoadingType
 import net.sigmabeta.sage.components.SingleTextListModel
 import net.sigmabeta.sage.components.SliderListModel
 import net.sigmabeta.sage.components.SectionListModel
+import net.sigmabeta.sage.components.StatusCardListModel
 import net.sigmabeta.sage.components.StepperListModel
 import net.sigmabeta.sage.components.SubsectionListModel
+import net.sigmabeta.sage.components.SummaryLineListModel
 import net.sigmabeta.sage.components.TextFieldListModel
 import net.sigmabeta.sage.ui.composables.DismissibleListModel
 import net.sigmabeta.sage.ui.composables.DraggableListModel
@@ -226,6 +228,31 @@ class ComponentLibraryItemsTest {
     }
 
     @Test
+    fun `status card rows cover glyphs, caption, status icons and click variants`() {
+        val cards = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<StatusCardListModel>()
+        assertTrue(cards.any { it.leading is RowGlyph.Registry }, "registry glyph variant")
+        assertTrue(cards.any { it.leading is RowGlyph.Initial }, "initial glyph variant")
+        assertTrue(cards.any { it.leading is RowGlyph.App }, "app glyph variant")
+        assertTrue(cards.any { it.caption.isNotBlank() }, "caption variant")
+        assertTrue(cards.any { it.caption.isEmpty() }, "no-caption variant")
+        assertTrue(cards.any { it.statusIcon != null }, "status icon variant")
+        assertTrue(cards.any { it.statusIcon == null }, "no-status-icon variant")
+        assertTrue(cards.mapNotNull { it.statusIcon?.tone }.toSet().size >= 2, "several tone variants")
+        assertTrue(cards.any { it.clickAction == SageAction.Noop }, "plain variant")
+        assertTrue(cards.any { it.clickAction != SageAction.Noop }, "clickable variant")
+    }
+
+    @Test
+    fun `summary line rows cover tappable, plain and click label variants`() {
+        val lines = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<SummaryLineListModel>()
+        assertTrue(
+            lines.any { it.clickAction != SageAction.Noop && it.clickLabel != null },
+            "tappable variant with a click label",
+        )
+        assertTrue(lines.any { it.clickAction == SageAction.Noop }, "plain variant")
+    }
+
+    @Test
     fun `the style carrier appears once, last, in every layout`() {
         ComponentLibraryLayout.entries.forEach { layout ->
             listOf(false, true).forEach { withExtras ->
@@ -305,7 +332,9 @@ class ComponentLibraryItemsTest {
             SingleTextListModel::class,
             SliderListModel::class,
             net.sigmabeta.sage.components.SmallTextListModel::class,
+            StatusCardListModel::class,
             StepperListModel::class,
+            SummaryLineListModel::class,
             net.sigmabeta.sage.components.GridImageListModel::class,
             net.sigmabeta.sage.components.SubsectionHeaderListModel::class,
             SubsectionListModel::class,

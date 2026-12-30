@@ -1351,7 +1351,9 @@ assert_eq "during the hook: dies of the signal" 143 "$RC"
 assert_eq "during the hook: cleans the phone" "$PHONE_CLEANUP" "$CLEANUP"
 assert_eq "during the hook: neither it nor its adb call is left" "" "$LEFT"
 
-# A hook that tidies up on SIGTERM may start another adb call, and may be gone before that call is.
+# A hook that tidies up on SIGTERM may start another adb call, and may be gone before that call is. The call is slow,
+# so it takes longer than the script's own cleanup, and then hangs, so the script has to end it.
+echo 'echo tidy' >"$STUB_DIR/dev/FAKE0001/slow"
 for tidy in 'adb -s "$1" shell echo tidy; exit 1' 'adb -s "$1" shell echo tidy & exit 1'; do
   printf '#!/usr/bin/env bash\ntrap '"'%s'"' TERM\nadb -s "$1" shell echo staged\nsleep 60\n' "$tidy" >"$CASE_DIR/$HOOK_NAME"
   echo 'echo (staged|tidy)' >"$STUB_DIR/dev/FAKE0001/hang"
@@ -1359,6 +1361,12 @@ for tidy in 'adb -s "$1" shell echo tidy; exit 1' 'adb -s "$1" shell echo tidy &
   assert_eq "a hook that traps SIGTERM ($tidy): dies of the signal" 143 "$RC"
   assert_contains "a hook that traps SIGTERM ($tidy): tidies up" "$CLEANUP" "shell echo tidy"
   assert_eq "a hook that traps SIGTERM ($tidy): nothing is left" "" "$LEFT"
+  if [ "$TOOK" -lt 10 ]; then ok; else bad "a hook that traps SIGTERM ($tidy): took $TOOK s"; fi
+  # A hook that gets done is not waited for any longer.
+  echo 'echo staged' >"$STUB_DIR/dev/FAKE0001/hang"
+  interrupt_at TERM 'echo staged'
+  assert_contains "a hook that is soon done ($tidy): tidies up" "$CLEANUP" "shell echo tidy"
+  if [ "$TOOK" -lt "$SAGE_DEVICE_TEST_INTERRUPT_LIMIT" ]; then ok; else bad "a hook that is soon done ($tidy): took $TOOK s"; fi
 done
 
 # A signal that arrives while bash forks can be pending in the copy too, which then runs the trap itself. The window is
@@ -1389,6 +1397,35 @@ run_wrapper --serial FAKE0001
 assert_eq "a signal with an empty IFS: dies of the signal" 143 "$RC"
 assert_eq "a signal with an empty IFS: nothing is left" "" "$(left_behind)"
 while read -r pid _; do kill -KILL "$pid" 2>/dev/null; done <"$STUB_DIR/pids"
+
+# A signal in the command substitution after a `wait` makes the cleanup's first `wait` return early. The function
+# sends the signal at just that point, and the slow first command shows whether the next one waits for it.
+bundled_case serial_interrupted_just_after_a_wait
+echo stuck >"$STUB_DIR/dev/FAKE0001/delay"
+WRAPPER_EXTRA='awk() {
+  if [ "${FUNCNAME[1]}" = run_tests_on_phone ] && [ ! -e "$STUB_DIR/dev/FAKE0001/slow" ]; then
+    : >"$STUB_DIR/adb.log"
+    echo "force-stop com.example.app.macro" >"$STUB_DIR/dev/FAKE0001/slow"
+    kill -s "$TEST_SIGNAL" $$
+  fi
+  command awk "$@"
+}'
+write_wrapper
+for signal in TERM INT HUP; do
+  rm -f "$STUB_DIR/dev/FAKE0001/slow"
+  : >"$STUB_DIR/pids"
+  # Job control, as in interrupt_at, so that the script can trap SIGINT.
+  set -m
+  TEST_SIGNAL="$signal" start_wrapper "$CASE_DIR/1.log" --serial FAKE0001
+  set +m
+  wait $! 2>/dev/null
+  RC=$?
+  assert_eq "just after a wait, SIG$signal: dies of the signal" "$((128 + $(kill -l "$signal")))" "$RC"
+  assert_eq "just after a wait, SIG$signal: cleans the phone in order" "$PHONE_CLEANUP" \
+    "$(sed 's/^adb -s FAKE0001 //' "$STUB_DIR/adb.log")"
+  assert_eq "just after a wait, SIG$signal: nothing is left" "" "$(left_behind)"
+  while read -r pid _; do kill -KILL "$pid" 2>/dev/null; done <"$STUB_DIR/pids"
+done
 
 # A question to the phone that gets no answer must not hold the signal up.
 for question in 'get-state' 'KEYCODE_WAKEUP' 'getprop ro.product.model' 'echo recording' 'getprop ro.product.cpu.abilist' 'shell date'; do
