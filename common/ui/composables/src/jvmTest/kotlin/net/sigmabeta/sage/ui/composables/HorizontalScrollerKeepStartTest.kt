@@ -184,7 +184,11 @@ class HorizontalScrollerKeepStartTest {
         prepend(100)
 
         onNodeWithTag("card-100").assertIsDisplayed()
-        assertEquals(resting, startEdge(100, LayoutDirection.Rtl), "the new card takes the first slot at the start edge")
+        assertEquals(
+            resting,
+            startEdge(100, LayoutDirection.Rtl),
+            "the new card takes the first slot at the start edge",
+        )
         assertEquals(
             resting - CARD_WIDTH - GAP,
             startEdge(0, LayoutDirection.Rtl),
