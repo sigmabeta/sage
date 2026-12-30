@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,15 +23,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -64,46 +61,15 @@ fun HorizontalScroller(
     val scrollJob = remember { ScrollJob() }
 
     var rowSize by remember { mutableStateOf(IntSize.Zero) }
-    val mouseOverState = remember { mutableStateOf(false) }
-    val pointerPosition = remember { mutableStateOf<Offset?>(null) }
-    val mouseOverRow = mouseOverState.value
+    val geometry = remember(rowSize, layoutDirection, density) {
+        RowArrowGeometry(rowSize, layoutDirection, density)
+    }
+    val mouse = remember { RowArrowMouse() }
+    val mouseOverRow = mouse.overRow
+    val hoveredDirection by remember(mouse, geometry) { derivedStateOf { mouse.buttonIn(geometry) } }
 
     val canScrollBackward by remember(listState) { derivedStateOf { listState.canScrollBackward } }
     val canScrollForward by remember(listState) { derivedStateOf { listState.canScrollForward } }
-
-    val rowHeightDp = if (rowSize.height > 0) {
-        with(density) { rowSize.height.toDp() }
-    } else {
-        ROW_ARROW_SIZE
-    }
-    val buttonSize = minOf(ROW_ARROW_SIZE, rowHeightDp)
-
-    val hoveredDirection by remember(rowSize, density, layoutDirection, buttonSize) {
-        derivedStateOf {
-            val pos = pointerPosition.value
-            val rowHasSize = rowSize.width > 0 && rowSize.height > 0
-            if (!mouseOverState.value || pos == null || !rowHasSize) {
-                null
-            } else {
-                val size = with(density) { buttonSize.toPx() }
-                val inset = with(density) { ROW_ARROW_INSET.toPx() }
-                val top = (rowSize.height - size) / 2f
-                val bottom = top + size
-                if (pos.y < top || pos.y > bottom) {
-                    null
-                } else {
-                    val startOnRight = layoutDirection == LayoutDirection.Rtl
-                    val startLeft = if (startOnRight) rowSize.width - inset - size else inset
-                    val endLeft = if (startOnRight) inset else rowSize.width - inset - size
-                    when {
-                        pos.x in startLeft..(startLeft + size) -> RowArrowDirection.Previous
-                        pos.x in endLeft..(endLeft + size) -> RowArrowDirection.Next
-                        else -> null
-                    }
-                }
-            }
-        }
-    }
 
     val previousSide = rememberRowArrowSide(
         enabled = mouseOverRow && canScrollBackward,
@@ -146,6 +112,11 @@ fun HorizontalScroller(
         }
     }
 
+    val currentGeometry by rememberUpdatedState(geometry)
+    val currentPreviousSide by rememberUpdatedState(previousSide)
+    val currentNextSide by rememberUpdatedState(nextSide)
+    val currentStep by rememberUpdatedState(step)
+
     val startOffset = if (layoutDirection == LayoutDirection.Ltr) {
         ROW_ARROW_INSET - ROW_ARROW_SHADOW_BOUNDS
     } else {
@@ -163,33 +134,12 @@ fun HorizontalScroller(
             .fillMaxWidth()
             .wrapContentHeight()
             .onSizeChanged { rowSize = it }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val mouseChange = event.changes.firstOrNull { it.type == PointerType.Mouse }
-                        when (event.type) {
-                            PointerEventType.Enter, PointerEventType.Move -> {
-                                if (mouseChange != null) {
-                                    pointerPosition.value = mouseChange.position
-                                    mouseOverState.value = true
-                                }
-                            }
-
-                            PointerEventType.Exit -> {
-                                if (mouseChange != null) mouseOverState.value = false
-                            }
-
-                            else -> {
-                                if (mouseChange != null) pointerPosition.value = mouseChange.position
-                            }
-                        }
-                        if (event.changes.any { it.type != PointerType.Mouse && it.pressed }) {
-                            mouseOverState.value = false
-                        }
-                    }
-                }
-            },
+            .rowArrowPointer(
+                mouse = mouse,
+                geometry = { currentGeometry },
+                target = { if (it == RowArrowDirection.Previous) currentPreviousSide else currentNextSide },
+                onClick = { currentStep(it) },
+            ),
     ) {
         LazyRow(
             state = listState,
@@ -217,11 +167,10 @@ fun HorizontalScroller(
                     RowArrowButton(
                         direction = RowArrowDirection.Previous,
                         enabled = previousSide.enabled,
-                        takesClicks = previousSide.takesClicks,
                         hovered = hoveredDirection == RowArrowDirection.Previous,
-                        onClick = { step(RowArrowDirection.Previous) },
+                        interactionSource = previousSide.interactionSource,
                         alpha = previousSide.alpha,
-                        size = buttonSize,
+                        size = geometry.buttonSize,
                         modifier = Modifier
                             .align(Alignment.CenterStart)
                             .absoluteOffset(x = startOffset),
@@ -231,11 +180,10 @@ fun HorizontalScroller(
                     RowArrowButton(
                         direction = RowArrowDirection.Next,
                         enabled = nextSide.enabled,
-                        takesClicks = nextSide.takesClicks,
                         hovered = hoveredDirection == RowArrowDirection.Next,
-                        onClick = { step(RowArrowDirection.Next) },
+                        interactionSource = nextSide.interactionSource,
                         alpha = nextSide.alpha,
-                        size = buttonSize,
+                        size = geometry.buttonSize,
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .absoluteOffset(x = endOffset),
@@ -256,11 +204,12 @@ private class ArrowHold {
 }
 
 private class RowArrowSide(
-    val enabled: Boolean,
-    val takesClicks: Boolean,
+    override val enabled: Boolean,
+    override val takesClicks: Boolean,
+    override val interactionSource: MutableInteractionSource,
     val shown: Boolean,
     val alpha: () -> Float,
-)
+) : RowArrowTarget
 
 @Composable
 private fun rememberRowArrowSide(
@@ -271,6 +220,7 @@ private fun rememberRowArrowSide(
     label: String,
 ): RowArrowSide {
     val hold = remember { ArrowHold() }
+    val interactionSource = remember { MutableInteractionSource() }
     val held = !enabled && hovered && mouseOverRow && (hold.holding || hold.wasEnabled)
     val target = enabled || held
     SideEffect {
@@ -304,6 +254,7 @@ private fun rememberRowArrowSide(
     return RowArrowSide(
         enabled = enabled,
         takesClicks = target,
+        interactionSource = interactionSource,
         shown = target || keep.value,
         alpha = { alphaState.value },
     )

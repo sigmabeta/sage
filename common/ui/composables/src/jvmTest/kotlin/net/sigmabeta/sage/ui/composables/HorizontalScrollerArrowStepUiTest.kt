@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.ScrollWheel
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -96,6 +97,16 @@ class HorizontalScrollerArrowStepUiTest {
         row.settle()
         assertTrue(target in 4..8, "three quick clicks go further than one and less than three slow ones: $target")
         row.assertStart(target, CLEAR_START, "the card cut off at the last click")
+    }
+
+    @Test
+    fun `the wheel takes over a running step`() = runComposeUiTest {
+        val row = RowArrowsHost(this, count = 12)
+        val interruptedAt = row.startStep()
+        row.mouse { scroll(-1f, ScrollWheel.Horizontal) }
+        mainClock.autoAdvance = true
+        row.settle()
+        assertTrue(row.start(3) > interruptedAt, "card 3 went back from $interruptedAt: ${row.start(3)}")
     }
 
     @Test

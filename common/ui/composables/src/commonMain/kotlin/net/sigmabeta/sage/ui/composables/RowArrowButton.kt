@@ -1,12 +1,8 @@
 package net.sigmabeta.sage.ui.composables
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -14,9 +10,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,8 +20,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -57,9 +48,9 @@ private const val ROW_ARROW_DISABLED_ICON_ALPHA = 0.38f
 private const val ROW_ARROW_QUARTER_TURN = 90f
 
 /**
- * One round arrow button for a sideways row. It is an internal pointer-only control: it has no
- * semantics, takes no focus and uses its own mouse gesture so a fading or disabled button can pass
- * clicks through or swallow them without affecting cards underneath.
+ * One round arrow button for a sideways row. It only draws: it has no semantics, takes no focus and has
+ * no pointer input, so nothing it covers is kept from the row. [rowArrowPointer] on the row's parent
+ * clicks it and sends its presses to [interactionSource].
  *
  * [alpha] is read in the layer block so the fade does not recompose the button every frame.
  * [size] is the 40 dp circle, reduced when the row is shorter than 40 dp.
@@ -68,9 +59,8 @@ private const val ROW_ARROW_QUARTER_TURN = 90f
 internal fun RowArrowButton(
     direction: RowArrowDirection,
     enabled: Boolean,
-    takesClicks: Boolean,
     hovered: Boolean,
-    onClick: () -> Unit,
+    interactionSource: MutableInteractionSource,
     modifier: Modifier = Modifier,
     size: Dp = ROW_ARROW_SIZE,
     alpha: () -> Float = { 1f },
@@ -78,8 +68,6 @@ internal fun RowArrowButton(
     val colorScheme = MaterialTheme.colorScheme
     val inverseSurface = colorScheme.inverseSurface
     val inverseOnSurface = colorScheme.inverseOnSurface
-    val interactionSource = remember { MutableInteractionSource() }
-    val currentOnClick = rememberUpdatedState(onClick)
     val rippleIndication = ripple(color = inverseOnSurface)
     val forwardTurn = if (LocalLayoutDirection.current == LayoutDirection.Ltr) {
         -ROW_ARROW_QUARTER_TURN
@@ -109,8 +97,7 @@ internal fun RowArrowButton(
                 .shadow(elevation = ROW_ARROW_ELEVATION, shape = CircleShape)
                 .clip(CircleShape)
                 .drawBehind { drawRect(inverseSurface) }
-                .then(if (enabled) Modifier.indication(interactionSource, rippleIndication) else Modifier)
-                .rowArrowClick(enabled, takesClicks, interactionSource, currentOnClick),
+                .then(if (enabled) Modifier.indication(interactionSource, rippleIndication) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -138,42 +125,6 @@ private fun RowArrowHoverEffect(
             } finally {
                 interactionSource.emit(HoverInteraction.Exit(enter))
             }
-        }
-    }
-}
-
-private fun Modifier.rowArrowClick(
-    enabled: Boolean,
-    takesClicks: Boolean,
-    interactionSource: MutableInteractionSource,
-    currentOnClick: State<() -> Unit>,
-): Modifier = if (!takesClicks) {
-    this
-} else {
-    pointerInput(enabled, interactionSource) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            if (down.type != PointerType.Mouse) return@awaitEachGesture
-            down.consume()
-            val press = if (enabled) PressInteraction.Press(down.position) else null
-            if (press != null) interactionSource.tryEmit(press)
-            var released = false
-            try {
-                val up = waitForUpOrCancellation()
-                if (up != null) {
-                    up.consume()
-                    released = true
-                }
-            } finally {
-                if (press != null) {
-                    if (released) {
-                        interactionSource.tryEmit(PressInteraction.Release(press))
-                    } else {
-                        interactionSource.tryEmit(PressInteraction.Cancel(press))
-                    }
-                }
-            }
-            if (released && enabled) currentOnClick.value()
         }
     }
 }
