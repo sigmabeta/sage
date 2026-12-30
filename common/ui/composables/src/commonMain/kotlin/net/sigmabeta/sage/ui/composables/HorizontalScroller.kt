@@ -133,8 +133,10 @@ fun HorizontalScroller(
             val layoutInfo = listState.layoutInfo
             val width = layoutInfo.viewportSize.width.toFloat()
             if (width > 0f) {
+                // Item offsets start after the leading content padding; the width includes it.
                 val cards = layoutInfo.visibleItemsInfo.map { item ->
-                    RowArrowCard(item.offset.toFloat(), (item.offset + item.size).toFloat())
+                    val start = item.offset - layoutInfo.viewportStartOffset
+                    RowArrowCard(start.toFloat(), (start + item.size).toFloat())
                 }
                 val delta = rowArrowDistance(direction, width, clearInsetPx, cards)
                 if (delta != 0f) {
