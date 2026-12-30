@@ -53,8 +53,8 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   priming call may ask for less than a burst. After that it
   renders one burst at a time, the size Oboe reports, while the ring
   holds no more than its target: 10 ms of audio or 4 bursts, whichever is more. Otherwise it parks for
-  half a burst, between 0.25 and 2 ms, and checks again. The ring holds 8192 frames, so the target
-  always fits.
+  half a burst, between 0.25 and 2 ms, and checks again. It never renders frames the ring has no
+  room for, so every rendered frame is played unless a flush or a stop drops it.
 - **The clock.** `framesPlayed` is the stream's `getFramesRead()` plus the frames read by earlier
   streams: the frames the stream has consumed, not the frames the speaker has finished. Oboe counts
   what its mixer or DSP took, which runs ahead of the speaker by roughly the output latency. It is
@@ -95,7 +95,7 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   stream opens, `streamFacts` reports the requested modes and channel count.
 - **Channels.** Oboe opens the stream with the requested channel count and may convert it for the
   device; a stream that comes back with another count fails to open. The ring holds 16 384 samples
-  (8192 stereo frames) and always moves whole frames.
+  (8192 stereo frames), of which the target takes at most all, and always moves whole frames.
 - **Pause, resume and flush.** Each is a request the render thread applies, so every native call
   stays on it; the caller waits for it, at most 1 s. `pause()` pauses the Oboe stream; the ring and
   the device keep their audio, the renderer is not called and the clock freezes. Where the stream goes
@@ -104,7 +104,9 @@ The Android native code (the Oboe stream, the ring and the JNI functions) is in
   wins: with a mixer period of over about 90 ms, the last frames may still count after that. A stream
   error ends that wait. `resume()` refills
   the ring to its target, then restarts the stream. `flush()` discards the ring (the audio callback
-  skips to the newest frame) and, while playing, refills it at once; the few milliseconds already in
+  skips to the newest frame) and, while playing, refills it at once; what it dropped is free again
+  right away, unless the callback is copying from the ring at that moment, when the refill waits for it
+  (microseconds, 20 ms at most). The few milliseconds already in
   the device's own buffer still play and are counted, because the device does play them. Oboe's own
   flush is not used, since AAudio counts flushed frames as read and the clock would jump.
 - **Errors.** Oboe's error callback runs on Oboe's own thread and only records the error; the render
@@ -249,4 +251,8 @@ output.stop()
   raises `underrunFrames`, and the silence while a flush refills the ring raises neither; and check a steady
   renderer raises neither, and warns of nothing, across a start and 20 quick resumes, with and without
   latency tuning.
+  `AndroidAudioFlushDeviceTest` (instrumented too) checks that a flushed ring takes a full load again with
+  no callback running, and, in stereo with and without latency tuning, that no rendered frame is lost and
+  the renderer isn't called ahead of the stream after flushes while playing, while paused and in quick
+  succession. A phone with bursts of over 1024 frames is the one that tests this hardest.
   A real unplug (headphones, Bluetooth) is a manual check.

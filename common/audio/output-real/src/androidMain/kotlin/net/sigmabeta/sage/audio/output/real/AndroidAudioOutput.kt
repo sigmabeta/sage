@@ -111,6 +111,10 @@ class AndroidAudioOutput(
     internal val nativeCallerThreads: Set<String>
         get() = synchronized(nativeCallers) { nativeCallers.toSet() }
 
+    /** Test hook: frames the live stream's renderer produced and the ring then had no room for. */
+    internal val framesNotQueued: Long
+        get() = synchronized(stateLock) { activeStream }?.framesNotQueued ?: 0L
+
     override val framesPlayed: Long
         get() = synchronized(stateLock) { baseFramesPlayed + (activeStream?.framesRead ?: 0L) }
 
@@ -369,18 +373,34 @@ class AndroidAudioOutput(
 
         /**
          * Fills the ring to exactly [target] frames, so the stream's next callbacks play rendered
-         * audio rather than underrun silence: before it starts, on a resume and after a flush.
+         * audio rather than underrun silence: before it starts, on a resume and after a flush. Renders
+         * nothing the ring has no room for; if the room doesn't come, [run] fills the rest later.
          */
         fun prime() {
             var queued = stream.native { nativeQueuedFrames(handle) }
             stream.silence.restarted(primingFrames = target - queued)
             while (queued < target && stream.running) {
-                val added = renderInto(minOf(burst, target - queued))
-                // Cannot happen with one writer and target <= capacity; stops a spin if it ever does.
-                if (added == 0) break
-                queued += added
+                val frames = minOf(burst, target - queued)
+                if (!awaitRoom(frames)) break
+                renderInto(frames)
+                queued += frames
             }
         }
+
+        /**
+         * Waits, at most [ROOM_TIMEOUT_NANOS], until the ring has room for [frames] frames, and returns
+         * whether it has. It nearly always does at once: only a callback that was copying when a flush
+         * dropped its audio holds the room back, until it has copied. A stop ends the wait.
+         */
+        private fun awaitRoom(frames: Int): Boolean {
+            val deadline = System.nanoTime() + ROOM_TIMEOUT_NANOS
+            while (stream.running && !hasRoom(frames) && System.nanoTime() - deadline < 0) {
+                LockSupport.parkNanos(ROOM_WAIT_NANOS)
+            }
+            return stream.running && hasRoom(frames)
+        }
+
+        private fun hasRoom(frames: Int): Boolean = stream.native { nativeFreeFrames(handle) } >= frames
 
         /**
          * Tops the ring up a burst at a time and publishes the frames read until the stream stops or
@@ -393,7 +413,7 @@ class AndroidAudioOutput(
                 applyRequests()
                 if (stream.pauseApplied) {
                     LockSupport.parkNanos(PAUSED_WAIT_NANOS)
-                } else if (stream.native { nativeQueuedFrames(handle) } + burst <= target) {
+                } else if (stream.native { nativeQueuedFrames(handle) } + burst <= target && hasRoom(burst)) {
                     renderInto(burst)
                 } else {
                     LockSupport.parkNanos(waitNanos)
@@ -462,16 +482,17 @@ class AndroidAudioOutput(
         private fun underruns(): Long = stream.native { nativeUnderrunFrames(handle) }
 
         /**
-         * Renders [frames] frames (silence after a short render) and writes them. Only this thread
-         * writes, and callers keep queued + frames <= target <= capacity, so they all fit.
+         * Renders [frames] frames (silence after a short render) and writes them. Callers check
+         * [hasRoom] first; only this thread writes, so the room is still there and they all fit.
          */
-        private fun renderInto(frames: Int): Int {
+        private fun renderInto(frames: Int) {
             inRenderer = true
             val written = renderer.render(buffer, frames).coerceIn(0, frames)
             inRenderer = false
             stream.silence.rendered(frames, written)
             if (written < frames) buffer.fill(SILENCE, written * channels, frames * channels)
-            return stream.native { nativeWrite(handle, buffer, frames) }
+            val queued = stream.native { nativeWrite(handle, buffer, frames) }
+            stream.framesNotQueued += frames - queued
         }
     }
 
@@ -558,6 +579,10 @@ class AndroidAudioOutput(
         @Volatile
         var framesRead = 0L
 
+        /** Render-thread written: rendered frames that did not fit in the ring, which must stay `0`. */
+        @Volatile
+        var framesNotQueued = 0L
+
         /** What the platform granted, once the stream has opened; the latency is [latencyMillis]. */
         @Volatile
         var granted: AudioStreamFacts? = null
@@ -634,6 +659,8 @@ class AndroidAudioOutput(
         const val MIN_WAIT_NANOS = 250_000L
         const val MAX_WAIT_NANOS = 2_000_000L
         const val PAUSED_WAIT_NANOS = 5_000_000L
+        const val ROOM_WAIT_NANOS = 100_000L
+        const val ROOM_TIMEOUT_NANOS = 20_000_000L
         const val FACTS_REFRESH_NANOS = 250_000_000L
 
         // The layout and codes of nativeOpen's config and nativeStreamFacts, shared with audio_engine.h.

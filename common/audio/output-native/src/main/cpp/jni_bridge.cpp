@@ -117,6 +117,13 @@ Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeQueuedFrames(JNIEnv 
 }
 
 JNIEXPORT jint JNICALL
+Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeFreeFrames(JNIEnv * /*env*/, jobject /*thiz*/,
+                                                                      jlong handle) {
+    AudioEngine *engine = engineFrom(handle);
+    return static_cast<jint>(engine->ring().space() / static_cast<size_t>(engine->channelCount()));
+}
+
+JNIEXPORT jint JNICALL
 Java_net_sigmabeta_sage_audio_output_real_NativeAudio_nativeRingCapacity(JNIEnv * /*env*/, jobject /*thiz*/,
                                                                         jlong handle) {
     return static_cast<jint>(AudioEngine::Ring::kCapacity / static_cast<size_t>(engineFrom(handle)->channelCount()));

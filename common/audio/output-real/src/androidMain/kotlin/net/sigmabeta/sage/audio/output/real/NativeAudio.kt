@@ -43,6 +43,13 @@ internal object NativeAudio {
     /** Frames in the ring that the stream has not read or dropped yet. */
     external fun nativeQueuedFrames(handle: Long): Int
 
+    /**
+     * How many frames [nativeWrite] can take now; until the next write it only grows. That is all the
+     * ring doesn't have queued, except for an instant after a [nativeFlush] that met the stream's
+     * callback copying: what it dropped then stays in use until the callback is done.
+     */
+    external fun nativeFreeFrames(handle: Long): Int
+
     /** How many frames the ring holds at this stream's channel count. */
     external fun nativeRingCapacity(handle: Long): Int
 
