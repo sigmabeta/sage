@@ -20,12 +20,14 @@ internal fun bookCounts(books: Int, pages: Int) = listOf(
     LibraryScanCount(BookStringId.PAGES_FOUND, pages),
 )
 
-internal fun scanning(seconds: Int = 1) = LibraryScanStatus.Scanning(seconds, bookCounts(books = 3, pages = 25))
+internal fun scanning(seconds: Int = 1, scanId: Long = 1L) =
+    LibraryScanStatus.Scanning(scanId, seconds, bookCounts(books = 3, pages = 25))
 
-internal fun complete(seconds: Int = 60) = LibraryScanStatus.Complete(seconds, bookCounts(books = 10, pages = 200))
+internal fun complete(seconds: Int = 60, scanId: Long = 1L) =
+    LibraryScanStatus.Complete(scanId, seconds, bookCounts(books = 10, pages = 200))
 
-internal fun added(name: String, id: Long = 1L, pages: Int = 1, imageUrl: String? = null) = LibraryScanEvent.Changed(
-    LibraryScanChange(LibraryScanChangeKind.ADDED, name, entryId = id, itemCount = pages, imageUrl = imageUrl),
-)
+internal fun added(name: String, id: Long = 1L, scanId: Long = 1L) =
+    LibraryScanEvent.Changed(scanId, LibraryScanChange(LibraryScanChangeKind.ADDED, name, entryId = id))
 
-internal fun removed(name: String) = LibraryScanEvent.Changed(LibraryScanChange(LibraryScanChangeKind.REMOVED, name))
+internal fun removed(name: String) =
+    LibraryScanEvent.Changed(scanId = 1L, LibraryScanChange(LibraryScanChangeKind.REMOVED, name))

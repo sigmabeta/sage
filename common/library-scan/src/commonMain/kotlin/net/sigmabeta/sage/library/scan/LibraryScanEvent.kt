@@ -2,14 +2,17 @@ package net.sigmabeta.sage.library.scan
 
 /** Something that happened during a scan. */
 sealed interface LibraryScanEvent {
+    /** Which scan it happened in: the `scanId` of its [LibraryScanStatus]. */
+    val scanId: Long
+
     /** The scan has reached the folder with this display name. */
-    data class FolderStarted(val name: String) : LibraryScanEvent
+    data class FolderStarted(override val scanId: Long, val name: String) : LibraryScanEvent
 
     /** The scan is reading the file with this display name. Send one per file; what shows them limits how often. */
-    data class FileStarted(val name: String) : LibraryScanEvent
+    data class FileStarted(override val scanId: Long, val name: String) : LibraryScanEvent
 
     /** The scan changed an entry of the library. */
-    data class Changed(val change: LibraryScanChange) : LibraryScanEvent
+    data class Changed(override val scanId: Long, val change: LibraryScanChange) : LibraryScanEvent
 }
 
 enum class LibraryScanChangeKind { ADDED, UPDATED, REMOVED }

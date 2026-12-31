@@ -27,9 +27,10 @@ class BookScanner(private val importer: BookImporter) : LibraryScanner {
         val counts = listOf(LibraryScanCount(AppStringId.BOOKS_FOUND, state.books))
         when (state.step) {
             Step.IDLE -> LibraryScanStatus.Idle
-            Step.READING -> LibraryScanStatus.Scanning(state.seconds, counts)
-            Step.DONE -> LibraryScanStatus.Complete(state.seconds, counts)
-            Step.BROKEN -> LibraryScanStatus.Failed(LibraryScanFailure.AtPath(state.path), state.seconds, counts)
+            Step.READING -> LibraryScanStatus.Scanning(state.scanId, state.seconds, counts)
+            Step.DONE -> LibraryScanStatus.Complete(state.scanId, state.seconds, counts)
+            Step.BROKEN ->
+                LibraryScanStatus.Failed(state.scanId, LibraryScanFailure.AtPath(state.path), state.seconds, counts)
         }
     }
     override val events = importer.log.map { it.toScanEvent() }
@@ -40,8 +41,15 @@ class BookScanner(private val importer: BookImporter) : LibraryScanner {
 
 ## Behaviour
 
-- **A new scan starts clean.** The first `Scanning` after any other status drops the previous scan's changes, file and
-  folder. Report it before the scan's first event, or that event is dropped too.
+- **The app numbers its scans.** Every status but `Idle`, and every event, carries a `scanId`: the same throughout one
+  scan, and larger in each later one, from 1. A larger id drops the previous scan's changes, file and folder; nothing
+  else does. A smaller one is ignored.
+- **One scan at a time.** The app must not run two at once: the later one's end can go unseen, and a screen then stays on
+  "Scanning". The shared screens call `startScan()` without checking for a running scan, so a request during one runs
+  another afterwards, or restarts it. It can't be dropped, as the running scan may not know of a folder just added.
+- **A second scan may go unseen.** A flow of statuses can skip `Scanning` when a scan is short. The ids still keep its
+  changes apart from the first scan's.
+- **A failure may be passing.** After `Failed`, a `Scanning` with the same id goes on with what the scan had found.
 - **A finished scan keeps its changes** until the next one starts.
 - **A failure shows the time and counts it is given.** Pass the last ones reached; the defaults are zero and none.
 - **Changes are never lost to the interval.** Each emission has all of them, oldest first.

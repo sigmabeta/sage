@@ -34,8 +34,9 @@ class AppFolderPickerViewModel(
     folders: LibraryFolderSource,
     scanner: LibraryScanner,
     lister: FolderLister,
+    dispatchers: SageDispatchers,
     volumes: StorageVolumeProvider,
-) : FolderPickerViewModel(strings, folders, scanner, lister, volumes) {
+) : FolderPickerViewModel(strings, folders, scanner, lister, dispatchers, volumes) {
     override fun onFolderAdded(path: String) = telemetry.folderAdded()
 }
 
@@ -61,12 +62,15 @@ change's caption (`LibraryScanPresentation.captionOf`).
 ## Behaviour
 
 - **An overlapping folder is refused** with a snackbar that names the folder already in the library.
+- **A folder that has gone** by the time it is added is shown as unreadable. Nothing is added and no scan starts.
 - **Up from a volume** goes to the list of volumes when there are several. With one, its root is the top.
 - **An unreadable folder** shows an error and a way back to the default folder. Android refuses the parents of shared
   storage to every app.
 - **The scan status screen** updates its progress twice a second and its list of changes once a second.
 - **The Home card** is hidden without a scan. A tap puts away one that has ended, through `LibraryScanner.clearScan()`.
-- **Listing a folder blocks** the main thread, as it reads the folder and counts what its subfolders hold.
+- **Folders are listed off the main thread.** The open folder stays on screen until the next is ready, and the last tap
+  wins. "Add this folder" does nothing while another folder is opening. Adding and removing a folder do their own small
+  reads and writes on the main thread.
 
 ## Module facts
 
@@ -74,7 +78,8 @@ change's caption (`LibraryScanPresentation.captionOf`).
 - **Targets:** Android + JVM; JS when built with `-Psage.js`, so that an app with a browser target compiles. A browser
   has no local folders to pick.
 - **Source sets:** `commonMain`, `androidMain`, `jvmMain`, `jsMain`, `commonTest`
-- **SAGE/module dependencies:** `:common:appcomm`, `:common:home-modules`, `:common:library-folders`,
+- **SAGE/module dependencies:** `:common:appcomm`, `:common:coroutines`, `:common:home-modules`,
+  `:common:library-folders`,
   `:common:library-scan`, `:common:list`, `:common:ui:components`, `:common:ui:icons-api`, `:common:ui:strings` (all
   `api`: in public signatures)
 - **Libraries:** `okio` (`api`: `OkioFolderLister` takes a `FileSystem`)

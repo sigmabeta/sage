@@ -6,11 +6,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.library.LibraryLocationInfo
 import net.sigmabeta.sage.testing.FakeLibraryFolderSource
 import net.sigmabeta.sage.testing.FakeLibraryScanner
 import net.sigmabeta.sage.testing.FakeStringProvider
 import net.sigmabeta.sage.testing.setUpMainDispatcher
+import net.sigmabeta.sage.testing.single
 import net.sigmabeta.sage.testing.tearDownMainDispatcher
 import net.sigmabeta.sage.ui.SageLibraryStringId
 import kotlin.test.AfterTest
@@ -45,7 +47,7 @@ class FolderPickerOverlapTest {
         val vm = newViewModel(defaultPath = "/books/Atlases", source = source, scanner = scanner)
         vm.state.first { it.currentPath == "/books/Atlases" }
 
-        val event = collectAndDispatch(vm, FolderPickerAction.AddThisFolderClicked)
+        val event = collectAndDispatch(vm, FolderPickerAction.AddThisFolderClicked("/books/Atlases"))
 
         assertTrue(event is SageEvent.ShowSnackbar, "the refusal must be visible: $event")
         // The message is a resource, not prose: the id plus the existing root's display name.
@@ -63,7 +65,7 @@ class FolderPickerOverlapTest {
         val vm = newViewModel(defaultPath = "/books", source = source, scanner = scanner)
         vm.state.first { it.currentPath == "/books" }
 
-        val event = collectAndDispatch(vm, FolderPickerAction.AddThisFolderClicked)
+        val event = collectAndDispatch(vm, FolderPickerAction.AddThisFolderClicked("/books"))
 
         assertTrue(event is SageEvent.ShowSnackbar, "the duplicate must be visible: $event")
         assertTrue(source.addedLocations.isEmpty())
@@ -79,7 +81,7 @@ class FolderPickerOverlapTest {
         val vm = newViewModel(defaultPath = "/books", source = source, scanner = scanner)
         vm.state.first { it.currentPath == "/books" }
 
-        val event = collectAndDispatch(vm, FolderPickerAction.AddThisFolderClicked)
+        val event = collectAndDispatch(vm, FolderPickerAction.AddThisFolderClicked("/books"))
 
         assertTrue(event is SageEvent.ShowSnackbar, "the refusal must be visible: $event")
         assertTrue(source.addedLocations.isEmpty())
@@ -95,6 +97,7 @@ class FolderPickerOverlapTest {
     ) = FolderPickerViewModel(
         defaultPath = defaultPath,
         folderLister = EmptyFolderLister,
+        dispatchers = SageDispatchers.single(),
         storageVolumes = { emptyList() },
         folderSource = source,
         scanner = scanner,

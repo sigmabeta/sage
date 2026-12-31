@@ -18,11 +18,15 @@ Package: `net.sigmabeta.sage.ui.library`.
 ## File access on Android
 
 The folder picker reads plain paths, so the app needs All Files Access from API 30 and the older read permission below
-that. Its manifest declares both; Google Play asks an app to justify the first.
+that. Its manifest declares both; Google Play asks an app to justify the first. API 29 needs the flag on `application`
+too: without it, an app that targets a later API gets the permission and still can't list shared storage. Other API
+levels ignore the flag.
 
 ```xml
 <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+
+<application android:requestLegacyExternalStorage="true">
 ```
 
 | The user | What happens |
@@ -40,6 +44,9 @@ A desktop shows `content` at once. A browser shows nothing.
 - **Targets:** Android + JVM; JS when built with `-Psage.js`
 - **SAGE/module dependencies:** `:common:library-screens`, `:common:ui:composables` (both `api`)
 - **Tests:** `./gradlew :common:ui:library-composables:jvmTest` drives the screens, the card and the prompt.
-  `StorageAccessGateDeviceTest` answers the system's own request on a device. It skips when the test app has access
-  already; uninstall that to run it again.
+- **Device tests:** `common/ui/library-composables/scripts/storage-access-device-test.sh` answers the system's own
+  request on the attached device or emulator, and lists shared storage after the grant. Run it on API 28, 29 and 30 or
+  later, which all ask differently. `connectedAndroidDeviceTest` is no substitute: Gradle installs the app with every
+  runtime permission granted, so below API 30 the specs skip. The script installs it without them, afresh for each
+  spec, and counts a skipped spec as a failure.
 - **Screenshots:** `:common:ui:library-composables:screenshot`

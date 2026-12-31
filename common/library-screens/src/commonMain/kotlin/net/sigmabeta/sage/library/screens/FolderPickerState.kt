@@ -5,10 +5,12 @@ import net.sigmabeta.sage.components.CtaListModel
 import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.components.ListModel
+import net.sigmabeta.sage.components.LoadingType
 import net.sigmabeta.sage.components.SingleTextListModel
 import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.list.ListState
+import net.sigmabeta.sage.list.loadingRows
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.SageLibraryStringId
 import net.sigmabeta.sage.ui.StringProvider
@@ -26,8 +28,8 @@ data class FolderPickerEntry(
 )
 
 /**
- * Pure renderer for the in-app folder picker. [currentPath] is null only briefly at construction
- * before the view model resolves the per-OS default; [entries] holds the subfolders shown in the
+ * Pure renderer for the in-app folder picker. [currentPath] is null until the first folder has
+ * been listed, and the screen shows placeholders; [entries] holds the subfolders shown in the
  * current directory, and [fileCount] is the count rolled up into a single aggregate row (files
  * aren't displayed individually per spec).
  *
@@ -59,8 +61,8 @@ data class FolderPickerState(
 
     override fun title(stringProvider: StringProvider) = TitleBarModel(
         // Show where the user is, not a static label. On the volume chooser there's no path, so
-        // name it "Storage"; [currentPath] is null only otherwise for the first frame before the
-        // view model resolves the default directory — fall back to the generic label then.
+        // name it "Storage"; [currentPath] is null only otherwise until the first folder has been
+        // listed — fall back to the generic label then.
         title = when {
             atVolumeList -> stringProvider.getString(SageLibraryStringId.FOLDER_PICKER_VOLUMES_TITLE)
             currentPath != null -> currentPath.middleEllipsize(MAX_TITLE_LENGTH)
@@ -80,6 +82,10 @@ data class FolderPickerState(
             volumes.forEach { add(volumeRow(it)) }
             return@buildList
         }
+        if (currentPath == null) {
+            addAll(loadingRows(operationName = "folderPicker.open", loadingType = LoadingType.SINGLE_TEXT))
+            return@buildList
+        }
         if (!readable) {
             // Nothing to enumerate: offer only the escapes and explain why. "Go up" is still
             // offered when there's a parent, for the case of an isolated unreadable folder under a
@@ -92,27 +98,27 @@ data class FolderPickerState(
             add(returnToDefaultCta(stringProvider))
             return@buildList
         }
-        add(addCta(stringProvider))
+        add(addCta(stringProvider, currentPath))
         if (parentPath != null || parentIsVolumeList) add(upCta(stringProvider))
-        add(toggleHiddenCta(stringProvider))
+        add(toggleHiddenCta(stringProvider, currentPath))
         add(cancelCta(stringProvider))
         entries.forEach { add(folderRow(stringProvider, it)) }
         if (fileCount > 0) add(aggregateFilesRow(stringProvider))
     }
 
-    private fun addCta(stringProvider: StringProvider) = CtaListModel(
+    private fun addCta(stringProvider: StringProvider, path: String) = CtaListModel(
         icon = Icon.Plus,
         name = stringProvider.getString(SageLibraryStringId.FOLDER_PICKER_CTA_ADD),
-        clickAction = FolderPickerAction.AddThisFolderClicked,
+        clickAction = FolderPickerAction.AddThisFolderClicked(path),
     )
 
     private fun upCta(stringProvider: StringProvider) = CtaListModel(
         icon = Icon.Back,
         name = stringProvider.getString(SageLibraryStringId.FOLDER_PICKER_CTA_UP),
-        clickAction = FolderPickerAction.NavigateUpClicked,
+        clickAction = FolderPickerAction.NavigateUpClicked(parentPath),
     )
 
-    private fun toggleHiddenCta(stringProvider: StringProvider) = CtaListModel(
+    private fun toggleHiddenCta(stringProvider: StringProvider, path: String) = CtaListModel(
         icon = if (showHidden) Icon.VisibilityOff else Icon.Visibility,
         name = stringProvider.getString(
             if (showHidden) {
@@ -121,7 +127,7 @@ data class FolderPickerState(
                 SageLibraryStringId.FOLDER_PICKER_CTA_SHOW_HIDDEN
             },
         ),
-        clickAction = FolderPickerAction.ToggleHiddenClicked,
+        clickAction = FolderPickerAction.ToggleHiddenClicked(path, showHidden = !showHidden),
     )
 
     private fun cancelCta(stringProvider: StringProvider) = CtaListModel(
@@ -134,7 +140,7 @@ data class FolderPickerState(
         stringProvider: StringProvider,
         entry: FolderPickerEntry,
     ) = LabelValueListModel(
-        dataId = entry.path.hashCode().toLong(),
+        dataId = folderRowId(entry.path),
         label = entry.name,
         value = folderValueText(stringProvider, entry.childFolderCount, entry.childFileCount),
         clickAction = FolderPickerAction.FolderClicked(entry.path),
@@ -143,7 +149,7 @@ data class FolderPickerState(
     // A storage volume in the chooser: its human-readable label plus its root path, so the user can
     // tell internal storage from an SD card. Tapping descends into the volume like any folder.
     private fun volumeRow(volume: StorageVolumeInfo) = LabelValueListModel(
-        dataId = volume.path.hashCode().toLong(),
+        dataId = folderRowId(volume.path),
         label = volume.label,
         value = volume.path,
         clickAction = FolderPickerAction.FolderClicked(volume.path),

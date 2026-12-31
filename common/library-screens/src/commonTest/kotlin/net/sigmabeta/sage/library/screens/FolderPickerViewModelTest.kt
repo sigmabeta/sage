@@ -6,10 +6,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.testing.FakeLibraryFolderSource
 import net.sigmabeta.sage.testing.FakeLibraryScanner
 import net.sigmabeta.sage.testing.FakeStringProvider
 import net.sigmabeta.sage.testing.setUpMainDispatcher
+import net.sigmabeta.sage.testing.single
 import net.sigmabeta.sage.testing.tearDownMainDispatcher
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -88,7 +90,7 @@ class FolderPickerViewModelTest {
         val vm = newViewModel(defaultPath = "/root/Books", lister = lister)
         vm.state.first { it.currentPath == "/root/Books" }
 
-        vm.sendAction(FolderPickerAction.NavigateUpClicked)
+        vm.sendAction(FolderPickerAction.NavigateUpClicked("/root"))
         val state = vm.state.first { it.currentPath == "/root" }
         assertEquals(listOf(FolderPickerEntry("Books", "/root/Books", 1, 2)), state.entries)
         assertEquals("/", state.parentPath)
@@ -102,7 +104,7 @@ class FolderPickerViewModelTest {
         val vm = newViewModel(defaultPath = "/", lister = lister)
         vm.state.first { it.currentPath == "/" }
 
-        vm.sendAction(FolderPickerAction.NavigateUpClicked)
+        vm.sendAction(FolderPickerAction.NavigateUpClicked(null))
         val state = vm.state.first()
         assertEquals("/", state.currentPath, "There's nowhere to ascend to from a root")
         assertEquals(null, state.parentPath)
@@ -132,13 +134,13 @@ class FolderPickerViewModelTest {
         assertEquals(false, visible.showHidden)
         assertEquals(listOf("Books"), visible.entries.map { it.name })
 
-        vm.sendAction(FolderPickerAction.ToggleHiddenClicked)
+        vm.sendAction(FolderPickerAction.ToggleHiddenClicked("/root", showHidden = true))
         val shown = vm.state.first { it.showHidden }
         assertEquals(listOf(".config", "Books"), shown.entries.map { it.name })
         assertEquals(3, shown.fileCount)
 
         // Toggling again hides the dotfiles once more.
-        vm.sendAction(FolderPickerAction.ToggleHiddenClicked)
+        vm.sendAction(FolderPickerAction.ToggleHiddenClicked("/root", showHidden = false))
         val hiddenAgain = vm.state.first { !it.showHidden }
         assertEquals(listOf("Books"), hiddenAgain.entries.map { it.name })
     }
@@ -155,7 +157,7 @@ class FolderPickerViewModelTest {
         )
         vm.state.first { it.currentPath == "/root/Books" }
 
-        val event = collectAndDispatch(vm, FolderPickerAction.AddThisFolderClicked)
+        val event = collectAndDispatch(vm, FolderPickerAction.AddThisFolderClicked("/root/Books"))
         assertEquals(listOf("/root/Books"), source.addedLocations)
         assertEquals(1, scanner.startCount)
         assertEquals(LibraryScreenEvent.OpenScanStatus, event)
@@ -170,6 +172,7 @@ class FolderPickerViewModelTest {
             folderSource = source,
             scanner = FakeLibraryScanner(),
             folderLister = FakeFolderLister(emptyMap()),
+            dispatchers = SageDispatchers.single(),
             defaultPath = "/root/Books",
         ) {
             override fun onFolderAdded(path: String) {
@@ -177,7 +180,7 @@ class FolderPickerViewModelTest {
             }
         }
 
-        vm.sendAction(FolderPickerAction.AddThisFolderClicked)
+        vm.sendAction(FolderPickerAction.AddThisFolderClicked("/root/Books"))
 
         assertEquals(listOf("/root/Books" to listOf("/root/Books")), heard)
     }
@@ -222,7 +225,7 @@ class FolderPickerViewModelTest {
         vm.state.first { it.currentPath == "/storage/emulated/0" }
 
         // Ascend into the unreadable parent, then use the escape CTA to return to the default.
-        vm.sendAction(FolderPickerAction.NavigateUpClicked)
+        vm.sendAction(FolderPickerAction.NavigateUpClicked("/storage/emulated"))
         vm.state.first { it.currentPath == "/storage/emulated" && !it.readable }
 
         vm.sendAction(FolderPickerAction.ReturnToDefaultClicked)
@@ -270,7 +273,7 @@ class FolderPickerViewModelTest {
         assertTrue(atRoot.parentIsVolumeList, "The volume root's 'up' is the chooser, not /storage/emulated")
         assertEquals(null, atRoot.parentPath, "The unreadable filesystem parent must not be exposed")
 
-        vm.sendAction(FolderPickerAction.NavigateUpClicked)
+        vm.sendAction(FolderPickerAction.NavigateUpClicked(null))
         val chooser = vm.state.first { it.atVolumeList && it.currentPath == null }
         assertEquals(volumes, chooser.volumes)
     }
@@ -315,7 +318,7 @@ class FolderPickerViewModelTest {
         assertEquals(false, atRoot.parentIsVolumeList)
         assertEquals(null, atRoot.parentPath, "A single volume root has nowhere to ascend to")
 
-        vm.sendAction(FolderPickerAction.NavigateUpClicked)
+        vm.sendAction(FolderPickerAction.NavigateUpClicked(null))
         val state = vm.state.first()
         assertEquals("/storage/emulated/0", state.currentPath, "Up is a no-op at a lone volume root")
         assertEquals(false, state.atVolumeList)
@@ -345,6 +348,7 @@ class FolderPickerViewModelTest {
     ) = FolderPickerViewModel(
         defaultPath = defaultPath,
         folderLister = lister,
+        dispatchers = SageDispatchers.single(),
         storageVolumes = { volumes },
         folderSource = source,
         scanner = scanner,
