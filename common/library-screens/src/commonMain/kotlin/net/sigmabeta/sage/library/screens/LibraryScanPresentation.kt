@@ -1,0 +1,30 @@
+package net.sigmabeta.sage.library.screens
+
+import net.sigmabeta.sage.library.scan.LibraryScanChange
+import net.sigmabeta.sage.library.scan.LibraryScanChangeKind
+import net.sigmabeta.sage.ui.Icon
+import net.sigmabeta.sage.ui.SageLibraryStringId
+import net.sigmabeta.sage.ui.StringProvider
+
+/**
+ * How an app's scan looks. Give the scan status screen and the Home card the same one.
+ *
+ * @property idleIcon Shown over "No scan in progress".
+ * @property entryIcon Stands in for the picture of a changed entry.
+ * @property captionOf The line under a changed entry's name. By default it says what happened to the entry: "Added".
+ */
+data class LibraryScanPresentation(
+    val idleIcon: Icon = Icon.Library,
+    val entryIcon: Icon = Icon.Library,
+    val captionOf: (LibraryScanChange, StringProvider) -> String = ::kindCaption,
+)
+
+/** The word for what happened to an entry, for an app that builds its own caption with it. */
+fun LibraryScanChangeKind.stringId(): SageLibraryStringId = when (this) {
+    LibraryScanChangeKind.ADDED -> SageLibraryStringId.SCAN_CHANGE_ADDED
+    LibraryScanChangeKind.UPDATED -> SageLibraryStringId.SCAN_CHANGE_UPDATED
+    LibraryScanChangeKind.REMOVED -> SageLibraryStringId.SCAN_CHANGE_REMOVED
+}
+
+private fun kindCaption(change: LibraryScanChange, stringProvider: StringProvider): String =
+    stringProvider.getString(change.kind.stringId())
