@@ -57,10 +57,11 @@ class ViewerChromeUiTest {
         }
     }
 
-    private class HomeTab : ShellTab(
-        navItem = ShellNavItem(key = "home", label = "Home", icon = { Box(Modifier.size(24.dp)) }),
-        root = HomeRoot,
-    )
+    private class HomeTab :
+        ShellTab(
+            navItem = ShellNavItem(key = "home", label = "Home", icon = { Box(Modifier.size(24.dp)) }),
+            root = HomeRoot,
+        )
 
     private fun ComposeUiTest.openViewer() {
         val tabs = listOf(HomeTab())

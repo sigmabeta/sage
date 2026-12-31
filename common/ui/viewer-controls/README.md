@@ -1,0 +1,116 @@
+# `:common:ui:viewer-controls`
+
+> The controls of a full-screen document viewer over `:common:ui:page-strip`: Turn buttons, app bars
+> that hide by themselves and come back on a tap, keeping the screen on, the keys, and the error page
+> with Retry.
+
+It works over a `PageStrip` (one document) and a `DocumentStrip` (several). What is being read, which
+document comes next and every text are the app's.
+
+## Contents
+
+| File | What it is |
+| --- | --- |
+| `ViewerControls.kt` | `ViewerControls`: when the bars and the buttons hide and come back, and when the screen is kept on. No Compose; the time is injected. Also its `ViewerControlsState` and `ViewerTimings`. |
+| `ViewerAction.kt` | What the composables send: `ScreenTapped`, `TurnButtonTapped`, `TurnKeyPressed`, `ZoomChanged`. |
+| `UiChromeVisibility.kt` | Whether the app's bars are shown, kept on the event bus: one per app. |
+| `ViewerChrome.kt` | `ViewerChrome(visible)`: hides the shell's bars, and Android's system bars, for the viewer's screen. |
+| `ViewerSurface.kt` | The black background and the keys. |
+| `ViewerStrips.kt` | `ViewerPageStrip` and `ViewerDocumentStrip`: a strip with its Turn buttons. |
+| `TurnButtonOptions.kt` | The buttons' test tags and accessibility descriptions. |
+| `ViewerError.kt` | A document that could not be opened: the app's message, Retry, and room for more buttons. |
+
+## Behaviour
+
+- **Bars.** They hide 1.5 s after the viewer is shown. A tap on the document shows them for another
+  1.5 s; a tap while they are shown does nothing more. Turns never show them.
+- **Turn buttons.** They fade 1 s after the bars hide. The bars coming back, a Turn (by button, key or
+  pedal) and the end of a zoom show them again. A strip reports its zoom when it is first shown, so on
+  opening they fade 1 s after that. A faded button still Turns. A button that can Turn no further is
+  faint and disabled, and there are no buttons while the strip is zoomed.
+- **Taps and drags.** A button answers taps only: a drag that starts on it moves the strip, and two quick
+  taps Turn twice without zooming.
+- **Keys.** Left/Right and PageUp/PageDown Turn; Back and Escape are sent as `SageAction.DeviceBack`.
+- **Screen.** While the viewer is shown and the app's setting is on, it holds the `:common:wakelocks`
+  lock, and asks again at each tap, Turn and zoom. It lets go when it is paused (the app goes to the
+  background), closed, or covered by another route, and when the setting is turned off. The desktop
+  has nothing to hold: bind `NoopWakeLockManager`.
+
+## Using it
+
+Once per app, on the main thread:
+
+```kotlin
+val bars = UiChromeVisibility(eventDispatcher).also(eventDispatcher::addEventSink)
+```
+
+The shell's host reports each route (`onRouteChanged` of `SageTabShell`) as
+`SageEvent.NavigateSuccessTo(route)`. That is how a viewer knows at once that it has closed, and how the
+bars come back for the next screen.
+
+The view model owns the controls. It is an `EventSink` between Resume and Pause:
+
+```kotlin
+private val controls = ViewerControls(
+    scope = viewModelScope,
+    dispatchers = dispatchers,
+    wakeLockManager = wakeLockManager,
+    keepScreenOn = generalSettingsManager.getKeepScreenOn(),
+    sendEvent = eventDispatcher.sendEvent,
+    ownsRoute = { it == myRoute },
+)
+val controlsState = controls.state
+
+// On main: handleAction(action) calls controls.handleAction(action), and so for events.
+override fun onCleared() = controls.close()
+```
+
+The screen:
+
+```kotlin
+val barsVisible by bars.visible.collectAsState()
+ViewerChrome(visible = barsVisible)
+
+ViewerSurface(actionSink = viewModel) {
+    val decoder = rememberDocumentRegionDecoder(source, config)
+    if (decoder is DecoderState.Failed) {
+        ViewerError(decoder, message = MyStringId.CANT_OPEN.text(), retryLabel = MyStringId.RETRY.text())
+    } else {
+        ViewerPageStrip(
+            state = rememberPageStripState(initialPage, onFocusedPageChange),
+            decoder = decoder.decoderOrNull,
+            controls = controlsState,
+            actionSink = viewModel,
+            scrollFreelyInPortrait = state.scrollFreely,
+            pageDescription = { page -> … },
+            turnButtons = TurnButtonOptions(
+                previousDescription = MyStringId.PREVIOUS_PAGE.text(),
+                nextDescription = MyStringId.NEXT_PAGE.text(),
+            ),
+        )
+    }
+}
+```
+
+- Send `SageAction.Resume` and `Pause` with `ScreenLifecycleEffect` from `:common:ui:voyager`.
+- An app whose navigation already answers `ShowUiChrome` and `HideUiChrome` with `SystemBarsBecameShown`
+  and `SystemBarsBecameHidden` keeps doing so, and doesn't need `UiChromeVisibility`.
+- In a `ViewerDocumentStrip`, a failed document's `placeholder` can be a `ViewerError` with
+  `controlsTakeFocus = false`, so the strip keeps the Turn keys, and `retryOnPageTap = false` when it has
+  more buttons than Retry.
+- Pass `ViewerTimings` to run a UI test's timers faster.
+
+## Module facts
+
+- **Plugins:** `sage.kmp`, `sage.compose.kmp`, `sage.compose.uitest`
+- **Targets:** Android + JVM, as `:common:ui:page-strip`
+- **Source sets:** `commonMain`; `androidMain` hides the system bars, which `jvmMain` doesn't have
+- **SAGE/module dependencies:** `:common:appcomm`, `:common:coroutines`, `:common:wakelocks`,
+  `:common:ui:page-strip` (`api`); `:common:ui:components`, `:common:ui:composables`,
+  `:common:ui:icons-real`, `:common:ui:list-screens`, `:common:ui:nav-scaffold`,
+  `:common:ui:tab-shell` (`implementation`)
+- **Tests:** in `commonTest`, on virtual time, `ViewerBarsTest`, `ViewerButtonsTest` and
+  `ViewerScreenOnTest` pin the rules of `ViewerControls`. In `jvmTest` (mirrored to
+  `androidDeviceTest`), `ViewerStripControlsUiTest` runs each spec over both strips, `ViewerErrorUiTest`
+  covers the error page and `ViewerChromeUiTest` the bars of the real `SageTabShell`. Hiding Android's
+  system bars has no test.
