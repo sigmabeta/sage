@@ -21,5 +21,6 @@ private fun keyPressOf(event: Event): KeyPress {
     return KeyPress(
         key = (raw.key as? String).orEmpty(),
         targetTag = if (target != null) target.tagName as? String else null,
+        isRepeat = raw.repeat == true,
     )
 }

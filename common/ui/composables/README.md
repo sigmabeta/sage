@@ -14,7 +14,9 @@ scaffold (those live in `:common:ui:list-screens`). It holds three things:
 
 The `ListModel` data types these renderers draw live, Compose-free, in `:common:ui:components`.
 Text comes from the app's `StringProvider` (see below); images load through Coil (this module
-depends on Coil and the `:common:ui:icons-real` implementation).
+depends on Coil and the `:common:ui:icons-real` implementation). A composable that builds its own Coil request
+passes the image's address through `platformImageModel` first, as `CrossfadeImage` does, so that a file path with
+a `#` or `?` in it still loads.
 
 ## Rendering a list
 

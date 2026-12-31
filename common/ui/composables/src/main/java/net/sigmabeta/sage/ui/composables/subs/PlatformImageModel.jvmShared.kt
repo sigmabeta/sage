@@ -10,7 +10,7 @@ import okio.Path.Companion.toPath
  * URLs and SAF `content://` URIs aren't absolute paths, so they pass through untouched for Coil's
  * own mappers.
  */
-internal actual fun platformImageModel(info: Any?): Any? =
+actual fun platformImageModel(info: Any?): Any? =
     if (info is String && info.isAbsoluteLocalPath()) info.toPath() else info
 
 private fun String.isAbsoluteLocalPath(): Boolean {
