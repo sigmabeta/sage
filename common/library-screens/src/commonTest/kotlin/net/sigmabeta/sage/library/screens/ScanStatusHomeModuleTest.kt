@@ -19,6 +19,7 @@ import net.sigmabeta.sage.library.scan.LibraryScanFailure
 import net.sigmabeta.sage.library.scan.LibraryScanStatus
 import net.sigmabeta.sage.testing.FakeLibraryScanner
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.ui.SageComponentStringId
 import net.sigmabeta.sage.ui.SageLibraryStringId
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -135,6 +136,43 @@ class ScanStatusHomeModuleTest {
     }
 
     @Test
+    fun `a running scan's card opens what the app chose, and says so`() =
+        moduleTest(openAction = ScanStatusAction.CardOpened) {
+            scanner.pushStatus(scanning())
+            tick()
+
+            assertEquals(ScanStatusAction.CardOpened, card().openAction)
+            assertEquals(
+                "${SageComponentStringId.ACCY_OCL_SINGLE_LINE}:${SageLibraryStringId.SCAN_STATUS_TITLE}",
+                card().clickLabel,
+            )
+            module.onAction(ScanStatusAction.CardOpened)
+            assertEquals(0, scanner.clearCount)
+        }
+
+    @Test
+    fun `a running scan's card does nothing when the app has nowhere to go`() = moduleTest {
+        scanner.pushStatus(scanning())
+        tick()
+
+        assertNull(card().openAction)
+        assertNull(card().clickLabel)
+    }
+
+    @Test
+    fun `a card that has ended is put away rather than opened, and says so`() =
+        moduleTest(openAction = ScanStatusAction.CardOpened) {
+            listOf(complete(), LibraryScanStatus.Failed(1L, failure = null)).forEach { ended ->
+                scanner.pushStatus(ended)
+                tick()
+
+                assertNull(card().openAction)
+                assertEquals(ScanStatusAction.CardDismissed, card().dismissAction)
+                assertEquals(SageLibraryStringId.SCAN_CARD_DISMISS.toString(), card().clickLabel)
+            }
+        }
+
+    @Test
     fun `other actions leave the scan alone`() = moduleTest {
         module.onAction(SageAction.Noop)
         module.onAction(ScanStatusAction.EntryClicked(1L))
@@ -189,6 +227,7 @@ class ScanStatusHomeModuleTest {
         refreshMillis: Long = REFRESH_MILLIS,
         entryAction: (Long) -> SageAction = ScanStatusAction::EntryClicked,
         presentation: LibraryScanPresentation = LibraryScanPresentation(),
+        openAction: SageAction? = null,
         block: Harness.() -> Unit,
     ) = runTest(UnconfinedTestDispatcher()) {
         val scanner = FakeLibraryScanner()
@@ -198,6 +237,7 @@ class ScanStatusHomeModuleTest {
             presentation = presentation,
             refreshMillis = refreshMillis,
             entryAction = entryAction,
+            openAction = openAction,
         )
         val reports = mutableListOf<LCE<HomeModuleSection>>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { module.state().toList(reports) }

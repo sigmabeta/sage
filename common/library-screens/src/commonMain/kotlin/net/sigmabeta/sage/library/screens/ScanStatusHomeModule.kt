@@ -15,6 +15,7 @@ import net.sigmabeta.sage.library.scan.LibraryScanPhase
 import net.sigmabeta.sage.library.scan.LibraryScanProgress
 import net.sigmabeta.sage.library.scan.LibraryScanner
 import net.sigmabeta.sage.library.scan.progress
+import net.sigmabeta.sage.ui.SageComponentStringId
 import net.sigmabeta.sage.ui.SageLibraryStringId
 import net.sigmabeta.sage.ui.StringProvider
 
@@ -26,6 +27,8 @@ import net.sigmabeta.sage.ui.StringProvider
  *
  * @param refreshMillis How often the card follows the scan. Zero shows every step, for a UI test.
  * @param entryAction What tapping an added or updated entry sends to the Home screen.
+ * @param openAction What tapping the card of a running scan, outside its entries, sends to the Home screen:
+ *   [ScanStatusAction.CardOpened], for a Home screen that opens the scan status screen with it. Null does nothing.
  */
 open class ScanStatusHomeModule(
     private val stringProvider: StringProvider,
@@ -33,6 +36,7 @@ open class ScanStatusHomeModule(
     private val presentation: LibraryScanPresentation = LibraryScanPresentation(),
     private val refreshMillis: Long = DEFAULT_SCAN_REFRESH_MILLIS,
     private val entryAction: (Long) -> SageAction = ScanStatusAction::EntryClicked,
+    private val openAction: SageAction? = null,
 ) : HomeModule {
     override val id: String = "scan_status"
 
@@ -62,8 +66,21 @@ open class ScanStatusHomeModule(
             currentFile = progress.currentFile.takeIf { running },
             detail = detail(progress, status),
             dismissAction = ScanStatusAction.CardDismissed.takeUnless { running },
+            openAction = openAction.takeIf { running },
+            clickLabel = clickLabel(running),
         )
         return LCE.Content(HomeModuleSection(title = statusLabel, items = persistentListOf(card)))
+    }
+
+    private fun clickLabel(running: Boolean): String? = when {
+        !running -> stringProvider.getString(SageLibraryStringId.SCAN_CARD_DISMISS)
+
+        openAction != null -> stringProvider.getStringOneArg(
+            SageComponentStringId.ACCY_OCL_SINGLE_LINE,
+            stringProvider.getString(SageLibraryStringId.SCAN_STATUS_TITLE),
+        )
+
+        else -> null
     }
 
     private fun detail(progress: LibraryScanProgress, status: ScanCardStatus): ScanStatusDetail = when (status) {

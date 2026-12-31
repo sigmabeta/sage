@@ -85,5 +85,7 @@ object SageLibraryStrings {
         SageLibraryStringId.SCAN_CARD_ERROR -> "The scan failed while reading %1\$s."
 
         SageLibraryStringId.SCAN_CARD_ERROR_GENERIC -> "The scan failed."
+
+        SageLibraryStringId.SCAN_CARD_DISMISS -> "Dismiss"
     }
 }

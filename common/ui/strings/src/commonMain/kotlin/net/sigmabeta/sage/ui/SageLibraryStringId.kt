@@ -121,4 +121,7 @@ enum class SageLibraryStringId : SageStringId {
 
     /** "The scan failed.": the scan card without a reason for the failure. */
     SCAN_CARD_ERROR_GENERIC,
+
+    /** "Dismiss": what a tap on the card of a scan that has ended does, for a screen reader. */
+    SCAN_CARD_DISMISS,
 }
