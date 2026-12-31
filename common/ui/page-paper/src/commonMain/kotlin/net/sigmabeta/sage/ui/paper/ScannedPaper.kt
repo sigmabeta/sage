@@ -211,7 +211,9 @@ private class CellGrid(private val argb: IntArray, private val width: Int, wante
         val area = (width / columns) * (height / rows)
         if (light < maxOf(1, area / LEAST_PAPER_SHARE)) return
         val rank = ((light - 1) * percentile).toInt()
-        for (channel in 0 until CHANNELS) levels[cell * CHANNELS + channel] = maxOf(DARKEST_PAPER, counts[channel].levelAt(rank))
+        for (channel in 0 until CHANNELS) {
+            levels[cell * CHANNELS + channel] = maxOf(DARKEST_PAPER, counts[channel].levelAt(rank))
+        }
     }
 
     private fun count(column: Int, row: Int, counts: Array<IntArray>): Int {

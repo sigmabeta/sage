@@ -45,7 +45,7 @@ The results are opaque: don't add a `contentColorFilter` on top.
 - **Tiles agree.** A Page is judged once, from a render of all of it within 512 px of height. That is a page
   strip's first layer, so judging costs no extra render there. The grid is read at a pixel's place on
   the Page, so there are no seams.
-- **Cost.** For a 512 px tile of a scan, about 2.5 ms on a desktop, where rendering the tile takes about
+- **Cost.** For a 512 px tile of a scan, 1.5 to 2.5 ms on a desktop, where rendering the tile takes 5 to
   12 ms. It happens once per tile, on `dispatcher` (`Dispatchers.Default`), never while drawing.
 
 Limits: a typeset Page with pale panels over more than a quarter of it is taken for a scan, and its panels

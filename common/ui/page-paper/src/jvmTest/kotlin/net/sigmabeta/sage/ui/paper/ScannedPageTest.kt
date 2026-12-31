@@ -85,7 +85,8 @@ class ScannedPageTest {
         for ((width, height) in listOf(306 to 396, 5 to 3, 1 to 1)) {
             for (level in 0..2) {
                 val scan = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
-                for (y in 0 until height) for (x in 0 until width) scan.setRGB(x, y, AwtColor(255, 255, level).rgb)
+                val yellow = AwtColor(255, 255, level).rgb
+                for (y in 0 until height) for (x in 0 until width) scan.setRGB(x, y, yellow)
                 scan.setRGB(width / 2, height / 2, AwtColor.WHITE.rgb)
                 val shown = scan.toComposeImageBitmap().onPaper(PagePaper.LIGHT).pixels()
                 assertTrue(shown.all { Color(it).red == 1f && Color(it).green == 1f }, "$width x $height, $level")
