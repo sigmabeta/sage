@@ -47,9 +47,13 @@ import net.sigmabeta.sage.ui.vector
 /**
  * One of the viewer's Turn buttons, at the edge of the screen on [direction]'s side. Fully transparent
  * when not [visible], though still tappable, and faint when the strip [canTurn] no further.
+ *
+ * A viewer doesn't call this: [ViewerPageStrip] and [ViewerDocumentStrip] draw both buttons and Turn
+ * their own Pages. Use it in a preview or a screenshot, which has no decoder and so lays out stand-in
+ * Pages itself, to show the same buttons over them. [onClick] can then do nothing.
  */
 @Composable
-internal fun BoxScope.TurnButton(
+fun BoxScope.TurnButton(
     direction: TurnDirection,
     canTurn: Boolean,
     visible: Boolean,

@@ -17,6 +17,7 @@ document comes next and every text are the app's.
 | `ViewerChrome.kt` | `ViewerChrome(visible)`: hides the shell's bars, and Android's system bars, for the viewer's screen. |
 | `ViewerSurface.kt` | The black background and the keys. |
 | `ViewerStrips.kt` | `ViewerPageStrip` and `ViewerDocumentStrip`: a strip with its Turn buttons. |
+| `TurnButton.kt` | `TurnButton`: one Turn button. The strips draw their own; use it only in a preview or a screenshot that lays out stand-in Pages without a strip. |
 | `TurnButtonOptions.kt` | The buttons' test tags and accessibility descriptions. |
 | `ViewerError.kt` | A document that could not be opened: the app's message, Retry, and room for more buttons. |
 | `ViewerPlaceholder.kt` | Keeps a `ViewerError` on the Page the reader is on, in a strip of several documents. |
