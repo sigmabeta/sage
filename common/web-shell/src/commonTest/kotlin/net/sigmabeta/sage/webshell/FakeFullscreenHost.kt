@@ -10,6 +10,8 @@ internal class FakeFullscreenHost(
     var exits = 0
     private lateinit var onRefused: () -> Unit
     private lateinit var onChange: (Boolean) -> Unit
+    private var onHidden: () -> Unit = {}
+    private var onReturned: () -> Unit = {}
 
     override val allowsRequest: Boolean get() = grantsFullscreen(lastInput)
 
@@ -25,6 +27,25 @@ internal class FakeFullscreenHost(
     override fun onChange(listener: (isFullscreen: Boolean) -> Unit) {
         onChange = listener
     }
+
+    override fun onPageHidden(onHidden: () -> Unit, onReturned: () -> Unit) {
+        this.onHidden = onHidden
+        this.onReturned = onReturned
+    }
+
+    /** The reader goes to another tab or app. */
+    fun hidePage() {
+        isPageVisible = false
+        onHidden()
+    }
+
+    /** The reader is back, but the page hasn't drawn yet. */
+    fun showPage() {
+        isPageVisible = true
+    }
+
+    /** The page has drawn since [showPage], and is still fullscreen. */
+    fun settlePage() = onReturned()
 
     fun refuse() = onRefused()
 

@@ -76,7 +76,10 @@ What the app has to do:
 - **Scale.** `toggleRealSize()` switches every image between its `startScale` and Real size, around the middle of
   the display. There is no pinch or double-tap zoom.
 - **Keys.** Left and Right move; Up, Down, Page Up, Page Down, Space, Home and End scroll; Shift with an arrow
-  pans; Enter shows and hides the bars. A combination with Alt, Ctrl or Cmd is left to the browser.
+  pans; Enter shows and hides the bars. A combination with Alt, Ctrl or Cmd is left to the browser. Escape and
+  Back close when they are released, so that one press, however long, goes back once.
+- **Focus.** The images have the keyboard focus whenever no control in the viewer has it. When a control with the
+  focus goes, they take it back.
 - **Bars.** A tap shows or hides them. They lie over the image, which doesn't move, and don't hide by themselves.
 - **Loading.** The current image and its two neighbours are loaded at their original size and held by the viewer
   alone, not in the image loader's memory cache, where they would push out the thumbnails. A thumbnail in that

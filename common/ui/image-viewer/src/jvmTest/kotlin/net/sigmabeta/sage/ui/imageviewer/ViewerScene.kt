@@ -1,21 +1,31 @@
 package net.sigmabeta.sage.ui.imageviewer
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
@@ -95,6 +105,8 @@ internal class TestImages {
         "a" to solid(RED),
         "b" to solid(GREEN),
         "c" to solid(BLUE),
+        "d" to solid(RED),
+        "e" to solid(RED),
     )
 
     fun serve(name: String, image: Image) {
@@ -159,9 +171,42 @@ internal class ViewerScene(val ui: ComposeUiTest) : SageUiTest(ui) {
     private var animationScale = 1f
     private var panel: (ImageViewerState) -> ImageViewerPanel? = { panelFor(it) }
 
-    private object Window : WindowInfo {
+    /** The window's size; the display around the viewer keeps its own. */
+    var windowSize by mutableStateOf(IntSize(WIDTH, HEIGHT))
+
+    var density by mutableStateOf(1f)
+
+    /** Whether the viewer is composed, while its state is kept. */
+    var isViewerShown by mutableStateOf(true)
+
+    /** Leaves the viewer for a screen below it on the first Back, as an app does. */
+    var leavesOnBack = false
+
+    /** The keys that went down and that neither the viewer nor the screen below took. */
+    val keysPassedOn = mutableListOf<Key>()
+
+    var topBarActions: @Composable () -> Unit = {}
+
+    private val window = object : WindowInfo {
         override val isWindowFocused = true
-        override val containerSize = IntSize(WIDTH, HEIGHT)
+        override val containerSize get() = windowSize
+    }
+
+    private fun onAction(action: SageAction) {
+        actions += action
+        if (leavesOnBack && action is SageAction.DeviceBack) isViewerShown = false
+    }
+
+    private fun onKeyPassedOn(event: KeyEvent): Boolean {
+        if (event.type == KeyEventType.KeyDown) keysPassedOn += event.key
+        return false
+    }
+
+    @Composable
+    private fun ScreenBelow() {
+        val focus = remember { FocusRequester() }
+        Box(Modifier.fillMaxSize().focusRequester(focus).focusable())
+        LaunchedEffect(Unit) { focus.requestFocus() }
     }
 
     @Composable
@@ -170,25 +215,29 @@ internal class ViewerScene(val ui: ComposeUiTest) : SageUiTest(ui) {
         val fullscreen = remember { Fullscreen(FullscreenSession(host)) }
         state = rememberImageViewerState(initialKey = START, initialBarsVisible = barsVisible)
         CompositionLocalProvider(
-            LocalDensity provides Density(1f),
-            LocalWindowInfo provides Window,
+            LocalDensity provides Density(density),
+            LocalWindowInfo provides window,
             LocalAnimationScale provides animationScale,
         ) {
             MaterialTheme {
-                Box(Modifier.requiredSize(WIDTH.dp, HEIGHT.dp)) {
-                    ImageViewer(
-                        state = state,
-                        items = items,
-                        title = "Title ${state.currentKey}",
-                        text = TEXT,
-                        panel = panel(state),
-                        actionSink = { actions += it },
-                        fullscreen = fullscreen,
-                    )
+                Box(Modifier.requiredSize(WIDTH.dp, HEIGHT.dp).onKeyEvent(::onKeyPassedOn)) {
+                    if (isViewerShown) Viewer(fullscreen) else ScreenBelow()
                 }
             }
         }
     }
+
+    @Composable
+    private fun Viewer(fullscreen: Fullscreen) = ImageViewer(
+        state = state,
+        items = items,
+        title = "Title ${state.currentKey}",
+        text = TEXT,
+        panel = panel(state),
+        actionSink = ::onAction,
+        fullscreen = fullscreen,
+        topBarActions = { topBarActions() },
+    )
 
     private fun panelFor(state: ImageViewerState) = ImageViewerPanel(
         heading = "Heading",

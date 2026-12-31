@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -26,11 +27,13 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrain
+import kotlinx.coroutines.delay
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.ui.composables.LocalAnimationScale
 import net.sigmabeta.sage.ui.composables.scaledMillis
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Images over the whole display, one at a time, each at an exact scale.
@@ -70,11 +73,7 @@ fun ImageViewer(
 
     val focus = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
-    // A control that goes, or is disabled, while it has the focus would take the keys with it. One in a hidden
-    // bar still has it while the bar fades.
-    LaunchedEffect(state.barsVisible, state.canGoBack, state.canGoForward) {
-        if (!hasFocus || !state.barsVisible) focus.requestFocus()
-    }
+    KeepFocus(state, panel, focus, hasFocus)
     val onToggle = {
         state.toggleBars()
         // Still inside the touch, as a browser asks.
@@ -92,10 +91,45 @@ fun ImageViewer(
             .onFocusChanged { hasFocus = it.hasFocus }
             .viewerKeys(state, onToggle, onClose),
     ) {
-        ImageStage(state, text, focus, onToggle, onRetry = { actionSink.sendAction(ImageViewerAction.Retry(it)) })
+        ImageStage(
+            state = state,
+            text = text,
+            focus = focus,
+            onToggle = onToggle,
+            onRetry = {
+                // The button goes.
+                focus.requestFocus()
+                actionSink.sendAction(ImageViewerAction.Retry(it))
+            },
+        )
         ScaleNote(state, Modifier.align(Alignment.BottomCenter))
         ViewerTopBar(state.barsVisible, title, text.back, onClose, topBarActions)
         if (panel != null) ViewerPanel(state, panel, text, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/**
+ * Gives the images the focus whenever nothing in the viewer has it. A control that goes, or is disabled, while it
+ * has the focus would otherwise take the keys with it.
+ */
+@Composable
+private fun KeepFocus(state: ImageViewerState, panel: ImageViewerPanel?, focus: FocusRequester, hasFocus: Boolean) {
+    val currentHasFocus by rememberUpdatedState(hasFocus)
+    // What the viewer itself takes away. A control in a hidden bar still has the focus while the bar fades.
+    val hasScaleButton = panel?.scaleButton != null
+    LaunchedEffect(state.barsVisible, state.canGoBack, state.canGoForward, state.currentKey, hasScaleButton) {
+        // The focus of a control that has just gone is cleared only at the end of the frame.
+        withFrameNanos { }
+        if (!currentHasFocus || !state.barsVisible) focus.requestFocus()
+    }
+    // What the app takes away. Only after a while, since a screen that is replacing this one takes the focus too,
+    // and mustn't lose it to a viewer that is on its way out.
+    val isWindowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(hasFocus, isWindowFocused) {
+        if (!hasFocus && isWindowFocused) {
+            delay(FOCUS_LOST)
+            focus.requestFocus()
+        }
     }
 }
 
@@ -134,7 +168,12 @@ private fun DriveState(
             report = { sink.sendAction(it) },
         )
         state.driver = driver
-        onDispose { if (state.driver === driver) state.driver = null }
+        onDispose {
+            if (state.driver === driver) {
+                state.finishMotion()
+                state.driver = null
+            }
+        }
     }
 }
 
@@ -162,6 +201,9 @@ private fun Modifier.overWindow(window: IntSize) = layout { measurable, constrai
         placeable.place(0, -top.roundToInt())
     }
 }
+
+/** Longer than a screen takes to replace another. */
+private val FOCUS_LOST = 500.milliseconds
 
 /** How long moving to another image, and changing the scale, take at animation scale one. */
 private const val MOVE_MILLIS = 250

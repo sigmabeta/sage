@@ -112,7 +112,7 @@ class ImageViewerState internal constructor(
         val from = item?.let { Position(placeOf(it), offsetOf(it)) }
         val fromScale = scale
         prefersRealSize = !prefersRealSize
-        if (item != null && from != null) changeScale(item, from, fromScale, scale)
+        if (item != null && from != null) changeScale(item, from, fromScale, scale) else moved = 0f
         driver?.report(ImageViewerAction.RealSizeToggled(prefersRealSize))
     }
 
@@ -190,6 +190,7 @@ class ImageViewerState internal constructor(
         positions.keys.retainAll(setOf(currentKey))
     }
 
+    /** Changes the scale and, if that cut a move short, brings the image to its place meanwhile. */
     private fun changeScale(item: ImageViewerItem, from: Position, fromScale: Float, toScale: Float) {
         fun drawAt(scale: Float) {
             val place = placeOf(item, scale)
@@ -198,17 +199,21 @@ class ImageViewerState internal constructor(
         val millis = driver?.motionMillis?.invoke() ?: 0
         if (millis > 0) {
             changingScale = fromScale
+            val movedFrom = moved
             move(onStopped = {
                 changingScale = null
                 drawAt(toScale)
             }) {
-                animate(fromScale, toScale, animationSpec = tween(millis, easing = FastOutSlowInEasing)) { scale, _ ->
+                animate(0f, 1f, animationSpec = tween(millis, easing = FastOutSlowInEasing)) { done, _ ->
+                    val scale = fromScale + (toScale - fromScale) * done
                     changingScale = scale
                     drawAt(scale)
+                    moved = movedFrom * (1f - done)
                 }
             }
         } else {
             drawAt(toScale)
+            moved = 0f
         }
     }
 
@@ -216,6 +221,8 @@ class ImageViewerState internal constructor(
 
     /** Runs [block] as the viewer's only motion. [onStopped] runs once, when it ends or is cut short. */
     private fun move(onStopped: () -> Unit = {}, block: suspend () -> Unit) {
+        // A key can have started one while a finger was down.
+        stopMotion()
         val scope = driver?.scope
         onMotionStopped = onStopped
         if (scope == null) {
@@ -242,6 +249,12 @@ class ImageViewerState internal constructor(
         running.cancel()
         endMotion()
         return true
+    }
+
+    /** The viewer left the composition, where nothing can move any more: everything is in its place at once. */
+    internal fun finishMotion() {
+        stopMotion()
+        moved = 0f
     }
 
     /** A finger went down: it catches the image if that was moving, and returns whether it was. */
@@ -279,7 +292,8 @@ class ImageViewerState internal constructor(
     /** The drag was released with the finger moving at [velocity] pixels per second. */
     internal fun endDrag(drag: ViewerDrag, velocity: Offset) {
         when (drag.meaning) {
-            DragMeaning.PAN -> fling(velocity)
+            // The image can be on its way since the drag began, moved by a key. That comes first.
+            DragMeaning.PAN -> if (moved == 0f) fling(velocity) else settle()
 
             DragMeaning.MOVE -> {
                 val density = frame?.density ?: 1f

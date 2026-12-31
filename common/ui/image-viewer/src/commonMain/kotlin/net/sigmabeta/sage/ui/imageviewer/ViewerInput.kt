@@ -46,23 +46,29 @@ private class ViewerKeys(private val state: ImageViewerState) {
     var onToggle: () -> Unit = {}
     var onClose: () -> Unit = {}
 
-    /** Whether Enter went down here. It acts when it comes up, so that holding it doesn't flicker the bars. */
-    private var isTogglePressed = false
+    /**
+     * What went down here and acts when it comes up. Enter, so that holding it doesn't flicker the bars; Escape
+     * and Back, because the viewer is gone once it has closed, and the repeats of a key still held would reach
+     * the screen below and go back there too.
+     */
+    private var pressed: KeyMeaning? = null
 
     fun onKey(event: KeyEvent): Boolean {
         val isShortcut = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
         val isLeftToTheApp = event.key == Key.Escape && !closesOnEscape
         val meaning = if (isShortcut || isLeftToTheApp) null else keyMeaning(event.key, event.isShiftPressed)
         when {
-            meaning == KeyMeaning.ToggleControls -> onToggleKey(event)
+            meaning == KeyMeaning.ToggleControls -> onPressAndRelease(event, meaning, onToggle)
+            meaning == KeyMeaning.Close -> onPressAndRelease(event, meaning, onClose)
             meaning != null && event.type == KeyEventType.KeyDown -> onKeyDown(meaning)
         }
         return meaning != null
     }
 
-    private fun onToggleKey(event: KeyEvent) {
-        if (event.type == KeyEventType.KeyUp && isTogglePressed) onToggle()
-        isTogglePressed = event.type == KeyEventType.KeyDown
+    private fun onPressAndRelease(event: KeyEvent, meaning: KeyMeaning, act: () -> Unit) {
+        val isReleased = event.type == KeyEventType.KeyUp && pressed == meaning
+        pressed = meaning.takeIf { event.type == KeyEventType.KeyDown }
+        if (isReleased) act()
     }
 
     private fun onKeyDown(meaning: KeyMeaning) {
@@ -77,9 +83,7 @@ private class ViewerKeys(private val state: ImageViewerState) {
                 state.panBy(meaning.distance(frame?.display ?: Size.Zero, step))
             }
 
-            KeyMeaning.Close -> onClose()
-
-            KeyMeaning.ToggleControls -> Unit
+            KeyMeaning.Close, KeyMeaning.ToggleControls -> Unit
         }
     }
 }

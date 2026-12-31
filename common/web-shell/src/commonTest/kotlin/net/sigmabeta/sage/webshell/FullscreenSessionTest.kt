@@ -106,6 +106,61 @@ class FullscreenSessionTest {
     }
 
     @Test
+    fun `fullscreen that ended while the page was hidden is not reported when the browser says so there`() {
+        session.hold { left++ }
+        enter()
+        host.hidePage()
+        host.report(isFullscreen = false)
+        host.showPage()
+        assertEquals(0, left)
+    }
+
+    @Test
+    fun `fullscreen that ended while the page was hidden is not reported when the browser says so later`() {
+        session.hold { left++ }
+        enter()
+        host.hidePage()
+        host.showPage()
+        host.report(isFullscreen = false)
+        assertFalse(session.isActive)
+        assertEquals(0, left)
+    }
+
+    @Test
+    fun `after a return, leaving is reported once again`() {
+        session.hold { left++ }
+        enter()
+        host.hidePage()
+        host.showPage()
+        host.settlePage()
+        host.report(isFullscreen = false)
+        assertEquals(1, left)
+    }
+
+    @Test
+    fun `fullscreen asked for again after a return is left as any other`() {
+        session.hold { left++ }
+        enter()
+        host.hidePage()
+        host.showPage()
+        host.report(isFullscreen = false)
+
+        enter()
+        host.report(isFullscreen = false)
+        assertEquals(1, left)
+    }
+
+    @Test
+    fun `a page hidden before it went fullscreen changes nothing`() {
+        session.hold { left++ }
+        host.hidePage()
+        host.showPage()
+        enter()
+        host.report(isFullscreen = false)
+        assertEquals(1, left)
+    }
+
+    @Test
     fun `an exit before the browser has answered takes effect when it does`() {
         session.hold { left++ }
         session.request()

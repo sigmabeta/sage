@@ -22,4 +22,12 @@ interface FullscreenHost {
 
     /** Registers [listener] for every change, whoever caused it. */
     fun onChange(listener: (isFullscreen: Boolean) -> Unit)
+
+    /**
+     * Registers what to call when the page goes to the background, and when it is back and still fullscreen.
+     * A browser may hold back the report that fullscreen ended meanwhile until the page draws again, so a host
+     * calls [onReturned] only once such a report would have come. A host whose page is never hidden calls
+     * neither.
+     */
+    fun onPageHidden(onHidden: () -> Unit, onReturned: () -> Unit) = Unit
 }

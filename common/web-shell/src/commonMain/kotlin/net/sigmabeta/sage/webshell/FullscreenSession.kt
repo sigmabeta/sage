@@ -9,7 +9,8 @@ package net.sigmabeta.sage.webshell
  * - Leaving by any other means while the page is visible, such as the browser's Back or Escape, is
  *   reported to the screen that called [hold] last. Browsers use those keys to leave fullscreen and may
  *   not pass them on, so the screen treats the report as Back.
- * - Fullscreen that ends while the page is hidden is not reported: the reader went to another app or tab.
+ * - Fullscreen that ends while the page is hidden is not reported: the reader went to another app or tab. That
+ *   holds too when the browser says so only after the reader is back.
  * - Fullscreen that something else on the page started is left alone.
  *
  * One per page: a screen can ask for fullscreen before the one that holds it is shown.
@@ -21,6 +22,9 @@ class FullscreenSession(private val host: FullscreenHost) {
 
     private var phase = Phase.WINDOWED
     private val holders = mutableListOf<Holder>()
+
+    /** Whether the page was hidden since the last [request], and fullscreen may have ended with that. */
+    private var wasHidden = false
     private var onActiveChanged: (Boolean) -> Unit = {}
 
     /** True from the host's report that the page is fullscreen until it is left, or asked to leave. */
@@ -28,6 +32,7 @@ class FullscreenSession(private val host: FullscreenHost) {
 
     init {
         host.onChange(::onHostChanged)
+        host.onPageHidden(onHidden = { wasHidden = true }, onReturned = { wasHidden = false })
     }
 
     /**
@@ -37,6 +42,7 @@ class FullscreenSession(private val host: FullscreenHost) {
     fun request() {
         val isAsked = phase == Phase.REQUESTED || phase == Phase.ACTIVE
         if (isAsked || !host.isSupported || !host.allowsRequest) return
+        wasHidden = false
         moveTo(Phase.REQUESTED)
         host.request(onRefused = ::onRefused)
     }
@@ -85,7 +91,7 @@ class FullscreenSession(private val host: FullscreenHost) {
 
             !isFullscreen && phase == Phase.ACTIVE -> {
                 moveTo(Phase.WINDOWED)
-                if (host.isPageVisible) holders.lastOrNull()?.onLeft?.invoke()
+                if (host.isPageVisible && !wasHidden) holders.lastOrNull()?.onLeft?.invoke()
             }
         }
     }

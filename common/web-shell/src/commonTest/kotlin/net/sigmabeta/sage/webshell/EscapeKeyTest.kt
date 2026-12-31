@@ -34,4 +34,9 @@ class EscapeKeyTest {
             assertTrue(isBackKey(press(tag = it)), it)
         }
     }
+
+    @Test
+    fun `a held Escape is one Back`() {
+        assertFalse(isBackKey(press().copy(isRepeat = true)))
+    }
 }

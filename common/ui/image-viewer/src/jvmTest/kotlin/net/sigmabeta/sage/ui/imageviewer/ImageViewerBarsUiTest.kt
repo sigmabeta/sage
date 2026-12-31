@@ -15,7 +15,9 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.requestFocus
@@ -87,6 +89,29 @@ class ImageViewerBarsUiTest {
         settle()
         assertCurrent("c")
         stage.assertIsFocused()
+    }
+
+    @Test
+    fun `holding escape closes once, and nothing of it reaches the screen below`() = runViewerTest {
+        leavesOnBack = true
+        open()
+        ui.onRoot().performKeyInput { keyDown(Key.Escape) }
+        settle()
+        ui.onRoot().performKeyInput { advanceEventTime(2_000) }
+        settle()
+        ui.onRoot().performKeyInput { keyUp(Key.Escape) }
+        settle()
+        assertEquals(1, sent<SageAction.DeviceBack>().size)
+        assertFalse(isViewerShown)
+        assertEquals(emptyList(), keysPassedOn)
+    }
+
+    @Test
+    fun `each press of escape closes`() = runViewerTest {
+        open()
+        press(Key.Escape)
+        press(Key.Escape)
+        assertEquals(2, sent<SageAction.DeviceBack>().size)
     }
 
     @Test

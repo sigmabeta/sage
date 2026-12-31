@@ -46,4 +46,25 @@ class DocumentFullscreen : FullscreenHost {
     override fun onChange(listener: (isFullscreen: Boolean) -> Unit) {
         document.addEventListener("fullscreenchange", { _: Event -> listener(page.fullscreenElement != null) })
     }
+
+    /**
+     * A browser sends `fullscreenchange` just before the animation frame callbacks of the same frame, and draws
+     * nothing while the page is hidden. So by the second frame after the return it has come, if it was to.
+     */
+    override fun onPageHidden(onHidden: () -> Unit, onReturned: () -> Unit) {
+        var changes = 0
+        document.addEventListener("visibilitychange", { _: Event ->
+            val change = ++changes
+            if (isPageVisible) {
+                window.requestAnimationFrame {
+                    window.requestAnimationFrame {
+                        // Without an element the report is still to come, and it is about the time in hiding.
+                        if (change == changes && page.fullscreenElement != null) onReturned()
+                    }
+                }
+            } else {
+                onHidden()
+            }
+        })
+    }
 }
