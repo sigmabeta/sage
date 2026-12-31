@@ -18,11 +18,12 @@ import net.sigmabeta.sage.ui.pagestrip.StripFocus
  * something centred in that can be off screen.
  *
  * The Page is the one the reader is on. While they are on another document, it is this one's nearest
- * Page to that.
+ * Page to that. The Pages are counted as the strip lays them out, which is the document's real Page
+ * count if it has ever opened.
  *
  * @param key the document's, as the strip gives it to its placeholder.
  * @param strip the strip's state.
- * @param documents the strip's documents.
+ * @param documents the strip's documents, in its order.
  */
 @Composable
 fun ViewerPlaceholder(
@@ -32,10 +33,12 @@ fun ViewerPlaceholder(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val shownPage = nearestPage(strip.focused, key, documents)
+    // The strip's own count: a document that has opened before may have other Pages than its hint says.
+    val pageCount = strip.pageCountOf(key) ?: documents.firstOrNull { it.key == key }?.pageCount ?: 1
+    val shownPage = nearestPage(strip.focused, key, documents, lastPage = pageCount - 1)
     // As the strip lays Pages: left to right, whatever the layout direction.
     Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.Absolute.Left) {
-        repeat(documents.pageCountOf(key)) { page ->
+        repeat(pageCount) { page ->
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 if (page == shownPage) content()
             }
@@ -44,8 +47,7 @@ fun ViewerPlaceholder(
 }
 
 /** The Page of document [key] that is [focused], or else the one nearest to the [focused] document. */
-private fun nearestPage(focused: StripFocus?, key: Any, documents: List<StripDocument>): Int {
-    val lastPage = documents.pageCountOf(key) - 1
+private fun nearestPage(focused: StripFocus?, key: Any, documents: List<StripDocument>, lastPage: Int): Int {
     val index = documents.indexOfFirst { it.key == key }
     val focusedIndex = documents.indexOfFirst { it.key == focused?.key }
     return when {
@@ -55,5 +57,3 @@ private fun nearestPage(focused: StripFocus?, key: Any, documents: List<StripDoc
         else -> 0
     }
 }
-
-private fun List<StripDocument>.pageCountOf(key: Any): Int = firstOrNull { it.key == key }?.pageCount ?: 1

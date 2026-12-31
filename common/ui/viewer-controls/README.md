@@ -132,9 +132,11 @@ ViewerDocumentStrip(
 - An app whose navigation already answers `ShowUiChrome` and `HideUiChrome` with `SystemBarsBecameShown`
   and `SystemBarsBecameHidden` keeps doing so, and doesn't need `UiChromeVisibility`.
 - In a `ViewerDocumentStrip`, a placeholder is as wide as all of its document's Pages. `ViewerPlaceholder` draws
-  the `ViewerError` on one of them: the Page the reader is on, or the nearest to it. Pass the error
+  the `ViewerError` on one of them: the Page the reader is on, or the nearest to it, counting Pages
+  as the strip lays them out (`DocumentStripState.pageCountOf`). Pass the error
   `controlsTakeFocus = false`, so the strip keeps the Turn keys, and `retryOnPageTap = false` when it has more
   buttons than Retry.
+- A double tap on an error page doesn't zoom the strip.
 - Pass `ViewerTimings` to run a UI test's timers faster.
 
 ## Module facts

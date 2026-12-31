@@ -5,7 +5,10 @@ package net.sigmabeta.sage.ui.viewer
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -23,6 +26,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import net.sigmabeta.sage.pdf.DocumentRegionDecoderSource
 import net.sigmabeta.sage.ui.pagestrip.DecoderState
 import net.sigmabeta.sage.ui.pagestrip.StripDocument
 import net.sigmabeta.sage.ui.pagestrip.rememberDocumentStripState
@@ -32,6 +36,12 @@ import kotlin.test.assertTrue
 
 /** A document of four Pages that fails to open, in a strip of several. */
 class ViewerPlaceholderUiTest {
+    /** Whether the broken document fails to open. A change opens every document again. */
+    private var isBroken by mutableStateOf(true)
+
+    /** The Page count the broken document is said to have before it opens. It has [PAGES]. */
+    private var hintedPages = PAGES
+
     /** The layout direction the error was last drawn in. */
     private var errorDirection: LayoutDirection? = null
 
@@ -52,17 +62,22 @@ class ViewerPlaceholderUiTest {
     private fun BoxScope.BrokenStrip(viewer: TestViewer, key: String, page: Int, retryOnPageTap: Boolean) {
         val strip = rememberDocumentStripState(key, page, onFocusedChange = { _, now -> viewer.focusedPage = now })
         val documents = remember {
-            listOf(BEFORE to 1, BROKEN to PAGES, AFTER to 1).mapIndexed { id, (key, pages) ->
+            listOf(BEFORE to 1, BROKEN to hintedPages, AFTER to 1).mapIndexed { id, (key, pages) ->
                 StripDocument(key, config(id), pages, GreyPages.ASPECT)
+            }
+        }
+        val fails = isBroken
+        val source = remember(fails) {
+            DocumentRegionDecoderSource {
+                viewer.opens += it.documentId
+                if (it.documentId == BROKEN_ID && fails) error("broken")
+                GreyPages(if (it.documentId == BROKEN_ID) PAGES else 1)
             }
         }
         ViewerDocumentStrip(
             state = strip,
             documents = documents,
-            source = {
-                viewer.opens += it.documentId
-                if (it.documentId == BROKEN_ID) error("broken") else GreyPages(1)
-            },
+            source = source,
             controls = ViewerControlsState(),
             actionSink = viewer,
             gap = 0.dp,
@@ -84,6 +99,12 @@ class ViewerPlaceholderUiTest {
         )
     }
 
+    private fun ComposeUiTest.turnForward() {
+        onNodeWithTag(VIEWPORT).performKeyInput { pressKey(Key.PageDown) }
+        mainClock.advanceTimeBy(TURN_MS)
+        waitForIdle()
+    }
+
     /** Checks that all of the message and of Retry, each there once, is in the viewport. */
     private fun ComposeUiTest.assertErrorOnScreen(where: String) {
         val viewport = onNodeWithTag(VIEWPORT).getUnclippedBoundsInRoot()
@@ -100,9 +121,7 @@ class ViewerPlaceholderUiTest {
         repeat(PAGES) { page ->
             assertEquals(page, viewer.focusedPage)
             assertErrorOnScreen("page $page")
-            onNodeWithTag(VIEWPORT).performKeyInput { pressKey(Key.PageDown) }
-            mainClock.advanceTimeBy(TURN_MS)
-            waitForIdle()
+            turnForward()
         }
     }
 
@@ -113,6 +132,24 @@ class ViewerPlaceholderUiTest {
                 showBroken(BROKEN, page, PORTRAIT, direction = LayoutDirection.Rtl)
                 assertErrorOnScreen("page $page")
                 assertEquals(LayoutDirection.Rtl, errorDirection)
+            }
+        }
+    }
+
+    @Test
+    fun `a document that opened with more or fewer Pages than hinted and fails to reopen shows the error in place`() {
+        for (hint in listOf(1, PAGES + 2)) {
+            hintedPages = hint
+            isBroken = false
+            runComposeUiTest {
+                val viewer = showBroken(BROKEN, page = 0, size = PORTRAIT)
+                repeat(2) { turnForward() }
+                assertEquals(2, viewer.focusedPage)
+
+                runOnIdle { isBroken = true }
+                waitForIdle()
+                assertEquals(2, viewer.focusedPage)
+                assertErrorOnScreen("hinted $hint Pages")
             }
         }
     }

@@ -91,6 +91,7 @@ val DEFAULT_DOCUMENT_GAP: Dp   // 16.dp
     placeholder: @Composable (key: Any, state: DecoderState) -> Unit = { _, _ -> })
 @Stable class DocumentStripState {
     val focused: StripFocus?   // null until laid out with the focused key
+    fun pageCountOf(key: Any): Int?   // as laid out: the hint, then the real count; null until laid out
     val isZoomed: Boolean; val canTurnForward: Boolean; val canTurnBackward: Boolean
     suspend fun turn(direction: TurnDirection); suspend fun resetZoom()
     companion object { const val LAST_PAGE: Int }   // Int.MAX_VALUE
@@ -265,7 +266,8 @@ runs on them, and `PageStrip` is the same composable's internals over one docume
 - **Placeholders.** While a document in the window is opening or failed to open, `placeholder(key,
   state)` is drawn in its place (its whole span, its fitted Page height), panned and zoomed with the
   strip. `DecoderState.Failed.retry` opens it again. A failure is kept until that retry, so a failed
-  document coming back into the window shows its failure rather than trying again by itself. A
+  document coming back into the window shows its failure rather than trying again by itself. The span
+  is `pageCountOf(key)` Pages wide: a document that opened once keeps its real Page count. A
   document that is open but not yet laid out at its real shape shows as `Loading`.
 - **Semantics.** One horizontal scroller, as `PageStrip`; every Page of an open document is a node
   described by `pageDescription(key, page)`. Pages of documents outside the window have no node.
