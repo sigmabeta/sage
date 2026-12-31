@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.components.ImageCardListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.NameCaptionListModel
 import net.sigmabeta.sage.components.SectionHeaderListModel
@@ -106,6 +107,7 @@ class VerbsTest {
             "EmptyStateListModel" to { assertEmptyStateDisplayed("Same") },
             "GridImageListModel" to { assertGridImageItemDisplayed("Same") },
             "IconNameListModel" to { assertIconNameItemDisplayed("Same") },
+            "ImageCardListModel" to { assertImageCardItemDisplayed("Same") },
             "IconNameCaptionListModel" to { assertIconNameCaptionItemDisplayed("Same", "caption") },
             "NameCaptionListModel" to { assertNameCaptionItemDisplayed("Same", "caption") },
             "NameCaptionValueListModel" to { assertNameCaptionValueItemDisplayed("Same", "caption") },
@@ -116,6 +118,7 @@ class VerbsTest {
             "CtaListModel" to { clickCta("Same") },
             "GridImageListModel" to { clickGridImage("Same") },
             "IconNameCaptionListModel" to { clickIconNameCaptionItem("Same") },
+            "ImageCardListModel" to { clickImageCard("Same") },
             "NameCaptionValueListModel" to { clickNameCaptionValueItem("Same") },
             "WideItemListModel" to { clickWideItem("Same") },
         )
