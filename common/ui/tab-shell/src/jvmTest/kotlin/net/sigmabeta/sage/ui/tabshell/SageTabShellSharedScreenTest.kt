@@ -457,16 +457,6 @@ class SageTabShellSharedScreenTest {
             pushSharedOnA(harness, count = 0)
         }
 
-    /**
-     * The registry hands out live maps, which tearing the shell down would empty; a real host
-     * writes them out first.
-     */
-    private fun copyOf(saved: Any?): Any? = when (saved) {
-        is Map<*, *> -> saved.mapValues { (_, value) -> copyOf(value) }
-        is List<*> -> saved.map(::copyOf)
-        else -> saved
-    }
-
     private companion object {
         /** Inside the tab switch, after the incoming tab has registered and applied its push. */
         const val MID_SWITCH_MS = 64L
