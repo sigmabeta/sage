@@ -84,7 +84,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `logging` | `net.sigmabeta.sage.android:logging` | `AndroidHatchet` implementation |
 | `resources` | `net.sigmabeta.sage.android:resources` | Android resource utilities |
 | `ui/strings` | `net.sigmabeta.sage.android:strings` | Android string-resource implementation |
-| `ui/themes` | `net.sigmabeta.sage.android:themes` | Android-only `SageMaterial` / `SageMaterialMenu` wrappers (delegating to `:common:ui:theme`) the launch theme `Theme.Sage.Starting` with its overridable background and icon, and `ThemedSystemBars`, which keeps system-bar icons and the window background on the app's theme |
+| `ui/themes` | `net.sigmabeta.sage.android:themes` | Android-only `SageMaterial` / `SageMaterialMenu` wrappers (delegating to `:common:ui:theme`), the launch theme `Theme.Sage.Starting` with its overridable background and icon, and `ThemedSystemBars`, which keeps system-bar icons and the window background on the app's theme |
 
 ## `testing/` — measurement tooling (JVM + Android, device script)
 

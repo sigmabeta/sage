@@ -87,6 +87,8 @@ The system draws the launch window before any of the app's code runs, so it can 
   it until the app's data is cleared, so the next launch window matches the app's setting. The app's configuration
   follows the choice too, so `isSystemInDarkTheme()` in the app then reports the pinned theme. The system learns a
   choice only from `setDarkTheme`, so the first launch after an app adopts this still follows the system's dark mode.
+  For the same reason, a stored setting that goes back to "follow the system" by another route, such as a restored
+  backup, leaves the old choice in place until the user changes the setting again.
 - **API 30 and below:** there is no such call. The launch window follows the system's dark mode, so an app pinned to the
   other brightness still launches in the wrong one, until `setDarkTheme` corrects the window.
 
