@@ -56,7 +56,13 @@ ImageViewer(
 What the app has to do:
 
 - **Hide the shell's bars** for this screen, through `ShellChromeScreen` with
-  `ShellChrome(showTopBar = false, showNavBar = false)`. The viewer draws SAGE's top bar itself, over the image.
+  `ShellChrome(showTopBar = false, showNavBar = false, showBottomOverlay = false)`. The viewer draws SAGE's top
+  bar itself, over the image.
+- **Ask for fullscreen inside the touch.** An `ImageCard` sends its `clickAction` at once, so an `ActionSink`
+  around the screen's own can call `fullscreen.request()` and pass the action on. A view model or an effect is
+  too late.
+- **When the image is part of the address**, call the tab shell's `ReportShellRoute` with the screen of
+  `state.currentKey`.
 - **Handle `SageAction.DeviceBack`** by leaving the screen. The top bar's Back, the Back and Escape keys, and
   leaving fullscreen by the browser's own means all send it.
 - **In a browser, install `installEscapeListener`** (`:common:web-shell`). The viewer leaves Escape to it, or one

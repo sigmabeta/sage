@@ -145,7 +145,8 @@ below the last line. Loading and failed pictures use `CrossfadeImage`'s placehol
 
 `LabelTag(text, tone, modifier)` draws one short tag in a `LabelTone`: `HIGHLIGHT` is
 `primaryContainer`/`onPrimaryContainer`, `NOTICE` is `tertiaryContainer`/`onTertiaryContainer`, and
-`NEUTRAL` is `surfaceContainerHighest`/`onSurface`. The card and the image viewer's panel share it.
+`NEUTRAL` is `surfaceContainerHighest`/`onSurface`. `LabelRow(labels, modifier)` draws several, wrapped; the card uses it,
+and an app gives it to the image viewer's panel.
 `CrossfadeImage` takes `alignment: Alignment = Alignment.Center`, so existing callers stay centred
 and a tall picture can ask for `TopCenter`.
 

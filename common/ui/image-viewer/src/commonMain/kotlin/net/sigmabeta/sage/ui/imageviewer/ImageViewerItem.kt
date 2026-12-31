@@ -64,7 +64,7 @@ data class ImageViewerText(
  * @property scaleButton the text of the button that switches between the image's start scale and Real size, or
  *   null for no button. Choose it from [ImageViewerState.isRealSize], and leave it out when
  *   [ImageViewerState.startsAtRealSize].
- * @property labels drawn before the button and wrapped over several lines if need be; null for none.
+ * @property labels drawn before the button, such as a `LabelRow` from `:common:ui:composables`; null for none.
  */
 @Immutable
 class ImageViewerPanel(

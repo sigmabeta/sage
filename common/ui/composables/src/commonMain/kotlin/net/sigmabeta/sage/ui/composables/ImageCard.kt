@@ -6,11 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -34,9 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import kotlinx.collections.immutable.ImmutableList
 import net.sigmabeta.sage.appcomm.ActionSink
-import net.sigmabeta.sage.components.ImageCardLabel
 import net.sigmabeta.sage.components.ImageCardListModel
 import net.sigmabeta.sage.ui.composables.subs.CrossfadeImage
 
@@ -158,20 +153,6 @@ private fun CardPicture(
             modifier = Modifier.fillMaxSize(),
             alignment = alignment,
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LabelRow(labels: ImmutableList<ImageCardLabel>) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(TEXT_GAP),
-        verticalArrangement = Arrangement.spacedBy(TEXT_GAP),
-    ) {
-        labels.forEach { label ->
-            LabelTag(text = label.text, tone = label.tone)
-        }
     }
 }
 
