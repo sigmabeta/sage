@@ -53,7 +53,7 @@ class HideSystemBarsDeviceTest {
     }
 
     @Test
-    fun `the bars stay hidden when the viewer underneath goes and return after the other`() = runComposeUiTest {
+    fun barsStayHiddenWhenTheFirstViewerGoesAndReturnAfterTheSecond() = runComposeUiTest {
         setUp()
         openBoth()
 
@@ -65,7 +65,7 @@ class HideSystemBarsDeviceTest {
     }
 
     @Test
-    fun `the bars stay hidden when the viewer on top goes first`() = runComposeUiTest {
+    fun barsStayHiddenWhenTheSecondViewerGoesAndReturnAfterTheFirst() = runComposeUiTest {
         setUp()
         openBoth()
 
