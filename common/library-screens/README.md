@@ -61,6 +61,7 @@ change's caption (`LibraryScanPresentation.captionOf`).
 ## Behaviour
 
 - **An overlapping folder is refused** with a snackbar that names the folder already in the library.
+- **A folder that has gone** by the time it is added is shown as unreadable. Nothing is added and no scan starts.
 - **Up from a volume** goes to the list of volumes when there are several. With one, its root is the top.
 - **An unreadable folder** shows an error and a way back to the default folder. Android refuses the parents of shared
   storage to every app.

@@ -48,7 +48,10 @@ interface LibraryFolderSource {
      */
     fun walkFolders(): Flow<LibraryWalkEvent> = scanFolders().map { LibraryWalkEvent.Found(it) }
 
-    /** Adds the location [identifier] and keeps it across restarts. */
+    /**
+     * Adds the location [identifier] and keeps it across restarts. Throws [IllegalArgumentException] if it can't be a
+     * location: it isn't a folder, or no longer is, or it overlaps one ([findOverlappingLocation]).
+     */
     fun addLibraryLocation(identifier: String)
 
     /**

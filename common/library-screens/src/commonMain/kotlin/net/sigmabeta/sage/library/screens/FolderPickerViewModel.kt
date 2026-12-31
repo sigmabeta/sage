@@ -95,10 +95,21 @@ open class FolderPickerViewModel(
             )
             return
         }
+        if (addToLibrary(path)) {
+            onFolderAdded(path)
+            scanner.startScan()
+            emitEvent(LibraryScreenEvent.OpenScanStatus)
+        } else {
+            updateStateNow { it.copy(entries = emptyList(), fileCount = 0, readable = false) }
+        }
+    }
+
+    /** False when the folder has gone since it was listed, as when its card is pulled out. */
+    private fun addToLibrary(path: String): Boolean = try {
         folderSource.addLibraryLocation(path)
-        onFolderAdded(path)
-        scanner.startScan()
-        emitEvent(LibraryScreenEvent.OpenScanStatus)
+        true
+    } catch (_: IllegalArgumentException) {
+        false
     }
 
     // [showHidden] carries forward from the current state by default so descending into a folder
