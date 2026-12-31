@@ -294,7 +294,10 @@ private fun isDrawnOnWhite(argb: IntArray, width: Int): Boolean {
     for (i in argb.indices) {
         if (!isLightAndOpaque(argb[i])) continue
         light++
-        if (argb[i].green >= PLAIN_WHITE) white++ else if (isShaded(argb, i, width)) shaded++
+        when {
+            argb[i].green >= PLAIN_WHITE -> white++
+            isShaded(argb, i, width) -> shaded++
+        }
     }
     return white >= light / LEAST_WHITE_SHARE && shaded < light / LEAST_SHADED_SHARE
 }
