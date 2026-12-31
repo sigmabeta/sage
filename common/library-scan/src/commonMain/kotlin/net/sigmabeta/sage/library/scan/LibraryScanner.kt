@@ -15,7 +15,13 @@ interface LibraryScanner {
      */
     val events: Flow<LibraryScanEvent>
 
-    /** Starts a scan of the whole library, and returns at once. */
+    /**
+     * Asks for a scan of the whole library, and returns at once.
+     *
+     * An app runs one scan at a time. A request during a scan must not be dropped, as a folder may just have been added
+     * that the running scan doesn't know of: run another scan afterwards, or start the running one again. Two scans at
+     * once would leave a screen on the first one's last [LibraryScanStatus.Scanning], once the second has ended unseen.
+     */
     fun startScan()
 
     /** Forgets a scan that has ended, so that [status] is [LibraryScanStatus.Idle] again. */

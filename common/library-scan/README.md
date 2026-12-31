@@ -44,6 +44,9 @@ class BookScanner(private val importer: BookImporter) : LibraryScanner {
 - **The app numbers its scans.** Every status but `Idle`, and every event, carries a `scanId`: the same throughout one
   scan, and larger in each later one, from 1. A larger id drops the previous scan's changes, file and folder; nothing
   else does. A smaller one is ignored.
+- **One scan at a time.** The app must not run two at once: the later one's end can go unseen, and a screen then stays on
+  "Scanning". The shared screens call `startScan()` without checking for a running scan, so a request during one runs
+  another afterwards, or restarts it. It can't be dropped, as the running scan may not know of a folder just added.
 - **A second scan may go unseen.** A flow of statuses can skip `Scanning` when a scan is short. The ids still keep its
   changes apart from the first scan's.
 - **A failure may be passing.** After `Failed`, a `Scanning` with the same id goes on with what the scan had found.
