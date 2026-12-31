@@ -31,7 +31,8 @@ import net.sigmabeta.sage.pdf.PdfConfigById
  *
  * @property key identifies the document across changes to the list, and is saved with the Focused
  *   page, so it must be saveable: a Long, an Int or a String. Keys must be unique in the list.
- * @property config addresses the whole document, so its `pageNumber` must be null.
+ * @property config addresses the whole document, or the `pageRange` of a file to show as one, so its
+ *   `pageNumber` must be null. Ranges of one file are separate documents, each with its own [key].
  * @property pageCount the Page count to lay out until the document opens; at least 1.
  * @property pageAspectHint a Page's `width / height` to lay out until the document opens, such as
  *   letter size or the last opened document's aspect.
