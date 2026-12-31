@@ -49,7 +49,7 @@ APK="$(find "$APK_DIR" -name '*.apk' 2>/dev/null | head -n 1)"
 [ -n "$APK" ] || die "no test APK in $APK_DIR"
 
 SDK="$("$ADB" shell getprop ro.build.version.sdk | tr -d '\r')" || die "no device; attach one or set ANDROID_SERIAL"
-SPECS="aRefusalKeepsThePromptAndAGrantShowsTheContent"
+SPECS="aRefusalKeepsThePromptAndAGrantShowsTheContent aGrantLetsThePickerListSharedStorage"
 # From API 30 the system has no dialog that a user could refuse for good.
 [ "$SDK" -ge 30 ] || SPECS="$SPECS refusedForGoodTheButtonOpensTheAppsPageInSettings"
 
@@ -72,10 +72,16 @@ verdict() {
 }
 
 failed=0
+target=""
 for spec in $SPECS; do
   uninstall
   # No -g: that is what would grant the permission.
   "$ADB" install -t "$APK" >/dev/null || die "the test APK did not install"
+  [ -n "$target" ] || {
+    # Below target SDK 30 the legacy storage flag makes no difference.
+    target="$("$ADB" shell dumpsys package "$PACKAGE" | tr -d '\r' | grep -o 'targetSdk=[0-9]*' | head -n 1)" || true
+    echo "API $SDK, test APK with ${target:-an unknown targetSdk}"
+  }
   log="$LOGS/$spec.log"
   "$ADB" shell am instrument -w -r -e class "$CLASS#$spec" "$PACKAGE/androidx.test.runner.AndroidJUnitRunner" |
     tr -d '\r' >"$log" || true

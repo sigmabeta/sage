@@ -9,4 +9,8 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
+
+    <application
+        android:requestLegacyExternalStorage="true"
+        tools:targetApi="29" />
 </manifest>

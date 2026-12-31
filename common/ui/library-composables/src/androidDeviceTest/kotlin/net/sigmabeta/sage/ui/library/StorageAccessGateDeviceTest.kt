@@ -19,10 +19,15 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import net.sigmabeta.sage.library.screens.OkioFolderLister
+import net.sigmabeta.sage.library.screens.defaultLibraryFolder
+import okio.FileSystem
 import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import java.util.regex.Pattern
 import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertTrue
 
 /**
  * The request for file access against the system's own screens. Run it with `scripts/storage-access-device-test.sh`,
@@ -46,6 +51,25 @@ class StorageAccessGateDeviceTest {
 
         answer(grant = true)
         awaitContent()
+    }
+
+    /** What the access is for. A grant alone doesn't prove it: API 29 can grant it and still hide the files. */
+    @Test
+    fun aGrantLetsThePickerListSharedStorage() {
+        val folder = defaultLibraryFolder() + "/" + SHARED_FOLDER
+        shell("mkdir -p $folder")
+        try {
+            gateTest {
+                answer(grant = true)
+                awaitContent()
+
+                val listing = OkioFolderLister(FileSystem.SYSTEM).list(defaultLibraryFolder())
+                assertTrue(listing.readable, "shared storage can't be read")
+                assertContains(listing.folders.map { it.path }, folder)
+            }
+        } finally {
+            shell("rm -r $folder")
+        }
     }
 
     @Test
@@ -148,6 +172,7 @@ class StorageAccessGateDeviceTest {
         const val PROMPT_TITLE = "Storage access needed"
         const val GRANT_BUTTON = "Grant access"
         const val CONTENT = "The picker"
+        const val SHARED_FOLDER = "StorageAccessGateDeviceTest"
         const val APP_PAGE = Settings.ACTION_APPLICATION_DETAILS_SETTINGS
         const val SETTINGS_PACKAGE = "com.android.settings"
         const val TIMEOUT_MS = 10_000L
