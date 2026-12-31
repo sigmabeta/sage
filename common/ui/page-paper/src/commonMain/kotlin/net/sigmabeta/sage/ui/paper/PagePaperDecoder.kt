@@ -66,28 +66,31 @@ class PagePaperDecoder(
     private fun lay(ink: ImageBitmap, region: IntRect, sampleSize: Int, seen: Map<Int, ScannedPaper?>): ImageBitmap {
         val tile = inkOnPaper(ink, paper)
         for ((page, scan) in seen) {
-            if (scan == null) continue
-            val pageLeft = page * pageWidth - region.left
-            val left = (pageLeft / sampleSize.toFloat()).roundToInt().coerceIn(0, ink.width)
-            val right = ((pageLeft + pageWidth) / sampleSize.toFloat()).roundToInt().coerceIn(left, ink.width)
-            if (left == right) continue
-            val area = PageArea(
-                left = (left * sampleSize - pageLeft) / pageWidth.toFloat(),
-                top = region.top / pageHeight.toFloat(),
-                right = (right * sampleSize - pageLeft) / pageWidth.toFloat(),
-                bottom = (region.top + ink.height * sampleSize) / pageHeight.toFloat(),
-            )
-            val argb = ink.argbPixels(left, right - left)
-            scan.recolour(argb, right - left, area, paper)
-            val columns = imageBitmapOf(argb, right - left, ink.height)
-            Canvas(tile).drawImageRect(
-                image = columns,
-                dstOffset = IntOffset(left, 0),
-                dstSize = IntSize(columns.width, columns.height),
-                paint = Paint(),
-            )
+            if (scan != null) layScan(tile, ink, scan, region.translate(-page * pageWidth, 0), sampleSize)
         }
         return tile
+    }
+
+    /** Redraws the columns of [tile] that show one scanned Page. [region] is the tile's, from that Page's corner. */
+    private fun layScan(tile: ImageBitmap, ink: ImageBitmap, scan: ScannedPaper, region: IntRect, sampleSize: Int) {
+        val left = (-region.left / sampleSize.toFloat()).roundToInt().coerceIn(0, ink.width)
+        val right = ((pageWidth - region.left) / sampleSize.toFloat()).roundToInt().coerceIn(left, ink.width)
+        if (left == right) return
+        val area = PageArea(
+            left = (region.left + left * sampleSize) / pageWidth.toFloat(),
+            top = region.top / pageHeight.toFloat(),
+            right = (region.left + right * sampleSize) / pageWidth.toFloat(),
+            bottom = (region.top + ink.height * sampleSize) / pageHeight.toFloat(),
+        )
+        val argb = ink.argbPixels(left, right - left)
+        scan.recolour(argb, right - left, area, paper)
+        val columns = imageBitmapOf(argb, right - left, ink.height)
+        Canvas(tile).drawImageRect(
+            image = columns,
+            dstOffset = IntOffset(left, 0),
+            dstSize = IntSize(columns.width, columns.height),
+            paint = Paint(),
+        )
     }
 
     private fun regionOf(page: Int) = IntRect(page * pageWidth, 0, (page + 1) * pageWidth, pageHeight)

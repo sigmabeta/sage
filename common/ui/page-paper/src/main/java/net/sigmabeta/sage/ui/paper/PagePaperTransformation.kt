@@ -13,7 +13,8 @@ import coil3.transform.Transformation
 class PagePaperTransformation(private val paper: PagePaper) : Transformation() {
     override val cacheKey = "page-paper-${paper.name}"
 
-    override suspend fun transform(input: Bitmap, size: Size): Bitmap = input.asPageImage().onPaper(paper).asCoilBitmap()
+    override suspend fun transform(input: Bitmap, size: Size): Bitmap =
+        input.asPageImage().onPaper(paper).asCoilBitmap()
 }
 
 internal expect fun Bitmap.asPageImage(): ImageBitmap

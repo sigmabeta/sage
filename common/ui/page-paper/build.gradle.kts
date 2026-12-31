@@ -6,6 +6,11 @@ plugins {
 kotlin {
     android {
         namespace = "net.sigmabeta.sage.common.ui.pagepaper"
+
+        // The instrumented test that recolours a scan drawn by the phone's PdfRenderer. The gate does not run it.
+        withDeviceTest {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
     }
 
     sourceSets {
@@ -27,6 +32,13 @@ kotlin {
                 implementation(libs.kotlinx.coroutines.test)
                 implementation(libs.pdfbox)
                 implementation(projects.testing.testSupport)
+            }
+        }
+        named("androidDeviceTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.androidx.test.runner)
+                implementation(libs.androidx.test.ext.junit)
             }
         }
     }

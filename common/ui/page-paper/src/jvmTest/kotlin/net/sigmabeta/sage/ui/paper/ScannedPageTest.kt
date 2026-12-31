@@ -34,16 +34,20 @@ class ScannedPageTest {
                 for ((sampleSize, least) in leastLine) {
                     val shown = PagePaperDecoder(plain, paper).wholePage(sampleSize)
                     val case = "$name, $paper at $sampleSize"
-                    for (patch in BLANK) {
-                        val share = shown.shareOfPaper(patch, paper, tolerance = 0.08f)
-                        assertTrue(share > 0.995f, "$case: only $share of $patch is paper")
-                    }
-                    for (staff in 0 until ScanFixtures.STAVES) {
-                        val strength = shown.lineStrength(staff, line = 2, paper)
-                        assertTrue(strength >= least, "$case: staff $staff has a line of only $strength")
-                    }
+                    assertReadable(shown, paper, least, case)
                 }
             }
+        }
+    }
+
+    private fun assertReadable(shown: Shown, paper: PagePaper, leastLine: Float, case: String) {
+        for (patch in BLANK) {
+            val share = shown.shareOfPaper(patch, paper, tolerance = 0.08f)
+            assertTrue(share > 0.995f, "$case: only $share of $patch is paper")
+        }
+        for (staff in 0 until ScanFixtures.STAVES) {
+            val strength = shown.lineStrength(staff, line = 2, paper)
+            assertTrue(strength >= leastLine, "$case: staff $staff has a line of only $strength")
         }
     }
 

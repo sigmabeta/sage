@@ -9,13 +9,21 @@ package net.sigmabeta.sage.pdf
 fun hasOwnPaper(argb: IntArray): Boolean = argb.count(::isLightAndOpaque) >= maxOf(1, argb.size / OWN_PAPER_SHARE)
 
 /** True for a straight ARGB pixel that could be the paper of a scan, rather than ink or nothing. */
-@Suppress("MagicNumber")
 fun isLightAndOpaque(argb: Int): Boolean {
-    val brightness = (argb shr 16 and 0xFF) + 2 * (argb shr 8 and 0xFF) + (argb and 0xFF)
-    return argb ushr 24 == 0xFF && brightness >= 4 * PAPER_FLOOR
+    val red = argb shr RED_SHIFT and OPAQUE
+    val green = argb shr GREEN_SHIFT and OPAQUE
+    val blue = argb and OPAQUE
+    // Green counts twice, being about half of what the eye sees as brightness.
+    return argb ushr ALPHA_SHIFT == OPAQUE && red + green + green + blue >= PAPER_FLOOR * BRIGHTNESS_PARTS
 }
 
 private const val OWN_PAPER_SHARE = 4
+
+private const val ALPHA_SHIFT = 24
+private const val RED_SHIFT = 16
+private const val GREEN_SHIFT = 8
+private const val OPAQUE = 0xFF
+private const val BRIGHTNESS_PARTS = 4
 
 /** The darkest level, of 255, still taken for paper. */
 private const val PAPER_FLOOR = 140

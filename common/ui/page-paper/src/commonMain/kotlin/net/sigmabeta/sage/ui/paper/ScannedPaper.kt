@@ -1,10 +1,27 @@
-@file:Suppress("MagicNumber")
-
 package net.sigmabeta.sage.ui.paper
 
+import androidx.compose.ui.graphics.toArgb
 import net.sigmabeta.sage.pdf.hasOwnPaper
 import net.sigmabeta.sage.pdf.isLightAndOpaque
 import kotlin.math.roundToInt
+
+/** Red, green and blue, in the order the grids below hold them. */
+private const val CHANNELS = 3
+private const val GREEN = 1
+private const val BLUE = 2
+
+private const val ALPHA_SHIFT = 24
+private const val RED_SHIFT = 16
+private const val GREEN_SHIFT = 8
+
+/** The brightest level of a channel, and the alpha of an opaque pixel. */
+private const val MAX_LEVEL = 255
+private const val LEVELS = 256
+
+/** Gains are in 1/65536ths, and steps between two grid cells in 1/256ths. */
+private const val GAIN_BITS = 16
+private const val STEP_BITS = 8
+private const val STEPS = 1 shl STEP_BITS
 
 /**
  * The paper a scan brings with it: how bright it is in each part of the Page, and how dark the ink is.
@@ -49,14 +66,14 @@ internal class ScannedPaper private constructor(
     private fun recolourRow(argb: IntArray, start: Int, across: GridAxis, rowGains: IntArray, tones: Tones) {
         for (x in across.cell.indices) {
             val pixel = argb[start + x]
-            val cell = across.cell[x] * 3
-            val next = minOf(cell + 3, rowGains.size - 3)
+            val cell = across.cell[x] * CHANNELS
+            val next = minOf(cell + CHANNELS, rowGains.size - CHANNELS)
             val toNext = across.toNext[x]
             argb[start + x] = tones.lay(
-                alpha = pixel ushr 24,
-                red = (pixel shr 16 and 0xFF) * between(rowGains[cell], rowGains[next], toNext) shr 16,
-                green = (pixel shr 8 and 0xFF) * between(rowGains[cell + 1], rowGains[next + 1], toNext) shr 16,
-                blue = (pixel and 0xFF) * between(rowGains[cell + 2], rowGains[next + 2], toNext) shr 16,
+                alpha = pixel ushr ALPHA_SHIFT,
+                red = pixel.red * between(rowGains[cell], rowGains[next], toNext) shr GAIN_BITS,
+                green = pixel.green * between(rowGains[cell + GREEN], rowGains[next + GREEN], toNext) shr GAIN_BITS,
+                blue = pixel.blue * between(rowGains[cell + BLUE], rowGains[next + BLUE], toNext) shr GAIN_BITS,
             )
         }
     }
@@ -81,6 +98,9 @@ internal class PageArea(val left: Float, val top: Float, val right: Float, val b
     }
 }
 
+/** From the edge of a pixel or a cell to its middle. */
+private const val HALF = 0.5f
+
 /** For each of [pixels] along one side of a tile, the grid cell before it and how far on it is, in 1/256ths. */
 private class GridAxis(pixels: Int, start: Float, end: Float, cells: Int) {
     val cell = IntArray(pixels)
@@ -88,52 +108,52 @@ private class GridAxis(pixels: Int, start: Float, end: Float, cells: Int) {
 
     init {
         for (i in 0 until pixels) {
-            val onPage = start + (i + 0.5f) / pixels * (end - start)
-            val onGrid = (onPage * cells - 0.5f).coerceIn(0f, cells - 1f)
+            val onPage = start + (i + HALF) / pixels * (end - start)
+            val onGrid = (onPage * cells - HALF).coerceIn(0f, cells - 1f)
             cell[i] = onGrid.toInt()
-            toNext[i] = ((onGrid - cell[i]) * 256f).toInt()
+            toNext[i] = ((onGrid - cell[i]) * STEPS).toInt()
         }
     }
 }
 
 /** Puts levels between ink (0) and white paper (255) in a [PagePaper]'s colours. */
 private class Tones(paper: PagePaper, black: Int) {
-    private val sheet = paper.paperColor.let { intArrayOf(it.red.toLevel(), it.green.toLevel(), it.blue.toLevel()) }
+    private val sheet = paper.paperColor.toArgb()
     private val red = ramp(paper.contentColor.red, paper.paperColor.red, black)
     private val green = ramp(paper.contentColor.green, paper.paperColor.green, black)
     private val blue = ramp(paper.contentColor.blue, paper.paperColor.blue, black)
 
     /** The colour of a pixel of these levels, over the paper where it isn't opaque. */
     fun lay(alpha: Int, red: Int, green: Int, blue: Int): Int {
-        val r = over(this.red[minOf(red, 255)], sheet[0], alpha)
-        val g = over(this.green[minOf(green, 255)], sheet[1], alpha)
-        val b = over(this.blue[minOf(blue, 255)], sheet[2], alpha)
-        return OPAQUE or (r shl 16) or (g shl 8) or b
+        val r = over(this.red[minOf(red, MAX_LEVEL)], sheet.red, alpha)
+        val g = over(this.green[minOf(green, MAX_LEVEL)], sheet.green, alpha)
+        val b = over(this.blue[minOf(blue, MAX_LEVEL)], sheet.blue, alpha)
+        return OPAQUE or (r shl RED_SHIFT) or (g shl GREEN_SHIFT) or b
     }
 
     private fun over(ink: Int, sheet: Int, alpha: Int) =
-        if (alpha == 255) ink else (ink * alpha + sheet * (255 - alpha) + 127) / 255
+        if (alpha == MAX_LEVEL) ink else (ink * alpha + sheet * (MAX_LEVEL - alpha) + MAX_LEVEL / 2) / MAX_LEVEL
 
-    private fun Float.toLevel() = (this * 255f).roundToInt()
+    private fun Float.toLevel() = (this * MAX_LEVEL).roundToInt()
 
-    private fun ramp(ink: Float, sheet: Float, black: Int) = IntArray(256) { level ->
+    private fun ramp(ink: Float, sheet: Float, black: Int) = IntArray(LEVELS) { level ->
         val toPaper = ((level - black) / (NOISE_FLOOR - black)).coerceIn(0f, 1f)
         (ink + toPaper * (sheet - ink)).toLevel()
     }
 
     private companion object {
-        const val OPAQUE = 0xFF shl 24
+        const val OPAQUE = MAX_LEVEL shl ALPHA_SHIFT
 
         /** Anything this close to its paper's level, of 255, is noise and becomes paper. */
-        const val NOISE_FLOOR = 0.95f * 255f
+        const val NOISE_FLOOR = 0.95f * MAX_LEVEL
     }
 }
 
 /** The brightness of a scan's paper in each cell of a grid over the Page. */
 private class PaperLevels(val columns: Int, val rows: Int, private val levels: IntArray, val black: Int) {
-    val isWhite = levels.all { it >= 254 }
+    val isWhite = levels.all { it >= PLAIN_WHITE }
 
-    fun gains() = IntArray(levels.size) { (255 shl 16) / levels[it] }
+    fun gains() = IntArray(levels.size) { (MAX_LEVEL shl GAIN_BITS) / levels[it] }
 
     companion object {
         /** Fine enough to follow the shadow along a binding, and coarse enough that a cell holds some paper. */
@@ -142,26 +162,35 @@ private class PaperLevels(val columns: Int, val rows: Int, private val levels: I
         /** Paper is the level this far up a cell's light pixels, past its thin lines and half-inked edges. */
         private const val PAPER_PERCENTILE = 0.8f
 
+        /** Paper at least this bright everywhere needs nothing done to it. */
+        private const val PLAIN_WHITE = 254
+
+        /** The darkest one in this many pixels are taken for solid ink. */
+        private const val INK_SHARE = 200
+
+        /** Ink is never taken to be lighter than this, so a Page with only faint marks isn't blown up. */
+        private const val LIGHTEST_INK = 64
+
         fun of(argb: IntArray, width: Int): PaperLevels {
             val grid = CellGrid(argb, width, ROWS)
-            val levels = IntArray(grid.columns * grid.rows * 3)
+            val levels = IntArray(grid.columns * grid.rows * CHANNELS)
             for (cell in 0 until grid.columns * grid.rows) grid.paperOf(cell, PAPER_PERCENTILE, levels)
             fillGaps(levels, grid.columns)
             val even = withoutOddCells(levels, grid.columns)
             return PaperLevels(grid.columns, grid.rows, even, blackLevel(argb, even))
         }
 
-        /** The ink's level: the darkest half percent of the Page, but never lighter than a quarter. */
+        /** The ink's level, once its paper is white. */
         private fun blackLevel(argb: IntArray, levels: IntArray): Int {
-            val paper = levels.filterIndexed { i, _ -> i % 3 == 1 }.average().toFloat()
-            val counts = IntArray(256)
+            val paper = levels.filterIndexed { i, _ -> i % CHANNELS == GREEN }.average().toFloat()
+            val counts = IntArray(LEVELS)
             var opaque = 0
             for (pixel in argb) {
-                if (pixel ushr 24 != 0xFF) continue
-                counts[pixel shr 8 and 0xFF]++
+                if (pixel ushr ALPHA_SHIFT != MAX_LEVEL) continue
+                counts[pixel.green]++
                 opaque++
             }
-            return (counts.levelAt(opaque / 200) * 255f / paper).toInt().coerceIn(0, 64)
+            return (counts.levelAt(opaque / INK_SHARE) * MAX_LEVEL / paper).toInt().coerceIn(0, LIGHTEST_INK)
         }
     }
 }
@@ -177,12 +206,12 @@ private class CellGrid(private val argb: IntArray, private val width: Int, wante
      * quarter of its pixels could be paper, as in a photograph or a scanner's black edge.
      */
     fun paperOf(cell: Int, percentile: Float, levels: IntArray) {
-        val counts = Array(3) { IntArray(256) }
+        val counts = Array(CHANNELS) { IntArray(LEVELS) }
         val light = count(cell % columns, cell / columns, counts)
         val area = (width / columns) * (height / rows)
-        if (light < maxOf(1, area / 4)) return
+        if (light < maxOf(1, area / LEAST_PAPER_SHARE)) return
         val rank = ((light - 1) * percentile).toInt()
-        for (channel in 0 until 3) levels[cell * 3 + channel] = maxOf(1, counts[channel].levelAt(rank))
+        for (channel in 0 until CHANNELS) levels[cell * CHANNELS + channel] = maxOf(1, counts[channel].levelAt(rank))
     }
 
     private fun count(column: Int, row: Int, counts: Array<IntArray>): Int {
@@ -192,10 +221,17 @@ private class CellGrid(private val argb: IntArray, private val width: Int, wante
                 val pixel = argb[y * width + x]
                 if (!isLightAndOpaque(pixel)) continue
                 light++
-                for (channel in 0 until 3) counts[channel][pixel shr (16 - 8 * channel) and 0xFF]++
+                counts[0][pixel.red]++
+                counts[GREEN][pixel.green]++
+                counts[BLUE][pixel.blue]++
             }
         }
         return light
+    }
+
+    private companion object {
+        /** A cell shows its paper when at least one in this many of its pixels is light. */
+        const val LEAST_PAPER_SHARE = 4
     }
 }
 
@@ -229,12 +265,16 @@ private fun List<Int>.averageLevel() = if (isEmpty()) 0 else average().roundToIn
 
 /** The same channel of the up to eight cells around index [i]. */
 private fun neighbours(levels: IntArray, columns: Int, i: Int): List<Int> {
-    val rows = levels.size / 3 / columns
-    val column = i / 3 % columns
-    val row = i / 3 / columns
+    val rows = levels.size / CHANNELS / columns
+    val column = i / CHANNELS % columns
+    val row = i / CHANNELS / columns
     return (maxOf(row - 1, 0)..minOf(row + 1, rows - 1)).flatMap { y ->
-        (maxOf(column - 1, 0)..minOf(column + 1, columns - 1)).map { x -> (y * columns + x) * 3 + i % 3 }
+        (maxOf(column - 1, 0)..minOf(column + 1, columns - 1)).map { x -> (y * columns + x) * CHANNELS + i % CHANNELS }
     }.filter { it != i }.map { levels[it] }
 }
 
-private fun between(from: Int, to: Int, step: Int) = from + ((to - from) * step shr 8)
+private fun between(from: Int, to: Int, step: Int) = from + ((to - from) * step shr STEP_BITS)
+
+private val Int.red get() = this shr RED_SHIFT and MAX_LEVEL
+private val Int.green get() = this shr GREEN_SHIFT and MAX_LEVEL
+private val Int.blue get() = this and MAX_LEVEL
