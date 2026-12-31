@@ -27,6 +27,7 @@ import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.list.ListScrollRequest
 import net.sigmabeta.sage.list.ListStateActual
+import net.sigmabeta.sage.list.WidthClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -66,6 +67,43 @@ class ScrollToRowTest {
                 state = state(),
                 actionSink = NoSink,
                 showDebug = false,
+                sideMargin = 0.dp,
+                modifier = Modifier.testTag(SCREEN),
+                scrollRequest = request,
+                onScrollRequestHandled = { handled += it },
+            ) { model, _, _, modifier, _ -> Cell(model, modifier) }
+        }
+    }
+
+    private fun ComposeUiTest.renderGrid(staggered: Boolean) = setContent {
+        Box(Modifier.width(400.dp).height(768.dp)) {
+            val columnType = if (staggered) {
+                ColumnType.Staggered(200, allowHorizScroller = false)
+            } else {
+                ColumnType.Regular(200)
+            }
+            GridScreen(
+                state = state(columnType),
+                actionSink = NoSink,
+                showDebug = false,
+                numberOfColumns = 2,
+                staggered = staggered,
+                allowHorizScroller = false,
+                sideMargin = 0.dp,
+                modifier = Modifier.testTag(SCREEN),
+                scrollRequest = request,
+                onScrollRequestHandled = { handled += it },
+            ) { model, _, _, modifier, _ -> Cell(model, modifier) }
+        }
+    }
+
+    private fun ComposeUiTest.renderAdaptiveGrid() = setContent {
+        Box(Modifier.width(900.dp).height(768.dp)) {
+            AdaptiveListScreen(
+                state = state(ColumnType.Regular(300)),
+                actionSink = NoSink,
+                showDebug = false,
+                widthClass = WidthClass.MEDIUM,
                 sideMargin = 0.dp,
                 modifier = Modifier.testTag(SCREEN),
                 scrollRequest = request,
@@ -151,6 +189,57 @@ class ScrollToRowTest {
         assertEquals(restingTop, top(0), "the list did not move")
         assertTrue(handled.isEmpty(), "the request was not carried out")
         assertFalse(checkNotNull(request).handled)
+    }
+
+    @Test
+    fun `a grid scrolls a cell to the top`() = runComposeUiTest {
+        renderGrid(staggered = false)
+        waitForIdle()
+        val restingTop = top(0)
+
+        send(6)
+
+        assertEquals(restingTop, top(6), "the requested cell sits where the first cell rests")
+        assertEquals(restingTop, top(7), "its row shares the top edge")
+        assertEquals(listOf(request), handled)
+    }
+
+    @Test
+    fun `a staggered grid scrolls a cell to the top`() = runComposeUiTest {
+        renderGrid(staggered = true)
+        waitForIdle()
+        val restingTop = top(0)
+
+        send(6)
+
+        assertEquals(restingTop, top(6), "the requested cell sits where the first cell rests")
+        assertEquals(listOf(request), handled)
+    }
+
+    @Test
+    fun `onlyIfHidden leaves a visible grid cell where it is`() = runComposeUiTest {
+        renderGrid(staggered = false)
+        waitForIdle()
+        val restingTop = top(0)
+        val cellTop = top(3)
+
+        send(3, onlyIfHidden = true)
+
+        assertEquals(restingTop, top(0), "the grid did not move")
+        assertEquals(cellTop, top(3), "the visible cell stayed put")
+        assertEquals(listOf(request), handled)
+    }
+
+    @Test
+    fun `AdaptiveListScreen forwards the request to the grid it picks`() = runComposeUiTest {
+        renderAdaptiveGrid()
+        waitForIdle()
+        val restingTop = top(0)
+
+        send(3)
+
+        assertEquals(restingTop, top(3), "the adaptive grid scrolled to the cell")
+        assertEquals(listOf(request), handled)
     }
 
     private companion object {

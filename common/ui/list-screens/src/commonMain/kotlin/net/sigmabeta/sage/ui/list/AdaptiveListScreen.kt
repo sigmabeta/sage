@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.Dp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.list.AdaptiveLayout
+import net.sigmabeta.sage.list.ListScrollRequest
 import net.sigmabeta.sage.list.ListStateActual
 import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.list.adaptiveLayoutFor
@@ -35,6 +36,36 @@ fun AdaptiveListScreen(
         padding: PaddingValues,
     ) -> Unit,
 ) {
+    AdaptiveListScreen(
+        state = state,
+        actionSink = actionSink,
+        showDebug = showDebug,
+        widthClass = widthClass,
+        sideMargin = sideMargin,
+        modifier = modifier,
+        scrollRequest = null,
+        itemContent = itemContent,
+    )
+}
+
+@Composable
+fun AdaptiveListScreen(
+    state: ListStateActual,
+    actionSink: ActionSink,
+    showDebug: Boolean,
+    widthClass: WidthClass,
+    sideMargin: Dp,
+    modifier: Modifier,
+    scrollRequest: ListScrollRequest?,
+    onScrollRequestHandled: (ListScrollRequest) -> Unit = {},
+    itemContent: @Composable (
+        model: ListModel,
+        sink: ActionSink,
+        debug: Boolean,
+        modifier: Modifier,
+        padding: PaddingValues,
+    ) -> Unit,
+) {
     when (val layout = adaptiveLayoutFor(state.columnType, widthClass)) {
         AdaptiveLayout.List -> ListScreen(
             state = state,
@@ -42,6 +73,8 @@ fun AdaptiveListScreen(
             showDebug = showDebug,
             sideMargin = sideMargin,
             modifier = modifier,
+            scrollRequest = scrollRequest,
+            onScrollRequestHandled = onScrollRequestHandled,
             itemContent = itemContent,
         )
 
@@ -54,6 +87,8 @@ fun AdaptiveListScreen(
             allowHorizScroller = layout.allowHorizScroller,
             sideMargin = sideMargin,
             modifier = modifier,
+            scrollRequest = scrollRequest,
+            onScrollRequestHandled = onScrollRequestHandled,
             itemContent = itemContent,
         )
     }

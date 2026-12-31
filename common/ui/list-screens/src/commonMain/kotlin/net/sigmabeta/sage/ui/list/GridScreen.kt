@@ -25,12 +25,44 @@ import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.SectionListModel
+import net.sigmabeta.sage.list.ListScrollRequest
 import net.sigmabeta.sage.list.ListStateActual
 import net.sigmabeta.sage.list.PaginationType
 import net.sigmabeta.sage.ui.composables.KeepEditTextDrafts
 import net.sigmabeta.sage.ui.composables.KeepStartOnPrepend
 import net.sigmabeta.sage.ui.composables.animatedRowModifier
 import net.sigmabeta.sage.ui.composables.asPrependState
+
+/**
+ * Grid screen for [state], regular or staggered. Pass [scrollRequest] to bring the cell with its
+ * `dataId` into view (and optionally focus it); [onScrollRequestHandled] is told once the request
+ * is carried out or dropped, so the caller can drop it from its state.
+ */
+@Composable
+fun GridScreen(
+    state: ListStateActual,
+    actionSink: ActionSink,
+    showDebug: Boolean,
+    numberOfColumns: Int,
+    staggered: Boolean,
+    allowHorizScroller: Boolean,
+    sideMargin: Dp,
+    modifier: Modifier,
+    itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -> Unit,
+) {
+    GridScreen(
+        state = state,
+        actionSink = actionSink,
+        showDebug = showDebug,
+        numberOfColumns = numberOfColumns,
+        staggered = staggered,
+        allowHorizScroller = allowHorizScroller,
+        sideMargin = sideMargin,
+        modifier = modifier,
+        scrollRequest = null,
+        itemContent = itemContent,
+    )
+}
 
 @Composable
 @Suppress("MagicNumber", "LongMethod")
@@ -43,6 +75,8 @@ fun GridScreen(
     allowHorizScroller: Boolean,
     sideMargin: Dp,
     modifier: Modifier,
+    scrollRequest: ListScrollRequest?,
+    onScrollRequestHandled: (ListScrollRequest) -> Unit = {},
     itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -> Unit,
 ) {
     val title = state.title
@@ -100,11 +134,15 @@ fun GridScreen(
         )
 
         val staggeredState = rememberLazyStaggeredGridState()
+        val scrollToRowState = remember(staggeredState) { staggeredState.asScrollToRowState() }
+        val focusState = remember(staggeredState) { RowFocusState() }
 
         if (state.paginationType == PaginationType.None) {
             val prependState = remember(staggeredState) { staggeredState.asPrependState() }
             KeepStartOnPrepend(prependState, keys)
         }
+
+        ScrollToRowEffect(scrollToRowState, keys, scrollRequest, focusState, onScrollRequestHandled)
 
         KeepEditTextDrafts(items, actionSink) {
             LazyVerticalStaggeredGrid(
@@ -132,7 +170,8 @@ fun GridScreen(
                         it,
                         actionSink,
                         showDebug,
-                        animatedRowModifier(staggeredState, it.dataId),
+                        animatedRowModifier(staggeredState, it.dataId)
+                            .then(focusState.modifierFor(it.dataId)),
                         PaddingValues(horizontal = itemPadding),
                     )
                 }
@@ -145,6 +184,8 @@ fun GridScreen(
         )
 
         val gridState = rememberLazyGridState()
+        val scrollToRowState = remember(gridState) { gridState.asScrollToRowState() }
+        val focusState = remember(gridState) { RowFocusState() }
 
         if (state.paginationType != PaginationType.None) {
             val paginationState = remember(gridState) { gridState.asPaginationState() }
@@ -157,6 +198,8 @@ fun GridScreen(
                 StayAtBottom(stayAtBottomState, keys)
             }
         }
+
+        ScrollToRowEffect(scrollToRowState, keys, scrollRequest, focusState, onScrollRequestHandled)
 
         KeepEditTextDrafts(items, actionSink) {
             LazyVerticalGrid(
@@ -185,7 +228,8 @@ fun GridScreen(
                         it,
                         actionSink,
                         showDebug,
-                        animatedRowModifier(gridState, it.dataId),
+                        animatedRowModifier(gridState, it.dataId)
+                            .then(focusState.modifierFor(it.dataId)),
                         PaddingValues(),
                     )
                 }
