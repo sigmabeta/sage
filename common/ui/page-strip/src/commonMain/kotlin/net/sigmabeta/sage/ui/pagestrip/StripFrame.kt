@@ -41,7 +41,6 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.contentDescription
@@ -294,7 +293,7 @@ internal fun StripContent(
     shapeFor: (viewport: Size) -> StripShape,
     pageDescription: (key: Any, page: Int) -> String,
     placeholder: @Composable (key: Any, state: DecoderState) -> Unit = { _, _ -> },
-) {
+) = Transformed(state) {
     Layout(
         content = {
             slots.forEach { slot ->
@@ -313,34 +312,16 @@ internal fun StripContent(
                 }
             }
         },
-        modifier = Modifier
-            .layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints)
-                layout(placeable.width, placeable.height) {
-                    // Read here, not in the layer block. Every layer's block fills in the same scope object, and
-                    // reading a stale derived state in one (telephoto's transformation is one) can run another
-                    // layer's block half-way, leaving that layer's alpha or clip on this one.
-                    val scale = state.zoomableState.contentTransformation.scale
-                    val offset = state.drawnOffset
-                    placeable.placeWithLayer(0, 0) {
-                        scaleX = scale.scaleX
-                        scaleY = scale.scaleY
-                        translationX = offset.x
-                        translationY = offset.y
-                        transformOrigin = TransformOrigin(0f, 0f)
-                    }
-                }
+        modifier = Modifier.drawBehind {
+            val shape = state.shape ?: return@drawBehind
+            // Tiles are snapped to screen pixels through the transformation drawn now.
+            val transformation = state.zoomableState.contentTransformation
+            val scale = transformation.scale.scaleX.takeIf { transformation.isSpecified && it > 0f } ?: 1f
+            val translation = if (transformation.isSpecified) state.drawnOffset else Offset.Zero
+            slots.forEach { slot ->
+                if (slot is StripSlot.Drawn) drawDocument(shape, slot.tiles, scale, translation)
             }
-            .drawBehind {
-                val shape = state.shape ?: return@drawBehind
-                // Tiles are snapped to screen pixels through the transformation drawn now.
-                val transformation = state.zoomableState.contentTransformation
-                val scale = transformation.scale.scaleX.takeIf { transformation.isSpecified && it > 0f } ?: 1f
-                val translation = if (transformation.isSpecified) state.drawnOffset else Offset.Zero
-                slots.forEach { slot ->
-                    if (slot is StripSlot.Drawn) drawDocument(shape, slot.tiles, scale, translation)
-                }
-            },
+        },
     ) { measurables, constraints ->
         val viewport = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val shape = shapeFor(viewport)
@@ -355,7 +336,33 @@ internal fun StripContent(
             }
         }
         layout(constraints.maxWidth, constraints.maxHeight) {
+            state.onPagesPlaced()
             placed.forEach { it?.let { (placeable, position) -> placeable.place(position) } }
+        }
+    }
+}
+
+/**
+ * Draws [content], the strip's Pages, moved and scaled by the strip's pan and zoom. It is a layout node of its own
+ * so that a pan places only this one again, and not every Page of a long document.
+ */
+@Composable
+private fun Transformed(state: DocumentStripState, content: @Composable () -> Unit) {
+    Layout(content) { measurables, constraints ->
+        val placeable = measurables.single().measure(constraints)
+        layout(placeable.width, placeable.height) {
+            // Read here, not in the layer block. Every layer's block fills in the same scope object, and
+            // reading a stale derived state in one (telephoto's transformation is one) can run another
+            // layer's block half-way, leaving that layer's alpha or clip on this one.
+            val scale = state.zoomableState.contentTransformation.scale
+            val offset = state.drawnOffset
+            placeable.placeWithLayer(0, 0) {
+                scaleX = scale.scaleX
+                scaleY = scale.scaleY
+                translationX = offset.x
+                translationY = offset.y
+                transformOrigin = TransformOrigin(0f, 0f)
+            }
         }
     }
 }

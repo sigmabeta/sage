@@ -88,6 +88,9 @@ class DocumentStripState internal constructor(
 
     internal var onFocusedChange: (key: Any, page: Int) -> Unit = { _, _ -> }
 
+    /** Runs each time the strip places its Pages: a test seam, for counting how often it does. */
+    internal var onPagesPlaced: () -> Unit = {}
+
     /** True while [onMeasured] runs. */
     private var measuring = false
 
