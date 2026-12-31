@@ -15,6 +15,7 @@ enum class LibraryScanPhase { IDLE, SCANNING, COMPLETE, FAILED }
 /**
  * Everything a surface shows of a scan: its [LibraryScanStatus], with the events so far worked in.
  *
+ * @property scanId The scan this is about, from [LibraryScanStatus]; 0 before the first.
  * @property currentFolder The folder reached last; meaningful only while scanning.
  * @property currentFile The file reached last; meaningful only while scanning.
  * @property changes What the scan changed, oldest first. A position in it stays the same change until the next scan.
@@ -28,41 +29,67 @@ data class LibraryScanProgress(
     val currentFile: String? = null,
     val changes: PersistentList<LibraryScanChange> = persistentListOf(),
     val failure: LibraryScanFailure? = null,
+    val scanId: Long = 0L,
 ) {
-    /** This progress once the scan has reported [status]. A scan that starts drops what the previous one left. */
+    /** This progress once the scan has reported [status]. */
     fun after(status: LibraryScanStatus): LibraryScanProgress = when (status) {
         LibraryScanStatus.Idle -> copy(phase = LibraryScanPhase.IDLE)
 
-        is LibraryScanStatus.Scanning -> {
-            val running = if (phase == LibraryScanPhase.SCANNING) this else LibraryScanProgress()
-            running.copy(
+        is LibraryScanStatus.Scanning -> inScan(status.scanId) {
+            copy(
                 phase = LibraryScanPhase.SCANNING,
                 elapsedSeconds = status.elapsedSeconds,
                 counts = status.counts,
+                failure = null,
             )
         }
 
-        is LibraryScanStatus.Complete -> copy(
-            phase = LibraryScanPhase.COMPLETE,
-            elapsedSeconds = status.elapsedSeconds,
-            counts = status.counts,
-            failure = null,
-        )
+        is LibraryScanStatus.Complete -> inScan(status.scanId) {
+            copy(
+                phase = LibraryScanPhase.COMPLETE,
+                elapsedSeconds = status.elapsedSeconds,
+                counts = status.counts,
+                failure = null,
+            )
+        }
 
-        is LibraryScanStatus.Failed -> copy(
-            phase = LibraryScanPhase.FAILED,
-            elapsedSeconds = status.elapsedSeconds,
-            counts = status.counts,
-            failure = status.failure,
-        )
+        is LibraryScanStatus.Failed -> inScan(status.scanId) {
+            copy(
+                phase = LibraryScanPhase.FAILED,
+                elapsedSeconds = status.elapsedSeconds,
+                counts = status.counts,
+                failure = status.failure,
+            )
+        }
     }
 
     /** This progress once [event] has happened. */
-    fun after(event: LibraryScanEvent): LibraryScanProgress = when (event) {
-        is LibraryScanEvent.FolderStarted -> copy(currentFolder = event.name)
-        is LibraryScanEvent.FileStarted -> copy(currentFile = event.name)
-        is LibraryScanEvent.Changed -> copy(changes = changes.adding(event.change))
+    fun after(event: LibraryScanEvent): LibraryScanProgress = inScan(event.scanId) {
+        when (event) {
+            is LibraryScanEvent.FolderStarted -> copy(currentFolder = event.name)
+            is LibraryScanEvent.FileStarted -> copy(currentFile = event.name)
+            is LibraryScanEvent.Changed -> copy(changes = changes.adding(event.change))
+        }
     }
+
+    /**
+     * Takes a [step] of the scan [id]. The first one of a later scan drops what the previous scan left, whether it is
+     * a status or an event: they come in two flows, so either can be first. A step of an earlier scan is too late.
+     */
+    private inline fun inScan(id: Long, step: LibraryScanProgress.() -> LibraryScanProgress): LibraryScanProgress =
+        when {
+            id < scanId -> this
+
+            id == scanId -> step()
+
+            else -> copy(
+                scanId = id,
+                currentFolder = null,
+                currentFile = null,
+                changes = persistentListOf(),
+                failure = null,
+            ).step()
+        }
 }
 
 /** How often a surface follows a scan unless it says otherwise. */

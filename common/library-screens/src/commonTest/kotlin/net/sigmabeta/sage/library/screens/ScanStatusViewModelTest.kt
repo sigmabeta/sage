@@ -66,7 +66,7 @@ class ScanStatusViewModelTest {
 
     @Test
     fun `a failed scan shows why`() = scanTest { vm, scanner ->
-        scanner.pushStatus(LibraryScanStatus.Failed(LibraryScanFailure.AtPath("/books/bad")))
+        scanner.pushStatus(LibraryScanStatus.Failed(1L, LibraryScanFailure.AtPath("/books/bad")))
         passes(PROGRESS_MILLIS)
 
         assertEquals(LibraryScanPhase.FAILED, vm.state.value.progress.phase)
@@ -86,7 +86,7 @@ class ScanStatusViewModelTest {
     @Test
     fun `the current file shows on the fast tick and the changes on the slow one`() = scanTest { vm, scanner ->
         scanner.pushStatus(scanning())
-        scanner.pushEvent(LibraryScanEvent.FileStarted("cooking.pdf"))
+        scanner.pushEvent(LibraryScanEvent.FileStarted(1L, "cooking.pdf"))
         scanner.pushEvent(added("Cooking"))
 
         passes(PROGRESS_MILLIS)
@@ -111,18 +111,50 @@ class ScanStatusViewModelTest {
     @Test
     fun `a new scan drops the previous one's file and changes at once`() = scanTest { vm, scanner ->
         scanner.pushStatus(scanning())
-        scanner.pushEvent(LibraryScanEvent.FileStarted("old.pdf"))
+        scanner.pushEvent(LibraryScanEvent.FileStarted(1L, "old.pdf"))
         scanner.pushEvent(added("Old"))
         passes(CHANGES_MILLIS)
         scanner.pushStatus(complete())
         passes(CHANGES_MILLIS)
         assertEquals(1, vm.state.value.progress.changes.size, "a finished scan keeps its changes")
 
-        scanner.pushStatus(scanning(seconds = 0))
+        scanner.pushStatus(scanning(seconds = 0, scanId = 2L))
         passes(PROGRESS_MILLIS)
 
         assertNull(vm.state.value.progress.currentFile)
         assertTrue(vm.state.value.progress.changes.isEmpty())
+    }
+
+    @Test
+    fun `a new scan with as many changes replaces the previous one's`() = scanTest { vm, scanner ->
+        scanner.pushStatus(scanning())
+        scanner.pushEvent(added("Old"))
+        passes(CHANGES_MILLIS)
+        scanner.pushStatus(complete())
+        passes(CHANGES_MILLIS)
+
+        scanner.pushStatus(scanning(seconds = 0, scanId = 2L))
+        scanner.pushEvent(added("New", scanId = 2L))
+        passes(PROGRESS_MILLIS)
+        assertTrue(vm.state.value.progress.changes.isEmpty(), "the old ones go at once")
+
+        passes(PROGRESS_MILLIS)
+        assertEquals(listOf("New"), vm.state.value.progress.changes.map { it.name })
+    }
+
+    @Test
+    fun `a failure in mid-scan leaves the changes on screen`() = scanTest { vm, scanner ->
+        scanner.pushStatus(scanning())
+        scanner.pushEvent(added("Kept"))
+        passes(CHANGES_MILLIS)
+
+        scanner.pushStatus(LibraryScanStatus.Failed(1L, LibraryScanFailure.AtPath("bad.pdf")))
+        passes(PROGRESS_MILLIS)
+        scanner.pushStatus(scanning(seconds = 2))
+        passes(PROGRESS_MILLIS)
+
+        assertEquals(LibraryScanPhase.SCANNING, vm.state.value.progress.phase)
+        assertEquals(listOf("Kept"), vm.state.value.progress.changes.map { it.name })
     }
 
     @Test

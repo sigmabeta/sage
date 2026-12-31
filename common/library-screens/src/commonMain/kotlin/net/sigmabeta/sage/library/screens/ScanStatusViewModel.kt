@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.library.screens
 
 import androidx.lifecycle.viewModelScope
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -52,9 +53,14 @@ open class ScanStatusViewModel(
 
     private fun show(withChanges: Boolean) {
         updateStateNow { shown ->
-            val shownChanges = shown.progress.changes
-            // Fewer changes than are on screen means a new scan: the old ones go at once.
-            val changes = if (withChanges || latest.changes.size < shownChanges.size) latest.changes else shownChanges
+            val changes = when {
+                withChanges -> latest.changes
+
+                // Those on screen are an earlier scan's.
+                latest.scanId != shown.progress.scanId -> persistentListOf()
+
+                else -> shown.progress.changes
+            }
             shown.copy(progress = latest.copy(changes = changes))
         }
     }

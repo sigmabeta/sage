@@ -36,8 +36,8 @@ class ScanStatusHomeModuleTest {
     @Test
     fun `scanning shows the status, the folder and file, and the changes so far, newest first`() = moduleTest {
         scanner.pushStatus(scanning(seconds = 2))
-        scanner.pushEvent(LibraryScanEvent.FolderStarted("Atlases"))
-        scanner.pushEvent(LibraryScanEvent.FileStarted("europe.pdf"))
+        scanner.pushEvent(LibraryScanEvent.FolderStarted(1L, "Atlases"))
+        scanner.pushEvent(LibraryScanEvent.FileStarted(1L, "europe.pdf"))
         scanner.pushEvent(added("Europe", id = 9L))
         scanner.pushEvent(removed("Asia"))
         tick()
@@ -55,8 +55,8 @@ class ScanStatusHomeModuleTest {
     @Test
     fun `complete shows the time and the app's counts, without folder or file`() = moduleTest {
         scanner.pushStatus(scanning())
-        scanner.pushEvent(LibraryScanEvent.FolderStarted("Atlases"))
-        scanner.pushEvent(LibraryScanEvent.FileStarted("europe.pdf"))
+        scanner.pushEvent(LibraryScanEvent.FolderStarted(1L, "Atlases"))
+        scanner.pushEvent(LibraryScanEvent.FileStarted(1L, "europe.pdf"))
         tick()
         scanner.pushStatus(complete(seconds = 60))
         tick()
@@ -77,7 +77,7 @@ class ScanStatusHomeModuleTest {
 
     @Test
     fun `a failure at a path names it`() = moduleTest {
-        scanner.pushStatus(LibraryScanStatus.Failed(LibraryScanFailure.AtPath("/books/bad.pdf")))
+        scanner.pushStatus(LibraryScanStatus.Failed(1L, LibraryScanFailure.AtPath("/books/bad.pdf")))
         tick()
 
         assertEquals(ScanCardStatus.FAILED, card().status)
@@ -89,6 +89,7 @@ class ScanStatusHomeModuleTest {
     fun `an explained failure uses the app's message`() = moduleTest {
         scanner.pushStatus(
             LibraryScanStatus.Failed(
+                1L,
                 LibraryScanFailure.Explained(BookStringId.PROBLEM_LABEL, BookStringId.PROBLEM_MESSAGE),
             ),
         )
@@ -99,7 +100,7 @@ class ScanStatusHomeModuleTest {
 
     @Test
     fun `a failure without a reason only says so`() = moduleTest {
-        scanner.pushStatus(LibraryScanStatus.Failed(failure = null))
+        scanner.pushStatus(LibraryScanStatus.Failed(1L, failure = null))
         tick()
 
         assertEquals(SageLibraryStringId.SCAN_CARD_ERROR_GENERIC.toString(), card().error())
@@ -114,7 +115,7 @@ class ScanStatusHomeModuleTest {
         scanner.pushStatus(complete())
         tick()
 
-        scanner.pushStatus(scanning(seconds = 0))
+        scanner.pushStatus(scanning(seconds = 0, scanId = 2L))
         tick()
 
         assertTrue(card().rows().isEmpty())
