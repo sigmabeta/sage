@@ -13,12 +13,40 @@ import androidx.compose.ui.unit.Dp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ListModel
+import net.sigmabeta.sage.list.ListScrollRequest
 import net.sigmabeta.sage.list.ListStateActual
 import net.sigmabeta.sage.list.PaginationType
 import net.sigmabeta.sage.ui.composables.KeepEditTextDrafts
 import net.sigmabeta.sage.ui.composables.KeepStartOnPrepend
 import net.sigmabeta.sage.ui.composables.animatedRowModifier
 import net.sigmabeta.sage.ui.composables.asPrependState
+
+/**
+ * Single-column `LazyColumn` list screen for [state].
+ *
+ * Pass [scrollRequest] to bring the row with its `dataId` into view (and optionally focus it);
+ * [onScrollRequestHandled] is told once the request is carried out or dropped, so the caller can
+ * drop it from its state.
+ */
+@Composable
+fun ListScreen(
+    state: ListStateActual,
+    actionSink: ActionSink,
+    showDebug: Boolean,
+    sideMargin: Dp,
+    modifier: Modifier,
+    itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -> Unit,
+) {
+    ListScreen(
+        state = state,
+        actionSink = actionSink,
+        showDebug = showDebug,
+        sideMargin = sideMargin,
+        modifier = modifier,
+        scrollRequest = null,
+        itemContent = itemContent,
+    )
+}
 
 @Composable
 fun ListScreen(
@@ -27,6 +55,8 @@ fun ListScreen(
     showDebug: Boolean,
     sideMargin: Dp,
     modifier: Modifier,
+    scrollRequest: ListScrollRequest?,
+    onScrollRequestHandled: (ListScrollRequest) -> Unit = {},
     itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -> Unit,
 ) {
     val title = state.title
@@ -40,6 +70,8 @@ fun ListScreen(
     }
 
     val listState = rememberLazyListState()
+    val scrollToRowState = remember(listState) { listState.asScrollToRowState() }
+    val focusState = remember(listState) { RowFocusState() }
 
     if (state.paginationType != PaginationType.None) {
         val paginationState = remember(listState) { listState.asPaginationState() }
@@ -52,6 +84,8 @@ fun ListScreen(
             StayAtBottom(stayAtBottomState, keys)
         }
     }
+
+    ScrollToRowEffect(scrollToRowState, keys, scrollRequest, focusState, onScrollRequestHandled)
 
     val consumedInsets = rememberConsumedWindowInsets()
     val contentPadding = listContentPadding(consumedWindowInsets = consumedInsets.insets)
@@ -73,7 +107,7 @@ fun ListScreen(
                     it,
                     actionSink,
                     showDebug,
-                    animatedRowModifier(listState, it.dataId),
+                    animatedRowModifier(listState, it.dataId).then(focusState.modifierFor(it.dataId)),
                     PaddingValues(horizontal = sideMargin),
                 )
             }
