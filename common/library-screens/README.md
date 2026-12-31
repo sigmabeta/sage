@@ -15,7 +15,7 @@ Package: `net.sigmabeta.sage.library.screens`.
 | `ManageLibraryViewModel`, `ManageLibraryState`, `ManageLibraryAction` | Lists the library's folders. Tapping one removes it from the library, not from the disk. |
 | `ScanStatusViewModel`, `ScanStatusState`, `ScanStatusAction` | A scan's time, counts, current file or failure, and what it changed. |
 | `ScanStatusHomeModule`, `ScanStatusCardListModel` | The same scan as a card on a modular Home screen (`:common:home-modules`). |
-| `LibraryScanPresentation` | The app's icons and captions for its scan, for the screen and the card alike. |
+| `LibraryScanPresentation` | The app's icons and captions for its scan, and the shape of its entries' pictures, for the screen and the card alike. |
 | `LibraryScreenEvent` | Where a screen wants to go: `OpenFolderPicker`, `OpenScanStatus` or `OpenEntry(entryId)`. |
 | `FolderLister`, `OkioFolderLister` | Lists a folder for the picker. |
 | `StorageVolumeProvider` | The mounted volumes: `AndroidStorageVolumeProvider(context)` on Android, `None` elsewhere. |
@@ -54,10 +54,13 @@ Then:
 2. Map every `SageLibraryStringId` in the app's `StringProvider`, or merge `SageLibraryStrings.english`.
 3. Implement `LibraryScanner` over the app's scanner (`:common:library-scan`).
 4. For the Home card, add a `ScanStatusHomeModule` to the Home modules, `libraryContentFor` to the app's renderers, and
-   pass the Home screen's actions on to each module's `onAction`.
+   pass the Home screen's actions on to each module's `onAction`. To open the scan status screen from the card of a
+   running scan, give the module `openAction = ScanStatusAction.CardOpened`, and emit
+   `LibraryScreenEvent.OpenScanStatus` when the Home screen gets that action.
 
 What only the app can say, it passes in: the counts' labels, an explained failure, the reason for file access, and a
-change's caption (`LibraryScanPresentation.captionOf`).
+change's caption (`LibraryScanPresentation.captionOf`). An app whose entries are documents shows them as pages with
+`LibraryScanPresentation(entryImageShape = RowImageShape.PAGE)`; the default is a circle.
 
 ## Behaviour
 
@@ -72,6 +75,8 @@ change's caption (`LibraryScanPresentation.captionOf`).
   picker has no detail screen to move the other count to.
 - **The scan status screen** updates its progress twice a second and its list of changes once a second.
 - **The Home card** is hidden without a scan. A tap puts away one that has ended, through `LibraryScanner.clearScan()`.
+  A tap on a running one, outside its entries, sends the module's `openAction`; without one it does nothing. The card's
+  `clickLabel` tells a screen reader which: "Open Scan status" or "Dismiss".
 - **Folders are listed off the main thread.** The open folder stays on screen until the next is ready, and the last tap
   wins. "Add this folder" does nothing while another folder is opening. Adding and removing a folder do their own small
   reads and writes on the main thread.

@@ -15,6 +15,15 @@ Package: `net.sigmabeta.sage.ui.library`.
 | `libraryContentFor(model)` | The scan card's renderer, for the app's `SageRenderers.contentFor`. Without it the card is blank. |
 | `ScanStatusCard` | The card itself. |
 
+## The scan card
+
+- **A tap** outside the rows sends the model's `openAction`, and the rows keep their own. With a `dismissAction` a tap
+  anywhere on the card sends that, a row's too. Enter on the focused card does the same.
+- **A screen reader** gets the status, folder and file (or the failure) as one button, with the model's `clickLabel` for
+  what a tap does. Each row is a stop of its own.
+- **The columns** are equally wide until a running scan has changed an entry. Then the entries take about two thirds of
+  the card, for their names, and the heading may wrap to a third line.
+
 ## File access on Android
 
 The folder picker reads plain paths, so the app needs All Files Access from API 30 and the older read permission below

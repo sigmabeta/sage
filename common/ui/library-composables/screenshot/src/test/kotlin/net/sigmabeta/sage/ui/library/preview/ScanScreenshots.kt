@@ -17,6 +17,15 @@ class ScanScreenshots : ScreenshotTest() {
     fun scanCardScanning() = snapshot { ScanCardScanning() }
 
     @Test
+    fun scanStatusPages() = snapshot { ScanStatusPages(widthClass = widthClass) }
+
+    @Test
+    fun scanCardLongNames() = snapshot { ScanCardLongNames() }
+
+    @Test
+    fun scanCardPages() = snapshot { ScanCardPages() }
+
+    @Test
     fun scanCardComplete() = snapshot { ScanCardComplete() }
 
     @Test

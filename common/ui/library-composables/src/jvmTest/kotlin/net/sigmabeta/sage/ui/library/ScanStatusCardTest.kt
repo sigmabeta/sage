@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.persistentListOf
 import net.sigmabeta.sage.appcomm.SageAction
@@ -40,6 +41,7 @@ import net.sigmabeta.sage.library.screens.ScanStatusDetail
 import net.sigmabeta.sage.ui.composables.Content
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class ScanStatusCardTest {
@@ -157,11 +159,43 @@ class ScanStatusCardTest {
         assertEquals(listOf(TITLE, REASON), failed[SemanticsProperties.Text].map { it.text })
     }
 
+    @Test
+    fun entriesTakeMoreOfTheCardThanTheStatusBesideThem() = runComposeUiTest {
+        var width by mutableStateOf(PHONE_WIDTH)
+        setContent { Card(runningCard(), width) }
+
+        // Half of the card inside its margins is 174 dp on the phone, and 284 dp at the card's widest.
+        assertTrue(widthOf("Europe") >= 220.dp, "${widthOf("Europe")} on a phone")
+        width = 600.dp
+        waitForIdle()
+        assertTrue(widthOf("Europe") >= 370.dp, "${widthOf("Europe")} on a tablet")
+    }
+
+    @Test
+    fun theStatusKeepsHalfTheCardUntilThereIsAnEntry() = runComposeUiTest {
+        val noEntries = ScanStatusDetail.Rows(persistentListOf())
+        setContent { Card(runningCard().copy(currentFile = LONG_FILE, detail = noEntries, openAction = null)) }
+
+        // Half of the card inside its margins, less the gap between the columns.
+        assertEquals(158f, widthOf(LONG_FILE).value, 1f)
+    }
+
+    @Test
+    fun theCountsOfAFinishedScanTakeHalfTheCard() = runComposeUiTest {
+        show(completeCard())
+
+        assertEquals(174f, widthOf("Books found").value, 1f)
+    }
+
+    private fun ComposeUiTest.widthOf(text: String): Dp = with(density) {
+        onNodeWithText(text).fetchSemanticsNode().boundsInRoot.width.toDp()
+    }
+
     private fun ComposeUiTest.show(card: ScanStatusCardListModel) = setContent { Card(card) }
 
     @Composable
-    private fun Card(card: ScanStatusCardListModel) = LibraryTheme {
-        Box(Modifier.width(PHONE_WIDTH)) {
+    private fun Card(card: ScanStatusCardListModel, width: Dp = PHONE_WIDTH) = LibraryTheme {
+        Box(Modifier.width(width)) {
             card.Content(sink = { sent += it }, debug = false, mod = Modifier, pad = PaddingValues())
         }
     }
@@ -191,6 +225,7 @@ class ScanStatusCardTest {
         const val CARD = "ScanStatusCardListModel"
         const val TITLE = "Library Scan"
         const val REASON = "The scan failed."
+        const val LONG_FILE = "a-very-long-file-name-that-is-cut-off-whatever-the-width-of-the-card-it-is-on.pdf"
         const val OPEN = "Open Scan status"
         const val DISMISS = "Dismiss"
     }

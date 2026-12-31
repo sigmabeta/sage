@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,11 +31,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.sp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.library.screens.ScanCardStatus
 import net.sigmabeta.sage.library.screens.ScanStatusCardListModel
@@ -43,7 +49,8 @@ import net.sigmabeta.sage.ui.composables.Content
 /**
  * Renders [ScanStatusCardListModel] as a bounded two-column card. Left: coarse status + the file
  * currently being read (scanning only). Right: a vertically scrolling list of the supplied detail
- * rows (live changes / final summary) or a wrapping failure message. The background colour animates
+ * rows (live changes / final summary) or a wrapping failure message. The columns are equally wide, except that live
+ * changes take about two thirds of the card once there are any. The background colour animates
  * to a success/error tint when the scan finishes.
  *
  * A tap outside the rows sends [ScanStatusCardListModel.openAction]. With a
@@ -103,7 +110,9 @@ private fun CardColumns(model: ScanStatusCardListModel, contentColor: Color, act
         Modifier.semantics { onClick(label = model.clickLabel, action = null) }
     }
 
-    Row(
+    val hasEntries = model.hasEntries()
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .then(
@@ -117,27 +126,46 @@ private fun CardColumns(model: ScanStatusCardListModel, contentColor: Color, act
             )
             .padding(CARD_PADDING),
     ) {
-        StatusColumn(
-            model = model,
-            contentColor = contentColor,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .padding(end = COLUMN_GAP),
-        )
-        DetailColumn(
-            detail = model.detail,
-            contentColor = contentColor,
-            actionSink = rowSink,
-            rowModifier = rowModifier,
-        )
+        val statusWidth = statusWidthBesideEntries(maxWidth)
+        Row(modifier = Modifier.fillMaxSize()) {
+            StatusColumn(
+                model = model,
+                contentColor = contentColor,
+                headingMaxLines = if (hasEntries) NARROW_HEADING_MAX_LINES else HEADING_MAX_LINES,
+                modifier = Modifier
+                    .then(if (hasEntries) Modifier.width(statusWidth) else Modifier.weight(1f))
+                    .fillMaxHeight()
+                    .padding(end = COLUMN_GAP),
+            )
+            DetailColumn(
+                detail = model.detail,
+                contentColor = contentColor,
+                actionSink = rowSink,
+                rowModifier = rowModifier,
+            )
+        }
     }
+}
+
+/** Whether the card lists what a running scan changed. Their names are long, unlike a finished scan's counts. */
+private fun ScanStatusCardListModel.hasEntries(): Boolean =
+    status == ScanCardStatus.SCANNING && (detail as? ScanStatusDetail.Rows)?.items?.isNotEmpty() == true
+
+/**
+ * The status column's width beside entries, its gap included: a third of the [columnsWidth], so that the names get the
+ * rest. On a phone it is a little more, to fit the heading's longest word, and never more than the half it has without.
+ */
+@Composable
+private fun statusWidthBesideEntries(columnsWidth: Dp): Dp {
+    val headingWidth = with(LocalDensity.current) { NARROW_HEADING_WIDTH.toDp() } + COLUMN_GAP
+    return max(columnsWidth * NARROW_STATUS_FRACTION, headingWidth).coerceAtMost(columnsWidth / 2)
 }
 
 @Composable
 private fun StatusColumn(
     model: ScanStatusCardListModel,
     contentColor: Color,
+    headingMaxLines: Int,
     modifier: Modifier,
 ) {
     Column(
@@ -156,7 +184,7 @@ private fun StatusColumn(
                     text = label,
                     style = MaterialTheme.typography.titleLarge,
                     color = contentColor,
-                    maxLines = STATUS_MAX_LINES,
+                    maxLines = headingMaxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
                 // Folder above file: the coarser "where" over the faster-moving "what".
@@ -227,4 +255,9 @@ private val CARD_PADDING = 16.dp
 private val COLUMN_GAP = 16.dp
 private val CURRENT_FILE_GAP = 8.dp
 private val DETAIL_ROW_GAP = 4.dp
-private const val STATUS_MAX_LINES = 2
+
+// Room for "Scanning" in the heading's style, whatever the font size.
+private val NARROW_HEADING_WIDTH = 104.sp
+private const val HEADING_MAX_LINES = 2
+private const val NARROW_HEADING_MAX_LINES = 3
+private const val NARROW_STATUS_FRACTION = 1f / 3
