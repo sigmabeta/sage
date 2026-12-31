@@ -33,6 +33,7 @@ internal fun LibraryScanProgress.changeRows(
         imagePlaceholder = presentation.entryIcon,
         // A removed entry is gone, so there is nothing to open.
         clickAction = change.entryId?.let(entryAction) ?: SageAction.Noop,
+        imageShape = presentation.entryImageShape,
     )
 }.asReversed()
 
