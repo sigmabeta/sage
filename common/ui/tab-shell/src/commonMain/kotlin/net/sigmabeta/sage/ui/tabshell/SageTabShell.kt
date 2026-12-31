@@ -278,9 +278,9 @@ private fun ShellCurrentTab(tabNavigator: TabNavigator, tabKeys: Set<String>) {
  * A navigation waiting for [tabKey]'s inner navigator to register.
  *
  * With [rebuild] (from [ShellNavigator.navigateTo]) the tab's stack is first brought to [target]
- * with [backStack] below it (null [target]: the tab's root). [pushes] are [ShellNavigator.push]
- * and [ShellNavigator.pushOrReturnTo] calls made while the tab had no navigator yet; they are pushed afterwards, never treated as the
- * target. [origin] is who asked.
+ * with [backStack] below it (null [target]: the tab's root). [pushes] are [ShellNavigator.push] and
+ * [ShellNavigator.pushOrReturnTo] calls made while the tab had no navigator yet; they are applied
+ * afterwards, never treated as the target. [origin] is who asked.
  */
 private data class PendingNavigation(
     val tabKey: String,
@@ -571,10 +571,11 @@ private class DefaultShellNavigator(
     }
 
     private fun applyPush(navigator: Navigator, push: PendingPush) {
-        val isOpen = push.returnToOpen && navigator.items.any { it.key == push.screen.key }
-        if (isOpen) {
+        val tabKey = currentTab.key
+        val isPage = { entry: Screen -> routeReports.isPage(tabKey, entry, push.screen) }
+        if (push.returnToOpen && navigator.items.any(isPage)) {
             // Like any return to an entry the app asked for, the route report adds its history entry.
-            navigator.popUntil { it.key == push.screen.key }
+            navigator.popUntil(isPage)
         } else {
             pushUnlessOnTop(navigator, push.screen)
         }

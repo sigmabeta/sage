@@ -178,6 +178,8 @@ screens' 16 dp side margin is `SCREEN_SIDE_MARGIN` in `:common:ui:nav-scaffold`.
   While it is queued, route reports to the browser are held, so on the web `selectTab(new);
   push(s)` writes one history entry, `/new/s`, and `back()` briefly runs only the shell's own
   policy (the browser is not asked first).
+- `pushOrReturnTo(screen)` goes back to `screen` when the active tab's stack already holds it, else
+  pushes it like `push`. See [Pages that link to each other](#pages-that-link-to-each-other).
 - `pop()` pops the active tab only and returns false at its root.
 - `back()` runs the shell's Back policy below, so screens and view models can run `NavigateBack`
   through the same entry point as the top-bar arrow and platform Back.
@@ -200,6 +202,33 @@ screens' 16 dp side margin is `SCREEN_SIDE_MARGIN` in `:common:ui:nav-scaffold`.
   `ShellTarget` is the shell's one route type: where `navigateTo` goes, what `route` and
   `onRouteChanged` report and what the browser bridge maps to a URL.
 - `canPop` reports whether the active tab's stack can pop.
+
+### Pages that link to each other
+
+`push` looks only at the top of the stack. When page A links to B and B links back to A, pushing each time
+puts a second A on the stack, and both copies share one key, so one saved state and one view model store.
+Open such a page with `pushOrReturnTo`:
+
+| Call | The page is on the stack | It is not |
+|---|---|---|
+| `push(screen)` | a second copy on top, unless it is the top one | pushed on top |
+| `pushOrReturnTo(screen)` | back to it, closing what was above it | pushed on top |
+| `navigateTo(target)` | back to it, closing what was above it | the stack is rebuilt: root, `backStack`, `screen` |
+
+- Use `push` for a page that no page above it links to, `pushOrReturnTo` for one that may be open already,
+  and `navigateTo` for a destination of its own, such as a deep link or a page on another tab.
+- An entry is the page when it has the same key, or when it reports that screen as its route (see
+  [Changing the route in place](#changing-the-route-in-place)). The topmost one wins, and the tab's root
+  counts. It is shown as it is now, with the route it reported, although `screen` was written without it.
+- Already on top, nothing happens. Before the tab's navigator is registered the call is queued as a `push`
+  is, and the stack is looked at then.
+- The default body in the interface only calls `push`, so an app's own `ShellNavigator` in a test needs no
+  change.
+- **In the browser** a return adds a history entry with the page's address now, as `navigateTo` does when
+  it returns to an entry. After A, B, A the entries are A, B, A. Back, the browser's or the shell's, then
+  goes to B, the page the link was on, and not to what is below A on the stack. The return closed B, so B
+  opens anew from its address, with the stack its decoded target gives. Forward goes to A again. On a host
+  without a browser, Back leaves A for what is below it.
 
 ### Screen keys and equality
 

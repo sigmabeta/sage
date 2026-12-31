@@ -65,6 +65,10 @@ internal class ShellRouteReports(restored: Map<ShellRequestKey, Screen> = emptyM
     /** Whether [entry], on [tabKey]'s stack, has reported. */
     fun hasReport(tabKey: String, entry: Screen): Boolean = ShellRequestKey(tabKey, entry.key) in reports
 
+    /** Whether [entry], on [tabKey]'s stack, is the page [screen]: by its key, or as what it reported. */
+    fun isPage(tabKey: String, entry: Screen, screen: Screen): Boolean =
+        entry.key == screen.key || reports[ShellRequestKey(tabKey, entry.key)] == screen
+
     /** The route [entry] on [tab]'s stack has now: what it reported, else itself. */
     fun routeFor(tab: ShellTab, entry: Screen): ShellTarget =
         shellRouteFor(tab, reports[ShellRequestKey(tab.key, entry.key)] ?: entry)
