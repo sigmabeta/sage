@@ -41,7 +41,7 @@ object SageLibraryStrings {
         SageLibraryStringId.FOLDER_PICKER_VALUE_FOLDERS_AND_FILES -> "%1\$s, %2\$s"
 
         SageLibraryStringId.FOLDER_PICKER_ERROR_UNREADABLE ->
-            "This folder can't be opened — Android doesn't permit apps to read its contents."
+            "This folder can't be opened. It may be gone, or the app may not be allowed to read it."
 
         SageLibraryStringId.FOLDER_PICKER_SNACKBAR_OVERLAP ->
             "Can't add this folder: it overlaps \"%1\$s\" already in your library."

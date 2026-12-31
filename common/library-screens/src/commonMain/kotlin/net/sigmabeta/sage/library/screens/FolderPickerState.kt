@@ -164,7 +164,7 @@ data class FolderPickerState(
     private fun unreadableError(stringProvider: StringProvider) = EmptyStateListModel(
         icon = Icon.Warning,
         explanation = stringProvider.getString(SageLibraryStringId.FOLDER_PICKER_ERROR_UNREADABLE),
-        // Not a "crossed-out empty" — it's a permission wall, so show the warning glyph plainly.
+        // Not a "crossed-out empty" — the folder is gone or refused, so show the warning glyph plainly.
         showCrossOut = false,
     )
 

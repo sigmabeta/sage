@@ -51,8 +51,8 @@ enum class SageLibraryStringId : SageStringId {
     FOLDER_PICKER_VALUE_FOLDERS_AND_FILES,
 
     /**
-     * "This folder can't be opened — Android doesn't permit apps to read its contents.":
-     * a folder that can't be listed.
+     * "This folder can't be opened. It may be gone, or the app may not be allowed to read it.":
+     * a folder that can't be listed, on any platform. The picker doesn't know which of the two it is.
      */
     FOLDER_PICKER_ERROR_UNREADABLE,
 
