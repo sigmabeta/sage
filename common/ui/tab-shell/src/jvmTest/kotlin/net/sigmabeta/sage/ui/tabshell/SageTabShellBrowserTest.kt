@@ -621,4 +621,81 @@ class SageTabShellBrowserTest {
         assertEquals(listOf("/a"), harness.history.entries.map { it.url })
         assertEquals(0, harness.history.pushes)
     }
+
+    @Test
+    fun `pushOrReturnTo an open page adds its entry, and Back and Forward follow the entries`() = runComposeUiTest {
+        val harness = setupBrowser("/b")
+        val opened = BrowserDetail("3")
+        listOf(BrowserDetail("5"), opened, BrowserDetail("4"), BrowserDetail("3")).forEach { page ->
+            runOnIdle { harness.navigator!!.pushOrReturnTo(page) }
+            settle()
+        }
+        val urls = listOf("/b", "/b/detail/5", "/b/detail/3", "/b/detail/4", "/b/detail/3")
+        assertEquals(urls, harness.history.entries.map { it.url })
+        assertEquals(4, harness.history.index)
+        runOnIdle { assertSame(opened, harness.navigator!!.route.screen) }
+
+        // The shell's Back is the browser's: to the page the link was on, not to page 5 below on the stack.
+        // Returning closed that page, so it opens from its address, on the tab's root.
+        runOnIdle { harness.navigator!!.back() }
+        settle()
+        runOnIdle { harness.history.settle() }
+        settle()
+        assertEquals(1, harness.history.backCalls)
+        assertRoute(harness, BrowserDetail("4"))
+
+        runOnIdle { harness.history.forward() }
+        settle()
+        assertRoute(harness, BrowserDetail("3"))
+        assertEquals(urls, harness.history.entries.map { it.url })
+        assertEquals(4, harness.history.index)
+
+        runOnIdle { assertTrue(harness.navigator!!.pop()) }
+        settle()
+        onNodeWithText("B root").assertIsDisplayed()
+    }
+
+    @Test
+    fun `pushOrReturnTo the tab root adds its entry and Back returns to the page left`() = runComposeUiTest {
+        val harness = setupBrowser("/b")
+        runOnIdle { harness.navigator!!.pushOrReturnTo(BrowserDetail("5")) }
+        settle()
+        runOnIdle { harness.navigator!!.pushOrReturnTo(BrowserBRoot) }
+        settle()
+        onNodeWithText("B root").assertIsDisplayed()
+        assertEquals(listOf("/b", "/b/detail/5", "/b"), harness.history.entries.map { it.url })
+        runOnIdle { assertFalse(harness.navigator!!.canPop) }
+
+        runOnIdle { harness.history.traverseTo(1) }
+        settle()
+        assertRoute(harness, BrowserDetail("5"))
+        runOnIdle { harness.history.forward() }
+        settle()
+        assertRoute(harness, null)
+        assertEquals(listOf("/b", "/b/detail/5", "/b"), harness.history.entries.map { it.url })
+    }
+
+    @Test
+    fun `pushOrReturnTo the page on top adds no entry`() = runComposeUiTest {
+        val harness = setupBrowser("/b/detail/5")
+        val writes = harness.history.pushes + harness.history.replaces
+        runOnIdle { harness.navigator!!.pushOrReturnTo(BrowserDetail("5")) }
+        settle()
+        assertEquals(listOf("/b/detail/5"), harness.history.entries.map { it.url })
+        assertEquals(writes, harness.history.pushes + harness.history.replaces)
+    }
+
+    @Test
+    fun `pushOrReturnTo queued for a tab writes one entry`() = runComposeUiTest {
+        val harness = setupBrowser("/a")
+        runOnIdle {
+            harness.navigator!!.selectTab("b")
+            harness.navigator!!.pushOrReturnTo(BrowserDetail("3"))
+        }
+        settle()
+        assertEquals(listOf("/a", "/b/detail/3"), harness.history.entries.map { it.url })
+    }
+
+    private fun ComposeUiTest.assertRoute(harness: BrowserHarness, screen: Screen?) =
+        runOnIdle { assertEquals(ShellTarget("b", screen), harness.navigator!!.route) }
 }

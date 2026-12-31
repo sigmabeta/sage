@@ -279,17 +279,20 @@ private fun ShellCurrentTab(tabNavigator: TabNavigator, tabKeys: Set<String>) {
  *
  * With [rebuild] (from [ShellNavigator.navigateTo]) the tab's stack is first brought to [target]
  * with [backStack] below it (null [target]: the tab's root). [pushes] are [ShellNavigator.push]
- * calls made while the tab had no navigator yet; they are pushed afterwards, never treated as the
+ * and [ShellNavigator.pushOrReturnTo] calls made while the tab had no navigator yet; they are pushed afterwards, never treated as the
  * target. [origin] is who asked.
  */
 private data class PendingNavigation(
     val tabKey: String,
     val rebuild: Boolean,
     val target: Screen?,
-    val pushes: List<Screen>,
+    val pushes: List<PendingPush>,
     val backStack: List<Screen> = emptyList(),
     val origin: NavigationOrigin = NavigationOrigin.App,
 )
+
+/** A [screen] to push, or with [returnToOpen] to go back to when the stack already holds it. */
+private data class PendingPush(val screen: Screen, val returnToOpen: Boolean)
 
 /** Who asked for a navigation. */
 private enum class NavigationOrigin {
@@ -391,22 +394,26 @@ private class DefaultShellNavigator(
 
     private fun tabFor(key: String): ShellTab? = tabs().firstOrNull { it.key == key }
 
-    override fun push(screen: Screen) {
+    override fun push(screen: Screen) = pushOrQueue(PendingPush(screen, returnToOpen = false))
+
+    override fun pushOrReturnTo(screen: Screen) = pushOrQueue(PendingPush(screen, returnToOpen = true))
+
+    private fun pushOrQueue(push: PendingPush) {
         val tabKey = currentTab.key
         val navigator = activeTabNavigator.navigatorFor(tabKey)
         if (navigator == null) {
             // The tab was just selected for the first time and registers next frame: queue it.
             val queued = pending?.takeIf { it.tabKey == tabKey }
-            pending = queued?.copy(pushes = queued.pushes + screen)
+            pending = queued?.copy(pushes = queued.pushes + push)
                 ?: PendingNavigation(
                     tabKey = tabKey,
                     rebuild = false,
                     target = null,
-                    pushes = listOf(screen),
+                    pushes = listOf(push),
                 )
             return
         }
-        pushUnlessOnTop(navigator, screen)
+        applyPush(navigator, push)
     }
 
     override fun pop(): Boolean {
@@ -523,7 +530,7 @@ private class DefaultShellNavigator(
         val navigator = activeTabNavigator.navigatorFor(next.tabKey) ?: return
         pending = null
         if (next.rebuild) showOnStack(navigator, next)
-        next.pushes.forEach { pushUnlessOnTop(navigator, it) }
+        next.pushes.forEach { applyPush(navigator, it) }
     }
 
     /**
@@ -561,6 +568,16 @@ private class DefaultShellNavigator(
         val isOutdated = routeReports.hasReport(tab.key, entry) &&
             routeReports.routeFor(tab, entry).screen != next.target
         if (isFromBrowser && isOutdated) rewriteEntry()
+    }
+
+    private fun applyPush(navigator: Navigator, push: PendingPush) {
+        val isOpen = push.returnToOpen && navigator.items.any { it.key == push.screen.key }
+        if (isOpen) {
+            // Like any return to an entry the app asked for, the route report adds its history entry.
+            navigator.popUntil { it.key == push.screen.key }
+        } else {
+            pushUnlessOnTop(navigator, push.screen)
+        }
     }
 
     /** Pushes [screen] unless it is on top already, by its key or as what the top screen reports. */
