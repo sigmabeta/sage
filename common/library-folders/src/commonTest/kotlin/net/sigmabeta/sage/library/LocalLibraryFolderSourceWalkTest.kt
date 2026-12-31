@@ -3,6 +3,7 @@ package net.sigmabeta.sage.library
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import okio.FileMetadata
 import okio.FileSystem
 import okio.ForwardingFileSystem
 import okio.Path
@@ -147,6 +148,53 @@ class LocalLibraryFolderSourceWalkTest {
         locations("/home/.library")
 
         assertEquals(listOf("/home/.library" to listOf("a.txt")), source().found())
+    }
+
+    @Test
+    fun `an unavailable location is told apart from an empty one`() = runTest {
+        disk.createDirectories("/empty".toPath())
+        file("/lib/a.txt")
+        locations("/empty", "/gone", "/lib")
+
+        assertEquals(
+            listOf("unavailable /gone", "found /lib"),
+            source().walked(),
+        )
+    }
+
+    @Test
+    fun `an unavailable folder inside a location is reported in its place`() = runTest {
+        file("/lib/a.txt")
+        file("/lib/locked/b.txt")
+        file("/lib/open/c.txt")
+        locations("/lib")
+
+        assertEquals(
+            listOf("found /lib", "unavailable /lib/locked", "found /lib/open"),
+            source(Unreadable("/lib/locked")).walked(),
+        )
+    }
+
+    @Test
+    fun `an entry whose kind can't be read is reported unless the app skips its name`() = runTest {
+        file("/lib/a.txt")
+        file("/lib/stale-mount/b.txt")
+        file("/lib/.stale-hidden/c.txt")
+        locations("/lib")
+        val stale = object : ForwardingFileSystem(disk) {
+            override fun metadataOrNull(path: Path): FileMetadata? =
+                if ("stale" in path.name) null else super.metadataOrNull(path)
+        }
+
+        assertEquals(listOf("found /lib", "unavailable /lib/stale-mount"), source(stale).walked())
+        assertEquals(listOf("/lib" to listOf("a.txt")), source(stale).found())
+    }
+
+    private suspend fun LibraryFolderSource.walked(): List<String> = walkFolders().toList().map { event ->
+        when (event) {
+            is LibraryWalkEvent.Found -> "found ${event.folder.folderId}"
+            is LibraryWalkEvent.Unavailable -> "unavailable ${event.identifier}"
+        }
     }
 
     /** [disk], except that the folder at [folder] can't be listed. */

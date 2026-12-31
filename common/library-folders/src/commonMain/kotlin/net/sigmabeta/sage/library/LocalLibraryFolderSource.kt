@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import okio.FileMetadata
 import okio.FileSystem
@@ -102,16 +103,23 @@ class LocalLibraryFolderSource(
         }
     }
 
-    override fun scanFolders(): Flow<LibraryFolderInfo> = flow {
+    override fun scanFolders(): Flow<LibraryFolderInfo> =
+        walkFolders().mapNotNull { (it as? LibraryWalkEvent.Found)?.folder }
+
+    override fun walkFolders(): Flow<LibraryWalkEvent> = flow {
         for (location in _locations.value) {
-            emitFoldersIn(location.identifier.toPath())
+            walk(location.identifier.toPath())
         }
     }
 
     // Depth first: a folder's own files, then its subfolders. A symlink is neither a regular file nor a directory
     // here, so links are not followed.
-    private suspend fun FlowCollector<LibraryFolderInfo>.emitFoldersIn(dir: Path) {
-        val entries = fileSystem.listOrNull(dir) ?: return
+    private suspend fun FlowCollector<LibraryWalkEvent>.walk(dir: Path) {
+        val entries = fileSystem.listOrNull(dir)
+        if (entries == null) {
+            emit(LibraryWalkEvent.Unavailable(dir.toString()))
+            return
+        }
         val withMetadata = entries.map { it to fileSystem.metadataOrNull(it) }
         val files = withMetadata.mapNotNull { (entry, metadata) ->
             if (metadata?.isRegularFile == true && !skipRule.skipsFile(entry.name)) {
@@ -121,10 +129,16 @@ class LocalLibraryFolderSource(
             }
         }
         if (files.isNotEmpty()) {
-            emit(LibraryFolderInfo(folderId = dir.toString(), files = files))
+            emit(LibraryWalkEvent.Found(LibraryFolderInfo(folderId = dir.toString(), files = files)))
         }
         for ((entry, metadata) in withMetadata) {
-            if (metadata?.isDirectory == true && !skipRule.skipsFolder(entry.name)) emitFoldersIn(entry)
+            if (skipRule.skipsFolder(entry.name)) continue
+            if (metadata?.isDirectory == true) {
+                walk(entry)
+            } else if (metadata == null && !skipRule.skipsFile(entry.name)) {
+                // A folder on a stale mount is listed by its parent but can't be looked at.
+                emit(LibraryWalkEvent.Unavailable(entry.toString()))
+            }
         }
     }
 

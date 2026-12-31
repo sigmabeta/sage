@@ -2,6 +2,7 @@ package net.sigmabeta.sage.library
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 
 /**
  * The library locations a user added, and a walk over the files in them. What a file means, and how its bytes are read,
@@ -31,9 +32,18 @@ interface LibraryFolderSource {
     /**
      * Walks the [locations] in order and emits every folder that directly holds files, each as soon as it has been
      * listed, so an app can read it while later folders are still being found. A folder that can't be listed is left
-     * out.
+     * out without a word; [walkFolders] reports it.
      */
     fun scanFolders(): Flow<LibraryFolderInfo>
+
+    /**
+     * The same walk as [scanFolders], which also says what it could not look into. A location that is empty gives no
+     * event at all; one that is unavailable gives [LibraryWalkEvent.Unavailable]. An app that drops what a walk no
+     * longer finds uses this, so that an unplugged disk doesn't empty its library.
+     *
+     * The default suits a source whose folders are always available: it reports every folder as found.
+     */
+    fun walkFolders(): Flow<LibraryWalkEvent> = scanFolders().map { LibraryWalkEvent.Found(it) }
 
     /** Adds the location [identifier] and keeps it across restarts. */
     fun addLibraryLocation(identifier: String)
