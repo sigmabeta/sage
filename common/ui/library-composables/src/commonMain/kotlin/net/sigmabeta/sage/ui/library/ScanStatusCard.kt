@@ -29,6 +29,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
@@ -42,6 +45,9 @@ import net.sigmabeta.sage.ui.composables.Content
  * currently being read (scanning only). Right: a vertically scrolling list of the supplied detail
  * rows (live changes / final summary) or a wrapping failure message. The background colour animates
  * to a success/error tint when the scan finishes.
+ *
+ * A tap outside the rows sends [ScanStatusCardListModel.openAction]. With a
+ * [ScanStatusCardListModel.dismissAction] a tap anywhere sends that instead, on a row too.
  */
 @Composable
 fun ScanStatusCard(
@@ -77,35 +83,54 @@ fun ScanStatusCard(
                 .fillMaxWidth()
                 .height(CARD_HEIGHT),
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Row(modifier = Modifier.fillMaxSize().padding(CARD_PADDING)) {
-                    StatusColumn(
-                        model = model,
-                        contentColor = contentColor,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .padding(end = COLUMN_GAP),
-                    )
-                    DetailColumn(
-                        detail = model.detail,
-                        contentColor = contentColor,
-                        actionSink = actionSink,
-                    )
-                }
-                // Once the scan has settled, a tap anywhere dismisses the card. The overlay sits on
-                // top so it captures taps over the (non-interactive) summary/error rows too — hence
-                // "anywhere". Absent while scanning, so the live change rows stay tappable.
-                val dismissAction = model.dismissAction
-                if (dismissAction != null) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clickable { actionSink.sendAction(dismissAction) },
-                    )
-                }
-            }
+            CardColumns(model = model, contentColor = contentColor, actionSink = actionSink)
         }
+    }
+}
+
+/** The two columns, which together are the card's tap target and, for a screen reader, one stop beside the rows. */
+@Composable
+private fun CardColumns(model: ScanStatusCardListModel, contentColor: Color, actionSink: ActionSink) {
+    val dismissAction = model.dismissAction
+    val cardAction = dismissAction ?: model.openAction
+    // Once the scan has settled a tap anywhere dismisses the card, so its summary rows do that too. Until then the
+    // rows keep their own taps.
+    val rowSink = if (dismissAction == null) actionSink else ActionSink { actionSink.sendAction(dismissAction) }
+    val rowModifier = if (dismissAction == null) {
+        Modifier
+    } else {
+        // Over the row's own label, as the tap isn't the row's own either.
+        Modifier.semantics { onClick(label = model.clickLabel, action = null) }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (cardAction == null) {
+                    Modifier
+                } else {
+                    Modifier.clickable(onClickLabel = model.clickLabel, role = Role.Button) {
+                        actionSink.sendAction(cardAction)
+                    }
+                },
+            )
+            .padding(CARD_PADDING),
+    ) {
+        StatusColumn(
+            model = model,
+            contentColor = contentColor,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(end = COLUMN_GAP),
+        )
+        DetailColumn(
+            detail = model.detail,
+            contentColor = contentColor,
+            actionSink = rowSink,
+            rowModifier = rowModifier,
+        )
     }
 }
 
@@ -167,6 +192,7 @@ private fun RowScope.DetailColumn(
     detail: ScanStatusDetail,
     contentColor: Color,
     actionSink: ActionSink,
+    rowModifier: Modifier,
 ) {
     val columnModifier = Modifier
         .weight(1f)
@@ -177,7 +203,7 @@ private fun RowScope.DetailColumn(
             verticalArrangement = Arrangement.spacedBy(DETAIL_ROW_GAP),
         ) {
             items(items = detail.items, key = { it.dataId }) { item ->
-                item.Content(sink = actionSink, debug = false, mod = Modifier, pad = PaddingValues())
+                item.Content(sink = actionSink, debug = false, mod = rowModifier, pad = PaddingValues())
             }
         }
 
