@@ -49,6 +49,11 @@ An app with the shared settings screen, last updated before SAGE had the Privacy
   (`SageSettingsStringId.SECTION_PRIVACY` and `LABEL_SHARE_TELEMETRY`);
 - add those two ids, and `SageSettingsAction.TelemetryToggled`, to any `when` of its own that lists every id or action.
 
+An app that uses `ThemedSystemBars`, last updated before SAGE had the launch theme, must in the same commit declare
+`sage_launch_background` in `values` and `values-night`: `ThemedSystemBars` now sets the window's background to it, and
+the default is Material 3's baseline. It should also replace its own launch and window themes with SAGE's; see
+[Launch theme](#launch-theme).
+
 Anyone cloning the consumer repo needs to initialize the submodule:
 
 ```bash
@@ -143,6 +148,14 @@ dependencies {
 
 > **Note:** SAGE imports the shared version catalog, so you get all library version aliases
 > (`libs.kotlinx.coroutines.core`, `libs.androidx.compose.bom`, etc.) without maintaining a separate TOML file.
+
+### Launch theme
+
+An Android app takes its launch window from `:android:ui:themes`: `android:theme="@style/Theme.Sage.Starting"` in the
+manifest, with `sage_launch_background` (light and dark) and `sage_launch_icon` declared by the app, and
+`installSplashScreen()` before `super.onCreate`. The app then never shows a window of the wrong brightness, except at
+launch on API 30 and below when its Theme setting differs from the system's. The steps are in
+[`android/ui/themes/README.md`](../android/ui/themes/README.md#setting-up-an-app).
 
 ### Daemon JVM args
 
