@@ -53,6 +53,20 @@ interface ShellNavigator {
      */
     fun push(screen: Screen)
 
+    /**
+     * Opens [screen] on the active tab without a second copy of it: back to it when the tab's stack
+     * already holds it, else pushed on top of the stack as it is, like [push]. Use it for a page that can
+     * be linked to from pages above it.
+     *
+     * An entry is that page when it has [screen]'s key, the tab's root included, or when it reports [screen]
+     * as its route (see [ReportShellRoute]); the topmost one wins. It is returned to as it is now, with its
+     * instance, its state, the route it reported and the stack below it. Already on top, nothing happens.
+     *
+     * The shell's own navigator does this, and queues the call as it queues a [push], looking at the stack
+     * once the tab's navigator is registered. This default, for other implementations, only calls [push].
+     */
+    fun pushOrReturnTo(screen: Screen) = push(screen)
+
     /** Pops the active tab's stack; returns false at its root. */
     fun pop(): Boolean
 

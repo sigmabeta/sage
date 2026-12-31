@@ -22,6 +22,7 @@ import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 private object StackHomeRoot : Screen {
@@ -251,4 +252,132 @@ class SageTabShellBackStackTest {
             onNodeWithText("Stack home root").assertIsDisplayed()
             runOnIdle { assertFalse(harness.navigator!!.canPop) }
         }
+
+    /** Opens each of [ids] in turn, as links between pages would. */
+    private fun ComposeUiTest.open(harness: StackHarness, vararg ids: Int) = ids.forEach { id ->
+        runOnIdle { harness.navigator!!.pushOrReturnTo(StackParam(id)) }
+        settle()
+        onNodeWithText("Stack param $id").assertIsDisplayed()
+    }
+
+    /** Backs out of the active tab, expecting [ids] and then [rootText], with nothing else on the stack. */
+    private fun ComposeUiTest.assertBackShows(harness: StackHarness, vararg ids: Int, rootText: String) {
+        (ids.map { "Stack param $it" } + rootText).forEach { text ->
+            runOnIdle { harness.navigator!!.back() }
+            settle()
+            onNodeWithText(text).assertIsDisplayed()
+        }
+        runOnIdle { assertFalse(harness.navigator!!.canPop) }
+    }
+
+    @Test
+    fun `pushOrReturnTo a page below returns to it and Back leaves it for what was below`() = runComposeUiTest {
+        val harness = setupStackShell()
+        open(harness, 7, 1)
+        val page = runOnIdle { harness.navigator!!.route.screen }
+
+        open(harness, 2, 1)
+
+        runOnIdle { assertSame(page, harness.navigator!!.route.screen) }
+        assertBackShows(harness, 7, rootText = "Stack home root")
+    }
+
+    @Test
+    fun `pushOrReturnTo drops only what was above the page`() = runComposeUiTest {
+        val harness = setupStackShell()
+        open(harness, 5, 3, 4, 3)
+        assertBackShows(harness, 5, rootText = "Stack home root")
+    }
+
+    @Test
+    fun `pushOrReturnTo a page that is not open keeps the stack below it`() = runComposeUiTest {
+        val harness = setupStackShell()
+        open(harness, 1, 2, 3)
+        assertBackShows(harness, 2, 1, rootText = "Stack home root")
+    }
+
+    @Test
+    fun `pushOrReturnTo the page on top does nothing`() = runComposeUiTest {
+        val harness = setupStackShell()
+        open(harness, 1, 2)
+        val page = runOnIdle { harness.navigator!!.route.screen }
+        val routes = harness.routes.toList()
+
+        open(harness, 2)
+
+        runOnIdle { assertSame(page, harness.navigator!!.route.screen) }
+        assertEquals(routes, harness.routes)
+        assertBackShows(harness, 1, rootText = "Stack home root")
+    }
+
+    @Test
+    fun `pushOrReturnTo the topmost of two copies`() = runComposeUiTest {
+        val harness = setupStackShell()
+        listOf(1, 2, 1, 3).forEach { id ->
+            runOnIdle { harness.navigator!!.push(StackParam(id)) }
+            settle()
+        }
+        open(harness, 1)
+        assertBackShows(harness, 2, 1, rootText = "Stack home root")
+    }
+
+    @Test
+    fun `pushOrReturnTo the tab's root returns to it`() = runComposeUiTest {
+        val harness = setupStackShell()
+        open(harness, 1, 2)
+
+        runOnIdle { harness.navigator!!.pushOrReturnTo(StackHomeRoot) }
+        settle()
+
+        onNodeWithText("Stack home root").assertIsDisplayed()
+        runOnIdle {
+            assertFalse(harness.navigator!!.canPop)
+            assertEquals(ShellTarget("home"), harness.navigator!!.route)
+        }
+    }
+
+    @Test
+    fun `pushOrReturnTo waits for its tab's navigator and then looks at the stack`() = runComposeUiTest {
+        val harness = setupStackShell()
+        runOnIdle {
+            with(harness.navigator!!) {
+                selectTab("browse")
+                pushOrReturnTo(StackBrowseRoot)
+                push(StackParam(5))
+                pushOrReturnTo(StackParam(3))
+                push(StackParam(4))
+                pushOrReturnTo(StackParam(3))
+            }
+        }
+        settle()
+
+        onNodeWithText("Stack param 3").assertIsDisplayed()
+        navItem("Browse").assertIsSelected()
+        assertBackShows(harness, 5, rootText = "Stack browse root")
+    }
+
+    @Test
+    fun `another implementation of the navigator pushes`() {
+        val pushed = mutableListOf<Screen>()
+        val navigator = object : ShellNavigator {
+            override fun push(screen: Screen) {
+                pushed += screen
+            }
+
+            override fun pop() = false
+
+            override fun back() = Unit
+
+            override fun selectTab(key: String) = Unit
+
+            override fun navigateTo(target: ShellTarget) = Unit
+
+            override val route = ShellTarget("home")
+            override val canPop = false
+        }
+
+        navigator.pushOrReturnTo(StackParam(1))
+
+        assertEquals(listOf<Screen>(StackParam(1)), pushed)
+    }
 }

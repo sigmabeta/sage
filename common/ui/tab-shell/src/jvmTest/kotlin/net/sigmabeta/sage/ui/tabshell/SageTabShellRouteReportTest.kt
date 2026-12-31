@@ -700,6 +700,78 @@ class SageTabShellRouteReportTest {
 
     // endregion
 
+    // region returning to an open screen ------------------------------------------------------------------
+
+    @Test
+    fun `pushOrReturnTo the original page returns to it with what it reported`() = runComposeUiTest {
+        val (harness, shown) = setupCovered()
+
+        act { harness.navigator.pushOrReturnTo(FilterList("a")) }
+
+        assertSameListA(harness, shown)
+        assertEquals(ShellTarget("home", FilterList("a", "1")), harness.routes.last())
+        assertEquals(
+            listOf("/home", "/home/list/a?x=1", "/home/plain/b", "/home/list/a?x=1"),
+            harness.urls,
+        )
+    }
+
+    @Test
+    fun `pushOrReturnTo the reported page returns to the screen that reported it`() = runComposeUiTest {
+        val (harness, shown) = setupCovered()
+
+        act { harness.navigator.pushOrReturnTo(FilterList("a", "1")) }
+
+        assertSameListA(harness, shown)
+        runOnIdle { assertEquals(setOf(LIST_A), shownFilters.keys) }
+    }
+
+    @Test
+    fun `pushOrReturnTo what the top screen shows does nothing`() = runComposeUiTest {
+        val harness = setup("/home")
+        act { harness.navigator.push(FilterList("a")) }
+        filter(LIST_A, "1")
+        val shown = shownFilters.getValue(LIST_A)
+        val writes = harness.writes
+
+        act { harness.navigator.pushOrReturnTo(FilterList("a")) }
+        act { harness.navigator.pushOrReturnTo(FilterList("a", "1")) }
+
+        assertSameListA(harness, shown)
+        assertEquals(writes, harness.writes)
+    }
+
+    @Test
+    fun `pushOrReturnTo the tab root returns to it with what it reported`() = runComposeUiTest {
+        val harness = setup("/home")
+        filter(ROOT, "1")
+        listOf(FilterRoot, FilteredHome("1")).forEach { page ->
+            act { harness.navigator.push(Plain("b")) }
+            act { harness.navigator.pushOrReturnTo(page) }
+
+            onNodeWithText("root filter=1").assertIsDisplayed()
+            runOnIdle { assertFalse(harness.navigator.canPop) }
+            assertEquals("/home?x=1", harness.history.current.url)
+        }
+    }
+
+    @Test
+    fun `pushOrReturnTo the tab root stops at a screen above it that reports the root`() = runComposeUiTest {
+        val harness = setup("/home?x=1")
+        filter("home/1", null)
+        val shown = shownFilters.getValue("home/1")
+        act { harness.navigator.push(Plain("b")) }
+
+        act { harness.navigator.pushOrReturnTo(FilterRoot) }
+
+        runOnIdle {
+            assertSame(shown.viewModel, shownFilters.getValue("home/1").viewModel)
+            assertTrue(harness.navigator.canPop)
+        }
+    }
+
+    // endregion
+
     private companion object {
         const val LIST_A = "list/a/null"
         const val ROOT = "home-root"
