@@ -158,7 +158,7 @@ internal fun ComposeUiTest.showViewer(
 }
 
 /** A document of [pageCount] flat grey portrait Pages. */
-private class GreyPages(override val pageCount: Int) : DocumentRegionDecoder {
+internal class GreyPages(override val pageCount: Int) : DocumentRegionDecoder {
     override val pageAspectRatio = ASPECT
     override val imageSize = IntSize(pageCount * PAGE_WIDTH, PAGE_HEIGHT)
 

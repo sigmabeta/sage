@@ -63,12 +63,13 @@ fun BoxScope.ViewerPageStrip(
 
 /**
  * Several documents in a [DocumentStrip] that fills the viewer, with the Turn buttons over it. Apart
- * from what a [DocumentStrip] takes, it is as [ViewerPageStrip]. A [placeholder] for a document that
- * failed to open can be a [ViewerError].
+ * from what a [DocumentStrip] takes, it is as [ViewerPageStrip].
  *
  * @param source its decoders must supply their own paper, as those of `PagePaperSource` from
  *   `:common:ui:page-paper` do. The strip draws nothing behind its Pages, so ink on a transparent Page
  *   would be black on black.
+ * @param placeholder is as wide as all of its document's Pages. For one that failed to open, put a
+ *   [ViewerError] in a [ViewerPlaceholder], which keeps it on the Page the reader is on.
  */
 @Composable
 fun BoxScope.ViewerDocumentStrip(

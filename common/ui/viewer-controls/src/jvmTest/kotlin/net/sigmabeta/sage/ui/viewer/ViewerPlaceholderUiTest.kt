@@ -1,0 +1,98 @@
+@file:OptIn(ExperimentalTestApi::class)
+
+package net.sigmabeta.sage.ui.viewer
+
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import net.sigmabeta.sage.ui.pagestrip.DecoderState
+import net.sigmabeta.sage.ui.pagestrip.StripDocument
+import net.sigmabeta.sage.ui.pagestrip.rememberDocumentStripState
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** A document of four Pages that fails to open, in a strip of several. */
+class ViewerPlaceholderUiTest {
+    /** Shows one [GreyPages] document of a Page either side of the broken one, opened on [page] of [key]. */
+    private fun ComposeUiTest.showBroken(key: String, page: Int, size: DpSize): TestViewer =
+        showViewer(size) { BrokenStrip(it, key, page) }
+
+    @Composable
+    private fun BoxScope.BrokenStrip(viewer: TestViewer, key: String, page: Int) {
+        val strip = rememberDocumentStripState(key, page, onFocusedChange = { _, now -> viewer.focusedPage = now })
+        val documents = remember {
+            listOf(BEFORE to 1, BROKEN to PAGES, AFTER to 1).mapIndexed { id, (key, pages) ->
+                StripDocument(key, config(id), pages, GreyPages.ASPECT)
+            }
+        }
+        ViewerDocumentStrip(
+            state = strip,
+            documents = documents,
+            source = { if (it.documentId == 1L) error("broken") else GreyPages(1) },
+            controls = ViewerControlsState(),
+            actionSink = viewer,
+            gap = 0.dp,
+            placeholder = { broken, state ->
+                if (state is DecoderState.Failed) {
+                    ViewerPlaceholder(broken, strip, documents) {
+                        ViewerError(state, MESSAGE, RETRY, controlsTakeFocus = false)
+                    }
+                }
+            },
+        )
+    }
+
+    /** Checks that all of the message and of Retry, each there once, is in the viewport. */
+    private fun ComposeUiTest.assertErrorOnScreen(where: String) {
+        val viewport = onNodeWithTag(VIEWPORT).getUnclippedBoundsInRoot()
+        listOf(MESSAGE, RETRY).forEach { text ->
+            val bounds = onNodeWithText(text).getUnclippedBoundsInRoot()
+            val isInside = bounds.left >= viewport.left && bounds.right <= viewport.right
+            assertTrue(isInside, "$where: $text is at $bounds, outside $viewport")
+        }
+    }
+
+    @Test
+    fun `the error is on the Page the reader is on, whichever it is`() = runComposeUiTest {
+        val viewer = showBroken(BROKEN, page = 0, size = PORTRAIT)
+        repeat(PAGES) { page ->
+            assertEquals(page, viewer.focusedPage)
+            assertErrorOnScreen("page $page")
+            onNodeWithTag(VIEWPORT).performKeyInput { pressKey(Key.PageDown) }
+            mainClock.advanceTimeBy(TURN_MS)
+            waitForIdle()
+        }
+    }
+
+    @Test
+    fun `beside the document being read, the error is on the nearest Page`() {
+        for (neighbour in listOf(BEFORE, AFTER)) {
+            runComposeUiTest {
+                showBroken(neighbour, page = 0, size = TWO_PAGES_WIDE)
+                assertErrorOnScreen("reading $neighbour")
+            }
+        }
+    }
+
+    private companion object {
+        const val BEFORE = "before"
+        const val BROKEN = "broken"
+        const val AFTER = "after"
+        const val MESSAGE = "Kaputt"
+        const val RETRY = "Nochmal"
+        const val TURN_MS = 1_500L
+        val TWO_PAGES_WIDE = DpSize(450.dp, 300.dp)
+    }
+}

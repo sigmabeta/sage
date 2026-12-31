@@ -19,6 +19,7 @@ document comes next and every text are the app's.
 | `ViewerStrips.kt` | `ViewerPageStrip` and `ViewerDocumentStrip`: a strip with its Turn buttons. |
 | `TurnButtonOptions.kt` | The buttons' test tags and accessibility descriptions. |
 | `ViewerError.kt` | A document that could not be opened: the app's message, Retry, and room for more buttons. |
+| `ViewerPlaceholder.kt` | Keeps a `ViewerError` on the Page the reader is on, in a strip of several documents. |
 
 ## Behaviour
 
@@ -103,6 +104,18 @@ ViewerDocumentStrip(
     source = remember(source, paper) { PagePaperSource(source, paper) },
     controls = controlsState,
     actionSink = viewModel,
+    placeholder = { key, state ->
+        if (state is DecoderState.Failed) {
+            ViewerPlaceholder(key, strip, documents) {
+                ViewerError(
+                    failed = state,
+                    message = MyStringId.CANT_OPEN.text(),
+                    retryLabel = MyStringId.RETRY.text(),
+                    controlsTakeFocus = false,
+                )
+            }
+        }
+    },
 )
 ```
 
@@ -112,9 +125,10 @@ ViewerDocumentStrip(
 - Send `SageAction.Resume` and `Pause` with `ScreenLifecycleEffect` from `:common:ui:voyager`.
 - An app whose navigation already answers `ShowUiChrome` and `HideUiChrome` with `SystemBarsBecameShown`
   and `SystemBarsBecameHidden` keeps doing so, and doesn't need `UiChromeVisibility`.
-- In a `ViewerDocumentStrip`, a failed document's `placeholder` can be a `ViewerError` with
-  `controlsTakeFocus = false`, so the strip keeps the Turn keys, and `retryOnPageTap = false` when it has
-  more buttons than Retry.
+- In a `ViewerDocumentStrip`, a placeholder is as wide as all of its document's Pages. `ViewerPlaceholder` draws
+  the `ViewerError` on one of them: the Page the reader is on, or the nearest to it. Pass the error
+  `controlsTakeFocus = false`, so the strip keeps the Turn keys, and `retryOnPageTap = false` when it has more
+  buttons than Retry.
 - Pass `ViewerTimings` to run a UI test's timers faster.
 
 ## Module facts
@@ -129,9 +143,10 @@ ViewerDocumentStrip(
 - **Tests:** in `commonTest`, on virtual time, `ViewerBarsTest`, `ViewerButtonsTest` and
   `ViewerScreenOnTest` pin the rules of `ViewerControls`. In `jvmTest` (mirrored to
   `androidDeviceTest`), `ViewerStripControlsUiTest` runs each spec over both strips, `ViewerErrorUiTest`
-  covers the error page, `ViewerPaperUiTest` checks that the ink of a transparent Page is legible on the
-  surface through `:common:ui:page-paper` (a test-only dependency), and `ViewerChromeUiTest` the bars of the real `SageTabShell`. Android's system
-  bars come back only when the last viewer in the window that hides them has gone: `HideRequestsTest`
+  covers the error page, `ViewerPlaceholderUiTest` the same in a strip, for a document of four Pages,
+  `ViewerPaperUiTest` checks that the ink of a transparent Page is legible on the surface through
+  `:common:ui:page-paper` (a test-only dependency), and `ViewerChromeUiTest` the bars of the real
+  `SageTabShell`. Android's system bars come back only when the last viewer in the window that hides them has gone: `HideRequestsTest`
   (`commonTest`) pins the counting, and `HideSystemBarsDeviceTest` (`androidDeviceTest`) checks two
   overlapping viewers on a real window. The gate only compiles the device test; run it on a connected
   device with `./gradlew :common:ui:viewer-controls:connectedAndroidDeviceTest`.

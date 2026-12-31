@@ -22,7 +22,8 @@ import net.sigmabeta.sage.ui.pagestrip.DecoderState
  * A document that could not be opened: [message] over the whole page, with a Retry button below it
  * and, after that, the app's own [actions].
  *
- * The text comes from the app's string table.
+ * The text comes from the app's string table. In a [ViewerDocumentStrip], put it in a
+ * [ViewerPlaceholder].
  *
  * @param showDebug shows the failure's details, as SAGE's error rows do.
  * @param retryOnPageTap also retries on a tap anywhere on the page. Turn it off when [actions] has a
