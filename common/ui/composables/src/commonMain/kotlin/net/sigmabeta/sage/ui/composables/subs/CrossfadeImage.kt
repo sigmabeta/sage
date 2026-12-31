@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -83,6 +84,9 @@ fun CrossfadeImage(
     // approximation. Setting this true drops the ConstraintsSizeResolver and lets
     // AsyncImagePainter fall back to SizeResolver.ORIGINAL.
     loadOriginalSize: Boolean = false,
+    // Where a cropped picture is anchored in its frame. The centre keeps today's look; a tall
+    // picture can ask for its top instead.
+    alignment: Alignment = Alignment.Center,
 ) {
     // The first image cell to compose is the first content the app shows; hosts that measure
     // startup (the Android benchmark build) provide a reporter that reports the app fully drawn.
@@ -106,6 +110,7 @@ fun CrossfadeImage(
             simulateError = simulateError,
             onImageLoadedChange = onImageLoadedChange,
             loadOriginalSize = loadOriginalSize,
+            alignment = alignment,
         )
     }
 }
@@ -123,6 +128,7 @@ private fun CrossfadeImageContent(
     simulateError: Boolean,
     onImageLoadedChange: ((Boolean) -> Unit)?,
     loadOriginalSize: Boolean,
+    alignment: Alignment,
 ) {
     // An app image renderer draws (and labels) this source itself, so the container must not label
     // it too; every other path is drawn by the branches below and is labelled here. The lookup runs
@@ -172,6 +178,7 @@ private fun CrossfadeImageContent(
                 simulateError = simulateError,
                 onImageLoadedChange = onImageLoadedChange,
                 loadOriginalSize = loadOriginalSize,
+                alignment = alignment,
             )
         }
     } else {
@@ -187,6 +194,7 @@ private fun CrossfadeImageContent(
                 simulateError = simulateError,
                 onImageLoadedChange = onImageLoadedChange,
                 loadOriginalSize = loadOriginalSize,
+                alignment = alignment,
             )
         }
     }
@@ -260,6 +268,7 @@ private fun sourceBranch(
     simulateError: Boolean,
     onImageLoadedChange: ((Boolean) -> Unit)?,
     loadOriginalSize: Boolean,
+    alignment: Alignment,
 ) {
     val info = current.info
     when {
@@ -272,6 +281,7 @@ private fun sourceBranch(
             forceGenBitmap = forceGenBitmap,
             simulateError = simulateError,
             onImageLoadedChange = onImageLoadedChange,
+            alignment = alignment,
         )
 
         forceGenBitmap -> FakeImage(current, Modifier.fillMaxSize())
@@ -289,6 +299,7 @@ private fun sourceBranch(
                     onImageLoadedChange = onImageLoadedChange,
                     modifier = Modifier.fillMaxSize(),
                     loadOriginalSize = loadOriginalSize,
+                    alignment = alignment,
                 )
             }
         }
@@ -308,6 +319,7 @@ private fun CollageImage(
     forceGenBitmap: Boolean,
     simulateError: Boolean,
     onImageLoadedChange: ((Boolean) -> Unit)?,
+    alignment: Alignment,
 ) {
     CollageLayout(
         tileCount = collage.sources.size,
@@ -322,6 +334,7 @@ private fun CollageImage(
             forceGenBitmap = forceGenBitmap,
             simulateError = simulateError,
             onImageLoadedChange = onImageLoadedChange?.takeIf { index == 0 },
+            alignment = alignment,
         )
     }
 }
@@ -336,6 +349,7 @@ private fun RealImage(
     onImageLoadedChange: ((Boolean) -> Unit)?,
     modifier: Modifier,
     loadOriginalSize: Boolean,
+    alignment: Alignment,
 ) {
     if (simulateError) {
         ErrorImage(imagePlaceholder, contentDescription = null, modifier)
@@ -416,6 +430,7 @@ private fun RealImage(
         placeholderIcon,
         onImageLoadedChange,
         sizingModifier,
+        alignment,
     )
 }
 
@@ -428,6 +443,7 @@ private fun RealStandardImage(
     placeholderIcon: Boolean,
     onImageLoadedChange: ((Boolean) -> Unit)?,
     modifier: Modifier,
+    alignment: Alignment,
 ) {
     val state by asyncPainter.state.collectAsState()
     val isLoaded = state is AsyncImagePainter.State.Success
@@ -467,6 +483,7 @@ private fun RealStandardImage(
                 imagePlaceholder,
                 placeholderPainter,
                 placeholderIcon,
+                alignment,
             )
         }
     } else {
@@ -477,6 +494,7 @@ private fun RealStandardImage(
                 imagePlaceholder,
                 placeholderPainter,
                 placeholderIcon,
+                alignment,
             )
         }
     }
@@ -490,12 +508,14 @@ private fun stateBranch(
     imagePlaceholder: Icon,
     placeholderPainter: Painter?,
     placeholderIcon: Boolean,
+    alignment: Alignment,
 ) {
     when (loadingState) {
         is AsyncImagePainter.State.Success -> Image(
             painter = asyncPainter,
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            alignment = alignment,
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -513,6 +533,7 @@ private fun stateBranch(
                 painter = placeholderPainter,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                alignment = alignment,
                 modifier = Modifier.fillMaxSize(),
             )
 
