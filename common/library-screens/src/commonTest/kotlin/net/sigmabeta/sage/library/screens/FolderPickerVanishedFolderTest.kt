@@ -6,10 +6,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.library.LocalLibraryFolderSource
 import net.sigmabeta.sage.testing.FakeLibraryScanner
 import net.sigmabeta.sage.testing.FakeStringProvider
 import net.sigmabeta.sage.testing.setUpMainDispatcher
+import net.sigmabeta.sage.testing.single
 import net.sigmabeta.sage.testing.tearDownMainDispatcher
 import okio.Path.Companion.toPath
 import okio.fakefilesystem.FakeFileSystem
@@ -44,7 +46,7 @@ class FolderPickerVanishedFolderTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiEvents.collect(events::add) }
         files.delete("/books/Atlases".toPath())
 
-        vm.sendAction(FolderPickerAction.AddThisFolderClicked)
+        vm.sendAction(FolderPickerAction.AddThisFolderClicked("/books/Atlases"))
 
         val state = vm.state.first { !it.readable }
         assertEquals("/books/Atlases", state.currentPath)
@@ -61,7 +63,7 @@ class FolderPickerVanishedFolderTest {
         files.delete("/books/Atlases".toPath())
         files.write("/books/Atlases".toPath()) { writeUtf8("not a folder") }
 
-        vm.sendAction(FolderPickerAction.AddThisFolderClicked)
+        vm.sendAction(FolderPickerAction.AddThisFolderClicked("/books/Atlases"))
 
         assertFalse(vm.state.first { !it.readable }.readable)
         assertTrue(source.locations.value.isEmpty())
@@ -74,6 +76,7 @@ class FolderPickerVanishedFolderTest {
             folderSource = source,
             scanner = scanner,
             folderLister = OkioFolderLister(files),
+            dispatchers = SageDispatchers.single(),
             defaultPath = "/books/Atlases",
         )
         vm.state.first { it.currentPath == "/books/Atlases" }

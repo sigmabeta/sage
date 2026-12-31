@@ -1,9 +1,12 @@
 package net.sigmabeta.sage.library.screens
 
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.library.LibraryFolderSource
 import net.sigmabeta.sage.library.scan.LibraryScanner
 import net.sigmabeta.sage.list.ListViewModel
@@ -13,6 +16,10 @@ import net.sigmabeta.sage.ui.StringProvider
 /**
  * The folder picker's ViewModel. "Add this folder" adds the open folder to [folderSource], starts [scanner] and emits
  * [LibraryScreenEvent.OpenScanStatus]. A folder that overlaps one in the library is refused with a snackbar instead.
+ *
+ * Folders are listed on the disk dispatcher, and the open one stays on screen until the next is ready. The last tap
+ * wins: it replaces a listing that is still running. "Add this folder" does nothing meanwhile, as the user has already
+ * left the folder it would add.
  *
  * Apps subclass it and own their ViewModel key; nothing is contributed to a DI graph. Create it inside
  * `StorageAccessGate`: it lists its first folder at once, which Android refuses without file access.
@@ -24,6 +31,7 @@ open class FolderPickerViewModel(
     private val folderSource: LibraryFolderSource,
     private val scanner: LibraryScanner,
     private val folderLister: FolderLister,
+    final override val dispatchers: SageDispatchers,
     storageVolumes: StorageVolumeProvider = StorageVolumeProvider.None,
     private val defaultPath: String = defaultLibraryFolder(),
 ) : ListViewModel<FolderPickerState>() {
@@ -34,42 +42,37 @@ open class FolderPickerViewModel(
     // (unreadable-on-Android) filesystem parent above the root.
     private val volumeRoots = volumes.map { it.path }.toSet()
 
+    // The user's last choice, which a listing they didn't wait for must not lose. Main thread only, like [opening].
+    private var showHidden = false
+
+    /** The listing that is running, or the last one. */
+    private var opening: Job? = null
+
     init {
         // With more than one volume there is a choice to make, so an SD card is one tap away rather
         // than buried behind "up". With a single volume there's nothing to choose.
-        viewModelScope.launch {
-            if (volumes.size > 1) showVolumeList() else descendInto(defaultPath)
-        }
+        if (volumes.size > 1) showVolumeList() else open(defaultPath)
     }
 
     final override fun initialState(): FolderPickerState = FolderPickerState(volumes = volumes)
 
     override fun handleAction(action: SageAction) {
         when (action) {
-            FolderPickerAction.AddThisFolderClicked -> onAddClicked()
+            is FolderPickerAction.AddThisFolderClicked -> onAddClicked(action.path)
 
             FolderPickerAction.CancelClicked -> emitEvent(SageEvent.NavigateBack(source = SOURCE))
 
-            FolderPickerAction.NavigateUpClicked -> viewModelScope.launch {
-                val current = state.value
-                when {
-                    // At a volume root with more than one volume, "up" is the volume chooser.
-                    current.parentIsVolumeList -> showVolumeList()
-
-                    // Otherwise ascend to the filesystem parent; no-op at a root (null parent).
-                    else -> current.parentPath?.let { descendInto(it) }
-                }
-            }
+            is FolderPickerAction.NavigateUpClicked -> onUpClicked(action.parentPath)
 
             // Not "up": on Android the parents of an unreadable folder are unreadable too.
-            FolderPickerAction.ReturnToDefaultClicked -> viewModelScope.launch { descendInto(defaultPath) }
+            FolderPickerAction.ReturnToDefaultClicked -> open(defaultPath)
 
-            FolderPickerAction.ToggleHiddenClicked -> viewModelScope.launch {
-                val path = state.value.currentPath ?: return@launch
-                descendInto(path, showHidden = !state.value.showHidden)
+            is FolderPickerAction.ToggleHiddenClicked -> {
+                showHidden = action.showHidden
+                open(action.path)
             }
 
-            is FolderPickerAction.FolderClicked -> viewModelScope.launch { descendInto(action.path) }
+            is FolderPickerAction.FolderClicked -> open(action.path)
 
             else -> Unit
         }
@@ -78,8 +81,15 @@ open class FolderPickerViewModel(
     /** Called once the folder at [path] is in the library, before its scan starts. For an app that reports it. */
     protected open fun onFolderAdded(path: String) = Unit
 
-    private fun onAddClicked() {
-        val path = state.value.currentPath ?: return
+    private fun onUpClicked(parentPath: String?) {
+        when {
+            parentPath != null -> open(parentPath)
+            volumes.size > 1 -> showVolumeList()
+        }
+    }
+
+    private fun onAddClicked(path: String) {
+        if (opening?.isActive == true || path != state.value.currentPath) return
         // An overlapping folder would fail the scan as well, but here the user still sees why.
         val existing = folderSource.findOverlappingLocation(path)
         if (existing != null) {
@@ -112,10 +122,16 @@ open class FolderPickerViewModel(
         false
     }
 
-    // [showHidden] carries forward from the current state by default so descending into a folder
-    // keeps the user's dotfile preference; the toggle handler passes the flipped value explicitly.
-    private fun descendInto(path: String, showHidden: Boolean = state.value.showHidden) {
-        val listing = folderLister.list(path, showHidden)
+    private fun open(path: String) {
+        val withHidden = showHidden
+        opening?.cancel()
+        opening = viewModelScope.launch {
+            val listing = withContext(dispatchers.disk) { folderLister.list(path, withHidden) }
+            show(path, listing, withHidden)
+        }
+    }
+
+    private fun show(path: String, listing: FolderListing, withHidden: Boolean) {
         val atVolumeRoot = path in volumeRoots
         updateStateNow {
             it.copy(
@@ -127,7 +143,7 @@ open class FolderPickerViewModel(
                 // opens the chooser; with a single volume the root is simply the top.
                 parentPath = if (atVolumeRoot) null else listing.parentPath,
                 parentIsVolumeList = atVolumeRoot && volumes.size > 1,
-                showHidden = showHidden,
+                showHidden = withHidden,
                 readable = listing.readable,
                 atVolumeList = false,
             )
@@ -135,6 +151,7 @@ open class FolderPickerViewModel(
     }
 
     private fun showVolumeList() {
+        opening?.cancel()
         updateStateNow {
             it.copy(
                 currentPath = null,

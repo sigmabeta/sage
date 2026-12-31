@@ -16,6 +16,7 @@ kotlin {
                 // The ViewModels take the folder source and the scanner; states, rows and strings are
                 // in the public signatures.
                 api(projects.common.appcomm)
+                api(projects.common.coroutines)
                 api(projects.common.homeModules)
                 api(projects.common.libraryFolders)
                 api(projects.common.libraryScan)

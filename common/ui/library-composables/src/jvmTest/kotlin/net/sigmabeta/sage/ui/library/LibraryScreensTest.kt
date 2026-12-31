@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import kotlinx.collections.immutable.persistentListOf
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.library.LibraryLocationInfo
 import net.sigmabeta.sage.library.scan.LibraryScanChange
 import net.sigmabeta.sage.library.scan.LibraryScanChangeKind
@@ -21,6 +22,7 @@ import net.sigmabeta.sage.library.screens.ScanStatusState
 import net.sigmabeta.sage.testing.FakeLibraryFolderSource
 import net.sigmabeta.sage.testing.FakeLibraryScanner
 import net.sigmabeta.sage.testing.setUpMainDispatcher
+import net.sigmabeta.sage.testing.single
 import net.sigmabeta.sage.testing.tearDownMainDispatcher
 import okio.Path.Companion.toPath
 import okio.fakefilesystem.FakeFileSystem
@@ -128,6 +130,7 @@ class LibraryScreensTest {
             folderSource = library,
             scanner = scanner,
             folderLister = OkioFolderLister(files),
+            dispatchers = SageDispatchers.single(),
             defaultPath = "/books",
         )
     }
