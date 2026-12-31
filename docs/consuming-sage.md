@@ -153,9 +153,10 @@ dependencies {
 
 An Android app takes its launch window from `:android:ui:themes`: `android:theme="@style/Theme.Sage.Starting"` in the
 manifest, with `sage_launch_background` (light and dark) and `sage_launch_icon` declared by the app, and
-`installSplashScreen()` before `super.onCreate`. The app then never shows a window of the wrong brightness, except at
-launch on API 30 and below when its Theme setting differs from the system's. The steps are in
-[`android/ui/themes/README.md`](../android/ui/themes/README.md#setting-up-an-app).
+`installSplashScreen()` before `super.onCreate`. The app's windows then have the brightness of its Theme setting,
+apart from a few launches that
+[the README lists](../android/ui/themes/README.md#the-launch-window-and-the-apps-theme-setting). It also has the
+[setup steps](../android/ui/themes/README.md#setting-up-an-app).
 
 ### Daemon JVM args
 
