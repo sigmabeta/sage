@@ -20,11 +20,14 @@ import okio.Path.Companion.toPath
  * The locations are kept in [locationsFile] as UTF-8 text, one absolute path per line. Installed apps have such files,
  * so the format must not change.
  *
+ * [skipRule] is the app's choice of files and folders to leave out of a walk.
+ *
  * Calls and walks do blocking I/O on the caller's thread.
  */
 class LocalLibraryFolderSource(
     private val fileSystem: FileSystem,
     private val locationsFile: Path,
+    private val skipRule: LibrarySkipRule = LibrarySkipRule(),
 ) : LibraryFolderSource {
     private val _locations = MutableStateFlow(readPersistedLocations())
     override val locations: StateFlow<List<LibraryLocationInfo>> = _locations.asStateFlow()
@@ -111,13 +114,17 @@ class LocalLibraryFolderSource(
         val entries = fileSystem.listOrNull(dir) ?: return
         val withMetadata = entries.map { it to fileSystem.metadataOrNull(it) }
         val files = withMetadata.mapNotNull { (entry, metadata) ->
-            if (metadata?.isRegularFile == true) entry.toLibraryFileInfo(dir, metadata) else null
+            if (metadata?.isRegularFile == true && !skipRule.skipsFile(entry.name)) {
+                entry.toLibraryFileInfo(dir, metadata)
+            } else {
+                null
+            }
         }
         if (files.isNotEmpty()) {
             emit(LibraryFolderInfo(folderId = dir.toString(), files = files))
         }
         for ((entry, metadata) in withMetadata) {
-            if (metadata?.isDirectory == true && !entry.name.startsWith(".")) emitFoldersIn(entry)
+            if (metadata?.isDirectory == true && !skipRule.skipsFolder(entry.name)) emitFoldersIn(entry)
         }
     }
 

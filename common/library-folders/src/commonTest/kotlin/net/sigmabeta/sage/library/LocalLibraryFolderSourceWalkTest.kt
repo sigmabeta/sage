@@ -117,6 +117,38 @@ class LocalLibraryFolderSourceWalkTest {
         )
     }
 
+    @Test
+    fun `an app chooses which files and folders are skipped`() = runTest {
+        file("/lib/_old/inside/a.txt")
+        file("/lib/.now-entered/b.txt")
+        file("/lib/_draft.txt")
+        file("/lib/c.txt")
+        file("/lib/only-drafts/_d.txt")
+        locations("/lib")
+        val listed = mutableListOf<String>()
+        val recording = object : ForwardingFileSystem(disk) {
+            override fun listOrNull(dir: Path): List<Path>? = super.listOrNull(dir).also { listed += dir.toString() }
+        }
+        val underscored = LibrarySkipRule(
+            skipsFolder = { it.startsWith("_") },
+            skipsFile = { it.startsWith("_") },
+        )
+
+        assertEquals(
+            listOf("/lib" to listOf("c.txt"), "/lib/.now-entered" to listOf("b.txt")),
+            LocalLibraryFolderSource(recording, locationsFile, underscored).found(),
+        )
+        assertFalse("/lib/_old" in listed, "a skipped folder is not entered; listed $listed")
+    }
+
+    @Test
+    fun `a location the user added is walked even if its own name would be skipped`() = runTest {
+        file("/home/.library/a.txt")
+        locations("/home/.library")
+
+        assertEquals(listOf("/home/.library" to listOf("a.txt")), source().found())
+    }
+
     /** [disk], except that the folder at [folder] can't be listed. */
     private inner class Unreadable(private val folder: String) : ForwardingFileSystem(disk) {
         override fun listOrNull(dir: Path): List<Path>? = if (dir == folder.toPath()) null else super.listOrNull(dir)
