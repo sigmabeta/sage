@@ -28,7 +28,8 @@ grid screens, the `api`/`fake`/`real`/`di` module split, and the sample as the r
 
 **The gate for SAGE itself:** `scripts/verify.sh` runs everything CI's `verify` jobs run — the
 configuration check, ktlint and detekt, every module's JVM, Android host and plain JVM unit tests (it
-fails if a module with test sources ran none), the compile of every Android library and its device
+fails if a module with test sources ran none) with the screenshot modules' goldens compared (they are in
+Git LFS, so run `git lfs pull` once in a new clone), the compile of every Android library and its device
 tests, the build-logic checks and the shell tests — and ends with `OVERALL: PASS` or `OVERALL: FAIL`.
 Run it before a change is called done. In SAGE's own build detekt and ktlint analyse every Kotlin source set under `src`
 (commonMain, jvmSharedMain, jsMain, every test set), not only `src/main`; an app that includes SAGE keeps

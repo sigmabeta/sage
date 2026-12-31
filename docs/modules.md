@@ -35,6 +35,8 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `images-coil` | `net.sigmabeta.sage:images-coil` | The Coil-aware image module: seeded placeholder-bitmap generator, `generated://` fetcher, Hatchet-backed Coil logger, and the image loader for browser apps (JS) |
 | `influx` | `net.sigmabeta.sage:influx` | InfluxDB 2 writing: point model, line-protocol encoder with Python-compatible float spelling, and a token-file JDK HTTP write transport whose failures never name the token or address (plain JVM, host-only) |
 | `library-folders` | `net.sigmabeta.sage:library-folders` | The folders a user added to an app's library: a persisted list that refuses overlaps, and a streaming walk over their files with an app-supplied skip rule, which tells an unavailable folder from an empty one (KMP) |
+| `library-scan` | `net.sigmabeta.sage:library-scan` | An app's own scan of its library as shared screens see it: the `LibraryScanner` interface, its status with the app's named counts, its events, and the two reduced to one progress state (KMP) |
+| `library-screens` | `net.sigmabeta.sage:library-screens` | Shared library screens, Compose-free: folder picker, Manage Library and scan status as states and ViewModels, and the scan's Home module (KMP) |
 | `list` | `net.sigmabeta.sage:list` | List model types and the `ListViewModel` base |
 | `local-service` | `net.sigmabeta.sage:local-service` | Client half of a local service contract: Unix-socket or remote endpoint, API version header check, dial-failure and error-document helpers, Ktor request targeting, and a raw HTTP server-sent event stream with its frame parser (plain JVM, Android-safe) |
 | `local-service-server` | `net.sigmabeta.sage:local-service-server` | Service half of `local-service`: a Ktor plugin that stamps the API version on every response, and server-sent event stream writers (plain JVM, server-only) |
@@ -62,6 +64,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `ui/icons-api` | `net.sigmabeta.sage:icons-api` | Icon-set API (Compose-free) |
 | `ui/icons-real` | `net.sigmabeta.sage:icons-real` | Compose implementation of `icons-api` |
 | `ui/keyboard-focus` | `net.sigmabeta.sage:keyboard-focus` | Arrow keys move focus directionally on every Compose target that lacks it (desktop, web) |
+| `ui/library-composables` | `net.sigmabeta.sage:library-composables` | What `library-screens` draws beyond the shared renderers: the scan card, and Android's request for file access |
 | `ui/list-screens` | `net.sigmabeta.sage:list-screens` | Shared Compose list/screen scaffolds |
 | `ui/nav-scaffold` | `net.sigmabeta.sage:nav-scaffold` | Shared app chrome (rail or bottom bar, top bar, snackbar host, content) that owns the window-inset and keyboard policy |
 | `ui/page-strip` | `net.sigmabeta.sage:page-strip` | Horizontal page-strip viewer and pure layout/policy rules for where a Turn lands and which Page is focused |

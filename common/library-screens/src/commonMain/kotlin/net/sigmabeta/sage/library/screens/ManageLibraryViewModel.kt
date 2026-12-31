@@ -21,7 +21,7 @@ import net.sigmabeta.sage.ui.StringProvider
 open class ManageLibraryViewModel(
     final override val stringProvider: StringProvider,
     private val folderSource: LibraryFolderSource,
-    private val emptyIcon: Icon = Icon.Library,
+    private val emptyIcon: Icon = Icon.Description,
 ) : ListViewModel<ManageLibraryState>() {
     init {
         viewModelScope.launch {

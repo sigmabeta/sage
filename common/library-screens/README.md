@@ -1,0 +1,82 @@
+# `:common:library-screens`
+
+> The screens of an app whose library is folders of files: a folder picker, Manage Library, and a scan's progress.
+
+States and ViewModels only, without Compose. SAGE's list pipeline draws them. The two things it can't draw, the scan
+card and Android's request for file access, are in [`:common:ui:library-composables`](../ui/library-composables/README.md).
+
+Package: `net.sigmabeta.sage.library.screens`.
+
+## Contents
+
+| API | What it is |
+| --- | --- |
+| `FolderPickerViewModel`, `FolderPickerState`, `FolderPickerAction` | Browses folders and adds the open one to the library, then starts a scan. |
+| `ManageLibraryViewModel`, `ManageLibraryState`, `ManageLibraryAction` | Lists the library's folders. Tapping one removes it from the library, not from the disk. |
+| `ScanStatusViewModel`, `ScanStatusState`, `ScanStatusAction` | A scan's time, counts, current file or failure, and what it changed. |
+| `ScanStatusHomeModule`, `ScanStatusCardListModel` | The same scan as a card on a modular Home screen (`:common:home-modules`). |
+| `LibraryScanPresentation` | The app's icons and captions for its scan, for the screen and the card alike. |
+| `LibraryScreenEvent` | Where a screen wants to go: `OpenFolderPicker`, `OpenScanStatus` or `OpenEntry(entryId)`. |
+| `FolderLister`, `OkioFolderLister` | Lists a folder for the picker. |
+| `StorageVolumeProvider` | The mounted volumes: `AndroidStorageVolumeProvider(context)` on Android, `None` elsewhere. |
+| `defaultLibraryFolder()` | Where the picker opens: shared storage on Android, the home folder on a desktop. |
+
+## Using it
+
+The app owns its routes, ViewModel keys and graph. It subclasses each ViewModel and hosts it as any list screen:
+
+```kotlin
+@Inject
+@ViewModelKey
+@ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
+class AppFolderPickerViewModel(
+    strings: StringProvider,
+    folders: LibraryFolderSource,
+    scanner: LibraryScanner,
+    lister: FolderLister,
+    volumes: StorageVolumeProvider,
+) : FolderPickerViewModel(strings, folders, scanner, lister, volumes) {
+    override fun onFolderAdded(path: String) = telemetry.folderAdded()
+}
+
+@Composable
+fun FolderPickerRoute(onEvent: (SageEvent) -> Unit) {
+    StorageAccessGate(rationale = AppStringId.STORAGE_RATIONALE) {
+        AppListEntry(metroViewModel<AppFolderPickerViewModel>(), onEvent)
+    }
+}
+```
+
+Then:
+
+1. Turn each `LibraryScreenEvent` into the app's own navigation, where it handles its other events.
+2. Map every `SageLibraryStringId` in the app's `StringProvider`, or merge `SageLibraryStrings.english`.
+3. Implement `LibraryScanner` over the app's scanner (`:common:library-scan`).
+4. For the Home card, add a `ScanStatusHomeModule` to the Home modules, `libraryContentFor` to the app's renderers, and
+   pass the Home screen's actions on to each module's `onAction`.
+
+What only the app can say, it passes in: the counts' labels, an explained failure, the reason for file access, and a
+change's caption (`LibraryScanPresentation.captionOf`).
+
+## Behaviour
+
+- **An overlapping folder is refused** with a snackbar that names the folder already in the library.
+- **Up from a volume** goes to the list of volumes when there are several. With one, its root is the top.
+- **An unreadable folder** shows an error and a way back to the default folder. Android refuses the parents of shared
+  storage to every app.
+- **The scan status screen** updates its progress twice a second and its list of changes once a second.
+- **The Home card** is hidden without a scan. A tap puts away one that has ended, through `LibraryScanner.clearScan()`.
+- **Listing a folder blocks** the main thread, as it reads the folder and counts what its subfolders hold.
+
+## Module facts
+
+- **Plugin:** `sage.kmp` + `sage.kmp.js`
+- **Targets:** Android + JVM; JS when built with `-Psage.js`, so that an app with a browser target compiles. A browser
+  has no local folders to pick.
+- **Source sets:** `commonMain`, `androidMain`, `jvmMain`, `jsMain`, `commonTest`
+- **SAGE/module dependencies:** `:common:appcomm`, `:common:home-modules`, `:common:library-folders`,
+  `:common:library-scan`, `:common:list`, `:common:ui:components`, `:common:ui:icons-api`, `:common:ui:strings` (all
+  `api`: in public signatures)
+- **Libraries:** `okio` (`api`: `OkioFolderLister` takes a `FileSystem`)
+- **Tests:** `./gradlew :common:library-screens:check`. How the screens look and respond is tested in
+  `:common:ui:library-composables`.

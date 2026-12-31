@@ -14,8 +14,8 @@ import net.sigmabeta.sage.ui.StringProvider
  * @property captionOf The line under a changed entry's name. By default it says what happened to the entry: "Added".
  */
 data class LibraryScanPresentation(
-    val idleIcon: Icon = Icon.Library,
-    val entryIcon: Icon = Icon.Library,
+    val idleIcon: Icon = Icon.Description,
+    val entryIcon: Icon = Icon.Description,
     val captionOf: (LibraryScanChange, StringProvider) -> String = ::kindCaption,
 )
 

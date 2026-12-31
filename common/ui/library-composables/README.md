@@ -1,0 +1,45 @@
+# `:common:ui:library-composables`
+
+> What the shared library screens draw beyond SAGE's list renderers: the scan card, and Android's request for file access.
+
+The screens themselves are in [`:common:library-screens`](../../library-screens/README.md), which shows how to host them.
+
+Package: `net.sigmabeta.sage.ui.library`.
+
+## Contents
+
+| API | What it is |
+| --- | --- |
+| `StorageAccessGate(rationale, modifier, content)` | Shows `content` once the app may read the user's files, and asks until then. |
+| `StorageAccessPrompt(rationale, onGrantClicked, modifier)` | The screen the gate asks with, for an app's screenshots. |
+| `libraryContentFor(model)` | The scan card's renderer, for the app's `SageRenderers.contentFor`. Without it the card is blank. |
+| `ScanStatusCard` | The card itself. |
+
+## File access on Android
+
+The folder picker reads plain paths, so the app needs All Files Access from API 30 and the older read permission below
+that. Its manifest declares both; Google Play asks an app to justify the first.
+
+```xml
+<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+```
+
+| The user | What happens |
+| --- | --- |
+| grants access | `content` replaces the prompt. |
+| refuses, or comes back without granting | The prompt stays, and its button asks again. |
+| grants it later in Settings | `content` shows when they come back to the app. |
+| refused for good (API 29 and below, where the system no longer asks) | The button opens the app's page in Settings. |
+
+A desktop shows `content` at once. A browser shows nothing.
+
+## Module facts
+
+- **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
+- **Targets:** Android + JVM; JS when built with `-Psage.js`
+- **SAGE/module dependencies:** `:common:library-screens`, `:common:ui:composables` (both `api`)
+- **Tests:** `./gradlew :common:ui:library-composables:jvmTest` drives the screens, the card and the prompt.
+  `StorageAccessGateDeviceTest` answers the system's own request on a device. It skips when the test app has access
+  already; uninstall that to run it again.
+- **Screenshots:** `:common:ui:library-composables:screenshot`

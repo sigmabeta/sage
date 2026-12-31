@@ -28,7 +28,7 @@ sealed class ManageLibraryAction : SageAction() {
  */
 data class ManageLibraryState(
     val folders: List<LibraryLocationInfo> = emptyList(),
-    val emptyIcon: Icon = Icon.Library,
+    val emptyIcon: Icon = Icon.Description,
 ) : ListState() {
     override val columnType: ColumnType = ColumnType.One
 

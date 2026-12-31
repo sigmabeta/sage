@@ -114,6 +114,7 @@ include(
     ":common:ui:page-strip",
     ":common:ui:perf-compose",
     ":common:ui:library-composables",
+    ":common:ui:library-composables:screenshot",
     ":common:ui:list-screens",
     ":common:ui:nav-scaffold",
     ":common:ui:search-screen",

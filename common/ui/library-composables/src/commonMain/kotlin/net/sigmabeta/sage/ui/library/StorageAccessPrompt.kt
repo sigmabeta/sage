@@ -33,11 +33,13 @@ fun StorageAccessPrompt(
         CrossfadeText(
             text = SageLibraryStringId.FOLDER_PICKER_PERMISSION_TITLE.text(),
             style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
         )
         CrossfadeText(
             text = rationale.text(),
             style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
             textModifier = Modifier.padding(top = 12.dp, bottom = 24.dp),
         )
