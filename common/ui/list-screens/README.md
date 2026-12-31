@@ -70,7 +70,8 @@ gives you the state and model types).
   slice of `LazyListState`/`LazyGridState` paging needs, with `asPaginationState()`
   adapters for each) and `PaginationEffects.kt` (the `snapshotFlow`-driven effects
   that emit `SageAction.LoadMoreRequested`/`LoadPreviousRequested` near the edges
-  and re-pin the viewport when rows are prepended). Engaged only when
+  and re-pin the viewport when rows are prepended; a scroll request that moves the
+  list disarms that anchor). Engaged only when
   `state.paginationType != PaginationType.None`.
 - **Prepend at the start** — `ListScreen` and `GridScreen` call `KeepStartOnPrepend` from
   `:common:ui:composables` (with `asPrependState()` adapters for the list, grid and staggered-grid
@@ -103,13 +104,20 @@ gives you the state and model types).
   list before it is laid out. `ScrollToRowEffect.kt` holds the effect and its
   `asScrollToRowState()` adapters for the list, grid and staggered-grid states. A request waits
   while its row is not in the rows yet. Without `onlyIfHidden` it runs in a `SideEffect` before the
-  next measure, so it wins over a restored scroll position on the first layout; with `onlyIfHidden`
-  it waits for the first layout at the restored position and then decides whether to scroll. The
-  callback fires once when the request is carried out or dropped and the caller drops the request
-  from its state; the effect's saved handled id covers the time until it does and state
-  restoration, so the request is not carried out again on recomposition, changed rows, restoring or
-  showing the screen again. A user scroll starting while a request waits drops the request.
-  Screens with no request behave as before; `ReorderableScreen` does not take one.
+  next measure, so it wins over a restored scroll position on the first layout. With `onlyIfHidden`
+  it waits until the lazy layout has been measured with the current rows (a wrapper around the lazy
+  container counts each measure after its child measured, even when the result is unchanged), then
+  decides on that layout; loading rows replaced by content, or a row moved to a new index, are
+  therefore judged against where the rows really are. The callback fires once when the request is
+  carried out or dropped and the caller must drop the request from its state there; until it does,
+  the effect's saved handled id stops the request running again on recomposition or changed rows.
+  That id is saved state, so it also survives restoration when the screen's state is kept by a
+  `SaveableStateHolder`, and `AdaptiveListScreen` holds it above its list/grid switch. If the caller
+  keeps the request and shows the screen again without kept state, the request can run again. A
+  user scroll starting while a request waits drops the request. A request that moves the list
+  disarms `PaginationEffects`' prepend anchor, so a previous page landing does not take the list
+  back to the old first row. Screens with no request behave as before; `ReorderableScreen` does not
+  take one.
 - **Row placement** — `ListScreen` and `GridScreen` give each row `animatedRowModifier` from
   `:common:ui:composables`, so a focused row does not slide over the others when it scrolls out of
   view.
@@ -232,11 +240,13 @@ another way (for example a pushed screen) while the layout keeps showing only th
   mixed-height rows, off-bottom scrolls, padding, pagination and flag-off appends; checks that
   the staggered grid ignores the flag; and checks the pure key rule.
   `ScrollToRowTest` drives the list, grid and staggered grid through scrolling to the top,
-  `onlyIfHidden` on a live screen, with a bottom inset and on a restored screen whose position does
-  and does not show the row, the last row, an unknown id, a row arriving later, once-only handling
-  across recomposition, changed rows, restoring and showing again, a request over a restored
-  position, a user drag while a request waits, and focus including a visible row and a row that
-  leaves before it is focused. `EditTextDraftUiTest` types in an edit row and changes panes, leaves the screen, scrolls and switches
+  `onlyIfHidden` on a live screen, with a bottom inset, on a restored screen whose position does
+  and does not show the row, and after loading rows arrive or a row moves in the updated rows (list,
+  grid and staggered grid), the last row, an unknown id, a row arriving later, once-only handling
+  across recomposition, changed rows, restoring, showing again through a saveable state holder and
+  an `AdaptiveListScreen` list/grid switch, a request over a restored position, a request into a
+  previous page and one carried out while a page loads, a user drag while a request waits, and
+  focus including a visible row and a row that leaves before it is focused. `EditTextDraftUiTest` types in an edit row and changes panes, leaves the screen, scrolls and switches
   between list and grid, then closes and reopens the row. It also swaps a list's view model in place
   and shows one row in two lists at once. `ReorderableColumnTest` drags rows again
   after a move and across a list change, and ends drags in ways that could be taken for a cancel.

@@ -35,9 +35,10 @@ classes, no `:real`/`:di` split of its own) — consumers subclass `ListState` a
 - **Scroll request** — `ListScrollRequest.kt` holds the immutable one-shot request a ViewModel can
   keep in its state and pass to a list or grid screen's `scrollRequest`: `dataId`, `onlyIfHidden`,
   `focus` and a unique `id` per request. The screen reports it carried out or dropped through its
-  `onScrollRequestHandled` callback; drop the request in that callback. The screen keeps the
-  handled id in saved state until you do and across restoration, so the request is not carried out
-  again. See `:common:ui:list-screens` for what the screens do with it.
+  `onScrollRequestHandled` callback; drop the request from your state in that callback. Until you
+  do, the screen remembers the handled id, and that saved state also holds across restoration when
+  the screen's state is kept and across `AdaptiveListScreen`'s list/grid switch. See
+  `:common:ui:list-screens` for what the screens do with it.
 - **Screen view models** — `ListViewModel.kt`, the base a screen extends. It holds
   the typed `state`, renders it into `uiStateActual` off the main thread, coalesces
   `Resume`/`Pause`, sends one-shot `SageEvent`s through `uiEvents` with no replay, and

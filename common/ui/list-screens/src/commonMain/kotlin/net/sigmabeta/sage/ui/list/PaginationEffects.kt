@@ -26,17 +26,20 @@ import net.sigmabeta.sage.components.LoadingItemListModel
  * the first visible row as an anchor (its key, pixel offset, and index) and, as the prepend lands,
  * re-scroll to keep that row pinned. A prepend arrives as two emissions — first the header loader
  * row, then the fetched rows — so we compensate on every emission whose anchor index grew, and only
- * disarm once the index stops growing (load settled) or the anchor leaves the list.
+ * disarm once the index stops growing (load settled) or the anchor leaves the list. A scroll request
+ * that moves the list disarms the anchor too, because it no longer says where the reader is.
  */
 @Composable
 internal fun PaginationEffects(
     scrollState: PaginationLazyState,
     items: List<ListModel>,
     actionSink: ActionSink,
+    requestSignal: ScrollRequestSignal? = null,
 ) {
     var anchorKey by remember { mutableStateOf<Any?>(null) }
     var anchorOffset by remember { mutableStateOf(0) }
     var anchorIndex by remember { mutableStateOf(-1) }
+    var anchorMoves by remember { mutableStateOf(0) }
 
     val currentItems by rememberUpdatedState(items)
 
@@ -66,12 +69,17 @@ internal fun PaginationEffects(
                 anchorKey = scrollState.firstVisibleItemKeyOrNull
                 anchorOffset = scrollState.firstVisibleItemScrollOffset
                 anchorIndex = scrollState.firstVisibleItemIndexOrNull ?: 0
+                anchorMoves = requestSignal?.moves ?: 0
                 actionSink.sendAction(SageAction.LoadPreviousRequested)
             }
     }
 
     LaunchedEffect(items) {
         val key = anchorKey ?: return@LaunchedEffect
+        if (requestSignal != null && requestSignal.moves != anchorMoves) {
+            anchorKey = null
+            return@LaunchedEffect
+        }
         val newIndex = items.indexOfFirst { it.dataId == key }
         when {
             newIndex < 0 -> anchorKey = null

@@ -7,9 +7,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -17,6 +20,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.layout
 import kotlinx.coroutines.flow.first
 import net.sigmabeta.sage.list.ListScrollRequest
 
@@ -27,9 +31,6 @@ import net.sigmabeta.sage.list.ListScrollRequest
 internal interface ScrollToRowLazyState {
     /** True while a user or animated scroll is in progress. */
     val isScrollInProgress: Boolean
-
-    /** True once the lazy layout has placed its rows at least once. */
-    val hasBeenLaidOut: Boolean
 
     /**
      * True when the row with [key] is laid out wholly inside the viewport's content area, leaving
@@ -47,8 +48,6 @@ internal interface ScrollToRowLazyState {
 internal fun LazyListState.asScrollToRowState(): ScrollToRowLazyState = object : ScrollToRowLazyState {
     override val isScrollInProgress get() = this@asScrollToRowState.isScrollInProgress
 
-    override val hasBeenLaidOut get() = layoutInfo.totalItemsCount > 0
-
     override fun isWhollyVisible(key: Any): Boolean {
         val info = layoutInfo
         val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return false
@@ -64,8 +63,6 @@ internal fun LazyListState.asScrollToRowState(): ScrollToRowLazyState = object :
 
 internal fun LazyGridState.asScrollToRowState(): ScrollToRowLazyState = object : ScrollToRowLazyState {
     override val isScrollInProgress get() = this@asScrollToRowState.isScrollInProgress
-
-    override val hasBeenLaidOut get() = layoutInfo.totalItemsCount > 0
 
     override fun isWhollyVisible(key: Any): Boolean {
         val info = layoutInfo
@@ -83,8 +80,6 @@ internal fun LazyGridState.asScrollToRowState(): ScrollToRowLazyState = object :
 internal fun LazyStaggeredGridState.asScrollToRowState(): ScrollToRowLazyState = object : ScrollToRowLazyState {
     override val isScrollInProgress get() = this@asScrollToRowState.isScrollInProgress
 
-    override val hasBeenLaidOut get() = layoutInfo.totalItemsCount > 0
-
     override fun isWhollyVisible(key: Any): Boolean {
         val info = layoutInfo
         val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return false
@@ -96,6 +91,52 @@ internal fun LazyStaggeredGridState.asScrollToRowState(): ScrollToRowLazyState =
     override fun isLaidOut(key: Any): Boolean = layoutInfo.visibleItemsInfo.any { it.key == key }
 
     override fun requestScrollToItem(index: Int) = this@asScrollToRowState.requestScrollToItem(index, 0)
+}
+
+/** Counts layouts of a lazy container with the rows its composition currently supplies. */
+@Stable
+internal class LayoutPassState {
+    /** Plain generation for reading during composition; never read as snapshot state there. */
+    var generation: Int = 0
+        private set
+
+    private val revision = mutableStateOf(0)
+
+    /** The measured generation as snapshot state, for coroutine flows to observe. */
+    fun snapshotGeneration(): Int = revision.value
+
+    /** Records that the lazy container was measured with its current rows. */
+    fun onMeasured() {
+        generation += 1
+        revision.value = generation
+    }
+}
+
+/**
+ * Counts times a scroll request moved a lazy screen, so `PaginationEffects` can disarm an anchor
+ * that no longer describes where the reader is.
+ */
+@Stable
+internal class ScrollRequestSignal {
+    var moves: Int = 0
+        private set
+
+    fun onMoved() {
+        moves += 1
+    }
+}
+
+/** The handled request id, hoisted above [AdaptiveListScreen]'s list/grid switch when provided. */
+internal val LocalScrollRequestHandledId = staticCompositionLocalOf<MutableState<String?>?> { null }
+
+/**
+ * Wraps a lazy container so [LayoutPassState.onMeasured] runs after its child measured with the
+ * current rows. The measure block runs for every measure, even when the result is unchanged.
+ */
+internal fun Modifier.trackLayoutPasses(layoutPasses: LayoutPassState): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layoutPasses.onMeasured()
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /** A row waiting to take keyboard focus once its lazy layout has composed it. */
@@ -147,27 +188,34 @@ internal fun ScrollToRowEffect(
     keys: List<Any>,
     request: ListScrollRequest?,
     focusState: RowFocusState,
+    layoutPasses: LayoutPassState,
+    requestSignal: ScrollRequestSignal?,
     onHandled: (ListScrollRequest) -> Unit,
 ) {
-    var handledId by rememberSaveable(scrollState) { mutableStateOf<String?>(null) }
+    val providedHandled = LocalScrollRequestHandledId.current
+    val ownedHandled = rememberSaveable(scrollState) { mutableStateOf<String?>(null) }
+    val handledIdState = providedHandled ?: ownedHandled
+    val keysGeneration = remember(keys) { layoutPasses.generation }
     val currentKeys by rememberUpdatedState(keys)
+    val currentKeysGeneration by rememberUpdatedState(keysGeneration)
     val currentHandled by rememberUpdatedState(onHandled)
     val currentRequest by rememberUpdatedState(request)
 
     fun markHandled(pending: ListScrollRequest) {
-        if (pending.id == handledId) return
-        handledId = pending.id
+        if (pending.id == handledIdState.value) return
+        handledIdState.value = pending.id
         currentHandled(pending)
     }
 
     fun carryOut(pending: ListScrollRequest, index: Int) {
-        if (pending.id == handledId) return
+        if (pending.id == handledIdState.value) return
         if (scrollState.isScrollInProgress) {
             markHandled(pending)
             return
         }
         if (!pending.onlyIfHidden || !scrollState.isWhollyVisible(pending.dataId)) {
             scrollState.requestScrollToItem(index)
+            requestSignal?.onMoved()
         }
         if (pending.focus) focusState.begin(pending.dataId)
         markHandled(pending)
@@ -175,24 +223,24 @@ internal fun ScrollToRowEffect(
 
     SideEffect {
         val pending = request ?: return@SideEffect
-        if (pending.id == handledId) return@SideEffect
+        if (pending.id == handledIdState.value) return@SideEffect
         val index = keys.indexOf(pending.dataId)
         if (index < 0) return@SideEffect
-        if (pending.onlyIfHidden && !scrollState.hasBeenLaidOut) return@SideEffect
+        if (pending.onlyIfHidden && layoutPasses.generation <= keysGeneration) return@SideEffect
         carryOut(pending, index)
     }
 
     LaunchedEffect(scrollState, request) {
         val pending = request ?: return@LaunchedEffect
-        if (pending.id == handledId) return@LaunchedEffect
+        if (pending.id == handledIdState.value) return@LaunchedEffect
         val outcome = snapshotFlow {
             when {
-                pending.id == handledId -> ScrollWaitOutcome.DONE
+                pending.id == handledIdState.value -> ScrollWaitOutcome.DONE
 
                 scrollState.isScrollInProgress -> ScrollWaitOutcome.CANCELLED
 
                 pending.onlyIfHidden &&
-                    scrollState.hasBeenLaidOut &&
+                    layoutPasses.snapshotGeneration() > currentKeysGeneration &&
                     currentKeys.contains(pending.dataId) -> ScrollWaitOutcome.READY
 
                 else -> ScrollWaitOutcome.WAITING
@@ -203,7 +251,7 @@ internal fun ScrollToRowEffect(
 
             ScrollWaitOutcome.READY -> {
                 val index = currentKeys.indexOf(pending.dataId)
-                if (currentRequest === pending && pending.id != handledId && index >= 0) {
+                if (currentRequest === pending && pending.id != handledIdState.value && index >= 0) {
                     carryOut(pending, index)
                 }
             }

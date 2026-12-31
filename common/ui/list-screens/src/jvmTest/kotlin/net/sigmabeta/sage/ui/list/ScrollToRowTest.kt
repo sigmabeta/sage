@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -38,6 +40,7 @@ import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.list.ListScrollRequest
 import net.sigmabeta.sage.list.ListStateActual
+import net.sigmabeta.sage.list.PaginationType
 import net.sigmabeta.sage.list.WidthClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,6 +53,7 @@ import kotlin.test.assertTrue
  * of spacing.
  */
 @OptIn(ExperimentalTestApi::class)
+@Suppress("LargeClass") // One shared screen harness and state cover every scroll request case.
 class ScrollToRowTest {
     private class Row(override val dataId: Long) : ListModel() {
         override val columns = 1
@@ -63,6 +67,7 @@ class ScrollToRowTest {
     private var request by mutableStateOf<ListScrollRequest?>(null)
     private var sideMargin by mutableStateOf(0.dp)
     private var bottomInset by mutableStateOf(0.dp)
+    private var adaptiveWidthClass by mutableStateOf(WidthClass.COMPACT)
     private var shown by mutableStateOf(true)
     private var dropOnHandle = true
     private var onHandledHook: ((ListScrollRequest) -> Unit)? = null
@@ -77,9 +82,13 @@ class ScrollToRowTest {
     private fun rows(from: Long, count: Int): List<ListModel> =
         (from until from + count).map { Row(it) }
 
-    private fun state(columnType: ColumnType = ColumnType.One) = ListStateActual(
+    private fun state(
+        columnType: ColumnType = ColumnType.One,
+        paginationType: PaginationType = PaginationType.None,
+    ) = ListStateActual(
         columnType = columnType,
         listItems = items.toImmutableList(),
+        paginationType = paginationType,
     )
 
     private fun ComposeUiTest.renderList() = setContent {
@@ -157,6 +166,58 @@ class ScrollToRowTest {
                     onScrollRequestHandled = ::handle,
                 ) { model, _, _, modifier, _ -> Cell(model, modifier) }
             }
+        }
+    }
+
+    private fun ComposeUiTest.renderListInSaveableStateHolder() = setContent {
+        CompositionLocalProvider(LocalListBottomInset provides bottomInset) {
+            val holder = rememberSaveableStateHolder()
+            Box(Modifier.width(400.dp).height(768.dp)) {
+                if (shown) {
+                    key("list-screen") {
+                        holder.SaveableStateProvider("list-screen") {
+                            ListScreen(
+                                state = state(),
+                                actionSink = NoSink,
+                                showDebug = false,
+                                sideMargin = sideMargin,
+                                modifier = Modifier.testTag(SCREEN),
+                                scrollRequest = request,
+                                onScrollRequestHandled = ::handle,
+                            ) { model, _, _, modifier, _ -> Cell(model, modifier) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun ComposeUiTest.renderPagedList() = setContent {
+        Box(Modifier.width(400.dp).height(768.dp)) {
+            ListScreen(
+                state = state(paginationType = PaginationType.Standard(pageSize = 20)),
+                actionSink = NoSink,
+                showDebug = false,
+                sideMargin = 0.dp,
+                modifier = Modifier.testTag(SCREEN),
+                scrollRequest = request,
+                onScrollRequestHandled = ::handle,
+            ) { model, _, _, modifier, _ -> Cell(model, modifier) }
+        }
+    }
+
+    private fun ComposeUiTest.renderAdaptiveSwitch() = setContent {
+        Box(Modifier.width(900.dp).height(768.dp)) {
+            AdaptiveListScreen(
+                state = state(ColumnType.Regular(300)),
+                actionSink = NoSink,
+                showDebug = false,
+                widthClass = adaptiveWidthClass,
+                sideMargin = 0.dp,
+                modifier = Modifier.testTag(SCREEN),
+                scrollRequest = request,
+                onScrollRequestHandled = ::handle,
+            ) { model, _, _, modifier, _ -> Cell(model, modifier) }
         }
     }
 
@@ -401,6 +462,7 @@ class ScrollToRowTest {
 
     @Test
     fun `a handled request does not run again on recomposition or changed rows`() = runComposeUiTest {
+        dropOnHandle = false
         renderList()
         waitForIdle()
         val sent = send(20)
@@ -422,7 +484,8 @@ class ScrollToRowTest {
 
     @Test
     fun `a handled request does not run again when the screen is shown again`() = runComposeUiTest {
-        renderList()
+        dropOnHandle = false
+        renderListInSaveableStateHolder()
         waitForIdle()
         val sent = send(20)
         assertEquals(16.dp, top(20))
@@ -432,8 +495,7 @@ class ScrollToRowTest {
         shown = true
         waitForIdle()
 
-        onNodeWithTag("row-0").assertIsDisplayed()
-        assertTrue(top(0) == 16.dp, "the new screen starts at the top, not row 20")
+        assertEquals(16.dp, top(20), "the restored position and request both stay at row 20")
         assertEquals(listOf(sent), handled, "the request was reported once")
     }
 
@@ -748,6 +810,160 @@ class ScrollToRowTest {
 
         onNodeWithTag("row-6").assertIsDisplayed().assertIsFocused()
         assertEquals(listOf(focusRequest), handled)
+    }
+
+    @Test
+    fun `onlyIfHidden waits for loading rows to be measured before deciding on a list`() = runComposeUiTest {
+        items = rows(100, 5)
+        renderList()
+        waitForIdle()
+        val pendingRequest = ListScrollRequest(dataId = 3, onlyIfHidden = true)
+        request = pendingRequest
+        waitForIdle()
+        assertTrue(handled.isEmpty(), "row 3 is not loaded yet")
+
+        items = rows(0, 50)
+        waitForIdle()
+
+        assertEquals(16.dp, top(0), "the list stayed at the top")
+        assertEquals(136.dp, top(3), "row 3 was already visible and stayed put")
+        assertEquals(listOf(pendingRequest), handled)
+    }
+
+    @Test
+    fun `onlyIfHidden waits for loading rows to be measured before deciding on a grid`() = runComposeUiTest {
+        items = rows(100, 5)
+        renderGrid(staggered = false)
+        waitForIdle()
+        val pendingRequest = ListScrollRequest(dataId = 3, onlyIfHidden = true)
+        request = pendingRequest
+        waitForIdle()
+        assertTrue(handled.isEmpty(), "the cell is not loaded yet")
+
+        items = rows(0, 50)
+        waitForIdle()
+
+        assertEquals(16.dp, top(0), "the grid stayed at the top")
+        assertEquals(64.dp, top(3), "the cell was already visible and stayed put")
+        assertEquals(listOf(pendingRequest), handled)
+    }
+
+    @Test
+    fun `onlyIfHidden waits for loading rows to be measured before deciding on a staggered grid`() = runComposeUiTest {
+        items = rows(100, 5)
+        renderGrid(staggered = true)
+        waitForIdle()
+        val pendingRequest = ListScrollRequest(dataId = 3, onlyIfHidden = true)
+        request = pendingRequest
+        waitForIdle()
+        assertTrue(handled.isEmpty(), "the cell is not loaded yet")
+
+        items = rows(0, 50)
+        waitForIdle()
+
+        assertEquals(16.dp, top(0), "the staggered grid stayed at the top")
+        assertEquals(56.dp, top(3), "the cell was already visible and stayed put")
+        assertEquals(listOf(pendingRequest), handled)
+    }
+
+    @Test
+    fun `onlyIfHidden scrolls to a list row that moved after the old layout`() = runComposeUiTest {
+        items = rows(0, 80)
+        renderListWithClickableRows(focusable = true)
+        waitForIdle()
+        val focusRequest = ListScrollRequest(dataId = 3, onlyIfHidden = true, focus = true)
+        items = items.toMutableList().apply {
+            removeAt(3)
+            add(40, Row(3))
+        }
+        request = focusRequest
+        waitForIdle()
+
+        assertEquals(16.dp, top(3), "the moved row was hidden and moved to the top")
+        onNodeWithTag("row-3").assertIsFocused()
+        assertEquals(listOf(focusRequest), handled)
+    }
+
+    @Test
+    fun `onlyIfHidden scrolls to a grid cell that moved after the old layout`() = runComposeUiTest {
+        items = rows(0, 80)
+        renderGrid(staggered = false)
+        waitForIdle()
+        val pendingRequest = ListScrollRequest(dataId = 3, onlyIfHidden = true)
+        items = items.toMutableList().apply {
+            removeAt(3)
+            add(40, Row(3))
+        }
+        request = pendingRequest
+        waitForIdle()
+
+        assertEquals(16.dp, top(3), "the moved cell was hidden and moved to the top")
+        assertEquals(listOf(pendingRequest), handled)
+    }
+
+    @Test
+    fun `onlyIfHidden scrolls to a staggered cell that moved after the old layout`() = runComposeUiTest {
+        items = rows(0, 80)
+        renderGrid(staggered = true)
+        waitForIdle()
+        val pendingRequest = ListScrollRequest(dataId = 3, onlyIfHidden = true)
+        items = items.toMutableList().apply {
+            removeAt(3)
+            add(40, Row(3))
+        }
+        request = pendingRequest
+        waitForIdle()
+
+        assertEquals(16.dp, top(3), "the moved cell was hidden and moved to the top")
+        assertEquals(listOf(pendingRequest), handled)
+    }
+
+    @Test
+    fun `a scroll request into the previous page wins over pagination`() = runComposeUiTest {
+        items = rows(20, 20)
+        renderPagedList()
+        waitForIdle()
+        assertEquals(16.dp, top(20), "the first page rests at row 20")
+        val pendingRequest = ListScrollRequest(dataId = 5)
+        request = pendingRequest
+        waitForIdle()
+        assertTrue(handled.isEmpty(), "row 5 is not loaded yet")
+
+        items = rows(0, 40)
+        waitForIdle()
+
+        assertEquals(16.dp, top(5), "the requested row is at the top, not the pagination anchor")
+        assertEquals(listOf(pendingRequest), handled)
+    }
+
+    @Test
+    fun `a scroll request carried out while a page loads keeps the list there`() = runComposeUiTest {
+        items = rows(20, 20)
+        renderPagedList()
+        waitForIdle()
+        val sent = send(21)
+        assertEquals(16.dp, top(21))
+        assertEquals(listOf(sent), handled)
+
+        items = rows(0, 40)
+        waitForIdle()
+
+        assertEquals(16.dp, top(21), "the prepended page did not take the list back to the old anchor")
+        assertEquals(listOf(sent), handled)
+    }
+
+    @Test
+    fun `a handled request is not carried out again when AdaptiveListScreen switches layout`() = runComposeUiTest {
+        dropOnHandle = false
+        renderAdaptiveSwitch()
+        waitForIdle()
+        val sent = send(20)
+        assertEquals(16.dp, top(20), "the list scrolled to the row")
+
+        adaptiveWidthClass = WidthClass.MEDIUM
+        waitForIdle()
+
+        assertEquals(listOf(sent), handled, "the grid did not carry out the handled request again")
     }
 
     private companion object {

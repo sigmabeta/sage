@@ -110,13 +110,22 @@ fun GridScreen(
         val staggeredState = rememberLazyStaggeredGridState()
         val scrollToRowState = remember(staggeredState) { staggeredState.asScrollToRowState() }
         val focusState = remember(staggeredState) { RowFocusState() }
+        val layoutPasses = remember(staggeredState) { LayoutPassState() }
 
         if (state.paginationType == PaginationType.None) {
             val prependState = remember(staggeredState) { staggeredState.asPrependState() }
             KeepStartOnPrepend(prependState, keys)
         }
 
-        ScrollToRowEffect(scrollToRowState, keys, scrollRequest, focusState, onScrollRequestHandled)
+        ScrollToRowEffect(
+            scrollToRowState,
+            keys,
+            scrollRequest,
+            focusState,
+            layoutPasses,
+            null,
+            onScrollRequestHandled,
+        )
 
         KeepEditTextDrafts(items, actionSink) {
             LazyVerticalStaggeredGrid(
@@ -127,6 +136,7 @@ fun GridScreen(
                 modifier = modifier
                     .fillMaxSize()
                     .then(consumedInsets.modifier)
+                    .trackLayoutPasses(layoutPasses)
             ) {
                 items(
                     items = unrolledItems,
@@ -160,10 +170,15 @@ fun GridScreen(
         val gridState = rememberLazyGridState()
         val scrollToRowState = remember(gridState) { gridState.asScrollToRowState() }
         val focusState = remember(gridState) { RowFocusState() }
+        val layoutPasses = remember(gridState) { LayoutPassState() }
+        val paginated = state.paginationType != PaginationType.None
+        val requestSignal = remember(gridState, paginated) {
+            if (paginated) ScrollRequestSignal() else null
+        }
 
-        if (state.paginationType != PaginationType.None) {
+        if (paginated) {
             val paginationState = remember(gridState) { gridState.asPaginationState() }
-            PaginationEffects(paginationState, unrolledItems, actionSink)
+            PaginationEffects(paginationState, unrolledItems, actionSink, requestSignal)
         } else {
             val prependState = remember(gridState) { gridState.asPrependState() }
             KeepStartOnPrepend(prependState, keys)
@@ -173,7 +188,15 @@ fun GridScreen(
             }
         }
 
-        ScrollToRowEffect(scrollToRowState, keys, scrollRequest, focusState, onScrollRequestHandled)
+        ScrollToRowEffect(
+            scrollToRowState,
+            keys,
+            scrollRequest,
+            focusState,
+            layoutPasses,
+            requestSignal,
+            onScrollRequestHandled,
+        )
 
         KeepEditTextDrafts(items, actionSink) {
             LazyVerticalGrid(
@@ -185,6 +208,7 @@ fun GridScreen(
                 modifier = modifier
                     .fillMaxSize()
                     .then(consumedInsets.modifier)
+                    .trackLayoutPasses(layoutPasses)
             ) {
                 items(
                     items = unrolledItems,
