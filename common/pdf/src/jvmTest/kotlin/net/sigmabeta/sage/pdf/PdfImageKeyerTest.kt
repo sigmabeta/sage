@@ -59,4 +59,13 @@ class PdfImageKeyerTest {
         assertNotEquals(base, keyer.key(config.copy(maxWidth = 801), options))
         assertNotEquals(base, keyer.key(config.copy(cacheVersion = 8L), options))
     }
+
+    @Test
+    fun rangesOfOneFileNeverShareAKey() {
+        val keyer = PdfImageKeyer { "p" }
+        val keys = listOf(null, PdfPageRange(0, 1), PdfPageRange(0, 2), PdfPageRange(1, 2), PdfPageRange(2, 1))
+            .map { keyer.key(config.copy(pageRange = it), options) }
+
+        assertEquals(keys.size, keys.toSet().size, "$keys")
+    }
 }

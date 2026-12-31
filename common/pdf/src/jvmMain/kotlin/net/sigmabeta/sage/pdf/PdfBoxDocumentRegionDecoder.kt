@@ -100,15 +100,24 @@ internal class PdfBoxDocumentRegionDecoder private constructor(
     override fun close() = lock.close()
 
     companion object {
-        /** Opens [path], blocking; call it off the main thread. */
+        /** Opens [path], blocking; call it off the main thread. Nothing stays open if it throws. */
         fun open(
             path: Path,
             scale: Float,
             pageRange: PdfPageRange?,
             dispatcher: CoroutineDispatcher,
             beforeRender: () -> Unit = {},
+        ): PdfBoxDocumentRegionDecoder =
+            over(Loader.loadPDF(path.toFile()), scale, pageRange, dispatcher, beforeRender)
+
+        /** A decoder over [document], which it now owns: closed with the decoder, or here if this throws. */
+        fun over(
+            document: PDDocument,
+            scale: Float,
+            pageRange: PdfPageRange?,
+            dispatcher: CoroutineDispatcher,
+            beforeRender: () -> Unit = {},
         ): PdfBoxDocumentRegionDecoder {
-            val document = Loader.loadPDF(path.toFile())
             val geometry = try {
                 document.pageGeometry(scale, pageRange)
             } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {

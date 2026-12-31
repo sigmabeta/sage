@@ -9,8 +9,15 @@ package net.sigmabeta.sage.pdf
  */
 data class PdfPageRange(val first: Int, val last: Int)
 
-/** The Pages to open of a file of [filePageCount]: this range, or all of them without one. */
+/**
+ * The Pages to open of a file of [filePageCount]: this range, or all of them without one. Throws
+ * [IllegalArgumentException] if that is no Page, or a Page the file doesn't have.
+ */
 internal fun PdfPageRange?.pagesOf(filePageCount: Int): IntRange {
     require(filePageCount > 0) { NO_PAGES }
-    return if (this == null) 0..<filePageCount else first..last
+    val pages = if (this == null) 0..<filePageCount else first..last
+    require(!pages.isEmpty() && pages.first >= 0 && pages.last < filePageCount) {
+        "Pages ${pages.first} to ${pages.last} aren't in a file of $filePageCount Pages."
+    }
+    return pages
 }

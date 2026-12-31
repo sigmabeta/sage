@@ -4,9 +4,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.images.PdfSize
 import okio.Path.Companion.toOkioPath
+import org.apache.pdfbox.Loader
+import org.apache.pdfbox.cos.COSName
+import org.apache.pdfbox.cos.COSObject
+import org.apache.pdfbox.cos.COSObjectKey
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDPageContentStream
@@ -14,6 +19,8 @@ import org.apache.pdfbox.pdmodel.common.PDRectangle
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import java.awt.Color as AwtColor
 
 /** A run of a file's Pages opened as if it were the whole document. */
@@ -79,6 +86,76 @@ class PdfPageRangeTest {
             val after = decoder.decodeRegion(IntRect(800, 0, 900, 100), sampleSize = 1)
             assertEquals(0, before.colourAt(50, 50).alpha, "the cover isn't shown")
             assertEquals(0, after.colourAt(50, 50).alpha, "the Page after the range isn't shown")
+        }
+    }
+
+    @Test
+    fun `a range that isn't wholly in the file fails to open and leaves no file open`() = runTest {
+        val ranges = listOf(
+            PdfPageRange(first = 3, last = 5),
+            PdfPageRange(first = 5, last = 5),
+            PdfPageRange(first = 2, last = 1),
+            PdfPageRange(first = -1, last = 1),
+            PdfPageRange(first = -2, last = -1),
+            PdfPageRange(first = 0, last = Int.MAX_VALUE),
+        )
+        for (range in ranges) {
+            val document = Loader.loadPDF(book)
+
+            val failure = assertFailsWith<IllegalArgumentException>("$range") {
+                PdfBoxDocumentRegionDecoder.over(document, scale = 1f, range, Dispatchers.Default).close()
+            }
+
+            assertEquals("Pages ${range.first} to ${range.last} aren't in a file of 5 Pages.", failure.message)
+            assertTrue(document.document.isClosed, "$range left the file open")
+            // The same failure reaches a caller of the factory.
+            assertFailsWith<IllegalArgumentException>("$range") { open(range).close() }
+        }
+    }
+
+    @Test
+    fun `the whole file as a range is the same as no range`() = runTest {
+        open(PdfPageRange(first = 0, last = 4)).use { ranged ->
+            open(range = null).use { whole ->
+                assertEquals(whole.pageCount, ranged.pageCount)
+                assertEquals(whole.imageSize, ranged.imageSize)
+                assertEquals(whole.pageColours(pageWidth = 200), ranged.pageColours(pageWidth = 200))
+            }
+        }
+    }
+
+    @Test
+    fun `overlapping ranges of one file are open at once, each with its own Pages`() = runTest {
+        open(PdfPageRange(first = 1, last = 2)).use { earlier ->
+            open(PdfPageRange(first = 2, last = 3)).use { later ->
+                assertEquals(listOf(AwtColor.GREEN, AwtColor.BLUE), earlier.pageColours(pageWidth = 400))
+                assertEquals(listOf(AwtColor.BLUE, AwtColor.MAGENTA), later.pageColours(pageWidth = 400))
+            }
+        }
+    }
+
+    @Test
+    fun `only the range's Pages are ever read, and none of them to open it`() = runTest {
+        val document = Loader.loadPDF(book)
+        val range = PdfPageRange(first = 1, last = 2)
+        PdfBoxDocumentRegionDecoder.over(document, scale = 1f, range, Dispatchers.Default).use { decoder ->
+            assertEquals(emptyList(), document.pagesRead(), "after opening")
+
+            // Well past both ends of the strip.
+            decoder.decodeRegion(IntRect(-1000, 0, 2000, 300), sampleSize = 1)
+
+            assertEquals(listOf(1, 2), document.pagesRead(), "after decoding everything")
+        }
+    }
+
+    /** The Pages whose content PDFBox has read from the file: it loads each object when first asked for it. */
+    private fun PDDocument.pagesRead(): List<Int> =
+        contentKeys.indices.filter { document.getObjectFromPool(contentKeys[it]).isDereferenced }
+
+    /** Where each Page's content is in [book], from a copy of the document no decoder has seen. */
+    private val contentKeys: List<COSObjectKey> by lazy {
+        Loader.loadPDF(book).use { document ->
+            document.pages.map { (it.cosObject.getItem(COSName.CONTENTS) as COSObject).key }
         }
     }
 
