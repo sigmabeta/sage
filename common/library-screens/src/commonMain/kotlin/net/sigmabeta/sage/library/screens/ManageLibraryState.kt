@@ -56,9 +56,10 @@ data class ManageLibraryState(
                 ),
             )
         }
-        return folders.map { folder ->
+        // The file that keeps the list can be edited by hand, and then hold a folder twice. Removing it removes both.
+        return folders.distinctBy { it.identifier }.map { folder ->
             NameCaptionListModel(
-                dataId = folder.identifier.hashCode().toLong(),
+                dataId = folderRowId(folder.identifier),
                 name = folder.displayName ?: folder.identifier,
                 caption = folder.identifier,
                 clickAction = ManageLibraryAction.FolderClicked(folder.identifier),

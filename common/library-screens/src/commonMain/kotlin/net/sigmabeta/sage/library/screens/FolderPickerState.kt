@@ -134,7 +134,7 @@ data class FolderPickerState(
         stringProvider: StringProvider,
         entry: FolderPickerEntry,
     ) = LabelValueListModel(
-        dataId = entry.path.hashCode().toLong(),
+        dataId = folderRowId(entry.path),
         label = entry.name,
         value = folderValueText(stringProvider, entry.childFolderCount, entry.childFileCount),
         clickAction = FolderPickerAction.FolderClicked(entry.path),
@@ -143,7 +143,7 @@ data class FolderPickerState(
     // A storage volume in the chooser: its human-readable label plus its root path, so the user can
     // tell internal storage from an SD card. Tapping descends into the volume like any folder.
     private fun volumeRow(volume: StorageVolumeInfo) = LabelValueListModel(
-        dataId = volume.path.hashCode().toLong(),
+        dataId = folderRowId(volume.path),
         label = volume.label,
         value = volume.path,
         clickAction = FolderPickerAction.FolderClicked(volume.path),
