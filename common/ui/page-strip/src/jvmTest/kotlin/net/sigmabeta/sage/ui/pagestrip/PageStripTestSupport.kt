@@ -17,6 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -26,6 +28,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -136,6 +139,12 @@ private class ScaledViewConfiguration(
  */
 internal fun Modifier.viewport(width: Dp, height: Dp) =
     wrapContentSize(Alignment.TopStart, unbounded = true).size(width, height).testTag(VIEWPORT)
+
+/** What is drawn at the viewport's centre. */
+internal fun ComposeUiTest.colourAtCentre(): Color {
+    val pixels = onNodeWithTag(VIEWPORT).captureToImage().toPixelMap()
+    return pixels[pixels.width / 2, pixels.height / 2]
+}
 
 internal fun ComposeUiTest.isFullyVisible(page: Int): Boolean {
     val viewport = onNodeWithTag(VIEWPORT).getUnclippedBoundsInRoot()

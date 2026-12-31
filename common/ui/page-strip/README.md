@@ -287,6 +287,9 @@ runs on them, and `PageStrip` is the same composable's internals over one docume
   telephoto's `contentTransformation` maps directly: `zoom = scale.scaleX`, `offset = -offset.x`. The
   strip applies the transformation itself (`autoApplyTransformations = false`): right after a resize it
   draws the offset `resize` gives, ahead of telephoto, and then moves telephoto there in the next frame.
+- The strip reads that transformation while it places its content, and its layer block only copies the
+  values. Compose fills in every layer through one shared scope, and reading a stale derived state in a layer
+  block can run another layer's block half-way: the strip then took that layer's alpha and stayed invisible.
 
 ```kotlin
 val layout = PageStripLayout(pageCount, pageAspect, viewportWidth, viewportHeight)
@@ -370,3 +373,6 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   `StripPressResizeUiTest` holds a press (and taps a placeholder's control) across a resize in a wide
   viewport, wider and shorter, and checks the strip ends where `resize` says with the focus kept, and
   that a press that pans stays where the pan left it.
+  `RestoredStripUiTest` saves, drops and restores a `PageStrip` and a `DocumentStrip` beside a layer that fades as
+  they are laid out, and checks the Page's drawn colour: the first Page, a later one, zoomed, and with the
+  document or its tiles arriving late.

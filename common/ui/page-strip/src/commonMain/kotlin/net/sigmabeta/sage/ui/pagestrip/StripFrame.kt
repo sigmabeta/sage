@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.key.Key
@@ -316,7 +317,18 @@ internal fun StripContent(
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
                 layout(placeable.width, placeable.height) {
-                    placeable.placeWithLayer(0, 0) { state.applyTransformation(this) }
+                    // Read here, not in the layer block. Every layer's block fills in the same scope object, and
+                    // reading a stale derived state in one (telephoto's transformation is one) can run another
+                    // layer's block half-way, leaving that layer's alpha or clip on this one.
+                    val scale = state.zoomableState.contentTransformation.scale
+                    val offset = state.drawnOffset
+                    placeable.placeWithLayer(0, 0) {
+                        scaleX = scale.scaleX
+                        scaleY = scale.scaleY
+                        translationX = offset.x
+                        translationY = offset.y
+                        transformOrigin = TransformOrigin(0f, 0f)
+                    }
                 }
             }
             .drawBehind {
