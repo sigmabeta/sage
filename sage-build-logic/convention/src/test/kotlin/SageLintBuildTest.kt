@@ -137,6 +137,19 @@ class SageLintBuildTest {
         """,
     )
 
+    /** The app's overrides of SAGE's launch theme, which only SAGE's own themes refer to, and any [others]. */
+    private fun launchThemeOverrides(vararg others: String) = write(
+        "app/src/main/res/values/launch.xml",
+        """
+        <?xml version="1.0" encoding="utf-8"?>
+        <resources>
+            <color name="sage_launch_background">#FAFBFC</color>
+            <item name="sage_launch_icon" type="drawable">@android:drawable/sym_def_app_icon</item>
+            ${others.joinToString("") { "<color name=\"$it\">#123456</color>" }}
+        </resources>
+        """,
+    )
+
     private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
         .withProjectDir(dir)
         .withPluginClasspath()
@@ -169,6 +182,10 @@ class SageLintBuildTest {
 
     private fun BuildResult.reports(issue: String): Boolean = "[$issue]" in output
 
+    /** Whether lint reports [resource], such as `color.brand`, as unused. */
+    private fun BuildResult.reportsUnused(resource: String): Boolean =
+        "The resource R.$resource appears to be unused" in output
+
     @Test
     fun `SAGE's ignores apply to a module without a lint xml`() {
         project()
@@ -197,6 +214,30 @@ class SageLintBuildTest {
         val result = lint()
         assertFalse(result.reports("DefaultLocale"), result.output)
         assertFalse(result.reports("ObsoleteLintCustomCheck"), result.output)
+    }
+
+    @Test
+    fun `an app's launch theme overrides are not unused resources, but its other resources can be`() {
+        project()
+        launchThemeOverrides()
+
+        val result = lint()
+        assertFalse(result.reports("UnusedResources"), result.output)
+
+        // Anything else unused in the same file still fails the build, a name that only starts the same way too.
+        launchThemeOverrides("brand", "sage_launch_background_old")
+        val others = failingLint()
+        assertTrue(others.reportsUnused("color.brand"), others.output)
+        assertTrue(others.reportsUnused("color.sage_launch_background_old"), others.output)
+        assertFalse(others.reportsUnused("color.sage_launch_background"), others.output)
+        assertFalse(others.reportsUnused("drawable.sage_launch_icon"), others.output)
+
+        // Control: with a module config of its own replacing SAGE's, both overrides are reported.
+        write("app/empty-lint.xml", "<lint />")
+        File(dir, "app/build.gradle.kts").appendText("\nandroid.lint.lintConfig = file(\"empty-lint.xml\")\n")
+        val control = failingLint()
+        assertTrue(control.reportsUnused("color.sage_launch_background"), control.output)
+        assertTrue(control.reportsUnused("drawable.sage_launch_icon"), control.output)
     }
 
     @Test
