@@ -57,12 +57,17 @@ delegate: `class AppSource(folders: LibraryFolderSource) : AppLibrary, LibraryFo
 - **Walk order**: locations in the order they were added, depth first, each folder before its
   subfolders and entries in the file system's order (okio sorts by name). A folder with no direct files
   gives no event, but its subfolders are walked. Each folder is emitted before the next is listed.
-- **Skipping** goes by name. A skipped folder is not entered. A location itself is never skipped.
+- **Skipping** goes by name. A skipped folder is not entered. A location itself is never skipped. An entry
+  whose kind can't be read may be a file or a folder, so it is reported as `Unavailable` unless both
+  rules skip its name.
 - **Symlinks** inside a location are not followed. Android and desktop behave alike.
 - **Unavailable or empty.** An empty location gives no event. A location or folder that is missing or
   unreadable gives `Unavailable` from `walkFolders()`, in its place in the walk, and is left out by
   `scanFolders()`. A mount point that stays behind as an empty folder when its disk is unmounted looks
   empty: nothing in the file system tells the two apart.
+- **Removing what is gone.** Remove entries only after the walk has completed, and honour every
+  `Unavailable` in it. A `Found` can leave out a file that couldn't be read, whose `Unavailable` follows
+  later in the walk.
 - **Threading.** Everything does blocking I/O on the caller's thread; collect a walk on a disk dispatcher.
 
 ## Module facts

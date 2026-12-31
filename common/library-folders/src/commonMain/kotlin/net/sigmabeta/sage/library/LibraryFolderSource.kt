@@ -41,6 +41,9 @@ interface LibraryFolderSource {
      * event at all; one that is unavailable gives [LibraryWalkEvent.Unavailable]. An app that drops what a walk no
      * longer finds uses this, so that an unplugged disk doesn't empty its library.
      *
+     * Remove entries only after the walk has completed, and honour every [LibraryWalkEvent.Unavailable] in it. A
+     * [LibraryWalkEvent.Found] can leave out a file that couldn't be read, whose Unavailable follows later.
+     *
      * The default suits a source whose folders are always available: it reports every folder as found.
      */
     fun walkFolders(): Flow<LibraryWalkEvent> = scanFolders().map { LibraryWalkEvent.Found(it) }

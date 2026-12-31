@@ -132,11 +132,12 @@ class LocalLibraryFolderSource(
             emit(LibraryWalkEvent.Found(LibraryFolderInfo(folderId = dir.toString(), files = files)))
         }
         for ((entry, metadata) in withMetadata) {
-            if (skipRule.skipsFolder(entry.name)) continue
-            if (metadata?.isDirectory == true) {
+            val skippedAsFolder = skipRule.skipsFolder(entry.name)
+            if (metadata?.isDirectory == true && !skippedAsFolder) {
                 walk(entry)
-            } else if (metadata == null && !skipRule.skipsFile(entry.name)) {
-                // A folder on a stale mount is listed by its parent but can't be looked at.
+            } else if (metadata == null && !(skippedAsFolder && skipRule.skipsFile(entry.name))) {
+                // A folder on a stale mount is listed by its parent but can't be looked at. It may be a file or a
+                // folder, so only a name that both rules skip is left out.
                 emit(LibraryWalkEvent.Unavailable(entry.toString()))
             }
         }

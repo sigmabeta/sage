@@ -176,18 +176,35 @@ class LocalLibraryFolderSourceWalkTest {
     }
 
     @Test
-    fun `an entry whose kind can't be read is reported unless the app skips its name`() = runTest {
+    fun `an entry whose kind can't be read is reported unless both rules skip its name`() = runTest {
         file("/lib/a.txt")
         file("/lib/stale-mount/b.txt")
         file("/lib/.stale-hidden/c.txt")
         locations("/lib")
-        val stale = object : ForwardingFileSystem(disk) {
-            override fun metadataOrNull(path: Path): FileMetadata? =
-                if ("stale" in path.name) null else super.metadataOrNull(path)
-        }
+        val skipsBoth = LibrarySkipRule(skipsFile = { it.startsWith(".") })
 
-        assertEquals(listOf("found /lib", "unavailable /lib/stale-mount"), source(stale).walked())
-        assertEquals(listOf("/lib" to listOf("a.txt")), source(stale).found())
+        assertEquals(
+            listOf("found /lib", "unavailable /lib/.stale-hidden", "unavailable /lib/stale-mount"),
+            source(Stale()).walked(),
+        )
+        assertEquals(
+            listOf("found /lib", "unavailable /lib/stale-mount"),
+            LocalLibraryFolderSource(Stale(), locationsFile, skipsBoth).walked(),
+        )
+        assertEquals(listOf("/lib" to listOf("a.txt")), source(Stale()).found())
+    }
+
+    @Test
+    fun `a rule that allows only some files does not hide an unavailable folder`() = runTest {
+        file("/lib/a.pdf")
+        file("/lib/stale-scores/b.pdf")
+        locations("/lib")
+        val onlyPdfs = LibrarySkipRule(skipsFile = { !it.endsWith(".pdf") })
+
+        assertEquals(
+            listOf("found /lib", "unavailable /lib/stale-scores"),
+            LocalLibraryFolderSource(Stale(), locationsFile, onlyPdfs).walked(),
+        )
     }
 
     private suspend fun LibraryFolderSource.walked(): List<String> = walkFolders().toList().map { event ->
@@ -195,6 +212,12 @@ class LocalLibraryFolderSourceWalkTest {
             is LibraryWalkEvent.Found -> "found ${event.folder.folderId}"
             is LibraryWalkEvent.Unavailable -> "unavailable ${event.identifier}"
         }
+    }
+
+    /** [disk], except that an entry with "stale" in its name is listed but its metadata can't be read. */
+    private inner class Stale : ForwardingFileSystem(disk) {
+        override fun metadataOrNull(path: Path): FileMetadata? =
+            if ("stale" in path.name) null else super.metadataOrNull(path)
     }
 
     /** [disk], except that the folder at [folder] can't be listed. */
