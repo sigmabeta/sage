@@ -20,6 +20,8 @@ for Android callers.
 | `res/values/themes.xml` | `Theme.Sage.Starting`, the launch window's theme, for the manifest; `Theme.Sage`, the running app's, which `installSplashScreen()` switches to. |
 | `res/values{,-night}/colors.xml` | `sage_launch_background`, the background of both. Defaults to Material 3's baseline light and dark `background`; an app overrides it. |
 | `res/drawable/sage_launch_icon.xml` | The launch window's icon. Defaults to a neutral ring; an app overrides it. |
+| `res/drawable/sage_launch_icon_fitted.xml` | Internal: `sage_launch_icon` inset for API 30 and below, where `core-splashscreen` shows only a circle two thirds as wide as the icon. At 47% of the width the whole launcher icon fits in it. From API 31 the theme takes `sage_launch_icon` itself (`values-v31`). |
+| `res/values{,-night,-v27}/system_bars.xml` | Internal: the bars of both themes until `ThemedSystemBars` runs. Dark icons on the light background, light icons on the dark one, on transparent bars. API 26 has no theme attribute for dark navigation bar icons, so there a light window has light icons on a black navigation bar. |
 | `consumer-rules.pro` | Keeps `androidx.activity.EdgeToEdge.enable` by name in consumers' R8 builds, for Play Console's static check. |
 
 ## Why depend on this module

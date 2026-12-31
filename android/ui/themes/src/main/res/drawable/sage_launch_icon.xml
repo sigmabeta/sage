@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A neutral ring, legible on a light and a dark background. An app declares the same name with its own icon. The
-     splash screen shows only the circle two thirds as wide as the icon, so the ring stays inside it. -->
+<!-- A neutral ring, legible on a light and a dark background. An app declares the same name with its own icon. From
+     API 31 the system stretches this to 288dp and shows only the circle two thirds as wide, so the ring stays
+     inside that: 160 of 288. Below API 31 it is drawn at 47% (see sage_launch_icon_fitted), 75dp wide. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="288"
     android:viewportHeight="288">
     <path
-        android:pathData="M144,96a48,48 0 1,0 0,96a48,48 0 1,0 0,-96z"
-        android:strokeWidth="16"
+        android:pathData="M144,74a70,70 0 1,0 0,140a70,70 0 1,0 0,-140z"
+        android:strokeWidth="20"
         android:strokeColor="#808080" />
 </vector>
