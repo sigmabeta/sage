@@ -4,6 +4,7 @@ import org.gradle.testkit.runner.UnexpectedBuildSuccess
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -182,9 +183,12 @@ class SageLintBuildTest {
 
     private fun BuildResult.reports(issue: String): Boolean = "[$issue]" in output
 
-    /** Whether lint reports [resource], such as `color.brand`, as unused. */
-    private fun BuildResult.reportsUnused(resource: String): Boolean =
-        "The resource R.$resource appears to be unused" in output
+    /** What the last lint run reports as unused, such as `color.brand`. The build's output names only one error. */
+    private fun unusedResources(): Set<String> =
+        Regex("The resource `R\\.([^`]+)` appears to be unused")
+            .findAll(File(dir, "app/build/reports/lint-results-debug.xml").readText())
+            .map { it.groupValues[1] }
+            .toSet()
 
     @Test
     fun `SAGE's ignores apply to a module without a lint xml`() {
@@ -226,18 +230,22 @@ class SageLintBuildTest {
 
         // Anything else unused in the same file still fails the build, a name that only starts the same way too.
         launchThemeOverrides("brand", "sage_launch_background_old")
-        val others = failingLint()
-        assertTrue(others.reportsUnused("color.brand"), others.output)
-        assertTrue(others.reportsUnused("color.sage_launch_background_old"), others.output)
-        assertFalse(others.reportsUnused("color.sage_launch_background"), others.output)
-        assertFalse(others.reportsUnused("drawable.sage_launch_icon"), others.output)
+        failingLint()
+        assertEquals(setOf("color.brand", "color.sage_launch_background_old"), unusedResources())
 
         // Control: with a module config of its own replacing SAGE's, both overrides are reported.
         write("app/empty-lint.xml", "<lint />")
         File(dir, "app/build.gradle.kts").appendText("\nandroid.lint.lintConfig = file(\"empty-lint.xml\")\n")
-        val control = failingLint()
-        assertTrue(control.reportsUnused("color.sage_launch_background"), control.output)
-        assertTrue(control.reportsUnused("drawable.sage_launch_icon"), control.output)
+        failingLint()
+        assertEquals(
+            setOf(
+                "color.brand",
+                "color.sage_launch_background_old",
+                "color.sage_launch_background",
+                "drawable.sage_launch_icon",
+            ),
+            unusedResources(),
+        )
     }
 
     @Test
