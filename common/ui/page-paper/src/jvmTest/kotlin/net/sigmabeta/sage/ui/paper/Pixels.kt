@@ -18,6 +18,17 @@ internal class Shown(private val image: ImageBitmap) {
     private val pixels = image.pixels()
     private val perPoint = image.width / ScanFixtures.PAGE_WIDTH
 
+    /** How much ink there is over a patch: from 0, all paper, to 1, all solid ink. */
+    fun inkIn(patch: IntRect, paper: PagePaper): Float {
+        var ink = 0f
+        var seen = 0
+        forEachPixel(patch) { colour ->
+            ink += colour.distanceTo(paper.paperColor)
+            seen++
+        }
+        return ink / seen / paper.contentColor.distanceTo(paper.paperColor)
+    }
+
     fun at(x: Float, y: Float) = Color(pixels[(y * perPoint).toInt() * image.width + (x * perPoint).toInt()])
 
     /** The share of pixels in a patch that are [paper], give or take [tolerance]. */

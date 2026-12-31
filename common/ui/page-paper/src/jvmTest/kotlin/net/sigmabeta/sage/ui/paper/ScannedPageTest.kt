@@ -63,6 +63,53 @@ class ScannedPageTest {
         assertReadable(ScanFixtures.grey(), "grey", mapOf(1 to 0.5f, 2 to 0.35f, 4 to 0.15f))
     }
 
+    /** Scanners and their software often clip the middle of the paper to white and leave the shadows. */
+    @Test
+    fun aScanThatIsWhiteOnlyInTheMiddleLosesItsShadows() = runTest {
+        for (shading in ScanFixtures.Shading.entries) {
+            for (noise in listOf(0f, 4f)) {
+                val least = mapOf(1 to 0.5f, 2 to 0.35f, 4 to 0.15f)
+                assertReadable(ScanFixtures.whiteCentred(shading, noise), "$shading, noise $noise", least)
+            }
+        }
+    }
+
+    /** A dark line one pixel high is most of a cell in an image this small, and must not pass for paper. */
+    @Test
+    fun aLineAcrossATinyImageStaysInk() = runTest {
+        val scan = BufferedImage(37, 48, BufferedImage.TYPE_INT_RGB)
+        for (y in 0 until 48) {
+            val level = if (y == 2) 180 else 238
+            for (x in 0 until 37) scan.setRGB(x, y, AwtColor(level, level, level).rgb)
+        }
+        for (paper in PagePaper.entries) {
+            val shown = scan.toComposeImageBitmap().onPaper(paper).pixels()
+            for (i in shown.indices) {
+                val fromPaper = Color(shown[i]).distanceTo(paper.paperColor)
+                val asExpected = if (i / 37 == 2) fromPaper > 0.2f else fromPaper < 0.01f
+                assertTrue(asExpected, "$paper: ${i % 37}, ${i / 37} is $fromPaper from paper")
+            }
+        }
+    }
+
+    /**
+     * Measured where the notes are, against the ink the scan really has there: with ink over without. The rest
+     * is fainter than what counts as noise.
+     */
+    @Test
+    fun smallThumbnailsKeepTheirInk() = runTest {
+        val notes = IntRect(66, 84, 260, 740)
+        for ((height, least) in mapOf(48 to 0.45f, 96 to 0.65f, 144 to 0.7f, 198 to 0.85f)) {
+            val inked = ScanFixtures.thumbnail(ScanFixtures.grey(), height)
+            val bare = ScanFixtures.thumbnail(ScanFixtures.grey(inked = false), height)
+            val missing = Shown(inked).inkIn(notes, PagePaper.LIGHT) - Shown(bare).inkIn(notes, PagePaper.LIGHT)
+            for (paper in PagePaper.entries) {
+                val shown = Shown(inked.onPaper(paper)).inkIn(notes, paper)
+                assertTrue(shown > missing * least, "$paper, $height high: $shown of $missing")
+            }
+        }
+    }
+
     /** Yellowed paper: each colour is judged against the paper's own, so no tint is left. */
     @Test
     fun aYellowedScanLeavesNoTint() = runTest {

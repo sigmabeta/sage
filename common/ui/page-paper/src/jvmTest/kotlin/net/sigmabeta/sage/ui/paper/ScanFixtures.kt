@@ -1,5 +1,7 @@
 package net.sigmabeta.sage.ui.paper
 
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.unit.IntRect
 import net.sigmabeta.sage.images.PdfSize
 import net.sigmabeta.sage.pdf.PdfBoxDocumentRegionDecoderFactory
 import net.sigmabeta.sage.pdf.PdfConfigById
@@ -51,23 +53,40 @@ internal object ScanFixtures {
             drawWith { drawScore(it, Color.BLACK, Color.BLACK) }
         }
 
+    /** What a scanner makes of white paper: 255 over most of it, darker towards what it lists. */
+    enum class Shading { EDGES, BINDING }
+
+    /**
+     * 8-bit grey whose paper is plain white in the middle: [shading] darkens it by 40 levels towards all four
+     * edges, or by 60 along the binding only. [noise] is in levels; 0 is a scan smoothed by its software.
+     */
+    fun whiteCentred(shading: Shading, noise: Float): BufferedImage = greyScan(noise, inked = true) { across, down ->
+        val toEdge = minOf(across, 1f - across, down, 1f - down)
+        when (shading) {
+            Shading.EDGES -> 262f - 47f * (1f - toEdge / 0.2f).coerceAtLeast(0f)
+            Shading.BINDING -> 262f - 67f * (1f - across / 0.12f).coerceAtLeast(0f)
+        }
+    }
+
     /**
      * 8-bit grey: paper from 238 at the top left down to about 200 at the bottom right, a darker band
      * along the binding, noise, and staff lines that are faint in the lower half.
      */
-    fun grey(seed: Long = 1L): BufferedImage {
-        val random = Random(seed)
+    fun grey(inked: Boolean = true): BufferedImage = greyScan(noise = 4f, inked) { across, down ->
+        val binding = 25f * (1f - across * PAGE_WIDTH * DOTS_PER_POINT / 150f).coerceAtLeast(0f)
+        238f - 19f * across - 19f * down - binding
+    }
+
+    private fun greyScan(noise: Float, inked: Boolean, paperAt: (Float, Float) -> Float): BufferedImage {
+        val random = Random(1L)
         val image = BufferedImage(dots(PAGE_WIDTH), dots(PAGE_HEIGHT), BufferedImage.TYPE_BYTE_GRAY)
         val ink = BufferedImage(image.width, image.height, BufferedImage.TYPE_BYTE_GRAY)
-        ink.drawWith { drawScore(it, Color(45, 45, 45), Color(115, 115, 115)) }
+        ink.drawWith { if (inked) drawScore(it, Color(45, 45, 45), Color(115, 115, 115)) }
         for (y in 0 until image.height) {
             for (x in 0 until image.width) {
-                val across = x / image.width.toFloat()
-                val down = y / image.height.toFloat()
-                val binding = 25f * (1f - x / 150f).coerceAtLeast(0f)
-                val paper = 238f - 19f * across - 19f * down - binding
+                val paper = paperAt(x / image.width.toFloat(), y / image.height.toFloat())
                 val covered = ink.raster.getSample(x, y, 0) / 255f
-                val level = paper * covered + (1f - covered) * 30f + random.nextGaussian().toFloat() * 4f
+                val level = paper * covered + (1f - covered) * 30f + random.nextGaussian().toFloat() * noise
                 image.raster.setSample(x, y, 0, level.roundToInt().coerceIn(0, 255))
             }
         }
@@ -122,7 +141,14 @@ internal object ScanFixtures {
         content.fill()
     }
 
-    fun source(path: Path) = PdfBoxDocumentRegionDecoderFactory(fileSource = { PdfFile(path, fromNetwork = false) })
+    fun source(path: Path, scale: Float = 4f) =
+        PdfBoxDocumentRegionDecoderFactory(fileSource = { PdfFile(path, fromNetwork = false) }, scale)
+
+    /** [page] rendered whole, [height] pixels high, as a thumbnail is. */
+    suspend fun thumbnail(page: BufferedImage?, height: Int): ImageBitmap =
+        source(pdf(page), scale = height / PAGE_HEIGHT).open(config).use {
+            it.decodeRegion(IntRect(0, 0, it.imageSize.width, it.imageSize.height), sampleSize = 1)
+        }
 
     val config = PdfConfigById(documentId = 1L, pageNumber = null, isAltSelected = false, pdfSize = PdfSize.FILL)
 

@@ -14,6 +14,8 @@ import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.testing.setUpSkiko
 import net.sigmabeta.sage.ui.paper.ScanFixtures.page
 import org.apache.pdfbox.pdmodel.PDPageContentStream
+import org.apache.pdfbox.pdmodel.font.PDType1Font
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -71,6 +73,27 @@ class TypesetPageTest {
         content.fill()
     }
 
+    /** The same on a white background of its own, with small print and pale panels: some light, some at the edge. */
+    private fun scoreOnWhite(content: PDPageContentStream) {
+        content.setNonStrokingColor(AwtColor.WHITE)
+        content.addRect(0f, 0f, ScanFixtures.PAGE_WIDTH, ScanFixtures.PAGE_HEIGHT)
+        content.fill()
+        for ((i, level) in listOf(250, 245, 240).withIndex()) {
+            content.setNonStrokingColor(AwtColor(level, level, level))
+            content.addRect(0f, 560f - i * 60f, 190f, 45f)
+            content.fill()
+        }
+        decoratedScore(content)
+        content.setNonStrokingColor(AwtColor.BLACK)
+        content.setFont(PDType1Font(Standard14Fonts.FontName.TIMES_ROMAN), 6f)
+        for (line in 0 until 28) {
+            content.beginText()
+            content.newLineAtOffset(430f, 520f - line * 7f)
+            content.showText("Small print, set solid, line $line of the words to the song")
+            content.endText()
+        }
+    }
+
     private suspend fun assertUnchanged(region: IntRect, sampleSize: Int, vararg pages: (PDPageContentStream) -> Unit) {
         val path = ScanFixtures.document { document -> pages.forEach { document.page(it) } }
         ScanFixtures.source(path).open(ScanFixtures.config).use { plain ->
@@ -86,12 +109,14 @@ class TypesetPageTest {
     fun aWholePageIsUnchanged() = runTest {
         for (sampleSize in listOf(2, 4, 8)) {
             assertUnchanged(IntRect(0, 0, 2448, 3168), sampleSize, ::decoratedScore)
+            assertUnchanged(IntRect(0, 0, 2448, 3168), sampleSize, ::scoreOnWhite)
         }
     }
 
     @Test
     fun aSharpTileIsUnchanged() = runTest {
         assertUnchanged(IntRect(512, 1024, 1024, 1536), 1, ::decoratedScore)
+        assertUnchanged(IntRect(512, 1024, 1024, 1536), 1, ::scoreOnWhite)
     }
 
     @Test
@@ -101,11 +126,16 @@ class TypesetPageTest {
 
     @Test
     fun aSinglePageImageIsUnchanged() = runTest {
-        val path = ScanFixtures.document { it.page(::decoratedScore) }
-        ScanFixtures.source(path).open(ScanFixtures.config).use { plain ->
-            val ink = plain.decodeRegion(IntRect(0, 0, 2448, 3168), sampleSize = 16)
-            for (paper in PagePaper.entries) {
-                assertContentEquals(reference(ink, paper).pixels(), ink.onPaper(paper).pixels(), "$paper")
+        for (score in listOf(::decoratedScore, ::scoreOnWhite)) {
+            val path = ScanFixtures.document { it.page(score) }
+            ScanFixtures.source(path).open(ScanFixtures.config).use { plain ->
+                for (sampleSize in listOf(8, 16, 32, 64)) {
+                    val ink = plain.decodeRegion(IntRect(0, 0, 2448, 3168), sampleSize)
+                    for (paper in PagePaper.entries) {
+                        val case = "${score.name}, $paper at $sampleSize"
+                        assertContentEquals(reference(ink, paper).pixels(), ink.onPaper(paper).pixels(), case)
+                    }
+                }
             }
         }
     }

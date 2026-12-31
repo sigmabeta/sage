@@ -37,8 +37,10 @@ The results are opaque: don't add a `contentColorFilter` on top.
 
 - **Typeset:** the ink goes through `contentColorFilter` and is drawn over `paperColor`.
 - **Scanned:** a Page counts as a scan when at least a quarter of it is opaque and light
-  (`hasOwnPaper` in `:common:pdf`) and that paper isn't already plain white. The brightness of its paper is read into a
-  grid of about 36 rows, a colour channel at a time. Each pixel is divided by the paper around it, which
+  (`hasOwnPaper` in `:common:pdf`) and that paper isn't already plain white. A Page drawn on a white background of its
+  own isn't a scan, whatever pale panels it has: it has white in it and almost none of the pixel-to-pixel slopes
+  and noise that a scan's shadows have. The brightness of a scan's paper is read into a grid of 36 rows (fewer in an
+  image under 252 px high, so that a cell is never under 7 px), a colour channel at a time. Each pixel is divided by the paper around it, which
   removes shading and yellowing; the last 5% before white is taken for noise and becomes paper; and
   the ink is stretched to full black. The result is mapped onto the chosen paper. Typeset ink on such a
   Page, and any part the image leaves uncovered, come out on the same paper.
@@ -48,9 +50,19 @@ The results are opaque: don't add a `contentColorFilter` on top.
 - **Cost.** For a 512 px tile of a scan, 1.5 to 2.5 ms on a desktop, where rendering the tile takes 5 to
   12 ms. It happens once per tile, on `dispatcher` (`Dispatchers.Default`), never while drawing.
 
-Limits: a typeset Page with pale panels over more than a quarter of it is taken for a scan, and its panels
-become paper. A smaller scan pasted into a typeset Page keeps its shading. Photographs and a scanner's black
-edges are ink, so they are reversed on dark paper.
+Limits:
+
+- A typeset Page with no background and pale panels over more than a quarter of it is taken for a scan, and its
+  panels become paper. So are the panels of a Page drawn on white when less than a tenth of its light part is white,
+  or when gradients or photographs cover more than about 1/64 of it.
+- A scan over less than a quarter of a typeset Page keeps its shading, as does a perfectly flat, noiseless one
+  on a white Page.
+- Photographs and a scanner's black edges are ink, so they are reversed on dark paper. The pale parts of a photograph
+  on a scanned Page are taken for paper and lose their detail.
+- A scan whose own paper is darker than about 55% brightness isn't recognised, and is recoloured as ink.
+- Thumbnails under about 200 px high lose some faint ink: once blurred that far, much of it is within the 5% taken
+  for noise. In the smallest, the grid is too coarse to remove a narrow shadow fully.
+- A thumbnail through `PagePaperTransformation` loads again when the paper changes, because its result is per paper.
 
 ## Module facts
 

@@ -3,6 +3,7 @@ package net.sigmabeta.sage.ui.paper
 import androidx.compose.ui.graphics.toArgb
 import net.sigmabeta.sage.pdf.hasOwnPaper
 import net.sigmabeta.sage.pdf.isLightAndOpaque
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Red, green and blue, in the order the grids below hold them. */
@@ -84,7 +85,7 @@ internal class ScannedPaper private constructor(
          * this: it brings no paper (see [hasOwnPaper]), or its paper is already plain white.
          */
         fun of(argb: IntArray, width: Int): ScannedPaper? {
-            if (!hasOwnPaper(argb)) return null
+            if (!hasOwnPaper(argb) || isDrawnOnWhite(argb, width)) return null
             val levels = PaperLevels.of(argb, width)
             return if (levels.isWhite) null else ScannedPaper(levels.columns, levels.rows, levels.gains(), levels.black)
         }
@@ -159,11 +160,14 @@ private class PaperLevels(val columns: Int, val rows: Int, private val levels: I
         /** Fine enough to follow the shadow along a binding, and coarse enough that a cell holds some paper. */
         private const val ROWS = 36
 
+        /**
+         * The least height of a cell, in pixels. In a smaller one, as a thumbnail would have, a blurred line can
+         * be all there is, and would pass for paper. Every render of 252 pixels or more keeps all its rows.
+         */
+        private const val LEAST_CELL = 7
+
         /** Paper is the level this far up a cell's light pixels, past its thin lines and half-inked edges. */
         private const val PAPER_PERCENTILE = 0.8f
-
-        /** Paper at least this bright everywhere needs nothing done to it. */
-        private const val PLAIN_WHITE = 254
 
         /** The darkest one in this many pixels are taken for solid ink. */
         private const val INK_SHARE = 200
@@ -172,7 +176,7 @@ private class PaperLevels(val columns: Int, val rows: Int, private val levels: I
         private const val LIGHTEST_INK = 64
 
         fun of(argb: IntArray, width: Int): PaperLevels {
-            val grid = CellGrid(argb, width, ROWS)
+            val grid = CellGrid(argb, width, ROWS.coerceAtMost(argb.size / width / LEAST_CELL).coerceAtLeast(1))
             val levels = IntArray(grid.columns * grid.rows * CHANNELS)
             for (cell in 0 until grid.columns * grid.rows) grid.paperOf(cell, PAPER_PERCENTILE, levels)
             fillGaps(levels, grid.columns)
@@ -277,6 +281,45 @@ private fun neighbours(levels: IntArray, columns: Int, i: Int): List<Int> {
         (maxOf(column - 1, 0)..minOf(column + 1, columns - 1)).map { x -> (y * columns + x) * CHANNELS + i % CHANNELS }
     }.filter { it != i }.map { levels[it] }
 }
+
+/**
+ * True for a Page drawn on a white background of its own, whatever pale panels it has: white is there, and
+ * hardly any of its light pixels are shaded. The shadows of a scan are slopes and noise, a small step from one
+ * pixel to the next. A panel is flat and ends in one large step, and so do the soft edges of small print.
+ */
+private fun isDrawnOnWhite(argb: IntArray, width: Int): Boolean {
+    var light = 0
+    var white = 0
+    var shaded = 0
+    for (i in argb.indices) {
+        if (!isLightAndOpaque(argb[i])) continue
+        light++
+        if (argb[i].green >= PLAIN_WHITE) white++ else if (isShaded(argb, i, width)) shaded++
+    }
+    return white >= light / LEAST_WHITE_SHARE && shaded < light / LEAST_SHADED_SHARE
+}
+
+/** True when both the next pixel and the one below are within a small step of this one, and not both the same. */
+private fun isShaded(argb: IntArray, i: Int, width: Int): Boolean {
+    val next = if ((i + 1) % width == 0) 0 else abs(argb[i].green - argb[i + 1].green)
+    val below = if (i + width >= argb.size) 0 else abs(argb[i].green - argb[i + width].green)
+    return maxOf(next, below) in 1..SMALL_STEP
+}
+
+/** Paper at least this bright needs nothing done to it. */
+private const val PLAIN_WHITE = 254
+
+/** A Page is drawn on white when at least one in this many of its light pixels is white... */
+private const val LEAST_WHITE_SHARE = 10
+
+/**
+ * ...and fewer than one in this many is shaded. Drawn Pages have about one in 100 as thumbnails, from soft edges,
+ * and far fewer at full size; scans with shadows have one in 45 as thumbnails, and one in 11 at full size.
+ */
+private const val LEAST_SHADED_SHARE = 64
+
+/** The most two neighbouring pixels of a shadow differ, in levels. */
+private const val SMALL_STEP = 3
 
 private fun between(from: Int, to: Int, step: Int) = from + ((to - from) * step shr STEP_BITS)
 
