@@ -106,6 +106,17 @@ class ViewerBarsTest {
     }
 
     @Test
+    fun `leaving the viewer with the bars hidden brings them back for good`() = viewerTest {
+        resumed()
+        pass(5_000)
+        assertFalse(bars.visible.value)
+        bus.sendEvent(SageEvent.NavigateSuccessTo("home"))
+        assertTrue(bars.visible.value)
+        pass(5_000)
+        assertTrue(bars.visible.value, "the closed viewer hid the bars again")
+    }
+
+    @Test
     fun `the bars report each change once`() = viewerTest {
         bus.sendEvent(SageEvent.ShowUiChrome)
         bus.sendEvent(SageEvent.HideUiChrome)

@@ -1,0 +1,69 @@
+package net.sigmabeta.sage.ui.viewer
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.unit.dp
+import net.sigmabeta.sage.components.ErrorStateListModel
+import net.sigmabeta.sage.ui.composables.EmptyListIndicator
+import net.sigmabeta.sage.ui.pagestrip.DecoderState
+
+/**
+ * A document that could not be opened: [message] over the whole page, with a Retry button below it
+ * and, after that, the app's own [actions].
+ *
+ * The text comes from the app's string table.
+ *
+ * @param showDebug shows the failure's details, as SAGE's error rows do.
+ * @param retryOnPageTap also retries on a tap anywhere on the page. Turn it off when [actions] has a
+ *   button: a tap aimed at it as the app's bars hide could land beside it.
+ * @param controlsTakeFocus whether the controls can take the keyboard focus. Turn it off for a
+ *   placeholder in a strip, which would lose the Turn keys to them.
+ * @param actions more buttons after Retry. Each must use the [Modifier] it is given, which applies
+ *   [controlsTakeFocus].
+ */
+@Composable
+fun BoxScope.ViewerError(
+    failed: DecoderState.Failed,
+    message: String,
+    retryLabel: String,
+    modifier: Modifier = Modifier,
+    showDebug: Boolean = false,
+    retryOnPageTap: Boolean = true,
+    controlsTakeFocus: Boolean = true,
+    actions: @Composable RowScope.(Modifier) -> Unit = {},
+) {
+    val focus = Modifier.focusProperties { canFocus = controlsTakeFocus }
+    val pageTap = if (retryOnPageTap) Modifier.clickable(onClick = failed.retry) else Modifier
+    EmptyListIndicator(
+        model = ErrorStateListModel(
+            failedOperationName = OPERATION_OPEN_DOCUMENT,
+            errorString = message,
+            error = failed.cause,
+        ),
+        modifier = modifier.fillMaxSize().then(focus).then(pageTap),
+        showDebug = showDebug,
+        onBlack = true,
+    )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 32.dp),
+    ) {
+        Button(onClick = failed.retry, modifier = focus) { Text(retryLabel) }
+        actions(focus)
+    }
+}
+
+private const val OPERATION_OPEN_DOCUMENT = "viewer.openDocument"

@@ -10,7 +10,8 @@ import net.sigmabeta.sage.appcomm.SageEvent
 /**
  * Whether the app's bars are shown, as [SageEvent.HideUiChrome] and [SageEvent.ShowUiChrome] ask.
  * Each change is answered with [SageEvent.SystemBarsBecameHidden] or [SageEvent.SystemBarsBecameShown];
- * a request for what already holds is not.
+ * a request for what already holds is not. The bars also come back when the shell reports another route
+ * ([SageEvent.NavigateSuccessTo]), so no screen has to undo what the viewer asked for.
  *
  * One per app: register it with [eventDispatcher] when the app starts. Only the viewer acts on it (see
  * [ViewerChrome]), so the bars of every other screen stay whatever it says. Events must arrive on the
@@ -23,7 +24,9 @@ class UiChromeVisibility(private val eventDispatcher: EventDispatcher) : EventSi
 
     override fun sendEvent(event: SageEvent) {
         when (event) {
-            is SageEvent.ShowUiChrome -> change(visible = true, report = SageEvent.SystemBarsBecameShown)
+            is SageEvent.ShowUiChrome, is SageEvent.NavigateSuccessTo ->
+                change(visible = true, report = SageEvent.SystemBarsBecameShown)
+
             is SageEvent.HideUiChrome -> change(visible = false, report = SageEvent.SystemBarsBecameHidden)
         }
     }
