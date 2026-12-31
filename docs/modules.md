@@ -84,7 +84,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `logging` | `net.sigmabeta.sage.android:logging` | `AndroidHatchet` implementation |
 | `resources` | `net.sigmabeta.sage.android:resources` | Android resource utilities |
 | `ui/strings` | `net.sigmabeta.sage.android:strings` | Android string-resource implementation |
-| `ui/themes` | `net.sigmabeta.sage.android:themes` | Android-only `SageMaterial` / `SageMaterialMenu` wrappers (delegating to `:common:ui:theme`) and `ThemedSystemBars` for edge-to-edge system-bar icon contrast |
+| `ui/themes` | `net.sigmabeta.sage.android:themes` | Android-only `SageMaterial` / `SageMaterialMenu` wrappers (delegating to `:common:ui:theme`), the launch theme `Theme.Sage.Starting` with its overridable background and icon, and `ThemedSystemBars`, which keeps system-bar icons and the window background on the app's theme |
 
 ## `testing/` — measurement tooling (JVM + Android, device script)
 
@@ -94,7 +94,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `perfbench` | — (no artifact) | `scripts/device-common.sh`, the shared engine behind an app's per-axis `device-<axis>.sh` wrappers: runs one axis on every attached device, or on one phone without Gradle, and keeps each device's result document. Checks: `./gradlew :testing:perfbench:check` |
 | `perfbench-device` | `net.sigmabeta.sage:perfbench-device` | On-device library for an app's `com.android.test` benchmark module: wake/lock, settled launches, no-fling gestures with position checks, macrobenchmark measurement, result writing (KMP; pure logic host-tested). Checks: `./gradlew :testing:perfbench-device:check` |
 | `screenshot-harness` | `net.sigmabeta.sage:screenshot-harness` | Android test support for Paparazzi screenshot modules: device matrix and width mapping, parameterized `ScreenshotTest` base class, `ListScreenPreview`/`ScreenPreview`, `@DevicePreviews`, `screenshotError()`, classpath Compose resource reader. Leaf screenshot modules only; never a runtime dependency. Checks: `./gradlew :testing:screenshot-harness:check` |
-| `test-support` | `net.sigmabeta.sage:test-support` | Fakes of SAGE interfaces for unit tests: string provider, string-table coverage assertion, analytics, `Telemetry` and its consent, a loopback Telemetry collector (Android and JVM), in-memory `Storage` with failure switches, recording `Hatchet`, single-dispatcher `SageDispatchers`, main-dispatcher setup, `LCE` await helpers (KMP). Add it to test source sets only. Checks: `./gradlew :testing:test-support:check` |
+| `test-support` | `net.sigmabeta.sage:test-support` | Fakes of SAGE interfaces for unit tests: string provider, string-table coverage assertion, launch-background assertion (Android and JVM), analytics, `Telemetry` and its consent, a loopback Telemetry collector (Android and JVM), in-memory `Storage` with failure switches, recording `Hatchet`, single-dispatcher `SageDispatchers`, main-dispatcher setup, `LCE` await helpers (KMP). Add it to test source sets only. Checks: `./gradlew :testing:test-support:check` |
 | `uitest-harness` | `net.sigmabeta.sage:uitest-harness` | Run-time half of `sage.compose.uitest`: hosts an app's content on the desktop JVM or a device, writes a screenshot and semantics dump on failure, and has the app-independent verbs (KMP: Android + JVM). Add it to test source sets only. Checks: `./gradlew :testing:uitest-harness:check` |
 
 ## Test doubles

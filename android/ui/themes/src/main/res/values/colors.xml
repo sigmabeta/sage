@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window's background before and behind the app's first frame. An app declares the same name, here and in
+         values-night, with its ColorScheme.background. The default is Material 3's baseline scheme. -->
+    <color name="sage_launch_background">#FEF7FF</color>
+</resources>

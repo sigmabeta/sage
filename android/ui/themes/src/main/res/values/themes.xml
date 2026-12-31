@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Base.Theme.Sage" parent="@android:style/Theme.Material.Light.NoActionBar" />
+
+    <!-- The running app's window. Compose draws the UI, so this only decides what shows where it hasn't drawn yet.
+         The bars are only for the time before ThemedSystemBars sets its own. -->
+    <style name="Theme.Sage" parent="Base.Theme.Sage">
+        <item name="android:windowBackground">@color/sage_launch_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/sage_launch_navigation_bar</item>
+        <item name="android:windowLightStatusBar">@bool/sage_launch_dark_bar_icons</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/sage_launch_dark_bar_icons</item>
+    </style>
+
+    <!-- Below API 31 core-splashscreen draws the icon, and needs it fitted. values-v31 has the other half. -->
+    <style name="Base.Theme.Sage.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/sage_launch_icon_fitted</item>
+    </style>
+
+    <!-- The launch window, for the manifest. installSplashScreen() replaces it with Theme.Sage. -->
+    <style name="Theme.Sage.Starting" parent="Base.Theme.Sage.Starting">
+        <item name="windowSplashScreenBackground">@color/sage_launch_background</item>
+        <item name="postSplashScreenTheme">@style/Theme.Sage</item>
+        <item name="android:navigationBarColor">@color/sage_launch_navigation_bar</item>
+        <item name="android:windowLightStatusBar">@bool/sage_launch_dark_bar_icons</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/sage_launch_dark_bar_icons</item>
+    </style>
+</resources>

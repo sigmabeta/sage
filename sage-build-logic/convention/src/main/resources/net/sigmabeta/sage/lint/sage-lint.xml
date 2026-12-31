@@ -2,8 +2,9 @@
 <!--
   Lint configuration every SAGE convention module uses (see WarningsAsErrors.kt). With
   `warningsAsErrors=true` any lint warning fails the build, so this file holds only ignores for
-  findings in third-party binaries that no module can fix. Scope each one to the artifact that
-  causes it: the check stays on for everything else. It is lint's fallback configuration: a module's
+  findings that no module can fix: those in third-party binaries, and those SAGE itself causes in
+  every app. Scope each one to the artifact or the names that cause it: the check stays on for
+  everything else. It is lint's fallback configuration: a module's
   own ignores go in a lint.xml in its directory, which lint reads first, and both apply.
 -->
 <lint>
@@ -27,5 +28,15 @@
     -->
     <issue id="ObsoleteLintCustomCheck">
         <ignore path="**/lifecycle-runtime*/jars/lint.jar" />
+    </issue>
+    <!--
+      An app overrides these two resources of `:android:ui:themes`' launch theme by declaring the same
+      names. Only SAGE's themes refer to them, which lint doesn't see when it checks the app.
+
+      Lint looks for the pattern in the raw message, "The resource `R.color.name` appears to be unused",
+      and in the file's path. The backticks end the name, so a longer one is still reported.
+    -->
+    <issue id="UnusedResources">
+        <ignore regexp="`R\.(color\.sage_launch_background|drawable\.sage_launch_icon)`" />
     </issue>
 </lint>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The system draws the launch window and fits the icon itself. -->
+    <style name="Base.Theme.Sage.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/sage_launch_icon</item>
+    </style>
+</resources>

@@ -24,6 +24,7 @@ Package: `net.sigmabeta.sage.testing`.
 | `FakeStringProvider.prefixed(prefix, separator, joiner)` | `prefix + id`, then `separator` and the arguments joined with `joiner` (defaults give `str-ID:a:b`). |
 | `FakeStringProvider.throwing()` | Every call fails with the id named, for scenarios that must not ask for a string. |
 | `assertStringTableCovers(provider, ids, allowEmpty)` | Asserts that `provider` resolves every id in `ids` to non-blank text. Collects every uncovered id (blank text or a provider exception) into one failure naming the ids; `allowEmpty = true` permits empty or whitespace-only text as intentional copy. |
+| `assertLaunchBackgroundMatches(resourceDirectory, lightBackground, darkBackground)` | Android and JVM only. Asserts that an app's `sage_launch_background` resources equal its light and dark `ColorScheme.background`. See below. |
 | `FakeAnalytics()` | No-argument analytics that does nothing but record: `actions`, `screenViews`, `events`, `errors`, `autoRefreshCount`. Open, so a test can extend it. |
 | `FakeTelemetry(isReporting)` | Records every `Telemetry` call, in order, in `calls` (`AppOpen`, `ScreenView`, `Error`, `Crash`, `Search`, `Action`, and `Recorded` for an app's own Event); `screenViews` lists the destinations and `crashes` the crashes. It applies no consent and no de-duplication. `recordError` and `recordCrash` return `isReporting`, true by default; pass false for a silent build's. |
 | `FakeTelemetryConsent(initial, loaded)` | A `TelemetryConsent`, on and already loaded by default. With `loaded = false` it reads as off and emits nothing until `finishLoading()`. `stored` is what a real store would hold; `setEnabledCalls` keeps every write. |
@@ -49,6 +50,25 @@ assertStringTableCovers(
 
 It fails in one assertion naming every uncovered id; `allowEmpty = true` allows intentionally empty
 strings. Formatting of arguments is separate and belongs in the app's own tests.
+
+## Launch background
+
+An Android app declares `sage_launch_background` in `values` and `values-night` for
+[SAGE's launch theme](../../android/ui/themes/README.md#setting-up-an-app). The system reads it before any of the app's
+code runs, so it repeats the theme's colours. A host test in the application module keeps the two from drifting:
+
+```kotlin
+@Test
+fun theLaunchBackgroundIsTheThemes() = assertLaunchBackgroundMatches(
+    resourceDirectory = File("src/main/res"),
+    lightBackground = AppLightColors.background.toArgb(),
+    darkBackground = AppDarkColors.background.toArgb(),
+)
+```
+
+It fails on a colour that differs and on one that is missing, naming the folder and the colour the theme has. The
+values must be literal colours (`#RRGGBB`); it doesn't follow references. This module has no Compose dependency, so the
+colours are ARGB ints.
 
 ## `FakeStorage` and the storage contract
 

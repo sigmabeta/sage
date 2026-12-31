@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="sage_launch_dark_bar_icons">true</bool>
+    <!-- API 26 can't ask for dark navigation bar icons in a theme, so its light windows keep the white icons on the
+         platform's default black bar. values-v27 and values-night let the background show through instead. -->
+    <color name="sage_launch_navigation_bar">@android:color/black</color>
+</resources>

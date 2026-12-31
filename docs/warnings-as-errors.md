@@ -14,9 +14,14 @@ warningsAsErrors=true
   stays a warning.
 - Android lint, in the same Android modules: `warningsAsErrors`, with `abortOnError` always on. Lint reads SAGE's
   configuration (`sage-build-logic/convention/src/main/resources/net/sigmabeta/sage/lint/sage-lint.xml`, written to
-  `.gradle/sage/sage-lint.xml` because lint takes a file), which ignores findings in third-party binaries no module
-  can fix, each scoped to the artifact: `TrustAllX509TrustManager` in Bouncy Castle's `bcpkix-jdk18on` jar (on the
-  lint classpath through Paparazzi) and `ObsoleteLintCustomCheck` for androidx.lifecycle's bundled lint checks.
+  `.gradle/sage/sage-lint.xml` because lint takes a file), which ignores only findings no module can fix:
+  - in third-party binaries, each scoped to the artifact: `TrustAllX509TrustManager` in Bouncy Castle's
+    `bcpkix-jdk18on` jar (on the lint classpath through Paparazzi) and `ObsoleteLintCustomCheck` for
+    androidx.lifecycle's bundled lint checks;
+  - `UnusedResources` for exactly `sage_launch_background` and `sage_launch_icon`, which an app declares for
+    [SAGE's launch theme](../android/ui/themes/README.md#setting-up-an-app) and only SAGE's themes refer to. An app's
+    other unused resources are still reported.
+
   SAGE writes the file without making it an input of the configuration cache, so the build after a cold one reuses
   the cache, and a reused build writes the file again if it has been deleted.
 

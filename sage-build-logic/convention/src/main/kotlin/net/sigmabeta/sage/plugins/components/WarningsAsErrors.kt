@@ -34,8 +34,8 @@ internal fun Project.configureKotlinWarningsAsErrors(kotlin: HasConfigurableKotl
 
 /**
  * Android lint for a convention module: errors always fail the build, warnings do too under
- * [warningsAsErrors], and SAGE's lint configuration (`sage-lint.xml`) ignores the findings in
- * third-party binaries that no module can fix, each scoped to the artifact that causes it.
+ * [warningsAsErrors], and SAGE's lint configuration (`sage-lint.xml`) ignores the findings
+ * that no module can fix, each scoped to the third-party artifact or the SAGE resource names that cause it.
  *
  * SAGE's file is lint's fallback configuration, not a replacement for the module's own: lint still
  * reads a `lint.xml` in the module directory (and in the directories above it, up to the root) first,

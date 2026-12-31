@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch icon for API 30 and below. core-splashscreen stretches the icon to 288dp and then covers all but a
+     circle two thirds as wide, 192dp, which cuts into a launcher icon. At 47% of the width (135dp) even a square
+     icon's corners are inside that circle (its diagonal is 191dp), whatever shape the device gives adaptive icons. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/sage_launch_icon"
+    android:inset="26.5%" />
