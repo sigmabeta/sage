@@ -5,7 +5,7 @@ import androidx.compose.ui.geometry.Size
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class DragRulesTest {
+class DragMeaningTest {
     private val display = Size(400f, 800f)
     private val fits = ImagePlace(Size(400f, 2000f), display)
     private val wide = ImagePlace(Size(1000f, 800f), display)

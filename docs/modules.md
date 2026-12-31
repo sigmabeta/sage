@@ -64,6 +64,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `ui/desktop-window` | `net.sigmabeta.sage:desktop-window` | Compose Desktop window helpers: persisted window size, Back key and mouse-button routing, window focus as a StateFlow and a lifecycle owner, open-URL |
 | `ui/icons-api` | `net.sigmabeta.sage:icons-api` | Icon-set API (Compose-free) |
 | `ui/icons-real` | `net.sigmabeta.sage:icons-real` | Compose implementation of `icons-api` |
+| `ui/image-viewer` | `net.sigmabeta.sage:image-viewer` | Full-display image viewer at exact scales: moving between images, panning, bars that a tap shows and hides, long images cut into bands, and browser fullscreen |
 | `ui/keyboard-focus` | `net.sigmabeta.sage:keyboard-focus` | Arrow keys move focus directionally on every Compose target that lacks it (desktop, web) |
 | `ui/library-composables` | `net.sigmabeta.sage:library-composables` | What `library-screens` draws beyond the shared renderers: the scan card, and Android's request for file access |
 | `ui/list-screens` | `net.sigmabeta.sage:list-screens` | Shared Compose list/screen scaffolds |

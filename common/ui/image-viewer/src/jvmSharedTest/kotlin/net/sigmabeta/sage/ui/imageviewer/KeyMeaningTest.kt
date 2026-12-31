@@ -7,7 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-class ViewerKeyTest {
+class KeyMeaningTest {
     private fun scrolled(key: Key, shift: Boolean = false): Offset {
         val meaning = keyMeaning(key, shift) as KeyMeaning.Scroll
         return meaning.distance(display = Size(400f, 1000f), step = 50f)

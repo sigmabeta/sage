@@ -36,6 +36,10 @@ kotlin {
                 implementation(kotlin("test"))
             }
         }
+        named("jvmTest") {
+            // Specs for the desktop only: src/jvmTest/kotlin is compiled for the device as well.
+            kotlin.srcDir("src/jvmTest/desktopOnly")
+        }
         // The device tests compile jvmTest's sources too.
         listOf("jvmTest", "androidDeviceTest").forEach { tests ->
             named(tests) {
