@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Base.Theme.Sage" parent="@android:style/Theme.Material.Light.NoActionBar" />
+
+    <!-- The running app's window. Compose draws the UI, so this only decides what shows where it hasn't drawn yet. -->
+    <style name="Theme.Sage" parent="Base.Theme.Sage">
+        <item name="android:windowBackground">@color/sage_launch_background</item>
+    </style>
+
+    <!-- The launch window, for the manifest. installSplashScreen() replaces it with Theme.Sage. -->
+    <style name="Theme.Sage.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/sage_launch_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/sage_launch_icon</item>
+        <item name="postSplashScreenTheme">@style/Theme.Sage</item>
+    </style>
+</resources>
