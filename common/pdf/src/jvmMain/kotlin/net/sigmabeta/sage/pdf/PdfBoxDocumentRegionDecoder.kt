@@ -23,9 +23,9 @@ class PdfBoxDocumentRegionDecoderFactory(
     scale: Float = DEFAULT_SCALE,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : DocumentRegionDecoderFactory(fileSource, scale) {
-    override suspend fun openFile(path: Path, scale: Float): DocumentRegionDecoder =
+    override suspend fun openFile(path: Path, scale: Float, pageRange: PdfPageRange?): DocumentRegionDecoder =
         // A decoder opened as the caller is cancelled is closed, not lost.
-        openOn(dispatcher) { PdfBoxDocumentRegionDecoder.open(path, scale, dispatcher) }
+        openOn(dispatcher) { PdfBoxDocumentRegionDecoder.open(path, scale, pageRange, dispatcher) }
 }
 
 /**
@@ -83,7 +83,7 @@ internal class PdfBoxDocumentRegionDecoder private constructor(
                                 geometry.pageHeight / sampleSize.toFloat(),
                             ),
                         )
-                        renderer.renderPageToGraphics(page, graphics, scale / sampleSize)
+                        renderer.renderPageToGraphics(geometry.filePage(page), graphics, scale / sampleSize)
                         graphics.transform = AffineTransform(original)
                         graphics.clip = null
                     }
@@ -104,12 +104,13 @@ internal class PdfBoxDocumentRegionDecoder private constructor(
         fun open(
             path: Path,
             scale: Float,
+            pageRange: PdfPageRange?,
             dispatcher: CoroutineDispatcher,
             beforeRender: () -> Unit = {},
         ): PdfBoxDocumentRegionDecoder {
             val document = Loader.loadPDF(path.toFile())
             val geometry = try {
-                document.pageGeometry(scale)
+                document.pageGeometry(scale, pageRange)
             } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
                 document.close()
                 throw failure
@@ -117,14 +118,15 @@ internal class PdfBoxDocumentRegionDecoder private constructor(
             return PdfBoxDocumentRegionDecoder(document, geometry, scale, dispatcher, beforeRender)
         }
 
-        private fun PDDocument.pageGeometry(scale: Float): StripGeometry {
-            require(numberOfPages > 0) { NO_PAGES }
-            val box = getPage(0).cropBox
-            val rotated = getPage(0).rotation % HALF_TURN != 0
+        private fun PDDocument.pageGeometry(scale: Float, pageRange: PdfPageRange?): StripGeometry {
+            val filePages = pageRange.pagesOf(numberOfPages)
+            val firstPage = getPage(filePages.first)
+            val box = firstPage.cropBox
+            val rotated = firstPage.rotation % HALF_TURN != 0
             val widthPts = if (rotated) box.height else box.width
             val heightPts = if (rotated) box.width else box.height
             return StripGeometry(
-                pageCount = numberOfPages,
+                filePages = filePages,
                 pageWidth = (widthPts * scale).roundToInt(),
                 pageHeight = (heightPts * scale).roundToInt(),
             )

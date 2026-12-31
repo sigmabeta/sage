@@ -12,6 +12,7 @@ import net.sigmabeta.sage.pdf.DocumentRegionDecoderSource
 import net.sigmabeta.sage.pdf.PdfConfigById
 import net.sigmabeta.sage.pdf.PdfFile
 import net.sigmabeta.sage.pdf.PdfFileSource
+import net.sigmabeta.sage.pdf.PdfPageRange
 import okio.Path
 import okio.Path.Companion.toPath
 import kotlin.test.Test
@@ -32,7 +33,7 @@ class RememberDocumentRegionDecoderTest {
     private class RecordingFactory : DocumentRegionDecoderFactory(LOCAL_FILE) {
         val opened = mutableListOf<ClosingDecoder>()
 
-        override suspend fun openFile(path: Path, scale: Float): DocumentRegionDecoder =
+        override suspend fun openFile(path: Path, scale: Float, pageRange: PdfPageRange?): DocumentRegionDecoder =
             ClosingDecoder(FlatColourDecoder()).also { opened += it }
     }
 
