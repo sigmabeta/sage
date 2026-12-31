@@ -25,6 +25,7 @@ import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.SectionListModel
+import net.sigmabeta.sage.list.ListScrollRequest
 import net.sigmabeta.sage.list.ListStateActual
 import net.sigmabeta.sage.list.PaginationType
 import net.sigmabeta.sage.ui.composables.KeepEditTextDrafts
@@ -32,6 +33,11 @@ import net.sigmabeta.sage.ui.composables.KeepStartOnPrepend
 import net.sigmabeta.sage.ui.composables.animatedRowModifier
 import net.sigmabeta.sage.ui.composables.asPrependState
 
+/**
+ * Grid screen for [state], regular or staggered. Pass [scrollRequest] to bring the cell with its
+ * `dataId` into view (and optionally focus it); [onScrollRequestHandled] is told once the request
+ * is carried out or dropped, so the caller can drop it from its state.
+ */
 @Composable
 @Suppress("MagicNumber", "LongMethod")
 fun GridScreen(
@@ -43,6 +49,8 @@ fun GridScreen(
     allowHorizScroller: Boolean,
     sideMargin: Dp,
     modifier: Modifier,
+    scrollRequest: ListScrollRequest? = null,
+    onScrollRequestHandled: (ListScrollRequest) -> Unit = {},
     itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -> Unit,
 ) {
     val title = state.title
@@ -100,11 +108,24 @@ fun GridScreen(
         )
 
         val staggeredState = rememberLazyStaggeredGridState()
+        val scrollToRowState = remember(staggeredState) { staggeredState.asScrollToRowState() }
+        val focusState = remember(staggeredState) { RowFocusState() }
+        val layoutPasses = remember(staggeredState) { LayoutPassState() }
 
         if (state.paginationType == PaginationType.None) {
             val prependState = remember(staggeredState) { staggeredState.asPrependState() }
             KeepStartOnPrepend(prependState, keys)
         }
+
+        ScrollToRowEffect(
+            scrollToRowState,
+            keys,
+            scrollRequest,
+            focusState,
+            layoutPasses,
+            null,
+            onScrollRequestHandled,
+        )
 
         KeepEditTextDrafts(items, actionSink) {
             LazyVerticalStaggeredGrid(
@@ -115,6 +136,7 @@ fun GridScreen(
                 modifier = modifier
                     .fillMaxSize()
                     .then(consumedInsets.modifier)
+                    .trackLayoutPasses(layoutPasses)
             ) {
                 items(
                     items = unrolledItems,
@@ -132,7 +154,8 @@ fun GridScreen(
                         it,
                         actionSink,
                         showDebug,
-                        animatedRowModifier(staggeredState, it.dataId),
+                        animatedRowModifier(staggeredState, it.dataId)
+                            .then(focusState.modifierFor(it.dataId)),
                         PaddingValues(horizontal = itemPadding),
                     )
                 }
@@ -145,10 +168,17 @@ fun GridScreen(
         )
 
         val gridState = rememberLazyGridState()
+        val scrollToRowState = remember(gridState) { gridState.asScrollToRowState() }
+        val focusState = remember(gridState) { RowFocusState() }
+        val layoutPasses = remember(gridState) { LayoutPassState() }
+        val paginated = state.paginationType != PaginationType.None
+        val requestSignal = remember(gridState, paginated) {
+            if (paginated) ScrollRequestSignal() else null
+        }
 
-        if (state.paginationType != PaginationType.None) {
+        if (paginated) {
             val paginationState = remember(gridState) { gridState.asPaginationState() }
-            PaginationEffects(paginationState, unrolledItems, actionSink)
+            PaginationEffects(paginationState, unrolledItems, actionSink, requestSignal)
         } else {
             val prependState = remember(gridState) { gridState.asPrependState() }
             KeepStartOnPrepend(prependState, keys)
@@ -157,6 +187,16 @@ fun GridScreen(
                 StayAtBottom(stayAtBottomState, keys)
             }
         }
+
+        ScrollToRowEffect(
+            scrollToRowState,
+            keys,
+            scrollRequest,
+            focusState,
+            layoutPasses,
+            requestSignal,
+            onScrollRequestHandled,
+        )
 
         KeepEditTextDrafts(items, actionSink) {
             LazyVerticalGrid(
@@ -168,6 +208,7 @@ fun GridScreen(
                 modifier = modifier
                     .fillMaxSize()
                     .then(consumedInsets.modifier)
+                    .trackLayoutPasses(layoutPasses)
             ) {
                 items(
                     items = unrolledItems,
@@ -185,7 +226,8 @@ fun GridScreen(
                         it,
                         actionSink,
                         showDebug,
-                        animatedRowModifier(gridState, it.dataId),
+                        animatedRowModifier(gridState, it.dataId)
+                            .then(focusState.modifierFor(it.dataId)),
                         PaddingValues(),
                     )
                 }

@@ -123,10 +123,10 @@ class AdaptiveListScreenTest {
         }
 
         val adaptive = boundsOf {
-            AdaptiveListScreen(it, sink, false, WidthClass.MEDIUM, 16.dp, Modifier, Cell)
+            AdaptiveListScreen(it, sink, false, WidthClass.MEDIUM, 16.dp, Modifier, itemContent = Cell)
         }
         val direct = boundsOf {
-            GridScreen(it, sink, false, 2, true, true, 16.dp, Modifier, Cell)
+            GridScreen(it, sink, false, 2, true, true, 16.dp, Modifier, itemContent = Cell)
         }
         assertEquals(direct, adaptive)
     }
@@ -144,9 +144,9 @@ class AdaptiveListScreenTest {
         }
 
         val adaptive = boundsOf {
-            AdaptiveListScreen(it, sink, false, WidthClass.EXPANDED, 16.dp, Modifier, Cell)
+            AdaptiveListScreen(it, sink, false, WidthClass.EXPANDED, 16.dp, Modifier, itemContent = Cell)
         }
-        val direct = boundsOf { ListScreen(it, sink, false, 16.dp, Modifier, Cell) }
+        val direct = boundsOf { ListScreen(it, sink, false, 16.dp, Modifier, itemContent = Cell) }
         assertEquals(direct, adaptive)
     }
 
