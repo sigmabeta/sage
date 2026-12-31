@@ -33,7 +33,7 @@ the components named here; `sage-sample` is the worked reference.
 - Immersive exception: a full-screen media player or document viewer may hide the top bar and nav
   chrome (`ShellChrome(showTopBar = false, showNavBar = false)`). It has no floating or in-content
   back control: tapping the content brings the SAGE chrome back, and platform Back (Escape/Back on
-  desktop) leaves the screen.
+  desktop) leaves the screen. A document viewer gets this from `:common:ui:viewer-controls`.
 - No second top bar or header row inside content.
 
 ## Screens show controls and data, not prose
