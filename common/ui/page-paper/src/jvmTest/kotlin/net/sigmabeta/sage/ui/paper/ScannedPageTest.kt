@@ -1,5 +1,7 @@
 package net.sigmabeta.sage.ui.paper
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.IntRect
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.testing.setUpSkiko
@@ -74,6 +76,20 @@ class ScannedPageTest {
             val shown = PagePaperDecoder(ImageDecoder(scan), paper).wholePage(sampleSize = 1)
             for (patch in BLANK) assertTrue(shown.shareOfPaper(patch, paper, 0.01f) == 1f, "$paper, $patch")
             assertTrue(shown.lineStrength(4, 2, paper) > 0.8f, "$paper")
+        }
+    }
+
+    /** Paper with almost no blue in it and a white speck on it, and images smaller than the grid their paper is read into. */
+    @Test
+    fun oddPagesStillComeOutOnPaper() = runTest {
+        for ((width, height) in listOf(306 to 396, 5 to 3, 1 to 1)) {
+            for (level in 0..2) {
+                val scan = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+                for (y in 0 until height) for (x in 0 until width) scan.setRGB(x, y, AwtColor(255, 255, level).rgb)
+                scan.setRGB(width / 2, height / 2, AwtColor.WHITE.rgb)
+                val shown = scan.toComposeImageBitmap().onPaper(PagePaper.LIGHT).pixels()
+                assertTrue(shown.all { Color(it).red == 1f && Color(it).green == 1f }, "$width x $height, $level")
+            }
         }
     }
 

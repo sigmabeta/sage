@@ -211,7 +211,7 @@ private class CellGrid(private val argb: IntArray, private val width: Int, wante
         val area = (width / columns) * (height / rows)
         if (light < maxOf(1, area / LEAST_PAPER_SHARE)) return
         val rank = ((light - 1) * percentile).toInt()
-        for (channel in 0 until CHANNELS) levels[cell * CHANNELS + channel] = maxOf(1, counts[channel].levelAt(rank))
+        for (channel in 0 until CHANNELS) levels[cell * CHANNELS + channel] = maxOf(DARKEST_PAPER, counts[channel].levelAt(rank))
     }
 
     private fun count(column: Int, row: Int, counts: Array<IntArray>): Int {
@@ -232,6 +232,9 @@ private class CellGrid(private val argb: IntArray, private val width: Int, wante
     private companion object {
         /** A cell shows its paper when at least one in this many of its pixels is light. */
         const val LEAST_PAPER_SHARE = 4
+
+        /** The least a channel of coloured paper is taken to have, which bounds what it is multiplied by. */
+        const val DARKEST_PAPER = 32
     }
 }
 
