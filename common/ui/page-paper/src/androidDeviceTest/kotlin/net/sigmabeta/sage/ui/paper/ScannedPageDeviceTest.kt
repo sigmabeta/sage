@@ -81,7 +81,7 @@ class ScannedPageDeviceTest {
         listOf(Color::red, Color::green, Color::blue).all { abs(it(argb) - it(other)) <= tolerance }
 
     @Test
-    fun aGreyScanTakesTheChosenPaper() = open(scan()).use { plain ->
+    fun aGreyScanTakesTheChosenPaper(): Unit = open(scan()).use { plain ->
         for (paper in PagePaper.entries) {
             val shown = runBlocking { PagePaperDecoder(plain, paper).decodeRegion(TILE, sampleSize = 1) }
             assertOnPaper(shown, paper, linesInView = (TILE.height / (LINE_EVERY * TILE_PER_DOT)).roundToInt())
@@ -103,7 +103,7 @@ class ScannedPageDeviceTest {
     }
 
     @Test
-    fun logsWhatATileCosts() = open(scan()).use { plain ->
+    fun logsWhatATileCosts(): Unit = open(scan()).use { plain ->
         val shown = PagePaperDecoder(plain, PagePaper.DARK)
         runBlocking {
             val overview = IntRect(0, 0, plain.imageSize.width, plain.imageSize.height)
