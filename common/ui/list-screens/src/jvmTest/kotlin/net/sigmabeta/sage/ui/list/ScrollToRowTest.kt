@@ -5,8 +5,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -15,6 +19,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -51,6 +56,8 @@ class ScrollToRowTest {
 
     private var items by mutableStateOf<List<ListModel>>(rows(0, 50))
     private var request by mutableStateOf<ListScrollRequest?>(null)
+    private var sideMargin by mutableStateOf(0.dp)
+    private var shown by mutableStateOf(true)
     private val handled = mutableListOf<ListScrollRequest>()
 
     private fun rows(from: Long, count: Int): List<ListModel> =
@@ -63,16 +70,64 @@ class ScrollToRowTest {
 
     private fun ComposeUiTest.renderList() = setContent {
         Box(Modifier.width(400.dp).height(768.dp)) {
-            ListScreen(
-                state = state(),
-                actionSink = NoSink,
-                showDebug = false,
-                sideMargin = 0.dp,
-                modifier = Modifier.testTag(SCREEN),
-                scrollRequest = request,
-                onScrollRequestHandled = { handled += it },
-            ) { model, _, _, modifier, _ -> Cell(model, modifier) }
+            if (shown) {
+                ListScreen(
+                    state = state(),
+                    actionSink = NoSink,
+                    showDebug = false,
+                    sideMargin = sideMargin,
+                    modifier = Modifier.testTag(SCREEN),
+                    scrollRequest = request,
+                    onScrollRequestHandled = { handled += it },
+                ) { model, _, _, modifier, _ -> Cell(model, modifier) }
+            }
         }
+    }
+
+    private class SaveRestoreHost {
+        var saved: Map<String, List<Any?>>? = null
+        var registry: SaveableStateRegistry? = null
+        var shown by mutableStateOf(true)
+
+        @Composable
+        fun Host(content: @Composable () -> Unit) {
+            if (!shown) return
+            val restored = remember { SaveableStateRegistry(saved) { true } }
+            registry = restored
+            CompositionLocalProvider(LocalSaveableStateRegistry provides restored, content)
+        }
+
+        fun saveAndRestore(test: ComposeUiTest, beforeRestore: () -> Unit = {}) {
+            test.runOnIdle {
+                saved = checkNotNull(registry).performSave()
+                beforeRestore()
+            }
+            shown = false
+            test.waitForIdle()
+            shown = true
+            test.waitForIdle()
+        }
+    }
+
+    private fun ComposeUiTest.renderRestorable(host: SaveRestoreHost) = setContent {
+        host.Host {
+            Box(Modifier.width(400.dp).height(768.dp)) {
+                ListScreen(
+                    state = state(),
+                    actionSink = NoSink,
+                    showDebug = false,
+                    sideMargin = 0.dp,
+                    modifier = Modifier.testTag(SCREEN),
+                    scrollRequest = request,
+                    onScrollRequestHandled = { handled += it },
+                ) { model, _, _, modifier, _ -> Cell(model, modifier) }
+            }
+        }
+    }
+
+    private fun ComposeUiTest.addRowAt(index: Int, id: Long) {
+        items = items.toMutableList().apply { add(index, Row(id)) }
+        waitForIdle()
     }
 
     private fun ComposeUiTest.renderGrid(staggered: Boolean) = setContent {
@@ -239,6 +294,152 @@ class ScrollToRowTest {
         send(3)
 
         assertEquals(restingTop, top(3), "the adaptive grid scrolled to the cell")
+        assertEquals(listOf(request), handled)
+    }
+
+    @Test
+    fun `a request waits for its row to arrive and then scrolls to it`() = runComposeUiTest {
+        renderList()
+        waitForIdle()
+        send(100)
+        assertTrue(handled.isEmpty(), "the row is not in the list yet")
+
+        items = items.toMutableList().apply {
+            removeAt(20)
+            add(20, Row(100))
+        }
+        waitForIdle()
+
+        assertEquals(16.dp, top(100), "the row arrived and was scrolled to the top")
+        assertEquals(listOf(request), handled, "the request was carried out once")
+    }
+
+    @Test
+    fun `a handled request does not run again on recomposition or changed rows`() = runComposeUiTest {
+        renderList()
+        waitForIdle()
+        send(20)
+        assertEquals(16.dp, top(20))
+
+        onNodeWithTag(SCREEN).performScrollToIndex(45)
+        waitForIdle()
+        val row45Top = top(45)
+
+        sideMargin = 8.dp
+        waitForIdle()
+        assertEquals(row45Top, top(45), "recomposition did not scroll back to row 20")
+
+        items = items + Row(50)
+        waitForIdle()
+        assertEquals(row45Top, top(45), "changing rows did not scroll back to row 20")
+        assertEquals(1, handled.size, "the request was reported once")
+    }
+
+    @Test
+    fun `a handled request does not run again when the screen is shown again`() = runComposeUiTest {
+        renderList()
+        waitForIdle()
+        send(20)
+        assertEquals(16.dp, top(20))
+
+        shown = false
+        waitForIdle()
+        shown = true
+        waitForIdle()
+
+        onNodeWithTag("row-0").assertIsDisplayed()
+        assertTrue(top(0) == 16.dp, "the new screen starts at the top, not row 20")
+        assertEquals(1, handled.size, "the request was reported once")
+    }
+
+    @Test
+    fun `a request wins over a restored scroll position`() = runComposeUiTest {
+        val host = SaveRestoreHost()
+        renderRestorable(host)
+        waitForIdle()
+        onNodeWithTag(SCREEN).performScrollToIndex(30)
+        waitForIdle()
+        assertEquals(16.dp, top(30), "the list rests at row 30 before saving")
+
+        host.saveAndRestore(this) { request = ListScrollRequest(dataId = 5) }
+
+        assertEquals(16.dp, top(5), "the request put row 5 at the top instead of restored row 30")
+        assertEquals(listOf(request), handled)
+    }
+
+    @Test
+    fun `a handled request is not carried out again after restoring`() = runComposeUiTest {
+        val host = SaveRestoreHost()
+        renderRestorable(host)
+        waitForIdle()
+        send(5)
+        assertEquals(16.dp, top(5))
+        onNodeWithTag(SCREEN).performScrollToIndex(30)
+        waitForIdle()
+        assertEquals(16.dp, top(30))
+
+        host.saveAndRestore(this)
+
+        assertEquals(16.dp, top(30), "the restored position stayed where it was saved")
+        assertEquals(1, handled.size, "the request was reported once")
+    }
+
+    @Test
+    fun `a user drag while a request waits is not fought`() = runComposeUiTest {
+        renderList()
+        waitForIdle()
+        send(100)
+        assertTrue(handled.isEmpty())
+
+        onNodeWithTag(SCREEN).performTouchInput {
+            swipeUp(startY = centerY, endY = centerY - 120f, durationMillis = 1_000)
+        }
+        waitForIdle()
+
+        assertEquals(1, handled.size, "the pending request was dropped for the user's drag")
+        val draggedTop = top(2)
+
+        items = items.toMutableList().apply {
+            removeAt(20)
+            add(20, Row(100))
+        }
+        waitForIdle()
+
+        assertEquals(draggedTop, top(2), "the row arriving later did not move the user's view")
+        assertEquals(1, handled.size)
+    }
+
+    @Test
+    fun `a waiting request on a grid scrolls when the cell arrives`() = runComposeUiTest {
+        renderGrid(staggered = false)
+        waitForIdle()
+        send(100)
+        assertTrue(handled.isEmpty())
+
+        items = items.toMutableList().apply {
+            removeAt(6)
+            add(6, Row(100))
+        }
+        waitForIdle()
+
+        assertEquals(16.dp, top(100), "the grid scrolled to the newly arrived cell")
+        assertEquals(listOf(request), handled)
+    }
+
+    @Test
+    fun `a waiting request on a staggered grid scrolls when the cell arrives`() = runComposeUiTest {
+        renderGrid(staggered = true)
+        waitForIdle()
+        send(100)
+        assertTrue(handled.isEmpty())
+
+        items = items.toMutableList().apply {
+            removeAt(6)
+            add(6, Row(100))
+        }
+        waitForIdle()
+
+        assertEquals(16.dp, top(100), "the staggered grid scrolled to the newly arrived cell")
         assertEquals(listOf(request), handled)
     }
 
