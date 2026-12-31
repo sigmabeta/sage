@@ -12,6 +12,7 @@ import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.LabelValueListModel
+import net.sigmabeta.sage.components.RowImageShape
 import net.sigmabeta.sage.home.HomeModuleSection
 import net.sigmabeta.sage.library.scan.LibraryScanEvent
 import net.sigmabeta.sage.library.scan.LibraryScanFailure
@@ -151,6 +152,17 @@ class ScanStatusHomeModuleTest {
     }
 
     @Test
+    fun `an app that shows its entries as pages has pages on the card too`() = moduleTest(
+        presentation = LibraryScanPresentation(entryImageShape = RowImageShape.PAGE),
+    ) {
+        scanner.pushStatus(scanning())
+        scanner.pushEvent(added("Europe", id = 9L))
+        tick()
+
+        assertEquals(RowImageShape.PAGE, (card().rows().single() as ImageNameCaptionListModel).imageShape)
+    }
+
+    @Test
     fun `without a refresh interval every step shows at once`() = moduleTest(refreshMillis = 0L) {
         scanner.pushStatus(scanning())
 
@@ -176,12 +188,14 @@ class ScanStatusHomeModuleTest {
     private fun moduleTest(
         refreshMillis: Long = REFRESH_MILLIS,
         entryAction: (Long) -> SageAction = ScanStatusAction::EntryClicked,
+        presentation: LibraryScanPresentation = LibraryScanPresentation(),
         block: Harness.() -> Unit,
     ) = runTest(UnconfinedTestDispatcher()) {
         val scanner = FakeLibraryScanner()
         val module = ScanStatusHomeModule(
             stringProvider = FakeStringProvider.prefixed(),
             scanner = scanner,
+            presentation = presentation,
             refreshMillis = refreshMillis,
             entryAction = entryAction,
         )

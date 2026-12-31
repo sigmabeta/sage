@@ -6,6 +6,7 @@ import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.components.ListModel
+import net.sigmabeta.sage.components.RowImageShape
 import net.sigmabeta.sage.components.SectionHeaderListModel
 import net.sigmabeta.sage.library.scan.LibraryScanChange
 import net.sigmabeta.sage.library.scan.LibraryScanChangeKind
@@ -131,6 +132,17 @@ class ScanStatusStateTest {
         assertEquals(Icon.Album, row.imagePlaceholder)
     }
 
+    @Test
+    fun `changes are round unless the app shows its entries as pages`() {
+        val scanning = progress(LibraryScanPhase.SCANNING).copy(changes = threeChanges)
+
+        assertEquals(List(3) { RowImageShape.CIRCLE }, rows(scanning).changeShapes())
+        assertEquals(
+            List(3) { RowImageShape.PAGE },
+            rows(scanning, LibraryScanPresentation(entryImageShape = RowImageShape.PAGE)).changeShapes(),
+        )
+    }
+
     private val threeChanges = persistentListOf(
         LibraryScanChange(LibraryScanChangeKind.ADDED, "New", entryId = 1L, itemCount = 5, imageUrl = "cover"),
         LibraryScanChange(LibraryScanChangeKind.UPDATED, "Newer", entryId = 2L),
@@ -148,6 +160,8 @@ class ScanStatusStateTest {
     private fun List<ListModel>.headers() = filterIsInstance<SectionHeaderListModel>().map { it.title }
 
     private fun List<ListModel>.labels() = filterIsInstance<LabelValueListModel>().map { it.label to it.value }
+
+    private fun List<ListModel>.changeShapes() = filterIsInstance<ImageNameCaptionListModel>().map { it.imageShape }
 
     private fun List<ListModel>.changeIds() = filterIsInstance<ImageNameCaptionListModel>().map { it.dataId }
 }
