@@ -30,6 +30,7 @@ private fun Light() {
             SampleChecked()
             SampleUnchecked()
             SampleLoading()
+            SampleTwoLines()
         }
     }
 }
@@ -46,6 +47,7 @@ private fun Dark() {
             SampleChecked()
             SampleUnchecked()
             SampleLoading()
+            SampleTwoLines()
         }
     }
 }
@@ -78,6 +80,15 @@ private fun SampleLoading() {
         "Please wait, now loading...",
         "Reading your saved preference.",
         null
+    ) { }
+}
+
+@Composable
+private fun SampleTwoLines() {
+    Sample(
+        "Share usage and crash data",
+        "Screens, setting names, device, errors and crashes; never titles, file names or paths.",
+        true
     ) { }
 }
 

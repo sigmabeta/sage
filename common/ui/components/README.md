@@ -38,7 +38,8 @@ lives in the consuming UI layer.
   label and divider when a Level passes the end value.
 - **Icon / image rows & grids** — `IconName*`, `IconNameValueListModel` (with `RowGlyph`,
   `ValueIcon` and `StatusTone` for its leading glyph and optional toned value icon),
-  `Image/ImageNameCaption*`, `GridImageListModel` (+ `GridImageSize`), `WideItemListModel`,
+  `Image/ImageNameCaption*` (`ImageNameCaptionListModel` takes a `RowImageShape`: `CIRCLE`, the
+  default, or `PAGE` for documents), `GridImageListModel` (+ `GridImageSize`), `WideItemListModel`,
   `HeroImageListModel`.
 - **Settings & interactive controls** — `CheckableListModel`,
   `NameCaptionCheckboxListModel`, `DropdownSettingListModel` (with `ofLabels`, `ofEntries` and

@@ -107,6 +107,7 @@ include(
     ":common:ui:component-library",
     ":common:ui:components",
     ":common:ui:composables",
+    ":common:ui:composables:screenshot",
     ":common:ui:desktop-window",
     ":common:ui:icons-api",
     ":common:ui:icons-real",
