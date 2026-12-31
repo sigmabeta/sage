@@ -66,6 +66,10 @@ change's caption (`LibraryScanPresentation.captionOf`).
 - **Up from a volume** goes to the list of volumes when there are several. With one, its root is the top.
 - **An unreadable folder** shows an error and a way back to the default folder. Android refuses the parents of shared
   storage to every app.
+- **A folder's row says "3 folders, 27 files"**, a deliberate exception to "One datum per field" in the
+  [UI guidelines](../../docs/ui-guidelines.md). Both counts answer one question, what is in this folder, and the user
+  needs them side by side to find the folder that holds the files. The row has one value slot, and a folder in the
+  picker has no detail screen to move the other count to.
 - **The scan status screen** updates its progress twice a second and its list of changes once a second.
 - **The Home card** is hidden without a scan. A tap puts away one that has ended, through `LibraryScanner.clearScan()`.
 - **Folders are listed off the main thread.** The open folder stays on screen until the next is ready, and the last tap
