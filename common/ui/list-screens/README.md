@@ -92,6 +92,19 @@ gives you the state and model types).
   grids and `ReorderableScreen` ignore the flag; going to the end of a staggered grid can move
   visible items to another column. The effect cannot fire together with `KeepStartOnPrepend`
   because being at the bottom requires being scrolled off the top.
+- **Scroll to a row** — `ListScreen`, `GridScreen` and `AdaptiveListScreen` have an overload
+  taking an optional `scrollRequest: ListScrollRequest?` (from `:common:list`) and
+  `onScrollRequestHandled`. `dataId` picks the row the lazy layout really lays out; `onlyIfHidden`
+  leaves the list alone when that row is wholly visible, otherwise the row goes to the top of the
+  viewport (clamped near the end of the content); `focus` moves keyboard focus to the row's own
+  focusable once it is composed, doing nothing if it has none. `ScrollToRowEffect.kt` holds the
+  effect and its `asScrollToRowState()` adapters for the list, grid and staggered-grid states. A
+  request waits while its row is not in the rows yet, runs once in a `SideEffect` before the next
+  measure (so it wins over a restored scroll position on the first layout), and is not carried out
+  again on recomposition, changed rows, restoring or showing the screen again. A user scroll
+  starting while a request waits drops the request. The handled callback fires once, when the
+  request is carried out or dropped, so the caller can drop it from its state. Screens with no
+  request behave as before; `ReorderableScreen` does not take one.
 - **Row placement** — `ListScreen` and `GridScreen` give each row `animatedRowModifier` from
   `:common:ui:composables`, so a focused row does not slide over the others when it scrolls out of
   view.
@@ -213,7 +226,10 @@ another way (for example a pushed screen) while the layout keeps showing only th
   drives the regular grid through appends including a row filled one cell at a time and
   mixed-height rows, off-bottom scrolls, padding, pagination and flag-off appends; checks that
   the staggered grid ignores the flag; and checks the pure key rule.
-  `EditTextDraftUiTest` types in an edit row and changes panes, leaves the screen, scrolls and switches
+  `ScrollToRowTest` drives the list, grid and staggered grid through scrolling to the top,
+  `onlyIfHidden`, the last row, an unknown id, a row arriving later, once-only handling across
+  recomposition, changed rows, restoring and showing again, a request over a restored position, a
+  user drag while a request waits, and focus. `EditTextDraftUiTest` types in an edit row and changes panes, leaves the screen, scrolls and switches
   between list and grid, then closes and reopens the row. It also swaps a list's view model in place
   and shows one row in two lists at once. `ReorderableColumnTest` drags rows again
   after a move and across a list change, and ends drags in ways that could be taken for a cancel.
