@@ -627,8 +627,6 @@ private fun gridCells(
     )
 }.toImmutableList()
 
-// Stable, locally-unique dataIds for the explicitly-keyed rows. Offset well clear of the
-// hash-derived ids the image cells use.
 private fun pageRow(offset: Int, name: String, caption: String, active: Boolean) = ImageNameCaptionListModel(
     dataId = id(offset),
     name = name,
@@ -640,6 +638,8 @@ private fun pageRow(offset: Int, name: String, caption: String, active: Boolean)
     imageShape = RowImageShape.PAGE,
 )
 
+// Stable, locally-unique dataIds for the explicitly-keyed rows. Offset well clear of the
+// hash-derived ids the image cells use.
 private fun id(offset: Int): Long = ID_BASE + offset
 
 private const val LAYOUT_DROPDOWN_ID = "cl-layout"
