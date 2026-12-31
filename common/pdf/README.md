@@ -18,7 +18,8 @@ disk caching and choosing between variants of a document stay in the app.
 | `PdfMetadata` | android + jvm | Page and size the fetcher hands to a decoder. |
 | `PdfImageKeyer` / `PdfCacheKeyHook` | android + jvm / common | Coil `Keyer`. Key is `pdf-<documentId>-<hook>-alt=…-<page>-<w>-<h>-v=<cacheVersion>`, plus `-pages=<first>..<last>` only when the config has a range. |
 | `computePageBitmapSize` | common | Fits a page inside max bounds at a zoom. |
-| `PdfImageDecoder`, `PdfToBitmapRenderer`, `BitmapRenderer` | android | One page through `android.graphics.pdf.PdfRenderer`. |
+| `PdfImageDecoder`, `PdfToBitmapRenderer`, `BitmapRenderer` | android | One page through `android.graphics.pdf.PdfRenderer`. A page of ink on nothing comes back as `ALPHA_8` coverage; one that brings its own paper keeps its colours, as `ARGB_8888`. |
+| `hasOwnPaper`, `isLightAndOpaque` | common | Whether a rendered page brings its own paper, as a scan does: at least a quarter of it is opaque and light. |
 | `PdfRenderTrace` | android | Optional hook around each render: one whole-page render, or the page renders of one `decodeRegion` call. It excludes the bitmap allocation, the dispatcher hop and the wait for the lock. Defaults to none. |
 | `PdfRenderFailureHandler` | common | `fun interface` `onRenderFailed(file: okio.Path, cause)`, called by the Android page renderer before it rethrows. SAGE never deletes or changes the file; the app decides (delete it so the next request re-downloads, report it). Defaults to `None`. |
 | `PdfBoxImageDecoder` | jvm | One page through PDFBox, as a skia bitmap. |

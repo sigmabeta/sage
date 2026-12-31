@@ -64,6 +64,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `ui/keyboard-focus` | `net.sigmabeta.sage:keyboard-focus` | Arrow keys move focus directionally on every Compose target that lacks it (desktop, web) |
 | `ui/list-screens` | `net.sigmabeta.sage:list-screens` | Shared Compose list/screen scaffolds |
 | `ui/nav-scaffold` | `net.sigmabeta.sage:nav-scaffold` | Shared app chrome (rail or bottom bar, top bar, snackbar host, content) that owns the window-inset and keyboard policy |
+| `ui/page-paper` | `net.sigmabeta.sage:page-paper` | Document Pages on light, dark or gentle paper: colours and colour filter, a wrapper for the region decoder and its source, and a Coil transformation for thumbnails. Typeset Pages are recoloured as ink; scans have their own paper taken out first (Android and JVM) |
 | `ui/page-strip` | `net.sigmabeta.sage:page-strip` | Horizontal page-strip viewer and pure layout/policy rules for where a Turn lands and which Page is focused |
 | `ui/perf-compose` | `net.sigmabeta.sage:perf-compose` | Compose performance instrumentation |
 | `ui/search-screen` | `net.sigmabeta.sage:search-screen` | Shared Compose search screen and field: adaptive grid, pill field, theme-aware status-bar scrim |
