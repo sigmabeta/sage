@@ -14,7 +14,9 @@ scaffold (those live in `:common:ui:list-screens`). It holds three things:
 
 The `ListModel` data types these renderers draw live, Compose-free, in `:common:ui:components`.
 Text comes from the app's `StringProvider` (see below); images load through Coil (this module
-depends on Coil and the `:common:ui:icons-real` implementation).
+depends on Coil and the `:common:ui:icons-real` implementation). A composable that builds its own Coil request
+passes the image's address through `platformImageModel` first, as `CrossfadeImage` does, so that a file path with
+a `#` or `?` in it still loads.
 
 ## Rendering a list
 
@@ -126,6 +128,27 @@ click semantics. It is not a live region.
 
 The leading glyph and status-icon drawing of `IconNameValueListItem` and `StatusCard` lives in one
 shared internal file, `RowGlyphDrawing.kt`.
+
+## Image card and label tag
+
+`ImageCard` renders `ImageCardListModel`: the picture fills the cell in its own proportions with 8 dp
+corners and a 1 dp `outlineVariant` edge, capped at 560 dp high (then narrower than the cell and
+start aligned); below it come an 8 dp-gapped `titleMedium` name (two lines), optional wrapping
+labels 4 dp below (24 dp minimum height, 4 dp apart), a 4 dp-gapped four-line `bodyMedium` caption,
+and 16 dp below the last line. A whole card shows a tall picture from its top. With `onPanel` the
+picture is centred on a `surfaceContainerHighest` panel, 8 dp padded, at least 96 dp high, at most
+its real size. The whole card is one button and one accessibility node: it reads the name, labels
+then the full caption, and the picture is decorative. The press, hover and focus state layer is
+SAGE's indication over a 12 dp rounded rect extending 4 dp past the top and sides and ending 8 dp
+below the last line. Loading and failed pictures use `CrossfadeImage`'s placeholder and
+`ErrorImage` in the picture's shape.
+
+`LabelTag(text, tone, modifier)` draws one short tag in a `LabelTone`: `HIGHLIGHT` is
+`primaryContainer`/`onPrimaryContainer`, `NOTICE` is `tertiaryContainer`/`onTertiaryContainer`, and
+`NEUTRAL` is `surfaceContainerHighest`/`onSurface`. `LabelRow(labels, modifier)` draws several, wrapped; the card uses it,
+and an app gives it to the image viewer's panel.
+`CrossfadeImage` takes `alignment: Alignment = Alignment.Center`, so existing callers stay centred
+and a tall picture can ask for `TopCenter`.
 
 ## Top bar
 
@@ -624,6 +647,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `IconNameValueListItem.kt` | The status-first row: leading glyph, name, optional trailing value text and toned value icon (see above). |
 | `RowGlyphDrawing.kt` | Shared internal drawing for a 24 dp leading `RowGlyph` and toned `ValueIcon`, used by `IconNameValueListItem` and `StatusCard`. |
 | `StatusCard.kt`, `SummaryLine.kt` | The sideways-row status card and the wrapping summary line (see above). |
+| `ImageCard.kt`, `LabelTag.kt` | The whole-picture image card and its toned label tag (see above). |
 | `SliderListItem.kt`, `StepperListItem.kt` | Numeric setting rows: a label line above a full-width slider, and a single-row stepper. Only the slider and the enabled step buttons take input; the row itself is not clickable, and the label line uses the same padding handling as the other labelled rows. |
 | `PageRow.kt` | The page-shaped `ImageNameCaptionListItem` and its loading placeholder, in one shared layout (see above). |
 | `LevelBarListItem.kt`, `LevelBarGeometry.kt`, `LevelBarFrame.kt`, `LevelBarMotion.kt`, `LevelBarLabelPlacement.kt`, `LevelBarDrawing.kt` | The Level Bar row (see above); the pure geometry of its Levels (scale, crossings, solid and striped parts, stripe direction and tint); the pure animation targets, frames and stripe phase; the animated values themselves; the pure end position, label placement and collision rule; and the drawing of one frame. |

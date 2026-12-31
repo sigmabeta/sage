@@ -32,6 +32,7 @@ import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.components.GridImageListModel
 import net.sigmabeta.sage.components.IconNameCaptionListModel
 import net.sigmabeta.sage.components.IconNameListModel
+import net.sigmabeta.sage.components.ImageCardListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.NameCaptionListModel
 import net.sigmabeta.sage.components.NameCaptionValueListModel
@@ -179,6 +180,8 @@ abstract class SageUiTest(protected val compose: ComposeUiTest) {
 
     fun clickGridImage(name: String) = clickItem<GridImageListModel>(name)
 
+    fun clickImageCard(name: String) = clickItem<ImageCardListModel>(name)
+
     fun clickIconNameCaptionItem(name: String) = clickItem<IconNameCaptionListModel>(name)
 
     fun clickNameCaptionValueItem(name: String) = clickItem<NameCaptionValueListModel>(name)
@@ -266,6 +269,8 @@ abstract class SageUiTest(protected val compose: ComposeUiTest) {
     fun assertEmptyStateDisplayed(text: String) = assertItemDisplayed<EmptyStateListModel>(text)
 
     fun assertGridImageItemDisplayed(name: String) = assertItemDisplayed<GridImageListModel>(name)
+
+    fun assertImageCardItemDisplayed(name: String) = assertItemDisplayed<ImageCardListModel>(name)
 
     fun assertIconNameItemDisplayed(name: String) = assertItemDisplayed<IconNameListModel>(name)
 

@@ -57,13 +57,14 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `tui` | `net.sigmabeta.sage:tui` | Shared terminal UI: pure list/page/filter state and key mapping, menu/table/status screen builders, a raw-frame ANSI painter over Mordant, terminal string vocabulary and a picker helper (plain JVM) |
 | `viewmodel-factory` | `net.sigmabeta.sage:viewmodel-factory` | Opt-in Metro binding container for the `MetroViewModelFactory` with plain, assisted and manually-assisted provider maps |
 | `wakelocks` | `net.sigmabeta.sage:wakelocks` | Keeps the screen on for the screen that owns the lock, for 10 minutes at a time, with a snackbar when the time is up; the Activity window flag on Android, a no-op for the desktop (KMP) |
-| `web-shell` | `net.sigmabeta.sage:web-shell` | Browser shell helpers, Compose-free: history bridge generic over the app's route (tagged state, ready and external-navigation guards, write-back suppression), Escape-key policy and listener, splash removal; `window.history` adapter in `jsMain` |
+| `web-shell` | `net.sigmabeta.sage:web-shell` | Browser shell helpers, Compose-free: history bridge generic over the app's route (tagged state, ready and external-navigation guards, write-back suppression), Escape-key policy and listener, fullscreen session, splash removal; `window` and `document` adapters in `jsMain` |
 | `ui/components` | `net.sigmabeta.sage:components` | Shared UI component model types |
 | `ui/component-library` | `net.sigmabeta.sage:component-library` | Drop-in debug component gallery: a pure `ListModel` catalog, a reducer for its live controls, and a style host |
 | `ui/composables` | `net.sigmabeta.sage:composables` | Shared Compose UI building blocks: `CollageLayout`, `LogView`, and the `ListModel` renderer suite |
 | `ui/desktop-window` | `net.sigmabeta.sage:desktop-window` | Compose Desktop window helpers: persisted window size, Back key and mouse-button routing, window focus as a StateFlow and a lifecycle owner, open-URL |
 | `ui/icons-api` | `net.sigmabeta.sage:icons-api` | Icon-set API (Compose-free) |
 | `ui/icons-real` | `net.sigmabeta.sage:icons-real` | Compose implementation of `icons-api` |
+| `ui/image-viewer` | `net.sigmabeta.sage:image-viewer` | Full-display image viewer at exact scales: moving between images, panning, bars that a tap shows and hides, long images cut into bands, and browser fullscreen |
 | `ui/keyboard-focus` | `net.sigmabeta.sage:keyboard-focus` | Arrow keys move focus directionally on every Compose target that lacks it (desktop, web) |
 | `ui/library-composables` | `net.sigmabeta.sage:library-composables` | What `library-screens` draws beyond the shared renderers: the scan card, and Android's request for file access |
 | `ui/list-screens` | `net.sigmabeta.sage:list-screens` | Shared Compose list/screen scaffolds |

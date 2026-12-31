@@ -10,6 +10,7 @@ package net.sigmabeta.sage.ui.composables.subs
  * treats `#` (and `?`) as URI syntax, so a cover whose folder or filename contains `#` — e.g.
  * `…/Homicides_#1_(Sharp_X68000)/…` — has its path truncated at the `#` and fails to load. Handing
  * Coil an okio `Path` instead routes through [coil3.map.PathMapper], which builds the file `Uri`
- * from the literal path with no parsing, so `#`/`?`/`%` survive. See [CrossfadeImage].
+ * from the literal path with no parsing, so `#`/`?`/`%` survive. Public for a composable that builds its own
+ * request; [CrossfadeImage] already uses it.
  */
-internal expect fun platformImageModel(info: Any?): Any?
+expect fun platformImageModel(info: Any?): Any?

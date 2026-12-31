@@ -1,7 +1,7 @@
 # `:common:web-shell`
 
 > Browser shell helpers for web apps: a history bridge generic over the app's route, the Escape-key
-> policy and listener, and splash removal.
+> policy and listener, browser fullscreen, and splash removal.
 
 Compose-free on purpose, so `commonTest` also runs under Node in CI. Every decision is made in
 `commonMain` against a small seam; `jsMain` only forwards to `window` and the DOM.
@@ -14,10 +14,15 @@ Compose-free on purpose, so `commonTest` also runs under Node in CI. Every decis
 | `BrowserNavigation.kt` | The contract between a shell and its host: `BrowserNavigation<R>` (`onShellReady`, `onRouteChanged`, `onBackRequested`, `onShellDisposed`) and `ShellNavigation<R>` (`navigateTo`, `isExternalNavigationPending`). |
 | `BrowserHistoryBridge.kt` | `BrowserHistoryBridge<R>`: the bridge. The app supplies `encode: (R) -> String?`, `decode: (String) -> R?`, a `fallback` route and a `stateTag`. |
 | `QueryParameter.kt` | `preserveQueryParameter(name, search)`: a URL decoration that keeps a query parameter the page was opened with on every URL the bridge writes. |
-| `EscapeKey.kt` | `isBackKey(KeyPress)`: Escape, unless an `input` or `textarea` is its target. |
-| `KeyPress.kt` | What the Escape policy needs from a key event: the key and the tag name of its target. |
+| `EscapeKey.kt` | `isBackKey(KeyPress)`: Escape, unless an `input` or `textarea` is its target or it is a repeat. |
+| `KeyPress.kt` | What the Escape policy needs from a key event: the key, the tag name of its target and whether it is a repeat. |
 | `Removable.kt` | Something on the page that can be taken off it: what `removeSplash` looks up. |
 | `Splash.kt` | `removeSplash(id, lookup)`: idempotent removal of the launch splash. |
+| `FullscreenSession.kt` | `FullscreenSession(host)`: `request()`, `exit()`, `hold(onLeft)`, `isActive`. Decides when to ask for fullscreen and whether leaving it was the reader's doing. |
+| `FullscreenHost.kt` | The seam under it: whether fullscreen is supported and allowed now, whether the page is visible, `request`, `exit`, `onChange`, `onPageHidden`. |
+| `InputKind.kt` | What the reader last used, from a pointer event's `pointerType`, and `grantsFullscreen`: a touch only. |
+| `jsMain/DocumentFullscreen.kt` | `FullscreenHost` over `document.documentElement`. |
+| `jsMain/ReducedMotion.kt` | `prefersReducedMotion()`: the browser's `prefers-reduced-motion`. |
 | `jsMain/WindowHistory.kt` | `BrowserHistory` over `window.history` / `window.location`. |
 | `jsMain/EscapeListener.kt` | `installEscapeListener { … }` on `window`; returns a remover. |
 | `jsMain/Splash.kt` | `removeSplashElement()`: `removeSplash` over `document.getElementById`. |
@@ -58,6 +63,13 @@ navigation, `false` for an in-app pop).
   a duplicate.
 - **Escape** is ignored when the event's target is an `input` or a `textarea` (any case). The target is
   what a `window` listener sees, so a control inside a shadow tree counts as its host and Escape is Back.
+  Holding it is one Back: its repeats are ignored.
+- **Fullscreen** is granted only inside a touch (Compose's canvas runs a click handler inside the browser's own
+  `pointerup`, so calling `request()` straight from one is in time) and never asked for with a mouse or a key.
+  Create the one `DocumentFullscreen` before that touch, since it learns the kind of input from `window`'s events.
+  A refusal changes nothing. Leaving by the browser's Back or Escape reaches the last `hold` as `onLeft`; leaving
+  because the app asked, or because the page was hidden, doesn't, even if the browser says so only once the page
+  is visible again. `:common:ui:image-viewer` wraps this for Compose.
 
 ## Module facts
 

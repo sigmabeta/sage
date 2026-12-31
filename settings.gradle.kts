@@ -112,6 +112,7 @@ include(
     ":common:ui:desktop-window",
     ":common:ui:icons-api",
     ":common:ui:icons-real",
+    ":common:ui:image-viewer",
     ":common:ui:keyboard-focus",
     ":common:ui:page-paper",
     ":common:ui:page-strip",

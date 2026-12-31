@@ -142,6 +142,7 @@ internal val DefaultNavigatorSaver: NavigatorSaver<Any> = defaultNavigatorSaver(
 internal fun ShellTabContent(tab: ShellTab) {
     val activeTabNavigator = LocalShellActiveTabNavigator.current
     val navigation = LocalShellNavigator.current
+    val routeReports = LocalShellRouteReports.current
     val screenStates = rememberTabScreenStates()
     val tabSaver = remember(tab, activeTabNavigator) {
         shellTabNavigatorSaver(activeTabNavigator, tab.key)
@@ -166,6 +167,10 @@ internal fun ShellTabContent(tab: ShellTab) {
             DisposableEffect(tab.key, navigator) {
                 activeTabNavigator.register(tab.key, navigator)
                 onDispose { activeTabNavigator.unregister(tab.key, navigator) }
+            }
+            DisposableEffect(tab.key, navigator, navigator.items, routeReports) {
+                routeReports.retainStack(tab.key, navigator.items.mapTo(mutableSetOf()) { it.key })
+                onDispose {}
             }
             // Held here, above the per-screen content, so it stays composed whichever screen is on
             // top; scoped to the root, which never leaves the tab's stack.
