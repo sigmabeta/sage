@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.unit.dp
+import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.ErrorStateListModel
 import net.sigmabeta.sage.ui.composables.EmptyListIndicator
 import net.sigmabeta.sage.ui.pagestrip.DecoderState
@@ -25,6 +26,8 @@ import net.sigmabeta.sage.ui.pagestrip.DecoderState
  * The text comes from the app's string table. In a [ViewerDocumentStrip], put it in a
  * [ViewerPlaceholder].
  *
+ * @param actionSink gets [ViewerAction.ScreenTapped] once for each tap on the page, which brings the app's
+ *   bars back. The buttons don't send it.
  * @param showDebug shows the failure's details, as SAGE's error rows do.
  * @param retryOnPageTap also retries on a tap anywhere on the page. Turn it off when [actions] has a
  *   button: a tap aimed at it as the app's bars hide could land beside it.
@@ -38,6 +41,7 @@ fun BoxScope.ViewerError(
     failed: DecoderState.Failed,
     message: String,
     retryLabel: String,
+    actionSink: ActionSink,
     modifier: Modifier = Modifier,
     showDebug: Boolean = false,
     retryOnPageTap: Boolean = true,
@@ -45,7 +49,11 @@ fun BoxScope.ViewerError(
     actions: @Composable RowScope.(Modifier) -> Unit = {},
 ) {
     val focus = Modifier.focusProperties { canFocus = controlsTakeFocus }
-    val pageTap = if (retryOnPageTap) Modifier.clickable(onClick = failed.retry) else Modifier
+    // It consumes the tap, so a strip this is a placeholder in doesn't send it again.
+    val pageTap = Modifier.clickable {
+        actionSink.sendAction(ViewerAction.ScreenTapped)
+        if (retryOnPageTap) failed.retry()
+    }
     EmptyListIndicator(
         model = ErrorStateListModel(
             failedOperationName = OPERATION_OPEN_DOCUMENT,

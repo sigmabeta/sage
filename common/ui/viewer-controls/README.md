@@ -23,8 +23,8 @@ document comes next and every text are the app's.
 
 ## Behaviour
 
-- **Bars.** They hide 1.5 s after the viewer is shown. A tap on the document shows them for another
-  1.5 s; a tap while they are shown does nothing more. Turns never show them.
+- **Bars.** They hide 1.5 s after the viewer is shown. A tap on the document, or on the error page, shows them
+  for another 1.5 s; a tap while they are shown does nothing more. Turns never show them.
 - **Turn buttons.** They fade 1 s after the bars hide. The bars coming back, a Turn (by button, key or
   pedal) and the end of a zoom show them again. A strip reports its zoom when it is first shown, so on
   opening they fade 1 s after that. A faded button still Turns. A button that can Turn no further is
@@ -77,7 +77,12 @@ ViewerSurface(actionSink = viewModel) {
     val opened = decoder.decoderOrNull
     val paper = LocalPagePaper.current
     if (decoder is DecoderState.Failed) {
-        ViewerError(decoder, message = MyStringId.CANT_OPEN.text(), retryLabel = MyStringId.RETRY.text())
+        ViewerError(
+            failed = decoder,
+            message = MyStringId.CANT_OPEN.text(),
+            retryLabel = MyStringId.RETRY.text(),
+            actionSink = viewModel,
+        )
     } else {
         ViewerPageStrip(
             state = rememberPageStripState(initialPage, onFocusedPageChange),
@@ -111,6 +116,7 @@ ViewerDocumentStrip(
                     failed = state,
                     message = MyStringId.CANT_OPEN.text(),
                     retryLabel = MyStringId.RETRY.text(),
+                    actionSink = viewModel,
                     controlsTakeFocus = false,
                 )
             }

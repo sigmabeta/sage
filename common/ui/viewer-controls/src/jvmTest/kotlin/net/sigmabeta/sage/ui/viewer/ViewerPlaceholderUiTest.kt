@@ -5,14 +5,18 @@ package net.sigmabeta.sage.ui.viewer
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -26,11 +30,15 @@ import kotlin.test.assertTrue
 /** A document of four Pages that fails to open, in a strip of several. */
 class ViewerPlaceholderUiTest {
     /** Shows one [GreyPages] document of a Page either side of the broken one, opened on [page] of [key]. */
-    private fun ComposeUiTest.showBroken(key: String, page: Int, size: DpSize): TestViewer =
-        showViewer(size) { BrokenStrip(it, key, page) }
+    private fun ComposeUiTest.showBroken(
+        key: String,
+        page: Int,
+        size: DpSize,
+        retryOnPageTap: Boolean = true,
+    ): TestViewer = showViewer(size) { BrokenStrip(it, key, page, retryOnPageTap) }
 
     @Composable
-    private fun BoxScope.BrokenStrip(viewer: TestViewer, key: String, page: Int) {
+    private fun BoxScope.BrokenStrip(viewer: TestViewer, key: String, page: Int, retryOnPageTap: Boolean) {
         val strip = rememberDocumentStripState(key, page, onFocusedChange = { _, now -> viewer.focusedPage = now })
         val documents = remember {
             listOf(BEFORE to 1, BROKEN to PAGES, AFTER to 1).mapIndexed { id, (key, pages) ->
@@ -40,14 +48,24 @@ class ViewerPlaceholderUiTest {
         ViewerDocumentStrip(
             state = strip,
             documents = documents,
-            source = { if (it.documentId == 1L) error("broken") else GreyPages(1) },
+            source = {
+                viewer.opens += it.documentId
+                if (it.documentId == BROKEN_ID) error("broken") else GreyPages(1)
+            },
             controls = ViewerControlsState(),
             actionSink = viewer,
             gap = 0.dp,
             placeholder = { broken, state ->
                 if (state is DecoderState.Failed) {
                     ViewerPlaceholder(broken, strip, documents) {
-                        ViewerError(state, MESSAGE, RETRY, controlsTakeFocus = false)
+                        ViewerError(
+                            state,
+                            MESSAGE,
+                            RETRY,
+                            viewer,
+                            retryOnPageTap = retryOnPageTap,
+                            controlsTakeFocus = false,
+                        )
                     }
                 }
             },
@@ -86,7 +104,36 @@ class ViewerPlaceholderUiTest {
         }
     }
 
+    @Test
+    fun `a tap on the error is one tap on the viewer, and retries once if it may`() {
+        for (retryOnPageTap in listOf(true, false)) {
+            runComposeUiTest {
+                val viewer = showBroken(BROKEN, page = 2, size = PORTRAIT, retryOnPageTap)
+                onNodeWithTag(VIEWPORT).performTouchInput { click(Offset(width / 2f, height / 4f)) }
+                // Past the double tap's timeout, when the strip would report a tap of its own.
+                mainClock.advanceTimeBy(TURN_MS)
+                waitForIdle()
+                assertEquals(1, viewer.sent<ViewerAction.ScreenTapped>().size, "retryOnPageTap = $retryOnPageTap")
+                assertEquals(if (retryOnPageTap) 2 else 1, viewer.opens.count { it == BROKEN_ID })
+            }
+        }
+    }
+
+    @Test
+    fun `a swipe that starts on the error moves the strip and is no tap`() = runComposeUiTest {
+        val viewer = showBroken(BROKEN, page = 1, size = PORTRAIT)
+        onNodeWithTag(VIEWPORT).performTouchInput {
+            swipe(center, center - Offset(width * 0.7f, 0f), durationMillis = 300)
+        }
+        mainClock.advanceTimeBy(TURN_MS)
+        waitForIdle()
+        assertEquals(2, viewer.focusedPage)
+        assertTrue(viewer.sent<ViewerAction.ScreenTapped>().isEmpty())
+        assertEquals(1, viewer.opens.count { it == BROKEN_ID })
+    }
+
     private companion object {
+        const val BROKEN_ID = 1L
         const val BEFORE = "before"
         const val BROKEN = "broken"
         const val AFTER = "after"

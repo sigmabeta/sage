@@ -5,7 +5,7 @@ import net.sigmabeta.sage.ui.pagestrip.TurnDirection
 
 /** What the reader did in the viewer, as its composables send it. Pass each to [ViewerControls.handleAction]. */
 sealed class ViewerAction : SageAction() {
-    /** Tapped the document, away from the Turn buttons. */
+    /** Tapped the document, or the page of a [ViewerError], away from any button. */
     data object ScreenTapped : ViewerAction()
 
     /** Tapped the Turn button for [direction]; the strip Turns by itself. */

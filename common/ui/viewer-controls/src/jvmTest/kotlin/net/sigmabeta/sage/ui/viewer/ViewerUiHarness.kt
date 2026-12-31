@@ -51,6 +51,9 @@ internal class TestViewer : ActionSink {
     val actions = mutableListOf<SageAction>()
     var focusedPage = 0
 
+    /** The ids of the documents a test's source was asked to open, in order. */
+    val opens = mutableListOf<Long>()
+
     val controls = ViewerControls(
         scope = CoroutineScope(dispatcher),
         dispatchers = SageDispatchers(dispatcher, dispatcher, dispatcher, dispatcher),

@@ -16,6 +16,8 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import net.sigmabeta.sage.ui.pagestrip.DecoderState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ViewerErrorUiTest {
     private var retries = 0
@@ -23,7 +25,7 @@ class ViewerErrorUiTest {
 
     @Test
     fun `the error shows the app's text and retries from the button or the page`() = runComposeUiTest {
-        showViewer { ViewerError(failed, message = "Kaputt", retryLabel = "Nochmal") }
+        showViewer { ViewerError(failed, message = "Kaputt", retryLabel = "Nochmal", actionSink = it) }
 
         onNodeWithText("Kaputt").assertIsDisplayed()
         onNodeWithText("Nochmal").performClick()
@@ -33,10 +35,10 @@ class ViewerErrorUiTest {
     }
 
     @Test
-    fun `an app's own button joins Retry and the page itself can be left inert`() = runComposeUiTest {
+    fun `an app's own button joins Retry and a tap on the page need not retry`() = runComposeUiTest {
         var skips = 0
-        showViewer {
-            ViewerError(failed, message = "Kaputt", retryLabel = "Nochmal", retryOnPageTap = false) { focus ->
+        showViewer { viewer ->
+            ViewerError(failed, "Kaputt", "Nochmal", viewer, retryOnPageTap = false) { focus ->
                 Button(onClick = { skips++ }, modifier = focus) { Text("Weiter") }
             }
         }
@@ -46,6 +48,25 @@ class ViewerErrorUiTest {
         onNodeWithText("Weiter").performClick()
         assertEquals(1, skips)
         onNodeWithText("Nochmal").performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test
+    fun `a tap on the error page brings the bars back, whether or not it retries`() {
+        for (retryOnPageTap in listOf(true, false)) {
+            runComposeUiTest {
+                val viewer = showViewer {
+                    ViewerError(failed, "Kaputt", "Nochmal", it, retryOnPageTap = retryOnPageTap)
+                }
+                viewer.pass(this, 1_501)
+                assertFalse(viewer.bars.visible.value)
+
+                onNodeWithTag(VIEWPORT).performTouchInput { click(Offset(5f, height / 2f)) }
+                waitForIdle()
+                assertTrue(viewer.bars.visible.value, "retryOnPageTap = $retryOnPageTap")
+                assertEquals(1, viewer.sent<ViewerAction.ScreenTapped>().size)
+            }
+        }
         assertEquals(1, retries)
     }
 }
