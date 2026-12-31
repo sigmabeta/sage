@@ -31,11 +31,20 @@ import net.sigmabeta.sage.ui.composables.utils.outerFocusPadding
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
+import net.sigmabeta.sage.components.RowImageShape
 import net.sigmabeta.sage.components.SearchResultListModel
 import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.images.ArtworkCorner
 import net.sigmabeta.sage.ui.Icon
 
+/**
+ * Renderer for an [ImageNameCaptionListModel]: a round image, or a page with a shadow for [RowImageShape.PAGE], then
+ * the name over the caption.
+ *
+ * A page row is at least 80 dp tall with a 48 by 64 dp page, or 96 dp with a 60 by 80 dp page when the row is 600 dp
+ * or wider inside its margins. When the row is active the page's shadow rises to 8 dp in `primary`, which reaches
+ * past the row: a list needs its margins as content padding, or the outermost shadows are cut.
+ */
 @Composable
 fun ImageNameCaptionListItem(
     model: ImageNameCaptionListModel,
@@ -43,6 +52,11 @@ fun ImageNameCaptionListItem(
     modifier: Modifier,
     padding: PaddingValues,
 ) {
+    if (model.imageShape == RowImageShape.PAGE) {
+        PageNameCaptionListItem(model, actionSink, modifier, padding)
+        return
+    }
+
     ImageNameCaptionListItem(
         model.name,
         model.caption,

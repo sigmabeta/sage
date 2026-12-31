@@ -20,6 +20,9 @@ internal val FORM_ROW_VERTICAL_PADDING = 8.dp
 internal val LABELED_ROW_SPACING = 8.dp
 internal val LOADING_PILL_HEIGHT = 14.dp
 
+/** The width, inside its margins, at and above which a row that adapts to its own width uses its wide layout. */
+internal val WIDE_ROW_MIN_WIDTH = 600.dp
+
 /** At most this share of a row's width goes to its value, so the name and caption keep theirs. */
 internal const val ROW_VALUE_MAX_WIDTH_FRACTION = 0.45f
 
