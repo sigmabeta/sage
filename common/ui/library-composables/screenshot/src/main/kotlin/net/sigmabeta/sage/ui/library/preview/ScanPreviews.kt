@@ -20,10 +20,13 @@ import net.sigmabeta.sage.library.screens.ScanCardStatus
 import net.sigmabeta.sage.library.screens.ScanStatusCardListModel
 import net.sigmabeta.sage.library.screens.ScanStatusDetail
 import net.sigmabeta.sage.library.screens.ScanStatusState
+import net.sigmabeta.sage.library.screens.stringId
 import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.testing.screenshot.DevicePreviews
 import net.sigmabeta.sage.testing.screenshot.ScreenPreview
 import net.sigmabeta.sage.ui.Icon
+import net.sigmabeta.sage.ui.SageLibraryStringId
+import net.sigmabeta.sage.ui.SageStringId
 import net.sigmabeta.sage.ui.composables.Content
 
 @DevicePreviews
@@ -53,11 +56,14 @@ internal fun ScanStatusFailed(
 internal fun ScanCardScanning(darkTheme: Boolean = isSystemInDarkTheme()) = ScanCard(
     ScanStatusCardListModel(
         status = ScanCardStatus.SCANNING,
-        statusLabel = "Library Scan Scanning",
+        statusLabel = cardTitle(SageLibraryStringId.SCAN_CARD_SCANNING),
         currentFolder = "Atlases",
         currentFile = "europe.pdf",
         detail = ScanStatusDetail.Rows(
-            persistentListOf(change(2L, "Atlas of Europe", "Added"), change(1L, "Atlas of Asia", "Updated")),
+            persistentListOf(
+                change(2L, "Atlas of Europe", LibraryScanChangeKind.ADDED),
+                change(1L, "Atlas of Asia", LibraryScanChangeKind.UPDATED),
+            ),
         ),
     ),
     darkTheme,
@@ -68,10 +74,14 @@ internal fun ScanCardScanning(darkTheme: Boolean = isSystemInDarkTheme()) = Scan
 internal fun ScanCardComplete(darkTheme: Boolean = isSystemInDarkTheme()) = ScanCard(
     ScanStatusCardListModel(
         status = ScanCardStatus.COMPLETE,
-        statusLabel = "Library Scan Complete",
+        statusLabel = cardTitle(SageLibraryStringId.SCAN_CARD_COMPLETE),
         currentFile = null,
         detail = ScanStatusDetail.Rows(
-            persistentListOf(count("Elapsed (seconds)", "7"), count("Books found", "3"), count("Pages found", "42")),
+            persistentListOf(
+                count(SageLibraryStringId.SCAN_STATUS_LABEL_ELAPSED, "7"),
+                count(BookStringId.BOOKS_FOUND, "3"),
+                count(BookStringId.PAGES_FOUND, "42"),
+            ),
         ),
     ),
     darkTheme,
@@ -82,9 +92,11 @@ internal fun ScanCardComplete(darkTheme: Boolean = isSystemInDarkTheme()) = Scan
 internal fun ScanCardFailed(darkTheme: Boolean = isSystemInDarkTheme()) = ScanCard(
     ScanStatusCardListModel(
         status = ScanCardStatus.FAILED,
-        statusLabel = "Library Scan Failed",
+        statusLabel = cardTitle(SageLibraryStringId.SCAN_CARD_FAILED),
         currentFile = null,
-        detail = ScanStatusDetail.Error("The scan failed while reading /home/user/Books/Atlases/europe.pdf."),
+        detail = ScanStatusDetail.Error(
+            bookStrings.getStringOneArg(SageLibraryStringId.SCAN_CARD_ERROR, BROKEN_FILE),
+        ),
     ),
     darkTheme,
 )
@@ -97,17 +109,22 @@ private fun ScanCard(card: ScanStatusCardListModel, darkTheme: Boolean) = Screen
     card.Content(sink = { }, debug = false, mod = Modifier, pad = PaddingValues(horizontal = 16.dp))
 }
 
-private fun change(id: Long, name: String, caption: String) = ImageNameCaptionListModel(
+private const val BROKEN_FILE = "/home/user/Books/Atlases/europe.pdf"
+
+private fun cardTitle(status: SageLibraryStringId) =
+    bookStrings.getStringOneArg(SageLibraryStringId.SCAN_CARD_TITLE, bookStrings.getString(status))
+
+private fun change(id: Long, name: String, kind: LibraryScanChangeKind) = ImageNameCaptionListModel(
     dataId = id,
     name = name,
-    caption = caption,
+    caption = bookStrings.getString(kind.stringId()),
     sourceInfo = SourceInfo(info = null),
     imagePlaceholder = Icon.Description,
     clickAction = SageAction.Noop,
 )
 
-private fun count(label: String, value: String) =
-    LabelValueListModel(label = label, value = value, clickAction = SageAction.Noop)
+private fun count(label: SageStringId, value: String) =
+    LabelValueListModel(label = bookStrings.getString(label), value = value, clickAction = SageAction.Noop)
 
 private val scanningProgress = LibraryScanProgress(
     phase = LibraryScanPhase.SCANNING,
@@ -127,5 +144,5 @@ private val scanningProgress = LibraryScanProgress(
 
 private val failedProgress = scanningProgress.copy(
     phase = LibraryScanPhase.FAILED,
-    failure = LibraryScanFailure.AtPath("/home/user/Books/Atlases/europe.pdf"),
+    failure = LibraryScanFailure.AtPath(BROKEN_FILE),
 )
