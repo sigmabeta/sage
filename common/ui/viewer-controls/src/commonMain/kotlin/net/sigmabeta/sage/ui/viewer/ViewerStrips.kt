@@ -26,6 +26,8 @@ import net.sigmabeta.sage.ui.pagestrip.TurnDirection
  *
  * Its taps, Turns and zooms go to [actionSink] as [ViewerAction]s; [controls] says what to draw.
  *
+ * @param decoder must supply its own paper, as `PagePaperDecoder` from `:common:ui:page-paper` does. The
+ *   strip draws nothing behind its Pages, so ink on a transparent Page would be black on black.
  * @param modifier for the strip alone, not the buttons.
  * @param scrollFreelyInPortrait scrolls freely where the strip would otherwise go one Page per swipe.
  */
@@ -63,6 +65,10 @@ fun BoxScope.ViewerPageStrip(
  * Several documents in a [DocumentStrip] that fills the viewer, with the Turn buttons over it. Apart
  * from what a [DocumentStrip] takes, it is as [ViewerPageStrip]. A [placeholder] for a document that
  * failed to open can be a [ViewerError].
+ *
+ * @param source its decoders must supply their own paper, as those of `PagePaperSource` from
+ *   `:common:ui:page-paper` do. The strip draws nothing behind its Pages, so ink on a transparent Page
+ *   would be black on black.
  */
 @Composable
 fun BoxScope.ViewerDocumentStrip(

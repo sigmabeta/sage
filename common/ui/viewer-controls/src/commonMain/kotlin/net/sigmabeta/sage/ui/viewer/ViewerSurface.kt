@@ -21,6 +21,10 @@ import net.sigmabeta.sage.ui.pagestrip.TurnDirection
  * The viewer's black, full-size background, with its keys. Put a [ViewerPageStrip], a
  * [ViewerDocumentStrip] or a [ViewerError] in it, and anything the app draws over them.
  *
+ * A strip's decoder must supply its own paper. SAGE's PDF decoders leave the paper of a typeset Page
+ * transparent, so without it black ink is drawn on this black: wrap them with `PagePaperDecoder` or
+ * `PagePaperSource` from `:common:ui:page-paper`.
+ *
  * The Turn keys (Left/Right and PageUp/PageDown, which page-turning pedals send) reach [actionSink] as
  * [ViewerAction.TurnKeyPressed] and go on to the strip, which Turns. Back and Escape are sent as
  * [SageAction.DeviceBack].

@@ -178,7 +178,7 @@ private class GreyPages(override val pageCount: Int) : DocumentRegionDecoder {
     }
 }
 
-private fun config(id: Int) =
+internal fun config(id: Int) =
     PdfConfigById(documentId = id.toLong(), pageNumber = null, isAltSelected = false, pdfSize = PdfSize.FILL)
 
 internal const val VIEWPORT = "viewport"

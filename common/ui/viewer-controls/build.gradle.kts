@@ -34,9 +34,16 @@ kotlin {
                 implementation(libs.kotlinx.coroutines.test)
             }
         }
+        named("jvmTest") {
+            dependencies {
+                // ViewerPaperUiTest lays Pages on paper, as an app does.
+                implementation(projects.common.ui.pagePaper)
+            }
+        }
         // The device tests compile jvmTest's sources too.
         named("androidDeviceTest") {
             dependencies {
+                implementation(projects.common.ui.pagePaper)
                 implementation(libs.kotlinx.coroutines.test)
                 // HideSystemBarsDeviceTest reads the bars of its Activity's window.
                 implementation(libs.androidx.activity.compose)

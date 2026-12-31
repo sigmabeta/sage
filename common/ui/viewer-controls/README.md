@@ -73,12 +73,14 @@ ViewerChrome(visible = barsVisible)
 
 ViewerSurface(actionSink = viewModel) {
     val decoder = rememberDocumentRegionDecoder(source, config)
+    val opened = decoder.decoderOrNull
+    val paper = LocalPagePaper.current
     if (decoder is DecoderState.Failed) {
         ViewerError(decoder, message = MyStringId.CANT_OPEN.text(), retryLabel = MyStringId.RETRY.text())
     } else {
         ViewerPageStrip(
             state = rememberPageStripState(initialPage, onFocusedPageChange),
-            decoder = decoder.decoderOrNull,
+            decoder = remember(opened, paper) { opened?.let { PagePaperDecoder(it, paper) } },
             controls = controlsState,
             actionSink = viewModel,
             scrollFreelyInPortrait = state.scrollFreely,
@@ -92,6 +94,21 @@ ViewerSurface(actionSink = viewModel) {
 }
 ```
 
+Several documents, in place of the `ViewerPageStrip`:
+
+```kotlin
+ViewerDocumentStrip(
+    state = strip,
+    documents = documents,
+    source = remember(source, paper) { PagePaperSource(source, paper) },
+    controls = controlsState,
+    actionSink = viewModel,
+)
+```
+
+- **The decoder supplies the paper.** The surface is black, the strips draw nothing behind a Page, and SAGE's PDF
+  decoders leave the paper of a typeset Page transparent. Given one of those directly, a strip shows black ink on
+  black. `PagePaperDecoder` and `PagePaperSource` come from `:common:ui:page-paper`, which the app adds itself.
 - Send `SageAction.Resume` and `Pause` with `ScreenLifecycleEffect` from `:common:ui:voyager`.
 - An app whose navigation already answers `ShowUiChrome` and `HideUiChrome` with `SystemBarsBecameShown`
   and `SystemBarsBecameHidden` keeps doing so, and doesn't need `UiChromeVisibility`.
@@ -112,7 +129,8 @@ ViewerSurface(actionSink = viewModel) {
 - **Tests:** in `commonTest`, on virtual time, `ViewerBarsTest`, `ViewerButtonsTest` and
   `ViewerScreenOnTest` pin the rules of `ViewerControls`. In `jvmTest` (mirrored to
   `androidDeviceTest`), `ViewerStripControlsUiTest` runs each spec over both strips, `ViewerErrorUiTest`
-  covers the error page and `ViewerChromeUiTest` the bars of the real `SageTabShell`. Android's system
+  covers the error page, `ViewerPaperUiTest` checks that the ink of a transparent Page is legible on the
+  surface through `:common:ui:page-paper` (a test-only dependency), and `ViewerChromeUiTest` the bars of the real `SageTabShell`. Android's system
   bars come back only when the last viewer in the window that hides them has gone: `HideRequestsTest`
   (`commonTest`) pins the counting, and `HideSystemBarsDeviceTest` (`androidDeviceTest`) checks two
   overlapping viewers on a real window. The gate only compiles the device test; run it on a connected
