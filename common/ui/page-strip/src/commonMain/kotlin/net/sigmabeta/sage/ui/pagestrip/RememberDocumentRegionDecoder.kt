@@ -13,11 +13,11 @@ import net.sigmabeta.sage.pdf.DocumentRegionDecoderSource
 import net.sigmabeta.sage.pdf.PdfConfigById
 
 /**
- * Opens the whole document [config] addresses through [source], for a [PageStrip], and closes it
+ * Opens the document [config] addresses through [source], for a [PageStrip], and closes it
  * when [source] or [config] changes or the caller leaves the composition. A [DecoderState.Failed]
  * can be retried.
  *
- * @param config addresses the whole document, so its `pageNumber` must be null.
+ * @param config addresses the whole document, or a `pageRange` of it, so its `pageNumber` must be null.
  */
 @Composable
 fun rememberDocumentRegionDecoder(

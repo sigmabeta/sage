@@ -3,7 +3,8 @@ package net.sigmabeta.sage.pdf
 import okio.Path
 
 /**
- * Opens a [DocumentRegionDecoder] for a whole PDF, which [fileSource] finds. The platform subclasses
+ * Opens a [DocumentRegionDecoder] for a PDF, or for the [PdfConfigById.pageRange] of one, which
+ * [fileSource] finds. The platform subclasses
  * (`PdfRendererDocumentRegionDecoderFactory` on Android, `PdfBoxDocumentRegionDecoderFactory` on
  * desktop) supply the renderer; callers only use [open].
  *
@@ -22,10 +23,11 @@ abstract class DocumentRegionDecoderFactory(
         require(config.pageNumber == null) {
             "A document decoder shows every page; pageNumber must be null, was ${config.pageNumber}."
         }
-        return openFile(fileSource.getPdf(config).path, scale)
+        return openFile(fileSource.getPdf(config).path, scale, config.pageRange)
     }
 
-    protected abstract suspend fun openFile(path: Path, scale: Float): DocumentRegionDecoder
+    /** Opens [pageRange] of the PDF at [path], or all of it when null, and leaves no file open if that fails. */
+    protected abstract suspend fun openFile(path: Path, scale: Float, pageRange: PdfPageRange?): DocumentRegionDecoder
 
     companion object {
         const val DEFAULT_SCALE = 4f
