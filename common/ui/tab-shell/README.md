@@ -381,8 +381,10 @@ Back still leaves.
   and is saved and restored with the shell. The reported screen must therefore be as saveable as the
   screens on the stack. It is forgotten when the screen leaves the stack.
 - **Coming back.** `navigateTo` and browser Back and Forward match an entry by the route it has now, so the
-  address a screen reported returns to that screen with its state. When two entries share one address,
-  moving between their history entries leaves the upper one.
+  address a screen reported returns to that screen with its state. When a screen reports the address of one
+  below it, Back from the upper one leaves it. **Limit:** the shell knows a history entry only by its
+  address. A jump of several entries, from another screen above both, shows the topmost screen with that
+  address, which may not be the one whose entry was jumped to.
 - **The original address.** A target equal to the screen as it was opened, when no entry has that route now,
   returns to it too, as it is: still showing what it reported. The address then follows the screen, so an
   entry with the original address is rewritten. (A fresh copy would have the same key, and so the same saved

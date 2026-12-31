@@ -82,6 +82,23 @@ private data class FilteredHome(val filter: String) : Screen {
     override fun Content() = FilterContent(key, "root", filter) { it?.let(::FilteredHome) ?: FilterRoot }
 }
 
+/** Reports its route only while it is filtered: `/tab/some/name` and `/tab/some/name?x=filter`. */
+private data class SometimesReports(val name: String, val filter: String? = null) : Screen {
+    override val key: String get() = "some/$name/$filter"
+
+    @Composable
+    override fun Content() {
+        var chosen by rememberSaveable { mutableStateOf(filter) }
+        val viewModel = viewModel { FilterViewModel() }
+        DisposableEffect(viewModel) {
+            shownFilters[key] = ShownFilter(viewModel) { chosen = it }
+            onDispose { shownFilters -= key }
+        }
+        chosen?.let { ReportShellRoute(SometimesReports(name, it)) }
+        Text("$name chosen=$chosen")
+    }
+}
+
 /** Reports nothing. */
 private data class Plain(val name: String) : Screen {
     override val key: String get() = "plain/$name"
@@ -103,6 +120,7 @@ private val reportTabs = listOf(
 
 private fun encodeReport(target: ShellTarget): String = "/${target.tabKey}" + when (val screen = target.screen) {
     is FilterList -> "/list/${screen.name}" + screen.filter?.let { "?x=$it" }.orEmpty()
+    is SometimesReports -> "/some/${screen.name}" + screen.filter?.let { "?x=$it" }.orEmpty()
     is FilteredHome -> "?x=${screen.filter}"
     is Plain -> "/plain/${screen.name}"
     else -> ""
@@ -114,6 +132,7 @@ private fun decodeReport(location: String): ShellTarget? {
     val tabKey = parts.firstOrNull() ?: return null
     val screen = when (parts.getOrNull(1)) {
         "list" -> FilterList(parts[2], filter)
+        "some" -> SometimesReports(parts[2], filter)
         "plain" -> Plain(parts[2])
         else -> filter?.let(::FilteredHome)
     }
@@ -615,6 +634,8 @@ class SageTabShellRouteReportTest {
         runOnIdle {
             assertNotSame(old.viewModel, shownFilters.getValue(LIST_A).viewModel)
             assertEquals(ShellTarget("home", FilterList("a")), harness.navigator.route)
+            // The new screen's own report hides an old one a moment later; this was read before it.
+            assertEquals(ShellTarget("home", FilterList("a")), harness.routes.last())
         }
     }
 
@@ -630,6 +651,32 @@ class SageTabShellRouteReportTest {
 
         onNodeWithText("a filter=null").assertIsDisplayed()
         assertEquals("/home/list/a", harness.history.current.url)
+        assertEquals(ShellTarget("home", FilterList("a")), harness.routes.last())
+    }
+
+    @Test
+    fun `a screen that reports only sometimes reopens without its old report`() = runComposeUiTest {
+        val harness = setup("/home")
+        val screen = SometimesReports("a")
+        fun assertOriginal() {
+            onNodeWithText("a chosen=null").assertIsDisplayed()
+            assertEquals("/home/some/a", harness.history.current.url)
+            runOnIdle { assertEquals(ShellTarget("home", screen), harness.navigator.route) }
+            assertEquals(ShellTarget("home", screen), harness.routes.last())
+        }
+        act { harness.navigator.push(screen) }
+        filter(screen.key, "1")
+        assertEquals("/home/some/a?x=1", harness.history.current.url)
+
+        back(harness)
+        act { harness.navigator.push(screen) }
+        assertOriginal()
+
+        filter(screen.key, "1")
+        navItem("Other tab").performClick()
+        settle()
+        act { harness.navigator.navigateTo(ShellTarget("home", screen)) }
+        assertOriginal()
     }
 
     @Test

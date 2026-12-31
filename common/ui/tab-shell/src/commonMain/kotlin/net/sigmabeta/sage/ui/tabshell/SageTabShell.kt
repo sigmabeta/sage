@@ -543,11 +543,13 @@ private class DefaultShellNavigator(
      */
     private fun showOnStack(navigator: Navigator, next: PendingNavigation) {
         val isFromBrowser = next.origin != NavigationOrigin.App
-        if (next.target == null && !isFromBrowser) {
+        val tab = tabFor(next.tabKey) ?: currentTab
+        // Only a screen that reported the root's address can be meant instead of the root itself.
+        val mayMeanEntry = isFromBrowser && navigator.items.any { routeReports.hasReport(tab.key, it) }
+        if (next.target == null && !mayMeanEntry) {
             navigator.popAll()
             return
         }
-        val tab = tabFor(next.tabKey) ?: currentTab
         val leaveTop = next.origin == NavigationOrigin.SameTabEntry
         val entry = routeReports.entryFor(tab, navigator.items, next.target, leaveTop)
         if (entry == null) {

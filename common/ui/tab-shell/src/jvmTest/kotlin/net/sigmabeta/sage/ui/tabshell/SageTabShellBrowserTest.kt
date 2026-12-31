@@ -518,6 +518,24 @@ class SageTabShellBrowserTest {
         }
 
     @Test
+    fun `popstate to a tab root's entry pops to the root although the root screen was pushed again`() =
+        runComposeUiTest {
+            val harness = setupBrowser("/b")
+            runOnIdle { harness.navigator!!.push(BrowserDeep) }
+            settle()
+            runOnIdle { harness.navigator!!.push(BrowserBRoot) }
+            settle()
+            assertEquals(listOf("/b", "/b/deep", "/b"), harness.history.entries.map { it.url })
+            runOnIdle { assertTrue(harness.navigator!!.canPop) }
+
+            runOnIdle { harness.history.traverseTo(0) }
+            settle()
+
+            onNodeWithText("B root").assertIsDisplayed()
+            runOnIdle { assertFalse(harness.navigator!!.canPop) }
+        }
+
+    @Test
     fun `Back at the home root calls onOuterBack without asking the browser when depth is zero`() =
         runComposeUiTest {
             val harness = setupBrowser("/a")
