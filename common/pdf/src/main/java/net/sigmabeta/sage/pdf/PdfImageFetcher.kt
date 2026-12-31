@@ -21,6 +21,7 @@ class PdfImageFetcher(
         val maxWidth = requireNotNull(data.maxWidth) { "PDFs must have a width specified." }
         val maxHeight = requireNotNull(data.maxHeight) { "PDFs must have a height specified." }
         val pageNumber = requireNotNull(data.pageNumber) { "PDFs must have a page number specified." }
+        require(data.pageRange == null) { "An image shows one page of the file; pageRange must be null." }
 
         val pdfFile = fileSource.getPdf(data)
 

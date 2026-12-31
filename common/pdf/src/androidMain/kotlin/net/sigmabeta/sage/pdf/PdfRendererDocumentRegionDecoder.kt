@@ -22,9 +22,9 @@ class PdfRendererDocumentRegionDecoderFactory(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val trace: PdfRenderTrace = PdfRenderTrace.None,
 ) : DocumentRegionDecoderFactory(fileSource, scale) {
-    override suspend fun openFile(path: Path, scale: Float): DocumentRegionDecoder =
+    override suspend fun openFile(path: Path, scale: Float, pageRange: PdfPageRange?): DocumentRegionDecoder =
         // A decoder opened as the caller is cancelled is closed, not lost.
-        openOn(dispatcher) { PdfRendererDocumentRegionDecoder.open(path, scale, dispatcher, trace) }
+        openOn(dispatcher) { PdfRendererDocumentRegionDecoder.open(path, scale, pageRange, dispatcher, trace) }
 }
 
 internal class PdfRendererDocumentRegionDecoder private constructor(
@@ -67,7 +67,7 @@ internal class PdfRendererDocumentRegionDecoder private constructor(
                                 geometry.pageOffsetY(region, sampleSize),
                             )
                         }
-                        renderer.openPage(page).use {
+                        renderer.openPage(geometry.filePage(page)).use {
                             it.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                         }
                     }
@@ -86,6 +86,7 @@ internal class PdfRendererDocumentRegionDecoder private constructor(
         fun open(
             path: Path,
             scale: Float,
+            pageRange: PdfPageRange?,
             dispatcher: CoroutineDispatcher,
             trace: PdfRenderTrace,
         ): PdfRendererDocumentRegionDecoder {
@@ -93,7 +94,7 @@ internal class PdfRendererDocumentRegionDecoder private constructor(
             var renderer: PdfRenderer? = null
             try {
                 renderer = PdfRenderer(descriptor)
-                val geometry = renderer.pageGeometry(scale)
+                val geometry = renderer.pageGeometry(scale, pageRange)
                 return PdfRendererDocumentRegionDecoder(
                     descriptor,
                     renderer,
@@ -109,11 +110,11 @@ internal class PdfRendererDocumentRegionDecoder private constructor(
             }
         }
 
-        private fun PdfRenderer.pageGeometry(scale: Float): StripGeometry {
-            require(pageCount > 0) { NO_PAGES }
-            val (widthPts, heightPts) = openPage(0).use { it.width to it.height }
+        private fun PdfRenderer.pageGeometry(scale: Float, pageRange: PdfPageRange?): StripGeometry {
+            val filePages = pageRange.pagesOf(pageCount)
+            val (widthPts, heightPts) = openPage(filePages.first).use { it.width to it.height }
             return StripGeometry(
-                pageCount = pageCount,
+                filePages = filePages,
                 pageWidth = (widthPts * scale).roundToInt(),
                 pageHeight = (heightPts * scale).roundToInt(),
             )

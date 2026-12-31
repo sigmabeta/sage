@@ -67,6 +67,15 @@ class PdfImageFetcherTest {
         }
     }
 
+    /** Its page number would be ambiguous: counted from the file's first Page, or from the range's. */
+    @Test
+    fun configWithARangeIsRejected() = runTest {
+        assertFailsWith<IllegalArgumentException> {
+            fetcher({ PdfFile("/a.pdf".toPath(), fromNetwork = false) }, config.copy(pageRange = PdfPageRange(2, 3)))
+                .fetch()
+        }
+    }
+
     @Test
     fun factoryBuildsAFetcherOverItsSource() = runTest {
         val factory = PdfImageFetcher.Factory({ PdfFile("/f.pdf".toPath(), fromNetwork = true) }, FileSystem.SYSTEM)

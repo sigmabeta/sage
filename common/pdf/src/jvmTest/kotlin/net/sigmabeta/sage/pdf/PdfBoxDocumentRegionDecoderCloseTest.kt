@@ -36,6 +36,7 @@ class PdfBoxDocumentRegionDecoderCloseTest {
         val decoder = PdfBoxDocumentRegionDecoder.open(
             path = onePagePdf().toOkioPath(),
             scale = 1f,
+            pageRange = null,
             dispatcher = Dispatchers.IO,
             beforeRender = {
                 rendering.countDown()
@@ -59,6 +60,7 @@ class PdfBoxDocumentRegionDecoderCloseTest {
         val decoder = PdfBoxDocumentRegionDecoder.open(
             path = onePagePdf().toOkioPath(),
             scale = 1f,
+            pageRange = null,
             dispatcher = Dispatchers.IO,
         )
 

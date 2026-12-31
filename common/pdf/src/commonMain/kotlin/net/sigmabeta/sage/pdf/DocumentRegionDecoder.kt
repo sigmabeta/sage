@@ -5,8 +5,9 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 
 /**
- * Every Page of one PDF laid side by side, with no gaps, as a single virtual image that can be decoded
- * one region at a time. A zoomable viewer asks for the tiles it needs and never holds the whole strip.
+ * Every Page of one document (a PDF, or a [PdfPageRange] of one) laid side by side, with no gaps, as a
+ * single virtual image that can be decoded one region at a time. A zoomable viewer asks for the tiles
+ * it needs and never holds the whole strip.
  *
  * All Pages share the size of the first one, so [imageSize] is `pageCount * pageWidth` by `pageHeight`.
  * The virtual image is measured in pixels at the factory's scale (PDF points times the scale).
