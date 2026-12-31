@@ -112,5 +112,8 @@ ViewerSurface(actionSink = viewModel) {
 - **Tests:** in `commonTest`, on virtual time, `ViewerBarsTest`, `ViewerButtonsTest` and
   `ViewerScreenOnTest` pin the rules of `ViewerControls`. In `jvmTest` (mirrored to
   `androidDeviceTest`), `ViewerStripControlsUiTest` runs each spec over both strips, `ViewerErrorUiTest`
-  covers the error page and `ViewerChromeUiTest` the bars of the real `SageTabShell`. Hiding Android's
-  system bars has no test.
+  covers the error page and `ViewerChromeUiTest` the bars of the real `SageTabShell`. Android's system
+  bars come back only when the last viewer in the window that hides them has gone: `HideRequestsTest`
+  (`commonTest`) pins the counting, and `HideSystemBarsDeviceTest` (`androidDeviceTest`) checks two
+  overlapping viewers on a real window. The gate only compiles the device test; run it on a connected
+  device with `./gradlew :common:ui:viewer-controls:connectedAndroidDeviceTest`.

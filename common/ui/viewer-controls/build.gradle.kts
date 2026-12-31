@@ -38,6 +38,9 @@ kotlin {
         named("androidDeviceTest") {
             dependencies {
                 implementation(libs.kotlinx.coroutines.test)
+                // HideSystemBarsDeviceTest reads the bars of its Activity's window.
+                implementation(libs.androidx.activity.compose)
+                implementation(libs.androidx.core.ktx)
             }
         }
     }
