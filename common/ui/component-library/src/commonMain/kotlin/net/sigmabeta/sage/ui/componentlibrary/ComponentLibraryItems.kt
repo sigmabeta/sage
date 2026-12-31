@@ -26,6 +26,9 @@ import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.IconNameCaptionListModel
 import net.sigmabeta.sage.components.IconNameListModel
 import net.sigmabeta.sage.components.IconNameValueListModel
+import net.sigmabeta.sage.components.ImageCardLabel
+import net.sigmabeta.sage.components.ImageCardListModel
+import net.sigmabeta.sage.components.LabelTone
 import net.sigmabeta.sage.components.RowGlyph
 import net.sigmabeta.sage.components.RowImageShape
 import net.sigmabeta.sage.components.StatusTone
@@ -237,6 +240,47 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
             caption = content.caption(7),
             sourceInfo = SourceInfo("$IMAGE_SEED/sr/17"),
             imagePlaceholder = Icon.Person,
+            clickAction = SageAction.Noop,
+        ),
+    )
+
+    add(SectionHeaderListModel("ImageCard"))
+    add(
+        ImageCardListModel(
+            dataId = id(62),
+            name = content.title(0),
+            sourceInfo = SourceInfo("$IMAGE_SEED/card/0"),
+            imagePlaceholder = Icon.Album,
+            aspectRatio = 0.5625f,
+            clickAction = SageAction.Noop,
+            caption = content.caption(0),
+            labels = persistentListOf(
+                ImageCardLabel("Changed", LabelTone.HIGHLIGHT),
+                ImageCardLabel("Phone size", LabelTone.NOTICE),
+                ImageCardLabel("93% of Real size", LabelTone.NEUTRAL),
+            ),
+        ),
+    )
+    add(
+        ImageCardListModel(
+            dataId = id(63),
+            name = content.title(1),
+            sourceInfo = SourceInfo("$IMAGE_SEED/card/1"),
+            imagePlaceholder = Icon.Album,
+            aspectRatio = 1f,
+            clickAction = SageAction.Noop,
+            caption = content.caption(1),
+            pictureWidthDp = 64f,
+            onPanel = true,
+        ),
+    )
+    add(
+        ImageCardListModel(
+            dataId = id(64),
+            name = content.title(2),
+            sourceInfo = SourceInfo("$IMAGE_SEED/card/2"),
+            imagePlaceholder = Icon.Album,
+            aspectRatio = 1f,
             clickAction = SageAction.Noop,
         ),
     )

@@ -54,7 +54,7 @@ class ItemListTest {
 | --- | --- |
 | `runSageUiTest(config, create, block)` | Hosts the content, runs the block, writes artifacts on failure, then clears the ViewModels. |
 | `SageUiTest` | Base of an app's DSL. `Content()`, `hatchet`, optional `viewModelFactory` and `onHosted()` (after the content is idle, before the block). `compose` and `pauseForObservation()` are for the app's own verbs. |
-| Verbs that act | `click`, `clickTag`, `clickItem<T>`, `clickCta`/`GridImage`/`IconNameCaptionItem`/`NameCaptionValueItem`/`WideItem`, `scrollToTag`, `scrollToItem<T>` |
+| Verbs that act | `click`, `clickTag`, `clickItem<T>`, `clickCta`/`GridImage`/`ImageCard`/`IconNameCaptionItem`/`NameCaptionValueItem`/`WideItem`, `scrollToTag`, `scrollToItem<T>` |
 | Verbs that wait | `waitForContent`, `waitForContentGone` (10 s) |
 | Verbs that assert | `assertTitle`, `assertDisplayed`, `assertSectionHeader`, `assertContentDescription`, `assertTextInRow`, `assertTextNotInRow`, `assertItemDisplayed<T>` and its named forms for SAGE's row types |
 | `UiTestConfig` | Artifact directory, action delay, and desktop scene size/density (`sceneWidthPx`, `sceneHeightPx`, `density`; all default to unset). `layoutWidthDp`/`layoutWidthClass` report the configured desktop width. `fromPlatform(propertyPrefix)` reads what the Gradle plugin passed. |

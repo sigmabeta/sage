@@ -11,7 +11,9 @@ import net.sigmabeta.sage.components.FormMessageListModel
 import net.sigmabeta.sage.components.FormMessageTone
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.IconNameValueListModel
+import net.sigmabeta.sage.components.ImageCardListModel
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
+import net.sigmabeta.sage.components.LabelTone
 import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.RowGlyph
@@ -253,6 +255,19 @@ class ComponentLibraryItemsTest {
     }
 
     @Test
+    fun `image card rows cover whole and panel variants with every label tone`() {
+        val cards = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<ImageCardListModel>()
+        assertTrue(
+            cards.any { !it.onPanel && it.labels.isNotEmpty() && it.caption.isNotBlank() },
+            "whole card with labels and caption",
+        )
+        assertTrue(cards.any { it.onPanel && it.pictureWidthDp != null }, "component card on a panel")
+        assertEquals(LabelTone.entries.toSet(), cards.flatMap { it.labels }.map { it.tone }.toSet())
+        assertTrue(cards.any { it.labels.isEmpty() }, "card with no labels")
+        assertTrue(cards.any { it.caption.isEmpty() }, "card with no caption")
+    }
+
+    @Test
     fun `summary line rows cover tappable, plain and click label variants`() {
         val lines = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<SummaryLineListModel>()
         assertTrue(
@@ -326,6 +341,7 @@ class ComponentLibraryItemsTest {
             net.sigmabeta.sage.components.IconNameCaptionListModel::class,
             net.sigmabeta.sage.components.IconNameListModel::class,
             net.sigmabeta.sage.components.IconNameValueListModel::class,
+            ImageCardListModel::class,
             ImageNameCaptionListModel::class,
             net.sigmabeta.sage.components.ImageNameListModel::class,
             net.sigmabeta.sage.components.LabelRatingStarListModel::class,

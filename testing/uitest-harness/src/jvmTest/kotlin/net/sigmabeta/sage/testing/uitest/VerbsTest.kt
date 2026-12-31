@@ -106,6 +106,7 @@ class VerbsTest {
             "EmptyStateListModel" to { assertEmptyStateDisplayed("Same") },
             "GridImageListModel" to { assertGridImageItemDisplayed("Same") },
             "IconNameListModel" to { assertIconNameItemDisplayed("Same") },
+            "ImageCardListModel" to { assertImageCardItemDisplayed("Same") },
             "IconNameCaptionListModel" to { assertIconNameCaptionItemDisplayed("Same", "caption") },
             "NameCaptionListModel" to { assertNameCaptionItemDisplayed("Same", "caption") },
             "NameCaptionValueListModel" to { assertNameCaptionValueItemDisplayed("Same", "caption") },
@@ -116,6 +117,7 @@ class VerbsTest {
             "CtaListModel" to { clickCta("Same") },
             "GridImageListModel" to { clickGridImage("Same") },
             "IconNameCaptionListModel" to { clickIconNameCaptionItem("Same") },
+            "ImageCardListModel" to { clickImageCard("Same") },
             "NameCaptionValueListModel" to { clickNameCaptionValueItem("Same") },
             "WideItemListModel" to { clickWideItem("Same") },
         )
