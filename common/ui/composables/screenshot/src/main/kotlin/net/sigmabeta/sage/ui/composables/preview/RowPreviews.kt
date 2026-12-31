@@ -33,15 +33,15 @@ private const val FOCUS_HIGHLIGHT_ALPHA = 0.1f
 @Composable
 internal fun PageRows(darkTheme: Boolean = isSystemInDarkTheme()) = RowPreview(
     rows = listOf(
-        documentRow(1L, "Atlas of Europe", "42 pages"),
-        documentRow(2L, "Atlas of Asia", "Open now").copy(active = true),
-        documentRow(3L, "A Complete and Fully Annotated Atlas of the Northern Seas", "128 pages"),
-        documentRow(4L, "Picture not made yet", "7 pages", SourceInfo(null)),
-        documentRow(5L, "Picture failed to load", "12 pages", failedImage),
-        documentRow(6L, "Document is gone", "Not on this device", SourceInfo(null)).copy(
+        documentRow("Atlas of Europe", "42 pages"),
+        documentRow("Atlas of Asia", "Open now").copy(active = true),
+        documentRow("A Complete and Fully Annotated Atlas of the Northern Seas", "128 pages"),
+        documentRow("Picture not made yet", "7 pages", SourceInfo(null)),
+        documentRow("Picture failed to load", "12 pages", failedImage),
+        documentRow("Document is gone", "Not on this device", SourceInfo(null)).copy(
             imagePlaceholder = Icon.Warning,
         ),
-        documentRow(7L, "Round image", "The default").copy(imageShape = RowImageShape.CIRCLE),
+        documentRow("Round image", "The default").copy(imageShape = RowImageShape.CIRCLE),
     ),
     darkTheme = darkTheme,
 )
@@ -51,8 +51,8 @@ internal fun PageRows(darkTheme: Boolean = isSystemInDarkTheme()) = RowPreview(
 @Composable
 internal fun PageRowsFocused(darkTheme: Boolean = isSystemInDarkTheme()) = RowPreview(
     rows = listOf(
-        documentRow(1L, "Atlas of Europe", "42 pages"),
-        documentRow(2L, "Atlas of Asia", "Open now").copy(active = true),
+        documentRow("Atlas of Europe", "42 pages"),
+        documentRow("Atlas of Asia", "Open now").copy(active = true),
     ),
     darkTheme = darkTheme,
     // Inside the theme, which sets an indication of its own.
@@ -82,8 +82,8 @@ internal fun PageRowsLargeText(darkTheme: Boolean = isSystemInDarkTheme()) {
     CompositionLocalProvider(LocalDensity provides Density(density.density, LARGE_FONT_SCALE)) {
         RowPreview(
             rows = listOf(
-                documentRow(1L, "Atlas of Europe", "42 pages"),
-                documentRow(2L, "Atlas of Asia", "Open now").copy(active = true),
+                documentRow("Atlas of Europe", "42 pages"),
+                documentRow("Atlas of Asia", "Open now").copy(active = true),
                 LoadingItemListModel(LoadingType.TEXT_CAPTION_PAGE, "documents", loadPositionOffset = 0),
             ),
             darkTheme = darkTheme,
@@ -113,9 +113,9 @@ internal fun CheckboxCaptions(darkTheme: Boolean = isSystemInDarkTheme()) = RowP
     darkTheme = darkTheme,
 )
 
-private fun documentRow(id: Long, name: String, caption: String, image: SourceInfo = pageImage) =
+private fun documentRow(name: String, caption: String, image: SourceInfo = pageImage) =
     ImageNameCaptionListModel(
-        dataId = id,
+        dataId = name.hashCode().toLong(),
         name = name,
         caption = caption,
         sourceInfo = image,
@@ -136,7 +136,9 @@ private fun checkboxRow(name: String, caption: String, checked: Boolean) = NameC
 private data class FocusedIndication(private val color: Color) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode = HighlightNode(color)
 
-    private class HighlightNode(private val color: Color) : Modifier.Node(), DrawModifierNode {
+    private class HighlightNode(private val color: Color) :
+        Modifier.Node(),
+        DrawModifierNode {
         override fun ContentDrawScope.draw() {
             drawContent()
             drawRect(color, alpha = FOCUS_HIGHLIGHT_ALPHA)
