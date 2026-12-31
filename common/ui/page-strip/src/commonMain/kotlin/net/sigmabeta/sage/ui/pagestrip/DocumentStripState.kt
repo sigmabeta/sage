@@ -21,8 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.CancellationException
@@ -89,6 +87,9 @@ class DocumentStripState internal constructor(
     }
 
     internal var onFocusedChange: (key: Any, page: Int) -> Unit = { _, _ -> }
+
+    /** Runs each time the strip places its Pages: a test seam, for counting how often it does. */
+    internal var onPagesPlaced: () -> Unit = {}
 
     /** True while [onMeasured] runs. */
     private var measuring = false
@@ -260,7 +261,7 @@ class DocumentStripState internal constructor(
      * opening, the Focused page is placed as [placePage] says; on a resize, the strip goes where
      * [resize] says. When the documents change (a [DocumentStrip] learns a real shape, or its list
      * changes), the Focused page is found again by its key and stays where it is on screen (see
-     * [relayout]). Any of these is drawn from this very frame (see [applyTransformation]), and
+     * [relayout]). Any of these is drawn from this very frame (see [drawnOffset]), and
      * [settleHeld] then moves telephoto's offset there, so no frame shows telephoto's interim
      * position. A Turn in flight is re-anchored: its target is resized and the strip lands there.
      */
@@ -674,20 +675,9 @@ class DocumentStripState internal constructor(
     }
 
     /**
-     * Applies the strip's pan and zoom to its content: telephoto's transformation, except that the
-     * horizontal offset is the one [currentScroll] reports, so a resize shows in the frame it's laid
-     * out in.
+     * The content's translation on screen: telephoto's, except that the horizontal offset is the one
+     * [currentScroll] reports, so a resize shows in the frame it's laid out in.
      */
-    internal fun applyTransformation(scope: GraphicsLayerScope) {
-        val transformation = zoomableState.contentTransformation
-        scope.scaleX = transformation.scale.scaleX
-        scope.scaleY = transformation.scale.scaleY
-        scope.translationX = -(currentScroll()?.offset ?: -transformation.offset.x)
-        scope.translationY = transformation.offset.y
-        scope.transformOrigin = TransformOrigin(0f, 0f)
-    }
-
-    /** The content's translation on screen, as [applyTransformation] draws it. */
     internal val drawnOffset: Offset
         get() {
             val transformation = zoomableState.contentTransformation

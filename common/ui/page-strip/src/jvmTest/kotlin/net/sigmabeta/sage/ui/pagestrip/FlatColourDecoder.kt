@@ -11,12 +11,13 @@ import net.sigmabeta.sage.pdf.DocumentRegionDecoder
 
 /**
  * A document of [pageCount] Pages of [pageWidth] x [pageHeight] virtual pixels that decodes every
- * region as a flat grey bitmap, and records what it was asked for.
+ * region flat, each Page in its [pageColour] (grey unless given), and records what it was asked for.
  */
 class FlatColourDecoder(
     override val pageCount: Int = 5,
     private val pageWidth: Int = 2000,
     private val pageHeight: Int = 2600,
+    private val pageColour: (page: Int) -> Color = { Color.Gray },
 ) : DocumentRegionDecoder {
     data class Request(val region: IntRect, val sampleSize: Int)
 
@@ -32,10 +33,14 @@ class FlatColourDecoder(
     override suspend fun decodeRegion(region: IntRect, sampleSize: Int): ImageBitmap {
         synchronized(recorded) { recorded += Request(region, sampleSize) }
         val bitmap = ImageBitmap(maxOf(1, region.width / sampleSize), maxOf(1, region.height / sampleSize))
-        Canvas(bitmap).drawRect(
-            Rect(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat()),
-            Paint().apply { color = Color.Gray },
-        )
+        val canvas = Canvas(bitmap)
+        for (page in region.left / pageWidth..(region.right - 1) / pageWidth) {
+            val left = (page * pageWidth - region.left) / sampleSize.toFloat()
+            canvas.drawRect(
+                Rect(left, 0f, left + pageWidth / sampleSize.toFloat(), bitmap.height.toFloat()),
+                Paint().apply { color = pageColour(page) },
+            )
+        }
         return bitmap
     }
 
