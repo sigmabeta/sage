@@ -30,3 +30,13 @@ internal fun ComposeUiTest.settle() {
 
 /** The nav item with [label], rail item or bottom-bar item. */
 internal fun ComposeUiTest.navItem(label: String) = onNode(hasText(label) and hasClickAction())
+
+/**
+ * The registry hands out live maps, which tearing the shell down would empty; a real host
+ * writes them out first.
+ */
+internal fun copyOf(saved: Any?): Any? = when (saved) {
+    is Map<*, *> -> saved.mapValues { (_, value) -> copyOf(value) }
+    is List<*> -> saved.map(::copyOf)
+    else -> saved
+}
