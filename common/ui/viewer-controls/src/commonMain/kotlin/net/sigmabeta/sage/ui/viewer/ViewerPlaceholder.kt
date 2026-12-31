@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.ui.viewer
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
@@ -32,7 +33,8 @@ fun ViewerPlaceholder(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val shownPage = nearestPage(strip.focused, key, documents)
-    Row(modifier.fillMaxSize()) {
+    // As the strip lays Pages: left to right, whatever the layout direction.
+    Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.Absolute.Left) {
         repeat(documents.pageCountOf(key)) { page ->
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 if (page == shownPage) content()

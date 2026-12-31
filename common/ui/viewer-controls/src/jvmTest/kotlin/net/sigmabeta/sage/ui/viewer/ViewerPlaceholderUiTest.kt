@@ -4,9 +4,11 @@ package net.sigmabeta.sage.ui.viewer
 
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.ui.pagestrip.DecoderState
 import net.sigmabeta.sage.ui.pagestrip.StripDocument
@@ -29,13 +32,21 @@ import kotlin.test.assertTrue
 
 /** A document of four Pages that fails to open, in a strip of several. */
 class ViewerPlaceholderUiTest {
+    /** The layout direction the error was last drawn in. */
+    private var errorDirection: LayoutDirection? = null
+
     /** Shows one [GreyPages] document of a Page either side of the broken one, opened on [page] of [key]. */
     private fun ComposeUiTest.showBroken(
         key: String,
         page: Int,
         size: DpSize,
         retryOnPageTap: Boolean = true,
-    ): TestViewer = showViewer(size) { BrokenStrip(it, key, page, retryOnPageTap) }
+        direction: LayoutDirection = LayoutDirection.Ltr,
+    ): TestViewer = showViewer(size) {
+        CompositionLocalProvider(LocalLayoutDirection provides direction) {
+            BrokenStrip(it, key, page, retryOnPageTap)
+        }
+    }
 
     @Composable
     private fun BoxScope.BrokenStrip(viewer: TestViewer, key: String, page: Int, retryOnPageTap: Boolean) {
@@ -58,6 +69,7 @@ class ViewerPlaceholderUiTest {
             placeholder = { broken, state ->
                 if (state is DecoderState.Failed) {
                     ViewerPlaceholder(broken, strip, documents) {
+                        errorDirection = LocalLayoutDirection.current
                         ViewerError(
                             state,
                             MESSAGE,
@@ -91,6 +103,17 @@ class ViewerPlaceholderUiTest {
             onNodeWithTag(VIEWPORT).performKeyInput { pressKey(Key.PageDown) }
             mainClock.advanceTimeBy(TURN_MS)
             waitForIdle()
+        }
+    }
+
+    @Test
+    fun `right to left, the error is still on the Page the reader is on`() {
+        for (page in 0 until PAGES) {
+            runComposeUiTest {
+                showBroken(BROKEN, page, PORTRAIT, direction = LayoutDirection.Rtl)
+                assertErrorOnScreen("page $page")
+                assertEquals(LayoutDirection.Rtl, errorDirection)
+            }
         }
     }
 
