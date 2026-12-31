@@ -28,35 +28,7 @@ fun AdaptiveListScreen(
     widthClass: WidthClass,
     sideMargin: Dp,
     modifier: Modifier,
-    itemContent: @Composable (
-        model: ListModel,
-        sink: ActionSink,
-        debug: Boolean,
-        modifier: Modifier,
-        padding: PaddingValues,
-    ) -> Unit,
-) {
-    AdaptiveListScreen(
-        state = state,
-        actionSink = actionSink,
-        showDebug = showDebug,
-        widthClass = widthClass,
-        sideMargin = sideMargin,
-        modifier = modifier,
-        scrollRequest = null,
-        itemContent = itemContent,
-    )
-}
-
-@Composable
-fun AdaptiveListScreen(
-    state: ListStateActual,
-    actionSink: ActionSink,
-    showDebug: Boolean,
-    widthClass: WidthClass,
-    sideMargin: Dp,
-    modifier: Modifier,
-    scrollRequest: ListScrollRequest?,
+    scrollRequest: ListScrollRequest? = null,
     onScrollRequestHandled: (ListScrollRequest) -> Unit = {},
     itemContent: @Composable (
         model: ListModel,

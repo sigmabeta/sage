@@ -41,7 +41,6 @@ import net.sigmabeta.sage.list.ListStateActual
 import net.sigmabeta.sage.list.WidthClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -63,8 +62,17 @@ class ScrollToRowTest {
     private var items by mutableStateOf<List<ListModel>>(rows(0, 50))
     private var request by mutableStateOf<ListScrollRequest?>(null)
     private var sideMargin by mutableStateOf(0.dp)
+    private var bottomInset by mutableStateOf(0.dp)
     private var shown by mutableStateOf(true)
+    private var dropOnHandle = true
+    private var onHandledHook: ((ListScrollRequest) -> Unit)? = null
     private val handled = mutableListOf<ListScrollRequest>()
+
+    private fun handle(request: ListScrollRequest) {
+        handled += request
+        if (dropOnHandle && this.request === request) this.request = null
+        onHandledHook?.invoke(request)
+    }
 
     private fun rows(from: Long, count: Int): List<ListModel> =
         (from until from + count).map { Row(it) }
@@ -75,17 +83,19 @@ class ScrollToRowTest {
     )
 
     private fun ComposeUiTest.renderList() = setContent {
-        Box(Modifier.width(400.dp).height(768.dp)) {
-            if (shown) {
-                ListScreen(
-                    state = state(),
-                    actionSink = NoSink,
-                    showDebug = false,
-                    sideMargin = sideMargin,
-                    modifier = Modifier.testTag(SCREEN),
-                    scrollRequest = request,
-                    onScrollRequestHandled = { handled += it },
-                ) { model, _, _, modifier, _ -> Cell(model, modifier) }
+        CompositionLocalProvider(LocalListBottomInset provides bottomInset) {
+            Box(Modifier.width(400.dp).height(768.dp)) {
+                if (shown) {
+                    ListScreen(
+                        state = state(),
+                        actionSink = NoSink,
+                        showDebug = false,
+                        sideMargin = sideMargin,
+                        modifier = Modifier.testTag(SCREEN),
+                        scrollRequest = request,
+                        onScrollRequestHandled = ::handle,
+                    ) { model, _, _, modifier, _ -> Cell(model, modifier) }
+                }
             }
         }
     }
@@ -125,7 +135,26 @@ class ScrollToRowTest {
                     sideMargin = 0.dp,
                     modifier = Modifier.testTag(SCREEN),
                     scrollRequest = request,
-                    onScrollRequestHandled = { handled += it },
+                    onScrollRequestHandled = ::handle,
+                ) { model, _, _, modifier, _ -> Cell(model, modifier) }
+            }
+        }
+    }
+
+    private fun ComposeUiTest.renderRestorableGrid(host: SaveRestoreHost) = setContent {
+        host.Host {
+            Box(Modifier.width(400.dp).height(768.dp)) {
+                GridScreen(
+                    state = state(ColumnType.Regular(200)),
+                    actionSink = NoSink,
+                    showDebug = false,
+                    numberOfColumns = 2,
+                    staggered = false,
+                    allowHorizScroller = false,
+                    sideMargin = 0.dp,
+                    modifier = Modifier.testTag(SCREEN),
+                    scrollRequest = request,
+                    onScrollRequestHandled = ::handle,
                 ) { model, _, _, modifier, _ -> Cell(model, modifier) }
             }
         }
@@ -137,24 +166,26 @@ class ScrollToRowTest {
     }
 
     private fun ComposeUiTest.renderGrid(staggered: Boolean) = setContent {
-        Box(Modifier.width(400.dp).height(768.dp)) {
-            val columnType = if (staggered) {
-                ColumnType.Staggered(200, allowHorizScroller = false)
-            } else {
-                ColumnType.Regular(200)
+        CompositionLocalProvider(LocalListBottomInset provides bottomInset) {
+            Box(Modifier.width(400.dp).height(768.dp)) {
+                val columnType = if (staggered) {
+                    ColumnType.Staggered(200, allowHorizScroller = false)
+                } else {
+                    ColumnType.Regular(200)
+                }
+                GridScreen(
+                    state = state(columnType),
+                    actionSink = NoSink,
+                    showDebug = false,
+                    numberOfColumns = 2,
+                    staggered = staggered,
+                    allowHorizScroller = false,
+                    sideMargin = 0.dp,
+                    modifier = Modifier.testTag(SCREEN),
+                    scrollRequest = request,
+                    onScrollRequestHandled = ::handle,
+                ) { model, _, _, modifier, _ -> Cell(model, modifier) }
             }
-            GridScreen(
-                state = state(columnType),
-                actionSink = NoSink,
-                showDebug = false,
-                numberOfColumns = 2,
-                staggered = staggered,
-                allowHorizScroller = false,
-                sideMargin = 0.dp,
-                modifier = Modifier.testTag(SCREEN),
-                scrollRequest = request,
-                onScrollRequestHandled = { handled += it },
-            ) { model, _, _, modifier, _ -> Cell(model, modifier) }
         }
     }
 
@@ -168,7 +199,7 @@ class ScrollToRowTest {
                 sideMargin = 0.dp,
                 modifier = Modifier.testTag(SCREEN),
                 scrollRequest = request,
-                onScrollRequestHandled = { handled += it },
+                onScrollRequestHandled = ::handle,
             ) { model, _, _, modifier, _ -> Cell(model, modifier) }
         }
     }
@@ -182,7 +213,7 @@ class ScrollToRowTest {
                 sideMargin = 0.dp,
                 modifier = Modifier.testTag(SCREEN),
                 scrollRequest = request,
-                onScrollRequestHandled = { handled += it },
+                onScrollRequestHandled = ::handle,
             ) { model, _, _, modifier, _ ->
                 Box(
                     modifier
@@ -207,7 +238,7 @@ class ScrollToRowTest {
                 sideMargin = 0.dp,
                 modifier = Modifier.testTag(SCREEN),
                 scrollRequest = request,
-                onScrollRequestHandled = { handled += it },
+                onScrollRequestHandled = ::handle,
             ) { model, _, _, modifier, _ ->
                 Box(
                     modifier
@@ -224,10 +255,11 @@ class ScrollToRowTest {
 
     private fun ComposeUiTest.bottom(id: Long): Dp = onNodeWithTag("row-$id").getBoundsInRoot().bottom
 
-    private fun ComposeUiTest.send(target: Long, onlyIfHidden: Boolean = false) {
+    private fun ComposeUiTest.send(target: Long, onlyIfHidden: Boolean = false): ListScrollRequest {
         val newRequest = ListScrollRequest(dataId = target, onlyIfHidden = onlyIfHidden)
         request = newRequest
         waitForIdle()
+        return newRequest
     }
 
     @Test
@@ -236,11 +268,11 @@ class ScrollToRowTest {
         waitForIdle()
         val restingTop = top(0)
 
-        send(20)
+        val sent = send(20)
 
         onNodeWithTag("row-20").assertIsDisplayed()
         assertEquals(restingTop, top(20), "the requested row sits where the first row rests")
-        assertEquals(listOf(request), handled, "the caller is told the request was handled")
+        assertEquals(listOf(sent), handled, "the caller is told the request was handled")
     }
 
     @Test
@@ -250,11 +282,11 @@ class ScrollToRowTest {
         val restingTop = top(0)
         val rowTop = top(3)
 
-        send(3, onlyIfHidden = true)
+        val sent = send(3, onlyIfHidden = true)
 
         assertEquals(restingTop, top(0), "the list did not move")
         assertEquals(rowTop, top(3), "the visible row stayed put")
-        assertEquals(listOf(request), handled)
+        assertEquals(listOf(sent), handled)
     }
 
     @Test
@@ -292,11 +324,11 @@ class ScrollToRowTest {
         waitForIdle()
         val restingTop = top(0)
 
-        send(999)
+        val sent = send(999)
 
         assertEquals(restingTop, top(0), "the list did not move")
         assertTrue(handled.isEmpty(), "the request was not carried out")
-        assertFalse(checkNotNull(request).handled)
+        assertEquals(sent, request, "the request waits for its row")
     }
 
     @Test
@@ -305,11 +337,11 @@ class ScrollToRowTest {
         waitForIdle()
         val restingTop = top(0)
 
-        send(6)
+        val sent = send(6)
 
         assertEquals(restingTop, top(6), "the requested cell sits where the first cell rests")
         assertEquals(restingTop, top(7), "its row shares the top edge")
-        assertEquals(listOf(request), handled)
+        assertEquals(listOf(sent), handled)
     }
 
     @Test
@@ -318,10 +350,10 @@ class ScrollToRowTest {
         waitForIdle()
         val restingTop = top(0)
 
-        send(6)
+        val sent = send(6)
 
         assertEquals(restingTop, top(6), "the requested cell sits where the first cell rests")
-        assertEquals(listOf(request), handled)
+        assertEquals(listOf(sent), handled)
     }
 
     @Test
@@ -331,11 +363,11 @@ class ScrollToRowTest {
         val restingTop = top(0)
         val cellTop = top(3)
 
-        send(3, onlyIfHidden = true)
+        val sent = send(3, onlyIfHidden = true)
 
         assertEquals(restingTop, top(0), "the grid did not move")
         assertEquals(cellTop, top(3), "the visible cell stayed put")
-        assertEquals(listOf(request), handled)
+        assertEquals(listOf(sent), handled)
     }
 
     @Test
@@ -344,17 +376,17 @@ class ScrollToRowTest {
         waitForIdle()
         val restingTop = top(0)
 
-        send(3)
+        val sent = send(3)
 
         assertEquals(restingTop, top(3), "the adaptive grid scrolled to the cell")
-        assertEquals(listOf(request), handled)
+        assertEquals(listOf(sent), handled)
     }
 
     @Test
     fun `a request waits for its row to arrive and then scrolls to it`() = runComposeUiTest {
         renderList()
         waitForIdle()
-        send(100)
+        val sent = send(100)
         assertTrue(handled.isEmpty(), "the row is not in the list yet")
 
         items = items.toMutableList().apply {
@@ -364,14 +396,14 @@ class ScrollToRowTest {
         waitForIdle()
 
         assertEquals(16.dp, top(100), "the row arrived and was scrolled to the top")
-        assertEquals(listOf(request), handled, "the request was carried out once")
+        assertEquals(listOf(sent), handled, "the request was carried out once")
     }
 
     @Test
     fun `a handled request does not run again on recomposition or changed rows`() = runComposeUiTest {
         renderList()
         waitForIdle()
-        send(20)
+        val sent = send(20)
         assertEquals(16.dp, top(20))
 
         onNodeWithTag(SCREEN).performScrollToIndex(45)
@@ -385,14 +417,14 @@ class ScrollToRowTest {
         items = items + Row(50)
         waitForIdle()
         assertEquals(row45Top, top(45), "changing rows did not scroll back to row 20")
-        assertEquals(1, handled.size, "the request was reported once")
+        assertEquals(listOf(sent), handled, "the request was reported once")
     }
 
     @Test
     fun `a handled request does not run again when the screen is shown again`() = runComposeUiTest {
         renderList()
         waitForIdle()
-        send(20)
+        val sent = send(20)
         assertEquals(16.dp, top(20))
 
         shown = false
@@ -402,7 +434,7 @@ class ScrollToRowTest {
 
         onNodeWithTag("row-0").assertIsDisplayed()
         assertTrue(top(0) == 16.dp, "the new screen starts at the top, not row 20")
-        assertEquals(1, handled.size, "the request was reported once")
+        assertEquals(listOf(sent), handled, "the request was reported once")
     }
 
     @Test
@@ -414,10 +446,11 @@ class ScrollToRowTest {
         waitForIdle()
         assertEquals(16.dp, top(30), "the list rests at row 30 before saving")
 
-        host.saveAndRestore(this) { request = ListScrollRequest(dataId = 5) }
+        val restoredRequest = ListScrollRequest(dataId = 5)
+        host.saveAndRestore(this) { request = restoredRequest }
 
         assertEquals(16.dp, top(5), "the request put row 5 at the top instead of restored row 30")
-        assertEquals(listOf(request), handled)
+        assertEquals(listOf(restoredRequest), handled)
     }
 
     @Test
@@ -425,7 +458,7 @@ class ScrollToRowTest {
         val host = SaveRestoreHost()
         renderRestorable(host)
         waitForIdle()
-        send(5)
+        val sent = send(5)
         assertEquals(16.dp, top(5))
         onNodeWithTag(SCREEN).performScrollToIndex(30)
         waitForIdle()
@@ -434,14 +467,32 @@ class ScrollToRowTest {
         host.saveAndRestore(this)
 
         assertEquals(16.dp, top(30), "the restored position stayed where it was saved")
-        assertEquals(1, handled.size, "the request was reported once")
+        assertEquals(listOf(sent), handled, "the request was reported once")
+    }
+
+    @Test
+    fun `a saved handled id stops a restore from running a retained request again`() = runComposeUiTest {
+        dropOnHandle = false
+        val host = SaveRestoreHost()
+        renderRestorable(host)
+        waitForIdle()
+        val sent = send(5)
+        assertEquals(16.dp, top(5))
+        onNodeWithTag(SCREEN).performScrollToIndex(30)
+        waitForIdle()
+        assertEquals(16.dp, top(30))
+
+        host.saveAndRestore(this)
+
+        assertEquals(16.dp, top(30), "the restored position stayed where it was saved")
+        assertEquals(listOf(sent), handled, "the request was reported once")
     }
 
     @Test
     fun `a user drag while a request waits is not fought`() = runComposeUiTest {
         renderList()
         waitForIdle()
-        send(100)
+        val sent = send(100)
         assertTrue(handled.isEmpty())
 
         onNodeWithTag(SCREEN).performTouchInput {
@@ -449,7 +500,7 @@ class ScrollToRowTest {
         }
         waitForIdle()
 
-        assertEquals(1, handled.size, "the pending request was dropped for the user's drag")
+        assertEquals(listOf(sent), handled, "the pending request was dropped for the user's drag")
         val draggedTop = top(2)
 
         items = items.toMutableList().apply {
@@ -459,14 +510,14 @@ class ScrollToRowTest {
         waitForIdle()
 
         assertEquals(draggedTop, top(2), "the row arriving later did not move the user's view")
-        assertEquals(1, handled.size)
+        assertEquals(listOf(sent), handled)
     }
 
     @Test
     fun `a waiting request on a grid scrolls when the cell arrives`() = runComposeUiTest {
         renderGrid(staggered = false)
         waitForIdle()
-        send(100)
+        val sent = send(100)
         assertTrue(handled.isEmpty())
 
         items = items.toMutableList().apply {
@@ -476,14 +527,14 @@ class ScrollToRowTest {
         waitForIdle()
 
         assertEquals(16.dp, top(100), "the grid scrolled to the newly arrived cell")
-        assertEquals(listOf(request), handled)
+        assertEquals(listOf(sent), handled)
     }
 
     @Test
     fun `a waiting request on a staggered grid scrolls when the cell arrives`() = runComposeUiTest {
         renderGrid(staggered = true)
         waitForIdle()
-        send(100)
+        val sent = send(100)
         assertTrue(handled.isEmpty())
 
         items = items.toMutableList().apply {
@@ -493,7 +544,140 @@ class ScrollToRowTest {
         waitForIdle()
 
         assertEquals(16.dp, top(100), "the staggered grid scrolled to the newly arrived cell")
-        assertEquals(listOf(request), handled)
+        assertEquals(listOf(sent), handled)
+    }
+
+    @Test
+    fun `onlyIfHidden on a restored list leaves a visible row alone`() = runComposeUiTest {
+        val host = SaveRestoreHost()
+        renderRestorable(host)
+        waitForIdle()
+        onNodeWithTag(SCREEN).performScrollToIndex(30)
+        waitForIdle()
+        assertEquals(16.dp, top(30), "the list rests at row 30 before saving")
+
+        val restoredRequest = ListScrollRequest(dataId = 32, onlyIfHidden = true)
+        host.saveAndRestore(this) { request = restoredRequest }
+
+        assertEquals(16.dp, top(30), "the restored position stayed where the row is already whole")
+        assertEquals(listOf(restoredRequest), handled)
+    }
+
+    @Test
+    fun `onlyIfHidden on a restored list scrolls when the row is not visible`() = runComposeUiTest {
+        val host = SaveRestoreHost()
+        renderRestorable(host)
+        waitForIdle()
+        onNodeWithTag(SCREEN).performScrollToIndex(30)
+        waitForIdle()
+        assertEquals(16.dp, top(30), "the list rests at row 30 before saving")
+
+        val restoredRequest = ListScrollRequest(dataId = 5, onlyIfHidden = true)
+        host.saveAndRestore(this) { request = restoredRequest }
+
+        assertEquals(16.dp, top(5), "the hidden row went to the top over the restored position")
+        assertEquals(listOf(restoredRequest), handled)
+    }
+
+    @Test
+    fun `onlyIfHidden on a restored grid leaves a visible cell alone`() = runComposeUiTest {
+        val host = SaveRestoreHost()
+        renderRestorableGrid(host)
+        waitForIdle()
+        onNodeWithTag(SCREEN).performScrollToIndex(10)
+        waitForIdle()
+        assertEquals(16.dp, top(10), "the grid rests at row 5 before saving")
+
+        val restoredRequest = ListScrollRequest(dataId = 12, onlyIfHidden = true)
+        host.saveAndRestore(this) { request = restoredRequest }
+
+        assertEquals(16.dp, top(10), "the restored position stayed where the cell is already whole")
+        assertEquals(listOf(restoredRequest), handled)
+    }
+
+    @Test
+    fun `onlyIfHidden on a restored grid scrolls when the cell is not visible`() = runComposeUiTest {
+        val host = SaveRestoreHost()
+        renderRestorableGrid(host)
+        waitForIdle()
+        onNodeWithTag(SCREEN).performScrollToIndex(10)
+        waitForIdle()
+        assertEquals(16.dp, top(10), "the grid rests at row 5 before saving")
+
+        val restoredRequest = ListScrollRequest(dataId = 2, onlyIfHidden = true)
+        host.saveAndRestore(this) { request = restoredRequest }
+
+        assertEquals(16.dp, top(2), "the hidden cell went to the top over the restored position")
+        assertEquals(listOf(restoredRequest), handled)
+    }
+
+    @Test
+    fun `a row under the bottom content padding is not wholly visible in a list`() = runComposeUiTest {
+        bottomInset = 120.dp
+        renderList()
+        waitForIdle()
+        val restingTop = top(0)
+
+        send(14, onlyIfHidden = true)
+        assertEquals(restingTop, top(0), "a row above the bottom padding is wholly visible")
+
+        send(15, onlyIfHidden = true)
+        assertEquals(16.dp, top(15), "a row under the bottom padding is hidden and moved to the top")
+    }
+
+    @Test
+    fun `a row under the bottom content padding is not wholly visible in a grid`() = runComposeUiTest {
+        bottomInset = 300.dp
+        renderGrid(staggered = false)
+        waitForIdle()
+        val restingTop = top(0)
+
+        send(16, onlyIfHidden = true)
+        assertEquals(restingTop, top(0), "a cell above the bottom padding is wholly visible")
+
+        send(18, onlyIfHidden = true)
+        assertEquals(16.dp, top(18), "a cell under the bottom padding is hidden and moved to the top")
+    }
+
+    @Test
+    fun `focus focuses a visible row when onlyIfHidden is set`() = runComposeUiTest {
+        renderListWithClickableRows(focusable = true)
+        waitForIdle()
+        val restingTop = top(0)
+        val focusRequest = ListScrollRequest(dataId = 3, onlyIfHidden = true, focus = true)
+
+        request = focusRequest
+        waitForIdle()
+
+        assertEquals(restingTop, top(0), "the list did not move")
+        onNodeWithTag("row-3").assertIsFocused()
+        assertEquals(listOf(focusRequest), handled)
+    }
+
+    @Test
+    fun `focus is dropped when its row leaves the list before it is focused`() = runComposeUiTest {
+        renderListWithClickableRows(focusable = true)
+        waitForIdle()
+        val focusRequest = ListScrollRequest(dataId = 20, focus = true)
+        onHandledHook = { handledRequest ->
+            if (handledRequest === focusRequest) {
+                items = items.filterNot { it.dataId == 20L }
+            }
+        }
+
+        request = focusRequest
+        waitForIdle()
+
+        assertEquals(listOf(focusRequest), handled)
+        onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true))
+            .assertCountEquals(0)
+        onHandledHook = null
+
+        items = items.toMutableList().apply { add(20, Row(20)) }
+        waitForIdle()
+        onNodeWithTag(SCREEN).performScrollToIndex(20)
+        waitForIdle()
+        onNodeWithTag("row-20").assertIsDisplayed().assertIsNotFocused()
     }
 
     @Test

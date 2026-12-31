@@ -39,32 +39,6 @@ import net.sigmabeta.sage.ui.composables.asPrependState
  * is carried out or dropped, so the caller can drop it from its state.
  */
 @Composable
-fun GridScreen(
-    state: ListStateActual,
-    actionSink: ActionSink,
-    showDebug: Boolean,
-    numberOfColumns: Int,
-    staggered: Boolean,
-    allowHorizScroller: Boolean,
-    sideMargin: Dp,
-    modifier: Modifier,
-    itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -> Unit,
-) {
-    GridScreen(
-        state = state,
-        actionSink = actionSink,
-        showDebug = showDebug,
-        numberOfColumns = numberOfColumns,
-        staggered = staggered,
-        allowHorizScroller = allowHorizScroller,
-        sideMargin = sideMargin,
-        modifier = modifier,
-        scrollRequest = null,
-        itemContent = itemContent,
-    )
-}
-
-@Composable
 @Suppress("MagicNumber", "LongMethod")
 fun GridScreen(
     state: ListStateActual,
@@ -75,7 +49,7 @@ fun GridScreen(
     allowHorizScroller: Boolean,
     sideMargin: Dp,
     modifier: Modifier,
-    scrollRequest: ListScrollRequest?,
+    scrollRequest: ListScrollRequest? = null,
     onScrollRequestHandled: (ListScrollRequest) -> Unit = {},
     itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -> Unit,
 ) {

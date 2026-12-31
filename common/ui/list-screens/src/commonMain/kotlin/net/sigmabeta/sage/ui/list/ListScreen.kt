@@ -35,27 +35,7 @@ fun ListScreen(
     showDebug: Boolean,
     sideMargin: Dp,
     modifier: Modifier,
-    itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -> Unit,
-) {
-    ListScreen(
-        state = state,
-        actionSink = actionSink,
-        showDebug = showDebug,
-        sideMargin = sideMargin,
-        modifier = modifier,
-        scrollRequest = null,
-        itemContent = itemContent,
-    )
-}
-
-@Composable
-fun ListScreen(
-    state: ListStateActual,
-    actionSink: ActionSink,
-    showDebug: Boolean,
-    sideMargin: Dp,
-    modifier: Modifier,
-    scrollRequest: ListScrollRequest?,
+    scrollRequest: ListScrollRequest? = null,
     onScrollRequestHandled: (ListScrollRequest) -> Unit = {},
     itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -> Unit,
 ) {

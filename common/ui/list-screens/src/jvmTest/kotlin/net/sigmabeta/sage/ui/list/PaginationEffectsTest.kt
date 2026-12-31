@@ -59,13 +59,13 @@ class PaginationEffectsTest {
 
     private fun ComposeUiTest.renderList() = setContent {
         Box(Modifier.width(400.dp).height(800.dp)) {
-            ListScreen(state(ColumnType.One), sink, false, 0.dp, Modifier.testTag(LIST), Cell)
+            ListScreen(state(ColumnType.One), sink, false, 0.dp, Modifier.testTag(LIST), itemContent = Cell)
         }
     }
 
     private fun ComposeUiTest.renderGrid() = setContent {
         Box(Modifier.width(400.dp).height(800.dp)) {
-            GridScreen(state(ColumnType.Regular(200)), sink, false, 2, false, false, 0.dp, Modifier, Cell)
+            GridScreen(state(ColumnType.Regular(200)), sink, false, 2, false, false, 0.dp, Modifier, itemContent = Cell)
         }
     }
 

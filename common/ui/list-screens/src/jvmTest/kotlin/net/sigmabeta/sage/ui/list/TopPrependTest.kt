@@ -63,7 +63,14 @@ class TopPrependTest {
 
     private fun ComposeUiTest.renderList(paginationType: PaginationType = PaginationType.None) = setContent {
         Box(Modifier.width(400.dp).height(800.dp)) {
-            ListScreen(state(ColumnType.One, paginationType), NoSink, false, 0.dp, Modifier.testTag(SCREEN), Cell)
+            ListScreen(
+                state = state(ColumnType.One, paginationType),
+                actionSink = NoSink,
+                showDebug = false,
+                sideMargin = 0.dp,
+                modifier = Modifier.testTag(SCREEN),
+                itemContent = Cell,
+            )
         }
     }
 
@@ -71,7 +78,7 @@ class TopPrependTest {
         Box(Modifier.width(400.dp).height(800.dp)) {
             GridScreen(
                 state(ColumnType.Regular(200), paginationType),
-                NoSink, false, 2, false, false, 0.dp, Modifier.testTag(SCREEN), Cell,
+                NoSink, false, 2, false, false, 0.dp, Modifier.testTag(SCREEN), itemContent = Cell,
             )
         }
     }
@@ -80,7 +87,7 @@ class TopPrependTest {
         Box(Modifier.width(400.dp).height(800.dp)) {
             GridScreen(
                 state(ColumnType.Staggered(200, allowHorizScroller = false), PaginationType.None),
-                NoSink, false, 2, true, false, 0.dp, Modifier.testTag(SCREEN), Cell,
+                NoSink, false, 2, true, false, 0.dp, Modifier.testTag(SCREEN), itemContent = Cell,
             )
         }
     }

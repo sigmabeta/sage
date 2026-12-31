@@ -28,7 +28,13 @@ internal interface ScrollToRowLazyState {
     /** True while a user or animated scroll is in progress. */
     val isScrollInProgress: Boolean
 
-    /** True when the row with [key] is laid out wholly inside the viewport. */
+    /** True once the lazy layout has placed its rows at least once. */
+    val hasBeenLaidOut: Boolean
+
+    /**
+     * True when the row with [key] is laid out wholly inside the viewport's content area, leaving
+     * out the before and after content padding (system bars and floating overlays).
+     */
     fun isWhollyVisible(key: Any): Boolean
 
     /** True when the row with [key] is laid out (composed and placed). */
@@ -41,11 +47,14 @@ internal interface ScrollToRowLazyState {
 internal fun LazyListState.asScrollToRowState(): ScrollToRowLazyState = object : ScrollToRowLazyState {
     override val isScrollInProgress get() = this@asScrollToRowState.isScrollInProgress
 
+    override val hasBeenLaidOut get() = layoutInfo.totalItemsCount > 0
+
     override fun isWhollyVisible(key: Any): Boolean {
         val info = layoutInfo
         val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return false
-        return item.offset >= info.viewportStartOffset &&
-            item.offset + item.size <= info.viewportEndOffset
+        val start = info.viewportStartOffset + info.beforeContentPadding
+        val end = info.viewportEndOffset - info.afterContentPadding
+        return item.offset >= start && item.offset + item.size <= end
     }
 
     override fun isLaidOut(key: Any): Boolean = layoutInfo.visibleItemsInfo.any { it.key == key }
@@ -56,11 +65,14 @@ internal fun LazyListState.asScrollToRowState(): ScrollToRowLazyState = object :
 internal fun LazyGridState.asScrollToRowState(): ScrollToRowLazyState = object : ScrollToRowLazyState {
     override val isScrollInProgress get() = this@asScrollToRowState.isScrollInProgress
 
+    override val hasBeenLaidOut get() = layoutInfo.totalItemsCount > 0
+
     override fun isWhollyVisible(key: Any): Boolean {
         val info = layoutInfo
         val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return false
-        return item.offset.y >= info.viewportStartOffset &&
-            item.offset.y + item.size.height <= info.viewportEndOffset
+        val start = info.viewportStartOffset + info.beforeContentPadding
+        val end = info.viewportEndOffset - info.afterContentPadding
+        return item.offset.y >= start && item.offset.y + item.size.height <= end
     }
 
     override fun isLaidOut(key: Any): Boolean = layoutInfo.visibleItemsInfo.any { it.key == key }
@@ -71,11 +83,14 @@ internal fun LazyGridState.asScrollToRowState(): ScrollToRowLazyState = object :
 internal fun LazyStaggeredGridState.asScrollToRowState(): ScrollToRowLazyState = object : ScrollToRowLazyState {
     override val isScrollInProgress get() = this@asScrollToRowState.isScrollInProgress
 
+    override val hasBeenLaidOut get() = layoutInfo.totalItemsCount > 0
+
     override fun isWhollyVisible(key: Any): Boolean {
         val info = layoutInfo
         val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return false
-        return item.offset.y >= info.viewportStartOffset &&
-            item.offset.y + item.size.height <= info.viewportEndOffset
+        val start = info.viewportStartOffset + info.beforeContentPadding
+        val end = info.viewportEndOffset - info.afterContentPadding
+        return item.offset.y >= start && item.offset.y + item.size.height <= end
     }
 
     override fun isLaidOut(key: Any): Boolean = layoutInfo.visibleItemsInfo.any { it.key == key }
@@ -116,13 +131,17 @@ internal class RowFocusTarget(val dataId: Long, val requester: FocusRequester)
  * grid, the row is the lazy item with that key), focuses the row's own focusable when [request]
  * asks, and reports the request handled through [onHandled] exactly once.
  *
- * A request waits while its row is not in [keys] (for example while rows load), and is dropped
- * when the user starts scrolling while it waits. It runs in a [SideEffect] before the next
- * measure, so a request arriving with a restored scroll position wins before that position is
- * drawn. [items][keys] must be the keys of the rows the lazy layout really lays out.
+ * A request without `onlyIfHidden` runs in a [SideEffect] before the next measure, so it wins over
+ * a restored scroll position on the first layout. A request with `onlyIfHidden` waits until the
+ * first layout has placed the rows, then leaves a wholly visible row alone or scrolls a hidden one
+ * to the top. A request waits while its row is not in [keys] (for example while rows load), and is
+ * dropped when the user starts scrolling while it waits. The handled id is saved so a request the
+ * caller has not dropped yet is not carried out again on recomposition, restored or shown again.
+ * [keys] must be the keys of the rows the lazy layout really lays out.
  */
 @Composable
 @NonRestartableComposable
+@Suppress("LongMethod", "ReturnCount")
 internal fun ScrollToRowEffect(
     scrollState: ScrollToRowLazyState,
     keys: List<Any>,
@@ -131,65 +150,93 @@ internal fun ScrollToRowEffect(
     onHandled: (ListScrollRequest) -> Unit,
 ) {
     var handledId by rememberSaveable(scrollState) { mutableStateOf<String?>(null) }
+    val currentKeys by rememberUpdatedState(keys)
     val currentHandled by rememberUpdatedState(onHandled)
     val currentRequest by rememberUpdatedState(request)
 
-    SideEffect {
-        val pending = request ?: return@SideEffect
-        if (pending.handled || pending.id == handledId) return@SideEffect
-        if (scrollState.isScrollInProgress) {
-            finish(pending, handledId = handledId, onHandled = currentHandled) { handledId = it }
-            return@SideEffect
-        }
-        val index = keys.indexOf(pending.dataId)
-        if (index < 0) return@SideEffect
-        if (!pending.onlyIfHidden || !scrollState.isWhollyVisible(pending.dataId)) {
-            scrollState.requestScrollToItem(index)
-        }
-        if (pending.focus) focusState.begin(pending.dataId)
-        pending.handled = true
+    fun markHandled(pending: ListScrollRequest) {
+        if (pending.id == handledId) return
         handledId = pending.id
         currentHandled(pending)
     }
 
+    fun carryOut(pending: ListScrollRequest, index: Int) {
+        if (pending.id == handledId) return
+        if (scrollState.isScrollInProgress) {
+            markHandled(pending)
+            return
+        }
+        if (!pending.onlyIfHidden || !scrollState.isWhollyVisible(pending.dataId)) {
+            scrollState.requestScrollToItem(index)
+        }
+        if (pending.focus) focusState.begin(pending.dataId)
+        markHandled(pending)
+    }
+
+    SideEffect {
+        val pending = request ?: return@SideEffect
+        if (pending.id == handledId) return@SideEffect
+        val index = keys.indexOf(pending.dataId)
+        if (index < 0) return@SideEffect
+        if (pending.onlyIfHidden && !scrollState.hasBeenLaidOut) return@SideEffect
+        carryOut(pending, index)
+    }
+
     LaunchedEffect(scrollState, request) {
         val pending = request ?: return@LaunchedEffect
-        if (pending.handled || pending.id == handledId) return@LaunchedEffect
+        if (pending.id == handledId) return@LaunchedEffect
         val outcome = snapshotFlow {
             when {
-                pending.handled || pending.id == handledId -> ScrollWaitOutcome.DONE
+                pending.id == handledId -> ScrollWaitOutcome.DONE
+
                 scrollState.isScrollInProgress -> ScrollWaitOutcome.CANCELLED
+
+                pending.onlyIfHidden &&
+                    scrollState.hasBeenLaidOut &&
+                    currentKeys.contains(pending.dataId) -> ScrollWaitOutcome.READY
+
                 else -> ScrollWaitOutcome.WAITING
             }
         }.first { it != ScrollWaitOutcome.WAITING }
-        if (outcome == ScrollWaitOutcome.CANCELLED && currentRequest === pending && !pending.handled) {
-            finish(pending, handledId = handledId, onHandled = currentHandled) { handledId = it }
+        when (outcome) {
+            ScrollWaitOutcome.CANCELLED -> markHandled(pending)
+
+            ScrollWaitOutcome.READY -> {
+                val index = currentKeys.indexOf(pending.dataId)
+                if (currentRequest === pending && pending.id != handledId && index >= 0) {
+                    carryOut(pending, index)
+                }
+            }
+
+            ScrollWaitOutcome.DONE, ScrollWaitOutcome.WAITING -> Unit
         }
     }
 
     val focusTarget = focusState.pending
     LaunchedEffect(focusTarget) {
         val target = focusTarget ?: return@LaunchedEffect
-        snapshotFlow { scrollState.isLaidOut(target.dataId) }.first { it }
-        target.requester.requestFocus()
+        val outcome = snapshotFlow {
+            when {
+                !currentKeys.contains(target.dataId) -> FocusOutcome.GONE
+                scrollState.isLaidOut(target.dataId) -> FocusOutcome.READY
+                else -> FocusOutcome.WAITING
+            }
+        }.first { it != FocusOutcome.WAITING }
+        val stillWanted = focusState.pending === target && currentKeys.contains(target.dataId)
+        if (outcome == FocusOutcome.READY && stillWanted) target.requester.requestFocus()
         focusState.clear(target)
     }
-}
-
-private inline fun finish(
-    request: ListScrollRequest,
-    handledId: String?,
-    onHandled: (ListScrollRequest) -> Unit,
-    setHandledId: (String) -> Unit,
-) {
-    if (request.handled || request.id == handledId) return
-    request.handled = true
-    setHandledId(request.id)
-    onHandled(request)
 }
 
 private enum class ScrollWaitOutcome {
     WAITING,
     DONE,
     CANCELLED,
+    READY,
+}
+
+private enum class FocusOutcome {
+    WAITING,
+    READY,
+    GONE,
 }

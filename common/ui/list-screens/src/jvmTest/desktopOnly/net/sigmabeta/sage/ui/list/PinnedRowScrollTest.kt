@@ -108,11 +108,11 @@ class PinnedRowScrollTest {
         Box(Modifier.width(300.dp).height(VIEWPORT_HEIGHT.dp)) {
             if (screen == Screen.LIST) {
                 val state = ListStateActual(columnType = ColumnType.One, listItems = items.toImmutableList())
-                ListScreen(state, NoSink, false, 0.dp, modifier, cell)
+                ListScreen(state, NoSink, false, 0.dp, modifier, itemContent = cell)
             } else {
                 val state = ListStateActual(columnType = ColumnType.Regular(150), listItems = items.toImmutableList())
                 val staggered = screen == Screen.STAGGERED_GRID
-                GridScreen(state, NoSink, false, screen.lanes, staggered, false, 0.dp, modifier, cell)
+                GridScreen(state, NoSink, false, screen.lanes, staggered, false, 0.dp, modifier, itemContent = cell)
             }
         }
     }

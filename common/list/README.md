@@ -32,10 +32,12 @@ classes, no `:real`/`:di` split of its own) — consumers subclass `ListState` a
   that fits the viewport counts as at the top, so a screen neither opens at the bottom nor starts
   following it until the user scrolls there. Only item changes are followed, and paginated
   screens, staggered grids and `ReorderableScreen` ignore it.
-- **Scroll request** — `ListScrollRequest.kt` holds a one-shot request a ViewModel can keep in its
-  state and pass to a list or grid screen's `scrollRequest`: `dataId`, `onlyIfHidden`, `focus`, a
-  unique `id` per request and the `handled` flag the screen sets once it is carried out or dropped.
-  See `:common:ui:list-screens` for what the screens do with it.
+- **Scroll request** — `ListScrollRequest.kt` holds the immutable one-shot request a ViewModel can
+  keep in its state and pass to a list or grid screen's `scrollRequest`: `dataId`, `onlyIfHidden`,
+  `focus` and a unique `id` per request. The screen reports it carried out or dropped through its
+  `onScrollRequestHandled` callback; drop the request in that callback. The screen keeps the
+  handled id in saved state until you do and across restoration, so the request is not carried out
+  again. See `:common:ui:list-screens` for what the screens do with it.
 - **Screen view models** — `ListViewModel.kt`, the base a screen extends. It holds
   the typed `state`, renders it into `uiStateActual` off the main thread, coalesces
   `Resume`/`Pause`, sends one-shot `SageEvent`s through `uiEvents` with no replay, and

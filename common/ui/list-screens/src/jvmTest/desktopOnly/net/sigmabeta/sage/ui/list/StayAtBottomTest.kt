@@ -80,7 +80,7 @@ class StayAtBottomTest {
         CompositionLocalProvider(LocalListBottomInset provides bottomInset) {
             Box(Modifier.width(400.dp).height(800.dp)) {
                 val listState = state(ColumnType.One, paginationType, staysAtBottom)
-                ListScreen(listState, NoSink, false, 0.dp, Modifier.testTag(SCREEN), Cell)
+                ListScreen(listState, NoSink, false, 0.dp, Modifier.testTag(SCREEN), itemContent = Cell)
             }
         }
     }
@@ -95,7 +95,7 @@ class StayAtBottomTest {
                 val gridState = state(ColumnType.Regular(200), paginationType, staysAtBottom)
                 GridScreen(
                     gridState,
-                    NoSink, false, 2, false, false, 0.dp, Modifier.testTag(SCREEN), Cell,
+                    NoSink, false, 2, false, false, 0.dp, Modifier.testTag(SCREEN), itemContent = Cell,
                 )
             }
         }
@@ -106,7 +106,7 @@ class StayAtBottomTest {
             val gridState = state(ColumnType.Staggered(200, allowHorizScroller = false))
             GridScreen(
                 gridState,
-                NoSink, false, 2, true, false, 0.dp, Modifier.testTag(SCREEN), Cell,
+                NoSink, false, 2, true, false, 0.dp, Modifier.testTag(SCREEN), itemContent = Cell,
             )
         }
     }
