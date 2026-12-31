@@ -79,7 +79,7 @@ class ScannedPageTest {
         }
     }
 
-    /** Paper with almost no blue in it and a white speck on it, and images smaller than the grid their paper is read into. */
+    /** Paper with almost no blue and a white speck on it, and images smaller than the grid of paper levels. */
     @Test
     fun oddPagesStillComeOutOnPaper() = runTest {
         for ((width, height) in listOf(306 to 396, 5 to 3, 1 to 1)) {
