@@ -21,8 +21,9 @@ Package: `net.sigmabeta.sage.ui.library`.
   anywhere on the card sends that, a row's too. Enter on the focused card does the same.
 - **A screen reader** gets the status, folder and file (or the failure) as one button, with the model's `clickLabel` for
   what a tap does. Each row is a stop of its own.
-- **The columns** are equally wide until a running scan has changed an entry. Then the entries take about two thirds of
-  the card, for their names, and the heading may wrap to a third line.
+- **The columns** are equally wide until a running scan has changed an entry. Then the entries take up to two thirds
+  of the card, for their names, and the heading may wrap to a third line. Their share falls towards half on a narrow
+  card and at large font sizes, where the heading's longest word needs the room.
 
 ## File access on Android
 

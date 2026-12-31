@@ -35,23 +35,24 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
-import androidx.compose.ui.unit.sp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.library.screens.ScanCardStatus
 import net.sigmabeta.sage.library.screens.ScanStatusCardListModel
 import net.sigmabeta.sage.library.screens.ScanStatusDetail
 import net.sigmabeta.sage.ui.composables.Content
+import kotlin.math.ceil
 
 /**
  * Renders [ScanStatusCardListModel] as a bounded two-column card. Left: coarse status + the file
  * currently being read (scanning only). Right: a vertically scrolling list of the supplied detail
  * rows (live changes / final summary) or a wrapping failure message. The columns are equally wide, except that live
- * changes take about two thirds of the card once there are any. The background colour animates
- * to a success/error tint when the scan finishes.
+ * changes take up to two thirds of the card once there are any, and nearer half on a narrow card or in large text. The
+ * background colour animates to a success/error tint when the scan finishes.
  *
  * A tap outside the rows sends [ScanStatusCardListModel.openAction]. With a
  * [ScanStatusCardListModel.dismissAction] a tap anywhere sends that instead, on a row too.
@@ -126,14 +127,17 @@ private fun CardColumns(model: ScanStatusCardListModel, contentColor: Color, act
             )
             .padding(CARD_PADDING),
     ) {
-        val statusWidth = statusWidthBesideEntries(maxWidth)
+        val statusModifier = if (hasEntries) {
+            Modifier.width(statusWidthBesideEntries(model.statusLabel, maxWidth))
+        } else {
+            null
+        }
         Row(modifier = Modifier.fillMaxSize()) {
             StatusColumn(
                 model = model,
                 contentColor = contentColor,
                 headingMaxLines = if (hasEntries) NARROW_HEADING_MAX_LINES else HEADING_MAX_LINES,
-                modifier = Modifier
-                    .then(if (hasEntries) Modifier.width(statusWidth) else Modifier.weight(1f))
+                modifier = (statusModifier ?: Modifier.weight(1f))
                     .fillMaxHeight()
                     .padding(end = COLUMN_GAP),
             )
@@ -153,12 +157,18 @@ private fun ScanStatusCardListModel.hasEntries(): Boolean =
 
 /**
  * The status column's width beside entries, its gap included: a third of the [columnsWidth], so that the names get the
- * rest. On a phone it is a little more, to fit the heading's longest word, and never more than the half it has without.
+ * rest. It is more where the longest word of the [heading] needs it, on a narrow card or in large text, but never more
+ * than the half it has without entries.
  */
 @Composable
-private fun statusWidthBesideEntries(columnsWidth: Dp): Dp {
-    val headingWidth = with(LocalDensity.current) { NARROW_HEADING_WIDTH.toDp() } + COLUMN_GAP
-    return max(columnsWidth * NARROW_STATUS_FRACTION, headingWidth).coerceAtMost(columnsWidth / 2)
+private fun statusWidthBesideEntries(heading: String, columnsWidth: Dp): Dp {
+    // Measured, as Android scales large text less than small text: no other size grows by the heading's factor.
+    val longestWord = rememberTextMeasurer()
+        .measure(heading, MaterialTheme.typography.titleLarge)
+        .multiParagraph.intrinsics.minIntrinsicWidth
+    val wordWidth = with(LocalDensity.current) { ceil(longestWord).toDp() }
+    return max(columnsWidth * NARROW_STATUS_FRACTION, max(wordWidth, NARROW_HEADING_MIN_WIDTH) + COLUMN_GAP)
+        .coerceAtMost(columnsWidth / 2)
 }
 
 @Composable
@@ -256,8 +266,7 @@ private val COLUMN_GAP = 16.dp
 private val CURRENT_FILE_GAP = 8.dp
 private val DETAIL_ROW_GAP = 4.dp
 
-// Room for "Scanning" in the heading's style, whatever the font size.
-private val NARROW_HEADING_WIDTH = 104.sp
+private val NARROW_HEADING_MIN_WIDTH = 104.dp
 private const val HEADING_MAX_LINES = 2
 private const val NARROW_HEADING_MAX_LINES = 3
 private const val NARROW_STATUS_FRACTION = 1f / 3
