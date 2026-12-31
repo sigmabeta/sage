@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.ui.list
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,9 +15,14 @@ import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
@@ -164,6 +170,53 @@ class ScrollToRowTest {
                 scrollRequest = request,
                 onScrollRequestHandled = { handled += it },
             ) { model, _, _, modifier, _ -> Cell(model, modifier) }
+        }
+    }
+
+    private fun ComposeUiTest.renderListWithClickableRows(focusable: Boolean) = setContent {
+        Box(Modifier.width(400.dp).height(768.dp)) {
+            ListScreen(
+                state = state(),
+                actionSink = NoSink,
+                showDebug = false,
+                sideMargin = 0.dp,
+                modifier = Modifier.testTag(SCREEN),
+                scrollRequest = request,
+                onScrollRequestHandled = { handled += it },
+            ) { model, _, _, modifier, _ ->
+                Box(
+                    modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .testTag("row-${model.dataId}")
+                        .then(if (focusable) Modifier.clickable {} else Modifier),
+                )
+            }
+        }
+    }
+
+    private fun ComposeUiTest.renderFocusGrid() = setContent {
+        Box(Modifier.width(400.dp).height(768.dp)) {
+            GridScreen(
+                state = state(ColumnType.Regular(200)),
+                actionSink = NoSink,
+                showDebug = false,
+                numberOfColumns = 2,
+                staggered = false,
+                allowHorizScroller = false,
+                sideMargin = 0.dp,
+                modifier = Modifier.testTag(SCREEN),
+                scrollRequest = request,
+                onScrollRequestHandled = { handled += it },
+            ) { model, _, _, modifier, _ ->
+                Box(
+                    modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .testTag("row-${model.dataId}")
+                        .clickable {},
+                )
+            }
         }
     }
 
@@ -441,6 +494,76 @@ class ScrollToRowTest {
 
         assertEquals(16.dp, top(100), "the staggered grid scrolled to the newly arrived cell")
         assertEquals(listOf(request), handled)
+    }
+
+    @Test
+    fun `focus moves to the requested row's click target after scrolling`() = runComposeUiTest {
+        renderListWithClickableRows(focusable = true)
+        waitForIdle()
+        val focusRequest = ListScrollRequest(dataId = 20, focus = true)
+
+        request = focusRequest
+        waitForIdle()
+
+        onNodeWithTag("row-20").assertIsDisplayed().assertIsFocused()
+        assertEquals(listOf(focusRequest), handled)
+    }
+
+    @Test
+    fun `a request without focus leaves focus alone`() = runComposeUiTest {
+        renderListWithClickableRows(focusable = true)
+        waitForIdle()
+
+        send(20)
+
+        onNodeWithTag("row-20").assertIsDisplayed().assertIsNotFocused()
+    }
+
+    @Test
+    fun `focus does nothing when the row has no focusable`() = runComposeUiTest {
+        renderListWithClickableRows(focusable = false)
+        waitForIdle()
+        val focusRequest = ListScrollRequest(dataId = 20, focus = true)
+
+        request = focusRequest
+        waitForIdle()
+
+        assertEquals(16.dp, top(20), "the row still scrolled to the top")
+        onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true))
+            .assertCountEquals(0)
+        assertEquals(listOf(focusRequest), handled)
+    }
+
+    @Test
+    fun `focus waits for a row that arrives later`() = runComposeUiTest {
+        renderListWithClickableRows(focusable = true)
+        waitForIdle()
+        val focusRequest = ListScrollRequest(dataId = 100, focus = true)
+        request = focusRequest
+        waitForIdle()
+        assertTrue(handled.isEmpty())
+
+        items = items.toMutableList().apply {
+            removeAt(20)
+            add(20, Row(100))
+        }
+        waitForIdle()
+
+        onNodeWithTag("row-100").assertIsDisplayed().assertIsFocused()
+        assertEquals(listOf(focusRequest), handled)
+    }
+
+    @Test
+    fun `focus moves to a grid cell's click target`() = runComposeUiTest {
+        renderFocusGrid()
+        waitForIdle()
+        val focusRequest = ListScrollRequest(dataId = 6, focus = true)
+
+        request = focusRequest
+        waitForIdle()
+
+        onNodeWithTag("row-6").assertIsDisplayed().assertIsFocused()
+        assertEquals(listOf(focusRequest), handled)
     }
 
     private companion object {
