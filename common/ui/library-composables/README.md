@@ -40,6 +40,9 @@ A desktop shows `content` at once. A browser shows nothing.
 - **Targets:** Android + JVM; JS when built with `-Psage.js`
 - **SAGE/module dependencies:** `:common:library-screens`, `:common:ui:composables` (both `api`)
 - **Tests:** `./gradlew :common:ui:library-composables:jvmTest` drives the screens, the card and the prompt.
-  `StorageAccessGateDeviceTest` answers the system's own request on a device. It skips when the test app has access
-  already; uninstall that to run it again.
+- **Device tests:** `common/ui/library-composables/scripts/storage-access-device-test.sh` answers the system's own
+  request on the attached device or emulator. Run it on API 28, 29 and 30 or
+  later, which all ask differently. `connectedAndroidDeviceTest` is no substitute: Gradle installs the app with every
+  runtime permission granted, so below API 30 the specs skip. The script installs it without them, afresh for each
+  spec, and counts a skipped spec as a failure.
 - **Screenshots:** `:common:ui:library-composables:screenshot`

@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -19,19 +20,18 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import java.util.regex.Pattern
 import kotlin.test.Test
 
 /**
- * The request for file access against the system's own screens: refused, the prompt stays; granted, the content
- * replaces it.
+ * The request for file access against the system's own screens. Run it with `scripts/storage-access-device-test.sh`,
+ * which gives each spec a fresh install without access. The specs skip if the app has access already, as it does below
+ * API 30 when Gradle installs it, and they can't take it away: Android kills the process that loses it.
  *
  * On API 30 and up the grant is made through the instrumentation while the All Files Access screen is open, so the
  * layout of that screen doesn't matter; the tap on its switch is the one step not covered. Below that the runtime
  * dialog's own buttons are tapped.
- *
- * It is one spec because access can't be taken away again: Android kills the process that loses it, and the test with
- * it. For the same reason the spec skips when the app has access already; uninstall the test APK to run it again.
  */
 @OptIn(ExperimentalTestApi::class)
 class StorageAccessGateDeviceTest {
@@ -40,35 +40,84 @@ class StorageAccessGateDeviceTest {
     private val packageName = instrumentation.targetContext.packageName
 
     @Test
-    fun aRefusalKeepsThePromptAndAGrantShowsTheContent() {
-        assumeFalse("$packageName already has storage access; uninstall it first", hasAccess())
+    fun aRefusalKeepsThePromptAndAGrantShowsTheContent() = gateTest {
+        answer(grant = false)
+        assertPromptShown()
+
+        answer(grant = true)
+        awaitContent()
+    }
+
+    @Test
+    fun refusedForGoodTheButtonOpensTheAppsPageInSettings() {
+        assumeTrue("there is no dialog to refuse from API 30", Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
+        gateTest {
+            answer(grant = false)
+            refuseForGood()
+            assertPromptShown()
+
+            onNodeWithText(GRANT_BUTTON).performClick()
+            val appPage = "act=$APP_PAGE dat=package:$packageName"
+            await("the app's page in Settings") { appPage in shell("dumpsys activity activities") }
+            await("Settings to be in front") { device.currentPackageName == SETTINGS_PACKAGE }
+
+            instrumentation.uiAutomation.grantRuntimePermission(packageName, Manifest.permission.READ_EXTERNAL_STORAGE)
+            device.pressBack()
+            awaitContent()
+        }
+    }
+
+    private fun gateTest(block: ComposeUiTest.() -> Unit) {
+        assumeFalse("$packageName already has storage access", hasAccess())
         runComposeUiTest {
             setContent {
                 LibraryTheme { StorageAccessGate(BookStringId.RATIONALE) { Text(CONTENT) } }
             }
-            onNodeWithText(PROMPT_TITLE).assertIsDisplayed()
-
-            answer(grant = false)
-            onNodeWithText(PROMPT_TITLE).assertIsDisplayed()
-            onNodeWithText(CONTENT).assertDoesNotExist()
-
-            answer(grant = true)
-            waitUntil(timeoutMillis = TIMEOUT_MS) { onAllNodesWithText(CONTENT).fetchSemanticsNodes().isNotEmpty() }
-            onNodeWithText(PROMPT_TITLE).assertDoesNotExist()
+            assertPromptShown()
+            block()
         }
     }
 
+    private fun ComposeUiTest.assertPromptShown() {
+        onNodeWithText(PROMPT_TITLE).assertIsDisplayed()
+        onNodeWithText(CONTENT).assertDoesNotExist()
+    }
+
+    private fun ComposeUiTest.awaitContent() {
+        waitUntil(timeoutMillis = TIMEOUT_MS) { onAllNodesWithText(CONTENT).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText(PROMPT_TITLE).assertDoesNotExist()
+    }
+
     private fun ComposeUiTest.answer(grant: Boolean) {
-        onNodeWithText("Grant access").performClick()
+        onNodeWithText(GRANT_BUTTON).performClick()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             await("Settings to open") { device.currentPackageName != packageName }
             if (grant) shell("appops set $packageName MANAGE_EXTERNAL_STORAGE allow")
             device.pressBack()
         } else {
-            val button = By.res(if (grant) ALLOW_ID else DENY_ID)
-            await("the permission dialog") { device.hasObject(button) }
-            device.findObject(button).click()
+            tap(if (grant) ALLOW_ID else DENY_ID)
         }
+        awaitApp()
+    }
+
+    /** The second dialog offers it: as a button of its own on API 29, as a checkbox before that. */
+    private fun ComposeUiTest.refuseForGood() {
+        onNodeWithText(GRANT_BUTTON).performClick()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            tap(DENY_FOR_GOOD_ID)
+        } else {
+            tap(DO_NOT_ASK_ID)
+            tap(DENY_ID)
+        }
+        awaitApp()
+    }
+
+    private fun tap(id: Pattern) {
+        await("$id in the permission dialog") { device.hasObject(By.res(id)) }
+        device.findObject(By.res(id)).click()
+    }
+
+    private fun ComposeUiTest.awaitApp() {
         await("the app to come back") { device.currentPackageName == packageName }
         waitForIdle()
     }
@@ -81,10 +130,10 @@ class StorageAccessGateDeviceTest {
                 PackageManager.PERMISSION_GRANTED
         }
 
-    /** Runs [command] and reads its output to the end, so that it has finished. */
-    private fun shell(command: String) {
+    /** The output of [command], read to the end, so that it has finished. */
+    private fun shell(command: String): String {
         val output = instrumentation.uiAutomation.executeShellCommand(command)
-        ParcelFileDescriptor.AutoCloseInputStream(output).use { val _ = it.readBytes() }
+        return ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes().decodeToString() }
     }
 
     private fun await(what: String, condition: () -> Boolean) {
@@ -97,12 +146,17 @@ class StorageAccessGateDeviceTest {
 
     private companion object {
         const val PROMPT_TITLE = "Storage access needed"
+        const val GRANT_BUTTON = "Grant access"
         const val CONTENT = "The picker"
+        const val APP_PAGE = Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+        const val SETTINGS_PACKAGE = "com.android.settings"
         const val TIMEOUT_MS = 10_000L
         const val POLL_MS = 100L
 
         // The dialog's package differs between API levels; the ids are the same.
         val ALLOW_ID: Pattern = Pattern.compile(".*:id/permission_allow_button")
         val DENY_ID: Pattern = Pattern.compile(".*:id/permission_deny_button")
+        val DENY_FOR_GOOD_ID: Pattern = Pattern.compile(".*:id/permission_deny_and_dont_ask_again_button")
+        val DO_NOT_ASK_ID: Pattern = Pattern.compile(".*:id/do_not_ask_checkbox")
     }
 }
