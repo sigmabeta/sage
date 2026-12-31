@@ -194,7 +194,9 @@ screens' 16 dp side margin is `SCREEN_SIDE_MARGIN` in `:common:ui:nav-scaffold`.
   instead of rebuilding (so browser Back/Forward to an existing deep screen keeps its state). It is
   navigation input only (decoded deep links may set it); route reports and browser encoding carry
   only the tab and top screen.
-- `route` is the visible route as a `ShellTarget(tabKey, screen)`; `screen` is null at a tab root.
+- `route` is the visible route as a `ShellTarget(tabKey, screen)`; `screen` is null at a tab root, and
+  the reported screen after `ReportShellRoute` (see
+  [Changing the route in place](#changing-the-route-in-place)).
   `ShellTarget` is the shell's one route type: where `navigateTo` goes, what `route` and
   `onRouteChanged` report and what the browser bridge maps to a URL.
 - `canPop` reports whether the active tab's stack can pop.
@@ -345,6 +347,51 @@ change, keyed by the tab and top screen keys (with a fallback to the current tab
 tab composed for the first time has not registered its navigator yet). The shell also owns the
 `TopBarScroll` and calls `ReExpandTopBarOnRouteChange` on the same key.
 
+### Changing the route in place
+
+A screen whose content changes to what another address names, without a navigation, says so with
+`ReportShellRoute(screen)`: a list with a filter that is part of its address, or a viewer swiped to its
+next item.
+
+```kotlin
+data class CatalogScreen(val filter: String? = null) : Screen {
+    override val key: String get() = "catalog/$filter"
+
+    @Composable
+    override fun Content() {
+        val viewModel = catalogViewModel(filter) // holds the filter chosen since
+        ReportShellRoute(CatalogScreen(viewModel.filter))
+        // ...
+    }
+}
+```
+
+The screen on the stack does not change: it keeps its key, state and view models. `ShellNavigator.route`
+gives the reported screen, and on the web the current history entry is rewritten, never added, so one
+Back still leaves.
+
+- **What to report.** A screen of the same destination, with value equality, equal to what the app's codec
+  decodes from its address. Report the calling screen itself, or the tab's root, when it shows its original
+  content again. Don't report from a screen that has no address of its own: the current history entry then
+  belongs to the screen below it.
+- **When it counts.** Only while the caller is the active top screen and no navigation is waiting. A report
+  from a covered or outgoing screen is ignored and made again when that screen is back on top. An equal
+  report writes nothing.
+- **How long it lasts.** The last report is kept while its screen is on the tab's stack, also when covered,
+  and is saved and restored with the shell. The reported screen must therefore be as saveable as the
+  screens on the stack. It is forgotten when the screen leaves the stack.
+- **Coming back.** `navigateTo` and browser Back and Forward match an entry by the route it has now, so the
+  address a screen reported returns to that screen with its state. When two entries share one address,
+  moving between their history entries leaves the upper one.
+- **The original address.** A target equal to the screen as it was opened, when no entry has that route now,
+  returns to it too, as it is: still showing what it reported. The address then follows the screen, so an
+  entry with the original address is rewritten. (A fresh copy would have the same key, and so the same saved
+  state.) A null target from the app always goes to the tab's root.
+- **A reload** opens the reported screen as any other address would.
+- **Screen views.** `onRouteChanged` does not run for a report. When the shell later returns to the screen it
+  runs as usual and gives the reported route, so an app that maps routes to screen types counts one view per
+  visit. An app that observes `ShellNavigator.route` instead does see each change.
+
 ## Browser history and deep links
 
 On the web the URL follows the shell's active route, browser Back/Forward move through tabs and
@@ -445,7 +492,8 @@ navigator's key-only saver) in `TabShellPolicyTest`, and drives the real shell w
 `runComposeUiTest` in `SageTabShellTest` (including the Back policy through the top bar, platform
 Back, `ShellNavigator.back()` and a desktop `backKeys` flow) and in `SageTabShellBrowserTest` (the
 real `BrowserHistoryBridge` over a fake `BrowserHistory`: startup URL, history entries, external
-navigation, in-app Back, popstate and Forward). `SageTabShellTabListTest` changes the `tabs` list
+navigation, in-app Back, popstate and Forward). `SageTabShellRouteReportTest` drives
+`ReportShellRoute` over the same bridge. `SageTabShellTabListTest` changes the `tabs` list
 under the shell (a new label, other tab keys, a removed selected tab, a navigation still waiting). `SageTabShellSharedScreenTest` puts one
 screen on two tabs and switches with the clock paused mid-animation, back and forth, and checks
 saved state and view models across covering, popping, a push during a pop's slide, a tab reset and a
@@ -489,6 +537,7 @@ bar up, in real time and not on the test clock.
   `:common:ui:desktop-window` (`implementation`) and coroutines (`api`); `androidMain`:
   `androidx-activity-compose` (`implementation`)
 - **Tests:** `TabShellPolicyTest` (pure decisions), `ShellDeepLinkSourceTest`, `SageTabShellTest`,
+  `SageTabShellRouteReportTest`,
   `SageTabShellTabListTest`, `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
   `SageTabShellChromeTest`, `SageTabShellDeepLinkTest`, `SageTabShellBrowserTest` and
   `ShellTabViewModelStoreTest` (Compose UI on the JVM)

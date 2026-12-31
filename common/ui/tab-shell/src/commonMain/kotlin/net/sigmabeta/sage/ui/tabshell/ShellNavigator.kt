@@ -42,8 +42,9 @@ data class ShellTarget(
 interface ShellNavigator {
     /**
      * Pushes [screen] onto the active tab's stack, unless its screen key is already on top (a
-     * double-tap guard). A parameterised screen's key includes its arguments, so distinct arguments
-     * push onto the stack over one another.
+     * double-tap guard) or the top screen reports [screen] as its route (see [ReportShellRoute]). A
+     * parameterised screen's key includes its arguments, so distinct arguments push onto the stack over
+     * one another.
      *
      * Right after [selectTab] picks a tab for the first time its navigator is not registered yet,
      * so the push is queued and applied a frame later. Meanwhile the browser bridge gets no route
@@ -75,10 +76,16 @@ interface ShellNavigator {
      * [ShellTarget.backStack] builds root + back stack + screen, skipping adjacent duplicate screen
      * keys, so Back walks the chain one screen at a time; with an empty back stack it goes to the
      * root with the screen pushed. A null screen pops to the root (any back stack is ignored).
+     *
+     * An entry that called [ReportShellRoute] equals the screen it reported. When no entry does, one that
+     * was opened as that screen is returned to as it is now, showing what it reported.
      */
     fun navigateTo(target: ShellTarget)
 
-    /** The visible route: the active tab and its top screen, `screen == null` at the tab's root. */
+    /**
+     * The visible route: the active tab and its top screen, `screen == null` at the tab's root. A screen
+     * that called [ReportShellRoute] is given as what it reported, so this always matches the address.
+     */
     val route: ShellTarget
 
     /** Whether the active tab's stack can pop. */

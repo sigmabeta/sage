@@ -63,6 +63,8 @@ import net.sigmabeta.sage.webshell.ShellNavigation
  * - [LocalShellNavigator] is provided to every screen.
  * - Each tab has one shared `ViewModelStoreOwner`, scoped to its root, which every screen on the
  *   tab's stack can reach with [shellTabViewModelStoreOwner].
+ * - A screen that shows another route in place says so with [ReportShellRoute]: the route changes
+ *   without a navigation, so [onRouteChanged] does not run.
  * - When [LocalShellBrowserNavigation] provides a bridge, the shell reports each route as a
  *   [ShellTarget] and lets the bridge own Back while an app history entry exists behind the
  *   current one. Without a bridge nothing about navigation changes.
@@ -96,6 +98,7 @@ fun SageTabShell(
     val activeTabNavigator = rememberSaveable(saver = ShellActiveTabNavigator.Saver) {
         ShellActiveTabNavigator()
     }
+    val routeReports = rememberSaveable(saver = ShellRouteReports.Saver) { ShellRouteReports() }
     val chromeController = remember { ShellChromeController() }
     val browserNavigation = LocalShellBrowserNavigation.current
 
@@ -110,11 +113,12 @@ fun SageTabShell(
             // One navigator for the shell's whole life: it reads the tabs when it needs them. A new
             // one for a changed list would lose the pending navigation and replace flag, and make
             // the browser bridge apply its URL again over the current stack.
-            val navigation = remember(tabNavigator, activeTabNavigator) {
+            val navigation = remember(tabNavigator, activeTabNavigator, routeReports) {
                 DefaultShellNavigator(
                     tabNavigator = tabNavigator,
                     tabs = { currentTabs.value },
                     activeTabNavigator = activeTabNavigator,
+                    routeReports = routeReports,
                     homeTabKey = { currentHomeTabKey.value },
                 ) {
                     outerBack.value()
@@ -128,7 +132,7 @@ fun SageTabShell(
                 currentTabRoot = currentTab.root,
                 registeredScreen = activeNavigator?.lastItem,
             )
-            val route = shellRouteFor(currentTab, activeScreen)
+            val route = routeReports.routeFor(currentTab, activeScreen)
             val routeKey = shellRouteKey(currentTab.key, activeScreen.key)
             val topBarScroll = rememberTopBarScroll()
             // Requests are filed under the active tab and screen.
@@ -151,7 +155,6 @@ fun SageTabShell(
             LaunchedEffect(browserNavigation, navigation) {
                 if (browserNavigation != null) {
                     navigation.attachBrowser(browserNavigation)
-                    browserNavigation.onShellReady(navigation.browserShell)
                 }
             }
             DisposableEffect(browserNavigation, navigation) {
@@ -171,7 +174,12 @@ fun SageTabShell(
                 // the bridge would ignore the report but the replace flag would be used up.
                 if (navigationSettled && navigation.pending == null) {
                     val push = !navigation.consumeReplaceReport()
+                    navigation.entryKey = requestKey
                     browserNavigation?.onRouteChanged(route = route, push = push)
+                    // The screen may have reported since this was composed. Its entry is added first even
+                    // so: a report of the previous entry's address would otherwise leave it without one.
+                    val reported = routeReports.routeFor(currentTab, activeScreen)
+                    if (reported != route) browserNavigation?.onRouteChanged(route = reported, push = false)
                 }
             }
             ReExpandTopBarOnRouteChange(topBarScroll, routeKey)
@@ -198,6 +206,8 @@ fun SageTabShell(
                 LocalShellNavigator provides navigation,
                 LocalShellChrome provides chromeController,
                 LocalShellActiveTabNavigator provides activeTabNavigator,
+                LocalShellRouteReporter provides navigation,
+                LocalShellRouteReports provides routeReports,
             ) {
                 SageTabShellChrome(
                     navItems = tabs.map { it.navItem },
@@ -234,10 +244,14 @@ fun SageTabShell(
 @Composable
 private fun ShellCurrentTab(tabNavigator: TabNavigator, tabKeys: Set<String>) {
     val activeTabNavigator = LocalShellActiveTabNavigator.current
+    val routeReports = LocalShellRouteReports.current
     val tabStates = rememberSaveableStateHolder()
     val currentKey = tabNavigator.current.key
     LaunchedEffect(activeTabNavigator, tabKeys, currentKey, activeTabNavigator.composedTabs) {
-        activeTabNavigator.releaseTabsExcept(tabKeys + currentKey, tabStates::removeState)
+        activeTabNavigator.releaseTabsExcept(tabKeys + currentKey) { tabKey ->
+            tabStates.removeState(tabKey)
+            routeReports.retainStack(tabKey, screenKeys = emptySet())
+        }
     }
     val animationScale = LocalAnimationScale.current
     val spec = remember(animationScale) { tabSwitchSpec(animationScale) }
@@ -266,7 +280,7 @@ private fun ShellCurrentTab(tabNavigator: TabNavigator, tabKeys: Set<String>) {
  * With [rebuild] (from [ShellNavigator.navigateTo]) the tab's stack is first brought to [target]
  * with [backStack] below it (null [target]: the tab's root). [pushes] are [ShellNavigator.push]
  * calls made while the tab had no navigator yet; they are pushed afterwards, never treated as the
- * target.
+ * target. [origin] is who asked.
  */
 private data class PendingNavigation(
     val tabKey: String,
@@ -274,7 +288,19 @@ private data class PendingNavigation(
     val target: Screen?,
     val pushes: List<Screen>,
     val backStack: List<Screen> = emptyList(),
+    val origin: NavigationOrigin = NavigationOrigin.App,
 )
+
+/** Who asked for a navigation. */
+private enum class NavigationOrigin {
+    App,
+
+    /** The browser: the address the page was loaded with, or a history entry of a tab not shown now. */
+    Address,
+
+    /** The browser, moving from the active tab's history entry to another entry of the same tab. */
+    SameTabEntry,
+}
 
 /**
  * The shell's navigation operations, shared by tab taps, screens and external routes.
@@ -286,9 +312,11 @@ private class DefaultShellNavigator(
     private val tabNavigator: TabNavigator,
     private val tabs: () -> List<ShellTab>,
     private val activeTabNavigator: ShellActiveTabNavigator,
+    private val routeReports: ShellRouteReports,
     private val homeTabKey: () -> String,
     private val onOuterBack: () -> Unit,
-) : ShellNavigator {
+) : ShellNavigator,
+    ShellRouteReporter {
     /**
      * The navigation waiting for its tab's inner navigator to register. Set by [navigateTo] and by
      * a [push] into a tab that is not composed yet; cleared by [applyPending] or a tab tap.
@@ -305,13 +333,22 @@ private class DefaultShellNavigator(
     var entryRewrites: Int by mutableIntStateOf(0)
         private set
 
+    /** The screen whose route the browser was last given: the one the current history entry belongs to. */
+    var entryKey: ShellRequestKey? = null
+
+    private var browser: BrowserNavigation<ShellTarget>? = null
+
+    /** True while the browser opens the address the page was loaded with. */
+    private var isLoading: Boolean = false
+
     /** This navigator as the browser bridge sees it; kept off the public [ShellNavigator]. */
     val browserShell: ShellNavigation<ShellTarget> = object : ShellNavigation<ShellTarget> {
         override fun navigateTo(route: ShellTarget) {
             if (tabFor(route.tabKey) == null) {
                 openHomeForRemovedTab()
             } else {
-                this@DefaultShellNavigator.navigateTo(route)
+                val isSameTabEntry = !isLoading && route.tabKey == currentTab.key
+                navigateTo(route, if (isSameTabEntry) NavigationOrigin.SameTabEntry else NavigationOrigin.Address)
             }
         }
 
@@ -322,9 +359,31 @@ private class DefaultShellNavigator(
     /** Consumes the replace flag; the route report effect calls this once per report. */
     fun consumeReplaceReport(): Boolean = replaceNextReport.consume()
 
-    /** Installs the host's browser bridge so Back lets it own the request first. */
+    /** Installs the host's browser bridge, so Back lets it own the request first, and opens its address. */
     fun attachBrowser(browserNavigation: BrowserNavigation<ShellTarget>) {
+        browser = browserNavigation
         backHook = { pending == null && browserNavigation.onBackRequested() }
+        isLoading = true
+        try {
+            browserNavigation.onShellReady(browserShell)
+        } finally {
+            isLoading = false
+        }
+    }
+
+    override fun isShown(requestKey: ShellRequestKey): Boolean {
+        val tab = currentTab
+        return pending == null && requestKey == ShellRequestKey(tab.key, activeScreenOf(tab).key)
+    }
+
+    override fun reportRoute(requestKey: ShellRequestKey, screen: Screen) {
+        if (!isShown(requestKey)) return
+        val before = route
+        routeReports.record(requestKey, screen)
+        // Written at once, so that the entry says what was recorded even if the shell moves on before it
+        // recomposes. A screen with no entry of its own yet gets it from the shell's route report.
+        val after = route
+        if (after != before && entryKey == requestKey) browser?.onRouteChanged(after, push = false)
     }
 
     private val currentTab: ShellTab
@@ -406,17 +465,24 @@ private class DefaultShellNavigator(
         selectTab(homeTabKey())
     }
 
+    /** Has the route report rewrite the current browser entry, also when the route stays the same. */
+    private fun rewriteEntry() {
+        replaceNextReport.mark()
+        entryRewrites++
+    }
+
     /**
      * Opens the home tab's root for a browser entry that names a tab the host's list no longer has, and
      * has the entry rewritten to it.
      */
     private fun openHomeForRemovedTab() {
-        replaceNextReport.mark()
-        entryRewrites++
+        rewriteEntry()
         navigateTo(ShellTarget(homeTabKey()))
     }
 
-    override fun navigateTo(target: ShellTarget) {
+    override fun navigateTo(target: ShellTarget) = navigateTo(target, NavigationOrigin.App)
+
+    private fun navigateTo(target: ShellTarget, origin: NavigationOrigin) {
         val tab = tabFor(target.tabKey) ?: return
         pending = PendingNavigation(
             tabKey = tab.key,
@@ -424,6 +490,7 @@ private class DefaultShellNavigator(
             target = target.screen,
             pushes = emptyList(),
             backStack = target.backStack,
+            origin = origin,
         )
         val current = currentTab
         if (current.key != tab.key) {
@@ -455,59 +522,62 @@ private class DefaultShellNavigator(
         val next = pending ?: return
         val navigator = activeTabNavigator.navigatorFor(next.tabKey) ?: return
         pending = null
-        if (next.rebuild) showOnStack(navigator, next.target, next.backStack)
+        if (next.rebuild) showOnStack(navigator, next)
         next.pushes.forEach { pushUnlessOnTop(navigator, it) }
     }
 
     /**
-     * Brings [navigator]'s stack to [screen]. When the stack already holds an entry equal to
-     * [screen], back to the topmost such entry, keeping its instance, its state and the stack below
-     * it whether or not [backStack] is set (so a browser Back/Forward popstate to an existing deep
-     * screen does not rebuild it). Otherwise, when [backStack] is non-empty, build root + [backStack]
-     * + [screen], skipping adjacent duplicate screen keys, so Back pops one screen at a time; with
-     * an empty [backStack], to the root with [screen] pushed on it. A null [screen] means the tab's
-     * root and ignores [backStack].
+     * Brings [navigator]'s stack to [next]'s target. When the stack already holds an entry for it (see
+     * [ShellRouteReports.entryFor]), back to that entry, keeping its instance, its state and the stack
+     * below it whether or not there is a back stack (so a browser Back/Forward popstate to an existing
+     * deep screen does not rebuild it). Otherwise build root + back stack + target, skipping adjacent
+     * duplicate screen keys, so Back pops one screen at a time. A null target means the tab's root and
+     * ignores the back stack.
      *
      * Entries match by equality, so a decoded target equal to a stack entry returns to it and keeps
      * its instance and state. Screen keys include a parameterised screen's arguments, so distinct
      * arguments also have distinct identity.
+     *
+     * The browser may name the address an entry was opened with although the entry has reported another
+     * since. It is shown as it is, and the browser's entry is rewritten to the address it has now.
      */
-    private fun showOnStack(
-        navigator: Navigator,
-        screen: Screen?,
-        backStack: List<Screen>,
-    ) {
-        if (screen == null) {
+    private fun showOnStack(navigator: Navigator, next: PendingNavigation) {
+        val isFromBrowser = next.origin != NavigationOrigin.App
+        if (next.target == null && !isFromBrowser) {
             navigator.popAll()
             return
         }
-        if (navigator.items.any { it == screen }) {
-            navigator.popUntil { it == screen }
+        val tab = tabFor(next.tabKey) ?: currentTab
+        val leaveTop = next.origin == NavigationOrigin.SameTabEntry
+        val entry = routeReports.entryFor(tab, navigator.items, next.target, leaveTop)
+        if (entry == null) {
+            navigator.popAll()
+            (next.backStack + listOfNotNull(next.target)).forEach { pushUnlessOnTop(navigator, it) }
             return
         }
-        navigator.popAll()
-        if (backStack.isNotEmpty()) {
-            (backStack + screen).forEach { pushUnlessOnTop(navigator, it) }
-        } else {
-            pushUnlessOnTop(navigator, screen)
-        }
+        navigator.popUntil { it === entry }
+        val isOutdated = routeReports.hasReport(tab.key, entry) &&
+            routeReports.routeFor(tab, entry).screen != next.target
+        if (isFromBrowser && isOutdated) rewriteEntry()
     }
 
+    /** Pushes [screen] unless it is on top already, by its key or as what the top screen reports. */
     private fun pushUnlessOnTop(navigator: Navigator, screen: Screen) {
-        if (navigator.lastItem.key != screen.key) {
+        val top = navigator.lastItem
+        val isReported = routeReports.hasReport(currentTab.key, top) &&
+            routeReports.routeFor(currentTab, top).screen == screen
+        if (top.key != screen.key && !isReported) {
             navigator.push(screen)
         }
     }
 
+    private fun activeScreenOf(tab: ShellTab): Screen = activeScreenFor(
+        currentTabRoot = tab.root,
+        registeredScreen = activeTabNavigator.navigatorFor(tab.key)?.lastItem,
+    )
+
     override val route: ShellTarget
-        get() {
-            val tab = currentTab
-            val activeScreen = activeScreenFor(
-                currentTabRoot = tab.root,
-                registeredScreen = activeTabNavigator.navigatorFor(tab.key)?.lastItem,
-            )
-            return shellRouteFor(tab, activeScreen)
-        }
+        get() = currentTab.let { tab -> routeReports.routeFor(tab, activeScreenOf(tab)) }
 
     override val canPop: Boolean
         get() = activeTabNavigator.navigatorFor(currentTab.key)?.canPop == true
