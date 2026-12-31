@@ -21,6 +21,7 @@ fakes, previews, and screenshot data.
 | `StringTable.kt` | `loadStringTable(ids, lookup)`: suspend loader that maps each id through a lookup to a table for `MapStringProvider`. `SageStringId.stringResourceKey()`: the Compose-resources key convention (lowercased enum name). Compose-free. |
 | `SageComponentStrings.kt` | `SageComponentStrings.english`: default English text for every `SageComponentStringId`, exhaustive by a `when`. |
 | `SageSettingsStringId.kt`, `SageSettingsStrings.kt` | `SageSettingsStringId`: ids the shared SAGE settings screen emits; `SageSettingsStrings.english`: default English text for every id, exhaustive by a `when`. |
+| `SageLibraryStringId.kt`, `SageLibraryStrings.kt` | The same pair for the shared library screens: the folder picker, Manage Library, the scan status screen and the scan card. |
 | `PreviewStringProvider.kt` | `previewStringProvider(probePath, ids, classLoader, lookup)` and `hasClasspathResource`: previews read the app's strings through `lookup` if the probe resource is on the classpath, else show each id's name. `jvmSharedMain` only. |
 | `StringGenerator.kt` | Seeded-`Random` generator of fake names, titles, and lorem text (`generateName`/`generateTitle`/`generateLorem`). Uses `java.util.*`, so it lives in `jvmSharedMain` (`src/main/java`). |
 
