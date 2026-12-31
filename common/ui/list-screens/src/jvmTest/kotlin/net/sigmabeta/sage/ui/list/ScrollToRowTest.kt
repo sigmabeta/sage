@@ -65,6 +65,7 @@ class ScrollToRowTest {
 
     private var items by mutableStateOf<List<ListModel>>(rows(0, 50))
     private var request by mutableStateOf<ListScrollRequest?>(null)
+    private var rowFocusable by mutableStateOf(false)
     private var sideMargin by mutableStateOf(0.dp)
     private var bottomInset by mutableStateOf(0.dp)
     private var adaptiveWidthClass by mutableStateOf(WidthClass.COMPACT)
@@ -265,24 +266,27 @@ class ScrollToRowTest {
         }
     }
 
-    private fun ComposeUiTest.renderListWithClickableRows(focusable: Boolean) = setContent {
-        Box(Modifier.width(400.dp).height(768.dp)) {
-            ListScreen(
-                state = state(),
-                actionSink = NoSink,
-                showDebug = false,
-                sideMargin = 0.dp,
-                modifier = Modifier.testTag(SCREEN),
-                scrollRequest = request,
-                onScrollRequestHandled = ::handle,
-            ) { model, _, _, modifier, _ ->
-                Box(
-                    modifier
-                        .fillMaxWidth()
-                        .height(40.dp)
-                        .testTag("row-${model.dataId}")
-                        .then(if (focusable) Modifier.clickable {} else Modifier),
-                )
+    private fun ComposeUiTest.renderListWithClickableRows(focusable: Boolean) {
+        rowFocusable = focusable
+        setContent {
+            Box(Modifier.width(400.dp).height(768.dp)) {
+                ListScreen(
+                    state = state(),
+                    actionSink = NoSink,
+                    showDebug = false,
+                    sideMargin = 0.dp,
+                    modifier = Modifier.testTag(SCREEN),
+                    scrollRequest = request,
+                    onScrollRequestHandled = ::handle,
+                ) { model, _, _, modifier, _ ->
+                    Box(
+                        modifier
+                            .fillMaxWidth()
+                            .height(40.dp)
+                            .testTag("row-${model.dataId}")
+                            .then(if (rowFocusable) Modifier.clickable {} else Modifier),
+                    )
+                }
             }
         }
     }
@@ -778,6 +782,10 @@ class ScrollToRowTest {
         onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true))
             .assertCountEquals(0)
         assertEquals(listOf(focusRequest), handled)
+
+        rowFocusable = true
+        waitForIdle()
+        onNodeWithTag("row-20").assertIsDisplayed().assertIsNotFocused()
     }
 
     @Test

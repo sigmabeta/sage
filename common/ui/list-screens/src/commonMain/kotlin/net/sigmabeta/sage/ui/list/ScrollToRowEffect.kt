@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -174,11 +175,14 @@ internal class RowFocusTarget(val dataId: Long, val requester: FocusRequester)
  *
  * A request without `onlyIfHidden` runs in a [SideEffect] before the next measure, so it wins over
  * a restored scroll position on the first layout. A request with `onlyIfHidden` waits until the
- * first layout has placed the rows, then leaves a wholly visible row alone or scrolls a hidden one
- * to the top. A request waits while its row is not in [keys] (for example while rows load), and is
- * dropped when the user starts scrolling while it waits. The handled id is saved so a request the
- * caller has not dropped yet is not carried out again on recomposition, restored or shown again.
- * [keys] must be the keys of the rows the lazy layout really lays out.
+ * lazy layout has been measured with the current rows, then leaves a wholly visible row alone or
+ * scrolls a hidden one to the top. A request waits while its row is not in [keys] (for example
+ * while rows load), and is dropped when the user starts scrolling while it waits. The caller should
+ * drop the request from its state in [onHandled]; until it does, the saved handled id stops the
+ * request running again on recomposition, when restored with kept state, and when
+ * [AdaptiveListScreen] switches between list and grid. If the caller keeps the request and shows
+ * the screen again without kept state, the request can run again. [keys] must be the keys of the
+ * rows the lazy layout really lays out.
  */
 @Composable
 @NonRestartableComposable
@@ -270,11 +274,25 @@ internal fun ScrollToRowEffect(
                 else -> FocusOutcome.WAITING
             }
         }.first { it != FocusOutcome.WAITING }
-        val stillWanted = focusState.pending === target && currentKeys.contains(target.dataId)
-        if (outcome == FocusOutcome.READY && stillWanted) target.requester.requestFocus()
+        if (outcome == FocusOutcome.READY) {
+            repeat(FOCUS_ATTEMPTS) { attempt ->
+                val stillWanted = focusState.pending === target &&
+                    currentKeys.contains(target.dataId) &&
+                    scrollState.isLaidOut(target.dataId) &&
+                    !scrollState.isScrollInProgress
+                if (!stillWanted || target.requester.requestFocus()) {
+                    focusState.clear(target)
+                    return@LaunchedEffect
+                }
+                if (attempt < FOCUS_ATTEMPTS - 1) withFrameNanos { }
+            }
+        }
         focusState.clear(target)
     }
 }
+
+/** Focus attempts for a row, one per frame, before giving up on a row with no focusable of its own. */
+private const val FOCUS_ATTEMPTS = 3
 
 private enum class ScrollWaitOutcome {
     WAITING,
