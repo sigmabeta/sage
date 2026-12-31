@@ -81,6 +81,7 @@ include(
     ":common:images",
     ":common:images-coil",
     ":common:influx",
+    ":common:library-folders",
     ":common:list",
     ":common:local-service",
     ":common:local-service-server",
