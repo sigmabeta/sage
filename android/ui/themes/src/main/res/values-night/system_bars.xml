@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="sage_launch_dark_bar_icons">false</bool>
+    <color name="sage_launch_navigation_bar">@android:color/transparent</color>
+</resources>
