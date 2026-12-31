@@ -21,6 +21,7 @@ import net.sigmabeta.sage.ui.composables.previews.SagePreview
 import net.sigmabeta.sage.ui.composables.previews.PreviewActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
+import net.sigmabeta.sage.components.RowImageShape
 import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.ui.Icon
 
@@ -50,6 +51,42 @@ private fun Dark() {
             Sample()
         }
     }
+}
+
+@Preview(widthDp = 384)
+@Preview(widthDp = 384, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(widthDp = 720)
+@Preview(widthDp = 720, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun Pages() {
+    SagePreview {
+        Column(
+            modifier = Modifier.background(
+                color = MaterialTheme.colorScheme.background
+            )
+        ) {
+            listOf(false, true).forEach { active -> PageSample(active) }
+        }
+    }
+}
+
+@Composable
+private fun PageSample(active: Boolean) {
+    ImageNameCaptionListItem(
+        ImageNameCaptionListModel(
+            dataId = 1L,
+            name = if (active) "Active page" else "Page",
+            caption = "42 pages",
+            sourceInfo = SourceInfo("page"),
+            imagePlaceholder = Icon.Library,
+            clickAction = SageAction.Noop,
+            active = active,
+            imageShape = RowImageShape.PAGE,
+        ),
+        PreviewActionSink {},
+        Modifier,
+        PaddingValues(horizontal = 16.dp)
+    )
 }
 
 @Composable

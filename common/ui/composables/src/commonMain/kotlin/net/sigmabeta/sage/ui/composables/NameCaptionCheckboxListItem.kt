@@ -33,6 +33,9 @@ import net.sigmabeta.sage.ui.composables.text
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.NameCaptionCheckboxListModel
 
+/** A setting's caption may need a full sentence; the row grows by the second line. */
+private const val CAPTION_MAX_LINES = 2
+
 @Composable
 fun NameCaptionCheckboxListItem(
     model: NameCaptionCheckboxListModel,
@@ -82,7 +85,7 @@ fun NameCaptionCheckboxListItem(
                 text = model.caption,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
+                maxLines = CAPTION_MAX_LINES,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()

@@ -53,6 +53,28 @@ private fun DarkWithImageAndCaption() {
     }
 }
 
+@Preview
+@Composable
+private fun LightWithPageAndCaption() {
+    FullScreenOf {
+        Sample(
+            seed = Random.nextLong(),
+            loadingType = LoadingType.TEXT_CAPTION_PAGE,
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun DarkWithPageAndCaption() {
+    FullScreenOf(darkTheme = true) {
+        Sample(
+            seed = Random.nextLong(),
+            loadingType = LoadingType.TEXT_CAPTION_PAGE,
+        )
+    }
+}
+
 @Composable
 private fun Sample(seed: Long, loadingType: LoadingType) {
     LoadingTextItem(

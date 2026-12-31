@@ -45,6 +45,23 @@ and `GridImageListModel`) applies `selected` semantics to its clickable root: `t
 row and `false` otherwise, so accessibility services announce the active row. `SearchResultListModel`
 has no selection state and sets none.
 
+## Page-shaped images
+
+An `ImageNameCaptionListModel` with `imageShape = RowImageShape.PAGE` shows its image as an upright page instead of a
+circle, for an app that lists documents. The default, `CIRCLE`, is the row as it always was.
+
+- The row measures its own width, inside its margins. Under 600 dp the page is 48 × 64 dp in a row of 80 dp; from
+  600 dp it is 60 × 80 dp in a row of 96 dp. The height is a minimum: large text makes the row taller, and the page
+  keeps its size and stays centred.
+- The page is an `ElevatedRoundRect` with 4 dp corners and a 4 dp shadow. In the active row the shadow rises to 8 dp
+  and is tinted `primary`; Android before API 28 can't tint a shadow and draws it black.
+- An active page's shadow is longer than the 8 dp the row leaves for it, so the row doesn't clip it and it may fall on
+  the row below. Give a list its margins as content padding, not as padding around it, or the outermost shadows are cut.
+- Supply a 3:4 picture. Any other ratio is cropped to 3:4 around its middle.
+- `LoadingType.TEXT_CAPTION_PAGE` is its loading placeholder, at the same height.
+
+The row's semantics and highlight are the round row's.
+
 ## Edit rows keep their text
 
 What the user types in an `EditTextListModel` row is not part of the app's state, but it lasts as long
@@ -608,6 +625,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `RowGlyphDrawing.kt` | Shared internal drawing for a 24 dp leading `RowGlyph` and toned `ValueIcon`, used by `IconNameValueListItem` and `StatusCard`. |
 | `StatusCard.kt`, `SummaryLine.kt` | The sideways-row status card and the wrapping summary line (see above). |
 | `SliderListItem.kt`, `StepperListItem.kt` | Numeric setting rows: a label line above a full-width slider, and a single-row stepper. Only the slider and the enabled step buttons take input; the row itself is not clickable, and the label line uses the same padding handling as the other labelled rows. |
+| `PageRow.kt` | The page-shaped `ImageNameCaptionListItem` and its loading placeholder, in one shared layout (see above). |
 | `LevelBarListItem.kt`, `LevelBarGeometry.kt`, `LevelBarFrame.kt`, `LevelBarMotion.kt`, `LevelBarLabelPlacement.kt`, `LevelBarDrawing.kt` | The Level Bar row (see above); the pure geometry of its Levels (scale, crossings, solid and striped parts, stripe direction and tint); the pure animation targets, frames and stripe phase; the animated values themselves; the pure end position, label placement and collision rule; and the drawing of one frame. |
 | `TextFieldListItem.kt`, `ButtonListItem.kt`, `FormMessageListItem.kt`, `CodeBlockListItem.kt` | Shared form rows: a labelled text field with optional placeholder, supporting text and error state; a full-width filled or outlined button; an info, heading or error message; and a selectable monospace code block with an optional label (see above). |
 | `NameCaptionValueListItem.kt`, `NameCaptionValueActionListItem.kt` | The clickable name/caption/value row, and the one with a trailing outlined button and optional error line (see above). |
@@ -653,4 +671,5 @@ if (info is ImageCollage) {
   which they leave to the row, `RowArrowMissedReleaseTest` (desktop only, in `src/jvmTest/desktopOnly`) a
   press whose release never arrives, and `RowArrowDistanceTest` and `RowArrowButtonUiTest` the pure distance
   rule and the button's look.
+- **Screenshots:** `:common:ui:composables:screenshot` has the goldens of the page rows and the checkbox row's captions
 - **Related:** `:common:ui:string-resources` loads a provider table from Compose resources

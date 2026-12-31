@@ -27,8 +27,6 @@ import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.NameCaptionValueActionListModel
 
-/** The row width at and above which the value sits beside the button instead of above it. */
-private val WIDE_ROW_MIN_WIDTH = 600.dp
 private val TRAILING_COLUMN_NARROW_VERTICAL_PADDING = 10.dp
 private val TRAILING_COLUMN_WIDE_VERTICAL_PADDING = 8.dp
 private val TRAILING_VALUE_BUTTON_SPACING = 4.dp

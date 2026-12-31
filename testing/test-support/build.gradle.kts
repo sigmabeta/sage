@@ -18,6 +18,8 @@ kotlin {
                 api(projects.common.analytics)
                 api(projects.common.appcomm)
                 api(projects.common.coroutines)
+                api(projects.common.libraryFolders)
+                api(projects.common.libraryScan)
                 api(projects.common.logging)
                 api(projects.common.storage.common)
                 api(projects.common.telemetry)

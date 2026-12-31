@@ -29,6 +29,11 @@ fun LoadingTextItem(
     modifier: Modifier,
     padding: PaddingValues,
 ) {
+    if (loadingType == LoadingType.TEXT_CAPTION_PAGE) {
+        LoadingPageRow(seed, modifier.listItemDebugOverlay("LoadingTextItem"), padding)
+        return
+    }
+
     val (withImage, withCaption) = when (loadingType) {
         LoadingType.SINGLE_TEXT -> false to false
         LoadingType.TEXT_CAPTION -> false to true

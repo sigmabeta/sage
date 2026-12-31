@@ -11,11 +11,13 @@ import net.sigmabeta.sage.components.FormMessageListModel
 import net.sigmabeta.sage.components.FormMessageTone
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.IconNameValueListModel
+import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.LevelBarListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.RowGlyph
 import net.sigmabeta.sage.components.LoadingItemListModel
 import net.sigmabeta.sage.components.LoadingType
+import net.sigmabeta.sage.components.RowImageShape
 import net.sigmabeta.sage.components.SingleTextListModel
 import net.sigmabeta.sage.components.SliderListModel
 import net.sigmabeta.sage.components.SectionListModel
@@ -137,6 +139,14 @@ class ComponentLibraryItemsTest {
             .map { it.loadingType }
             .toSet()
         assertEquals(LoadingType.entries.toSet(), loadingSeen)
+    }
+
+    @Test
+    fun `image rows show both shapes, and a page row both normal and active`() {
+        val rows = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<ImageNameCaptionListModel>()
+        assertEquals(RowImageShape.entries.toSet(), rows.map { it.imageShape }.toSet())
+        val pages = rows.filter { it.imageShape == RowImageShape.PAGE }
+        assertEquals(setOf(false, true), pages.map { it.active }.toSet())
     }
 
     @Test
@@ -316,7 +326,7 @@ class ComponentLibraryItemsTest {
             net.sigmabeta.sage.components.IconNameCaptionListModel::class,
             net.sigmabeta.sage.components.IconNameListModel::class,
             net.sigmabeta.sage.components.IconNameValueListModel::class,
-            net.sigmabeta.sage.components.ImageNameCaptionListModel::class,
+            ImageNameCaptionListModel::class,
             net.sigmabeta.sage.components.ImageNameListModel::class,
             net.sigmabeta.sage.components.LabelRatingStarListModel::class,
             net.sigmabeta.sage.components.LabelValueListModel::class,

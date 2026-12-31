@@ -11,8 +11,9 @@
 # Tasks, in order: daemon-args (no tracked file overrides the daemon JVM args on the command line; in
 # an app, also that its gradle.properties matches SAGE's), config (the configuration check),
 # static-analysis (ktlint + detekt, every module, plus the Android API check of every sage.jvm module),
-# unit-test (every module's JVM, Android host and plain JVM tests; fails if a module with test sources
-# ran none, or nothing ran at all), android-compile (every module's assemble, release included, and
+# unit-test (every module's JVM, Android host and plain JVM tests, with the screenshot modules' goldens
+# compared; fails if a module with test sources ran none, or nothing ran at all),
+# android-compile (every module's assemble, release included, and
 # androidDeviceTest compile), build-logic (sage-build-logic's own checks), shell-test (every
 # scripts/tests script test, and perfbench's through Gradle's deviceScriptTest). Modules are found by
 # Gradle's task-name selectors, so a new module is covered without editing this file.
@@ -57,12 +58,13 @@ verify__modules_with_tests() {
 
 # unit-test: run every kind of module test through the task-name selectors (jvmTest: KMP JVM target;
 # test: plain JVM and Android unit tests; testAndroid: KMP Android host tests), then insist that tests
-# really ran. A Gradle invocation that matches nothing succeeds, so success alone proves nothing.
+# really ran. verifyPaparazziDebug makes the screenshot modules' `test` compare with the goldens; alone it only renders.
+# A Gradle invocation that matches nothing succeeds, so success alone proves nothing.
 verify_unit_tests() {
   # Stale results would mask a task that no longer runs; clearing them also makes Gradle execute the
   # tests again (from the build cache if the inputs are unchanged).
   find . -path ./.git -prune -o -type d -path '*/build/test-results' -prune -exec rm -rf -- {} + 2>/dev/null
-  "$VERIFY_GRADLE" test jvmTest testAndroid --continue "${VERIFY_GRADLE_FLAGS[@]}" || return 1
+  "$VERIFY_GRADLE" test verifyPaparazziDebug jvmTest testAndroid --continue "${VERIFY_GRADLE_FLAGS[@]}" || return 1
 
   local xml total=0 skipped=0 failures=0 files=0 line n s f
   while IFS= read -r xml; do

@@ -27,6 +27,7 @@ import net.sigmabeta.sage.components.IconNameCaptionListModel
 import net.sigmabeta.sage.components.IconNameListModel
 import net.sigmabeta.sage.components.IconNameValueListModel
 import net.sigmabeta.sage.components.RowGlyph
+import net.sigmabeta.sage.components.RowImageShape
 import net.sigmabeta.sage.components.StatusTone
 import net.sigmabeta.sage.components.ValueIcon
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
@@ -218,6 +219,8 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
             clickAction = SageAction.Noop,
         ),
     )
+    add(pageRow(offset = 60, name = content.title(0), caption = content.caption(1), active = false))
+    add(pageRow(offset = 61, name = content.title(1), caption = content.caption(2), active = true))
     add(
         ImageNameListModel(
             dataId = id(1),
@@ -623,6 +626,17 @@ private fun gridCells(
         clickAction = SageAction.Noop,
     )
 }.toImmutableList()
+
+private fun pageRow(offset: Int, name: String, caption: String, active: Boolean) = ImageNameCaptionListModel(
+    dataId = id(offset),
+    name = name,
+    caption = caption,
+    sourceInfo = SourceInfo("$IMAGE_SEED/page/$offset"),
+    imagePlaceholder = Icon.Library,
+    clickAction = SageAction.Noop,
+    active = active,
+    imageShape = RowImageShape.PAGE,
+)
 
 // Stable, locally-unique dataIds for the explicitly-keyed rows. Offset well clear of the
 // hash-derived ids the image cells use.

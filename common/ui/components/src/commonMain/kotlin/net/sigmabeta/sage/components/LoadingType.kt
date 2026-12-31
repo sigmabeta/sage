@@ -14,6 +14,9 @@ enum class LoadingType {
     TEXT_IMAGE,
     TEXT_CAPTION_IMAGE,
 
+    /** Stands in for an `ImageNameCaptionListModel` row with `RowImageShape.PAGE`: a page and two pills. */
+    TEXT_CAPTION_PAGE,
+
     /** Stands in for a `CtaListModel` row: an icon circle and one label pill. */
     CTA,
 
