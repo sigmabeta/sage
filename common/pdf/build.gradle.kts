@@ -8,6 +8,11 @@ plugins {
 kotlin {
     android {
         namespace = "net.sigmabeta.sage.common.pdf"
+
+        // The instrumented test of the decoder over PdfRenderer, which no host has. The gate does not run it.
+        withDeviceTest {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
     }
 
     sourceSets {
@@ -41,6 +46,14 @@ kotlin {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)
                 implementation(libs.pdfbox)
+            }
+        }
+        named("androidDeviceTest") {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.kotlinx.coroutines.test)
+                implementation(libs.androidx.test.runner)
+                implementation(libs.androidx.test.ext.junit)
             }
         }
     }

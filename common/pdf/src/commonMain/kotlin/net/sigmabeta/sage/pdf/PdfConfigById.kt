@@ -14,4 +14,9 @@ data class PdfConfigById(
      * serving an image produced from the previous document.
      */
     val cacheVersion: Long = 0L,
+    /**
+     * Opens only these Pages of the file, as if they were the whole document. Null is every Page. For
+     * opening a document only: an image of one Page has a [pageNumber], counted from the file's first Page.
+     */
+    val pageRange: PdfPageRange? = null,
 )

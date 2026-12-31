@@ -342,9 +342,11 @@ sage-common-ui-keyboardFocus = { group = "net.sigmabeta.sage", name = "keyboard-
 sage-common-ui-listScreens = { group = "net.sigmabeta.sage", name = "list-screens" }
 sage-common-ui-navScaffold = { group = "net.sigmabeta.sage", name = "nav-scaffold" }
 sage-common-ui-tabShell = { group = "net.sigmabeta.sage", name = "tab-shell" }
+sage-common-ui-pagePaper = { group = "net.sigmabeta.sage", name = "page-paper" }
 sage-common-ui-pageStrip = { group = "net.sigmabeta.sage", name = "page-strip" }
 sage-common-ui-searchScreen = { group = "net.sigmabeta.sage", name = "search-screen" }
 sage-common-ui-settingsScreen = { group = "net.sigmabeta.sage", name = "settings-screen" }
+sage-common-ui-viewerControls = { group = "net.sigmabeta.sage", name = "viewer-controls" }
 sage-common-ui-strings = { group = "net.sigmabeta.sage", name = "strings" }
 sage-common-ui-stringResources = { group = "net.sigmabeta.sage", name = "string-resources" }
 sage-testing-perfbenchCore = { group = "net.sigmabeta.sage", name = "perfbench-core" }

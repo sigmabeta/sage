@@ -53,6 +53,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `time` | `net.sigmabeta.sage:time` | Injectable clock, duration and timestamp formatting (kotlinx-datetime) |
 | `tui` | `net.sigmabeta.sage:tui` | Shared terminal UI: pure list/page/filter state and key mapping, menu/table/status screen builders, a raw-frame ANSI painter over Mordant, terminal string vocabulary and a picker helper (plain JVM) |
 | `viewmodel-factory` | `net.sigmabeta.sage:viewmodel-factory` | Opt-in Metro binding container for the `MetroViewModelFactory` with plain, assisted and manually-assisted provider maps |
+| `wakelocks` | `net.sigmabeta.sage:wakelocks` | Keeps the screen on for the screen that owns the lock, for 10 minutes at a time, with a snackbar when the time is up; the Activity window flag on Android, a no-op for the desktop (KMP) |
 | `web-shell` | `net.sigmabeta.sage:web-shell` | Browser shell helpers, Compose-free: history bridge generic over the app's route (tagged state, ready and external-navigation guards, write-back suppression), Escape-key policy and listener, splash removal; `window.history` adapter in `jsMain` |
 | `ui/components` | `net.sigmabeta.sage:components` | Shared UI component model types |
 | `ui/component-library` | `net.sigmabeta.sage:component-library` | Drop-in debug component gallery: a pure `ListModel` catalog, a reducer for its live controls, and a style host |
@@ -63,6 +64,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `ui/keyboard-focus` | `net.sigmabeta.sage:keyboard-focus` | Arrow keys move focus directionally on every Compose target that lacks it (desktop, web) |
 | `ui/list-screens` | `net.sigmabeta.sage:list-screens` | Shared Compose list/screen scaffolds |
 | `ui/nav-scaffold` | `net.sigmabeta.sage:nav-scaffold` | Shared app chrome (rail or bottom bar, top bar, snackbar host, content) that owns the window-inset and keyboard policy |
+| `ui/page-paper` | `net.sigmabeta.sage:page-paper` | Document Pages on light, dark or gentle paper: colours and colour filter, a wrapper for the region decoder and its source, and a Coil transformation for thumbnails. Typeset Pages are recoloured as ink; scans have their own paper taken out first (Android and JVM) |
 | `ui/page-strip` | `net.sigmabeta.sage:page-strip` | Horizontal page-strip viewer and pure layout/policy rules for where a Turn lands and which Page is focused |
 | `ui/perf-compose` | `net.sigmabeta.sage:perf-compose` | Compose performance instrumentation |
 | `ui/search-screen` | `net.sigmabeta.sage:search-screen` | Shared Compose search screen and field: adaptive grid, pill field, theme-aware status-bar scrim |
@@ -72,6 +74,7 @@ Every library module SAGE provides, with the Maven coordinates an app depends on
 | `ui/tab-shell` | `net.sigmabeta.sage:tab-shell` | Voyager tab shell on the navigation scaffold: per-tab stacks, tab-switch animation, tab re-entry, tabless screens, route reporting and browser-history/deep-link integration |
 | `ui/theme` | `net.sigmabeta.sage:theme` | Multiplatform Material 3 theme wrapper: `SageTheme` / `SageThemeMenu` applying caller-supplied light/dark colour schemes and `Typography`, with system-following or fixed scheme selection |
 | `ui/typography` | `net.sigmabeta.sage:typography` | Shared Material 3 type scale and builder: caller-supplied brand and plain fonts, a font scale, and an optional base `Typography` |
+| `ui/viewer-controls` | `net.sigmabeta.sage:viewer-controls` | Full-screen document viewer controls over `ui/page-strip`: Turn buttons, app bars that hide by themselves and return on a tap, keeping the screen on, keys and the error page with Retry |
 | `ui/voyager` | `net.sigmabeta.sage:voyager` | Voyager screen plumbing: a per-screen `ViewModelStore` (scoped to the hosting Activity (or Fragment) on Android), a shared store scoped to one screen (such as a stack's root) and the screen lifecycle effect |
 
 ## `android/` — Android library modules

@@ -83,9 +83,8 @@ class PdfToBitmapRenderer(
                     zoom,
                 )
 
-                resultBitmap = largeBitmap.copy(Bitmap.Config.ALPHA_8, false)
+                resultBitmap = largeBitmap.shrinkToInk()
                 smallBitmap = resultBitmap
-                largeBitmap.recycle()
 
                 hatchet.v("Result bitmap size: ${resultBitmap.byteCount / 1_024 / 1_024f} MiB.")
 
@@ -99,6 +98,18 @@ class PdfToBitmapRenderer(
             failureHandler.onRenderFailed(pdfFile, ex)
             throw ex
         }
+    }
+
+    /**
+     * A typeset Page is ink on nothing, so its coverage alone, at a quarter of the memory, is enough. A
+     * Page that brings its own paper, as a scan does, would be one flat box that way: it keeps its colours.
+     */
+    private fun Bitmap.shrinkToInk(): Bitmap {
+        val rows = 0 until height step maxOf(1, height / SAMPLED_ROWS)
+        val sample = IntArray(rows.count() * width)
+        rows.forEachIndexed { i, y -> getPixels(sample, i * width, width, 0, y, width, 1) }
+        if (hasOwnPaper(sample)) return this
+        return copy(Bitmap.Config.ALPHA_8, false).also { recycle() }
     }
 
     private fun createBitmap(
@@ -157,5 +168,10 @@ class PdfToBitmapRenderer(
             fileDescriptor?.close()
             it.close()
         }
+    }
+
+    private companion object {
+        /** About how many of a Page's rows are looked at to tell whether it brings its own paper. */
+        const val SAMPLED_ROWS = 256
     }
 }

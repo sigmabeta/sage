@@ -3,12 +3,17 @@ package net.sigmabeta.sage.pdf
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 
-/** The layout of a strip of [pageCount] equally sized Pages, side by side. Shared by every platform. */
+/**
+ * The layout of a strip of equally sized Pages, side by side: [filePages] of the file, as indexes from
+ * its first Page. Every other Page index here counts from the strip's first. Shared by every platform.
+ */
 internal class StripGeometry(
-    val pageCount: Int,
+    private val filePages: IntRange,
     val pageWidth: Int,
     val pageHeight: Int,
 ) {
+    val pageCount = filePages.last - filePages.first + 1
+
     init {
         require(pageCount > 0 && pageWidth > 0 && pageHeight > 0) {
             "Empty strip: $pageCount pages of $pageWidth x $pageHeight."
@@ -26,6 +31,9 @@ internal class StripGeometry(
         val last = (minOf(region.right, imageSize.width) - 1) / pageWidth
         return first..last
     }
+
+    /** Where the strip's Page [page] is in the file. */
+    fun filePage(page: Int): Int = filePages.first + page
 
     /** Pixels of the decoded result: the region shrunk by [sampleSize], never empty. */
     fun outputSize(region: IntRect, sampleSize: Int): IntSize {

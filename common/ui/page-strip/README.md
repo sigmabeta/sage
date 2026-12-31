@@ -55,6 +55,12 @@ Button(enabled = state.canTurnForward, onClick = { scope.launch { state.turn(Tur
 draws nothing. Any `DocumentRegionDecoder` works,
 for example a flat-colour fake in tests.
 
+To show part of a file, give its config a `pageRange` (`:common:pdf`). The strip treats the range as a
+whole document: Turns, focus and `pageDescription` count from the range's first Page and stop at its ends.
+Ranges of one file can be documents of the same strip, overlapping ones included; give each its own `key`,
+and hint the range's Page count and aspect, not the file's. A range that isn't in the file is a
+`DecoderState.Failed`.
+
 ### Public API
 
 ```kotlin
@@ -85,6 +91,7 @@ val DEFAULT_DOCUMENT_GAP: Dp   // 16.dp
     placeholder: @Composable (key: Any, state: DecoderState) -> Unit = { _, _ -> })
 @Stable class DocumentStripState {
     val focused: StripFocus?   // null until laid out with the focused key
+    fun pageCountOf(key: Any): Int?   // as laid out: the hint, then the real count; null until laid out
     val isZoomed: Boolean; val canTurnForward: Boolean; val canTurnBackward: Boolean
     suspend fun turn(direction: TurnDirection); suspend fun resetZoom()
     companion object { const val LAST_PAGE: Int }   // Int.MAX_VALUE
@@ -259,7 +266,8 @@ runs on them, and `PageStrip` is the same composable's internals over one docume
 - **Placeholders.** While a document in the window is opening or failed to open, `placeholder(key,
   state)` is drawn in its place (its whole span, its fitted Page height), panned and zoomed with the
   strip. `DecoderState.Failed.retry` opens it again. A failure is kept until that retry, so a failed
-  document coming back into the window shows its failure rather than trying again by itself. A
+  document coming back into the window shows its failure rather than trying again by itself. The span
+  is `pageCountOf(key)` Pages wide: a document that opened once keeps its real Page count. A
   document that is open but not yet laid out at its real shape shows as `Loading`.
 - **Semantics.** One horizontal scroller, as `PageStrip`; every Page of an open document is a node
   described by `pageDescription(key, page)`. Pages of documents outside the window have no node.
@@ -357,6 +365,8 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   made while measuring, and backward moves into a document still opening.
   `DocumentStripPanBoundsUiTest` follows the switch of pan bounds frame by frame and the announced
   range; `PageStripOutOfRangeUiTest` a `PageStrip` opened past its last Page.
+  `DocumentStripPageRangeUiTest` shows overlapping ranges of one file as separate documents, and a new
+  range under the same key.
   `StripPressResizeUiTest` holds a press (and taps a placeholder's control) across a resize in a wide
   viewport, wider and shorter, and checks the strip ends where `resize` says with the focus kept, and
   that a press that pans stays where the pan left it.

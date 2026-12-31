@@ -78,6 +78,16 @@ class DocumentStripState internal constructor(
             return StripFocus(shape.keys[position.document], position.page)
         }
 
+    /**
+     * How many Pages wide the strip lays out document [key]: its real Page count once it has opened,
+     * even if it is closed or fails to open later, and [StripDocument.pageCount] until then or when
+     * its [StripDocument.config] changes. Null before the strip has laid the document out.
+     */
+    fun pageCountOf(key: Any): Int? {
+        val shape = shape ?: return null
+        return shape.documents.getOrNull(shape.keys.indexOf(key))?.pageCount
+    }
+
     internal var onFocusedChange: (key: Any, page: Int) -> Unit = { _, _ -> }
 
     /** True while [onMeasured] runs. */

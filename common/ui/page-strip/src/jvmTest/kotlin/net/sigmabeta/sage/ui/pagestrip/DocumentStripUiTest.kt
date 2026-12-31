@@ -272,6 +272,20 @@ class DocumentStripUiTest {
     }
 
     @Test
+    fun `a document's page count is its hint until it opens, then the real one`() = runComposeUiTest {
+        val source = FakeSource { FlatColourDecoder(pageCount = 5) }.apply { hold(1L) }
+        val strip = showDocumentStrip(listOf(document(1), document(2)), 2L, initialPage = 0, source = source)
+        assertEquals(3, strip.state.pageCountOf(1L))
+        assertEquals(5, strip.state.pageCountOf(2L))
+        assertEquals(null, strip.state.pageCountOf(3L))
+
+        source.release(1L)
+        waitForIdle()
+
+        assertEquals(5, strip.state.pageCountOf(1L))
+    }
+
+    @Test
     fun `wide, a real aspect arriving after the hint keeps the focused page in place`() = runComposeUiTest {
         val source = FakeSource { id ->
             // Document 1 turns out to have landscape Pages.
