@@ -24,15 +24,15 @@ import java.io.File
  */
 interface BuildInfoOverrideSettings {
     /**
-     * Prefix of the environment variables that override the build info: `<prefix>_BRANCH` and `<prefix>_TIME_MS`,
-     * and where the build info holds them (not on Android) `<prefix>_VERSION`, `<prefix>_VERSION_CODE` and
-     * `<prefix>_COMMIT`. They are for builds without `.git`, such as a container build whose context leaves it out.
+     * Prefix of the environment variables that override the build info: `<prefix>_BRANCH`,
+     * `<prefix>_COMMIT` and `<prefix>_TIME_MS`, and where the build info holds them (not on Android)
+     * `<prefix>_VERSION` and `<prefix>_VERSION_CODE`. Packages state the commit as given, so give the full hash. They are for builds without `.git`, such as a container build whose context leaves it out.
      */
     val overrideEnvironmentPrefix: Property<String>
 
     /**
-     * Prefix of the Gradle properties that override the build info: `<prefix>.branch` and `<prefix>.timeMs`, and
-     * where the build info holds them `<prefix>.version`, `<prefix>.versionCode` and `<prefix>.commit`. The
+     * Prefix of the Gradle properties that override the build info: `<prefix>.branch`, `<prefix>.commit` and
+     * `<prefix>.timeMs`, and where the build info holds them `<prefix>.version` and `<prefix>.versionCode`. The
      * environment variable wins when both are set.
      */
     val overridePropertyPrefix: Property<String>

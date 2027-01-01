@@ -1,4 +1,3 @@
-import net.sigmabeta.sage.plugins.android.renderBuildInfoAsset
 import net.sigmabeta.sage.plugins.buildinfo.BuildIdentity
 import net.sigmabeta.sage.plugins.buildinfo.BuildInfo
 import net.sigmabeta.sage.plugins.buildinfo.BuildInfoFallbacks
@@ -6,6 +5,7 @@ import net.sigmabeta.sage.plugins.buildinfo.BuildInfoOverrides
 import net.sigmabeta.sage.plugins.buildinfo.GitReader
 import net.sigmabeta.sage.plugins.buildinfo.ProcessGitReader
 import net.sigmabeta.sage.plugins.buildinfo.firstNonBlank
+import net.sigmabeta.sage.plugins.buildinfo.renderBuildInfoFile
 import net.sigmabeta.sage.plugins.buildinfo.resolveBuildIdentity
 import net.sigmabeta.sage.plugins.buildinfo.resolveBuildInfo
 import net.sigmabeta.sage.plugins.buildinfo.versionOverridden
@@ -26,7 +26,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The build info core shared by `WebBuildInfo`, `DesktopBuildInfo` and Android's asset, and the rendering of each. */
+/** The build info core shared by `WebBuildInfo`, `DesktopBuildInfo` and the packaged file, and the rendering of each. */
 class BuildInfoTest {
     private val noGit = GitReader { null }
     private val noOverrides = BuildInfoOverrides()
@@ -41,6 +41,7 @@ class BuildInfoTest {
     private val fullGit = fakeGit(
         listOf("rev-parse", "--abbrev-ref", "HEAD") to "main",
         listOf("rev-parse", "--short", "HEAD") to "abc1234",
+        listOf("rev-parse", "--verify", "HEAD") to FULL_COMMIT,
         listOf("log", "-1", "--format=%ct") to "1700000000",
     )
 
@@ -132,13 +133,24 @@ class BuildInfoTest {
     }
 
     @Test
-    fun `an Android build's identity comes from its overrides, else git, else the fallback`() {
-        fun identity(branch: String?, timeMs: String?, git: GitReader) = resolveBuildIdentity(branch, timeMs, git, "none")
+    fun `the packaged identity comes from its overrides, else git, else the fallbacks`() {
+        fun identity(branch: String?, commit: String?, timeMs: String?, git: GitReader) =
+            resolveBuildIdentity(branch, commit, timeMs, git, "none")
 
-        assertEquals(BuildIdentity("main", 1_700_000_000_000L), identity(null, null, fullGit))
-        assertEquals(BuildIdentity("ci", 5L), identity("ci", "5", fullGit))
-        assertEquals(BuildIdentity("main", 1_700_000_000_000L), identity(" ", "soon", fullGit))
-        assertEquals(BuildIdentity("none", null), identity(null, null, noGit))
+        assertEquals(BuildIdentity("main", FULL_COMMIT, 1_700_000_000_000L), identity(null, null, null, fullGit))
+        assertEquals(BuildIdentity("ci", "feedbee", 5L), identity("ci", "feedbee", "5", fullGit))
+        assertEquals(BuildIdentity("main", FULL_COMMIT, 1_700_000_000_000L), identity(" ", " ", "soon", fullGit))
+        assertEquals(BuildIdentity("none", "unknown", null), identity(null, null, null, noGit))
+    }
+
+    @Test
+    fun `the full commit is read past a warning that git prints with it`() {
+        val warning = "warning: unable to access '/root/.config/git/config': Permission denied"
+        fun commit(output: String) =
+            resolveBuildIdentity(null, null, null, fakeGit(listOf("rev-parse", "--verify", "HEAD") to output), "none").commit
+
+        assertEquals(FULL_COMMIT, commit("$warning\n$FULL_COMMIT"))
+        assertEquals("unknown", commit(warning))
     }
 
     @Test
@@ -147,9 +159,9 @@ class BuildInfoTest {
             listOf("rev-parse", "--abbrev-ref", "HEAD") to "HEAD",
             listOf("rev-parse", "--short", "HEAD") to "abc1234",
         )
-        // Android's asset, and the web and desktop objects.
+        // The packaged file, and the web and desktop objects.
         val resolvers = listOf<(String?, GitReader) -> String>(
-            { branch, git -> resolveBuildIdentity(branch, null, git, "none").branch },
+            { branch, git -> resolveBuildIdentity(branch, null, null, git, "none").branch },
             { branch, git ->
                 val overrides = BuildInfoOverrides(branch = branch)
                 resolveBuildInfo(overrides, AppVersion.DEV, git, BuildInfoFallbacks(branch = "none")).branch
@@ -165,15 +177,18 @@ class BuildInfoTest {
     }
 
     @Test
-    fun `the Android asset holds the branch and the commit time, which is left out when unknown`() {
-        assertEquals("branch=feature/x=1\ncommitTimeMs=1700000000000\n", renderBuildInfoAsset(BuildIdentity("feature/x=1", 1_700_000_000_000L)))
-        assertEquals("branch=unknown\n", renderBuildInfoAsset(BuildIdentity("unknown", null)))
+    fun `the packaged file holds the branch, the commit and its time, which is left out when unknown`() {
+        assertEquals(
+            "branch=feature/x=1\ncommit=$FULL_COMMIT\ncommitTimeMs=1700000000000\n",
+            renderBuildInfoFile(BuildIdentity("feature/x=1", FULL_COMMIT, 1_700_000_000_000L)),
+        )
+        assertEquals("branch=unknown\ncommit=unknown\n", renderBuildInfoFile(BuildIdentity("unknown", "unknown", null)))
     }
 
     @Test
-    fun `any branch name survives the Android asset's properties format`() {
+    fun `any branch name survives the packaged file's properties format`() {
         listOf("feature/x=1", "a:b#c!d", "back\\slash", "f\u00fcr/\u65e5\u672c", "line\nbreak\r\ttab").forEach { branch ->
-            val text = renderBuildInfoAsset(BuildIdentity(branch, 1L))
+            val text = renderBuildInfoFile(BuildIdentity(branch, "c", 1L))
 
             assertEquals(branch, Properties().apply { load(text.reader()) }.getProperty("branch"))
             assertTrue(text.all { it == '\n' || it in ' '..'~' }, text)
@@ -421,5 +436,9 @@ class BuildInfoTest {
         git(dir, "tag", "v3.1")
 
         assertEquals("v3.1", ProcessGitReader(dir).read("describe", "--tags", "--always", "--dirty"))
+    }
+
+    private companion object {
+        const val FULL_COMMIT = "0123456789abcdef0123456789abcdef01234567"
     }
 }

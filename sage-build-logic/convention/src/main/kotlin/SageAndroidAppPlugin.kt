@@ -19,7 +19,7 @@ import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.create
 
 /**
- * What an Android app can turn on in `sage.android.app`. Set it in the `sageAndroidApp` block. The build info settings
+ * What an Android app can configure in `sage.android.app`. Set it in the `sageAndroidApp` block. The build info settings
  * ([BuildInfoOverrideSettings]) default to the override prefixes `SAGE_ANDROID_BUILD` and `sage.android.build`, and
  * matter only with [buildInfoAsset]. With `telemetryEndpoint` every variant packages a `telemetry.properties` asset, which
  * only the `release` build type's variants can fill ([TelemetryEndpointSettings]).
@@ -28,9 +28,9 @@ abstract class SageAndroidAppExtension :
     BuildInfoOverrideSettings,
     TelemetryEndpointSettings {
     /**
-     * Whether every variant packages a `build-info.properties` asset with the branch and commit time it was built
-     * from, which `readAppInfo` in SAGE's `appinfo` module reads. Off by default: the app then gets no task and no
-     * asset.
+     * Whether every variant packages a `build-info.properties` asset with the branch, full commit and commit time it
+     * was built from, which `readAppInfo` in SAGE's `appinfo` module and other apps on the device can read. On by
+     * default. Turned off, the app gets no task and no asset.
      */
     abstract val buildInfoAsset: Property<Boolean>
 
@@ -55,8 +55,8 @@ abstract class SageAndroidAppExtension :
  * from the `X.Y.Z` tag HEAD is on by the app-versioning plugin, which this applies; a nightly's by its date; and
  * everything else with the synthetic dev version.
  *
- * With `sageAndroidApp { buildInfoAsset = true }`, `generate<Variant>BuildInfoAsset` packages the branch and commit time
- * as an asset ([configureBuildInfoAsset]). An asset and not generated code, because the values change with every commit
+ * `generate<Variant>BuildInfoAsset` packages the branch, full commit and commit time as an asset
+ * ([configureBuildInfoAsset]), unless the module sets `sageAndroidApp { buildInfoAsset = false }`. An asset and not generated code, because the values change with every commit
  * and must not reach the Kotlin compile, R8 or lint.
  *
  * With `sageAndroidApp { telemetryEndpoint = true }`, `generate<Variant>TelemetryConfig` packages the Telemetry endpoint
@@ -71,7 +71,7 @@ class SageAndroidAppPlugin : Plugin<Project> {
             pluginManager.apply("com.android.application")
             val app = extensions.create<SageAndroidAppExtension>("sageAndroidApp")
             app.overrideDefaults(environmentPrefix = "SAGE_ANDROID_BUILD", propertyPrefix = "sage.android.build")
-            app.buildInfoAsset.convention(false)
+            app.buildInfoAsset.convention(true)
             app.telemetryEndpoint.convention(false)
             app.abiApks.convention(false)
 

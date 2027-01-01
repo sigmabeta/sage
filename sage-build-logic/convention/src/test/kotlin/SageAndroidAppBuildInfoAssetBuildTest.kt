@@ -12,8 +12,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Real builds of an app module that turns on `sageAndroidApp { buildInfoAsset }`, with the configuration cache and
- * isolated projects on: the asset each variant packages, and which tasks a new commit reruns.
+ * Real builds of an app module with `sage.android.app`'s `build-info.properties` asset, with the configuration cache
+ * and isolated projects on: the asset each variant packages, and which tasks a new commit reruns.
  */
 class SageAndroidAppBuildInfoAssetBuildTest {
     private val dir: File = Files.createTempDirectory("build-info-asset").toFile().also { it.deleteOnExit() }
@@ -23,7 +23,7 @@ class SageAndroidAppBuildInfoAssetBuildTest {
     }
 
     /** An app module with a third build type made from `release`, in a repository with one commit on `main`. */
-    private fun project(sageAndroidApp: String = "sageAndroidApp { buildInfoAsset = true }") {
+    private fun project(sageAndroidApp: String = "") {
         val sdk = requireNotNull(System.getProperty("sage.test.androidSdk")?.takeIf { it.isNotBlank() }) {
             "The Android SDK location is unknown: set ANDROID_HOME, or sdk.dir in SAGE's local.properties"
         }
@@ -100,9 +100,11 @@ class SageAndroidAppBuildInfoAssetBuildTest {
         git("commit", "-q", "-m", message, environment = mapOf("GIT_COMMITTER_DATE" to "$epochSeconds +0000"))
     }
 
-    private fun run(vararg arguments: String, environment: Map<String, String> = emptyMap()): BuildResult =
+    private fun head(): String = git("rev-parse", "HEAD").also { check(it.length == 40) { it } }
+
+    private fun run(vararg arguments: String, projectDir: File = dir, environment: Map<String, String> = emptyMap()): BuildResult =
         GradleRunner.create()
-            .withProjectDir(dir)
+            .withProjectDir(projectDir)
             .withPluginClasspath()
             .withEnvironment(CLEAN_ENVIRONMENT + environment)
             .withArguments(*arguments, "--configuration-cache", "--stacktrace", *mavenMirrorArguments())
@@ -117,12 +119,12 @@ class SageAndroidAppBuildInfoAssetBuildTest {
     }
 
     /** The asset the debug variant's task generated, wherever AGP put it. */
-    private fun generatedDebugAsset(): String =
-        File(dir, "app/build/generated").walk().single { it.name == "build-info.properties" }.readText()
+    private fun generatedDebugAsset(projectDir: File = dir): String =
+        File(projectDir, "app/build/generated").walk().single { it.name == "build-info.properties" }.readText()
 
     @Test
-    fun `an app that does not turn it on gets no task and no asset`() {
-        project(sageAndroidApp = "")
+    fun `an app that turns it off gets no task and no asset`() {
+        project(sageAndroidApp = "sageAndroidApp { buildInfoAsset = false }")
 
         val result = run(":app:tasks", "--all", ":app:assembleDebug")
 
@@ -131,13 +133,13 @@ class SageAndroidAppBuildInfoAssetBuildTest {
     }
 
     @Test
-    fun `every variant packages the branch and commit time`() {
+    fun `every variant packages the branch, full commit and commit time with nothing declared`() {
         project()
 
         run(":app:assemble")
 
         listOf("debug", "release", "benchmark").forEach { variant ->
-            assertEquals("branch=main\ncommitTimeMs=1700000000000\n", packagedAsset(variant), variant)
+            assertEquals("branch=main\ncommit=${head()}\ncommitTimeMs=1700000000000\n", packagedAsset(variant), variant)
         }
     }
 
@@ -150,7 +152,7 @@ class SageAndroidAppBuildInfoAssetBuildTest {
         val second = run(":app:assembleRelease")
 
         assertTrue("Reusing configuration cache." in second.output, second.output)
-        assertEquals("branch=main\ncommitTimeMs=1700000100000\n", packagedAsset("release"))
+        assertEquals("branch=main\ncommit=${head()}\ncommitTimeMs=1700000100000\n", packagedAsset("release"))
         assertEquals(TaskOutcome.SUCCESS, second.task(":app:packageRelease")?.outcome)
         listOf("compileReleaseKotlin", "minifyReleaseWithR8", "lintVitalAnalyzeRelease").forEach { task ->
             assertEquals(TaskOutcome.UP_TO_DATE, second.task(":app:$task")?.outcome, task)
@@ -163,15 +165,31 @@ class SageAndroidAppBuildInfoAssetBuildTest {
     }
 
     @Test
-    fun `a detached head is identified by its short commit, and a checkout without git by the fallback`() {
+    fun `a detached head has the short commit as its branch, and a checkout without git states that the commit is unknown`() {
         project()
         git("checkout", "-q", "--detach")
         run(GENERATE_DEBUG)
-        assertEquals("branch=${git("rev-parse", "--short", "HEAD")}\ncommitTimeMs=1700000000000\n", generatedDebugAsset())
+        assertEquals("branch=${git("rev-parse", "--short", "HEAD")}\ncommit=${head()}\ncommitTimeMs=1700000000000\n", generatedDebugAsset())
 
         File(dir, ".git").deleteRecursively()
         run(GENERATE_DEBUG)
-        assertEquals("branch=unknown\n", generatedDebugAsset())
+        assertEquals("branch=unknown\ncommit=unknown\n", generatedDebugAsset())
+    }
+
+    @Test
+    fun `a detached worktree packages its own commit, not the main checkout's`() {
+        project()
+        val first = head()
+        val worktree = File(Files.createTempDirectory("build-info-worktree").toFile().also { it.deleteOnExit() }, "app")
+        git("worktree", "add", "-q", "--detach", worktree.absolutePath)
+        File(dir, "local.properties").copyTo(File(worktree, "local.properties"))
+        commit("second", epochSeconds = 1_700_000_100)
+
+        run(GENERATE_DEBUG, projectDir = worktree)
+
+        val asset = generatedDebugAsset(worktree)
+        assertTrue("\ncommit=$first\n" in asset, asset)
+        assertNotEquals(first, head())
     }
 
     @Test
@@ -179,19 +197,24 @@ class SageAndroidAppBuildInfoAssetBuildTest {
         project(
             """
             sageAndroidApp {
-                buildInfoAsset = true
                 overrideEnvironmentPrefix = "MYAPP_BUILD"
                 overridePropertyPrefix = "myapp.build"
             }
             """.trimIndent().replace("\n", "\n            "),
         )
 
-        run(GENERATE_DEBUG, "-Pmyapp.build.branch=property", "-Pmyapp.build.timeMs=5", environment = mapOf("MYAPP_BUILD_BRANCH" to "environment"))
+        run(
+            GENERATE_DEBUG,
+            "-Pmyapp.build.branch=property",
+            "-Pmyapp.build.commit=feedbee",
+            "-Pmyapp.build.timeMs=5",
+            environment = mapOf("MYAPP_BUILD_BRANCH" to "environment"),
+        )
         val overridden = generatedDebugAsset()
-        assertEquals("branch=environment\ncommitTimeMs=5\n", overridden)
+        assertEquals("branch=environment\ncommit=feedbee\ncommitTimeMs=5\n", overridden)
 
         run(GENERATE_DEBUG, "-Pmyapp.build.branch=property")
-        assertEquals("branch=property\ncommitTimeMs=1700000000000\n", generatedDebugAsset())
+        assertEquals("branch=property\ncommit=${head()}\ncommitTimeMs=1700000000000\n", generatedDebugAsset())
         assertNotEquals(overridden, generatedDebugAsset())
     }
 
