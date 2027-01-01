@@ -1,16 +1,20 @@
 package net.sigmabeta.sage.ui.navscaffold
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
@@ -31,6 +36,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -48,6 +56,7 @@ import net.sigmabeta.sage.ui.composables.SageTopBar
 import net.sigmabeta.sage.ui.composables.TopBarLeading
 import net.sigmabeta.sage.ui.composables.TopBarScroll
 import net.sigmabeta.sage.ui.composables.rememberTopBarScroll
+import net.sigmabeta.sage.ui.composables.steadyBarInsets
 import net.sigmabeta.sage.ui.list.LocalListBottomInset
 import kotlin.math.abs
 import kotlin.test.Test
@@ -57,6 +66,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 private const val OVERLAY_TAG = "bottom-overlay"
+private const val PLAIN_RAIL_TAG = "plain-nav-rail"
 
 @OptIn(ExperimentalTestApi::class)
 class SageNavScaffoldTest {
@@ -637,22 +647,73 @@ class SageNavScaffoldTest {
         assertRailLabelsPadded(listOf("Components", "Statistics"))
     }
 
-    @Test
-    fun `rail width and label positions are unchanged at 100 percent`() = runComposeUiTest {
-        val labels = listOf("Metronome", "Overrides", "Schedules")
-        showRailLabels(labels, fontScale = 1f)
-        val px = density.density
-        val rail = onNodeWithTag(NAV_RAIL_TAG).fetchSemanticsNode().boundsInRoot
-        assertEquals(80f * px, rail.width, 0.5f, "rail width")
-        val expected = mapOf(
-            "Metronome" to listOf(3f, 40f, 76f, 56f),
-            "Overrides" to listOf(9f, 100f, 70f, 116f),
-            "Schedules" to listOf(8f, 160f, 71f, 176f),
+    private fun ComposeUiTest.relativeLabelBounds(label: String, railTag: String): Rect {
+        val rail = onNodeWithTag(railTag).fetchSemanticsNode().boundsInRoot
+        val bounds = onNode(
+            hasText(label) and hasAnyAncestor(hasTestTag(railTag)),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode().boundsInRoot
+        return Rect(
+            bounds.left - rail.left,
+            bounds.top - rail.top,
+            bounds.right - rail.left,
+            bounds.bottom - rail.top,
         )
+    }
+
+    @Test
+    fun `rail width and label positions match a plain Material rail at 100 percent`() = runComposeUiTest {
+        val labels = listOf("Metronome", "Overrides", "Schedules")
+        val railItems = labels.map { label ->
+            ShellNavItem(
+                key = label.lowercase(),
+                label = label,
+                icon = { NavIconBox() },
+            )
+        }
+        val selectedKey = railItems.first().key
+        setContent {
+            val current = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(current.density, fontScale = 1f)) {
+                MaterialTheme {
+                    Row {
+                        Box(Modifier.size(360.dp, 640.dp)) {
+                            TestScaffold(
+                                widthClass = WidthClass.MEDIUM,
+                                navItems = railItems,
+                                selectedKey = selectedKey,
+                            )
+                        }
+                        Box(Modifier.size(360.dp, 640.dp)) {
+                            NavigationRail(
+                                modifier = Modifier.testTag(PLAIN_RAIL_TAG),
+                                windowInsets = steadyBarInsets().only(railInsetSides),
+                            ) {
+                                railItems.forEach { item ->
+                                    NavigationRailItem(
+                                        selected = item.key == selectedKey,
+                                        onClick = {},
+                                        icon = { item.icon() },
+                                        label = { Text(item.label) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        val sageRail = onNodeWithTag(NAV_RAIL_TAG).fetchSemanticsNode().boundsInRoot
+        val plainRail = onNodeWithTag(PLAIN_RAIL_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals(plainRail.width, sageRail.width, 0.5f, "rail width")
         for (label in labels) {
-            val bounds = onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            val values = listOf(bounds.left, bounds.top, bounds.right, bounds.bottom)
-            assertEquals(expected.getValue(label).map { it * px }, values, label)
+            val sage = relativeLabelBounds(label, NAV_RAIL_TAG)
+            val plain = relativeLabelBounds(label, PLAIN_RAIL_TAG)
+            assertEquals(plain.left, sage.left, 0.5f, "$label left")
+            assertEquals(plain.top, sage.top, 0.5f, "$label top")
+            assertEquals(plain.right, sage.right, 0.5f, "$label right")
+            assertEquals(plain.bottom, sage.bottom, 0.5f, "$label bottom")
         }
     }
 }
