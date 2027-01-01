@@ -97,6 +97,45 @@ class ListScrollPositionTest {
         onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     @Test
+    fun `ownership returns to the earlier list when the latest leaves`() {
+        val position = ListScrollPosition()
+        val first = position.claim()
+        position.finishWaiting(first)
+        position.write(first, 5, 0)
+        assertEquals(5, position.firstVisibleItemIndex)
+
+        val second = position.claim()
+        position.finishWaiting(second)
+        position.write(first, 9, 0)
+        assertEquals(5, position.firstVisibleItemIndex, "the earlier list does not write")
+        position.write(second, 7, 0)
+        assertEquals(7, position.firstVisibleItemIndex)
+
+        position.release(second)
+        position.write(first, 11, 0)
+        assertEquals(11, position.firstVisibleItemIndex, "the earlier list writes again")
+    }
+
+    @Test
+    fun `ownership returns to the previous list in order of arrival`() {
+        val position = ListScrollPosition()
+        val first = position.claim()
+        val second = position.claim()
+        val third = position.claim()
+        listOf(first, second, third).forEach(position::finishWaiting)
+
+        position.release(third)
+        position.write(second, 4, 0)
+        assertEquals(4, position.firstVisibleItemIndex, "the second owns it again")
+        position.write(first, 9, 0)
+        assertEquals(4, position.firstVisibleItemIndex)
+
+        position.release(second)
+        position.write(first, 10, 0)
+        assertEquals(10, position.firstVisibleItemIndex)
+    }
+
+    @Test
     fun `a list with a holder starts at the holder's position on its first frame`() = runComposeUiTest {
         val position = ListScrollPosition(initialFirstVisibleItemIndex = 10)
         mainClock.autoAdvance = false

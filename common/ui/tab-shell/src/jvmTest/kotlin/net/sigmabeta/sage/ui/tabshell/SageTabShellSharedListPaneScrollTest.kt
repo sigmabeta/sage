@@ -14,6 +14,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -148,6 +149,33 @@ class SageTabShellSharedListPaneScrollTest {
             assertEquals(baseline.getValue(id), rect, "$tag moved to $rect")
         }
     }
+
+    @Test
+    fun `a quick push and pop leaves the earlier list writing and the next push uses its position`() =
+        runComposeUiTest {
+            val position = ListScrollPosition()
+            val root = PaneScreen("root", "root", state, position)
+            val detail = PaneScreen("detail", "detail", state, position)
+            val harness = showShell(root, position)
+
+            mainClock.autoAdvance = false
+            runOnIdle { harness.navigator!!.push(detail) }
+            mainClock.advanceTimeByFrame()
+            runOnIdle { harness.navigator!!.back() }
+            settle()
+            mainClock.autoAdvance = true
+            waitForIdle()
+
+            onNodeWithTag("screen-root").performScrollToIndex(12)
+            waitForIdle()
+            assertEquals(12, position.firstVisibleItemIndex, "the returning list writes its scroll")
+            val baseline = bounds("root-row-12")
+
+            runOnIdle { harness.navigator!!.push(detail) }
+            settle()
+            assertEquals(12, position.firstVisibleItemIndex)
+            assertEquals(baseline, bounds("detail-row-12"), "the next screen starts at the written place")
+        }
 
     @Test
     fun `a scrolled list pane keeps its rows' bounds in every frame across push and pop`() =
