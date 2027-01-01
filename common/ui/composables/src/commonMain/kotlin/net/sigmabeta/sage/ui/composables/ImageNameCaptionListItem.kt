@@ -1,11 +1,7 @@
 package net.sigmabeta.sage.ui.composables
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -122,11 +118,6 @@ private fun ImageNameCaptionListItem(
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // Padded, not placed by baseline as NameOverCaption is.
-        Column(modifier = Modifier.fillMaxWidth()) {
-            RowNameText(name, textColor, active, Modifier.padding(top = 12.dp))
-            Spacer(modifier = Modifier.height(NAME_CAPTION_SPACING))
-            RowCaptionText(caption, textColor, Modifier.padding(bottom = 12.dp))
-        }
+        NameOverCaption(name, caption, textColor, active)
     }
 }

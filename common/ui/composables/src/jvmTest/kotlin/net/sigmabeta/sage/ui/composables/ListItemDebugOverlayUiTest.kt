@@ -75,7 +75,6 @@ class ListItemDebugOverlayUiTest {
             "LoadingTextItem",
             "NameCaptionCheckboxListItem",
             "NameCaptionListItem",
-            "NameCaptionValueActionListItem",
             "NameCaptionValueListItem",
             "NotifListItem",
             "SearchHistoryListItem",
