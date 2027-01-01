@@ -32,6 +32,7 @@
 #                      it, e.g. :features:home:screenshot:recordPaparazziDebug
 #
 set -u
+set -m   # each background job gets its own process group, so an interrupted Gradle can be stopped
 
 src="${BASH_SOURCE[0]}"
 while [ -L "$src" ]; do l="$(readlink "$src")"; case "$l" in /*) src="$l" ;; *) src="$(dirname "$src")/$l" ;; esac; done
@@ -48,6 +49,9 @@ NORECORD=0
 FAILED=0
 CHANGES_ARG=""
 TASK=""
+GRADLE_PID=""
+restore_head=()
+added=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --repo)      REPO_ARG="${2:?--repo needs a directory}"; shift 2 ;;
@@ -92,6 +96,10 @@ NOISE='0.9%'
 
 GLOB='snapshots/images/.*\.png$'
 
+# Golden label patterns: device name, theme, variants, then WxH; theme and variants are optional.
+LABEL_RE='^(.+)_\((Light|Dark)\)((_\([^()]*\))*)_([0-9]+)x([0-9]+)$'
+LABEL_PLAIN_RE='^([^()]+)((_\([^()]*\))*)_([0-9]+)x([0-9]+)$'
+
 # validate_changes_dir <dir>: a non-empty folder may only be replaced when it carries our manifest.
 validate_changes_dir() {
   local dir="$1" manifest="$1/manifest.json"
@@ -111,7 +119,14 @@ validate_changes_dir() {
 if [ -n "$CHANGES" ]; then
   validate_changes_dir "$CHANGES" || exit 1
   rm -rf "$CHANGES"
-  mkdir -p "$CHANGES" || { echo "error: cannot create changes folder: $CHANGES" >&2; exit 1; }
+  if ! mkdir -p "$CHANGES"; then
+    echo "error: failed to write $CHANGES" >&2; exit 1
+  fi
+  # Hide the folder from git right away: an earlier changes folder inside the checkout must never
+  # look like new or modified goldens to the next run.
+  if ! printf '*\n' > "$CHANGES/.gitignore"; then
+    echo "error: failed to write $CHANGES/.gitignore" >&2; exit 1
+  fi
 fi
 
 tmp="$(mktemp -d)"
@@ -139,116 +154,82 @@ ae_pct() {
   awk -v a="$ae" -v t="$total" 'BEGIN{ printf "%.4f %d %d", (t ? 100*a/t : 0), a, t }'
 }
 
-# resolve_head_image <repo path> <dest>: HEAD's blob through git lfs smudge. Fails when the result is
-# empty or still an LFS pointer, setting UNRESOLVED_REASON.
+is_lfs_pointer() {
+  head -n 1 "$1" 2>/dev/null | grep -q -x -F 'version https://git-lfs.github.com/spec/v1'
+}
+
+# resolve_head_image <repo path> <dest>: HEAD's blob through git lfs smudge.
+# Returns 0 when dest holds an image, 1 when it is empty, 2 when it is still an LFS pointer, and 3
+# when the read/write pipeline failed; UNRESOLVED_REASON says why for 1, 2 and 3.
 UNRESOLVED_REASON=""
 resolve_head_image() {
-  local path="$1" dest="$2"
-  mkdir -p "$(dirname "$dest")"
-  git show "HEAD:$path" 2>/dev/null | git lfs smudge 2>/dev/null > "$dest" || true
-  if [ ! -s "$dest" ]; then UNRESOLVED_REASON="empty"; return 1; fi
-  if head -n 1 "$dest" 2>/dev/null | grep -q -x -F 'version https://git-lfs.github.com/spec/v1'; then
-    UNRESOLVED_REASON="still an LFS pointer"; return 1
+  local path="$1" dest="$2" pipe_failed=0
+  if ! mkdir -p "$(dirname "$dest")"; then
+    UNRESOLVED_REASON="cannot create $(dirname "$dest")"; return 3
   fi
+  if ! ( set -o pipefail; git show "HEAD:$path" 2>/dev/null | git lfs smudge 2>/dev/null > "$dest" ); then
+    pipe_failed=1
+  fi
+  if [ -s "$dest" ] && is_lfs_pointer "$dest"; then
+    UNRESOLVED_REASON="still an LFS pointer"; return 2
+  fi
+  if [ "$pipe_failed" -ne 0 ]; then UNRESOLVED_REASON="read or write failed"; return 3; fi
+  if [ ! -s "$dest" ]; then UNRESOLVED_REASON="empty"; return 1; fi
   return 0
 }
 
 # parse_golden <repo path>: fills G_GROUP, G_STATE, G_DEVICE_NAME, G_WIDTH, G_HEIGHT, G_VARIANT,
 # G_THEME from a Paparazzi golden name. Empty means null in the manifest.
 parse_golden() {
-  local path="$1" stem="${1##*/}"
+  local path="$1" stem="${1##*/}" label="" suffix="" method="" chain=""
   stem="${stem%.png}"
   G_GROUP=""; G_STATE=""; G_DEVICE_NAME=""; G_WIDTH=""; G_HEIGHT=""; G_VARIANT=""; G_THEME=""
-  local label="" suffix="" method="" chain="$stem"
-  case "$stem" in
-    *"["*"]"*)
-      label="${stem#*[}"
-      label="${label%%]*}"
-      suffix="${stem##*]}"
-      stem="${stem%%[*}"
-      chain="$stem"
-      ;;
-  esac
+  chain="$stem"
+  if [[ "$stem" == *"["*"]"* ]]; then
+    label="${stem#*[}"
+    label="${label%%]*}"
+    suffix="${stem##*]}"
+    chain="${stem%%[*}"
+  fi
   # Paparazzi joins package, simple class and method with underscores. The package is the first
   # component and contains dots.
-  case "$chain" in
-    *_*)
-      case "${chain%%_*}" in
-        *.*) chain="${chain#*_}" ;;
-      esac ;;
-  esac
-  case "$chain" in
-    *_*)
-      G_GROUP="${chain%%_*}"
-      method="${chain#*_}"
-      ;;
-    *)
-      G_GROUP="$chain"
-      method=""
-      ;;
-  esac
+  if [[ "$chain" == *_* ]] && [[ "${chain%%_*}" == *.* ]]; then chain="${chain#*_}"; fi
+  if [[ "$chain" == *_* ]]; then
+    G_GROUP="${chain%%_*}"
+    method="${chain#*_}"
+  else
+    G_GROUP="$chain"
+  fi
   G_STATE="$method$suffix"
 
   if [ -n "$label" ]; then
-    # Split into words and parenthesized groups; an underscore inside parentheses is a space.
-    local tokens=() cur="" ch i len=${#label} in_paren=0
-    for ((i = 0; i < len; i++)); do
-      ch="${label:i:1}"
-      if [ "$ch" = "(" ]; then
-        if [ -n "$cur" ]; then tokens+=("$cur"); cur=""; fi
-        in_paren=1
-        cur="("
-      elif [ "$ch" = ")" ]; then
-        cur="$cur)"
-        if [ "$in_paren" -eq 1 ]; then
-          tokens+=("$cur")
-          cur=""
-          in_paren=0
-        fi
-      elif [ "$ch" = "_" ]; then
-        if [ "$in_paren" -eq 1 ]; then
-          cur="$cur "
-        elif [ -n "$cur" ]; then
-          tokens+=("$cur")
-          cur=""
-        fi
-      else
-        cur="$cur$ch"
-      fi
-    done
-    [ -n "$cur" ] && tokens+=("$cur")
-    local ntok=${#tokens[@]}
-    if [ "$ntok" -gt 0 ] && [[ "${tokens[$((ntok - 1))]}" =~ ^([0-9]+)x([0-9]+)$ ]]; then
-      G_WIDTH="${BASH_REMATCH[1]}"
-      G_HEIGHT="${BASH_REMATCH[2]}"
-      local dev_words=() var_words=() tok inner low j
-      for ((j = 0; j < ntok - 1; j++)); do
-        tok="${tokens[$j]}"
-        low="${tok,,}"
-        if [ "$low" = "(light)" ] || [ "$low" = "(dark)" ]; then
-          G_THEME="${low:1:${#low}-2}"
-        elif [[ "$tok" == \(*\) ]]; then
-          inner="${tok:1:${#tok}-2}"
-          var_words+=("$inner")
-        else
-          dev_words+=("$tok")
-        fi
-      done
-      if [ "${#dev_words[@]}" -gt 0 ]; then
-        G_DEVICE_NAME="${dev_words[0]}"
-        for ((j = 1; j < ${#dev_words[@]}; j++)); do
-          G_DEVICE_NAME="$G_DEVICE_NAME ${dev_words[$j]}"
-        done
-      fi
-      if [ "${#var_words[@]}" -gt 0 ]; then
-        G_VARIANT="${var_words[0]}"
-        for ((j = 1; j < ${#var_words[@]}; j++)); do
-          G_VARIANT="$G_VARIANT ${var_words[$j]}"
-        done
-      fi
+    local name="" theme="" vstr="" rest="" variants="" w="" h=""
+    if [[ "$label" =~ $LABEL_RE ]]; then
+      name="${BASH_REMATCH[1]}"
+      theme="${BASH_REMATCH[2],,}"
+      vstr="${BASH_REMATCH[3]}"
+      w="${BASH_REMATCH[5]}"
+      h="${BASH_REMATCH[6]}"
+    elif [[ "$label" =~ $LABEL_PLAIN_RE ]]; then
+      name="${BASH_REMATCH[1]}"
+      vstr="${BASH_REMATCH[2]}"
+      w="${BASH_REMATCH[4]}"
+      h="${BASH_REMATCH[5]}"
     else
       # A label the rules cannot read still gives an entry: its words as the device name.
       G_DEVICE_NAME="${label//_/ }"
+    fi
+    if [ -n "$w" ]; then
+      G_DEVICE_NAME="${name//_/ }"
+      G_THEME="$theme"
+      G_WIDTH="$w"
+      G_HEIGHT="$h"
+      rest="$vstr"
+      while [[ "$rest" =~ ^_\(([^()]*)\)(.*)$ ]]; do
+        variants="${variants:+$variants }${BASH_REMATCH[1]//_/ }"
+        rest="${BASH_REMATCH[2]}"
+      done
+      G_VARIANT="$variants"
     fi
   fi
   if [ -z "$G_THEME" ]; then
@@ -259,14 +240,18 @@ parse_golden() {
   fi
 }
 
+fail_write() { # path
+  echo "error: failed to write $1" >&2
+}
+
 # emit_change <golden> <before-relative-or-empty> <after-relative-or-empty>: one compact JSON object.
 emit_change() {
   local path="$1" before="$2" after="$3"
   local width_json="null" height_json="null"
   parse_golden "$path"
-  [ -n "$G_WIDTH" ] && width_json=$((10#$G_WIDTH))
-  [ -n "$G_HEIGHT" ] && height_json=$((10#$G_HEIGHT))
-  jq -cn \
+  if [ -n "$G_WIDTH" ]; then width_json=$((10#$G_WIDTH)); fi
+  if [ -n "$G_HEIGHT" ]; then height_json=$((10#$G_HEIGHT)); fi
+  if ! jq -cn \
     --arg golden "$path" \
     --arg group "$G_GROUP" \
     --arg state "$G_STATE" \
@@ -287,8 +272,77 @@ emit_change() {
        theme: (if $theme == "" then null else $theme end),
        before: (if $before == "" then null else $before end),
        after: (if $after == "" then null else $after end)
-     }' >> "$tmp/changes.ndjson"
+     }' >> "$tmp/changes.ndjson"; then
+    fail_write "$CHANGES/manifest.json"
+    return 1
+  fi
 }
+
+restore_goldens() {
+  local p failed=0
+  if [ "${#restore_head[@]}" -gt 0 ]; then
+    if ! git checkout HEAD -- "${restore_head[@]}"; then failed=1; fi
+  fi
+  for p in "${added[@]+"${added[@]}"}"; do
+    if git ls-files --error-unmatch -- "$p" >/dev/null 2>&1; then
+      if ! git update-index --force-remove -- "$p"; then failed=1; fi
+    fi
+    if ! rm -f "$p"; then failed=1; fi
+  done
+  if [ "$failed" -ne 0 ]; then
+    echo "error: goldens were NOT restored" >&2
+    return 1
+  fi
+  return 0
+}
+
+# Work out what to restore from the tree as it stands now (used when a signal stops the run before
+# the usual classification has run).
+collect_restore_state() {
+  local p
+  local -a now_head=()
+  local -A now_diff=() now_in_head=()
+  restore_head=()
+  added=()
+  mapfile -t now_head < <(git ls-tree -r --name-only HEAD | grep -E "$GLOB" || true)
+  while IFS= read -r p; do now_diff["$p"]=1; done \
+    < <(git diff --name-only --no-renames HEAD -- | grep -E "$GLOB" || true)
+  for p in "${now_head[@]+"${now_head[@]}"}"; do
+    now_in_head["$p"]=1
+    if [ ! -e "$p" ] || [ -n "${now_diff[$p]:-}" ]; then restore_head+=("$p"); fi
+  done
+  while IFS= read -r p; do
+    if [ -f "$p" ] && [ -z "${now_in_head[$p]:-}" ]; then added+=("$p"); fi
+  done < <(git ls-files -c -o --exclude-standard | grep -E "$GLOB" || true)
+}
+
+stop_gradle() {
+  local pid="$GRADLE_PID" i=0
+  [ -n "$pid" ] || return 0
+  kill -TERM -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+  while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 40 ]; do
+    sleep 0.05
+    i=$((i + 1))
+  done
+  kill -KILL -"$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  GRADLE_PID=""
+}
+
+on_signal() { # name number
+  local name="$1" num="$2"
+  trap '' HUP INT TERM
+  if [ -n "$GRADLE_PID" ]; then stop_gradle; fi
+  if [ "$NORECORD" -eq 0 ] && [ "$KEEP" -eq 0 ]; then
+    collect_restore_state
+    restore_goldens || true
+  fi
+  exit $((128 + num))
+}
+
+trap 'on_signal HUP 1' HUP
+trap 'on_signal INT 2' INT
+trap 'on_signal TERM 15' TERM
 
 # HEAD's goldens, and those already missing before recording (for failed clean recordings).
 head_goldens=()
@@ -303,7 +357,11 @@ if [ "$NORECORD" -eq 0 ]; then
   echo "▶ recording goldens ($TASK) …"
   # Keep going on failure: Paparazzi writes each golden as its test runs, so one crashing screen
   # (or, with --continue, one failing module) still leaves the rest worth ranking. The run exits 1.
-  if ! ./gradlew "$TASK" --continue --console=plain -q; then
+  ./gradlew "$TASK" --continue --console=plain -q </dev/null &
+  GRADLE_PID=$!
+  wait "$GRADLE_PID"; grc=$?
+  GRADLE_PID=""
+  if [ "$grc" -ne 0 ]; then
     FAILED=1
     echo "⚠ the record task failed — ranking whatever was recorded; results may be incomplete" >&2
   fi
@@ -345,8 +403,8 @@ not_rendered=()  # HEAD goldens a failed clean deleted and did not recreate
 unresolved=()    # committed images that could not be resolved for --changes
 declare -A real_change_set=() noise_set=() removed_set=() notrendered_set=() unresolved_set=()
 scores="$tmp/scores"; : > "$scores"
-: > "$tmp/changes.ndjson"
 noise=0
+read_error=0
 
 for p in "${head_goldens[@]+"${head_goldens[@]}"}"; do
   if [ -z "${present_after[$p]:-}" ]; then
@@ -356,9 +414,12 @@ for p in "${head_goldens[@]+"${head_goldens[@]}"}"; do
     else
       removed+=("$p")
       removed_set["$p"]=1
-      if [ -n "$CHANGES" ] && ! resolve_head_image "$p" "$tmp/base/$p"; then
-        unresolved+=("$p ($UNRESOLVED_REASON)")
-        unresolved_set["$p"]=1
+      if [ -n "$CHANGES" ]; then
+        resolve_head_image "$p" "$tmp/base/$p"; res=$?
+        if [ "$res" -ne 0 ]; then
+          unresolved+=("$p ($UNRESOLVED_REASON)")
+          unresolved_set["$p"]=1
+        fi
       fi
     fi
     continue
@@ -366,14 +427,25 @@ for p in "${head_goldens[@]+"${head_goldens[@]}"}"; do
   [ -n "${diff_set[$p]:-}" ] || continue
   changed_all+=("$p")
   dest="$tmp/base/$p"
-  if ! resolve_head_image "$p" "$dest"; then
+  resolve_head_image "$p" "$dest"; res=$?
+  if [ "$res" -ne 0 ]; then
     if [ -n "$CHANGES" ]; then
       unresolved+=("$p ($UNRESOLVED_REASON)")
       unresolved_set["$p"]=1
+      continue
     fi
+    if [ "$res" -eq 1 ]; then continue; fi                       # empty baseline: skipped
+    if [ "$res" -eq 2 ]; then :; else                            # pointer: ranked against it
+      echo "error: failed to read committed image: $p ($UNRESOLVED_REASON)" >&2
+      read_error=1
+      continue
+    fi
+  fi
+  if ! cp "$p" "$tmp/new.png"; then
+    echo "error: failed to copy $p" >&2
+    read_error=1
     continue
   fi
-  cp "$p" "$tmp/new.png"
   read -r pct cnt tot < <(ae_pct "$dest" "$tmp/new.png")
   if [ "$cnt" -eq 0 ] && [ "$tot" -gt 0 ]; then noise=$((noise+1)); noise_set["$p"]=1; continue; fi
   real_changed+=("$p")
@@ -411,39 +483,34 @@ for p in "${changed_all[@]+"${changed_all[@]}"}" "${removed[@]+"${removed[@]}"}"
   restore_head+=("$p")
 done
 
-restore_goldens() {
-  [ "${#restore_head[@]}" -gt 0 ] && git checkout HEAD -- "${restore_head[@]}" 2>/dev/null || true
-  local p
-  for p in "${added[@]+"${added[@]}"}"; do
-    if git ls-files --error-unmatch -- "$p" >/dev/null 2>&1; then
-      git update-index --force-remove -- "$p" 2>/dev/null || true
-    fi
-    rm -f "$p"
-  done
+place_image() { # source side repo-path
+  local src="$1" side="$2" p="$3" dir target
+  target="$CHANGES/$side/$p"
+  dir="$(dirname "$target")"
+  if ! mkdir -p "$dir"; then fail_write "$dir"; return 1; fi
+  if ! cp "$src" "$target"; then fail_write "$target"; return 1; fi
+  return 0
 }
 
 write_changes_folder() {
-  local p mf="$tmp/manifest.json" incomplete=false
+  local p mf="$CHANGES/manifest.json" tmpmf="$CHANGES/.manifest.json.tmp" incomplete=false
   [ "$FAILED" -ne 0 ] && incomplete=true
-  mkdir -p "$CHANGES"
-  : > "$tmp/changes.ndjson"
+  if ! mkdir -p "$CHANGES"; then fail_write "$CHANGES"; return 1; fi
+  if ! : > "$tmp/changes.ndjson"; then fail_write "$tmp/changes.ndjson"; return 1; fi
   for p in "${real_changed[@]+"${real_changed[@]}"}"; do
-    mkdir -p "$CHANGES/before/$(dirname "$p")" "$CHANGES/after/$(dirname "$p")"
-    cp "$tmp/base/$p" "$CHANGES/before/$p"
-    cp "$p" "$CHANGES/after/$p"
-    emit_change "$p" "before/$p" "after/$p"
+    place_image "$tmp/base/$p" before "$p" || return 1
+    place_image "$p" after "$p" || return 1
+    emit_change "$p" "before/$p" "after/$p" || return 1
   done
   for p in "${added[@]+"${added[@]}"}"; do
-    mkdir -p "$CHANGES/after/$(dirname "$p")"
-    cp "$p" "$CHANGES/after/$p"
-    emit_change "$p" "" "after/$p"
+    place_image "$p" after "$p" || return 1
+    emit_change "$p" "" "after/$p" || return 1
   done
   for p in "${removed[@]+"${removed[@]}"}"; do
-    mkdir -p "$CHANGES/before/$(dirname "$p")"
-    cp "$tmp/base/$p" "$CHANGES/before/$p"
-    emit_change "$p" "before/$p" ""
+    place_image "$tmp/base/$p" before "$p" || return 1
+    emit_change "$p" "before/$p" "" || return 1
   done
-  jq -s \
+  if ! jq -s \
     --arg format "screenshot-changes" \
     --argjson version 1 \
     --argjson incomplete "$incomplete" \
@@ -451,9 +518,29 @@ write_changes_folder() {
     --argjson roundingNoise "$noise" \
     '{format: $format, version: $version, incomplete: $incomplete, unchanged: $unchanged,
       roundingNoise: $roundingNoise, changes: (sort_by(.golden))}' \
-    "$tmp/changes.ndjson" > "$mf"
-  cp "$mf" "$CHANGES/manifest.json"   # manifest last: without it the folder is not a finished one
+    "$tmp/changes.ndjson" > "$tmpmf"; then
+    fail_write "$mf"
+    rm -f "$tmpmf"
+    return 1
+  fi
+  if ! mv "$tmpmf" "$mf"; then
+    fail_write "$mf"
+    rm -f "$tmpmf"
+    return 1
+  fi
 }
+
+write_changes_or_fail() {
+  if ! write_changes_folder; then
+    [ "$KEEP" -eq 0 ] && restore_goldens
+    exit 1
+  fi
+}
+
+if [ "$read_error" -ne 0 ]; then
+  [ "$KEEP" -eq 0 ] && restore_goldens
+  exit 1
+fi
 
 if [ "${#unresolved[@]}" -gt 0 ]; then
   [ "$KEEP" -eq 0 ] && restore_goldens
@@ -466,7 +553,7 @@ fi
 if [ "${#changed_all[@]}" -eq 0 ] && [ "${#added[@]}" -eq 0 ] && [ "${#removed[@]}" -eq 0 ]; then
   if [ "$FAILED" -ne 0 ]; then
     if [ -n "$CHANGES" ]; then
-      write_changes_folder
+      write_changes_or_fail
       [ "$KEEP" -eq 0 ] && restore_goldens
       echo
       echo "error: gradle task failed — the results above may be incomplete" >&2
@@ -478,7 +565,7 @@ if [ "${#changed_all[@]}" -eq 0 ] && [ "${#added[@]}" -eq 0 ] && [ "${#removed[@
   fi
   echo "🎉 hooray — every screenshot matches its golden, nothing diverged."
   if [ -n "$CHANGES" ]; then
-    write_changes_folder
+    write_changes_or_fail
     echo "Changes folder: $CHANGES"
   fi
   exit 0
@@ -531,19 +618,25 @@ if [ "${#removed[@]}" -gt 0 ]; then
 fi
 
 if [ -n "$CHANGES" ]; then
-  write_changes_folder
+  write_changes_or_fail
   echo
   echo "Changes folder: $CHANGES"
 fi
 
+restore_failed=0
 if [ "$KEEP" -eq 0 ]; then
-  restore_goldens
-  echo
-  echo "(goldens restored to the committed baseline — pass --keep to keep the new renders)"
+  if restore_goldens; then
+    echo
+    echo "(goldens restored to the committed baseline — pass --keep to keep the new renders)"
+  else
+    restore_failed=1
+  fi
 fi
 
-if [ "$FAILED" -ne 0 ]; then
+if [ "$FAILED" -ne 0 ] || [ "$restore_failed" -ne 0 ]; then
   echo
-  echo "error: gradle task failed — the results above may be incomplete" >&2
+  if [ "$FAILED" -ne 0 ]; then
+    echo "error: gradle task failed — the results above may be incomplete" >&2
+  fi
   exit 1
 fi

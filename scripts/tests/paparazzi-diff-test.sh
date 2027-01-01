@@ -13,6 +13,14 @@
 # Usage: /bin/bash scripts/tests/paparazzi-diff-test.sh
 set -uo pipefail
 
+STOP_SIGNALS="HUP INT QUIT PIPE ALRM TERM USR1 USR2"
+if [ "${1:-}" != --default-signals ]; then
+  exec perl -e '$SIG{$_} = "DEFAULT" for split " ", shift; exec @ARGV; die "exec: $!\n"' \
+    "$STOP_SIGNALS" "$BASH" "${BASH_SOURCE[0]}" --default-signals
+  echo "FATAL: this test needs perl" >&2
+  exit 1
+fi
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(cd "$HERE/.." && pwd)"
 PAPARAZZI="$SCRIPTS/paparazzi-diff.sh"
@@ -57,6 +65,7 @@ fi
 
 # ---- stubs ------------------------------------------------------------------------------------
 ORIG_PATH="$PATH"
+REAL_CP="$(command -v cp)"
 REAL_MAGICK="$(command -v magick 2>/dev/null || true)"
 REAL_COMPARE="$(command -v compare 2>/dev/null || true)"
 STUB_BIN="$TMP/bin"
@@ -499,14 +508,15 @@ N9="snapshots/images/net.x.preview_HomeScreenshots_homeLoading[Small_Phone_(Ligh
 N10="snapshots/images/net.x.preview_HomeScreenshots_home[Small_Phone_(Light)_768x1280]_x.png"
 N11="snapshots/images/net.x.preview_HomeScreenshots_mystery[Weird_Label].png"
 N12="snapshots/images/com.x.previews.components_CollageScreenshots_collageImagesLight.png"
-for f in "$N1" "$N2" "$N3" "$N4" "$N5" "$N6" "$N7" "$N8" "$N9" "$N10" "$N11" "$N12"; do
+N13="snapshots/images/net.x.preview_HomeScreenshots_nameless[Mid_Phone_1080x2400].png"
+for f in "$N1" "$N2" "$N3" "$N4" "$N5" "$N6" "$N7" "$N8" "$N9" "$N10" "$N11" "$N12" "$N13"; do
   mkdir -p "$REPO/$(dirname "$f")"
   printf '2 2\n10\n' >"$REPO/$f"
 done
 run_repo --no-record --changes "$CHANGES_REL"
 assert_rc "name forms: exits 0" 0
 MANIFEST="$REPO/$CHANGES_REL/manifest.json"
-assert_jq "name forms: all twelve added" "12" '.changes | length'
+assert_jq "name forms: all thirteen added" "13" '.changes | length'
 check_change "name form 1" "$N1" "HomeScreenshots" "homeLoading" \
   '{"heightPx":2400,"name":"Mid Phone","widthPx":1080}' "null" "dark" "null" "after/$N1"
 check_change "name form 2" "$N2" "ShelfLargeTextScreenshots" "shelfPages" \
@@ -531,6 +541,8 @@ check_change "name form 11" "$N11" "HomeScreenshots" "mystery" \
   '{"heightPx":null,"name":"Weird Label","widthPx":null}' "null" "null" "null" "after/$N11"
 check_change "name form 12" "$N12" "CollageScreenshots" "collageImages" \
   "null" "null" "light" "null" "after/$N12"
+check_change "name form 13" "$N13" "HomeScreenshots" "nameless" \
+  '{"heightPx":2400,"name":"Mid Phone","widthPx":1080}' "null" "null" "null" "after/$N13"
 assert_repo_clean "name forms"
 
 # ============================================================================
@@ -606,6 +618,198 @@ assert_contains "staged new fault: staged new listed added" "$OUT" "$G_SN_NEW"
 assert_no_file "staged new fault: staged new removed from worktree" "$REPO/$G_SN_NEW"
 assert_eq "staged new fault: staged new removed from index" "" "$(g -C "$REPO" ls-files -- "$G_SN_NEW")"
 assert_repo_clean "staged new fault"
+
+# ============================================================================
+# item 1: an earlier changes folder inside the checkout is ignored by git
+# ============================================================================
+new_repo
+G_REV="$HOME_IMG/com.example.home_HomeScreenshots_rev.png"
+put_img "$G_REV" 2 2 10
+commit_all base
+expected_img "$TMP/exp_rev" 2 2 13
+cat >"$RECORD_ACTIONS" <<ACTIONS
+cp "$TMP/exp_rev" "$REPO/$G_REV"
+ACTIONS
+run_repo --changes review-a
+assert_rc "review folder a: exits 0" 0
+assert_eq "review folder a: .gitignore holds *" "*" "$(cat "$REPO/review-a/.gitignore")"
+assert_file "review folder a: manifest written" "$REPO/review-a/manifest.json"
+assert_same "review folder a: after image written" "$TMP/exp_rev" "$REPO/review-a/after/$G_REV"
+cp -R "$REPO/review-a" "$TMP/review-a-saved"
+: >"$RECORD_ACTIONS"
+run_repo --no-record --changes review-b
+assert_rc "review folder b: exits 0" 0
+assert_not_contains "review folder b: earlier folder not listed" "$OUT" "review-a"
+assert_eq "review folder a: intact after review-b" "" \
+  "$(diff -r "$TMP/review-a-saved" "$REPO/review-a" 2>&1)"
+assert_file "review folder b: manifest written" "$REPO/review-b/manifest.json"
+run_repo --no-record
+assert_rc "review folders plain run: exits 0" 0
+assert_not_contains "review folders plain run: review-a not listed" "$OUT" "review-a"
+assert_not_contains "review folders plain run: review-b not listed" "$OUT" "review-b"
+assert_eq "review folder a: intact after plain run" "" \
+  "$(diff -r "$TMP/review-a-saved" "$REPO/review-a" 2>&1)"
+assert_repo_clean "review folders"
+
+# ============================================================================
+# item 2: without --changes, a pointer ranks at 100% and an empty baseline is skipped
+# ============================================================================
+new_repo
+G_OPT_PTR="$HOME_IMG/com.example.home_HomeScreenshots_ptr.png"
+G_OPT_EMPTY="$HOME_IMG/com.example.home_HomeScreenshots_empty.png"
+put_pointer "$G_OPT_PTR" "aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999" 12
+mkdir -p "$REPO/$(dirname "$G_OPT_EMPTY")"
+: >"$REPO/$G_OPT_EMPTY"
+commit_all base
+expected_img "$TMP/exp_opt_new" 2 2 13
+cp "$TMP/exp_opt_new" "$REPO/$G_OPT_PTR"
+cp "$TMP/exp_opt_new" "$REPO/$G_OPT_EMPTY"
+run_repo --no-record
+assert_rc "unresolved pointer default: exits 0" 0
+assert_contains "no option pointer: ranked" "$OUT" "golden: $G_OPT_PTR"
+assert_contains "no option pointer: ranked at 100%" "$OUT" "100.00%"
+assert_not_contains "no option empty: skipped" "$OUT" "golden: $G_OPT_EMPTY"
+assert_not_contains "no option pointer: not nothing diverged" "$OUT" "No existing golden diverged visibly."
+assert_repo_clean "unresolved pointer default"
+
+new_repo
+G_ONLY_EMPTY="$HOME_IMG/com.example.home_HomeScreenshots_only_empty.png"
+mkdir -p "$REPO/$(dirname "$G_ONLY_EMPTY")"
+: >"$REPO/$G_ONLY_EMPTY"
+commit_all base
+cp "$TMP/exp_opt_new" "$REPO/$G_ONLY_EMPTY"
+run_repo --no-record
+assert_rc "unresolved empty default: exits 0" 0
+assert_contains "unresolved empty default: nothing diverged" "$OUT" "No existing golden diverged visibly."
+assert_not_contains "unresolved empty default: not ranked" "$OUT" "golden: $G_ONLY_EMPTY"
+assert_repo_clean "unresolved empty default"
+
+# ============================================================================
+# item 3: a failed write to the changes folder writes no manifest and restores
+# ============================================================================
+FAIL_BIN="$TMP/failbin"
+mkdir -p "$FAIL_BIN"
+cat >"$FAIL_BIN/cp" <<STUB
+#!/bin/sh
+for a in "\$@"; do
+  case "\$a" in *"\$FAIL_CP_MATCH"*) echo "cp: simulated failure for \$a" >&2; exit 1 ;; esac
+done
+exec "$REAL_CP" "\$@"
+STUB
+chmod +x "$FAIL_BIN/cp"
+new_repo
+G_CPFAIL="$HOME_IMG/com.example.home_HomeScreenshots_cpfail.png"
+put_img "$G_CPFAIL" 2 2 10
+commit_all base
+expected_img "$TMP/exp_cpfail" 2 2 13
+cat >"$RECORD_ACTIONS" <<ACTIONS
+cp "$TMP/exp_cpfail" "$REPO/$G_CPFAIL"
+ACTIONS
+( cd "$REPO" && PATH="$FAIL_BIN:$STUB_BIN:$ORIG_PATH" FAIL_CP_MATCH="review-fail/after/" \
+    bash "$PAPARAZZI" --repo "$REPO" --changes review-fail ) >"$TMP/out" 2>"$TMP/err" </dev/null
+RC=$?
+OUT="$(cat "$TMP/out")"
+ERR="$(cat "$TMP/err")"
+assert_rc "failed write: exits 1" 1
+assert_contains "failed write: names the after file" "$ERR" "$REPO/review-fail/after/$G_CPFAIL"
+assert_no_file "failed write: no manifest" "$REPO/review-fail/manifest.json"
+assert_no_file "failed write: no manifest temp" "$REPO/review-fail/.manifest.json.tmp"
+assert_repo_clean "failed write"
+
+# ============================================================================
+# item 4: a failed restore is reported and fails the run
+# ============================================================================
+new_repo
+G_RF="$HOME_IMG/com.example.home_HomeScreenshots_restorefail.png"
+G_RF_ADD="$HOME_IMG/com.example.home_HomeScreenshots_restorefail_added.png"
+put_img "$G_RF" 2 2 10
+commit_all base
+expected_img "$TMP/exp_rf" 2 2 13
+cat >"$RECORD_ACTIONS" <<ACTIONS
+cp "$TMP/exp_rf" "$REPO/$G_RF"
+cp "$TMP/exp_rf" "$REPO/$G_RF_ADD"
+git -C "$REPO" add "$G_RF_ADD"
+: > "$REPO/.git/index.lock"
+ACTIONS
+run_repo
+assert_rc "failed restore: exits 1" 1
+assert_contains "failed restore: git error shown" "$ERR" "index.lock"
+assert_contains "failed restore: says not restored" "$ERR" "NOT restored"
+assert_not_contains "failed restore: no restored message" "$OUT" "(goldens restored"
+
+# ============================================================================
+# item 5: an interrupted recording stops Gradle, restores and exits 128+signal
+# ============================================================================
+for pair in TERM:143 INT:130 HUP:129; do
+  sig="${pair%%:*}"
+  want="${pair##*:}"
+  new_repo
+  G_SIG="$HOME_IMG/com.example.home_HomeScreenshots_sig[Small_Phone_(Light)_768x1280].png"
+  put_img "$G_SIG" 2 2 10
+  commit_all base
+  cat >"$RECORD_ACTIONS" <<ACTIONS
+rm -f "$REPO/$G_SIG"
+ppid="\$(ps -o ppid= -p \$\$ | tr -d ' ')"
+kill -$sig "\$ppid"
+sleep 1
+printf 'late\n' > "$REPO/$G_SIG.late"
+ACTIONS
+  run_repo --changes review-sig
+  assert_rc "signal $sig: exit 128+signal" "$want"
+  expected_img "$TMP/exp_sig_base" 2 2 10
+  assert_same "signal $sig: deleted golden restored" "$TMP/exp_sig_base" "$REPO/$G_SIG"
+  assert_no_file "signal $sig: Gradle stopped before late write" "$REPO/$G_SIG.late"
+  assert_no_file "signal $sig: no manifest" "$REPO/review-sig/manifest.json"
+  assert_repo_clean "signal $sig"
+done
+
+# ============================================================================
+# item 6: --keep keeps changed, added and removed goldens, index untouched
+# ============================================================================
+new_repo
+G_K_CH="$HOME_IMG/com.example.home_HomeScreenshots_keep_changed.png"
+G_K_ADD="$HOME_IMG/com.example.home_HomeScreenshots_keep_added.png"
+G_K_RM="$HOME_IMG/com.example.home_HomeScreenshots_keep_removed.png"
+put_img "$G_K_CH" 2 2 10
+put_img "$G_K_RM" 2 2 10
+commit_all base
+expected_img "$TMP/exp_keep" 2 2 13
+cat >"$RECORD_ACTIONS" <<ACTIONS
+cp "$TMP/exp_keep" "$REPO/$G_K_CH"
+cp "$TMP/exp_keep" "$REPO/$G_K_ADD"
+git -C "$REPO" add "$G_K_ADD"
+rm -f "$REPO/$G_K_RM"
+ACTIONS
+run_repo --keep
+assert_rc "keep without changes: exits 0" 0
+assert_same "keep without changes: changed stays" "$TMP/exp_keep" "$REPO/$G_K_CH"
+assert_same "keep without changes: added stays" "$TMP/exp_keep" "$REPO/$G_K_ADD"
+assert_no_file "keep without changes: removed stays removed" "$REPO/$G_K_RM"
+assert_eq "keep without changes: index untouched" "$G_K_ADD" "$(g -C "$REPO" diff --cached --name-only)"
+assert_not_contains "keep without changes: no restore line" "$OUT" "(goldens restored"
+
+new_repo
+put_img "$G_K_CH" 2 2 10
+put_img "$G_K_RM" 2 2 10
+commit_all base
+cat >"$RECORD_ACTIONS" <<ACTIONS
+cp "$TMP/exp_keep" "$REPO/$G_K_CH"
+cp "$TMP/exp_keep" "$REPO/$G_K_ADD"
+git -C "$REPO" add "$G_K_ADD"
+rm -f "$REPO/$G_K_RM"
+ACTIONS
+run_repo --changes "$CHANGES_REL" --keep
+assert_rc "keep with changes: exits 0" 0
+assert_same "keep with changes: changed stays" "$TMP/exp_keep" "$REPO/$G_K_CH"
+assert_same "keep with changes: added stays" "$TMP/exp_keep" "$REPO/$G_K_ADD"
+assert_no_file "keep with changes: removed stays removed" "$REPO/$G_K_RM"
+assert_eq "keep with changes: index untouched" "$G_K_ADD" "$(g -C "$REPO" diff --cached --name-only)"
+assert_not_contains "keep with changes: no restore line" "$OUT" "(goldens restored"
+MANIFEST="$REPO/$CHANGES_REL/manifest.json"
+assert_jq "keep with changes: three changes" "3" '.changes | length'
+assert_file "keep with changes: changed after image" "$REPO/$CHANGES_REL/after/$G_K_CH"
+assert_file "keep with changes: added after image" "$REPO/$CHANGES_REL/after/$G_K_ADD"
+assert_file "keep with changes: removed before image" "$REPO/$CHANGES_REL/before/$G_K_RM"
 
 # ============================================================================
 # real ImageMagick: 2/255 is rounding noise, 3/255 is a change

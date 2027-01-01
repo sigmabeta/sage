@@ -27,11 +27,11 @@ scripts/paparazzi-diff.sh [--repo <dir>] [--keep] [--no-record] [--top N] [--cha
 module's goldens before recording, so goldens of tests that no longer exist are reported as removed too;
 that is why `--changes` defaults to it when no task is named.
 
-Without `--changes` the output, exit status and restoring are as before: montages and ranking under
-`build/paparazzi-review/`, new goldens listed under their own heading, removed goldens listed under theirs,
-and the goldens restored unless `--keep` is given. Exit status is `0` on success and `1` when the record task
-failed or (with `--changes`) a committed baseline image could not be resolved or the changes folder was
-refused.
+Without `--changes` the script writes and ranks montages under `build/paparazzi-review/`, lists new goldens
+under their own heading and removed goldens under theirs, and restores the goldens unless `--keep` is given.
+Exit status is `0` on success and `1` when the record task failed, a restore failed, or (with `--changes`) a
+committed baseline image could not be resolved or the changes folder was refused. An unresolved committed
+image without `--changes` is ranked against its pointer, or skipped when it is empty.
 
 ## The changes folder
 
@@ -39,6 +39,7 @@ With `--changes <dir>` the folder is prepared before recording and written as fo
 
 ```
 <dir>/
+  .gitignore                    (holds `*`)
   manifest.json
   before/<golden's repo path>   (changed and removed goldens)
   after/<golden's repo path>    (changed and added goldens)
@@ -47,9 +48,14 @@ With `--changes <dir>` the folder is prepared before recording and written as fo
 - Before recording, `<dir>` is cleared. If it exists, is not empty and has no `manifest.json` whose
   `format` is `screenshot-changes`, the script stops with an error and touches nothing. An empty folder is
   fine; a folder from a previous run is replaced.
+- Right after creating the folder the script writes `<dir>/.gitignore` holding `*`, so a changes folder inside
+  the checkout is never seen by git as new or modified goldens.
 - Images are byte-for-byte copies: `before` is `HEAD`'s blob after `git lfs smudge`, `after` is the file the
   record task wrote. They are not resized or re-encoded.
-- `manifest.json` is written last, so a folder without a manifest is never a finished one.
+- `manifest.json` is written to a temporary file in the folder and moved into place last, so a folder without
+  a manifest is never a finished one.
+- If writing the folder fails, the script names the file on stderr, leaves no manifest, restores the goldens
+  and exits `1`.
 - Every difference goes in, whatever `--top` is: changed screenshots have both images, added ones only
   `after` (with `before: null`), removed ones only `before` (with `after: null`).
 - A changed screenshot whose pixels differ by at most 2/255 in every channel is rounding noise between
@@ -67,7 +73,9 @@ A removed golden is one that exists in `HEAD` and is missing from the working tr
 record task **failed**, only goldens that were already missing from the working tree before recording count
 as removed: goldens that were present before and are missing afterwards were deleted by the clean task and
 never rendered again. Those are left out of `changes` and of `unchanged`, and listed on stderr as not
-rendered. They are still restored unless `--keep` is given.
+rendered. They are still restored unless `--keep` is given. With `--keep`, a failed clean recording leaves
+the goldens it deleted and did not re-record missing from the working tree; the next run then finds them
+already missing before it starts, so if that run also fails they count as removed rather than not rendered.
 
 ## Manifest format
 
