@@ -262,7 +262,9 @@ wrapped in `WithPerScreenViewModelStore`.
 A screen that is sliding out, or on a tab that is being left, takes no taps, no Enter or Space and no
 clicks from an accessibility service, so a second quick press on its own back button cannot pop another
 screen or leave the app. On Android and the desktop, services do not find its controls at all; test
-finders still do. Not blocked:
+finders still do. While it is there, no scrolling moves the top bar either: its list may still be flinging, or
+bringing a focused row into view, and the bar belongs to the arriving screen. The arriving screen's own list
+collapses the bar once the transition is over. Presses not blocked:
 
 - **Windows and Linux:** a screen reader's click on a control that it already held.
 - **macOS:** the same, if no service has asked Compose for a control's role in the last five minutes.
@@ -530,7 +532,8 @@ screen on two tabs and switches with the clock paused mid-animation, back and fo
 saved state and view models across covering, popping, a push during a pop's slide, a tab reset and a
 recreated host. `SageTabShellReleaseTest` removes hidden and selected tabs and brings them back, and
 pops a shell that sits on another navigator's screen. `SageTabShellExitingInputTest` taps a screen
-again while it slides out or its tab is being left, and the nav bar meanwhile. `ServiceClickSpec` does
+again while it slides out or its tab is being left, and the nav bar meanwhile. `SageTabShellTopBarTest`
+navigates while the outgoing list still scrolls and checks the top bar. `ServiceClickSpec` does
 the same as an accessibility service would, through each platform's own entry points:
 `ServiceClickDesktopTest` and `ServiceClickDeviceTest`.
 `SageTabShellEditTextTest` leaves a tab with an open edit row and comes back. `ShellTabViewModelStoreTest` drives the

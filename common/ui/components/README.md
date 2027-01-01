@@ -57,7 +57,8 @@ lives in the consuming UI layer.
   `LoadingItemListModel` (+ `LoadingType`), `NotifListModel`,
   `NetworkRefreshingListModel`, `NoopListModel` (a filtered-out sentinel that throws if
   rendered).
-- **Search** — `SearchHistoryListModel`, `SearchResultListModel`.
+- **Search** — `SearchHistoryListModel` (`removeDescription` is what a screen reader says for its remove button),
+  `SearchResultListModel`.
 - **Sheet-music / PDF** — `SheetPageListModel`, `SheetPageCardListModel`,
   `SinglePageListModel`, `ZoomableSheetPageListModel`.
 - **Screen chrome** — `TitleBarModel` (title/subtitle/back).

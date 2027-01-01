@@ -50,6 +50,7 @@ class SageTopBarTest {
         var centered by mutableStateOf(false)
         var scroll: TopBarScroll? = null
         var reference by mutableStateOf(0f)
+        var isHeld by mutableStateOf(false)
     }
 
     private fun ComposeUiTest.setUp(host: Host = Host()): Host {
@@ -75,7 +76,8 @@ class SageTopBarTest {
                         centered = host.centered,
                         actions = { Text("act", Modifier.testTag("action")) },
                     )
-                    LazyColumn(Modifier.testTag("list").fillMaxSize()) {
+                    val hold = if (host.isHeld) Modifier.holdTopBar(scroll) else Modifier
+                    LazyColumn(hold.testTag("list").fillMaxSize()) {
                         items((0 until 60).toList()) { Text("row $it", Modifier.height(48.dp)) }
                     }
                 }
@@ -88,6 +90,21 @@ class SageTopBarTest {
         onNodeWithTag("list").performTouchInput { swipeUp() }
         waitForIdle()
         assertEquals(1f, host.scroll!!.collapsedFraction, 0.01f, "the swipe should collapse the bar")
+    }
+
+    @Test
+    fun `a held bar stays while the list scrolls, and collapses again once let go`() = runComposeUiTest {
+        val host = setUp()
+        host.isHeld = true
+        waitForIdle()
+        onNodeWithTag("list").performTouchInput { swipeUp() }
+        waitForIdle()
+        assertEquals(0f, host.scroll!!.collapsedFraction, 0.001f)
+        onNodeWithText("row 0").assertDoesNotExist()
+
+        host.isHeld = false
+        waitForIdle()
+        collapseBar(host)
     }
 
     @Test

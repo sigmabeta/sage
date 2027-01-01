@@ -14,8 +14,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Velocity
 import kotlin.math.roundToInt
 
 /**
@@ -34,7 +39,27 @@ class TopBarScroll internal constructor(
     /** 0 when the bar is fully shown, 1 when it has scrolled completely away. */
     val collapsedFraction: Float get() = state.collapsedFraction
 
-    internal val nestedScrollConnection: NestedScrollConnection get() = behavior.nestedScrollConnection
+    /** How many [holdTopBar] nodes are attached. */
+    internal var holds = 0
+
+    /** The behaviour's own connection, except that nothing moves the bar while it is held. */
+    internal val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+            if (holds > 0) Offset.Zero else behavior.nestedScrollConnection.onPreScroll(available, source)
+
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+            if (holds > 0) {
+                Offset.Zero
+            } else {
+                behavior.nestedScrollConnection.onPostScroll(consumed, available, source)
+            }
+
+        override suspend fun onPreFling(available: Velocity): Velocity =
+            if (holds > 0) Velocity.Zero else behavior.nestedScrollConnection.onPreFling(available)
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+            if (holds > 0) Velocity.Zero else behavior.nestedScrollConnection.onPostFling(consumed, available)
+    }
 
     /** Shows the bar fully, immediately. */
     fun snapToExpanded() {
@@ -94,6 +119,42 @@ fun rememberTopBarScroll(): TopBarScroll {
 /** Lets scrolling inside this node's subtree collapse and reveal the bar held by [scroll]. */
 fun Modifier.topBarNestedScroll(scroll: TopBarScroll): Modifier =
     nestedScroll(scroll.nestedScrollConnection)
+
+/**
+ * Keeps scrolling from moving the bar held by [scroll] for as long as this is in the composition: put it on
+ * content that is on its way out, whose list may still be moving. [TopBarScroll.animateToExpanded] and
+ * [TopBarScroll.snapToExpanded] still work.
+ *
+ * It stops all scrolling under [topBarNestedScroll], not only what comes from inside this node, because the
+ * bar hears of a scroll before any node between it and the list does. Lists still scroll; only the bar stays.
+ */
+fun Modifier.holdTopBar(scroll: TopBarScroll): Modifier = this then HoldTopBarElement(scroll)
+
+private data class HoldTopBarElement(private val scroll: TopBarScroll) : ModifierNodeElement<HoldTopBarNode>() {
+    override fun create() = HoldTopBarNode(scroll)
+
+    override fun update(node: HoldTopBarNode) = node.hold(scroll)
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "holdTopBar"
+    }
+}
+
+private class HoldTopBarNode(private var scroll: TopBarScroll) : Modifier.Node() {
+    override fun onAttach() {
+        scroll.holds++
+    }
+
+    override fun onDetach() {
+        scroll.holds--
+    }
+
+    fun hold(scroll: TopBarScroll) {
+        this.scroll.holds--
+        this.scroll = scroll
+        scroll.holds++
+    }
+}
 
 /**
  * Brings a collapsed bar back on first composition and whenever [routeKey] changes — a tab switch,
