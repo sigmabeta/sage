@@ -94,9 +94,13 @@ class SageTabShellSharedListPaneScrollTest {
             root = root,
         )
 
-    private fun ComposeUiTest.showShell(root: Screen, position: ListScrollPosition): Harness {
+    private fun ComposeUiTest.showShell(
+        root: Screen,
+        position: ListScrollPosition,
+        otherRoot: Screen? = null,
+    ): Harness {
         val harness = Harness(position)
-        val tabs = listOf(TestTab("home", root))
+        val tabs = listOfNotNull(TestTab("home", root), otherRoot?.let { TestTab("other", it) })
         val topBar = ShellTopBarOptions(
             menuDescription = "Menu",
             backDescription = "Back",
@@ -120,6 +124,15 @@ class SageTabShellSharedListPaneScrollTest {
 
     private fun ComposeUiTest.barHeight(): Float =
         onNodeWithTag(SHELL_TOP_BAR_TAG).fetchSemanticsNode().boundsInRoot.height
+
+    /** Collapses the bar on the home tab and returns its full height. */
+    private fun ComposeUiTest.collapseBar(): Float {
+        val fullBar = barHeight()
+        onNodeWithTag("screen-root").performTouchInput { swipeUp() }
+        waitForIdle()
+        assertTrue(barHeight() < fullBar / 2, "the bar did not collapse: ${barHeight()} of $fullBar")
+        return fullBar
+    }
 
     private fun ComposeUiTest.samplePaneFrames(
         baseline: Map<Long, Rect>,
@@ -213,7 +226,52 @@ class SageTabShellSharedListPaneScrollTest {
             assertEquals(baseline.getValue(first), bounds("root-row-$first"))
         }
 
+    @Test
+    fun `the bar expands fully when a tab opens at a detail sharing its root's pane`() = runComposeUiTest {
+        val position = ListScrollPosition()
+        val otherPosition = ListScrollPosition()
+        val harness = showShell(
+            root = PaneScreen("root", "root", state, position),
+            position = position,
+            otherRoot = PaneScreen("other-root", "other-root", state, otherPosition),
+        )
+        val fullBar = collapseBar()
+
+        val detail = PaneScreen("other-detail", "other-detail", state, otherPosition)
+        runOnIdle { harness.navigator!!.navigateTo(ShellTarget("other", detail)) }
+        settle()
+
+        onNodeWithTag("screen-other-detail").assertExists()
+        assertEquals(fullBar, barHeight())
+    }
+
+    @Test
+    fun `a push while the bar re-expands after a tab switch lets it expand fully`() = runComposeUiTest {
+        val position = ListScrollPosition()
+        val otherPosition = ListScrollPosition()
+        val harness = showShell(
+            root = PaneScreen("root", "root", state, position),
+            position = position,
+            otherRoot = PaneScreen("other-root", "other-root", state, otherPosition),
+        )
+        val fullBar = collapseBar()
+
+        mainClock.autoAdvance = false
+        runOnIdle { harness.navigator!!.selectTab("other") }
+        repeat(FRAMES_INTO_EXPANSION) { mainClock.advanceTimeByFrame() }
+        assertTrue(barHeight() < fullBar, "the bar is still expanding")
+        runOnIdle {
+            harness.navigator!!.push(PaneScreen("other-detail", "other-detail", state, otherPosition))
+        }
+        mainClock.autoAdvance = true
+        settle()
+
+        onNodeWithTag("screen-other-detail").assertExists()
+        assertEquals(fullBar, barHeight())
+    }
+
     private companion object {
+        const val FRAMES_INTO_EXPANSION = 5
         const val FRAMES = 30
     }
 }

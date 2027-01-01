@@ -41,6 +41,7 @@ import kotlin.test.assertTrue
 class SageTopBarTest {
     private class Host {
         var route by mutableStateOf("home")
+        var reExpand by mutableStateOf(true)
         var title by mutableStateOf("Home")
         var scale by mutableStateOf(1f)
         var leading by mutableStateOf<TopBarLeading>(TopBarLeading.None)
@@ -60,7 +61,7 @@ class SageTopBarTest {
                 host.scroll = scroll
                 // Reads the counter so a recomposition happens without the route changing.
                 Text("recomposed ${host.unrelated}", Modifier.testTag("counter"))
-                if (host.expanderPresent) ReExpandTopBarOnRouteChange(scroll, host.route)
+                if (host.expanderPresent) ReExpandTopBarOnRouteChange(scroll, host.route, host.reExpand)
                 // The same animation, driven directly with the behaviour's own spec; started in the
                 // same frame as the expander, so the two can be compared frame by frame.
                 val spec = scroll.behavior.snapAnimationSpec!!
@@ -238,6 +239,70 @@ class SageTopBarTest {
         mainClock.advanceTimeBy(1_000)
         assertEquals(0f, host.scroll!!.collapsedFraction, 0.001f)
     }
+
+    @Test
+    fun `a running expansion completes across a route change that does not re-expand`() = runComposeUiTest {
+        val host = setUp()
+        collapseBar(host)
+        mainClock.autoAdvance = false
+
+        host.route = "a"
+        mainClock.advanceTimeByFrame()
+        mainClock.advanceTimeBy(100)
+        val before = host.scroll!!.collapsedFraction
+        assertTrue(before > 0f && before < 1f, "mid-animation, was $before")
+
+        host.route = "b"
+        host.reExpand = false
+        mainClock.advanceTimeByFrame()
+        assertTrue(host.scroll!!.collapsedFraction <= before, "no jump back towards collapsed")
+        mainClock.advanceTimeBy(1_000)
+        assertEquals(0f, host.scroll!!.collapsedFraction, 0.001f)
+    }
+
+    @Test
+    fun `a route change that does not re-expand leaves a resting bar, and the next one expands it`() =
+        runComposeUiTest {
+            val host = setUp()
+            collapseBar(host)
+            val resting = host.scroll!!.collapsedFraction
+
+            host.route = "a"
+            host.reExpand = false
+            waitForIdle()
+            assertEquals(resting, host.scroll!!.collapsedFraction)
+
+            host.reExpand = true
+            waitForIdle()
+            assertEquals(resting, host.scroll!!.collapsedFraction, "the route did not change")
+
+            host.route = "home"
+            waitForIdle()
+            assertEquals(0f, host.scroll!!.collapsedFraction, 0.001f)
+        }
+
+    @Test
+    fun `a bar scrolled away during an expansion stays away when a route change does not re-expand`() =
+        runComposeUiTest {
+            val host = setUp()
+            collapseBar(host)
+            mainClock.autoAdvance = false
+            host.route = "a"
+            mainClock.advanceTimeByFrame()
+            mainClock.advanceTimeBy(50)
+            assertTrue(host.scroll!!.collapsedFraction > 0f, "the bar is still expanding")
+
+            onNodeWithTag("list").performTouchInput { swipeUp(durationMillis = 1_000) }
+            mainClock.autoAdvance = true
+            waitForIdle()
+            val scrolled = host.scroll!!.collapsedFraction
+            assertEquals(1f, scrolled, 0.01f, "the swipe should collapse the bar")
+
+            host.route = "b"
+            host.reExpand = false
+            waitForIdle()
+            assertEquals(scrolled, host.scroll!!.collapsedFraction)
+        }
 
     @Test
     fun `scale zero snaps the bar open`() = runComposeUiTest {

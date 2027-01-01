@@ -263,8 +263,8 @@ wrapped in `WithPerScreenViewModelStore`.
 At `WidthClass.EXPANDED`, two screens that implement `SharedListPaneScreen` with the same
 `listPaneKey` swap without a slide on push, pop and browser Back and Forward: the list pane beside
 the changing detail keeps its place. On that swap the top bar is left as it is (a collapsed bar
-stays collapsed); every other route change re-expands it as before. The slide and the top bar use
-the same shared-pane decision. Different keys, a screen without the interface on either side, and
+stays collapsed, and a re-expansion still running completes); every other route change re-expands it
+as before. The slide and the top bar use the same shared-pane decision. Different keys, a screen without the interface on either side, and
 every width class below `EXPANDED` slide as before. Screen keys, saved state, view models and the
 `inert` guard on the leaving screen are unchanged.
 

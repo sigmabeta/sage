@@ -218,7 +218,8 @@ Scaffold(
   same key does nothing. The animation is the scroll behaviour's own snap spec, stretched by
   `LocalAnimationScale`: a spring keeps its damping and threshold and takes stiffness over scale
   squared, a tween's duration and delay are multiplied, and at scale 0 (or with no snap spec) the bar
-  snaps. A change mid-animation continues from the bar's current height. A caller that expands
+  snaps. A change mid-animation continues from the bar's current height. With `reExpand = false` a
+  route change leaves a resting bar where it is, and an expansion still running completes. A caller that expands
   imperatively (for example from a ViewModel) can use `TopBarScroll.snapToExpanded()` or
   `animateToExpanded(scale)`.
 - `visible` shows or hides the bar with a vertical expand/fade; `centered` picks the centre-aligned
