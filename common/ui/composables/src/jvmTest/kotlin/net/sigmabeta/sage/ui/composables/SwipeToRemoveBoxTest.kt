@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -116,6 +119,16 @@ class SwipeToRemoveBoxTest {
             }
             advanceEventTime(1_000)
             if (release) up()
+        }
+        waitForIdle()
+    }
+
+    /** Drags the row left by a pixel each frame and lets go without stopping. */
+    private fun ComposeUiTest.dragLeftSlowly(tag: String, pixels: Int) {
+        onNodeWithTag(tag).performTouchInput {
+            down(Offset(width - 1f, centerY))
+            repeat(pixels) { moveBy(Offset(-1f, 0f)) }
+            up()
         }
         waitForIdle()
     }
@@ -305,6 +318,96 @@ class SwipeToRemoveBoxTest {
             assertEquals(0f, left(1), 0.5f)
             assertEquals(List(round + 1) { 1L }, host.removed)
         }
+    }
+
+    /** Swipes row 1 away from an owner that keeps it, and stops the clock once the row has slid back to [left]. */
+    private fun ComposeUiTest.swipeAndStopSlidingBackAt(host: Host, left: Float) {
+        dragLeft("swipe-1", 0.9f, release = true)
+        assertEquals(listOf(1L), host.removed)
+        mainClock.autoAdvance = false
+        var frames = 0
+        while (left(1) < left) {
+            mainClock.advanceTimeByFrame()
+            assertTrue(frames++ < 200, "row 1 slides back, but is at ${left(1)}")
+        }
+        assertTrue(left(1) < 0f, "row 1 is still sliding")
+    }
+
+    /** Drags row 1 left by [fraction] of its width, a frame for each move, starting where the clock stands. */
+    private fun ComposeUiTest.dragWhileSliding(fraction: Float) {
+        onNodeWithTag("swipe-1").performTouchInput {
+            down(Offset(width - 1f, centerY))
+            repeat(8) { moveBy(Offset(-width * fraction / 8f, 0f)) }
+            up()
+        }
+        mainClock.autoAdvance = true
+        waitForIdle()
+    }
+
+    /** How far back the row is when it is touched, as a part of its width still off screen. */
+    private val slidingBackPoints = listOf(0.98f, 0.7f, 0.4f, 0.05f)
+
+    private fun checkWhileSliding(check: ComposeUiTest.(host: Host, left: Float) -> Unit) =
+        slidingBackPoints.forEach { point ->
+            runComposeUiTest {
+                val host = Host(listOf(0, 1, 2)).apply { removesAtOnce = false }
+                renderList(host)
+                check(host, -point * WIDTH * density.density)
+            }
+        }
+
+    @Test
+    fun `a row touched while it slides back can still be removed`() = checkWhileSliding { host, left ->
+        swipeAndStopSlidingBackAt(host, left)
+        dragWhileSliding(0.1f)
+        mainClock.advanceTimeBy(3_000)
+        waitForIdle()
+        assertEquals(0f, left(1), 0.5f, "in place after a touch at $left")
+        assertEquals(listOf(1L), host.removed)
+
+        dragLeft("swipe-1", 0.9f, release = true)
+        assertEquals(listOf(1L, 1L), host.removed, "swiped again after a touch at $left")
+    }
+
+    @Test
+    fun `a row swiped on while it slides back is reported once if it goes`() = checkWhileSliding { host, left ->
+        swipeAndStopSlidingBackAt(host, left)
+        dragWhileSliding(0.9f)
+        // The row may refuse the swipe until it is back, but it may not go without a report.
+        if (left(1) < -1f) {
+            assertEquals(listOf(1L, 1L), host.removed, "gone after a swipe at $left")
+        } else {
+            assertEquals(listOf(1L), host.removed, "in place after a swipe at $left")
+            dragLeft("swipe-1", 0.9f, release = true)
+        }
+        mainClock.advanceTimeBy(3_000)
+        waitForIdle()
+        assertEquals(listOf(1L, 1L), host.removed)
+        assertEquals(0f, left(1), 0.5f)
+    }
+
+    @Test
+    fun `the distance that removes a row follows a density change`() = runComposeUiTest {
+        var removed = 0
+        var currentDensity by mutableStateOf(Density(1f))
+        setContent {
+            CompositionLocalProvider(LocalDensity provides currentDensity) {
+                MaterialTheme {
+                    Box(Modifier.width(WIDTH.dp).height(HEIGHT.dp).testTag("box")) {
+                        SwipeToRemoveBox(onRemove = { removed++ }) { Box(Modifier.fillMaxSize()) }
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        currentDensity = Density(2f)
+        waitForIdle()
+
+        // A row let go while it moves slowly goes once it is 56 dp away: 112 px now, and 56 px before.
+        dragLeftSlowly("box", pixels = 100)
+        assertEquals(0, removed)
+        dragLeftSlowly("box", pixels = 180)
+        assertEquals(1, removed)
     }
 
     @Test

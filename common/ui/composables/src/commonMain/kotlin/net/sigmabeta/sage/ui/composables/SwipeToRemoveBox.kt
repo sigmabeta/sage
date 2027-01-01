@@ -55,8 +55,11 @@ fun SwipeToRemoveBox(
     // is a removal and nothing needs vetoing.
     // Not saved: a lazy list keeps a removed row's saved state for its id, and would show the row
     // swiped away when it is put back. Nor may a row rebuilt from saved state report its removal again.
-    val positionalThreshold = SwipeToDismissBoxDefaults.positionalThreshold
-    val dismissState = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, positionalThreshold) }
+    // The threshold depends on the density, so the state looks it up each time.
+    val positionalThreshold by rememberUpdatedState(SwipeToDismissBoxDefaults.positionalThreshold)
+    val dismissState = remember {
+        SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled) { distance -> positionalThreshold(distance) }
+    }
     val swiping = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart
     // SwipeToDismissBox re-runs onDismiss whenever the callback's identity changes while the row is
     // settled away, so hand it one stable lambda that always calls the latest onRemove.
@@ -71,11 +74,13 @@ fun SwipeToRemoveBox(
         }
     }
     // An Undo that is quicker than the list leaves the row composed, and nothing tells it that it may stay.
-    LaunchedEffect(reported) {
-        if (reported) {
+    // Only a row that has settled in place can be reported again, however it got there.
+    LaunchedEffect(dismissState.settledValue) {
+        if (dismissState.settledValue == SwipeToDismissBoxValue.Settled) {
+            reported = false
+        } else {
             delay(REMOVAL_WAIT_MS)
             dismissState.reset()
-            reported = false
         }
     }
 
