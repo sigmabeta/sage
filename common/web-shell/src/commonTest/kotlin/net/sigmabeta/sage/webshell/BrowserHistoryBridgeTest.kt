@@ -90,7 +90,7 @@ class BrowserHistoryBridgeTest {
 
         bridge.onRouteChanged("b", push = true)
 
-        assertEquals(FakeBrowserHistory.Entry("/b", taggedState(1)), history.current)
+        assertEquals(FakeBrowserHistory.Entry("/b", taggedState(1, behind = "/a")), history.current)
         assertEquals(1, history.pushes)
     }
 
@@ -102,7 +102,7 @@ class BrowserHistoryBridgeTest {
 
         assertEquals(0, history.pushes)
         bridge.onRouteChanged("b", push = true)
-        assertEquals(taggedState(1), history.current.state)
+        assertEquals(taggedState(1, behind = "/a"), history.current.state)
     }
 
     @Test
@@ -112,7 +112,7 @@ class BrowserHistoryBridgeTest {
 
         bridge.onRouteChanged("c", push = false)
 
-        assertEquals(FakeBrowserHistory.Entry("/c", taggedState(1)), history.current)
+        assertEquals(FakeBrowserHistory.Entry("/c", taggedState(1, behind = "/a")), history.current)
         assertEquals(1, history.pushes)
     }
 
@@ -174,7 +174,7 @@ class BrowserHistoryBridgeTest {
         history.forward()
         history.forward()
         assertEquals("c", shell.visited.last())
-        assertEquals(taggedState(2), history.current.state)
+        assertEquals(taggedState(2, behind = "/b"), history.current.state)
     }
 
     // endregion
@@ -479,7 +479,7 @@ class BrowserHistoryBridgeTest {
         bridge.onRouteChanged("c", push = true)
 
         assertEquals(listOf("/a", "/b", "/c"), history.entries.map { it.url })
-        assertEquals(taggedState(2), history.current.state)
+        assertEquals(taggedState(2, behind = "/b"), history.current.state)
     }
 
     @Test

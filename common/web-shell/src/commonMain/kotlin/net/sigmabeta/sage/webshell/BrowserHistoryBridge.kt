@@ -12,11 +12,16 @@ package net.sigmabeta.sage.webshell
  * - **Ready:** [onShellReady] decodes the loaded URL once, drives the shell to it and rewrites the
  *   entry in canonical form (an undecodable URL becomes [fallback]'s URL). Reports before then are noise.
  * - **Back:** when the current entry has an app entry behind it, [onBackRequested] calls `history.back()`
- *   and the resulting `popstate` applies the route. Otherwise it returns false and the shell pops itself.
- * - **Depth:** each entry the bridge writes is tagged `{[stateTag]: true, depth: n}`, n being the number
- *   of app entries behind it. An entry without the tag (another script's, or a bare value from an older
- *   page) is foreign and counts as depth 0, so Back never walks out of the app. A wrapper reads the current
- *   entry's from [depth].
+ *   and the resulting `popstate` applies the route. Otherwise it returns false and the shell pops itself, also
+ *   from a route without a URL: the current entry belongs to what is below it, and must not be left.
+ * - **Depth:** each entry the bridge writes is tagged `{[stateTag]: true, depth: n, behind: address}`, n being
+ *   the number of app entries behind it. An entry without the tag (another script's, or a bare value from an
+ *   older page) is foreign and counts as depth 0, so Back never walks out of the app. A wrapper reads the
+ *   current entry's from [depth]. Every write counts from the depth in the entry itself.
+ * - **Behind:** [behind] is the entry behind the current one, as this page last saw it or else as the current
+ *   entry has it stored, so a reload knows it too. Arriving at an entry corrects an address that is out of
+ *   date. An entry that has none stored, as older versions wrote them, is unknown. After a reload, a jump of
+ *   several entries can find an address that is out of date, if the entry behind was rewritten before.
  * - **External navigation:** reports are ignored while [ShellNavigation.isExternalNavigationPending].
  * - **Decode throwing** is treated as an undecodable URL, never as a crash of the page.
  *
@@ -31,13 +36,17 @@ class BrowserHistoryBridge<R : Any>(
     private val fallback: R,
     private val decorate: (String) -> String = { it },
 ) : BrowserNavigation<R> {
+    private val entries = HistoryEntries(history, stateTag)
+
     private var shell: ShellNavigation<R>? = null
 
-    /** How many app entries are behind the current one. 0 means there is no in-app Back target. */
-    private var currentDepth: Int = 0
-
     /** Read from the entry itself, so it is right before the shell is ready and on another script's entry. */
-    override val depth: Int get() = readDepth()
+    override val depth: Int get() = entries.depth
+
+    override val behind: R? get() = entries.behind?.let(::decodeOrNull)
+
+    /** Whether the current entry is the shown route's own. A route without a URL has none. */
+    private var hasEntry: Boolean = true
 
     /** True while a popstate (or the initial URL) is being applied; suppresses write-backs. */
     private var applying: Boolean = false
@@ -51,8 +60,10 @@ class BrowserHistoryBridge<R : Any>(
 
     override fun onShellReady(shell: ShellNavigation<R>) {
         this.shell = shell
-        currentDepth = readDepth()
-        val route = decodeLocation() ?: fallback
+        entries.forget()
+        entries.arrive()
+        hasEntry = true
+        val route = decodeOrNull(history.location) ?: fallback
         apply(shell, route)
         replaceCurrent(route)
         ready = true
@@ -61,23 +72,17 @@ class BrowserHistoryBridge<R : Any>(
     override fun onRouteChanged(route: R, push: Boolean) {
         val shell = shell ?: return
         if (!ready || applying || shell.isExternalNavigationPending) return
-        if (!push) {
-            replaceCurrent(route)
-        } else {
-            pushRoute(route)
-        }
-    }
-
-    private fun pushRoute(route: R) {
         val url = encodeOrNull(route)
-        if (url != null && !isCurrentLocation(url)) {
-            currentDepth += 1
-            history.push(state(currentDepth), decorate(url))
+        hasEntry = url != null
+        when {
+            url == null -> Unit
+            !push -> entries.replace(decorate(url))
+            !isCurrentLocation(url) -> entries.push(decorate(url))
         }
     }
 
     override fun onBackRequested(): Boolean {
-        if (shell == null || currentDepth <= 0) return false
+        if (shell == null || !hasEntry || depth <= 0) return false
         history.back()
         return true
     }
@@ -89,8 +94,9 @@ class BrowserHistoryBridge<R : Any>(
 
     private fun onPopState() {
         val shell = shell ?: return
-        currentDepth = readDepth()
-        val decoded = decodeLocation()
+        entries.arrive()
+        hasEntry = true
+        val decoded = decodeOrNull(history.location)
         val route = decoded ?: fallback
         apply(shell, route)
         // An undecodable URL fell back above; rewrite the dead URL so the address bar matches the
@@ -108,8 +114,8 @@ class BrowserHistoryBridge<R : Any>(
     }
 
     @Suppress("TooGenericExceptionCaught") // an app codec must never take the page down
-    private fun decodeLocation(): R? = try {
-        decode(history.location)
+    private fun decodeOrNull(address: String): R? = try {
+        decode(address)
     } catch (_: Exception) {
         null
     }
@@ -123,22 +129,11 @@ class BrowserHistoryBridge<R : Any>(
 
     private fun replaceCurrent(route: R) {
         val url = encodeOrNull(route) ?: return
-        history.replace(state(currentDepth), decorate(url))
+        entries.replace(decorate(url))
     }
 
     private fun isCurrentLocation(url: String): Boolean {
         val current = history.location
         return current == decorate(url) || current == url
-    }
-
-    private fun state(depth: Int): Map<String, Any?> = mapOf(stateTag to true, DEPTH_KEY to depth)
-
-    private fun readDepth(): Int {
-        val state = history.readState()?.takeIf { it[stateTag] == true }
-        return (state?.get(DEPTH_KEY) as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
-    }
-
-    private companion object {
-        const val DEPTH_KEY = "depth"
     }
 }

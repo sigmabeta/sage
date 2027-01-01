@@ -11,8 +11,9 @@ Compose-free on purpose, so `commonTest` also runs under Node in CI. Every decis
 | File | What it is |
 | --- | --- |
 | `BrowserHistory.kt` | The seam: `location`, `initialSearch`, `readState`, `push`, `replace`, `back`, `onPopState`. |
-| `BrowserNavigation.kt` | The contract between a shell and its host: `BrowserNavigation<R>` (`depth`, `onShellReady`, `onRouteChanged`, `onBackRequested`, `onShellDisposed`) and `ShellNavigation<R>` (`navigateTo`, `isExternalNavigationPending`). |
+| `BrowserNavigation.kt` | The contract between a shell and its host: `BrowserNavigation<R>` (`depth`, `behind`, `onShellReady`, `onRouteChanged`, `onBackRequested`, `onShellDisposed`) and `ShellNavigation<R>` (`navigateTo`, `isExternalNavigationPending`). |
 | `BrowserHistoryBridge.kt` | `BrowserHistoryBridge<R>`: the bridge. The app supplies `encode: (R) -> String?`, `decode: (String) -> R?`, a `fallback` route and a `stateTag`. |
+| `HistoryEntries.kt` | Internal: the entries the bridge writes, their state, their depth and the address behind each. |
 | `QueryParameter.kt` | `preserveQueryParameter(name, search)`: a URL decoration that keeps a query parameter the page was opened with on every URL the bridge writes. |
 | `EscapeKey.kt` | `isBackKey(KeyPress)`: Escape, unless an `input` or `textarea` is its target or it is a repeat. |
 | `KeyPress.kt` | What the Escape policy needs from a key event: the key, the tag name of its target and whether it is a repeat. |
@@ -47,8 +48,8 @@ navigation, `false` for an in-app pop).
 
 ## Behaviour to know
 
-- **Tagged state.** Entries the bridge writes carry `{<stateTag>: true, depth: n}`, n being the app
-  entries behind it. An entry without the tag (another script's, or a bare number written by an older
+- **Tagged state.** Entries the bridge writes carry `{<stateTag>: true, depth: n, behind: address}`, n being the
+  app entries behind it and `behind` the address of the nearest (left out when there is none or it is unknown). An entry without the tag (another script's, or a bare number written by an older
   page) is foreign: depth 0, so `history.back()` is never used to leave the app. Reading such an entry
   on load rewrites it as tagged, so a reload recovers.
 - **Depth for a wrapper.** `BrowserNavigation.depth` is the current entry's n, so a class that wraps the bridge need
@@ -59,7 +60,18 @@ navigation, `false` for an in-app pop).
   by depth; after a reload the ones behind exist but are unknown to it. Another script's entry is 0, like the
   app's first. The default is 0, for a host without history entries; a wrapper overrides it with `inner.depth` if
   something reads it there.
-- **Back** returns true (and calls `history.back()`) only when depth is above 0.
+- **The entry behind.** `BrowserNavigation.behind` is the route behind the current entry, or null when there is none
+  or it is unknown. It is never guessed from addresses. Entries seen since the shell got ready are known by their
+  depth, and the others by the address stored in the current entry's state, so a reload knows it too. A wrapper
+  passes on `inner.behind`. What it can't know:
+  - Entries that an older version of the bridge wrote have no address stored: null until they are seen.
+  - A stored address goes out of date when the entry behind is rewritten. Stepping onto the entry corrects it. A
+    jump of several entries after a reload doesn't see the entry behind, so it can find the old one.
+  - Another script's entry counts as depth 0, so entries on both sides of it can have the same depth. A jump across
+    it can give the wrong entry.
+- **Back** returns true (and calls `history.back()`) only when depth is above 0 and the route last reported has a
+  URL. A route without one has no entry, so the shell closes it itself. The browser's own Back button can't be
+  caught there: it leaves the entry of the page below.
 - **Ready.** Reports before `onShellReady` finishes, after `onShellDisposed`, while the bridge applies
   a `popstate`, and while `isExternalNavigationPending` is true are ignored.
 - **Canonicalising.** On ready the loaded URL is rewritten to the codec's URL for the decoded route
