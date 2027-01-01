@@ -5,6 +5,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
+import cafe.adriel.voyager.core.screen.Screen
 import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.webshell.ShellNavigation
 import kotlin.test.Test
@@ -39,13 +40,17 @@ class SageTabShellGoingBackTest {
     }
 
     /** The entries `list`, `page/x` and `page/y`, loaded again on the last one: only page y is on the stack. */
-    private fun ComposeUiTest.reloadedOnY(isWide: Boolean = false): SideBySideTestApp {
+    private fun ComposeUiTest.reloadedOnY(isWide: Boolean = false) =
+        reloaded(SidePage("x"), SidePage("y"), isWide = isWide)
+
+    /** The entry `list` and one for each of [screens], loaded again on the last one. */
+    private fun ComposeUiTest.reloaded(vararg screens: Screen, isWide: Boolean = false): SideBySideTestApp {
         val history = FakeBrowserHistory("/list")
         sideBridge(history).apply {
             onShellReady(object : ShellNavigation<ShellTarget> {
                 override fun navigateTo(route: ShellTarget) = Unit
             })
-            listOf("x", "y").forEach { onRouteChanged(ShellTarget("list", SidePage(it)), push = true) }
+            screens.forEach { onRouteChanged(ShellTarget("list", it), push = true) }
         }
         return open(SideBySideTestApp(history), isWide)
     }
@@ -77,6 +82,71 @@ class SageTabShellGoingBackTest {
                 assertShown(app, "Page x", "list/page/x")
             }
         }
+    }
+
+    @Test
+    fun `a page gone back to with another address rewrites its entry and keeps those ahead`() {
+        listOf(false, true).forEach { isBackFirst ->
+            runComposeUiTest {
+                val app = reloaded(SideSheet("a", "9"), SidePage("y"))
+                if (isBackFirst) act { app.shell.back() }
+                act { app.shell.openInPlace(SideSheet("a")) }
+                act { app.history.settle() }
+
+                assertShown(app, "Sheet a size=null", "list/sheet/a")
+                assertEquals(listOf("list", "list/sheet/a", "list/page/y"), app.urls)
+                assertEquals(1, app.history.index)
+
+                // The rewrite is done, so the next page gets an entry again.
+                act { app.history.forward() }
+                assertShown(app, "Page y", "list/page/y")
+                act { app.shell.push(SidePage("z")) }
+                assertEquals(listOf("list", "list/sheet/a", "list/page/y", "list/page/z"), app.urls)
+            }
+        }
+    }
+
+    @Test
+    fun `another page opened while going back to one with another address takes its entry`() = runComposeUiTest {
+        val app = reloaded(SideSheet("a", "9"), SidePage("y"))
+        act {
+            app.shell.openInPlace(SideSheet("a"))
+            app.shell.openInPlace(SidePage("z"))
+        }
+        act { app.history.settle() }
+        assertShown(app, "Page z", "list/page/z")
+        assertEquals(listOf("list", "list/page/z", "list/page/y"), app.urls)
+        assertEquals(1, app.history.backCalls)
+    }
+
+    @Test
+    fun `going back twice to pages with other addresses rewrites both entries`() = runComposeUiTest {
+        val app = reloaded(SideSheet("b", "8"), SideSheet("a", "9"), SidePage("y"))
+        act {
+            app.shell.openInPlace(SideSheet("a"))
+            app.shell.openInPlace(SideSheet("b"))
+        }
+        repeat(2) { act { app.history.settle() } }
+        assertShown(app, "Sheet b size=null", "list/sheet/b")
+        assertEquals(listOf("list", "list/sheet/b", "list/sheet/a", "list/page/y"), app.urls)
+        assertEquals(1, app.history.index)
+        assertEquals(2, app.history.backCalls)
+    }
+
+    @Test
+    fun `a page on the stack whose entry has another address is kept and rewrites it`() = runComposeUiTest {
+        val app = open(SideBySideTestApp(FakeBrowserHistory("/list")))
+        val sheet = SideSheet("a")
+        act { app.shell.push(sheet) }
+        act { app.shell.push(SidePage("y")) }
+        // As after a load whose back stack names the page without the option.
+        runOnIdle { app.history.entries[1] = app.history.entries[1].copy(url = "/list/sheet/a?x=9") }
+        act { app.shell.openInPlace(SideSheet("a", "7")) }
+        act { app.history.settle() }
+
+        assertShown(app, "Sheet a size=null", "list/sheet/a")
+        runOnIdle { assertSame(sheet, app.shell.route.screen) }
+        assertEquals(listOf("list", "list/sheet/a", "list/page/y"), app.urls)
     }
 
     @Test
@@ -217,6 +287,18 @@ class SageTabShellGoingBackTest {
         act { app.history.forward() }
         act { app.shell.openInPlace(titled("x")) }
         assertEquals(2, app.history.backCalls)
+    }
+
+    @Test
+    fun `another page opened after the shell's Back is left when that arrives`() = runComposeUiTest {
+        val app = reloadedOnY()
+        act { app.shell.back() }
+        act { app.shell.openInPlace(SidePage("z")) }
+        assertShown(app, "Page z", "list/page/z")
+        act { app.history.settle() }
+        assertShown(app, "Page x", "list/page/x")
+        assertEquals(listOf("list", "list/page/x", "list/page/z"), app.urls)
+        assertEquals(1, app.history.backCalls)
     }
 
     @Test

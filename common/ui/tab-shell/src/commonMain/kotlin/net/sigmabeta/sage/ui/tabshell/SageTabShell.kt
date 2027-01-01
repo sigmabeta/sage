@@ -319,7 +319,7 @@ private fun ShellCurrentTab(tabNavigator: TabNavigator, tabKeys: Set<String>) {
  * with [backStack] below it (null [target]: the tab's root). [pushes] are [ShellNavigator.push] and
  * [ShellNavigator.pushOrReturnTo] calls made while the tab had no navigator yet; they are applied
  * afterwards, never treated as the target. [edits] come last. [origin] is who asked. [instance] is the
- * screen to push for [target] when the stack has no entry for it, if that isn't [target] itself.
+ * screen to show for [target] when no entry of the stack equals it, if that isn't [target] itself.
  */
 private data class PendingNavigation(
     val tabKey: String,
@@ -684,14 +684,17 @@ private class DefaultShellNavigator(
             return
         }
         val leaveTop = next.origin == NavigationOrigin.SameTabEntry
-        val entry = routeReports.entryFor(tab, navigator.items, next.target, leaveTop)
+        val named = routeReports.entryFor(tab, navigator.items, next.target, leaveTop)
+        val entry = named ?: navigator.items.firstOrNull { it === next.instance }
         if (entry == null) {
             navigator.popAll()
             (next.backStack + listOfNotNull(next.instance ?: next.target)).forEach { pushUnlessOnTop(navigator, it) }
+            // It may have another address. The entry reached gets that one, and those ahead stay.
+            if (next.instance != null && next.instance != next.target) rewriteEntry()
             return
         }
         navigator.popUntil { it === entry }
-        val isOutdated = routeReports.hasReport(tab.key, entry) &&
+        val isOutdated = (named == null || routeReports.hasReport(tab.key, entry)) &&
             routeReports.routeFor(tab, entry).screen != next.target
         if (isFromBrowser && isOutdated) rewriteEntry()
     }

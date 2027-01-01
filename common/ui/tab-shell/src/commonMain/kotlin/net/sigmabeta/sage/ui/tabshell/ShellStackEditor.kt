@@ -65,12 +65,15 @@ internal class ShellStackEditor(
         }
     }
 
-    /** The browser arrived at [route]. Returns the screen to show for it if the stack has none, or null for its own. */
+    /**
+     * The browser arrived at [route]. Returns the screen to show for it, the stack's entry when that is open, or
+     * null for the one the address names. Its own address can be another: a page is known by its screen key.
+     */
     fun arriveAt(route: ShellTarget): Screen? {
         val arrived = goingBack?.takeIf { history.isPage(route, it.page) }
         goingBack = null
         nextInPlace = arrived?.next
-        return arrived?.screen?.takeIf { arrived.open == null }
+        return arrived?.let { it.open ?: it.screen }
     }
 
     /** Something else was opened, so what [openInPlace] still waits for is not wanted any more. */

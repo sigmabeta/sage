@@ -301,8 +301,11 @@ An app also clears the choice when the person goes back to a narrow list, so tha
   it goes back to it. If that page isn't on the stack, as after a reload, the screen passed in is shown for it rather
   than one made from its address, so it keeps what the address doesn't say. This is for that one arrival: it is
   forgotten when the browser arrives elsewhere, or another navigation or a tab switch comes first.
+  Pages are told apart by screen key: if the screen shown has another address, such as another option, the entry is
+  rewritten to it and the entries ahead stay.
   The browser goes back a moment later. A second call before that doesn't go back again, and the last one counts:
-  another page then opens in the place of the first once that is reached, which shows for a frame.
+  another page then opens in the place of the first once that is reached, which shows for a frame. After the shell's
+  own `back()` only a call for the page it goes to joins it; another page opens at once and is left on arrival.
 - **From a screen**, `rearrange` and `openInPlace` only work while that screen is on top, because one that is being
   left still runs its effects. So each screen's `LocalShellNavigator` is an instance of its own that knows its
   screen; the top bar has the shell's. While the tab's navigator isn't registered they wait, and leaving the tab drops them.

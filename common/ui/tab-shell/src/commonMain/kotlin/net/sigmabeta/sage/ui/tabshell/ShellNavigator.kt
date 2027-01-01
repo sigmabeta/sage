@@ -144,9 +144,13 @@ interface ShellNavigator {
      * arrival only, and is forgotten if the browser arrives elsewhere or something else is opened first.
      * [address] is the page's in any case.
      *
-     * The browser goes back a moment later. Called again until then, this doesn't go back a second time, nor after
-     * a [back] to the same page that is still under way. The last call counts: with the same page its
-     * [screen] is the one shown, and another page opens in place of the first once that is reached.
+     * Pages are told apart by screen key, so the screen shown can have another address than the entry gone back to,
+     * such as another option. That entry is then rewritten to it. None is added, and those ahead stay.
+     *
+     * The browser goes back a moment later. Until then another call of this doesn't go back a second time, and the
+     * last one counts: with the same page its [screen] is the one shown, and another page opens in place of the
+     * first once that is reached. A call while a [back] is under way joins it when [screen] is the page that goes
+     * to. Any other page is not joined: it opens in place at once, and is left when the browser arrives.
      *
      * Use it on a screen that has an address. Called from a screen, it does nothing unless that screen is on
      * top, and it waits and is dropped as [rearrange] is. This default, for other implementations, only calls

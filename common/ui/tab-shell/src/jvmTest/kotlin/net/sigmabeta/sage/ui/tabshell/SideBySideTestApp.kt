@@ -97,6 +97,14 @@ internal data class SidePage(val name: String) : Screen {
     }
 }
 
+/** A page with an option that its address has and its key doesn't. */
+internal data class SideSheet(val name: String, val size: String? = null) : Screen {
+    override val key: String get() = "side-sheet/$name"
+
+    @Composable
+    override fun Content() = Text("Sheet $name size=$size")
+}
+
 /** One stay on the list's tab. */
 internal class SideVisit
 
@@ -143,6 +151,7 @@ private fun encodeSide(target: ShellTarget): String? = when (val screen = target
     is SideItem -> "/${target.tabKey}/item/${screen.id}"
     is SideSubItem -> "/${target.tabKey}/sub/${screen.id}"
     is SidePart -> "/${target.tabKey}/part/${screen.item}/${screen.id}"
+    is SideSheet -> "/${target.tabKey}/sheet/${screen.name}" + screen.size?.let { "?x=$it" }.orEmpty()
     is SidePage -> if (screen.name.startsWith(HIDDEN)) null else "/${target.tabKey}/page/${screen.name}"
     else -> null
 }
@@ -157,6 +166,7 @@ private fun decodeSide(address: String): ShellTarget? {
         "item" -> ShellTarget(tabKey, SideItem(parts[2]))
         "part" -> ShellTarget(tabKey, SidePart(parts[2], parts[3]), backStack = listOf(SideItem(parts[2])))
         "page" -> ShellTarget(tabKey, SidePage(parts[2]))
+        "sheet" -> ShellTarget(tabKey, SideSheet(parts[2], filter))
         else -> null
     }
 }
