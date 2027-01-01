@@ -2,9 +2,11 @@ import net.sigmabeta.sage.plugins.buildinfo.BuildInfoSettings
 import net.sigmabeta.sage.plugins.buildinfo.defaults
 import net.sigmabeta.sage.plugins.buildinfo.registerGenerateBuildInfo
 import net.sigmabeta.sage.plugins.components.SageJava
+import net.sigmabeta.sage.plugins.desktop.DEFAULT_SPLASH_IMAGE
 import net.sigmabeta.sage.plugins.desktop.GenerateDesktopBuildInfo
 import net.sigmabeta.sage.plugins.desktop.configureDesktopReleaseShrinking
 import net.sigmabeta.sage.plugins.desktop.configureDesktopRuntime
+import net.sigmabeta.sage.plugins.desktop.configureDesktopSplash
 import net.sigmabeta.sage.plugins.desktop.configureTelemetryObject
 import net.sigmabeta.sage.plugins.desktop.installBuildInfoFile
 import net.sigmabeta.sage.plugins.desktop.packageVersionFrom
@@ -12,6 +14,7 @@ import net.sigmabeta.sage.plugins.telemetry.TelemetryEndpointSettings
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.kotlin.dsl.configure
@@ -46,6 +49,13 @@ abstract class SageDesktopAppExtension :
      * and can break bytecode that a library's rules don't protect and put wrong line numbers in stack traces.
      */
     abstract val optimizeRelease: Property<Boolean>
+
+    /**
+     * The image Java shows from process start until the app's window draws, in `run`, `runRelease` and every package: a
+     * PNG, GIF or JPEG. By default `src/main/splash/splash.png`, when that file exists; without an image there is no
+     * splash. An app that passes a `-splash:` JVM argument of its own keeps that one, and this image is not used.
+     */
+    abstract val splashImage: RegularFileProperty
 }
 
 /**
@@ -62,6 +72,7 @@ abstract class SageDesktopAppExtension :
  *   allows native access in the app's JVM arguments.
  * - Then also gives ProGuard, which shrinks Compose's release packages, the rules they need
  *   ([configureDesktopReleaseShrinking]).
+ * - Then also shows the app's `splashImage`, if it has one, from process start ([configureDesktopSplash]).
  * - Then also installs a `build-info.properties` with the branch, full commit and commit time in the Linux packages
  *   ([installBuildInfoFile]).
  *
@@ -78,6 +89,8 @@ class SageDesktopAppPlugin : Plugin<Project> {
             app.defaults(environmentPrefix = "SAGE_DESKTOP_BUILD", propertyPrefix = "sage.desktop.build")
             app.telemetryEndpoint.convention(false)
             app.optimizeRelease.convention(false)
+            val defaultSplash = file(DEFAULT_SPLASH_IMAGE)
+            app.splashImage.convention(layout.file(provider { defaultSplash.takeIf { it.isFile } }))
             val java = SageJava.VERSION.majorVersion
             app.linuxDebDepends.convention("openjdk-$java-jre | java-runtime (>= $java)")
             app.linuxRpmRequires.convention("(java >= 1:$java or java-$java-openjdk)")
@@ -101,6 +114,7 @@ class SageDesktopAppPlugin : Plugin<Project> {
                 packageVersionFrom(desktopVersion.map { it.packageVersion })
                 configureDesktopRuntime()
                 configureDesktopReleaseShrinking(app.optimizeRelease)
+                configureDesktopSplash(app.splashImage)
                 installBuildInfoFile(app)
                 configureLinuxSystemJvmPackages(app)
             }
