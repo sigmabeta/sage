@@ -15,8 +15,8 @@ import net.sigmabeta.sage.library.scan.LibraryScanner
  * A [LibraryScanner] that scans nothing: a test moves it with [pushStatus] and [pushEvent]. [startScan] only counts,
  * in [startCount]. [clearScan] counts in [clearCount] and goes back to [LibraryScanStatus.Idle].
  *
- * Nothing is lost while a collector is busy. As [LibraryScanner] asks, a collector that comes late first gets the events
- * of the latest scan so far, until [clearScan].
+ * Nothing is lost while a collector is busy. As [LibraryScanner] asks, a collector that comes late first gets the
+ * events of the latest scan so far, until [clearScan].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FakeLibraryScanner(initial: LibraryScanStatus = LibraryScanStatus.Idle) : LibraryScanner {

@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.library.screens
 
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -10,10 +11,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.sigmabeta.sage.appcomm.LCE
 import net.sigmabeta.sage.appcomm.SageAction
-import net.sigmabeta.sage.components.ImageNameCaptionListModel
-import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.components.RowImageShape
 import net.sigmabeta.sage.home.HomeModuleSection
+import net.sigmabeta.sage.library.scan.LibraryScanChangeKind
 import net.sigmabeta.sage.library.scan.LibraryScanEvent
 import net.sigmabeta.sage.library.scan.LibraryScanFailure
 import net.sigmabeta.sage.library.scan.LibraryScanStatus
@@ -36,7 +36,7 @@ class ScanStatusHomeModuleTest {
     }
 
     @Test
-    fun `scanning shows the status, the folder and file, and the changes so far, newest first`() = moduleTest {
+    fun `scanning shows its title, the folder and file, and the changes so far, newest first`() = moduleTest {
         scanner.pushStatus(scanning(seconds = 2))
         scanner.pushEvent(LibraryScanEvent.FolderStarted(1L, "Atlases"))
         scanner.pushEvent(LibraryScanEvent.FileStarted(1L, "europe.pdf"))
@@ -45,36 +45,76 @@ class ScanStatusHomeModuleTest {
         tick()
 
         assertEquals(ScanCardStatus.SCANNING, card().status)
-        assertEquals(titled(SageLibraryStringId.SCAN_CARD_SCANNING), card().statusLabel)
-        assertEquals("Atlases", card().currentFolder)
-        assertEquals("europe.pdf", card().currentFile)
+        assertEquals(SageLibraryStringId.SCAN_CARD_SCANNING.toString(), card().title)
+        assertEquals(ScanCardLine.Reading("Atlases", "europe.pdf"), card().line)
         assertNull(card().dismissAction, "a running scan can't be dismissed")
-        val changes = card().rows().map { it as ImageNameCaptionListModel }
-        assertEquals(listOf("Asia", "Europe"), changes.map { it.name })
-        assertEquals(listOf(SageAction.Noop, ScanStatusAction.EntryClicked(9L)), changes.map { it.clickAction })
+        val entries = card().entries
+        assertEquals(listOf("Asia", "Europe"), entries.map { it.name })
+        assertEquals(listOf(LibraryScanChangeKind.REMOVED, LibraryScanChangeKind.ADDED), entries.map { it.kind })
+        assertEquals(
+            listOf(SageLibraryStringId.SCAN_CHANGE_REMOVED, SageLibraryStringId.SCAN_CHANGE_ADDED).map { "$it" },
+            entries.map { it.kindLabel },
+        )
+        assertEquals(listOf(SageAction.Noop, ScanStatusAction.EntryClicked(9L)), entries.map { it.clickAction })
+        assertEquals(listOf(true, false), entries.map { it.newest })
     }
 
     @Test
-    fun `complete shows the time and the app's counts, without folder or file`() = moduleTest {
+    fun `a scan that has reached nothing yet has an empty line`() = moduleTest {
         scanner.pushStatus(scanning())
-        scanner.pushEvent(LibraryScanEvent.FolderStarted(1L, "Atlases"))
+        tick()
+
+        assertEquals(ScanCardLine.Reading(folder = null, file = null), card().line)
+    }
+
+    @Test
+    fun `complete shows the app's counts and keeps the entries, none of them raised`() = moduleTest {
+        scanner.pushStatus(scanning())
         scanner.pushEvent(LibraryScanEvent.FileStarted(1L, "europe.pdf"))
+        scanner.pushEvent(added("Europe", id = 9L))
         tick()
         scanner.pushStatus(complete(seconds = 60))
         tick()
 
         assertEquals(ScanCardStatus.COMPLETE, card().status)
-        assertNull(card().currentFolder)
-        assertNull(card().currentFile)
+        assertEquals(SageLibraryStringId.SCAN_CARD_COMPLETE.toString(), card().title)
         assertEquals(ScanStatusAction.CardDismissed, card().dismissAction)
         assertEquals(
-            listOf(
-                SageLibraryStringId.SCAN_STATUS_LABEL_ELAPSED.toString() to "60",
-                BookStringId.BOOKS_FOUND.toString() to "10",
-                BookStringId.PAGES_FOUND.toString() to "200",
+            ScanCardLine.Counts(
+                persistentListOf(
+                    ScanCardCount("10", BookStringId.BOOKS_FOUND.toString()),
+                    ScanCardCount("200", BookStringId.PAGES_FOUND.toString()),
+                ),
             ),
-            card().rows().map { it as LabelValueListModel }.map { it.label to it.value },
+            card().line,
         )
+        val entry = card().entries.single()
+        assertEquals(ScanStatusAction.EntryClicked(9L), entry.clickAction)
+        assertEquals(false, entry.newest)
+    }
+
+    @Test
+    fun `a scan that changed nothing says so`() = moduleTest {
+        scanner.pushStatus(scanning())
+        tick()
+        scanner.pushStatus(complete())
+        tick()
+
+        assertEquals(SageLibraryStringId.SCAN_CARD_NOTHING_NEW.toString(), card().title)
+        assertEquals(ScanCardStatus.COMPLETE, card().status)
+        assertTrue(card().entries.isEmpty())
+    }
+
+    @Test
+    fun `a Home screen that opens after the scan knows what it changed`() = moduleTest {
+        scanner.pushStatus(scanning())
+        scanner.pushEvent(added("Europe"))
+        scanner.pushStatus(complete())
+
+        val late = openedLate()
+
+        assertEquals(SageLibraryStringId.SCAN_CARD_COMPLETE.toString(), late.title)
+        assertEquals(listOf("Europe"), late.entries.map { it.name })
     }
 
     @Test
@@ -83,8 +123,9 @@ class ScanStatusHomeModuleTest {
         tick()
 
         assertEquals(ScanCardStatus.FAILED, card().status)
+        assertEquals(SageLibraryStringId.SCAN_CARD_FAILED.toString(), card().title)
         assertEquals(ScanStatusAction.CardDismissed, card().dismissAction)
-        assertEquals("${SageLibraryStringId.SCAN_CARD_ERROR}:/books/bad.pdf", card().error())
+        assertEquals(ScanCardLine.Message("${SageLibraryStringId.SCAN_CARD_ERROR}:/books/bad.pdf"), card().line)
     }
 
     @Test
@@ -97,7 +138,7 @@ class ScanStatusHomeModuleTest {
         )
         tick()
 
-        assertEquals(BookStringId.PROBLEM_MESSAGE.toString(), card().error())
+        assertEquals(ScanCardLine.Message(BookStringId.PROBLEM_MESSAGE.toString()), card().line)
     }
 
     @Test
@@ -105,7 +146,24 @@ class ScanStatusHomeModuleTest {
         scanner.pushStatus(LibraryScanStatus.Failed(1L, failure = null))
         tick()
 
-        assertEquals(SageLibraryStringId.SCAN_CARD_ERROR_GENERIC.toString(), card().error())
+        assertEquals(ScanCardLine.Message(SageLibraryStringId.SCAN_CARD_ERROR_GENERIC.toString()), card().line)
+    }
+
+    @Test
+    fun `a failed scan has no shelf, and gets it back when it goes on`() = moduleTest {
+        scanner.pushStatus(scanning())
+        scanner.pushEvent(added("Europe"))
+        scanner.pushStatus(LibraryScanStatus.Failed(1L, failure = null))
+        tick()
+        assertTrue(card().entries.isEmpty())
+
+        scanner.pushStatus(scanning(seconds = 2))
+        scanner.pushEvent(added("Asia"))
+        tick()
+
+        assertEquals(ScanCardStatus.SCANNING, card().status)
+        assertNull(card().dismissAction)
+        assertEquals(listOf("Asia", "Europe"), card().entries.map { it.name })
     }
 
     @Test
@@ -113,14 +171,102 @@ class ScanStatusHomeModuleTest {
         scanner.pushStatus(scanning())
         scanner.pushEvent(added("Old"))
         tick()
-        assertEquals(1, card().rows().size)
+        assertEquals(1, card().entries.size)
         scanner.pushStatus(complete())
         tick()
 
         scanner.pushStatus(scanning(seconds = 0, scanId = 2L))
         tick()
 
-        assertTrue(card().rows().isEmpty())
+        assertEquals(ScanCardStatus.SCANNING, card().status, "a card that is there follows the next scan at once")
+        assertTrue(card().entries.isEmpty())
+    }
+
+    @Test
+    fun `a first scan's thousand changes make one card per refresh, with the newest fifty`() = moduleTest {
+        scanner.pushStatus(scanning())
+        tick()
+        val before = reports.size
+
+        repeat(1_200) { scanner.pushEvent(added("Book $it")) }
+        tick()
+
+        assertEquals(before + 1, reports.size)
+        assertEquals((1_199 downTo 1_150).map { it.toLong() }, card().entries.map { it.dataId })
+        assertEquals("Book 1199", card().entries.first().name)
+    }
+
+    @Test
+    fun `an entry keeps its id while newer ones arrive`() = moduleTest {
+        scanner.pushStatus(scanning())
+        scanner.pushEvent(added("Europe"))
+        tick()
+        val id = card().entries.single().dataId
+
+        scanner.pushEvent(added("Europe"))
+        scanner.pushEvent(added("Asia"))
+        tick()
+
+        assertEquals(id, card().entries.last().dataId)
+        assertEquals(3, card().entries.map { it.dataId }.toSet().size)
+    }
+
+    @Test
+    fun `a card comes once a scan is a second old`() = moduleTest {
+        scanner.pushStatus(scanning(seconds = 0))
+
+        pass(millis = 999)
+        assertHidden()
+        pass(millis = 1)
+        assertEquals(ScanCardStatus.SCANNING, card().status)
+    }
+
+    @Test
+    fun `a scan that is over in its first second without finding anything has no card`() = moduleTest {
+        scanner.pushStatus(scanning(seconds = 0))
+        pass(millis = 900)
+        scanner.pushStatus(complete(seconds = 0))
+        pass(millis = 5_000)
+
+        assertHidden()
+    }
+
+    @Test
+    fun `a short scan that found something comes as complete`() = moduleTest {
+        scanner.pushStatus(scanning(seconds = 0))
+        scanner.pushEvent(added("Europe"))
+        scanner.pushStatus(complete(seconds = 0))
+        tick()
+
+        assertEquals(ScanCardStatus.COMPLETE, card().status)
+        assertEquals(listOf("Europe"), card().entries.map { it.name })
+    }
+
+    @Test
+    fun `a change brings the card before the second is over`() = moduleTest {
+        scanner.pushStatus(scanning(seconds = 0))
+        scanner.pushEvent(added("Europe"))
+        tick()
+
+        assertEquals(ScanCardStatus.SCANNING, card().status)
+    }
+
+    @Test
+    fun `a scan that fails at once has its card`() = moduleTest {
+        scanner.pushStatus(LibraryScanStatus.Failed(1L, failure = null))
+        tick()
+
+        assertEquals(ScanCardStatus.FAILED, card().status)
+    }
+
+    @Test
+    fun `a card goes when the app drops a scan that found nothing`() = moduleTest {
+        scanner.pushStatus(scanning())
+        tick()
+        scanner.pushStatus(LibraryScanStatus.Idle)
+        tick()
+
+        assertHidden()
     }
 
     @Test
@@ -186,7 +332,7 @@ class ScanStatusHomeModuleTest {
         scanner.pushEvent(added("Europe", id = 9L))
         tick()
 
-        assertEquals(OpenBook(9L), (card().rows().single() as ImageNameCaptionListModel).clickAction)
+        assertEquals(OpenBook(9L), card().entries.single().clickAction)
     }
 
     @Test
@@ -197,7 +343,7 @@ class ScanStatusHomeModuleTest {
         scanner.pushEvent(added("Europe", id = 9L))
         tick()
 
-        assertEquals(RowImageShape.PAGE, (card().rows().single() as ImageNameCaptionListModel).imageShape)
+        assertEquals(RowImageShape.PAGE, card().entries.single().imageShape)
     }
 
     @Test
@@ -215,12 +361,27 @@ class ScanStatusHomeModuleTest {
         val module: ScanStatusHomeModule,
         val reports: List<LCE<HomeModuleSection>>,
     ) {
-        fun tick() {
-            scope.advanceTimeBy(REFRESH_MILLIS)
+        fun tick() = pass(REFRESH_MILLIS)
+
+        fun pass(millis: Long) {
+            scope.advanceTimeBy(millis)
             scope.runCurrent()
         }
 
-        fun card() = (reports.last() as LCE.Content).data.items.single() as ScanStatusCardListModel
+        fun card() = reports.last().card()
+
+        fun assertHidden() = assertEquals(LCE.Uninitialized, reports.lastOrNull() ?: LCE.Uninitialized)
+
+        /** The card of a second Home screen, which opens now. */
+        fun openedLate(): ScanStatusCardListModel {
+            val seen = mutableListOf<LCE<HomeModuleSection>>()
+            scope.backgroundScope.launch(UnconfinedTestDispatcher(scope.testScheduler)) { module.state().toList(seen) }
+            tick()
+            return seen.last().card()
+        }
+
+        private fun LCE<HomeModuleSection>.card() =
+            (this as LCE.Content).data.items.single() as ScanStatusCardListModel
     }
 
     private fun moduleTest(
@@ -243,12 +404,6 @@ class ScanStatusHomeModuleTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { module.state().toList(reports) }
         Harness(this, scanner, module, reports).block()
     }
-
-    private fun titled(status: SageLibraryStringId) = "${SageLibraryStringId.SCAN_CARD_TITLE}:$status"
-
-    private fun ScanStatusCardListModel.rows() = (detail as ScanStatusDetail.Rows).items
-
-    private fun ScanStatusCardListModel.error() = (detail as ScanStatusDetail.Error).message
 
     private companion object {
         const val REFRESH_MILLIS = 500L

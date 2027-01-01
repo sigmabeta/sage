@@ -14,16 +14,26 @@ Package: `net.sigmabeta.sage.ui.library`.
 | `StorageAccessPrompt(rationale, onGrantClicked, modifier)` | The screen the gate asks with, for an app's screenshots. |
 | `libraryContentFor(model)` | The scan card's renderer, for the app's `SageRenderers.contentFor`. Without it the card is blank. |
 | `ScanStatusCard` | The card itself. |
+| `ScanEntryTile` | An entry of the card's shelf: a picture with a mark for what happened to it, over its name. |
 
 ## The scan card
 
-- **A tap** outside the rows sends the model's `openAction`, and the rows keep their own. With a `dismissAction` a tap
-  anywhere on the card sends that, a row's too. Enter on the focused card does the same.
-- **A screen reader** gets the status, folder and file (or the failure) as one button, with the model's `clickLabel` for
-  what a tap does. Each row is a stop of its own.
-- **The columns** are equally wide until a running scan has changed an entry. Then the entries take up to two thirds
-  of the card, for their names, and the heading may wrap to a third line. Their share falls towards half on a narrow
-  card and at large font sizes, where the heading's longest word needs the room.
+- **From top to bottom:** a status icon and the title; what is being read, the counts or the failure; and a shelf of the
+  changed entries, newest first, which scrolls sideways. It fills the width it is given. From 600 dp its pictures are
+  larger.
+- **A tap** outside the entries sends the model's `dismissAction`, or its `openAction` while it has none. An entry keeps
+  its own tap in either case. A removed one has none, so a tap on it is a tap on the card. Dragging the shelf is no tap.
+  Tab goes from the card to its entries, and Enter does what a tap does.
+- **A screen reader** gets the header as one button, with the model's `clickLabel` for what a tap does, and then each
+  entry, with "Added", "Updated" or "Removed" as its state. Only the title is a live region, as files change twice a
+  second.
+- **The shelf keeps its start in view** while entries arrive there. Once the user has scrolled it, nothing moves.
+- **Entries are widened a little** where the row would otherwise end between two of them, so that a cut entry always
+  shows that there is more.
+- **The one entry of a finished scan** lies across the card, with its app's caption and up to three lines of name.
+- **From a font scale of 1.5** the folder is left out, each count has a line of its own, and entries are wider.
+- **With reduced motion** (`isMotionReduced()`) a still icon takes the place of the turning ring, and nothing fades,
+  slides or grows.
 
 ## File access on Android
 
@@ -52,8 +62,9 @@ A desktop shows `content` at once. A browser shows nothing.
 
 - **Plugin:** `sage.kmp` + `sage.kmp.js` + `sage.compose.kmp` + `sage.compose.uitest`
 - **Targets:** Android + JVM; JS when built with `-Psage.js`
-- **SAGE/module dependencies:** `:common:library-screens`, `:common:ui:composables` (both `api`)
-- **Tests:** `./gradlew :common:ui:library-composables:jvmTest` drives the screens, the card and the prompt.
+- **SAGE/module dependencies:** `:common:library-screens`, `:common:ui:composables` (both `api`), `:common:ui:icons-real`
+- **Tests:** `./gradlew :common:ui:library-composables:jvmTest` drives the screens, the card and the prompt. Specs of the
+  card's sizes, motion, highlight and keyboard are in `src/jvmTest/desktopOnly`.
 - **Device tests:** `common/ui/library-composables/scripts/storage-access-device-test.sh` answers the system's own
   request on the attached device or emulator, and lists shared storage after the grant. Run it on API 28, 29 and 30 or
   later, which all ask differently. `connectedAndroidDeviceTest` is no substitute: Gradle installs the app with every
