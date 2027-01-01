@@ -11,6 +11,7 @@ import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -163,11 +164,35 @@ private class HoldTopBarNode(private var scroll: TopBarScroll) : Modifier.Node()
  *
  * The animation is the scroll behaviour's own snap spec stretched by [LocalAnimationScale]; at
  * scale 0 the bar snaps. A change while the bar is still expanding restarts from its current height.
+ * Pass [reExpand] false to leave the bar as it is for this route change: a resting bar stays where it is,
+ * and an expansion that is still running completes.
  */
 @Composable
-fun ReExpandTopBarOnRouteChange(scroll: TopBarScroll, routeKey: Any?) {
+fun ReExpandTopBarOnRouteChange(scroll: TopBarScroll, routeKey: Any?, reExpand: Boolean = true) {
     val scale = LocalAnimationScale.current
-    LaunchedEffect(routeKey) {
-        scroll.animateToExpanded(scale)
+    val last = remember { LastRoute() }
+    val isNewRoute = !last.isKnown || last.routeKey != routeKey
+    // Counts the route changes that expand the bar. One that does not keeps the count, and with it the
+    // running effect.
+    val expansions = if (isNewRoute && reExpand) last.expansions + 1 else last.expansions
+    SideEffect { last.record(routeKey, expansions) }
+    LaunchedEffect(expansions) {
+        if (expansions > 0) scroll.animateToExpanded(scale)
+    }
+}
+
+/** The route of the last composition, and how many route changes had expanded the bar by then. */
+private class LastRoute {
+    var isKnown = false
+        private set
+    var routeKey: Any? = null
+        private set
+    var expansions = 0
+        private set
+
+    fun record(routeKey: Any?, expansions: Int) {
+        isKnown = true
+        this.routeKey = routeKey
+        this.expansions = expansions
     }
 }

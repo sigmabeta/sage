@@ -246,6 +246,140 @@ class BrowserHistoryBridgeTest {
 
     // endregion
 
+    // region depth for a wrapper -------------------------------------------------------------------
+
+    /** Wraps a bridge as an app does, and records the depth it reads at each call. */
+    private class DepthRecorder(private val inner: BrowserNavigation<String>) : BrowserNavigation<String> {
+        val moves = mutableListOf<Pair<String, Int>>()
+        var readyDepth = -1
+
+        override val depth: Int get() = inner.depth
+
+        override fun onShellReady(shell: ShellNavigation<String>) {
+            readyDepth = inner.depth
+            inner.onShellReady(
+                object : ShellNavigation<String> {
+                    override fun navigateTo(route: String) {
+                        moves += route to inner.depth
+                        shell.navigateTo(route)
+                    }
+                },
+            )
+        }
+
+        override fun onRouteChanged(route: String, push: Boolean) = inner.onRouteChanged(route, push)
+
+        override fun onBackRequested(): Boolean = inner.onBackRequested()
+    }
+
+    private fun recorder(history: FakeBrowserHistory, vararg pushed: String): DepthRecorder {
+        val recorder = DepthRecorder(bridge(history))
+        recorder.onShellReady(RecordingShell())
+        pushed.forEach { recorder.onRouteChanged(it, push = true) }
+        recorder.moves.clear()
+        return recorder
+    }
+
+    @Test
+    fun `the depth tells back from forward between entries of one address`() {
+        val history = FakeBrowserHistory("/a")
+        val recorder = recorder(history, "b", "a", "b")
+        assertEquals(3, recorder.depth)
+
+        recorder.onBackRequested()
+        recorder.onBackRequested()
+        history.settle()
+        history.forward()
+
+        assertEquals(listOf("a" to 2, "b" to 1, "a" to 2), recorder.moves)
+    }
+
+    @Test
+    fun `a jump of several entries gives the depth it lands on`() {
+        val history = FakeBrowserHistory("/a")
+        val recorder = recorder(history, "b", "c", "a")
+
+        history.traverseTo(0)
+        history.traverseTo(3)
+        history.traverseTo(1)
+
+        assertEquals(listOf("a" to 0, "a" to 3, "b" to 1), recorder.moves)
+    }
+
+    @Test
+    fun `a replace keeps the depth, and only a push that adds an entry raises it`() {
+        val history = FakeBrowserHistory("/a")
+        val recorder = recorder(history, "b")
+
+        recorder.onRouteChanged("c", push = false)
+        assertEquals(1, recorder.depth)
+        recorder.onRouteChanged("c", push = true)
+        assertEquals(1, recorder.depth, "the address is shown already")
+        recorder.onRouteChanged("hidden", push = true)
+        assertEquals(1, recorder.depth, "the route has no address")
+        recorder.onRouteChanged("a", push = true)
+        assertEquals(2, recorder.depth)
+    }
+
+    @Test
+    fun `a push that drops the entries ahead counts from the current one`() {
+        val history = FakeBrowserHistory("/a")
+        val recorder = recorder(history, "b", "c", "b")
+        history.traverseTo(1)
+
+        recorder.onRouteChanged("c", push = true)
+
+        assertEquals(2, recorder.depth)
+        assertEquals(3, history.entries.size)
+    }
+
+    @Test
+    fun `a reload reads the depth before and while the shell gets ready`() {
+        val history = FakeBrowserHistory("/a")
+        recorder(history, "b", "c")
+        history.traverseTo(1)
+
+        val reloaded = DepthRecorder(bridge(history))
+        reloaded.onShellReady(RecordingShell())
+
+        assertEquals(1, reloaded.readyDepth)
+        assertEquals(listOf("b" to 1), reloaded.moves)
+        assertEquals(1, reloaded.depth)
+        history.traverseTo(2)
+        assertEquals("c" to 2, reloaded.moves.last())
+    }
+
+    @Test
+    fun `an entry of another script has depth zero`() {
+        val history = FakeBrowserHistory("/a")
+        val recorder = recorder(history, "b")
+
+        history.foreignPush("/c", state = mapOf("other" to true, "depth" to 5))
+        assertEquals(0, recorder.depth, "as soon as it is the current entry")
+        history.traverseTo(1)
+        history.traverseTo(2)
+        assertEquals(listOf("b" to 1, "c" to 0), recorder.moves)
+
+        val reloaded = DepthRecorder(bridge(history))
+        reloaded.onShellReady(RecordingShell())
+        assertEquals(0, reloaded.readyDepth)
+    }
+
+    @Test
+    fun `a host without history entries has depth zero`() {
+        val host = object : BrowserNavigation<String> {
+            override fun onShellReady(shell: ShellNavigation<String>) = Unit
+
+            override fun onRouteChanged(route: String, push: Boolean) = Unit
+
+            override fun onBackRequested(): Boolean = false
+        }
+
+        assertEquals(0, host.depth)
+    }
+
+    // endregion
+
     // region popstate ---------------------------------------------------------------------------------
 
     @Test

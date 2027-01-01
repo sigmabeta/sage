@@ -5,6 +5,11 @@ import kotlin.uuid.Uuid
 /**
  * Asks a list or grid screen to bring the row with [dataId] into view, optionally focusing it.
  *
+ * The row goes to the top of the viewport. With [onlyIfHidden] the list moves only as far as it must: a
+ * wholly visible row stays where it is, a row that an edge cuts off moves just until it is whole at that
+ * edge (one taller than the viewport goes to its top), and a row out of view goes to the top. What the
+ * screen's content padding covers counts as hidden.
+ *
  * Create a new request for each scroll: [id] distinguishes two requests with the same fields, so a
  * screen can tell a later request from one it already carried out. Pass it to a screen's
  * `scrollRequest` parameter and **drop it from your state** in the screen's

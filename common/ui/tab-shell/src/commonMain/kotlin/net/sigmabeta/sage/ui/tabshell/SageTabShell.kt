@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -134,6 +135,10 @@ fun SageTabShell(
             )
             val route = routeReports.routeFor(currentTab, activeScreen)
             val routeKey = shellRouteKey(currentTab.key, activeScreen.key)
+            val lastShown = remember { LastShownRoute() }
+            val isSharedPaneSwap = lastShown.tabKey == currentTab.key &&
+                sharedListPaneSwap(lastShown.screen, activeScreen, widthClass)
+            SideEffect { lastShown.record(currentTab.key, activeScreen) }
             val topBarScroll = rememberTopBarScroll()
             // Requests are filed under the active tab and screen.
             val requestKey = ShellRequestKey(currentTab.key, activeScreen.key)
@@ -182,7 +187,7 @@ fun SageTabShell(
                     if (reported != route) browserNavigation?.onRouteChanged(route = reported, push = false)
                 }
             }
-            ReExpandTopBarOnRouteChange(topBarScroll, routeKey)
+            ReExpandTopBarOnRouteChange(topBarScroll, routeKey, reExpand = !isSharedPaneSwap)
 
             val selectedTabRemoved = tabs.none { it.key == currentTab.key }
             LaunchedEffect(navigation, selectedTabRemoved) {
@@ -209,6 +214,7 @@ fun SageTabShell(
                 LocalShellRouteReporter provides navigation,
                 LocalShellRouteReports provides routeReports,
                 LocalShellTopBarScroll provides topBarScroll,
+                LocalShellWidthClass provides widthClass,
             ) {
                 SageTabShellChrome(
                     navItems = tabs.map { it.navItem },
@@ -232,6 +238,17 @@ fun SageTabShell(
                 }
             }
         }
+    }
+}
+
+/** The tab and screen shown before the current composition, to tell a shared-pane swap from a route change. */
+private class LastShownRoute {
+    var tabKey: String? = null
+    var screen: Screen? = null
+
+    fun record(tabKey: String, screen: Screen) {
+        this.tabKey = tabKey
+        this.screen = screen
     }
 }
 

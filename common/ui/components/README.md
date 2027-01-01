@@ -21,6 +21,9 @@ lives in the consuming UI layer.
 - **Text & label rows** — `SingleTextListModel`, `SmallTextListModel`,
   `NameCaptionListModel`, `NameCaptionValueListModel`,
   `LabelValueListModel`, `LabelRatingStarListModel`, `SectionHeaderListModel`, `SubsectionHeaderListModel`.
+  `SectionHeaderListModel(title)` derives `dataId` from the title's hash; pass
+  `SectionHeaderListModel(title, dataId = ...)` when two headings can share a title or the id must not
+  change with the title.
 - **Card and summary rows** — `StatusCardListModel` (a sideways-row card with a leading
   `RowGlyph`, a two-line name, an optional one-line caption and an optional toned `ValueIcon`
   status; `columns = 1`, no `active` field) and `SummaryLineListModel` (a wrapping summary line
