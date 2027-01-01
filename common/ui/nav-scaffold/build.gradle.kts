@@ -22,6 +22,8 @@ kotlin {
         }
 
         named("jvmTest") {
+            // Only Compose for desktop can have its insets made up.
+            kotlin.srcDir("src/jvmTest/desktopOnly")
             dependencies {
                 implementation(kotlin("test"))
             }
