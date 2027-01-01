@@ -1,6 +1,8 @@
 package net.sigmabeta.sage.list
 
 import kotlinx.collections.immutable.toImmutableList
+import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.components.CtaListModel
 import net.sigmabeta.sage.components.ErrorStateListModel
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.ListModel
@@ -8,6 +10,7 @@ import net.sigmabeta.sage.components.LoadingItemListModel
 import net.sigmabeta.sage.components.LoadingType
 import net.sigmabeta.sage.components.TitleBarModel
 import net.sigmabeta.sage.testing.FakeStringProvider
+import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.StringProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -72,6 +75,31 @@ class ListRowsTest {
     }
 
     @Test
+    fun `errorRows with a retry shows the app's message and then its Retry button`() {
+        val failure = IllegalStateException("boom")
+
+        val rows = errorRows(
+            operationName = "library.songs",
+            error = failure,
+            message = "Your songs could not be read.",
+            retryLabel = "Try again",
+            retryAction = TestRetry,
+        )
+
+        assertEquals(
+            listOf<ListModel>(
+                ErrorStateListModel(
+                    failedOperationName = "library.songs",
+                    errorString = "Your songs could not be read.",
+                    error = failure,
+                ),
+                CtaListModel(icon = Icon.Refresh, name = "Try again", clickAction = TestRetry),
+            ),
+            rows,
+        )
+    }
+
+    @Test
     fun `ListState loading and error helpers keep the standard rows`() {
         val failure = IllegalStateException("boom")
         val state = object : ListState() {
@@ -130,3 +158,5 @@ class ListRowsTest {
         assertEquals(expected, rows)
     }
 }
+
+private data object TestRetry : SageAction()
