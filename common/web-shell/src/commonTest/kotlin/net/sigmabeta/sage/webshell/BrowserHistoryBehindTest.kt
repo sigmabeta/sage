@@ -204,7 +204,8 @@ class BrowserHistoryBehindTest {
 
         bridge.onRouteChanged("b", push = false)
 
-        assertEquals(FakeBrowserHistory.Entry("/b", taggedState(0)), history.current)
+        assertEquals("/b", history.current.url)
+        assertEquals(0, bridge.depth)
         assertNull(bridge.behind)
         assertFalse(bridge.onBackRequested())
     }
@@ -217,8 +218,117 @@ class BrowserHistoryBehindTest {
 
         bridge.onRouteChanged("b", push = true)
 
-        assertEquals(FakeBrowserHistory.Entry("/b", taggedState(1, behind = "/a")), history.current)
+        assertEquals("/b", history.current.url)
+        assertEquals(1, bridge.depth)
         assertEquals("a", bridge.behind)
+    }
+
+    /** `/a`, `/b`, then another script's entry that the app rewrote to `/c` and pushed [after] on. */
+    private fun twoRuns(vararg after: String): Pair<FakeBrowserHistory, BrowserHistoryBridge<String>> {
+        val history = FakeBrowserHistory("/a")
+        val bridge = load(history, "b")
+        history.foreignPush("/c")
+        bridge.onRouteChanged("c", push = false)
+        after.forEach { bridge.onRouteChanged(it, push = true) }
+        return history to bridge
+    }
+
+    private val beforeForeign = taggedState(1, behind = "/a")
+
+    @Test
+    fun `one step back over another script's rewritten entry finds what was behind before it`() {
+        val (history, bridge) = twoRuns()
+
+        repeat(2) {
+            history.traverseTo(1)
+            assertEquals("a", bridge.behind)
+            assertEquals(beforeForeign, history.current.state)
+            history.traverseTo(2)
+            assertNull(bridge.behind)
+        }
+    }
+
+    @Test
+    fun `a rewrite before another script's entry does not reach those after it`() {
+        val (history, bridge) = twoRuns("b")
+        history.traverseTo(0)
+        bridge.onRouteChanged("b", push = false)
+
+        history.traverseTo(3)
+        assertEquals("c", bridge.behind)
+        history.traverseTo(1)
+        assertEquals("b", bridge.behind, "this one is right after it")
+    }
+
+    @Test
+    fun `a reload after another script's entry keeps the two sides apart`() {
+        val (history, _) = twoRuns("a", "b")
+        history.traverseTo(3)
+        val bridge = load(history)
+        assertEquals("c", bridge.behind)
+
+        history.traverseTo(2)
+        bridge.onRouteChanged("b", push = false)
+        history.traverseTo(1)
+        assertEquals("a", bridge.behind)
+        assertEquals(beforeForeign, history.current.state)
+        history.traverseTo(3)
+        assertEquals("b", bridge.behind)
+        history.traverseTo(4)
+        assertEquals("a", bridge.behind)
+    }
+
+    @Test
+    fun `a page loaded on another script's entry keeps the two sides apart`() {
+        val history = FakeBrowserHistory("/a")
+        load(history, "b")
+        history.foreignPush("/c", state = mapOf("other" to true))
+        val bridge = load(history, "b")
+
+        repeat(2) {
+            history.traverseTo(1)
+            assertEquals("a", bridge.behind)
+            assertEquals(beforeForeign, history.current.state)
+            history.traverseTo(2)
+        }
+        bridge.onRouteChanged("a", push = false)
+        history.traverseTo(3)
+        assertEquals("a", bridge.behind, "its own entries still follow a rewrite")
+    }
+
+    @Test
+    fun `a duplicated tab goes its own way`() {
+        val (history, bridge) = twoRuns("a")
+        val copy = FakeBrowserHistory("/a")
+        copy.entries.clear()
+        copy.entries += history.entries
+        copy.traverseTo(history.index)
+        val copied = load(copy)
+        assertEquals("c", copied.behind)
+
+        listOf(history to bridge, copy to copied).forEach { (tab, its) ->
+            tab.foreignPush("/b")
+            its.onRouteChanged("b", push = false)
+            its.onRouteChanged("c", push = true)
+            assertEquals("b", its.behind)
+            tab.traverseTo(3)
+            assertEquals("c", its.behind)
+            tab.traverseTo(1)
+            assertEquals("a", its.behind)
+        }
+    }
+
+    @Test
+    fun `entries without a run keep following a rewrite`() {
+        val history = FakeBrowserHistory("/a", taggedState(0))
+        history.foreignPush("/b", taggedState(1))
+        history.traverseTo(0)
+        val bridge = load(history)
+        bridge.onRouteChanged("c", push = false)
+
+        history.traverseTo(1)
+
+        assertEquals("c", bridge.behind)
     }
 
     @Test

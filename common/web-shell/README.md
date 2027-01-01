@@ -49,7 +49,8 @@ navigation, `false` for an in-app pop).
 ## Behaviour to know
 
 - **Tagged state.** Entries the bridge writes carry `{<stateTag>: true, depth: n, behind: address}`, n being the
-  app entries behind it and `behind` the address of the nearest (left out when there is none or it is unknown). An entry without the tag (another script's, or a bare number written by an older
+  app entries behind it and `behind` the address of the nearest (left out when there is none or it is unknown). Entries that start again after another script's
+  also carry `run: id`. An entry without the tag (another script's, or a bare number written by an older
   page) is foreign: depth 0, so `history.back()` is never used to leave the app. Reading such an entry
   on load rewrites it as tagged, so a reload recovers.
 - **Depth for a wrapper.** `BrowserNavigation.depth` is the current entry's n, so a class that wraps the bridge need
@@ -67,8 +68,10 @@ navigation, `false` for an in-app pop).
   - Entries that an older version of the bridge wrote have no address stored: null until they are seen.
   - A stored address goes out of date when the entry behind is rewritten. Stepping onto the entry corrects it. A
     jump of several entries after a reload doesn't see the entry behind, so it can find the old one.
-  - Another script's entry counts as depth 0, so entries on both sides of it can have the same depth. A jump across
-    it can give the wrong entry.
+  - Depths start from 0 again at another script's entry. Entries written after it carry an id, so those on both
+    sides of it are kept apart, also after a reload and in a duplicated tab. One case is left: a page that was
+    loaded on another script's entry writes no id, like any first load. Loaded a second time, it can take the
+    entries before that one for its own, and then finds the wrong one behind.
 - **Back** returns true (and calls `history.back()`) only when depth is above 0 and the route last reported has a
   URL. A route without one has no entry, so the shell closes it itself. The browser's own Back button can't be
   caught there: it leaves the entry of the page below.

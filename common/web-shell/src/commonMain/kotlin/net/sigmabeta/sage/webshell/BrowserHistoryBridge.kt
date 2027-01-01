@@ -22,6 +22,7 @@ package net.sigmabeta.sage.webshell
  *   entry has it stored, so a reload knows it too. Arriving at an entry corrects an address that is out of
  *   date. An entry that has none stored, as older versions wrote them, is unknown. After a reload, a jump of
  *   several entries can find an address that is out of date, if the entry behind was rewritten before.
+ *   Entries after another script's carry an id (`run`), because their depths start from 0 again.
  * - **External navigation:** reports are ignored while [ShellNavigation.isExternalNavigationPending].
  * - **Decode throwing** is treated as an undecodable URL, never as a crash of the page.
  *
@@ -60,8 +61,7 @@ class BrowserHistoryBridge<R : Any>(
 
     override fun onShellReady(shell: ShellNavigation<R>) {
         this.shell = shell
-        entries.forget()
-        entries.arrive()
+        entries.load()
         hasEntry = true
         val route = decodeOrNull(history.location) ?: fallback
         apply(shell, route)
