@@ -13,7 +13,7 @@ with no dependencies at all.
 | `AppInfo.kt` | `data class AppInfo(isDebug, versionName, versionCode, buildTimeMs, buildBranch)`. |
 | `AppVersionKind.kt` | `enum class AppVersionKind` (`Release`, `Nightly`, `Dev`, `Other`) and `appVersionKind(versionName)`: classifies a build's version as [App versioning](../../docs/app-versioning.md) defines the modes. A release is strict `X.Y.Z`, a nightly is a real `YYMMDD` date in 20YY, a dev build is `0.0.0-dev`, and anything else is `Other`. |
 | `DevelopmentBuild.kt` | `isDevelopmentBuild(versionName)`: whether that is the version of a build that is neither a release nor a nightly. |
-| `AndroidAppInfo.kt` | Android only: `readAppInfo(context, isDebug)`, the running app's `AppInfo`. The version comes from `PackageManager`; the branch and commit time from the `build-info.properties` asset. |
+| `AndroidAppInfo.kt` | Android only: `readAppInfo(context, isDebug)`, the running app's `AppInfo`. The version comes from `PackageManager`; the branch and commit time from the `build-info.properties` asset (its `commit` is for other programs; `AppInfo` leaves it out). |
 | `BuildInfoAsset.kt` | *internal*. Parses that asset's text. |
 
 ## Why depend on this module
@@ -36,12 +36,8 @@ class AboutViewModel(appInfo: AppInfo) {
 }
 ```
 
-On Android, turn on the asset in the app module and provide the reader's result
+On Android, `sage.android.app` packages the asset, so provide the reader's result
 (see [Android build info](../../docs/convention-plugins.md#android-build-info)):
-
-```kotlin
-sageAndroidApp { buildInfoAsset = true }
-```
 
 ```kotlin
 @Provides
@@ -50,7 +46,7 @@ fun provideAppInfo(context: Context): AppInfo = readAppInfo(context, isDebug = B
 ```
 
 A missing or malformed asset or value reads as branch `unknown` or a null
-`buildTimeMs`, so an app that does not turn the asset on still gets its version.
+`buildTimeMs`, so an app that turns the asset off still gets its version.
 
 A desktop or browser app has no build type to ask, so its version says whether it is a development build:
 
