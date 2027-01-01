@@ -35,7 +35,7 @@ private val NAME_BASELINE_FROM_TOP = 24.dp
 private val CAPTION_BASELINE_FROM_BOTTOM = 12.dp
 
 /**
- * A clickable row with a name: [nameRowFrame] around a [Row] whose content starts at the list's margin.
+ * A row with a name: [nameRowFrame] around a [Row] whose content starts at the list's margin.
  * [verticalPadding] is the room above and below the content, inside the click target.
  */
 @Composable
@@ -59,7 +59,7 @@ internal fun NameRow(
 }
 
 /**
- * The outside of a clickable row with a name: the full-width, rounded click target that sends [clickAction].
+ * The outside of a row with a name: the full-width, rounded [clickTarget] that sends [clickAction].
  *
  * [selected] is exposed as selected semantics; `null` is for a row that has no active state. The row's content
  * still needs [innerFocusPadding] of the same [padding]. A row that measures its own width applies it itself, inside.
@@ -71,21 +71,23 @@ internal fun Modifier.nameRowFrame(
     actionSink: ActionSink,
     selected: Boolean?,
     padding: PaddingValues,
-    inertWhenNoop: Boolean = false,
 ): Modifier = this
     .listItemDebugOverlay(listItemName)
     .outerFocusPadding(padding)
     .fillMaxWidth()
     .wrapContentHeight()
     .clip(FocusAreaShape)
-    .then(
-        if (inertWhenNoop && clickAction is SageAction.Noop) {
-            Modifier.semantics(mergeDescendants = true) { }
-        } else {
-            Modifier.clickable { actionSink.sendAction(clickAction) }
-        },
-    )
+    .clickTarget(clickAction) { clickable { actionSink.sendAction(clickAction) } }
     .then(if (selected != null) Modifier.rowSelected(selected) else Modifier)
+
+/**
+ * Applies [clickable], which must make the element send [clickAction], unless that is [SageAction.Noop].
+ *
+ * An element with nothing to do has no ripple, focus stop or click semantics. It still merges its texts, so
+ * accessibility services read it as one node either way.
+ */
+internal inline fun Modifier.clickTarget(clickAction: SageAction, clickable: Modifier.() -> Modifier): Modifier =
+    if (clickAction is SageAction.Noop) semantics(mergeDescendants = true) { } else clickable()
 
 /** The colour of a row's name, caption and leading icon. Read it while drawing, as [TintedText] does. */
 @Composable

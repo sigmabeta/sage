@@ -14,6 +14,7 @@ import net.sigmabeta.sage.ui.composables.utils.ImageSize
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ImageNameListModel
+import net.sigmabeta.sage.images.ArtworkCorner
 import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.ui.Icon
 
@@ -66,7 +67,11 @@ fun ImageNameListItem(
                 sourceInfo = sourceInfo,
                 imagePlaceholder = imagePlaceholder,
                 contentDescription = null,
-                modifier = Modifier,
+                modifier = Modifier.sharedImageElement(
+                    sourceInfo = sourceInfo,
+                    corner = ArtworkCorner.Circle,
+                    arrivingFrom = heroArtworkCorner(),
+                ),
             )
         }
 

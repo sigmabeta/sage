@@ -88,8 +88,10 @@ internal fun PageNameCaptionListItem(
         modifier = modifier
             .listItemDebugOverlay("ImageNameCaptionListItem")
             .outerFocusPadding(padding)
-            .clickable(interactionSource = interactionSource, indication = null) {
-                actionSink.sendAction(model.clickAction)
+            .clickTarget(model.clickAction) {
+                clickable(interactionSource = interactionSource, indication = null) {
+                    actionSink.sendAction(model.clickAction)
+                }
             }
             .rowSelected(model.active)
             // What clipping the row would report, for the outline accessibility services draw around it.

@@ -50,7 +50,6 @@ fun IconNameValueListItem(
             actionSink = actionSink,
             selected = model.active,
             padding = padding,
-            inertWhenNoop = true,
         ),
     ) {
         val maxValueWidth = maxWidth * ROW_VALUE_MAX_WIDTH_FRACTION
