@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -30,6 +31,8 @@ import androidx.compose.ui.unit.IntOffset
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.stack.StackEvent
 import cafe.adriel.voyager.navigator.Navigator
+import net.sigmabeta.sage.ui.composables.TopBarScroll
+import net.sigmabeta.sage.ui.composables.holdTopBar
 
 /**
  * The top screen of [navigator]'s stack, sliding horizontally on push and pop.
@@ -58,6 +61,7 @@ internal fun ShellScreenTransition(
     screenStates: TabScreenStates,
     content: @Composable (Screen) -> Unit,
 ) {
+    val topBarScroll = LocalShellTopBarScroll.current
     // Also runs when the tab is composed again, for screens that left the stack in between.
     DisposableEffect(navigator, navigator.items, screenStates) {
         screenStates.removeLeftStack(navigator)
@@ -70,7 +74,7 @@ internal fun ShellScreenTransition(
         label = "ScreenPushPop",
     ) { screen ->
         val isExiting = screen.key != navigator.lastItem.key
-        Box(if (isExiting) Modifier.inert() else Modifier, propagateMinConstraints = true) {
+        Box(if (isExiting) Modifier.inert(topBarScroll) else Modifier, propagateMinConstraints = true) {
             navigator.saveableState(transitionStateKey(tabKey), screen) {
                 screenStates.Provide(navigator, screen) {
                     content(screen)
@@ -135,10 +139,21 @@ private val ScreenKeysSaver = listSaver<MutableSet<String>, String>(
     restore = { it.toMutableSet() },
 )
 
+/** The scroll state of the shell's top bar, for content that is being left to keep its hands off. */
+internal val LocalShellTopBarScroll = staticCompositionLocalOf<TopBarScroll> {
+    error("No top bar: this content is not in a SageTabShell")
+}
+
 /**
- * Keeps presses from everything inside: pointer input, the keys that press a focused control, and the
- * clicks of accessibility services, which on Android and the desktop no longer find anything here. Test
- * finders still do.
+ * For content that is being left: keeps presses from everything inside, and keeps its scrolling from the
+ * shell's top bar.
+ *
+ * Presses are pointer input, the keys that press a focused control, and the clicks of accessibility services,
+ * which on Android and the desktop no longer find anything here. Test finders still do.
+ *
+ * A list inside may go on scrolling, from a fling or to bring a focused row into view. The bar held by
+ * [topBarScroll] belongs to the arriving content by then, so no scrolling moves it until this is gone. That
+ * includes the arriving content's own, for the length of the transition (see [holdTopBar]).
  *
  * Not blocked:
  * - Windows and Linux: a screen reader's click on a control it already held.
@@ -147,7 +162,8 @@ private val ScreenKeysSaver = listSaver<MutableSet<String>, String>(
  *   has left composition.
  * - Taps, keys and service clicks in a dialog, popup or menu the content opened: it has a root of its own.
  */
-internal fun Modifier.inert(): Modifier = this
+internal fun Modifier.inert(topBarScroll: TopBarScroll): Modifier = this
+    .holdTopBar(topBarScroll)
     .semantics {
         // For the desktop, which drops the whole subtree. Android hides only this node, not what is in it.
         hideFromAccessibility()

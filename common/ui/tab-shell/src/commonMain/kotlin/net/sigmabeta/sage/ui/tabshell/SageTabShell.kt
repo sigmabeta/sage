@@ -208,6 +208,7 @@ fun SageTabShell(
                 LocalShellActiveTabNavigator provides activeTabNavigator,
                 LocalShellRouteReporter provides navigation,
                 LocalShellRouteReports provides routeReports,
+                LocalShellTopBarScroll provides topBarScroll,
             ) {
                 SageTabShellChrome(
                     navItems = tabs.map { it.navItem },
@@ -245,6 +246,7 @@ fun SageTabShell(
 private fun ShellCurrentTab(tabNavigator: TabNavigator, tabKeys: Set<String>) {
     val activeTabNavigator = LocalShellActiveTabNavigator.current
     val routeReports = LocalShellRouteReports.current
+    val topBarScroll = LocalShellTopBarScroll.current
     val tabStates = rememberSaveableStateHolder()
     val currentKey = tabNavigator.current.key
     LaunchedEffect(activeTabNavigator, tabKeys, currentKey, activeTabNavigator.composedTabs) {
@@ -264,7 +266,7 @@ private fun ShellCurrentTab(tabNavigator: TabNavigator, tabKeys: Set<String>) {
     ) { tab ->
         // Back on a tab that is being left would act on the new one, and at its root leave the app.
         val isLeaving = tab.key != tabNavigator.current.key
-        Box(if (isLeaving) Modifier.inert() else Modifier, propagateMinConstraints = true) {
+        Box(if (isLeaving) Modifier.inert(topBarScroll) else Modifier, propagateMinConstraints = true) {
             tabNavigator.saveableState("currentTab", tab) {
                 tabStates.SaveableStateProvider(tab.key) {
                     tab.Content()

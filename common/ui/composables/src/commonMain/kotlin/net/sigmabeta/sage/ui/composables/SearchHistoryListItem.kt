@@ -60,7 +60,7 @@ fun SearchHistoryListItem(
             Icon(
                 imageVector = SageIcon.Clear.vector(),
                 tint = contentColor,
-                contentDescription = null,
+                contentDescription = model.removeDescription,
             )
         }
     }

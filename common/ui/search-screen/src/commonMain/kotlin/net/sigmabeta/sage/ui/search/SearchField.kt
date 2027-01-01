@@ -64,6 +64,8 @@ private const val ECHO_LIMIT_MILLIS = 1_000L
  * history) is adopted with the cursor at its end. So a host can't refuse a keystroke by leaving [text]
  * as it was; it can answer with a different text. The clear button empties the field at once, and
  * [onClear] is expected to do the same to [text].
+ *
+ * [focusRequester] asks for the focus of the text itself, not of the buttons beside it.
  */
 @Composable
 @Suppress("LongParameterList", "LongMethod")
@@ -76,6 +78,7 @@ fun SearchField(
     onClear: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    focusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     Surface(
         modifier = modifier
@@ -119,7 +122,6 @@ fun SearchField(
                     .weight(1.0f)
                     .padding(vertical = 4.dp),
             ) {
-                val focusRequester = remember { FocusRequester() }
                 val skipFocus = LocalInspectionMode.current
                 LaunchedEffect(Unit) {
                     if (!skipFocus) focusRequester.requestFocus()
