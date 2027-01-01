@@ -3,7 +3,7 @@ package net.sigmabeta.sage.ui.list
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -22,7 +22,8 @@ import sh.calvin.reorderable.ReorderableItem
  *
  * Each row is keyed by `dataId`, and [itemContent] is given the row, an `isDragging` flag for lift
  * styling, and the `Modifier` to attach to the drag affordance (the reorderable library never
- * appears in the signature). Dragging gives a haptic tick at pickup and at drop.
+ * appears in the signature). For the state's fixed rows that `Modifier` does nothing. Dragging gives a
+ * haptic tick at pickup and at drop.
  * A drag that is cancelled, by the system or by another gesture, puts the rows back without a tick.
  *
  * @param leadingContent non-reorderable rows placed before the reorderable ones; the number of
@@ -45,12 +46,16 @@ fun <T : ListModel> ReorderableColumn(
         modifier = modifier,
     ) {
         leadingContent()
-        items(
+        itemsIndexed(
             items = state.items,
-            key = { it.dataId },
-            contentType = { it.layoutId() },
-        ) { item ->
-            ReorderableItem(state.reorderState, key = item.dataId) { isDragging ->
+            key = { _, item -> item.dataId },
+            contentType = { _, item -> item.layoutId() },
+        ) { index, item ->
+            ReorderableItem(
+                state = state.reorderState,
+                key = item.dataId,
+                enabled = state.isDropTarget(index),
+            ) { isDragging ->
                 val dragCancel = remember { ReorderableDragCancel() }
                 // The library's handle keeps the first callbacks it is given for as long as the row
                 // stays composed, so these must look up the current state when they are called.
@@ -88,7 +93,7 @@ fun <T : ListModel> ReorderableColumn(
                     onDragStopped = { onDragStopped() },
                 ).observeDragCancel(dragCancel)
 
-                itemContent(item, isDragging, dragHandle)
+                itemContent(item, isDragging, if (state.isFixed(index)) Modifier else dragHandle)
             }
         }
     }

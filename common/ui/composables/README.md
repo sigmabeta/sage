@@ -643,7 +643,9 @@ on it. Pass an explicit `duration` to override the policy for one call:
 `SwipeToRemoveBox(onRemove, modifier, backgroundColor, content)` lets a right-to-left swipe remove a
 row, revealing an error-tinted panel behind it. `onRemove` is called once, after the row settles
 swiped away (so a UI test must advance the clock or wait for idle), and not again if the row is
-rebuilt from saved state while still swiped away. While
+rebuilt from saved state before its owner has removed it. A row that returns to the list, through an
+Undo say, is in place and can be swiped away again. If the owner still has the row one second after
+`onRemove`, because the Undo was quicker than the list or the removal failed, the row slides back. While
 swiping, the row paints `backgroundColor` (default: the theme surface) so the reveal only shows in
 the gap; pass the colour the row normally sits on if it is not the surface. Key the rows of a
 lazy list by id so a removed row's swipe state is not handed to the row that takes its place.

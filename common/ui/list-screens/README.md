@@ -28,14 +28,18 @@ gives you the state and model types).
   counted twice.
 - **Reorderable parts** — `ReorderableScreen` is built from two pieces an app can use
   without the screen scaffold: `rememberReorderableListState(source, onReorder, listState,
-  leadingItemCount)` (a live mirror of `source`, rebuilt whenever `source` changes, plus the
+  leadingItemCount, fixedItemCount)` (a live mirror of `source`, rebuilt whenever `source` changes, plus the
   drag bookkeeping; a finished drag calls `onReorder(from, to)` once, or not at all if the row
   ended where it began; if `source` changed during the drag, both are positions in the new `source`,
   and a drag whose row left the list sends nothing; a cancelled drag sends nothing and puts the rows
   back, see below) and `ReorderableColumn(state, modifier, contentPadding, leadingContent,
   itemContent)` (the keyed `LazyColumn`, drag handle and haptics). `leadingContent` adds
   non-reorderable rows ahead of the draggable ones; declare how many in `leadingItemCount` so
-  the reported indices stay relative to `source`. `ReorderMath.kt` holds the index arithmetic.
+  the reported indices stay relative to `source`. `fixedItemCount`, which `ReorderableScreen` takes too, is
+  for rows that are in the list itself: the first that many rows of `source` can't be dragged, and no row can
+  be dragged onto or above them, so a drag that goes past them lands right below. The reported indices count
+  them. Without it, an entry can be dragged among such rows, and an owner that answers with the list it already
+  had sends nothing new, so the rows stay as they were dragged. `ReorderMath.kt` holds the index arithmetic.
   A drag is cancelled when the system takes the pointer (Android's `ACTION_CANCEL`: a back gesture, another
   window), when another gesture consumes it, or when the whole list leaves the composition while a row is held.
   There is no haptic tick then. A dragged row that scrolls out of view counts as dropped where it was. A drag of
@@ -218,7 +222,9 @@ loading work.
 `ReorderableScreen` has the same shape but its `itemContent` additionally
 receives an `isDragging: Boolean` and a `dragHandle: Modifier` to attach to the
 row's drag affordance; a completed drag emits one net `SageAction.Reorder(from, to)`
-which the screen ViewModel's reducer applies.
+which the screen ViewModel's reducer applies. Both are positions in the whole of
+`state.listItems`. When the list starts with rows that aren't entries, such as an
+edit screen's Done and Rename, pass their number as `fixedItemCount`.
 
 For a list with a detail beside it on wide windows, wrap them in `ListDetailLayout`
 and give the detail pane `DetailPlaceholder` when nothing is selected:
@@ -283,7 +289,8 @@ another way (for example a pushed screen) while the layout keeps showing only th
   between list and grid, then closes and reopens the row. It also swaps a list's view model in place
   and shows one row in two lists at once. `ReorderableColumnTest` drags rows again
   after a move and across a list change, and ends drags in ways that could be taken for a cancel.
-  `ReorderableScreenTest` cancels drags. On the desktop the test library's `cancel()` does nothing, so both
+  `ReorderableScreenTest` cancels drags. `ReorderableFixedRowsTest` drags, throws and auto-scrolls entries
+  towards fixed rows, one of them an edit field, and puts an entry back after a swipe. On the desktop the test library's `cancel()` does nothing, so both
   use `cancelTouch()`, which has a desktop version in `src/jvmTest/desktopOnly` and an Android one in
   `src/androidDeviceTest`.
   `PinnedRowScrollTest` focuses a row of each screen, takes it out of view and back by wheel,
