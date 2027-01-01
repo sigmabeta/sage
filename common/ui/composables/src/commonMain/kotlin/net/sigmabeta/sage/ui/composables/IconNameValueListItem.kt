@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,8 +26,8 @@ import net.sigmabeta.sage.ui.composables.subs.TintedText
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
 
 /**
- * Renderer for an [IconNameValueListModel]: a 24 dp leading glyph, a one-line name and an optional
- * trailing value text and/or toned value icon.
+ * Renderer for an [IconNameValueListModel]: a 24 dp leading glyph, a one-line name (or a name over
+ * an optional caption) and an optional trailing value text and/or toned value icon.
  *
  * The row is one click target that sends `clickAction`; with [SageAction.Noop] it is not clickable
  * (no ripple and no click semantics) while still exposing `active` as selected semantics. The row
@@ -86,40 +87,55 @@ private fun GlyphNameValue(model: IconNameValueListModel, contentPadding: Paddin
 
         Spacer(modifier = Modifier.width(ACTION_ICON_LABEL_SPACING))
 
-        TintedText(
-            text = model.name,
-            style = MaterialTheme.typography.bodyMedium,
-            color = textColor,
-            fontWeight = rowFontWeight(model.active),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .padding(vertical = ROW_TEXT_VERTICAL_PADDING),
-        )
-
-        if (model.value.isNotEmpty()) {
-            Spacer(modifier = Modifier.width(8.dp))
+        if (model.caption.isEmpty()) {
             TintedText(
-                text = model.value,
-                textAlign = TextAlign.End,
-                style = MaterialTheme.typography.labelLarge,
-                color = rowValueColor(model.active),
+                text = model.name,
+                style = MaterialTheme.typography.bodyMedium,
+                color = textColor,
                 fontWeight = rowFontWeight(model.active),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .widthIn(max = maxValueWidth)
-                    .padding(end = if (model.valueIcon == null) 4.dp else 0.dp),
+                    .weight(1f)
+                    .padding(vertical = ROW_TEXT_VERTICAL_PADDING),
+            )
+        } else {
+            NameOverCaption(
+                name = model.name,
+                caption = model.caption,
+                textColor = textColor,
+                active = model.active,
+                modifier = Modifier.weight(1f),
             )
         }
 
-        model.valueIcon?.let { valueIcon ->
-            Spacer(modifier = Modifier.width(8.dp))
-            ValueIconView(
-                valueIcon = valueIcon,
-                modifier = Modifier.padding(end = 4.dp),
-            )
-        }
+        TrailingValue(model, maxValueWidth)
+    }
+}
+
+@Composable
+private fun RowScope.TrailingValue(model: IconNameValueListModel, maxValueWidth: Dp) {
+    if (model.value.isNotEmpty()) {
+        Spacer(modifier = Modifier.width(8.dp))
+        TintedText(
+            text = model.value,
+            textAlign = TextAlign.End,
+            style = MaterialTheme.typography.labelLarge,
+            color = rowValueColor(model.active),
+            fontWeight = rowFontWeight(model.active),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .widthIn(max = maxValueWidth)
+                .padding(end = if (model.valueIcon == null) 4.dp else 0.dp),
+        )
+    }
+
+    model.valueIcon?.let { valueIcon ->
+        Spacer(modifier = Modifier.width(8.dp))
+        ValueIconView(
+            valueIcon = valueIcon,
+            modifier = Modifier.padding(end = 4.dp),
+        )
     }
 }

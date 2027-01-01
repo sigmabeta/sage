@@ -105,19 +105,26 @@ implementation. Other renderers stay clickable with `Noop`.
 ## Icon, name and value row
 
 `IconNameValueListItem` renders `IconNameValueListModel`: a 24 dp leading glyph (a SAGE icon, an
-app glyph, or an upper-cased initial in a 24 dp rounded square), a 12 dp gap, a one-line
-`bodyMedium` name, then an optional 8 dp-gapped `labelLarge` value text capped at 45% of the row
-width and/or an 8 dp-gapped 24 dp value icon tinted by its tone and followed by a 4 dp end inset.
-The row is 52 dp at font scale 1, fills its column, and uses the name rows' shared focus-area padding
-and selected semantics (see [Name rows](#name-rows)). Without a value it is the plain icon and name row, and
-may sit in a parent that asks for its intrinsic size; with value text it may not. Active rows colour the leading registry/app glyph, name
-and value text `primary` and bold the text; the value icon keeps its tone, and an active initial
-switches to `primaryContainer`/`onPrimaryContainer`. With `SageAction.Noop` there is no ripple and
-no click semantics. The row merges into one accessibility node holding the name, value text and
-the value icon's content description; the leading glyph is decorative. Tones map `NEUTRAL` to
-`onSurfaceVariant` and the other four to `sageStatusColors()` from `:common:ui:theme`, whose
-defaults are `error` for `negative`, `outline` for `muted`, and accessible green and amber for
-`positive` and `caution`.
+app glyph, or an upper-cased initial in a 24 dp rounded square), a 12 dp gap, a one-line name, then
+an optional 8 dp-gapped `labelLarge` value text capped at 45% of the row width and/or an 8 dp-gapped
+24 dp value icon tinted by its tone and followed by a 4 dp end inset. Without a caption the name is
+one line of `bodyMedium` and the row is 52 dp at font scale 1; an empty caption takes exactly that
+layout path. With a `caption`, the name and caption use the name/caption row's `titleMedium` over
+`bodySmall` styles and baselines in the width between the glyph and the value, one line each and
+ellipsised, the row is 58 dp at font scale 1 (76 at 1.3 and 113 at 2.0, the same as
+`NameCaptionValueListItem`), and the value keeps its 45% cap while glyph, value and icon are
+vertically centred. A captioned row's loading placeholder is `LoadingType.TEXT_CAPTION_IMAGE`, whose
+height matches it at those scales. The row fills its column and uses the name rows' shared
+focus-area padding and selected semantics (see [Name rows](#name-rows)). Without a value it may sit
+in a parent that asks for its intrinsic size, captioned or not; with value text it may not. Active
+rows colour the leading registry/app glyph, name, caption and value text `primary` and bold the
+name and value; the value icon keeps its tone, and an active initial switches to
+`primaryContainer`/`onPrimaryContainer`. With `SageAction.Noop` there is no ripple and no click
+semantics. The row merges into one accessibility node holding the name, caption, value text and the
+value icon's content description, in that order; the leading glyph is decorative. Tones map
+`NEUTRAL` to `onSurfaceVariant` and the other four to `sageStatusColors()` from `:common:ui:theme`,
+whose defaults are `error` for `negative`, `outline` for `muted`, and accessible green and amber
+for `positive` and `caution`.
 
 ## Action row
 
@@ -671,7 +678,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `DismissibleListModel.kt`, `DraggableListModel.kt`, `DraggableListItem.kt` | Row models an app can swipe away or drag, and the drag-handle row. |
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
 | `NameRowParts.kt` | The internal frame, active look, texts and no-action rule the name rows share (see above). |
-| `IconNameValueListItem.kt` | The one-line row: leading glyph, name, optional trailing value text and toned value icon (see above). |
+| `IconNameValueListItem.kt` | The one-line row: leading glyph, name, optional caption, optional trailing value text and toned value icon (see above). |
 | `ActionItem.kt` | The clickable CTA row: leading icon, name and optional trailing value (see above). |
 | `RowGlyphDrawing.kt` | Shared internal drawing for a 24 dp leading `RowGlyph` and toned `ValueIcon`, used by `IconNameValueListItem` and `StatusCard`. |
 | `StatusCard.kt`, `SummaryLine.kt` | The sideways-row status card and the wrapping summary line (see above). |

@@ -26,6 +26,15 @@ class BuildInfoAssetTest {
     }
 
     @Test
+    fun `an asset with the commit reads the same as one without it`() {
+        val commit = "commit=0123456789abcdef0123456789abcdef01234567\n"
+
+        assertEquals("main" to 5L, identity("branch=main\n${commit}commitTimeMs=5\n"))
+        assertEquals("main" to 5L, identity("branch=main\ncommitTimeMs=5\n"))
+        assertEquals("unknown" to null, identity("branch=unknown\ncommit=unknown\n"))
+    }
+
+    @Test
     fun `escaped characters in a branch are read back`() {
         assertEquals("""für\x""", read("""branch=f\u00fcr\\x""").buildBranch)
     }

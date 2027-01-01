@@ -75,22 +75,30 @@ fun resolveBuildInfo(
     )
 }
 
-/** Which commit an app was built from: what an Android build packages, as its version is in the installed package. */
-data class BuildIdentity(val branch: String, val commitTimeMs: Long?)
+/**
+ * Which commit an app was built from: what a package carries in [BUILD_INFO_FILE], as its version is in the package's
+ * own metadata. [commit] is the full hash, for other programs to compare.
+ */
+data class BuildIdentity(val branch: String, val commit: String, val commitTimeMs: Long?)
 
 /**
- * The branch and commit time, each from its override, else from git, else [fallbackBranch] and no time. On a detached
- * HEAD, which has no branch, the branch is the short commit.
+ * The branch, full commit and commit time, each from its override, else from git, else [fallbackBranch],
+ * [UNKNOWN_COMMIT] and no time. On a detached HEAD, which has no branch, the branch is the short commit.
  */
 fun resolveBuildIdentity(
     branchOverride: String?,
+    commitOverride: String?,
     timeMsOverride: String?,
     git: GitReader,
     fallbackBranch: String,
 ): BuildIdentity = BuildIdentity(
     branch = resolveBranch(branchOverride, git, fallbackBranch),
+    commit = commitOverride.usable() ?: readFullCommit(git) ?: UNKNOWN_COMMIT,
     commitTimeMs = resolveCommitTimeMs(timeMsOverride, git),
 )
+
+/** The packaged commit when neither an override nor git supplies it. */
+private const val UNKNOWN_COMMIT = "unknown"
 
 /** What `git rev-parse --abbrev-ref HEAD` prints when HEAD is detached. */
 private const val DETACHED_HEAD = "HEAD"
@@ -102,6 +110,12 @@ private fun resolveBranch(override: String?, git: GitReader, fallback: String): 
         ?: fallback
 
 private fun readShortCommit(git: GitReader): String? = git.read("rev-parse", "--short", "HEAD")
+
+private val fullHash = Regex("[0-9a-f]{40}|[0-9a-f]{64}")
+
+/** The full hash of HEAD, without the warnings git may print beside it. */
+private fun readFullCommit(git: GitReader): String? =
+    git.read("rev-parse", "--verify", "HEAD")?.lines()?.firstOrNull(fullHash::matches)
 
 private fun resolveCommitTimeMs(override: String?, git: GitReader): Long? =
     override.usable()?.toLongOrNull() ?: git.read("log", "-1", "--format=%ct")?.toLongOrNull()?.times(1000L)

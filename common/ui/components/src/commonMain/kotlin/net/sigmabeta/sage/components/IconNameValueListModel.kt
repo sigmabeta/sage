@@ -4,13 +4,15 @@ import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.ui.Icon
 
 /**
- * A one-line list row with a leading glyph, a name and an optional trailing value made of text,
- * a toned icon, or both. It is rendered by `IconNameValueListItem`.
+ * A list row with a leading glyph, a name and an optional trailing value made of text, a toned
+ * icon, or both. It is rendered by `IconNameValueListItem`.
  *
- * [leading] is a SAGE icon, an app glyph looked up by key, or an initial. [value] is optional text
- * capped at 45% of the row's width, [valueIcon] is an optional status icon tinted by its tone.
- * With [SageAction.Noop] the row is not clickable; [active] marks the selected row, which the
- * built-in renderer exposes as selected semantics.
+ * [leading] is a SAGE icon, an app glyph looked up by key, or an initial. [caption] is an optional
+ * one-line caption under the name; with it the name and caption use the name/caption row's styles
+ * and baselines, and the row is taller than the one-line row. An empty caption leaves the row as
+ * the one-line row. [value] is optional text capped at 45% of the row's width, [valueIcon] is an
+ * optional status icon tinted by its tone. With [SageAction.Noop] the row is not clickable;
+ * [active] marks the selected row, which the built-in renderer exposes as selected semantics.
  *
  * [dataId] is the caller's stable id, never derived from the name.
  */
@@ -22,6 +24,7 @@ data class IconNameValueListModel(
     val value: String = "",
     val valueIcon: ValueIcon? = null,
     val active: Boolean = false,
+    val caption: String = "",
 ) : ListModel() {
     override val columns = ListModel.COLUMNS_ALL
 }

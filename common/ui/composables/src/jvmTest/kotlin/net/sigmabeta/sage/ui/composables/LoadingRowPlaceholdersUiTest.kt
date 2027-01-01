@@ -26,11 +26,13 @@ import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.CtaListModel
+import net.sigmabeta.sage.components.IconNameValueListModel
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.LoadingItemListModel
 import net.sigmabeta.sage.components.LoadingType
+import net.sigmabeta.sage.components.RowGlyph
 import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.MapStringProvider
@@ -145,6 +147,14 @@ class LoadingRowPlaceholdersUiTest {
         clickAction = SageAction.Noop,
     )
 
+    private fun captionedIconRow() = IconNameValueListModel(
+        dataId = 1L,
+        name = "Name",
+        leading = RowGlyph.Registry(Icon.Computer),
+        caption = "Caption",
+        clickAction = SageAction.Noop,
+    )
+
     private fun pillBands(pixels: PixelMap, x: Int): List<Pair<Int, Int>> {
         val bands = mutableListOf<Pair<Int, Int>>()
         var start = -1
@@ -187,11 +197,27 @@ class LoadingRowPlaceholdersUiTest {
     }
 
     @Test
+    fun `TEXT_CAPTION_IMAGE placeholder matches a captioned icon row height`() = runComposeUiTest {
+        renderPair(imageCaptionPlaceholder(), captionedIconRow())
+        assertEqualHeights("TEXT_CAPTION_IMAGE captioned icon row")
+    }
+
+    @Test
     fun `TEXT_CAPTION_IMAGE placeholder matches row height at scaled densities`() {
         listOf(1.3f, 2f).forEach { scale ->
             runComposeUiTest {
                 renderPair(imageCaptionPlaceholder(), imageCaptionRow(), density = Density(2.625f, scale))
                 assertEqualHeights("TEXT_CAPTION_IMAGE scaled $scale")
+            }
+        }
+    }
+
+    @Test
+    fun `TEXT_CAPTION_IMAGE placeholder matches a captioned icon row at scaled densities`() {
+        listOf(1.3f, 2f).forEach { scale ->
+            runComposeUiTest {
+                renderPair(imageCaptionPlaceholder(), captionedIconRow(), density = Density(2.625f, scale))
+                assertEqualHeights("TEXT_CAPTION_IMAGE captioned icon scaled $scale")
             }
         }
     }

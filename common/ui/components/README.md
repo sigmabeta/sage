@@ -118,13 +118,17 @@ active row.
 ## Icon, name and value rows
 
 `IconNameValueListModel(dataId, name, leading, clickAction = SageAction.Noop, value = "",
-valueIcon = null, active = false)` is a one-line row, and the one to use for just an icon and a name: `leading` is a
-`RowGlyph.Registry(icon)`, `RowGlyph.App(key)` (an app glyph looked up through
-`SageRenderers.appGlyphFor`, falling back to an `Initial` from the key's first letter) or
-`RowGlyph.Initial(text)`; `value` is optional text capped at 45% of the row width; and
+valueIcon = null, active = false, caption = "")` is a one-line row, and the one to use for just an
+icon and a name: `leading` is a `RowGlyph.Registry(icon)`, `RowGlyph.App(key)` (an app glyph looked
+up through `SageRenderers.appGlyphFor`, falling back to an `Initial` from the key's first letter) or
+`RowGlyph.Initial(text)`; `caption` is an optional one-line caption under the name, empty by
+default; `value` is optional text capped at 45% of the row width; and
 `valueIcon = ValueIcon(icon, tone, contentDescription)` is an optional 24 dp icon tinted by its
 `StatusTone` (`NEUTRAL`, `POSITIVE`, `CAUTION`, `NEGATIVE`, `MUTED`). With `SageAction.Noop` the
-row is not clickable. A `ValueIcon` must carry a non-blank content description.
+row is not clickable. A `ValueIcon` must carry a non-blank content description. An empty caption
+leaves the row exactly as the one-line row; a caption makes it the row with an icon, a name, a
+caption and a value, whose loading placeholder is `LoadingType.TEXT_CAPTION_IMAGE` (its height
+matches the captioned row at 1.0, 1.3 and 2.0 font scale).
 
 ## Status card and summary line
 

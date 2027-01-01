@@ -110,9 +110,15 @@ internal fun rowFontWeight(active: Boolean): FontWeight? = if (active) FontWeigh
 
 /** A [RowNameText] above a [RowCaptionText], placed by their baselines. */
 @Composable
-internal fun NameOverCaption(name: String, caption: String, textColor: State<Color>, active: Boolean) {
+internal fun NameOverCaption(
+    name: String,
+    caption: String,
+    textColor: State<Color>,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .wrapContentHeight(),
     ) {
