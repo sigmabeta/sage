@@ -1,10 +1,13 @@
 package net.sigmabeta.sage.ui.list
 
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,6 +17,7 @@ import androidx.compose.runtime.toMutableStateList
 import net.sigmabeta.sage.components.ListModel
 import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import sh.calvin.reorderable.rememberScroller
 
 /**
  * The state behind a [ReorderableColumn]: a local mirror of the canonical order, mutated live
@@ -31,9 +35,19 @@ class ReorderableListState<T : ListModel> internal constructor(
     /** The list [items] was built from. */
     private val source: List<T>,
     private val dragStart: MutableState<DragStart<T>?>,
+    private val fixedItemCount: Int,
+    /** Whether a row is being dragged that has others than the fixed rows above it. */
+    private val canMoveUp: State<Boolean>,
     private val isCurrent: () -> Boolean,
     private val onReorder: (from: Int, to: Int) -> Unit,
 ) {
+    internal fun isFixed(index: Int): Boolean = index < fixedItemCount
+
+    /**
+     * Whether the dragged row moves when it is held over the row at [index]. Over a fixed row it moves to the
+     * place right below them all, so that a drag that jumps onto one doesn't stop short of that place.
+     */
+    internal fun isDropTarget(index: Int): Boolean = !isFixed(index) || canMoveUp.value
 
     internal fun dragStarted(item: ListModel) {
         if (!isCurrent()) return
@@ -105,6 +119,8 @@ internal class DragStart<T : ListModel>(
  * @param leadingItemCount how many non-reorderable rows the column places before the reorderable
  * ones (see [ReorderableColumn]'s `leadingContent`). They shift the list's own indices, which this
  * accounts for.
+ * @param fixedItemCount how many rows at the start of [source] itself stay where they are: they can't be
+ * dragged, and no row can be dragged onto or above them. [onReorder] counts them, as they are in [source].
  */
 @Composable
 fun <T : ListModel> rememberReorderableListState(
@@ -112,24 +128,62 @@ fun <T : ListModel> rememberReorderableListState(
     onReorder: (from: Int, to: Int) -> Unit,
     listState: LazyListState = rememberLazyListState(),
     leadingItemCount: Int = 0,
+    fixedItemCount: Int = 0,
 ): ReorderableListState<T> {
     val items = remember(source) { source.toMutableStateList() }
     val currentItems by rememberUpdatedState(items)
     val currentOnReorder by rememberUpdatedState(onReorder)
-    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-        items.moveItem(itemIndexOf(from.index, leadingItemCount), itemIndexOf(to.index, leadingItemCount))
-    }
+    val currentFixedItemCount by rememberUpdatedState(fixedItemCount)
     // Null when idle. It outlives a rebuild of the mirror, so a drag that spans a list change still
     // ends with one net move.
     val dragStart = remember { mutableStateOf<DragStart<T>?>(null) }
-    return remember(items, listState, reorderState) {
+    val canMoveUp = remember {
+        derivedStateOf {
+            val dragged = dragStart.value
+            dragged != null && currentItems.indexOfFirst { it.dataId == dragged.dataId } > currentFixedItemCount
+        }
+    }
+    val dragScrollState = remember(listState) {
+        DragScrollState(listState) { currentFixedItemCount == 0 || canMoveUp.value }
+    }
+    val scroller = rememberScroller(
+        scrollableState = dragScrollState,
+        pixelAmountProvider = { listState.layoutInfo.viewportSize.height * DRAG_SCROLL_FRACTION },
+    )
+    val reorderState = rememberReorderableLazyListState(listState, scroller = scroller) { from, to ->
+        // The place below the fixed rows can be off screen, where the held row can't go.
+        val firstPlace = leadingItemCount + fixedItemCount
+        val target = to.index.coerceAtLeast(firstPlace)
+        if (target == to.index || listState.layoutInfo.visibleItemsInfo.any { it.index == target }) {
+            items.moveItem(itemIndexOf(from.index, leadingItemCount), itemIndexOf(target, leadingItemCount))
+        }
+    }
+    return remember(items, listState, reorderState, fixedItemCount) {
         ReorderableListState(
             listState = listState,
             items = items,
             reorderState = reorderState,
             source = source,
             dragStart = dragStart,
+            fixedItemCount = fixedItemCount,
+            canMoveUp = canMoveUp,
             isCurrent = { currentItems === items },
         ) { from, to -> currentOnReorder(from, to) }
     }
 }
+
+/**
+ * What a drag at the edge of the list scrolls. It doesn't scroll up when the dragged row [canMoveUp] no
+ * further: that would only show more fixed rows, and tall ones would push the row off the screen, which
+ * ends the drag.
+ */
+private class DragScrollState(
+    private val listState: LazyListState,
+    private val canMoveUp: () -> Boolean,
+) : ScrollableState by listState {
+    override val canScrollBackward: Boolean
+        get() = listState.canScrollBackward && canMoveUp()
+}
+
+/** How much of the list's height a drag at its edge scrolls in a tenth of a second: the library's own default. */
+private const val DRAG_SCROLL_FRACTION = 0.05f
