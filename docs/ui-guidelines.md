@@ -55,8 +55,8 @@ the components named here; `sage-sample` is the worked reference.
   - Never join, template or pack several values into one `name` or `caption`: no `"A · B"` separators
     combining facts, no counts appended to a kind, no list of several names, no "and N others".
   - When a row needs one more fact, use the model's own `value` slot (`NameCaptionValueListModel` /
-    `*Value*` rows) or a model whose fields match the data; otherwise move the extra data to the
-    detail screen.
+    `*Value*` rows, or `CtaListModel.value`) or a model whose fields match the data; otherwise move
+    the extra data to the detail screen.
 - No trailing chevrons or arrows on list rows, clickable cards or settings rows: do not add a trailing
   `Icon.Forward`/chevron or a `valueIcon` arrow to show a row opens something. Expand/collapse carets
   of shared expanding components, status icons and explicit icon buttons are not row-navigation

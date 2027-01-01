@@ -2,6 +2,7 @@ package net.sigmabeta.sage.ui.composables
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -30,14 +31,27 @@ private fun Selected() {
 
 @Composable
 private fun Sample() {
-    ActionItem(
-        CtaListModel(
-            Icon.FavoriteEmpty,
-            "Find a path to the future",
-            SageAction.Noop,
-        ),
-        PreviewActionSink { },
-        padding = PaddingValues(horizontal = 16.dp),
-        modifier = Modifier
-    )
+    Column {
+        ActionItem(
+            CtaListModel(
+                Icon.FavoriteEmpty,
+                "Find a path to the future",
+                SageAction.Noop,
+            ),
+            PreviewActionSink { },
+            padding = PaddingValues(horizontal = 16.dp),
+            modifier = Modifier
+        )
+        ActionItem(
+            CtaListModel(
+                Icon.FavoriteEmpty,
+                "Find a path to the future",
+                SageAction.Noop,
+                value = "24.6 MB",
+            ),
+            PreviewActionSink { },
+            padding = PaddingValues(horizontal = 16.dp),
+            modifier = Modifier
+        )
+    }
 }

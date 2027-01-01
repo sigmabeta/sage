@@ -6,6 +6,7 @@ import net.sigmabeta.sage.components.ButtonEmphasis
 import net.sigmabeta.sage.components.ButtonListModel
 import net.sigmabeta.sage.components.CheckableListModel
 import net.sigmabeta.sage.components.CodeBlockListModel
+import net.sigmabeta.sage.components.CtaListModel
 import net.sigmabeta.sage.components.DropdownSettingListModel
 import net.sigmabeta.sage.components.FormMessageListModel
 import net.sigmabeta.sage.components.FormMessageTone
@@ -238,6 +239,13 @@ class ComponentLibraryItemsTest {
         assertTrue(rows.any { it.active }, "active variant")
         assertTrue(rows.any { it.value.isEmpty() && it.valueIcon == null }, "variant without a value")
         assertTrue(rows.mapNotNull { it.valueIcon?.tone }.toSet().size >= 2, "several tone variants")
+    }
+
+    @Test
+    fun `cta rows cover with and without a value`() {
+        val rows = items(ComponentLibraryLayout.LIST, withExtras = false).filterIsInstance<CtaListModel>()
+        assertTrue(rows.any { it.value == null }, "row without a value")
+        assertTrue(rows.any { !it.value.isNullOrEmpty() }, "row with a value")
     }
 
     @Test
