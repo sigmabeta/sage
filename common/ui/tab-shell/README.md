@@ -208,6 +208,8 @@ screens' 16 dp side margin is `SCREEN_SIDE_MARGIN` in `:common:ui:nav-scaffold`.
   `ShellTarget` is the shell's one route type: where `navigateTo` goes, what `route` and
   `onRouteChanged` report and what the browser bridge maps to a URL.
 - `canPop` reports whether the active tab's stack can pop.
+- `address`, `rearrange(stack, open)` and `openInPlace(screen)` are for a list beside its open item. See
+  [A list beside its item](#a-list-beside-its-item).
 
 ### Pages that link to each other
 
@@ -235,6 +237,95 @@ Open such a page with `pushOrReturnTo`:
   goes to B, the page the link was on, and not to what is below A on the stack. The return closed B, so B
   opens anew from its address, with the stack its decoded target gives. Forward goes to A again. On a host
   without a browser, Back leaves A for what is below it.
+
+### A list beside its item
+
+At `EXPANDED` an app can show a list beside its open item, and as two pages when narrower. In a wide window the
+two are one page with one history entry; in a narrow one each has its own. The app keeps which item is chosen
+and when a list is ready to show it. The shell keeps the stack, the address and the history entries.
+
+An item says which list it belongs to:
+
+```kotlin
+data class NoteScreen(val id: String) : ShellItemScreen, SharedListPaneScreen {
+    override val key: String get() = "note/$id"
+    override val listScreen: Screen? = null // the tab's root
+    override val listPaneKey: String = "notes"
+    // isPageWhenWide = true for an item that stays a page of its own in a wide window
+}
+```
+
+The list and its items run one rule while they are on top: when they enter, when the width changes and when the
+browser applies an address.
+
+```kotlin
+val navigator = LocalShellNavigator.current
+LaunchedEffect(screen, isTop, isWide, navigator.address) {
+    if (!isTop) return@LaunchedEffect
+    // Followed once. Ignore an address that names neither this list nor its items.
+    val address = navigator.address?.takeIf { it.target.tabKey == "notes" && it.take() }
+    when {
+        screen is NoteScreen && isWide -> {
+            viewModel.chooseAndAwait(screen.id) // the list never shows without its item
+            navigator.rearrange(emptyList(), open = screen)
+        }
+        screen is NoteScreen -> navigator.rearrange(listOf(screen))
+        else -> {
+            if (address != null) viewModel.choose((address.target.screen as? NoteScreen)?.id)
+            if (!isWide) viewModel.chosen?.let { navigator.rearrange(listOf(NoteScreen(it))) }
+        }
+    }
+}
+// In the list: the chosen item's address while it is beside the list.
+ReportShellRoute(chosen?.takeIf { isWide }?.let(::NoteScreen) ?: NotesRoot)
+```
+
+An app also clears the choice when the person goes back to a narrow list, so that the list doesn't open it again.
+
+- **`rearrange(stack, open)`** puts `stack` above the tab's root. Nothing new opens, so the address stays and there
+  is no entry for it. Screens already on the stack keep their instance. `open` is what the new top screen shows, as
+  if it had called `ReportShellRoute`. A list that becomes a page again shows what it last reported when no item was
+  beside it, such as a filter, or itself.
+- **The list's entry.** In a narrow window an item gets its list's entry behind it, once, when its list is right
+  below it in `stack` and either the item was beside the list until now or its entry was last shown in a wide
+  window. An item opened in a narrow window, or from a link there, keeps its history. The entry gets the address the
+  list shows by the rule above, so a filtered list keeps its filter even when the item's address replaced it.
+- **An item of an item** shares the page of the outermost list: the shell follows `listScreen` until a screen that
+  isn't beside its own list.
+- **Choosing in a wide window** rewrites the entry, whether the list reports the item or pushes its screen. An item
+  with `isPageWhenWide` gets an entry.
+- **`address`** is the last address the browser applied, a new `ShellAddress` each time, also when it names what is
+  on top already. `from` is what was shown before. `take()` is true once. It is null without a browser.
+- **`openInPlace(screen)`** is for an app whose open page is the screen itself, with no selection: another row
+  replaces the top screen and its entry. If the entry behind is that page already, by the address it reports now,
+  it goes back to it. If that page isn't on the stack, as after a reload, the screen passed in is shown for it rather
+  than one made from its address, so it keeps what the address doesn't say. This is for that one arrival: it is
+  forgotten when the browser arrives elsewhere, or another navigation or a tab switch comes first.
+  Pages are told apart by screen key: if the screen shown has another address, such as another option, the entry is
+  rewritten to it and the entries ahead stay.
+  The browser goes back a moment later. A second call before that doesn't go back again, and the last one counts:
+  another page then opens in the place of the first once that is reached, which shows for a frame. After the shell's
+  own `back()` only a call for the page it goes to joins it; another page opens at once and is left on arrival.
+- **From a screen**, `rearrange` and `openInPlace` only work while that screen is on top, because one that is being
+  left still runs its effects. So each screen's `LocalShellNavigator` is an instance of its own that knows its
+  screen; the top bar has the shell's. While the tab's navigator isn't registered they wait, and leaving the tab drops them.
+
+Limits:
+
+- Adding the list's entry drops the entries ahead, as any new entry does.
+- An entry written by an older version doesn't say what is behind it. Narrowing on one adds the list's entry, which
+  may be there already. After a reload, a jump of several entries can have the same effect (see
+  `:common:web-shell`).
+- "Last shown in a wide window" is not kept over a reload. An item reached with Back in a narrow window then keeps
+  its history until the window is resized on it.
+- A list's own address is known from its reports. After a reload on the item, or when a filtered list was opened by
+  its address as a screen of its own, the list hasn't reported the filter: the added entry gets the plain list's
+  address, also when a filtered list is behind already.
+- A filter changed while an item is beside the list can't be reported then. The list's entry keeps the filter from
+  before, and is rewritten when the list reports the new one after Back.
+- Narrowing on an item of an item adds only the entry of its direct list, not those of the lists above that.
+- A `BrowserNavigation` that wraps the bridge must pass on `depth` and `behind`, or the list's entry is added again
+  on every narrowing.
 
 ### Screen keys and equality
 
@@ -493,7 +584,8 @@ With a bridge provided, `SageTabShell`:
   and screen/view-model `back()` all run it) asks `onBackRequested()` while no external target is
   pending. When the browser has an app entry behind the current one it calls `history.back()` and
   the resulting `popstate` drives the shell; otherwise the shell's pop policy runs and marks the
-  next report as a replace.
+  next report as a replace. A screen whose route has no URL has no entry to leave, so the shell closes it
+  itself. The browser's own Back button can't be caught there: it leaves the entry of the screen below.
 
 Because Back is browser-first on the web, the [Back policy](#back-policy) only runs when no app
 entry is behind the current one. In particular the "non-home tab root → home tab" rule is skipped
@@ -540,7 +632,10 @@ navigator's key-only saver) in `TabShellPolicyTest`, and drives the real shell w
 Back, `ShellNavigator.back()` and a desktop `backKeys` flow) and in `SageTabShellBrowserTest` (the
 real `BrowserHistoryBridge` over a fake `BrowserHistory`: startup URL, history entries, external
 navigation, in-app Back, popstate and Forward). `SageTabShellRouteReportTest` drives
-`ReportShellRoute` over the same bridge. `SageTabShellTabListTest` changes the `tabs` list
+`ReportShellRoute` over the same bridge. `SageTabShellSideBySideTest` runs a small app with a list, its items and
+their parts (`SideBySideTestApp`) over it, across widths, reloads, tabs and covering screens, and calls that come
+from a screen being left or wait for a tab. `ShellHistoryTest` and `ShellEntryOwnerTest` check which entries are
+written and which reports are due without a composition. `SageTabShellTabListTest` changes the `tabs` list
 under the shell (a new label, other tab keys, a removed selected tab, a navigation still waiting). `SageTabShellSharedListPaneTest` checks the
 no-slide swap of equal `listPaneKey` screens on push, pop and browser Back and Forward at
 `EXPANDED`, and that other keys, a missing key and the `COMPACT` and `MEDIUM` widths still slide.
@@ -593,7 +688,8 @@ bar up, in real time and not on the test clock.
   `:common:ui:desktop-window` (`implementation`) and coroutines (`api`); `androidMain`:
   `androidx-activity-compose` (`implementation`)
 - **Tests:** `TabShellPolicyTest` (pure decisions), `ShellDeepLinkSourceTest`, `SageTabShellTest`,
-  `SageTabShellRouteReportTest`,
+  `SageTabShellRouteReportTest`, `SageTabShellSideBySideTest`, `SageTabShellGoingBackTest`,
+  `ShellHistoryTest`, `ShellEntryOwnerTest`,
   `SageTabShellTabListTest`, `SageTabShellSharedListPaneTest`, `SageTabShellSharedListPaneScrollTest`,
   `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
   `SageTabShellChromeTest`, `SageTabShellBarsTest`, `SageTabShellDeepLinkTest`, `SageTabShellBrowserTest` and

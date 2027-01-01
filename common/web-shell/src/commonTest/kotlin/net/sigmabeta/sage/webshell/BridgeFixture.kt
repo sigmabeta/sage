@@ -43,4 +43,6 @@ fun bridge(
     decorate: (String) -> String = { it },
 ) = BrowserHistoryBridge(history, "app", encode, decode, "home", decorate)
 
-fun taggedState(depth: Int): Map<String, Any?> = mapOf("app" to true, "depth" to depth)
+/** The state the bridge writes at [depth], with the address of the entry [behind] when that is known. */
+fun taggedState(depth: Int, behind: String? = null): Map<String, Any?> =
+    mapOf("app" to true, "depth" to depth) + listOfNotNull(behind?.let { "behind" to it })

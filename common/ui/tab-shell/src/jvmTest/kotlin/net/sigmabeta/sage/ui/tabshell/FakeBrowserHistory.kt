@@ -2,7 +2,7 @@ package net.sigmabeta.sage.ui.tabshell
 
 import net.sigmabeta.sage.webshell.BrowserHistory
 
-/** Minimal session history: `back()` is asynchronous until [settle] fires the popstate. */
+/** Minimal session history: `back()` is asynchronous until [settle] fires the popstate, unless [isImmediate]. */
 internal class FakeBrowserHistory(initialUrl: String) : BrowserHistory {
     data class Entry(val url: String, val state: Map<String, Any?>?)
 
@@ -16,6 +16,9 @@ internal class FakeBrowserHistory(initialUrl: String) : BrowserHistory {
     var backCalls = 0
         private set
     private var pendingBacks = 0
+
+    /** Whether `back()` arrives before it returns, as it may on a host that isn't a browser. */
+    var isImmediate = false
     private val listeners = mutableListOf<() -> Unit>()
 
     override val initialSearch: String = ""
@@ -39,6 +42,7 @@ internal class FakeBrowserHistory(initialUrl: String) : BrowserHistory {
     override fun back() {
         backCalls++
         pendingBacks++
+        if (isImmediate) settle()
     }
 
     override fun onPopState(listener: () -> Unit) {

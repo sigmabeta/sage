@@ -29,7 +29,7 @@ interface ShellNavigation<R : Any> {
  *   has an external navigation pending, and after disposal.
  * - [onBackRequested] asks whether the browser owns Back. True means an app entry exists behind the
  *   current one: the host has called `history.back()` and will apply the resulting `popstate`. False
- *   means the shell pops normally.
+ *   means the shell pops normally, also when the route last reported has no URL and so no entry to leave.
  * - [onShellDisposed] stops the host from driving a torn-down shell.
  */
 interface BrowserNavigation<R : Any> {
@@ -45,6 +45,15 @@ interface BrowserNavigation<R : Any> {
      * A wrapper passes on the value of the navigation it wraps.
      */
     val depth: Int get() = 0
+
+    /**
+     * The route of the entry behind the current one, or null when there is none or it is unknown: behind an
+     * entry that an older version or another script wrote, and on a host that doesn't say. It is never a guess,
+     * and it survives a reload. [depth] tells the first entry from an unknown one.
+     *
+     * A wrapper passes on the value of the navigation it wraps.
+     */
+    val behind: R? get() = null
 
     fun onShellReady(shell: ShellNavigation<R>)
 

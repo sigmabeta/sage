@@ -104,6 +104,59 @@ interface ShellNavigator {
 
     /** Whether the active tab's stack can pop. */
     val canPop: Boolean
+
+    /**
+     * The last address the browser applied, or null when there is none, as on a host without a browser. It is
+     * snapshot state and set before the stack changes, also when the screen it names is on top already.
+     */
+    val address: ShellAddress? get() = null
+
+    /**
+     * Gives the active tab's stack the shape the window's width asks for: its root with [stack] above it. What
+     * is open stays open, so this is not a navigation: the address stays, and no history entry is added for it.
+     *
+     * [open] is what the new top screen shows, for a list that takes over the item chosen in it, as if the
+     * screen had called [ReportShellRoute] with it. Null leaves it as it is.
+     *
+     * In a narrow window a [ShellItemScreen] on top gets its list's entry behind it, so that Back shows the
+     * list. That happens when [stack] has the list right below it, the list's entry isn't there yet, and the
+     * item was beside its list until now or its entry was last shown in a wide window. It drops the entries
+     * ahead, as any new entry does. An item that was opened in a narrow window keeps its history.
+     *
+     * A list that becomes a page again shows what it last reported when no item was beside it, such as a filter,
+     * or itself. That is also the address its entry gets.
+     *
+     * Called from a screen, it does nothing unless that screen is on top. While a tab's navigator is not
+     * registered yet it waits as [push] does, and is dropped if the tab is left meanwhile. This default, for
+     * other implementations, does nothing.
+     */
+    fun rearrange(stack: List<Screen>, open: Screen? = null) = Unit
+
+    /**
+     * Opens [screen] in the place of the top screen, rewriting its history entry: another row chosen in a list
+     * beside the open page. No Back then leads from a page to itself: when the entry behind is [screen]'s page
+     * this goes back to it, and when the stack holds [screen] further down it returns to it there, as it is now.
+     * The stack is searched as by [pushOrReturnTo]. A page found there is behind when the entry behind has the
+     * address it reports now. When [screen] is on top already nothing happens.
+     *
+     * After a reload the entry behind can be [screen]'s page although the stack doesn't hold it. Going back then
+     * shows [screen] itself, with what the app has put on it, over the stack its address has. That is for this
+     * arrival only, and is forgotten if the browser arrives elsewhere or something else is opened first.
+     * [address] is the page's in any case.
+     *
+     * Pages are told apart by screen key, so the screen shown can have another address than the entry gone back to,
+     * such as another option. That entry is then rewritten to it. None is added, and those ahead stay.
+     *
+     * The browser goes back a moment later. Until then another call of this doesn't go back a second time, and the
+     * last one counts: with the same page its [screen] is the one shown, and another page opens in place of the
+     * first once that is reached. A call while a [back] is under way joins it when [screen] is the page that goes
+     * to. Any other page is not joined: it opens in place at once, and is left when the browser arrives.
+     *
+     * Use it on a screen that has an address. Called from a screen, it does nothing unless that screen is on
+     * top, and it waits and is dropped as [rearrange] is. This default, for other implementations, only calls
+     * [push].
+     */
+    fun openInPlace(screen: Screen) = push(screen)
 }
 
 /** Provided by [SageTabShell] around the shell's chrome and screens; there is no useful default. */
@@ -157,15 +210,16 @@ internal fun shellPlatformBackEnabled(
  * it; the shell's route report consumes it.
  */
 internal class ReplaceNextReport {
-    private var pending: Boolean = false
+    var isMarked: Boolean = false
+        private set
 
     fun mark() {
-        pending = true
+        isMarked = true
     }
 
     fun consume(): Boolean {
-        val replace = pending
-        pending = false
+        val replace = isMarked
+        isMarked = false
         return replace
     }
 }

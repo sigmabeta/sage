@@ -20,6 +20,7 @@ import net.sigmabeta.sage.ui.composables.KeepEditTextDrafts
 import net.sigmabeta.sage.ui.composables.KeepStartOnPrepend
 import net.sigmabeta.sage.ui.composables.animatedRowModifier
 import net.sigmabeta.sage.ui.composables.asPrependState
+import net.sigmabeta.sage.ui.composables.watchPresses
 
 /**
  * Single-column `LazyColumn` list screen for [state].
@@ -115,6 +116,7 @@ private fun ListBody(
                 .fillMaxSize()
                 .then(consumedInsets.modifier)
                 .trackLayoutPasses(layoutPasses)
+                .watchPresses()
         ) {
             items(
                 items = items,
