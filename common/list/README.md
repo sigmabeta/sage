@@ -274,7 +274,7 @@ What the tests pin:
 | A source ignores the offset | One request per trigger, never one by itself |
 | `open` while a page is in flight | That request is cancelled and its result ignored, even if it ignores cancellation |
 | The scope is cancelled | Never an error; rows stay |
-| `fetch` throws an `Error` | Reaches the scope's handler; the loading flag clears |
+| `fetch` throws an `Error` | Reported as a failed page; rows stay and the loading flag clears |
 | An offset or page number out of range | Clamped; `offset + limit` never exceeds `Int.MAX_VALUE` |
 
 Offsets count the rows fetched, not the rows kept, so `end` can exceed `start` plus the row count.

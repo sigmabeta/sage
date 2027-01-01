@@ -291,13 +291,13 @@ class PagedWindowRobustnessTest {
     }
 
     @Test
-    fun `an Error from fetch reaches the scope but does not leave the loader on`() = pagingTest {
+    fun `an Error from fetch is a failed page`() = pagingTest {
         val failure = AssertionError("invariant")
         opened(1..10)
         act { loadMore() }
         answerWith { throw failure }
 
-        assertEquals(listOf<Throwable>(failure), uncaught)
+        assertTrue(uncaught.isEmpty())
         assertEquals((1..10).longs, ids)
         assertTrue(loaders.isEmpty())
 

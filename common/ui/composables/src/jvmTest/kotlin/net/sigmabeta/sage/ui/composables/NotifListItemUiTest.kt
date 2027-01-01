@@ -15,7 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -39,6 +42,7 @@ class NotifListItemUiTest {
     private val sent = mutableListOf<SageAction>()
     private var padding by mutableStateOf(PaddingValues())
     private var containerWidth by mutableStateOf(CONTAINER_WIDTH_DP.dp)
+    private var dismissDescription by mutableStateOf<String?>(null)
 
     @Composable
     private fun TestContent(content: @Composable () -> Unit) {
@@ -54,9 +58,11 @@ class NotifListItemUiTest {
     private fun ComposeUiTest.show(
         padding: PaddingValues,
         containerWidth: Dp = CONTAINER_WIDTH_DP.dp,
+        dismissDescription: String? = null,
     ) {
         this@NotifListItemUiTest.padding = padding
         this@NotifListItemUiTest.containerWidth = containerWidth
+        this@NotifListItemUiTest.dismissDescription = dismissDescription
         setContent {
             TestContent {
                 Column(
@@ -71,6 +77,7 @@ class NotifListItemUiTest {
                         actionLabel = "Find out more",
                         action = SageAction.Noop,
                         isError = false,
+                        dismissDescription = this@NotifListItemUiTest.dismissDescription,
                     )
                     Box(
                         modifier = Modifier
@@ -137,4 +144,16 @@ class NotifListItemUiTest {
             "right margin",
         )
     }
+
+    @Test
+    fun `the dismiss description names the clear button and it sends NotifClearClicked`() =
+        runComposeUiTest {
+            show(PaddingValues(), dismissDescription = "Dismiss notice")
+
+            onNodeWithContentDescription("Dismiss notice")
+                .assertHasClickAction()
+                .performClick()
+
+            assertEquals<List<SageAction>>(listOf(SageAction.NotifClearClicked(1L)), sent)
+        }
 }

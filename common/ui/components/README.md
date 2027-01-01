@@ -54,7 +54,8 @@ lives in the consuming UI layer.
 - **Containers & sections** — `SectionListModel`, `SubsectionListModel`,
   `HorizontalScrollerListModel`, `CollapsibleDetailsListModel`.
 - **State / status rows** — `EmptyStateListModel`, `ErrorStateListModel`,
-  `LoadingItemListModel` (+ `LoadingType`), `NotifListModel`,
+  `LoadingItemListModel` (+ `LoadingType`), `NotifListModel` (its optional
+  `dismissDescription` is the dismiss button's spoken name),
   `NetworkRefreshingListModel`, `NoopListModel` (a filtered-out sentinel that throws if
   rendered).
 - **Search** — `SearchHistoryListModel`, `SearchResultListModel`.

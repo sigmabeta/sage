@@ -73,8 +73,9 @@ Semantics, pinned by the module's tests:
 - A `TimeoutCancellationException` from a `withTimeout` *inside* the flow or block is the operation
   timing out while the caller is still active, so it is reported as `Error`. A timeout *around*
   the collection or call cancels the caller and is rethrown.
-- `asLce` reports every non-cancellation `Throwable`, including `Error`s such as `AssertionError`,
-  as `Flow.catch` does. `lceOf` reports only `Exception`s; an `Error` propagates.
+- `asLce` and `lceOf` report every non-cancellation `Throwable`, including `Error`s such as
+  `AssertionError`: a browser's failed connection is an `Error`, not an `Exception`. `asLce` matches
+  `Flow.catch`.
 - `Loading` is emitted when collection starts, not when the flow is built. A caller that needs
   `Loading` in its state before the collecting coroutine runs sets it itself first.
 - `hasContent` applies to `LCE<Collection<*>>`; there is no `Empty` state, an empty collection is

@@ -131,7 +131,7 @@ class PagedWindowController<T>(
             val request = checkNotNull(submitted.request)
             if (state.compareAndSet(current, submitted)) {
                 current.request?.job?.cancel()
-                // However the request ends, an Error or cancellation included, its loading flag clears.
+                // However the request ends, cancellation included, its loading flag clears.
                 request.job.invokeOnCompletion { cause -> settle(request, failureOf(cause)) }
                 request.job.start()
                 return
