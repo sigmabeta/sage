@@ -49,8 +49,11 @@ internal class ShellStackEditor(
         val top = navigator.lastItem
         if (isPage(top)) return
         catchUp(tab, top)
-        if (history.isBehind(shellRouteFor(tab, screen)) && goBack()) return
-        if (navigator.items.any(isPage)) navigator.popUntil(isPage) else navigator.replace(screen)
+        // A page that is open may have reported another address since, and its entry has that one.
+        val open = navigator.items.lastOrNull(isPage)
+        val page = if (open == null) shellRouteFor(tab, screen) else routeReports.routeFor(tab, open)
+        if (history.isBehind(page) && goBack()) return
+        if (open == null) navigator.replace(screen) else navigator.popUntil { it === open }
         val shown = navigator.lastItem
         history.report(routeReports.routeFor(tab, shown), push = false)
         entryOwner.handOver(tab.keyFor(shown))

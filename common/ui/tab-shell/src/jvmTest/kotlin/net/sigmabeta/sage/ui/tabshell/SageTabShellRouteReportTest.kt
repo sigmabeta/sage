@@ -727,6 +727,30 @@ class SageTabShellRouteReportTest {
     }
 
     @Test
+    fun `openInPlace the page right behind goes back to it although it reported`() = runComposeUiTest {
+        val (harness, shown) = setupCovered()
+        val urls = harness.urls
+
+        act { harness.navigator.openInPlace(FilterList("a")) }
+        act { harness.history.settle() }
+
+        assertSameListA(harness, shown)
+        assertEquals(1, harness.history.index)
+        assertEquals(urls, harness.urls)
+    }
+
+    @Test
+    fun `openInPlace a page further down that reported gets its address`() = runComposeUiTest {
+        val (harness, shown) = setupCovered()
+        act { harness.navigator.push(Plain("c")) }
+
+        act { harness.navigator.openInPlace(FilterList("a")) }
+
+        assertSameListA(harness, shown)
+        assertEquals(listOf("/home", "/home/list/a?x=1", "/home/plain/b", "/home/list/a?x=1"), harness.urls)
+    }
+
+    @Test
     fun `pushOrReturnTo what the top screen shows does nothing`() = runComposeUiTest {
         val harness = setup("/home")
         act { harness.navigator.push(FilterList("a")) }

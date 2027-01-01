@@ -132,8 +132,9 @@ interface ShellNavigator {
     /**
      * Opens [screen] in the place of the top screen, rewriting its history entry: another row chosen in a list
      * beside the open page. No Back then leads from a page to itself: when the entry behind is [screen]'s page
-     * this goes back to it, and when the stack holds [screen] further down it returns to it there. Pages are
-     * the same when their screen keys are. When [screen] is on top already nothing happens.
+     * this goes back to it, and when the stack holds [screen] further down it returns to it there, as it is now.
+     * The stack is searched as by [pushOrReturnTo]. A page found there is behind when the entry behind has the
+     * address it reports now. When [screen] is on top already nothing happens.
      *
      * Use it on a screen that has an address. Called from a screen, it does nothing unless that screen is on
      * top, and it waits and is dropped as [rearrange] is. This default, for other implementations, only calls
