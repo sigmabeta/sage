@@ -12,6 +12,7 @@ wrapper around them.
 | `check-desktop-image.sh --out <dir> [--baseline <app image>] [--input <steps>] […] <app image>` | Starts a built desktop app on a private virtual display and fails when it shows no window, logs a linkage error, has classes that no longer link or looks different from the unshrunk app. See [Checking a shrunk desktop app](../docs/releasing.md#checking-a-shrunk-desktop-app). |
 | `check-r8-keepnames.sh --package <prefix> <mapping.txt[.gz]>…` | Fails when R8 renamed a class under the app's package prefix in its release mapping. See [Release class names](check-r8-keepnames.md). |
 | `check-user-facing-strings.sh` | Fails when a user-facing SAGE event is given a string literal. |
+| `gen-download-page.sh [--check]` | Prints an app's `docs/download.md` from its GitHub releases: the Stable and Nightly tabs, each platform's links built from the release's real asset names, and the Google Play block when the app sets an applicationId. An app's entry point at `scripts/ci/gen-download-page.sh` runs this; settings are in `.sage/download-page.conf`. See [Releasing](../docs/releasing.md#pages). |
 | `paparazzi-diff.sh [--repo <dir>] [--keep] [--no-record] [--top N] [task]` | Re-renders the Paparazzi goldens, ranks the screenshots that changed by how many pixels differ, writes `golden \| diff \| new` montages to `build/paparazzi-review/`, and restores the goldens. See [Presenting screenshots for review](../docs/ui-guidelines.md#presenting-screenshots-for-review). |
 | `worktree-add.sh <name> [base-ref]` | A build-ready linked worktree: copies `local.properties`, and populates each submodule as a reference clone of the main checkout's. |
 | `worktree-rm.sh [--force] <path>...` | Removes linked worktrees, including ones that contain a submodule, after checking that no work would be lost. |
@@ -37,11 +38,13 @@ Each prints its options with `--help` (except verify-lib.sh, which is sourced, n
 | `scripts/dev/incremental-build-impact.sh` | entry point for `sage/scripts/incremental-build-impact.sh` |
 | `scripts/dev/build-timing.sh` | entry point for `sage/scripts/build-timing.sh` |
 | `scripts/ci/verify.sh` | the app's verify script (its task table over `sage/scripts/verify-lib.sh`) |
+| `scripts/ci/gen-download-page.sh` | entry point for `sage/scripts/gen-download-page.sh` (a copy of `scripts/templates/dev-entry-point.sh`; for an app site's Pages workflow) |
 | `scripts/nightly.sh` | entry point for `sage/scripts/nightly.sh` (for an app hosted outside GitHub) |
 | `scripts/oneoff.sh` | entry point for `sage/scripts/oneoff.sh` (one-off builds; an app hosted outside GitHub) |
 | `scripts/benchmark/device-<axis>.sh` | the device benchmark wrappers. The device farm runs this exact path, so it must not move. |
 | `.sage/scripts.conf` | optional: the app's defaults for the scripts above (below) |
 | `.sage/nightly.conf` | the app's nightly settings (required to run nightlies; below) |
+| `.sage/download-page.conf` | the app's download page settings (required to generate the site's download page; below) |
 
 An app adds only the entry points it uses. Its own scripts live next to these in `scripts/dev/` and
 `scripts/ci/`.
@@ -80,6 +83,12 @@ bash: scripts/dev/worktree-add.sh: No such file or directory
 
 That is the most common way to meet these scripts broken, so the entry point is a real file that can
 say what is wrong. It also survives a checkout with `core.symlinks=false`.
+
+The download page's entry point, `scripts/ci/gen-download-page.sh`, is another copy of
+[`templates/dev-entry-point.sh`](templates/dev-entry-point.sh): it sits at the same depth as
+`scripts/dev/`, so the template reaches `sage/scripts/gen-download-page.sh` unchanged. An app adds it
+with `cp sage/scripts/templates/dev-entry-point.sh scripts/ci/gen-download-page.sh && chmod +x
+scripts/ci/gen-download-page.sh`.
 
 The nightly entry point, `scripts/nightly.sh`, is a copy of
 [`templates/nightly-entry-point.sh`](templates/nightly-entry-point.sh) in the same way. It sits one
@@ -213,6 +222,41 @@ app checkout, with no new keys; see [Releasing](../docs/releasing.md#one-off-bui
 `NIGHTLY_TELEMETRY_URL` and `NIGHTLY_TELEMETRY_TOKEN`, but its Gate and builds always run with both
 Telemetry build variables unset, so a One-off Build never reports Telemetry.
 
+## `.sage/download-page.conf`: the app's download page settings
+
+An app whose site has a download page keeps its settings in `.sage/download-page.conf` at its root,
+committed, so every worktree has it (it is required to generate the page with
+`scripts/ci/gen-download-page.sh`):
+
+```sh
+# Download page settings for this app (sage/scripts/README.md).
+DOWNLOAD_REPO=example-org/example-app
+DOWNLOAD_BUILD_PAGE=build.md
+DOWNLOAD_PLAY_ID=com.example.app
+```
+
+| Key | Required | Means |
+|---|---|---|
+| `DOWNLOAD_REPO` | yes | GitHub repository as `owner/name`. `GH_REPO` in the environment overrides it |
+| `DOWNLOAD_BUILD_PAGE` | yes | The site's build-from-source page: a file name under `docs/`, such as `build.md`, which must exist there |
+| `DOWNLOAD_PLAY_ID` | no | The `applicationId` on Google Play; set = the page prints the Google Play block (the Play button, beta tip and the direct-downloads paragraph) |
+
+The file is read, not sourced, with the same syntax as `.sage/scripts.conf`: `KEY=value` lines, a
+value optionally in `'...'` or `"..."`, blank lines and `#` comments (a `#` preceded by whitespace
+and outside quotes starts a comment). Nothing is expanded or run. Unlike `.sage/scripts.conf`, it is
+strict: a missing file, an unknown key, a malformed line (with its line number), a missing required
+key, a bad value (`DOWNLOAD_REPO` not `owner/name`, `DOWNLOAD_BUILD_PAGE` not a bare file name or not
+present under `docs/`, `DOWNLOAD_PLAY_ID` not an Android applicationId) stops the script with exit 2,
+names the file and key on stderr and prints nothing on stdout. `--check` validates the config only,
+with no `gh` and no network, and prints one OK line naming the effective repository and build page.
+
+Without arguments the script prints the page on stdout: a Stable tab for the latest release and a
+Nightly tab for the rolling `nightly` release, with each platform's links built from the release's
+real asset names (a missing release is not an error — its tab says so) and a closing build-from-source
+link to `DOWNLOAD_BUILD_PAGE`. `gh` must be authenticated (`GH_TOKEN`). The generated page is
+`docs/download.md`, a gitignored build artifact, never committed; see
+[Releasing](../docs/releasing.md#pages).
+
 ## Adopting this in an app
 
 1. Replace each wrapper in `scripts/dev/` for the six scripts above with a copy of
@@ -235,6 +279,12 @@ and that options win over them, and the message for a submodule that is not init
 throwaway app with fake gate, Gradle, `date` and `curl`: configuration syntax and strict errors,
 skipping, gate/build failures, artifact discovery, upload responses, Failed Attempt handling and
 the entry point's missing-submodule message.
+`/bin/bash scripts/tests/gen-download-page-test.sh` covers the download page generator through the
+real entry-point template in scratch apps, against a stub `gh` and fixture release JSON in
+`scripts/tests/fixtures/download-page/`: with and without Google Play, both tabs and every platform's
+links, per-ABI APKs present or absent or with no universal, the 32-bit link order, no desktop
+installers, rpm-only, the mapping file never linked, the nightly app-bundle name, missing
+stable/nightly/both, a 404 from `gh`, `--check`, each strict config error and the `GH_REPO` override.
 `/bin/bash scripts/tests/oneoff-test.sh` covers the one-off build script and its entry point against
 throwaway apps with a real `sage/` submodule, fake gate, Gradle, `date` and `curl`: argument and
 config errors, building a commit other than HEAD with its pinned submodule in a temporary worktree,
