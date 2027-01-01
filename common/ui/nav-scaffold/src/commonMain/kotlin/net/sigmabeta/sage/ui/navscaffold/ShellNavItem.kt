@@ -14,15 +14,35 @@ enum class ShellNavPlacement {
     RailOnly,
 }
 
+/** The longest navigation label drawn under its item's icon, in characters. */
+internal const val NAV_LABEL_MAX_LENGTH = 10
+
 /** One top-level destination in the shared navigation chrome. */
 @Immutable
 class ShellNavItem(
     val key: String,
+    /**
+     * The item's short navigation label: one word of at most 10 characters when it is drawn. A longer
+     * or multi-word label throws when the item is drawn; a screen's own title may be longer.
+     */
     val label: String,
     val icon: @Composable () -> Unit,
     val badge: (@Composable () -> Unit)? = null,
     val placement: ShellNavPlacement = ShellNavPlacement.Both,
 )
+
+/** Rejects a [ShellNavItem] whose label cannot be drawn as one short word. */
+internal fun requireValidNavLabel(item: ShellNavItem) {
+    val label = item.label
+    require(
+        label.isNotBlank() &&
+            label.none { it.isWhitespace() } &&
+            label.length <= NAV_LABEL_MAX_LENGTH,
+    ) {
+        "Navigation label '$label' for item '${item.key}' must be one word of at most " +
+            "$NAV_LABEL_MAX_LENGTH characters"
+    }
+}
 
 /** Which parts of the shell chrome are visible. */
 @Immutable

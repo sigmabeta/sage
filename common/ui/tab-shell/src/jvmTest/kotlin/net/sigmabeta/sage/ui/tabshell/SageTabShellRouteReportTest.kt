@@ -114,8 +114,8 @@ private class ReportTab(key: String, label: String, root: Screen) :
     )
 
 private val reportTabs = listOf(
-    ReportTab("home", "Home tab", FilterRoot),
-    ReportTab("other", "Other tab", Plain("other-root")),
+    ReportTab("home", "Home", FilterRoot),
+    ReportTab("other", "Other", Plain("other-root")),
 )
 
 private fun encodeReport(target: ShellTarget): String = "/${target.tabKey}" + when (val screen = target.screen) {
@@ -417,16 +417,16 @@ class SageTabShellRouteReportTest {
     fun `a tab root's report is still its address after a tab switch`() = runComposeUiTest {
         val harness = setup("/home")
         filter(ROOT, "1")
-        navItem("Other tab").performClick()
+        navItem("Other").performClick()
         settle()
 
         act { harness.history.traverseTo(0) }
         onNodeWithText("root filter=1").assertIsDisplayed()
         runOnIdle { assertFalse(harness.navigator.canPop) }
 
-        navItem("Other tab").performClick()
+        navItem("Other").performClick()
         settle()
-        navItem("Home tab").performClick()
+        navItem("Home").performClick()
         settle()
         assertEquals(listOf("/home?x=1", "/other", "/home?x=1"), harness.urls)
     }
@@ -644,7 +644,7 @@ class SageTabShellRouteReportTest {
         val harness = setup("/home")
         act { harness.navigator.push(FilterList("a")) }
         filter(LIST_A, "1")
-        navItem("Other tab").performClick()
+        navItem("Other").performClick()
         settle()
 
         act { harness.navigator.navigateTo(ShellTarget("home", FilterList("a"))) }
@@ -673,7 +673,7 @@ class SageTabShellRouteReportTest {
         assertOriginal()
 
         filter(screen.key, "1")
-        navItem("Other tab").performClick()
+        navItem("Other").performClick()
         settle()
         act { harness.navigator.navigateTo(ShellTarget("home", screen)) }
         assertOriginal()

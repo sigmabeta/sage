@@ -126,7 +126,7 @@ class SageTabShellSideBySideTest {
     @Test
     fun `an item reached by Back gets the list entry that was rewritten wide`() = runComposeUiTest {
         val app = open("/other")
-        navItem("Tab list").performClick()
+        navItem("Tab-list").performClick()
         settle()
         choose(app, "a")
         back(app)
@@ -148,7 +148,7 @@ class SageTabShellSideBySideTest {
     @Test
     fun `an item in two entries gets its list's entry in each`() = runComposeUiTest {
         val app = open("/other")
-        navItem("Tab list").performClick()
+        navItem("Tab-list").performClick()
         settle()
         choose(app, "a")
         back(app)
@@ -170,7 +170,7 @@ class SageTabShellSideBySideTest {
     @Test
     fun `a page when wide keeps its own entry and gets its list's between`() = runComposeUiTest {
         val app = open("/other", isWide = true)
-        navItem("Tab list").performClick()
+        navItem("Tab-list").performClick()
         settle()
         act { app.shell.push(SidePart("a", "1")) }
         assertEquals(listOf("other", "list", "list/part/a/1"), app.urls)
@@ -212,9 +212,9 @@ class SageTabShellSideBySideTest {
     fun `a tab left with an item open returns to it over its list`() = runComposeUiTest {
         val app = open()
         choose(app, "a")
-        navItem("Tab other").performClick()
+        navItem("Tab-other").performClick()
         settle()
-        navItem("Tab list").performClick()
+        navItem("Tab-list").performClick()
         settle()
         assertShown(app, "Item a", "list/item/a")
         assertEquals(listOf("list", "list/item/a", "other", "list", "list/item/a"), app.urls)
@@ -268,7 +268,7 @@ class SageTabShellSideBySideTest {
     fun `an item pushed wide after Back to a filtered list rewrites its entry`() = runComposeUiTest {
         val app = open(isWide = true)
         filter(app, "1")
-        navItem("Tab other").performClick()
+        navItem("Tab-other").performClick()
         settle()
         act { app.history.traverseTo(0) }
         // The first visit opens the address anew; the second finds the list as it was.
@@ -398,7 +398,7 @@ class SageTabShellSideBySideTest {
                 }
                 assertShown(app, "Page third-root", "third")
                 assertEquals(listOf("other", "third"), app.urls)
-                navItem("Tab list").performClick()
+                navItem("Tab-list").performClick()
                 settle()
                 assertShown(app, "List chosen=null", "list")
                 assertEquals(listOf("other", "third", "list"), app.urls)
@@ -415,7 +415,7 @@ class SageTabShellSideBySideTest {
             val app = SideBySideTestApp(FakeBrowserHistory("/other/page/x")).apply { hasRule = false }
             runComposeUiTest {
                 open(app = app)
-                navItem("Tab list").performClick()
+                navItem("Tab-list").performClick()
                 settle()
                 act { app.shell.push(SideItem("a")) }
                 act {
@@ -456,7 +456,7 @@ class SageTabShellSideBySideTest {
         assertNull(loaded.from)
         assertFalse(loaded.isPending, "the app followed it")
 
-        navItem("Tab other").performClick()
+        navItem("Tab-other").performClick()
         settle()
         assertSame(loaded, app.shell.address)
         act { app.history.traverseTo(0) }
