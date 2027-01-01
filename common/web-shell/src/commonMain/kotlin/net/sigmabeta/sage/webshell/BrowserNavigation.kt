@@ -33,6 +33,19 @@ interface ShellNavigation<R : Any> {
  * - [onShellDisposed] stops the host from driving a torn-down shell.
  */
 interface BrowserNavigation<R : Any> {
+    /**
+     * How many of the app's entries are behind the current history entry: 0 for the first one, for an entry
+     * another script wrote and on a host without history entries. It survives a reload.
+     *
+     * Read it in [ShellNavigation.navigateTo] for the entry the browser moved to: a lower depth than the last
+     * one is Back and a higher one is Forward, also over several entries and between entries of one address.
+     * In [onShellReady] it is the loaded entry's. Around [onRouteChanged] it is the current entry's before the
+     * call and the written one's after it, so it grows only when that call added an entry.
+     *
+     * A wrapper passes on the value of the navigation it wraps.
+     */
+    val depth: Int get() = 0
+
     fun onShellReady(shell: ShellNavigation<R>)
 
     fun onRouteChanged(route: R, push: Boolean)

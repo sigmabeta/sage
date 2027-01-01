@@ -355,7 +355,7 @@ class ScrollToRowTest {
     }
 
     @Test
-    fun `a partly hidden row is scrolled to the top when onlyIfHidden is set`() = runComposeUiTest {
+    fun `a partly hidden row moves up until it is whole when onlyIfHidden is set`() = runComposeUiTest {
         renderList()
         waitForIdle()
         onNodeWithTag(SCREEN).performTouchInput {
@@ -365,9 +365,10 @@ class ScrollToRowTest {
         val restingTop = top(0)
         assertTrue(restingTop < 16.dp, "the list moved slightly off its top")
 
-        send(19, onlyIfHidden = true)
+        assertTrue(top(18) < 752.dp, "the row is partly in view")
+        send(18, onlyIfHidden = true)
 
-        assertEquals(16.dp, top(19), "the partly hidden row moved to the top")
+        assertEquals(752.dp, bottom(18), "the partly hidden row rests above the bottom padding")
     }
 
     @Test
@@ -688,7 +689,7 @@ class ScrollToRowTest {
         assertEquals(restingTop, top(0), "a row above the bottom padding is wholly visible")
 
         send(15, onlyIfHidden = true)
-        assertEquals(16.dp, top(15), "a row under the bottom padding is hidden and moved to the top")
+        assertEquals(632.dp, bottom(15), "a row partly under the bottom padding moved above it")
     }
 
     @Test
@@ -702,7 +703,7 @@ class ScrollToRowTest {
         assertEquals(restingTop, top(0), "a cell above the bottom padding is wholly visible")
 
         send(18, onlyIfHidden = true)
-        assertEquals(16.dp, top(18), "a cell under the bottom padding is hidden and moved to the top")
+        assertEquals(452.dp, bottom(18), "a cell partly under the bottom padding moved above it")
     }
 
     @Test

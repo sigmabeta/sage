@@ -140,7 +140,8 @@ leading affordance is Back when the reported `TitleBarModel.shouldShowBack` is t
 is no report and the active tab can pop (a tabless screen is always pushed, so it gets Back);
 otherwise it is Menu when `onMenu` is set, else nothing. The bar's visibility is the effective
 chrome's `showTopBar`, applied once by `SageNavScaffold`, which expands/shrinks and fades the bar;
-the shell scrolls it with its own `TopBarScroll` and re-expands it on route changes.
+the shell scrolls it with its own `TopBarScroll` and re-expands it on route changes, except on a
+shared-pane swap, which leaves it as it is.
 
 ## Previewing the chrome
 
@@ -258,6 +259,14 @@ Screen push/pop slides horizontally, with the motion of Voyager's `SlideTransiti
 implements Voyager's `ScreenTransition` is not honoured: it slides like any other. Tab changes play
 SAGE's `tabSwitchTransition` with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is
 wrapped in `WithPerScreenViewModelStore`.
+
+At `WidthClass.EXPANDED`, two screens that implement `SharedListPaneScreen` with the same
+`listPaneKey` swap without a slide on push, pop and browser Back and Forward: the list pane beside
+the changing detail keeps its place. On that swap the top bar is left as it is (a collapsed bar
+stays collapsed, and a re-expansion still running completes); every other route change re-expands it
+as before. The slide and the top bar use the same shared-pane decision. Different keys, a screen without the interface on either side, and
+every width class below `EXPANDED` slide as before. Screen keys, saved state, view models and the
+`inert` guard on the leaving screen are unchanged.
 
 A screen that is sliding out, or on a tab that is being left, takes no taps, no Enter or Space and no
 clicks from an accessibility service, so a second quick press on its own back button cannot pop another
@@ -527,7 +536,14 @@ Back, `ShellNavigator.back()` and a desktop `backKeys` flow) and in `SageTabShel
 real `BrowserHistoryBridge` over a fake `BrowserHistory`: startup URL, history entries, external
 navigation, in-app Back, popstate and Forward). `SageTabShellRouteReportTest` drives
 `ReportShellRoute` over the same bridge. `SageTabShellTabListTest` changes the `tabs` list
-under the shell (a new label, other tab keys, a removed selected tab, a navigation still waiting). `SageTabShellSharedScreenTest` puts one
+under the shell (a new label, other tab keys, a removed selected tab, a navigation still waiting). `SageTabShellSharedListPaneTest` checks the
+no-slide swap of equal `listPaneKey` screens on push, pop and browser Back and Forward at
+`EXPANDED`, and that other keys, a missing key and the `COMPACT` and `MEDIUM` widths still slide.
+`SageTabShellSharedListPaneScrollTest` swipes a list to collapse the bar, then drives a scrolled
+list pane with a caller-owned `ListScrollPosition` across a push and a pop frame by frame, checking
+that the bar stays collapsed and the rows' bounds never move; it also checks that a quick push and
+pop leaves the earlier list writing and the next push opens at its place.
+`SageTabShellSharedScreenTest` puts one
 screen on two tabs and switches with the clock paused mid-animation, back and forth, and checks
 saved state and view models across covering, popping, a push during a pop's slide, a tab reset and a
 recreated host. `SageTabShellReleaseTest` removes hidden and selected tabs and brings them back, and
@@ -572,6 +588,7 @@ bar up, in real time and not on the test clock.
   `androidx-activity-compose` (`implementation`)
 - **Tests:** `TabShellPolicyTest` (pure decisions), `ShellDeepLinkSourceTest`, `SageTabShellTest`,
   `SageTabShellRouteReportTest`,
-  `SageTabShellTabListTest`, `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
+  `SageTabShellTabListTest`, `SageTabShellSharedListPaneTest`, `SageTabShellSharedListPaneScrollTest`,
+  `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
   `SageTabShellChromeTest`, `SageTabShellDeepLinkTest`, `SageTabShellBrowserTest` and
   `ShellTabViewModelStoreTest` (Compose UI on the JVM)

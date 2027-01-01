@@ -181,7 +181,12 @@ internal fun ShellTabContent(tab: ShellTab) {
                 LocalNavigatorSaver provides DefaultNavigatorSaver,
                 LocalShellTabViewModelStoreOwner provides tabStoreOwner,
             ) {
-                ShellScreenTransition(tab.key, navigator, screenStates) { screen ->
+                ShellScreenTransition(
+                    tabKey = tab.key,
+                    navigator = navigator,
+                    screenStates = screenStates,
+                    widthClass = LocalShellWidthClass.current,
+                ) { screen ->
                     WithPerScreenViewModelStore(screen) {
                         CompositionLocalProvider(
                             LocalShellRequestKey provides ShellRequestKey(tab.key, screen.key),

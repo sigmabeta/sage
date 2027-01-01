@@ -51,6 +51,8 @@ kotlin {
             named(tests) {
                 dependencies {
                     implementation(libs.androidx.lifecycle.viewModelCompose)
+                    // Its unconfined dispatcher resumes effects inside a measure.
+                    implementation(projects.testing.uitestHarness)
                 }
             }
         }
