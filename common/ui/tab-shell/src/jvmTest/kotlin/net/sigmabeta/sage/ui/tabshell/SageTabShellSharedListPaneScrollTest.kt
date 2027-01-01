@@ -14,7 +14,8 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.screen.Screen
@@ -116,13 +117,18 @@ class SageTabShellSharedListPaneScrollTest {
     private fun ComposeUiTest.bounds(tag: String): Rect =
         onAllNodesWithTag(tag).fetchSemanticsNodes().first().boundsInRoot
 
+    private fun ComposeUiTest.barHeight(): Float =
+        onNodeWithTag(SHELL_TOP_BAR_TAG).fetchSemanticsNode().boundsInRoot.height
+
     private fun ComposeUiTest.samplePaneFrames(
         baseline: Map<Long, Rect>,
         prefixes: List<String>,
+        collapsedBar: Float,
     ): List<Pair<String, Rect>> {
         val seen = mutableListOf<Pair<String, Rect>>()
         repeat(FRAMES) {
             mainClock.advanceTimeByFrame()
+            assertEquals(collapsedBar, barHeight(), "the top bar moved")
             prefixes.forEach { prefix ->
                 baseline.keys.forEach { id ->
                     val tag = "$prefix-row-$id"
@@ -150,29 +156,33 @@ class SageTabShellSharedListPaneScrollTest {
             val root = PaneScreen("root", "root", state, position)
             val detail = PaneScreen("detail", "detail", state, position)
             val harness = showShell(root, position)
+            val fullBar = barHeight()
 
-            onNodeWithTag("screen-root").performScrollToIndex(8)
+            onNodeWithTag("screen-root").performTouchInput { swipeUp() }
             waitForIdle()
-            assertEquals(8, position.firstVisibleItemIndex)
-            val baseline = listOf(8L, 12L).associateWith { bounds("root-row-$it") }
+            val collapsedBar = barHeight()
+            assertTrue(collapsedBar < fullBar / 2, "the bar did not collapse: $collapsedBar of $fullBar")
+            val first = position.firstVisibleItemIndex.toLong()
+            assertTrue(first > 0, "the list did not scroll")
+            val baseline = listOf(first, first + 1).associateWith { bounds("root-row-$it") }
 
             mainClock.autoAdvance = false
             runOnIdle { harness.navigator!!.push(detail) }
-            val pushFrames = samplePaneFrames(baseline, listOf("root", "detail"))
+            val pushFrames = samplePaneFrames(baseline, listOf("root", "detail"), collapsedBar)
             mainClock.autoAdvance = true
             settle()
             assertBaseline(pushFrames, baseline)
             assertTrue(pushFrames.any { it.first.startsWith("detail-row-") }, "the detail list arrived")
-            assertEquals(baseline.getValue(8L), bounds("detail-row-8"))
+            assertEquals(baseline.getValue(first), bounds("detail-row-$first"))
 
             mainClock.autoAdvance = false
             runOnIdle { harness.navigator!!.back() }
-            val popFrames = samplePaneFrames(baseline, listOf("root", "detail"))
+            val popFrames = samplePaneFrames(baseline, listOf("root", "detail"), collapsedBar)
             mainClock.autoAdvance = true
             settle()
             assertBaseline(popFrames, baseline)
             assertTrue(popFrames.any { it.first.startsWith("root-row-") }, "the root list returned")
-            assertEquals(baseline.getValue(8L), bounds("root-row-8"))
+            assertEquals(baseline.getValue(first), bounds("root-row-$first"))
         }
 
     private companion object {

@@ -163,11 +163,12 @@ private class HoldTopBarNode(private var scroll: TopBarScroll) : Modifier.Node()
  *
  * The animation is the scroll behaviour's own snap spec stretched by [LocalAnimationScale]; at
  * scale 0 the bar snaps. A change while the bar is still expanding restarts from its current height.
+ * Pass [reExpand] false to leave the bar as it is for this route change.
  */
 @Composable
-fun ReExpandTopBarOnRouteChange(scroll: TopBarScroll, routeKey: Any?) {
+fun ReExpandTopBarOnRouteChange(scroll: TopBarScroll, routeKey: Any?, reExpand: Boolean = true) {
     val scale = LocalAnimationScale.current
     LaunchedEffect(routeKey) {
-        scroll.animateToExpanded(scale)
+        if (reExpand) scroll.animateToExpanded(scale)
     }
 }

@@ -209,12 +209,6 @@ internal fun voyagerScreenStateKeys(tabKey: String, screenKey: String): List<Str
     return listOf(stateKey, "$stateKey:lifecycle")
 }
 
-private fun sharedListPaneSwap(from: Screen, to: Screen, widthClass: WidthClass): Boolean {
-    val fromKey = (from as? SharedListPaneScreen)?.listPaneKey
-    val toKey = (to as? SharedListPaneScreen)?.listPaneKey
-    return widthClass == WidthClass.EXPANDED && from !== to && fromKey != null && fromKey == toKey
-}
-
 /** A pop slides towards the end edge; anything else slides towards the start edge. */
 private fun slideFor(event: StackEvent): ContentTransform {
     val direction = if (event == StackEvent.Pop) -1 else 1
