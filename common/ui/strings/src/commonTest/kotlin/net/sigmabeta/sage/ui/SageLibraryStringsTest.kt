@@ -32,14 +32,7 @@ class SageLibraryStringsTest {
             strings.getStringOneArg(SageLibraryStringId.FOLDER_PICKER_SNACKBAR_OVERLAP, "Books"),
         )
         assertEquals(
-            "Library Scan Complete",
-            strings.getStringOneArg(
-                SageLibraryStringId.SCAN_CARD_TITLE,
-                strings.getString(SageLibraryStringId.SCAN_CARD_COMPLETE),
-            ),
-        )
-        assertEquals(
-            "The scan failed while reading a/b.pdf.",
+            "Couldn't read a/b.pdf.",
             strings.getStringOneArg(SageLibraryStringId.SCAN_CARD_ERROR, "a/b.pdf"),
         )
     }

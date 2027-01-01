@@ -1,232 +1,216 @@
 package net.sigmabeta.sage.ui.library
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import kotlinx.collections.immutable.persistentListOf
 import net.sigmabeta.sage.appcomm.SageAction
-import net.sigmabeta.sage.components.LabelValueListModel
-import net.sigmabeta.sage.library.screens.ScanCardStatus
+import net.sigmabeta.sage.library.scan.LibraryScanChangeKind
+import net.sigmabeta.sage.library.screens.ScanCardLine
 import net.sigmabeta.sage.library.screens.ScanStatusAction
 import net.sigmabeta.sage.library.screens.ScanStatusCardListModel
-import net.sigmabeta.sage.library.screens.ScanStatusDetail
-import net.sigmabeta.sage.ui.composables.Content
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** What a tap and a screen reader get from the scan card. */
 @OptIn(ExperimentalTestApi::class)
 class ScanStatusCardTest {
     private val sent = mutableListOf<SageAction>()
+    private var card by mutableStateOf(runningCard())
 
     @Test
-    fun aRunningScanShowsItsFolderAndFileAndItsRowsCanBeTapped() = runComposeUiTest {
-        show(
-            card(ScanCardStatus.SCANNING, rows("Europe", ScanStatusAction.EntryClicked(9L)))
-                .copy(currentFolder = "Atlases", currentFile = "europe.pdf"),
+    fun aTapOnARunningCardOpensTheScan() = runComposeUiTest {
+        show(runningCard(europe, asia))
+
+        tapTitle(SCANNING)
+        tapBesideTheEntries()
+
+        assertSent(ScanStatusAction.CardOpened, ScanStatusAction.CardOpened)
+    }
+
+    @Test
+    fun aTapOnAnEndedCardPutsItAway() = runComposeUiTest {
+        listOf(completeCard(europe, asia) to COMPLETE, failedCard() to FAILED).forEach { (ended, title) ->
+            show(ended)
+            tapTitle(title)
+            tapBesideTheEntries()
+        }
+
+        assertEquals(List<SageAction>(4) { ScanStatusAction.CardDismissed }, sent)
+    }
+
+    @Test
+    fun anEntryOpensWhileTheScanRunsAndAfterIt() = runComposeUiTest {
+        show(runningCard(europe, asia))
+        onNodeWithText("Europe").performClick()
+        show(completeCard(europe, asia))
+        onNodeWithText("Asia").performClick()
+        show(completeCard(europe))
+        onNodeWithText("Europe").performClick()
+
+        assertSent(
+            ScanStatusAction.EntryClicked(9L),
+            ScanStatusAction.EntryClicked(8L),
+            ScanStatusAction.EntryClicked(9L),
         )
-
-        onNodeWithTag("ScanStatusCardListModel").assertIsDisplayed()
-        onNodeWithText("Atlases").assertIsDisplayed()
-        onNodeWithText("europe.pdf").assertIsDisplayed()
-        onNodeWithText("Europe").performClick()
-
-        assertEquals<List<SageAction>>(listOf(ScanStatusAction.EntryClicked(9L)), sent)
     }
 
     @Test
-    fun aTapOnARunningScanOutsideItsRowsOpensIt() = runComposeUiTest {
-        show(runningCard())
+    fun aTapOnARemovedEntryIsATapOnTheCard() = runComposeUiTest {
+        show(runningCard(europe, africa))
+        onNodeWithText("Africa").performTouchInput { click() }
+        show(completeCard(europe, africa))
+        onNodeWithText("Africa").performTouchInput { click() }
 
-        // The heading, the empty top of the status column, and the space below the only row.
-        onNodeWithTag(CARD).performTouchInput { click(percentOffset(x = 0.1f, y = 0.9f)) }
-        onNodeWithTag(CARD).performTouchInput { click(percentOffset(x = 0.1f, y = 0.2f)) }
-        onNodeWithTag(CARD).performTouchInput { click(percentOffset(x = 0.9f, y = 0.8f)) }
-
-        assertEquals<List<SageAction>>(List(3) { ScanStatusAction.CardOpened }, sent)
+        assertSent(ScanStatusAction.CardOpened, ScanStatusAction.CardDismissed)
     }
 
     @Test
-    fun aRowOfARunningScanKeepsItsOwnTap() = runComposeUiTest {
-        show(runningCard())
+    fun draggingTheShelfIsNotATap() = runComposeUiTest {
+        show(completeCard(*books(count = 20)))
 
-        onNodeWithText("Europe").performClick()
+        onNode(hasScrollAction()).performTouchInput { swipeLeft() }
+        waitForIdle()
 
-        assertEquals<List<SageAction>>(listOf(ScanStatusAction.EntryClicked(9L)), sent)
+        onNodeWithText("Book 20").assertDoesNotExist()
+        assertSent()
     }
 
     @Test
-    fun aRunningScanWithNowhereToGoCanNotBeTapped() = runComposeUiTest {
-        show(runningCard().copy(openAction = null, clickLabel = null))
+    fun aRunningCardWithNowhereToGoTakesNoTap() = runComposeUiTest {
+        show(runningCard(europe).copy(openAction = null, clickLabel = null))
 
-        onNodeWithTag(CARD).performTouchInput { click(percentOffset(x = 0.1f, y = 0.9f)) }
+        tapTitle(SCANNING)
+        tapBesideTheEntries()
 
-        onAllNodes(hasClickAction() and hasText(TITLE)).assertCountEquals(0)
-        assertEquals(emptyList(), sent)
+        onAllNodes(hasClickAction() and hasText(SCANNING)).assertCountEquals(0)
+        assertSent()
     }
 
     @Test
-    fun aTapAnywhereOnAFinishedScanDismissesIt() = runComposeUiTest {
-        show(completeCard())
+    fun aScreenReaderHearsTheCardAsOneButton() = runComposeUiTest {
+        show(runningCard(europe))
+        assertButton(OPEN, SCANNING, "Atlases", "europe.pdf")
 
-        onNodeWithTag(CARD).performTouchInput { click(percentOffset(x = 0.1f, y = 0.9f)) }
-        onNodeWithText("Books found").performClick()
-        onNodeWithTag(CARD).performTouchInput { click(percentOffset(x = 0.9f, y = 0.8f)) }
+        show(completeCard(europe))
+        assertButton(DISMISS, COMPLETE, "12 Books", "240 Pages")
 
-        assertEquals<List<SageAction>>(List(3) { ScanStatusAction.CardDismissed }, sent)
-    }
-
-    @Test
-    fun aFailedScanSaysWhyAndATapDismissesIt() = runComposeUiTest {
         show(failedCard())
-
-        onNodeWithText(REASON, substring = true).assertIsDisplayed()
-        onNodeWithTag(CARD).performTouchInput { click(percentOffset(x = 0.75f, y = 0.12f)) }
-
-        assertEquals<List<SageAction>>(listOf(ScanStatusAction.CardDismissed), sent)
+        assertButton(DISMISS, FAILED, REASON)
     }
 
     @Test
-    fun enterOnTheFocusedCardDoesWhatATapDoes() = runComposeUiTest {
-        var card by mutableStateOf(runningCard())
-        setContent { Card(card) }
+    fun aScreenReaderHearsWhatHappenedToAnEntry() = runComposeUiTest {
+        show(runningCard(europe, africa))
 
-        listOf(runningCard(), completeCard(), failedCard()).forEach { shown ->
-            card = shown
-            waitForIdle()
-            onNode(hasClickAction() and hasText(TITLE)).requestFocus()
-            onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
-            waitForIdle()
-        }
+        val added = onNodeWithText("Europe").fetchSemanticsNode().config
+        assertEquals("Added", added[SemanticsProperties.StateDescription])
+        assertEquals("Open Europe", added[SemanticsActions.OnClick].label)
+        assertEquals(Role.Button, added[SemanticsProperties.Role])
+        assertNull(added.getOrNull(SemanticsProperties.ContentDescription), "the picture is silent")
 
-        assertEquals<List<SageAction>>(
-            listOf(ScanStatusAction.CardOpened, ScanStatusAction.CardDismissed, ScanStatusAction.CardDismissed),
-            sent,
+        val removed = onNodeWithText("Africa").fetchSemanticsNode().config
+        assertEquals("Removed", removed[SemanticsProperties.StateDescription])
+        assertNull(removed.getOrNull(SemanticsActions.OnClick))
+    }
+
+    @Test
+    fun theOnlyEntryOfAFinishedScanSaysWhatHappenedOnce() = runComposeUiTest {
+        show(completeCard(europe))
+        assertEquals(listOf("Europe"), onNodeWithText("Europe").fetchSemanticsNode().config.texts())
+
+        show(completeCard(europe.copy(caption = "Added with 12 maps")))
+        assertEquals(
+            listOf("Europe", "Added with 12 maps"),
+            onNodeWithText("Europe").fetchSemanticsNode().config.texts(),
         )
     }
 
+    /** A screen reader speaks a live region whenever it changes, and files change twice a second. */
     @Test
-    fun aScreenReaderHearsTheScanAndWhatATapDoes() = runComposeUiTest {
-        var card by mutableStateOf(runningCard())
-        setContent { Card(card) }
+    fun onlyTheTitleIsSpokenWhenItChanges() = runComposeUiTest {
+        listOf(runningCard(europe) to SCANNING, completeCard(europe) to COMPLETE, failedCard() to FAILED)
+            .forEach { (shown, title) ->
+                show(shown)
+                val live = onNode(isLiveRegion, useUnmergedTree = true).fetchSemanticsNode().config
+                assertEquals(LiveRegionMode.Polite, live[SemanticsProperties.LiveRegion])
+                assertEquals(listOf(title), live.texts())
+            }
+    }
 
-        val running = onNode(hasClickAction() and hasText(TITLE)).fetchSemanticsNode().config
-        assertEquals(OPEN, running[SemanticsActions.OnClick].label)
-        assertEquals(Role.Button, running[SemanticsProperties.Role])
-        assertEquals(listOf(TITLE, "Atlases", "europe.pdf"), running[SemanticsProperties.Text].map { it.text })
+    @Test
+    fun theTitleIsTheSameNodeWhenTheScanEnds() = runComposeUiTest {
+        show(runningCard(europe))
+        val running = onNode(isLiveRegion, useUnmergedTree = true).fetchSemanticsNode().id
 
-        card = completeCard()
+        show(completeCard(europe))
+
+        assertEquals(running, onNode(isLiveRegion, useUnmergedTree = true).fetchSemanticsNode().id)
+    }
+
+    @Test
+    fun aCardThatHasReachedNothingYetSaysOnlyItsTitle() = runComposeUiTest {
+        show(runningCard().copy(line = ScanCardLine.Reading(null, null)))
+
+        assertButton(OPEN, SCANNING)
+    }
+
+    private fun ComposeUiTest.show(next: ScanStatusCardListModel) {
+        card = next
+        if (!isHosted) setContent { ScanCard(card, actionSink = { sent += it }) }
+        isHosted = true
         waitForIdle()
-        // The counts are stops of their own, and a tap on one dismisses the card too.
-        listOf(TITLE, "Books found").forEach { text ->
-            assertEquals(DISMISS, onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.OnClick].label)
-        }
-        onNodeWithText("Books found").performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals<List<SageAction>>(listOf(ScanStatusAction.CardDismissed), sent)
-
-        card = failedCard()
-        waitForIdle()
-        val failed = onNode(hasClickAction()).fetchSemanticsNode().config
-        assertEquals(DISMISS, failed[SemanticsActions.OnClick].label)
-        assertEquals(listOf(TITLE, REASON), failed[SemanticsProperties.Text].map { it.text })
+        onNodeWithTag(CARD).assertIsDisplayed()
     }
 
-    @Test
-    fun entriesTakeMoreOfTheCardThanTheStatusBesideThem() = runComposeUiTest {
-        var width by mutableStateOf(PHONE_WIDTH)
-        setContent { Card(runningCard(), width) }
+    private var isHosted = false
 
-        // Half of the card inside its margins is 174 dp on the phone, and 284 dp at the card's widest.
-        assertTrue(widthOf("Europe") >= 220.dp, "${widthOf("Europe")} on a phone")
-        width = 600.dp
-        waitForIdle()
-        assertTrue(widthOf("Europe") >= 370.dp, "${widthOf("Europe")} on a tablet")
+    private fun ComposeUiTest.tapTitle(title: String) =
+        onAllNodes(hasText(title)).onFirst().performTouchInput { click() }
+
+    /** In the card's lower end corner, where a shelf of two leaves room. */
+    private fun ComposeUiTest.tapBesideTheEntries() =
+        onNodeWithTag(CARD).performTouchInput { click(percentOffset(x = 0.95f, y = 0.85f)) }
+
+    private fun ComposeUiTest.assertButton(label: String, vararg texts: String) {
+        val config = onNode(hasClickAction() and hasText(texts.first())).fetchSemanticsNode().config
+        assertEquals(label, config[SemanticsActions.OnClick].label)
+        assertEquals(Role.Button, config[SemanticsProperties.Role])
+        assertEquals(texts.toList(), config.texts())
+        assertTrue(SemanticsActions.ScrollBy !in config, "the shelf is not part of the button")
     }
 
-    @Test
-    fun theStatusKeepsHalfTheCardUntilThereIsAnEntry() = runComposeUiTest {
-        val noEntries = ScanStatusDetail.Rows(persistentListOf())
-        setContent { Card(runningCard().copy(currentFile = LONG_FILE, detail = noEntries, openAction = null)) }
+    private fun assertSent(vararg actions: SageAction) = assertEquals(actions.toList(), sent)
 
-        // Half of the card inside its margins, less the gap between the columns.
-        assertEquals(158f, widthOf(LONG_FILE).value, 1f)
-    }
-
-    @Test
-    fun theCountsOfAFinishedScanTakeHalfTheCard() = runComposeUiTest {
-        show(completeCard())
-
-        assertEquals(174f, widthOf("Books found").value, 1f)
-    }
-
-    private fun ComposeUiTest.widthOf(text: String): Dp = with(density) {
-        onNodeWithText(text).fetchSemanticsNode().boundsInRoot.width.toDp()
-    }
-
-    private fun ComposeUiTest.show(card: ScanStatusCardListModel) = setContent { Card(card) }
-
-    @Composable
-    private fun Card(card: ScanStatusCardListModel, width: Dp = PHONE_WIDTH) = LibraryTheme {
-        Box(Modifier.width(width)) {
-            card.Content(sink = { sent += it }, debug = false, mod = Modifier, pad = PaddingValues())
-        }
-    }
-
-    private fun runningCard() = card(ScanCardStatus.SCANNING, rows("Europe", ScanStatusAction.EntryClicked(9L)))
-        .copy(
-            currentFolder = "Atlases",
-            currentFile = "europe.pdf",
-            openAction = ScanStatusAction.CardOpened,
-            clickLabel = OPEN,
-        )
-
-    private fun completeCard() = card(ScanCardStatus.COMPLETE, rows("Books found", SageAction.Noop))
-        .copy(dismissAction = ScanStatusAction.CardDismissed, clickLabel = DISMISS)
-
-    private fun failedCard() = card(ScanCardStatus.FAILED, ScanStatusDetail.Error(REASON))
-        .copy(dismissAction = ScanStatusAction.CardDismissed, clickLabel = DISMISS)
-
-    private fun card(status: ScanCardStatus, detail: ScanStatusDetail) =
-        ScanStatusCardListModel(status = status, statusLabel = TITLE, currentFile = null, detail = detail)
-
-    private fun rows(label: String, action: SageAction) =
-        ScanStatusDetail.Rows(persistentListOf(LabelValueListModel(label, value = "1", clickAction = action)))
+    private fun SemanticsConfiguration.texts() = this[SemanticsProperties.Text].map { it.text }
 
     private companion object {
-        val PHONE_WIDTH = 380.dp
-        const val CARD = "ScanStatusCardListModel"
-        const val TITLE = "Library Scan"
-        const val REASON = "The scan failed."
-        const val LONG_FILE = "a-very-long-file-name-that-is-cut-off-whatever-the-width-of-the-card-it-is-on.pdf"
-        const val OPEN = "Open Scan status"
-        const val DISMISS = "Dismiss"
+        val isLiveRegion = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)
+        val europe = entry(9L, "Europe", newest = true)
+        val asia = entry(8L, "Asia", LibraryScanChangeKind.UPDATED)
+        val africa = entry(7L, "Africa", LibraryScanChangeKind.REMOVED)
     }
 }

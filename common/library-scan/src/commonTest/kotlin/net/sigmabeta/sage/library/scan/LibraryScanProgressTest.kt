@@ -165,6 +165,20 @@ class LibraryScanProgressTest {
         assertEquals(1, seen.size, "a quiet scan emits nothing new")
     }
 
+    @Test
+    fun a_collector_that_comes_late_hears_what_the_scan_changed_so_far() = progressTest { scanner, _ ->
+        scanner.pushEvent(LibraryScanEvent.Changed(1L, added("Europe")))
+        scanner.pushStatus(LibraryScanStatus.Complete(1L, elapsedSeconds = 9))
+        scanner.pushStatus(LibraryScanStatus.Scanning(scanId = 2L))
+        scanner.pushEvent(LibraryScanEvent.Changed(2L, added("Asia")))
+        scanner.pushEvent(LibraryScanEvent.Changed(2L, added("Africa")))
+
+        val late = mutableListOf<LibraryScanProgress>()
+        backgroundScope.launch { scanner.progress(refreshMillis = 0).toList(late) }
+
+        assertEquals(listOf("Asia", "Africa"), late.last().changes.map { it.name })
+    }
+
     private fun added(name: String) = LibraryScanChange(LibraryScanChangeKind.ADDED, name)
 
     private fun progressTest(block: suspend TestScope.(FakeLibraryScanner, List<LibraryScanProgress>) -> Unit) =
