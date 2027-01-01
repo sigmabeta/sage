@@ -95,25 +95,32 @@ fi
 NOISE='0.9%'
 
 GLOB='snapshots/images/.*\.png$'
+CHANGES_MARKER='# screenshot-changes: written by paparazzi-diff.sh'
 
 # Golden label patterns: device name, theme, variants, then WxH; theme and variants are optional.
 LABEL_RE='^(.+)_\((Light|Dark)\)((_\([^()]*\))*)_([0-9]+)x([0-9]+)$'
 LABEL_PLAIN_RE='^([^()]+)((_\([^()]*\))*)_([0-9]+)x([0-9]+)$'
 
-# validate_changes_dir <dir>: a non-empty folder may only be replaced when it carries our manifest.
+# validate_changes_dir <dir>: a non-empty folder may only be replaced when it carries our manifest,
+# or the marker comment in its .gitignore (an unfinished folder from this script).
 validate_changes_dir() {
-  local dir="$1" manifest="$1/manifest.json"
+  local dir="$1" manifest="$1/manifest.json" first=""
   [ -e "$dir" ] || return 0
   if [ ! -d "$dir" ]; then
     echo "error: --changes path is not a directory: $dir" >&2
     return 1
   fi
   [ -z "$(ls -A "$dir" 2>/dev/null)" ] && return 0
-  if [ ! -f "$manifest" ] ||
-     ! jq -e 'type == "object" and .format == "screenshot-changes"' "$manifest" >/dev/null 2>&1; then
-    echo "error: --changes directory is not empty and has no screenshot-changes manifest: $dir" >&2
-    return 1
+  if [ -f "$manifest" ] &&
+     jq -e 'type == "object" and .format == "screenshot-changes"' "$manifest" >/dev/null 2>&1; then
+    return 0
   fi
+  if [ -f "$dir/.gitignore" ]; then
+    IFS= read -r first < "$dir/.gitignore" || true
+    [ "$first" = "$CHANGES_MARKER" ] && return 0
+  fi
+  echo "error: --changes directory is not empty and has no screenshot-changes manifest: $dir" >&2
+  return 1
 }
 
 if [ -n "$CHANGES" ]; then
@@ -122,9 +129,9 @@ if [ -n "$CHANGES" ]; then
   if ! mkdir -p "$CHANGES"; then
     echo "error: failed to write $CHANGES" >&2; exit 1
   fi
-  # Hide the folder from git right away: an earlier changes folder inside the checkout must never
-  # look like new or modified goldens to the next run.
-  if ! printf '*\n' > "$CHANGES/.gitignore"; then
+  # Mark the folder as ours and hide it from git right away: an earlier changes folder inside the
+  # checkout must never look like new or modified goldens, and an unfinished folder is reusable.
+  if ! printf '%s\n*\n' "$CHANGES_MARKER" > "$CHANGES/.gitignore"; then
     echo "error: failed to write $CHANGES/.gitignore" >&2; exit 1
   fi
 fi

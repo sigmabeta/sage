@@ -385,6 +385,16 @@ assert_eq "wrong format folder: file untouched" "keep too" "$(cat "$REPO/build/w
 assert_eq "wrong format folder: manifest untouched" "not-screenshot-changes" \
   "$(jq -r .format "$REPO/build/wrongformat/manifest.json")"
 assert_eq "wrong format folder: recording not run" "" "$(cat "$GRADLE_LOG")"
+
+mkdir -p "$REPO/build/bareignore"
+printf '*\n' >"$REPO/build/bareignore/.gitignore"
+printf 'keep bare\n' >"$REPO/build/bareignore/keep.txt"
+run_repo --changes build/bareignore
+assert_rc "bare ignore folder: refused" 1
+assert_eq "bare ignore folder: keep untouched" "keep bare" "$(cat "$REPO/build/bareignore/keep.txt")"
+assert_eq "bare ignore folder: .gitignore untouched" "*" "$(cat "$REPO/build/bareignore/.gitignore")"
+assert_no_file "bare ignore folder: no manifest" "$REPO/build/bareignore/manifest.json"
+assert_eq "bare ignore folder: recording not run" "" "$(cat "$GRADLE_LOG")"
 assert_repo_clean "foreign folders"
 
 # ============================================================================
@@ -411,6 +421,10 @@ assert_contains "unresolvable baseline: says pointer" "$ERR" "pointer"
 assert_no_file "unresolvable baseline: no manifest" "$REPO/$CHANGES_REL/manifest.json"
 assert_no_file "unresolvable baseline: no before image" "$REPO/$CHANGES_REL/before/$G_EMPTY"
 assert_repo_clean "unresolvable baseline"
+: >"$RECORD_ACTIONS"
+run_repo --no-record --changes "$CHANGES_REL"
+assert_rc "unresolvable baseline: same folder reused exits 0" 0
+assert_file "unresolvable baseline: same folder reused writes manifest" "$REPO/$CHANGES_REL/manifest.json"
 
 # ============================================================================
 # LFS pointer baseline is resolved through git lfs smudge, byte-for-byte
@@ -632,7 +646,9 @@ cp "$TMP/exp_rev" "$REPO/$G_REV"
 ACTIONS
 run_repo --changes review-a
 assert_rc "review folder a: exits 0" 0
-assert_eq "review folder a: .gitignore holds *" "*" "$(cat "$REPO/review-a/.gitignore")"
+assert_eq "review folder a: .gitignore has marker and *" \
+  "$(printf '%s\n*' '# screenshot-changes: written by paparazzi-diff.sh')" \
+  "$(cat "$REPO/review-a/.gitignore")"
 assert_file "review folder a: manifest written" "$REPO/review-a/manifest.json"
 assert_same "review folder a: after image written" "$TMP/exp_rev" "$REPO/review-a/after/$G_REV"
 cp -R "$REPO/review-a" "$TMP/review-a-saved"
@@ -715,6 +731,10 @@ assert_contains "failed write: names the after file" "$ERR" "$REPO/review-fail/a
 assert_no_file "failed write: no manifest" "$REPO/review-fail/manifest.json"
 assert_no_file "failed write: no manifest temp" "$REPO/review-fail/.manifest.json.tmp"
 assert_repo_clean "failed write"
+: >"$RECORD_ACTIONS"
+run_repo --no-record --changes review-fail
+assert_rc "failed write: same folder reused exits 0" 0
+assert_file "failed write: same folder reused writes manifest" "$REPO/review-fail/manifest.json"
 
 # ============================================================================
 # item 4: a failed restore is reported and fails the run
@@ -761,6 +781,11 @@ ACTIONS
   assert_no_file "signal $sig: Gradle stopped before late write" "$REPO/$G_SIG.late"
   assert_no_file "signal $sig: no manifest" "$REPO/review-sig/manifest.json"
   assert_repo_clean "signal $sig"
+  : >"$RECORD_ACTIONS"
+  run_repo --changes review-sig
+  assert_rc "signal $sig: same folder reused exits 0" 0
+  assert_file "signal $sig: same folder reused writes manifest" "$REPO/review-sig/manifest.json"
+  assert_repo_clean "signal $sig reuse"
 done
 
 # ============================================================================

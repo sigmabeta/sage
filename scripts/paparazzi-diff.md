@@ -39,17 +39,21 @@ With `--changes <dir>` the folder is prepared before recording and written as fo
 
 ```
 <dir>/
-  .gitignore                    (holds `*`)
+  .gitignore                    (the marker comment, then `*`)
   manifest.json
   before/<golden's repo path>   (changed and removed goldens)
   after/<golden's repo path>    (changed and added goldens)
 ```
 
-- Before recording, `<dir>` is cleared. If it exists, is not empty and has no `manifest.json` whose
-  `format` is `screenshot-changes`, the script stops with an error and touches nothing. An empty folder is
-  fine; a folder from a previous run is replaced.
-- Right after creating the folder the script writes `<dir>/.gitignore` holding `*`, so a changes folder inside
-  the checkout is never seen by git as new or modified goldens.
+- Before recording, `<dir>` is cleared. If it exists and is not empty, it is accepted only when its
+  `manifest.json` has `format: screenshot-changes`, or when the first line of its `.gitignore` is exactly
+  `# screenshot-changes: written by paparazzi-diff.sh`. Any other `.gitignore` (such as a bare `*`) is
+  refused and left untouched. An empty folder is fine; a previous or unfinished folder from a run that was
+  interrupted, failed or left without a manifest is replaced by the next run.
+- Right after creating the folder the script writes `<dir>/.gitignore`: the comment line
+  `# screenshot-changes: written by paparazzi-diff.sh` followed by `*`. The comment marks the folder as
+  this script's even before `manifest.json` exists, and `*` keeps git from seeing its files as new or
+  modified goldens.
 - Images are byte-for-byte copies: `before` is `HEAD`'s blob after `git lfs smudge`, `after` is the file the
   record task wrote. They are not resized or re-encoded.
 - `manifest.json` is written to a temporary file in the folder and moved into place last, so a folder without
