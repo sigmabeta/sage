@@ -272,6 +272,20 @@ VERIFY__MAX_MSG=160
 VERIFY__MAX_LOG_LINES=10
 VERIFY__MAX_LOG_ERRORS=3
 
+# verify__start_marker <marker>: create <marker>, then wait until a file written now counts as newer
+# (`find -newer`). Linux stamps files with a clock that ticks every few milliseconds, so a report
+# written straight after the marker could otherwise get the same time and be missed. Reports from
+# before the marker are still not newer. Gives up after 1000 tries, in case the clock was set back.
+verify__start_marker() {
+  local marker="$1" probe="$1.probe" tries=0
+  : >"$marker"
+  while [ "$tries" -lt 1000 ]; do
+    : >"$probe"
+    [ -z "$(find "$probe" -newer "$marker")" ] || break
+    tries=$((tries + 1))
+  done
+}
+
 # verify__xml_failures <marker>: one line per failing test in the JUnit XML written after <marker>
 # (module, class, test name, first line of the failure message), capped at VERIFY__MAX_TESTS. When
 # capped, the last line says how many were left out. "OVERALL:" loses its colon, so that only the
@@ -594,7 +608,7 @@ verify_main() {
     if [ "$kind" = gradle ]; then label="$VERIFY_GRADLE $cmd"; else label="$cmd"; fi
     printf '%s──▶ %-16s%s %s\n' "$B" "$name" "$Z" "$label"
     marker="$out_abs/.verify-step-start"
-    : >"$marker"
+    verify__start_marker "$marker"
     start=$SECONDS
     case "$kind" in
       gradle)
@@ -634,7 +648,7 @@ verify_main() {
       overall=1
     fi
     result_details+=("$detail")
-    rm -f -- "$marker"
+    rm -f -- "$marker" "$marker.probe"
   done
 
   # ---- collate artifacts
