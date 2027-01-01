@@ -91,12 +91,14 @@ class LceOfTest {
     }
 
     @Test
-    fun `an Error such as AssertionError propagates because only Exceptions are caught`() = runTest {
+    fun `an Error such as AssertionError becomes Error with the operation and cause`() = runTest {
         val failure = AssertionError("invariant")
 
-        val thrown = assertFailsWith<AssertionError> { lceOf<Int>(OPERATION) { throw failure } }
+        val result = lceOf<Int>(OPERATION) { throw failure }
 
-        assertSame(failure, thrown)
+        val error = assertIs<LCE.Error>(result)
+        assertEquals(OPERATION, error.operationName)
+        assertSame(failure, error.error)
     }
 
     private companion object {

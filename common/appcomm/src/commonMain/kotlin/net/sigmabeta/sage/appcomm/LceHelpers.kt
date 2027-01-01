@@ -40,16 +40,16 @@ fun <T> Flow<T>.asLce(operation: String): Flow<LCE<T>> = flow {
  * Runs [block] and reports its outcome: [LCE.Content] with the result, or [LCE.Error] with
  * [operation] and the cause when it throws.
  *
- * Only [Exception]s are reported; an [Error] such as `AssertionError` or `OutOfMemoryError`
- * propagates. Cancellation is never reported: a [CancellationException] is rethrown, except a
- * [TimeoutCancellationException] from a `withTimeout` inside [block] while the caller is still
- * active, which is the operation timing out and is reported as [LCE.Error].
+ * Every non-cancellation [Throwable] is reported, [Error]s included: a browser's failed connection
+ * is an [Error], not an [Exception]. Cancellation is never reported: a [CancellationException] is
+ * rethrown, except a [TimeoutCancellationException] from a `withTimeout` inside [block] while the
+ * caller is still active, which is the operation timing out and is reported as [LCE.Error].
  */
 @Suppress("TooGenericExceptionCaught")
 suspend fun <T> lceOf(operation: String, block: suspend () -> T): LCE<T> =
     try {
         LCE.Content(block())
-    } catch (error: Exception) {
+    } catch (error: Throwable) {
         rethrowIfCancelled(error)
         LCE.Error(operation, error)
     }
