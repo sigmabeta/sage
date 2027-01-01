@@ -167,6 +167,15 @@ class SageTabShellSharedListPaneTest {
     }
 
     @Test
+    fun `the same pane key slides at MEDIUM`() = runComposeUiTest {
+        assertSlides(
+            SharedPaneScreen("root", "pane"),
+            SharedPaneScreen("detail", "pane"),
+            WidthClass.MEDIUM,
+        )
+    }
+
+    @Test
     fun `browser Back and Forward between equal pane keys do not slide at EXPANDED`() = runComposeUiTest {
         val root = SharedPaneScreen("root", "pane")
         val detail = SharedPaneScreen("detail", "pane")
