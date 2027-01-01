@@ -173,7 +173,10 @@ private fun LoadingImageTextRow(seed: Long, modifier: Modifier, padding: Padding
     }
 }
 
-/** A pill over a line of [style] sized by [baselineModifier], so the row keeps its height. */
+/**
+ * A pill centred on the text line of [style], with [baselineModifier] around both, so the pill sits
+ * on the text and the row keeps its height.
+ */
 @Composable
 private fun LoadingPillInLine(
     style: TextStyle,
@@ -184,16 +187,16 @@ private fun LoadingPillInLine(
 ) {
     Box(
         contentAlignment = Alignment.CenterStart,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(baselineModifier),
     ) {
         Text(
             text = " ",
             style = style,
             color = Color.Transparent,
             maxLines = 1,
-            modifier = Modifier
-                .clearAndSetSemantics { }
-                .then(baselineModifier),
+            modifier = Modifier.clearAndSetSemantics { },
         )
         ElevatedPill(modifier = Modifier.height(pillHeight).fillMaxWidth(widthFraction)) {
             Flasher(startDelay = startDelay)
