@@ -11,7 +11,7 @@ Compose-free on purpose, so `commonTest` also runs under Node in CI. Every decis
 | File | What it is |
 | --- | --- |
 | `BrowserHistory.kt` | The seam: `location`, `initialSearch`, `readState`, `push`, `replace`, `back`, `onPopState`. |
-| `BrowserNavigation.kt` | The contract between a shell and its host: `BrowserNavigation<R>` (`onShellReady`, `onRouteChanged`, `onBackRequested`, `onShellDisposed`) and `ShellNavigation<R>` (`navigateTo`, `isExternalNavigationPending`). |
+| `BrowserNavigation.kt` | The contract between a shell and its host: `BrowserNavigation<R>` (`depth`, `onShellReady`, `onRouteChanged`, `onBackRequested`, `onShellDisposed`) and `ShellNavigation<R>` (`navigateTo`, `isExternalNavigationPending`). |
 | `BrowserHistoryBridge.kt` | `BrowserHistoryBridge<R>`: the bridge. The app supplies `encode: (R) -> String?`, `decode: (String) -> R?`, a `fallback` route and a `stateTag`. |
 | `QueryParameter.kt` | `preserveQueryParameter(name, search)`: a URL decoration that keeps a query parameter the page was opened with on every URL the bridge writes. |
 | `EscapeKey.kt` | `isBackKey(KeyPress)`: Escape, unless an `input` or `textarea` is its target or it is a repeat. |
@@ -51,6 +51,14 @@ navigation, `false` for an in-app pop).
   entries behind it. An entry without the tag (another script's, or a bare number written by an older
   page) is foreign: depth 0, so `history.back()` is never used to leave the app. Reading such an entry
   on load rewrites it as tagged, so a reload recovers.
+- **Depth for a wrapper.** `BrowserNavigation.depth` is the current entry's n, so a class that wraps the bridge need
+  not guess from addresses which way `popstate` went. Read `inner.depth` inside the `navigateTo` the bridge calls:
+  lower than the last one is Back, higher is Forward, also for a jump and between entries of one address. Before
+  `inner.onShellReady(…)` it is the loaded entry's, also after a reload. Compare it before and after
+  `inner.onRouteChanged(…)` to see whether that added an entry. What a wrapper remembers about entries can be kept
+  by depth; after a reload the ones behind exist but are unknown to it. Another script's entry is 0, like the
+  app's first. The default is 0, for a host without history entries; a wrapper overrides it with `inner.depth` if
+  something reads it there.
 - **Back** returns true (and calls `history.back()`) only when depth is above 0.
 - **Ready.** Reports before `onShellReady` finishes, after `onShellDisposed`, while the bridge applies
   a `popstate`, and while `isExternalNavigationPending` is true are ignored.

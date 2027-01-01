@@ -15,7 +15,8 @@ package net.sigmabeta.sage.webshell
  *   and the resulting `popstate` applies the route. Otherwise it returns false and the shell pops itself.
  * - **Depth:** each entry the bridge writes is tagged `{[stateTag]: true, depth: n}`, n being the number
  *   of app entries behind it. An entry without the tag (another script's, or a bare value from an older
- *   page) is foreign and counts as depth 0, so Back never walks out of the app.
+ *   page) is foreign and counts as depth 0, so Back never walks out of the app. A wrapper reads the current
+ *   entry's from [depth].
  * - **External navigation:** reports are ignored while [ShellNavigation.isExternalNavigationPending].
  * - **Decode throwing** is treated as an undecodable URL, never as a crash of the page.
  *
@@ -33,7 +34,10 @@ class BrowserHistoryBridge<R : Any>(
     private var shell: ShellNavigation<R>? = null
 
     /** How many app entries are behind the current one. 0 means there is no in-app Back target. */
-    private var depth: Int = 0
+    private var currentDepth: Int = 0
+
+    /** Read from the entry itself, so it is right before the shell is ready and on another script's entry. */
+    override val depth: Int get() = readDepth()
 
     /** True while a popstate (or the initial URL) is being applied; suppresses write-backs. */
     private var applying: Boolean = false
@@ -47,7 +51,7 @@ class BrowserHistoryBridge<R : Any>(
 
     override fun onShellReady(shell: ShellNavigation<R>) {
         this.shell = shell
-        depth = readDepth()
+        currentDepth = readDepth()
         val route = decodeLocation() ?: fallback
         apply(shell, route)
         replaceCurrent(route)
@@ -67,13 +71,13 @@ class BrowserHistoryBridge<R : Any>(
     private fun pushRoute(route: R) {
         val url = encodeOrNull(route)
         if (url != null && !isCurrentLocation(url)) {
-            depth += 1
-            history.push(state(depth), decorate(url))
+            currentDepth += 1
+            history.push(state(currentDepth), decorate(url))
         }
     }
 
     override fun onBackRequested(): Boolean {
-        if (shell == null || depth <= 0) return false
+        if (shell == null || currentDepth <= 0) return false
         history.back()
         return true
     }
@@ -85,7 +89,7 @@ class BrowserHistoryBridge<R : Any>(
 
     private fun onPopState() {
         val shell = shell ?: return
-        depth = readDepth()
+        currentDepth = readDepth()
         val decoded = decodeLocation()
         val route = decoded ?: fallback
         apply(shell, route)
@@ -119,7 +123,7 @@ class BrowserHistoryBridge<R : Any>(
 
     private fun replaceCurrent(route: R) {
         val url = encodeOrNull(route) ?: return
-        history.replace(state(depth), decorate(url))
+        history.replace(state(currentDepth), decorate(url))
     }
 
     private fun isCurrentLocation(url: String): Boolean {
