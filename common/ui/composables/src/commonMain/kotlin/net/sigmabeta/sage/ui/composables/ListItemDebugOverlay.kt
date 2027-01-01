@@ -31,7 +31,6 @@ internal val LIST_ITEM_DEBUG_OVERLAY_NAMES: List<String> = listOf(
     "HeroImage",
     "HorizontalScroller",
     "IconNameCaptionListItem",
-    "IconNameListItem",
     "IconNameValueListItem",
     "ImageNameCaptionListItem",
     "ImageNameListItem",

@@ -3,17 +3,22 @@ package net.sigmabeta.sage.ui.composables
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -21,12 +26,16 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -151,6 +160,23 @@ class IconNameValueListItemUiTest {
         val row = rowBounds(1L)
         assertEquals(52f * pxPerDp, row.height, 1.5f, "row height")
         assertEquals(ROW_WIDTH_DP * pxPerDp, row.width, 1.5f, "row fills the list width")
+    }
+
+    @Test
+    fun `without a value the name runs from 12 dp after the glyph to the end margin`() = runComposeUiTest {
+        show(
+            IconNameValueListModel(
+                dataId = 1L,
+                name = "Build server",
+                leading = RowGlyph.Registry(Icon.Computer),
+            ),
+        )
+        val pxPerDp = density.density
+        val glyph = onNodeWithTag(ROW_GLYPH_REGISTRY_TAG, useUnmergedTree = true).fetchSemanticsNode()
+        val name = boundsOfText("Build server")
+        assertEquals((ROW_EDGE_DP + 4f) * pxPerDp, glyph.positionInRoot.x, 1.5f, "glyph start")
+        assertEquals((ROW_EDGE_DP + 4f + 24f + 12f) * pxPerDp, name.left, 1.5f, "name start")
+        assertEquals((ROW_WIDTH_DP - ROW_EDGE_DP) * pxPerDp, name.right, 1.5f, "name end")
     }
 
     @Test
@@ -392,5 +418,58 @@ class IconNameValueListItemUiTest {
             abs(row.center.y - icon.center.y) <= 1.5f,
             "value icon stays vertically centred",
         )
+    }
+
+    @Test
+    fun `a row without value text can sit in a parent that asks for its intrinsic size`() = runComposeUiTest {
+        val row = IconNameValueListModel(
+            dataId = 1L,
+            name = "Build server",
+            leading = RowGlyph.Registry(Icon.Computer),
+            clickAction = OpenRow,
+        )
+        models = listOf(row, row.copy(valueIcon = ValueIcon(Icon.Tag, StatusTone.POSITIVE, "Available")))
+        setContent {
+            TestTheme {
+                Column(Modifier.width(IntrinsicSize.Max)) {
+                    models.forEachIndexed { index, model ->
+                        Box(Modifier.height(IntrinsicSize.Min).testTag("intrinsic-$index")) {
+                            model.Content(ActionSink { }, false, Modifier, rowPadding)
+                        }
+                    }
+                }
+            }
+        }
+        models.indices.forEach { index ->
+            val bounds = onNodeWithTag("intrinsic-$index").fetchSemanticsNode().boundsInRoot
+            assertEquals(52f * density.density, bounds.height, 1.5f, "height of row $index")
+        }
+        assertTrue(boundsOfFirstName().width > 0f, "the name has room")
+    }
+
+    private fun ComposeUiTest.boundsOfFirstName() =
+        onAllNodesWithText("Build server", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+
+    @Test
+    fun `a row keeps the focus when its value arrives`() = runComposeUiTest {
+        val row = IconNameValueListModel(
+            dataId = 1L,
+            name = "Build server",
+            leading = RowGlyph.Registry(Icon.Computer),
+            clickAction = OpenRow,
+        )
+        models = listOf(row)
+        setContent {
+            // A device starts in touch mode, where a row does not take focus.
+            val inputModes = LocalInputModeManager.current
+            SideEffect { inputModes.requestInputMode(InputMode.Keyboard) }
+            TestTheme { models.single().Content(ActionSink { }, false, Modifier, rowPadding) }
+        }
+        waitForIdle()
+        onNodeWithTag("IconNameValueListModel").requestFocus().assertIsFocused()
+
+        models = listOf(row.copy(value = "Ready"))
+        waitForIdle()
+        onNodeWithTag("IconNameValueListModel").assertIsFocused()
     }
 }

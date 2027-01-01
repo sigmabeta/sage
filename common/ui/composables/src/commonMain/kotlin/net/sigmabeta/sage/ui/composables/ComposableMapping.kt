@@ -23,7 +23,6 @@ import net.sigmabeta.sage.components.FormMessageListModel
 import net.sigmabeta.sage.components.HeroImageListModel
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.IconNameCaptionListModel
-import net.sigmabeta.sage.components.IconNameListModel
 import net.sigmabeta.sage.components.IconNameValueListModel
 import net.sigmabeta.sage.components.ImageCardListModel
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
@@ -121,8 +120,6 @@ private fun ListModel.BuiltInContent(sink: ActionSink, debug: Boolean, mod: Modi
         is HorizontalScrollerListModel -> HorizontalScroller(model = this, actionSink = sink, showDebug = debug, modifier = mod, padding = pad)
 
         is IconNameCaptionListModel -> IconNameCaptionListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
-
-        is IconNameListModel -> IconNameListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 
         is IconNameValueListModel -> IconNameValueListItem(model = this, actionSink = sink, modifier = mod, padding = pad)
 

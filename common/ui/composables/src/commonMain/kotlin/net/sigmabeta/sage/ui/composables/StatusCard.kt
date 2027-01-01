@@ -20,7 +20,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,13 +58,6 @@ fun StatusCard(
     val shape = RoundedCornerShape(style.wideItemCornerRadius)
     val glyphColor = rememberUpdatedState(MaterialTheme.colorScheme.onSurface)
 
-    val clickAction = model.clickAction
-    val cardSemantics = if (clickAction is SageAction.Noop) {
-        Modifier.semantics(mergeDescendants = true) { }
-    } else {
-        Modifier.clickable(role = Role.Button) { actionSink.sendAction(clickAction) }
-    }
-
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
@@ -77,7 +69,9 @@ fun StatusCard(
             .shadow(elevation = style.cardElevation, shape = shape)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .then(cardSemantics)
+            .clickTarget(model.clickAction) {
+                clickable(role = Role.Button) { actionSink.sendAction(model.clickAction) }
+            }
             .padding(horizontal = CARD_HORIZONTAL_PADDING, vertical = CARD_VERTICAL_HALF_PADDING),
     ) {
         LeadingGlyph(
