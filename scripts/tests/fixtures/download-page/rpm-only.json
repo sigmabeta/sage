@@ -1,0 +1,15 @@
+{
+  "tag_name": "rpm-only",
+  "name": "rpm-only",
+  "prerelease": false,
+  "assets": [
+    {
+      "name": "example-app-2.0.3-universal.apk",
+      "browser_download_url": "https://github.com/owner/name/releases/download/rpm-only/example-app-2.0.3-universal.apk"
+    },
+    {
+      "name": "example-app-2.0.3-x86_64.rpm",
+      "browser_download_url": "https://github.com/owner/name/releases/download/rpm-only/example-app-2.0.3-x86_64.rpm"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "tag_name": "universal-only",
+  "name": "universal-only",
+  "prerelease": false,
+  "assets": [
+    {
+      "name": "example-app-2.0.1-universal.apk",
+      "browser_download_url": "https://github.com/owner/name/releases/download/universal-only/example-app-2.0.1-universal.apk"
+    }
+  ]
+}
