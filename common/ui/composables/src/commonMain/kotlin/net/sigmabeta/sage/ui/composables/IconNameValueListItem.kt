@@ -1,7 +1,5 @@
 package net.sigmabeta.sage.ui.composables
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,9 +13,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -25,10 +20,7 @@ import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.IconNameValueListModel
 import net.sigmabeta.sage.ui.composables.subs.TintedText
-import net.sigmabeta.sage.ui.composables.subs.rowSelected
-import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
-import net.sigmabeta.sage.ui.composables.utils.outerFocusPadding
 
 /**
  * Renderer for an [IconNameValueListModel]: a 24 dp leading glyph, a one-line name and an optional
@@ -47,40 +39,19 @@ fun IconNameValueListItem(
     modifier: Modifier,
     padding: PaddingValues,
 ) {
-    val primaryColor = animateColorAsState(
-        targetValue = if (model.active) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onBackground
-        },
-        label = "IconNameValueListItem.primaryColor",
-    )
-    val valueColor = animateColorAsState(
-        targetValue = if (model.active) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onTertiaryContainer
-        },
-        label = "IconNameValueListItem.valueColor",
-    )
-    // Snapped, not animated: animating FontWeight re-measures the text every frame.
-    val fontWeight = if (model.active) FontWeight.Bold else null
-    val clickAction = model.clickAction
-    val rowSemantics = if (clickAction is SageAction.Noop) {
-        Modifier.semantics(mergeDescendants = true) { }
-    } else {
-        Modifier.clickable { actionSink.sendAction(clickAction) }
-    }
+    val textColor = rowTextColor(model.active)
+    val valueColor = rowValueColor(model.active)
+    val fontWeight = rowFontWeight(model.active)
 
     BoxWithConstraints(
-        modifier = modifier
-            .listItemDebugOverlay("IconNameValueListItem")
-            .outerFocusPadding(padding)
-            .fillMaxWidth()
-            .wrapContentHeight()
-            .clip(FocusAreaShape)
-            .then(rowSemantics)
-            .rowSelected(model.active),
+        modifier = modifier.nameRowFrame(
+            listItemName = "IconNameValueListItem",
+            clickAction = model.clickAction,
+            actionSink = actionSink,
+            selected = model.active,
+            padding = padding,
+            inertWhenNoop = true,
+        ),
     ) {
         val maxValueWidth = maxWidth * ROW_VALUE_MAX_WIDTH_FRACTION
         Row(
@@ -92,27 +63,27 @@ fun IconNameValueListItem(
         ) {
             LeadingGlyph(
                 glyph = model.leading,
-                color = primaryColor,
+                color = textColor,
                 active = model.active,
                 modifier = Modifier
                     .align(Alignment.CenterVertically)
                     .padding(start = 4.dp)
-                    .padding(vertical = 12.dp),
+                    .padding(vertical = ACTION_ICON_VERTICAL_PADDING),
             )
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(ACTION_ICON_LABEL_SPACING))
 
             TintedText(
                 text = model.name,
                 style = MaterialTheme.typography.bodyMedium,
-                color = primaryColor,
+                color = textColor,
                 fontWeight = fontWeight,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
                     .align(Alignment.CenterVertically)
-                    .padding(vertical = 16.dp),
+                    .padding(vertical = ROW_TEXT_VERTICAL_PADDING),
             )
 
             if (model.value.isNotEmpty()) {

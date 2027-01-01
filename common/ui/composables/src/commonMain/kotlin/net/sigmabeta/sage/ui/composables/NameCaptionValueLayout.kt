@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private val NAME_CAPTION_SPACING = 4.dp
 private val MAIN_TO_TRAILING_SPACING = 8.dp
 
 /**

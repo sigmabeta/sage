@@ -34,8 +34,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.shape
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -46,7 +44,6 @@ import net.sigmabeta.sage.ui.composables.subs.CrossfadeImage
 import net.sigmabeta.sage.ui.composables.subs.ElevatedPill
 import net.sigmabeta.sage.ui.composables.subs.ElevatedRoundRect
 import net.sigmabeta.sage.ui.composables.subs.Flasher
-import net.sigmabeta.sage.ui.composables.subs.TintedText
 import net.sigmabeta.sage.ui.composables.subs.rowSelected
 import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
@@ -65,7 +62,6 @@ private val ACTIVE_PAGE_ELEVATION = 8.dp
 /** Above and below the page: the room its shadow falls in. */
 private val PAGE_VERTICAL_PADDING = 8.dp
 private val PAGE_TEXT_SPACING = 12.dp
-private val NAME_CAPTION_SPACING = 4.dp
 
 private val LOADING_CAPTION_PILL_HEIGHT = 10.dp
 private const val LOADING_PILL_MIN_PERCENT = 30
@@ -208,33 +204,10 @@ private fun PageThumbnail(model: ImageNameCaptionListModel, modifier: Modifier) 
 
 @Composable
 private fun PageRowTexts(model: ImageNameCaptionListModel) {
-    val textColor = animateColorAsState(
-        targetValue = if (model.active) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onBackground
-        },
-        label = "PageNameCaptionListItem.textColor",
-    )
-    TintedText(
-        text = model.name,
-        style = MaterialTheme.typography.titleMedium,
-        color = textColor,
-        // Snapped, not animated: animating FontWeight re-measures the text every frame.
-        fontWeight = if (model.active) FontWeight.Bold else null,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    val textColor = rowTextColor(model.active)
+    RowNameText(model.name, textColor, model.active)
     Spacer(modifier = Modifier.height(NAME_CAPTION_SPACING))
-    TintedText(
-        text = model.caption,
-        style = MaterialTheme.typography.bodySmall,
-        color = textColor,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    RowCaptionText(model.caption, textColor)
 }
 
 /** A pill in the space a line of [style] takes, so the placeholder is as tall as the row at any text size. */
