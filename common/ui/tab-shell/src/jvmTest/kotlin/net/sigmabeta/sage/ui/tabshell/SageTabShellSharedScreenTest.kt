@@ -86,7 +86,7 @@ class SageTabShellSharedScreenTest {
         )
 
     private class Harness {
-        val tabs = listOf(SharedTab("a", "Tab A"), SharedTab("b", "Tab B"))
+        val tabs = listOf(SharedTab("a", "TabA"), SharedTab("b", "TabB"))
 
         /** By tab key: every copy of the shared screen in composition right now. */
         val shown = mutableMapOf<String, Shown>()

@@ -62,7 +62,7 @@ abstract class ServiceClickSpec {
 
     private inner class TestTab(key: String) :
         ShellTab(
-            navItem = ShellNavItem(key = key, label = "Tab $key", icon = { Box(Modifier.size(24.dp)) }),
+            navItem = ShellNavItem(key = key, label = "Tab$key", icon = { Box(Modifier.size(24.dp)) }),
             root = ControlsScreen(key),
         )
 

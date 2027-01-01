@@ -123,9 +123,9 @@ private class BrowserTab(key: String, label: String, root: Screen) :
     )
 
 private val browserTabs = listOf(
-    BrowserTab("a", "Tab A", BrowserARoot),
-    BrowserTab("b", "Tab B", BrowserBRoot),
-    BrowserTab("c", "Tab C", BrowserCRoot),
+    BrowserTab("a", "TabA", BrowserARoot),
+    BrowserTab("b", "TabB", BrowserBRoot),
+    BrowserTab("c", "TabC", BrowserCRoot),
 )
 
 private val browserScreens: Map<String, () -> Screen> = mapOf(
@@ -310,7 +310,7 @@ class SageTabShellBrowserTest {
         runComposeUiTest {
             val harness = setupBrowser("/b/deep?from=share")
             onNodeWithText("B deep").assertIsDisplayed()
-            navItem("Tab B").assertIsDisplayed()
+            navItem("TabB").assertIsDisplayed()
 
             assertEquals(listOf("/b/deep"), harness.history.entries.map { it.url })
             assertEquals(0, harness.history.pushes)
@@ -324,7 +324,7 @@ class SageTabShellBrowserTest {
             val harness = setupBrowser("/a")
             assertEquals(listOf("/a"), harness.history.entries.map { it.url })
 
-            navItem("Tab B").performClick()
+            navItem("TabB").performClick()
             settle()
             assertEquals(listOf("/a", "/b"), harness.history.entries.map { it.url })
 
@@ -347,7 +347,7 @@ class SageTabShellBrowserTest {
             assertNotNull(harness.navigator)
             onNodeWithText("B deep").assertIsDisplayed()
 
-            navItem("Tab A").performClick()
+            navItem("TabA").performClick()
             settle()
             assertEquals(listOf("/b/deep", "/a"), harness.history.entries.map { it.url })
             assertEquals(1, harness.history.pushes)
@@ -382,7 +382,7 @@ class SageTabShellBrowserTest {
     fun `in-app Back with an entry behind asks the browser to go back and its popstate moves the shell`() =
         runComposeUiTest {
             val harness = setupBrowser("/a")
-            navItem("Tab B").performClick()
+            navItem("TabB").performClick()
             settle()
             runOnIdle { harness.navigator!!.push(BrowserDetail()) }
             settle()
@@ -409,9 +409,9 @@ class SageTabShellBrowserTest {
     @Test
     fun `popstate to another tab's URL moves the shell and Forward returns`() = runComposeUiTest {
         val harness = setupBrowser("/a")
-        navItem("Tab B").performClick()
+        navItem("TabB").performClick()
         settle()
-        navItem("Tab C").performClick()
+        navItem("TabC").performClick()
         settle()
         assertEquals(listOf("/a", "/b", "/c"), harness.history.entries.map { it.url })
         onNodeWithText("C root").assertIsDisplayed()
@@ -456,7 +456,7 @@ class SageTabShellBrowserTest {
         assertEquals(listOf("/b"), harness.history.entries.map { it.url })
 
         // The shell still reports its routes after the changes.
-        navItem("Tab C").performClick()
+        navItem("TabC").performClick()
         settle()
         assertEquals(listOf("/b", "/c"), harness.history.entries.map { it.url })
     }
@@ -482,7 +482,7 @@ class SageTabShellBrowserTest {
         onNodeWithText("C root").assertIsDisplayed()
         assertEquals(listOf("/a", "/c"), harness.history.entries.map { it.url })
 
-        navItem("Tab B").performClick()
+        navItem("TabB").performClick()
         settle()
         onNodeWithText("B root").assertIsDisplayed()
         onNodeWithText("B detail").assertDoesNotExist()
@@ -493,7 +493,7 @@ class SageTabShellBrowserTest {
     fun `popstate to a screen already in the stack pops back to that same instance`() =
         runComposeUiTest {
             val harness = setupBrowser("/a")
-            navItem("Tab B").performClick()
+            navItem("TabB").performClick()
             settle()
             val detail = BrowserDetail()
             runOnIdle { harness.navigator!!.push(detail) }
@@ -550,9 +550,9 @@ class SageTabShellBrowserTest {
     @Test
     fun `popstate to an entry whose tab is gone opens the start tab and rewrites the entry`() = runComposeUiTest {
         val harness = setupBrowser("/a")
-        navItem("Tab B").performClick()
+        navItem("TabB").performClick()
         settle()
-        navItem("Tab C").performClick()
+        navItem("TabC").performClick()
         settle()
         runOnIdle { harness.tabs.value = browserTabs.filterNot { it.key == "b" } }
         settle()
@@ -565,7 +565,7 @@ class SageTabShellBrowserTest {
         assertEquals(1, harness.history.index)
 
         // The next navigation is an entry of its own again.
-        navItem("Tab C").performClick()
+        navItem("TabC").performClick()
         settle()
         assertEquals(listOf("/a", "/a", "/c"), harness.history.entries.map { it.url })
         assertEquals(3, harness.history.pushes)
@@ -575,9 +575,9 @@ class SageTabShellBrowserTest {
     fun `popstate to a gone tab's entry while the start tab shows a pushed screen returns to its root`() =
         runComposeUiTest {
             val harness = setupBrowser("/a")
-            navItem("Tab B").performClick()
+            navItem("TabB").performClick()
             settle()
-            navItem("Tab A").performClick()
+            navItem("TabA").performClick()
             settle()
             runOnIdle { harness.navigator!!.push(BrowserDeep) }
             settle()
@@ -594,9 +594,9 @@ class SageTabShellBrowserTest {
     @Test
     fun `popstate to a gone tab's entry from the start tab's root only rewrites the entry`() = runComposeUiTest {
         val harness = setupBrowser("/a")
-        navItem("Tab B").performClick()
+        navItem("TabB").performClick()
         settle()
-        navItem("Tab A").performClick()
+        navItem("TabA").performClick()
         settle()
         runOnIdle { harness.tabs.value = browserTabs.filterNot { it.key == "b" } }
         settle()

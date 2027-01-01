@@ -19,7 +19,10 @@ navigation-library shell on top of it.
 - **`Modifier.underShellBars()` / `shellBarInsets()`**: lays something out over the whole window, under the
   bars, and says what the bars cover of it. See [Content under the bars](#content-under-the-bars).
 - **`ShellNavItem` / `ShellNavPlacement`**: one destination's key, label, icon, optional badge and
-  placement. `Both` shows in the rail and bottom bar; `RailOnly` shows only in the rail.
+  placement. `Both` shows in the rail and bottom bar; `RailOnly` shows only in the rail. A label that
+  is drawn must be one word of at most 10 characters or the scaffold throws; a screen's own title may
+  be longer. With five items on a 360 dp wide phone, some 9-letter labels already wrap, so keep them
+  shorter there.
 - **`ShellChrome`**: visibility of the top bar, navigation bar and bottom overlay.
 - **`TopBarCollapse`**: `Always` attaches `Modifier.topBarNestedScroll(topBarScroll)` on every
   window; `ShortWindowsOnly(maxHeight = 480.dp)` attaches it only when the window is shorter than

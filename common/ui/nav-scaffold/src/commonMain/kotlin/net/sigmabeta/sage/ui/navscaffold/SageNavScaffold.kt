@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.composables.LocalAnimationScale
@@ -60,6 +61,12 @@ const val NAV_RAIL_TAG = "sage-nav-rail"
 
 /** Test tag on the bottom navigation bar this scaffold draws on compact windows. */
 const val NAV_BAR_TAG = "sage-nav-bar"
+
+/**
+ * Horizontal padding on each side of a rail label: 3 dp keeps a 9-letter label within the rail's
+ * 80 dp minimum width.
+ */
+internal val RAIL_LABEL_HORIZONTAL_PADDING = 3.dp
 
 /**
  * Shared app chrome: a rail or bottom bar, a top-bar slot, a snackbar host and the content area.
@@ -218,11 +225,16 @@ private fun ShellRail(
         windowInsets = steadyBarInsets().only(railInsetSides),
     ) {
         navItemsFor(NavLayout.Rail, navItems).forEach { item ->
+            requireValidNavLabel(item)
             NavigationRailItem(
                 selected = isNavItemSelected(item, selectedKey, NavLayout.Rail),
                 onClick = { onSelect(item.key) },
                 icon = { NavIcon(item) },
-                label = { Text(item.label) },
+                label = {
+                    Box(Modifier.padding(horizontal = RAIL_LABEL_HORIZONTAL_PADDING)) {
+                        Text(item.label)
+                    }
+                },
             )
         }
     }
@@ -240,6 +252,7 @@ private fun ShellBottomBar(
         windowInsets = steadyBarInsets().only(bottomBarInsetSides),
     ) {
         navItemsFor(NavLayout.BottomBar, navItems).forEach { item ->
+            requireValidNavLabel(item)
             NavigationBarItem(
                 selected = isNavItemSelected(item, selectedKey, NavLayout.BottomBar),
                 onClick = { onSelect(item.key) },
