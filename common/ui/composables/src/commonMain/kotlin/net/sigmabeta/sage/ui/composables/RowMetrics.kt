@@ -18,6 +18,7 @@ internal val ACTION_ICON_LABEL_SPACING = 12.dp
 internal val ROW_TEXT_VERTICAL_PADDING = 16.dp
 internal val FORM_ROW_VERTICAL_PADDING = 8.dp
 internal val LABELED_ROW_SPACING = 8.dp
+internal val NAME_CAPTION_SPACING = 4.dp
 internal val LOADING_PILL_HEIGHT = 14.dp
 
 /** The width, inside its margins, at and above which a row that adapts to its own width uses its wide layout. */

@@ -85,14 +85,32 @@ a screen or tab the user left. `KeepEditTextDrafts(items, actionSink) { ... }` d
   keeps its text only while it is composed.
 - Like the view model, the text does not survive process death.
 
+## Name rows
+
+The `NameCaption*`, `IconName*` and `ImageName*` rows that are one click target are drawn from the internal parts
+in `NameRowParts.kt`; build a new row of this kind from them too.
+
+- `NameRow` is the full-width click target with its content inside the list's margins. `nameRowFrame` is the same
+  target as a modifier, for a row that lays out its own content.
+- `rowTextColor`, `rowValueColor` and `rowFontWeight` are the active look. The colours are `State`s that `TintedText`
+  reads while drawing, so their animation recomposes no row.
+- `NameOverCaption` is the name above its caption, placed by their baselines; `RowNameText` and `RowCaptionText` are
+  its two texts for a row that spaces them differently.
+
+**A row with nothing to do takes no input.** When its `clickAction` is `SageAction.Noop`, such a row, a page-shaped
+row, a search result, a status card or a summary line has no ripple, focus stop or click semantics. It still reads as
+one accessibility node and, when it has an active state, still reports it as selected. `clickTarget` is the one
+implementation. Other renderers stay clickable with `Noop`.
+
 ## Icon, name and value row
 
 `IconNameValueListItem` renders `IconNameValueListModel`: a 24 dp leading glyph (a SAGE icon, an
 app glyph, or an upper-cased initial in a 24 dp rounded square), a 12 dp gap, a one-line
 `bodyMedium` name, then an optional 8 dp-gapped `labelLarge` value text capped at 45% of the row
 width and/or an 8 dp-gapped 24 dp value icon tinted by its tone and followed by a 4 dp end inset.
-The row is 52 dp at font scale 1, fills its column, and uses the same focus-area padding and
-selected semantics as `IconNameListItem`. Active rows colour the leading registry/app glyph, name
+The row is 52 dp at font scale 1, fills its column, and uses the name rows' shared focus-area padding
+and selected semantics (see [Name rows](#name-rows)). Without a value it is the plain icon and name row, and
+may sit in a parent that asks for its intrinsic size; with value text it may not. Active rows colour the leading registry/app glyph, name
 and value text `primary` and bold the text; the value icon keeps its tone, and an active initial
 switches to `primaryContainer`/`onPrimaryContainer`. With `SageAction.Noop` there is no ripple and
 no click semantics. The row merges into one accessibility node holding the name, value text and
@@ -652,7 +670,8 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `SwipeToRemoveBox.kt` | `SwipeToRemoveBox(onRemove, modifier, backgroundColor, content)` (see above). |
 | `DismissibleListModel.kt`, `DraggableListModel.kt`, `DraggableListItem.kt` | Row models an app can swipe away or drag, and the drag-handle row. |
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
-| `IconNameValueListItem.kt` | The status-first row: leading glyph, name, optional trailing value text and toned value icon (see above). |
+| `NameRowParts.kt` | The internal frame, active look, texts and no-action rule the name rows share (see above). |
+| `IconNameValueListItem.kt` | The one-line row: leading glyph, name, optional trailing value text and toned value icon (see above). |
 | `RowGlyphDrawing.kt` | Shared internal drawing for a 24 dp leading `RowGlyph` and toned `ValueIcon`, used by `IconNameValueListItem` and `StatusCard`. |
 | `StatusCard.kt`, `SummaryLine.kt` | The sideways-row status card and the wrapping summary line (see above). |
 | `ImageCard.kt`, `LabelTag.kt` | The whole-picture image card and its toned label tag (see above). |

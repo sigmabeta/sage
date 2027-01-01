@@ -60,7 +60,6 @@ class ListItemDebugOverlayUiTest {
             "HeroImage",
             "HorizontalScroller",
             "IconNameCaptionListItem",
-            "IconNameListItem",
             "IconNameValueListItem",
             "ImageNameCaptionListItem",
             "ImageNameListItem",

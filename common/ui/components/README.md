@@ -36,7 +36,7 @@ lives in the consuming UI layer.
   `onToggleLevel`. An empty hidden set and ids that match no Level are accepted. Its renderer in
   `:common:ui:composables` draws Excess as stripes and extends the scale and moves the end
   label and divider when a Level passes the end value.
-- **Icon / image rows & grids** — `IconName*`, `IconNameValueListModel` (with `RowGlyph`,
+- **Icon / image rows & grids** — `IconNameCaptionListModel`, `IconNameValueListModel` (with `RowGlyph`,
   `ValueIcon` and `StatusTone` for its leading glyph and optional toned value icon),
   `Image/ImageNameCaption*` (`ImageNameCaptionListModel` takes a `RowImageShape`: `CIRCLE`, the
   default, or `PAGE` for documents), `ImageCardListModel` (+ `ImageCardLabel` and `LabelTone`),
@@ -116,7 +116,7 @@ active row.
 ## Icon, name and value rows
 
 `IconNameValueListModel(dataId, name, leading, clickAction = SageAction.Noop, value = "",
-valueIcon = null, active = false)` is a one-line status-first row: `leading` is a
+valueIcon = null, active = false)` is a one-line row, and the one to use for just an icon and a name: `leading` is a
 `RowGlyph.Registry(icon)`, `RowGlyph.App(key)` (an app glyph looked up through
 `SageRenderers.appGlyphFor`, falling back to an `Initial` from the key's first letter) or
 `RowGlyph.Initial(text)`; `value` is optional text capped at 45% of the row width; and

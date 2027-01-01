@@ -61,7 +61,9 @@ classes, no `:real`/`:di` split of its own) — consumers subclass `ListState` a
   `ListStateActual.getErrors()`). `ListRows.kt` holds the public row builders
   `loadingRows(operationName, …)` and `errorRows(operationName, error)` that `ListState`'s
   protected `loading`/`error` delegate to, for code outside a `ListState` subclass (such as a
-  shared section contract) that builds the same standard loading and error rows.
+  shared section contract) that builds the same standard loading and error rows. Given a `message`, a
+  `retryLabel` and a `retryAction` too, `errorRows` shows the app's own text with a Retry button
+  below it (see [Errors with Retry](#errors-with-retry)).
 
 ## Why depend on this module
 
@@ -106,6 +108,24 @@ data class SongListState(val songs: LCE<List<Song>>) : ListState() {
 > `error(operationName, error)` helper before falling back to the standard helper, as above: it
 > produces the `ErrorStateListModel` the helper was meant to build, with the operation name and
 > throwable intact. This is a limitation of the current helper, not of the pattern.
+
+#### Errors with Retry
+
+`error(operationName, error)` has fixed English text and no way to try again. For the app's own words
+and a Retry button, use `errorRows`:
+
+```kotlin
+is LCE.Error -> errorRows(
+    operationName = loaded.operationName,
+    error = loaded.error,
+    message = stringProvider.getString(MyStringId.ERROR_LOAD_SONGS),
+    retryLabel = stringProvider.getString(MyStringId.CTA_RETRY),
+    retryAction = SongsAction.RetryClicked,
+)
+```
+
+The ViewModel handles the action by loading again. The rows' ids come from the two texts, so a screen
+that can show several of these at once gives each its own.
 
 ### 2. Drive it with a ViewModel
 
@@ -302,7 +322,7 @@ or a failed page, is retried when the user leaves that edge and returns.
 - **Tests:** rendering, updates, foreground coalescing, analytics, events, background loads and
   clearing of `ListViewModel`, in virtual time (`commonTest`) and on real threads (`jvmSharedTest`).
   `ListStateTest` pins that `toActual()` carries `staysAtBottom` and that it defaults to false.
-  `ListRowsTest` pins the public `loadingRows`/`errorRows` builders and the `ListState`
+  `ListRowsTest` pins the public `loadingRows`/`errorRows` builders, the one with Retry included, and the `ListState`
   `loading`/`error` helpers that delegate to them.
 - **What is re-exported:** the `api` dependencies above are on your compile
   classpath transitively — including `LCE`/`SageAction`/`ActionSink` from

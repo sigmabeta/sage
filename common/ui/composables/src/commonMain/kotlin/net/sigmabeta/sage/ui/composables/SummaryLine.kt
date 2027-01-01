@@ -34,21 +34,10 @@ fun SummaryLine(
     padding: PaddingValues,
 ) {
     val clickAction = model.clickAction
-    val clickable = clickAction !is SageAction.Noop
-    val textColor = if (clickable) {
-        MaterialTheme.colorScheme.primary
-    } else {
+    val textColor = if (clickAction is SageAction.Noop) {
         MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val interaction = if (clickable) {
-        Modifier.clickable(
-            onClickLabel = model.clickLabel,
-            role = Role.Button,
-        ) {
-            actionSink.sendAction(clickAction)
-        }
     } else {
-        Modifier
+        MaterialTheme.colorScheme.primary
     }
 
     Text(
@@ -61,7 +50,11 @@ fun SummaryLine(
             .fillMaxWidth()
             .wrapContentHeight()
             .clip(FocusAreaShape)
-            .then(interaction)
+            .clickTarget(clickAction) {
+                clickable(onClickLabel = model.clickLabel, role = Role.Button) {
+                    actionSink.sendAction(clickAction)
+                }
+            }
             .padding(padding.innerFocusPadding())
             .padding(vertical = SUMMARY_LINE_VERTICAL_PADDING),
     )

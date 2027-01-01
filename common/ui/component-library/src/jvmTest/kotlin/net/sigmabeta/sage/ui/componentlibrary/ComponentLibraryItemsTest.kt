@@ -236,6 +236,7 @@ class ComponentLibraryItemsTest {
         assertTrue(rows.any { it.leading is RowGlyph.Initial }, "initial glyph variant")
         assertTrue(rows.any { it.leading is RowGlyph.App }, "app glyph variant")
         assertTrue(rows.any { it.active }, "active variant")
+        assertTrue(rows.any { it.value.isEmpty() && it.valueIcon == null }, "variant without a value")
         assertTrue(rows.mapNotNull { it.valueIcon?.tone }.toSet().size >= 2, "several tone variants")
     }
 
@@ -339,7 +340,6 @@ class ComponentLibraryItemsTest {
             net.sigmabeta.sage.components.HeroImageListModel::class,
             HorizontalScrollerListModel::class,
             net.sigmabeta.sage.components.IconNameCaptionListModel::class,
-            net.sigmabeta.sage.components.IconNameListModel::class,
             net.sigmabeta.sage.components.IconNameValueListModel::class,
             ImageCardListModel::class,
             ImageNameCaptionListModel::class,

@@ -22,7 +22,6 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
-import androidx.compose.ui.test.v2.runComposeUiTest
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.ui.pagestrip.TurnDirection
 import kotlin.test.Test
@@ -32,15 +31,6 @@ import kotlin.test.assertTrue
 
 /** The controls over each kind of strip, with the real timing rules behind them. */
 class ViewerStripControlsUiTest {
-    /** Runs [block] over a strip of one document, then over one of several. */
-    private fun overEachStrip(block: ComposeUiTest.(StripKind) -> Unit) =
-        StripKind.entries.forEach { kind -> runComposeUiTest { block(kind) } }
-
-    private fun ComposeUiTest.settle() {
-        mainClock.advanceTimeBy(SETTLE_MS)
-        waitForIdle()
-    }
-
     private fun ComposeUiTest.tap(tag: String) {
         onNodeWithTag(tag).performTouchInput { click() }
         settle()
@@ -208,10 +198,5 @@ class ViewerStripControlsUiTest {
         onNodeWithTag("on").assertHasClickAction()
         onNodeWithContentDescription("Zurück").assertIsEnabled()
         onNodeWithContentDescription("Weiter").assertIsEnabled()
-    }
-
-    private companion object {
-        /** Longer than a double tap's timeout, a Turn and a zoom together. */
-        const val SETTLE_MS = 1_500L
     }
 }

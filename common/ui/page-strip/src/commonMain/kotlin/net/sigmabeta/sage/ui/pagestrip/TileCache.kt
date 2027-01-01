@@ -35,14 +35,15 @@ internal class TileCache(private val decoder: DocumentRegionDecoder) {
             .forEach { tile -> decoding[tile] = scope.launch { decode(tile) } }
     }
 
-    // A region that fails to decode must not take the viewer down: the base layer stays in its place.
+    // A region that fails to decode, with an Error too, must not take the viewer down: the base layer stays in
+    // its place.
     @Suppress("TooGenericExceptionCaught", "SwallowedException")
     private suspend fun decode(tile: Tile) {
         try {
             bitmaps[tile] = decoder.decodeRegion(tile.region, tile.sampleSize)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             failed += tile
         } finally {
             // A cancelled decode can finish after a newer one for the same tile started: leave that one.

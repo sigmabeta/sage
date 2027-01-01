@@ -37,6 +37,11 @@ On the desktop, bind `NoopWakeLockManager`: the system decides when its screen s
 out as `SageEvent.ShowSnackbar`; its action comes back to the manager by itself. The manager also sends
 `ScreenOnTimerStarted` and `ScreenOnTimerEnded(reason)`, where the reason is for logs.
 
+The snackbar has an action, so `showSageSnackbar` shows it until it is tapped or dismissed. The app's snackbar
+host takes it down on `ScreenOnTimerStarted`, which says the lock was taken again, as when the reader went on
+reading, by cancelling the coroutine that shows it. Its `clickAction` is
+`SageAction.KeepScreenOnSnackCtaClicked`, which tells it from other snackbars.
+
 A screen that shows documents doesn't call this itself: `ViewerControls` in `:common:ui:viewer-controls`
 does, and follows the setting in `:common:settings:general`.
 

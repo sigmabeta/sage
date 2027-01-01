@@ -31,7 +31,7 @@ import net.sigmabeta.sage.components.CtaListModel
 import net.sigmabeta.sage.components.EmptyStateListModel
 import net.sigmabeta.sage.components.GridImageListModel
 import net.sigmabeta.sage.components.IconNameCaptionListModel
-import net.sigmabeta.sage.components.IconNameListModel
+import net.sigmabeta.sage.components.IconNameValueListModel
 import net.sigmabeta.sage.components.ImageCardListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.NameCaptionListModel
@@ -272,7 +272,7 @@ abstract class SageUiTest(protected val compose: ComposeUiTest) {
 
     fun assertImageCardItemDisplayed(name: String) = assertItemDisplayed<ImageCardListModel>(name)
 
-    fun assertIconNameItemDisplayed(name: String) = assertItemDisplayed<IconNameListModel>(name)
+    fun assertIconNameItemDisplayed(name: String) = assertItemDisplayed<IconNameValueListModel>(name)
 
     fun assertIconNameCaptionItemDisplayed(name: String, caption: String? = null) =
         assertItemDisplayed(IconNameCaptionListModel::class, listOfNotNull(name, caption))

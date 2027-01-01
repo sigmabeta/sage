@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -37,12 +38,18 @@ import net.sigmabeta.sage.coroutines.SageDispatchers
 import net.sigmabeta.sage.images.PdfSize
 import net.sigmabeta.sage.pdf.DocumentRegionDecoder
 import net.sigmabeta.sage.pdf.PdfConfigById
+import net.sigmabeta.sage.ui.SageStringId
+import net.sigmabeta.sage.ui.StringProvider
 import net.sigmabeta.sage.ui.pagestrip.StripDocument
 import net.sigmabeta.sage.ui.pagestrip.rememberDocumentStripState
 import net.sigmabeta.sage.ui.pagestrip.rememberPageStripState
-import net.sigmabeta.sage.wakelocks.NoopWakeLockManager
+import net.sigmabeta.sage.wakelocks.ScreenOffSnackbar
+import net.sigmabeta.sage.wakelocks.TimedWakeLockManager
 
-/** A viewer as an app wires it: its controls, the app's bars and one event bus, on a clock the test moves. */
+/**
+ * A viewer as an app wires it: its controls, the app's bars, the screen-on lock and one event bus, on a
+ * clock the test moves.
+ */
 internal class TestViewer : ActionSink {
     private val clock = TestCoroutineScheduler()
     private val dispatcher = StandardTestDispatcher(clock)
@@ -51,13 +58,27 @@ internal class TestViewer : ActionSink {
     val actions = mutableListOf<SageAction>()
     var focusedPage = 0
 
+    /** What the screen-on lock last asked of the platform. */
+    var isScreenKeptOn = false
+        private set
+
     /** The ids of the documents a test's source was asked to open, in order. */
     val opens = mutableListOf<Long>()
 
+    private val scope = CoroutineScope(dispatcher)
+    private val dispatchers = SageDispatchers(dispatcher, dispatcher, dispatcher, dispatcher)
+
     val controls = ViewerControls(
-        scope = CoroutineScope(dispatcher),
-        dispatchers = SageDispatchers(dispatcher, dispatcher, dispatcher, dispatcher),
-        wakeLockManager = NoopWakeLockManager(),
+        scope = scope,
+        dispatchers = dispatchers,
+        wakeLockManager = TimedWakeLockManager(
+            screen = { isScreenKeptOn = it },
+            eventDispatcher = bus,
+            coroutineScope = scope,
+            dispatchers = dispatchers,
+            stringProvider = TestStrings,
+            snackbar = ScreenOffSnackbar(TestStringId.SCREEN_OFF, TestStringId.KEEP_ON),
+        ),
         keepScreenOn = flowOf(true),
         sendEvent = bus.sendEvent,
         ownsRoute = { it == "viewer" },
@@ -85,10 +106,26 @@ internal class TestViewer : ActionSink {
     }
 }
 
+private enum class TestStringId : SageStringId { SCREEN_OFF, KEEP_ON }
+
+private object TestStrings : StringProvider {
+    override fun getString(string: SageStringId) = string.toString()
+
+    override fun getStringOneArg(string: SageStringId, arg: String) = string.toString()
+
+    override fun getStringOneInt(string: SageStringId, arg: Int) = string.toString()
+
+    override fun getStringTwoArgs(string: SageStringId, first: String, second: String) = string.toString()
+}
+
 internal class TestBus : EventDispatcher {
     private val sinks = mutableListOf<EventSink>()
+    val sent = mutableListOf<SageEvent>()
 
-    override val sendEvent: (SageEvent) -> Unit = { event -> sinks.toList().forEach { it.sendEvent(event) } }
+    override val sendEvent: (SageEvent) -> Unit = { event ->
+        sent += event
+        sinks.toList().forEach { it.sendEvent(event) }
+    }
 
     override fun addEventSink(sink: EventSink) {
         sinks += sink
@@ -101,6 +138,16 @@ internal class TestBus : EventDispatcher {
 
 /** The two ways to show Pages, each with the same four grey Pages: the controls work alike over both. */
 internal enum class StripKind { ONE_DOCUMENT, SEVERAL_DOCUMENTS }
+
+/** Runs [block] over a strip of one document, then over one of several. */
+internal fun overEachStrip(block: ComposeUiTest.(StripKind) -> Unit) =
+    StripKind.entries.forEach { kind -> runComposeUiTest { block(kind) } }
+
+/** Lets a tap, a Turn, a drag or a zoom finish. */
+internal fun ComposeUiTest.settle() {
+    mainClock.advanceTimeBy(SETTLE_MS)
+    waitForIdle()
+}
 
 @Composable
 internal fun BoxScope.TestStrip(
@@ -186,6 +233,9 @@ internal fun config(id: Int) =
 
 internal const val VIEWPORT = "viewport"
 internal const val PAGES = 4
+
+/** Longer than a double tap's timeout, a Turn and a zoom together. */
+private const val SETTLE_MS = 1_500L
 
 /** One whole Page fits at a time, with parts of its neighbours beside it. */
 internal val LANDSCAPE = DpSize(400.dp, 300.dp)

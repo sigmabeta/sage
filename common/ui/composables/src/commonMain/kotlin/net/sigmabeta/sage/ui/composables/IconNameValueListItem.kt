@@ -1,7 +1,6 @@
 package net.sigmabeta.sage.ui.composables
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,20 +14,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.IconNameValueListModel
 import net.sigmabeta.sage.ui.composables.subs.TintedText
-import net.sigmabeta.sage.ui.composables.subs.rowSelected
-import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
-import net.sigmabeta.sage.ui.composables.utils.outerFocusPadding
 
 /**
  * Renderer for an [IconNameValueListModel]: a 24 dp leading glyph, a one-line name and an optional
@@ -38,109 +32,94 @@ import net.sigmabeta.sage.ui.composables.utils.outerFocusPadding
  * (no ripple and no click semantics) while still exposing `active` as selected semantics. The row
  * merges its text and the value icon's content description into one accessibility node; the
  * leading glyph is decorative.
+ *
+ * Only a row with value text measures its own width, to cap that text, and such a row cannot be
+ * asked for its intrinsic size. The click target is outside that measurement, so a row keeps its
+ * focus when a value arrives.
  */
 @Composable
-@Suppress("LongMethod")
 fun IconNameValueListItem(
     model: IconNameValueListModel,
     actionSink: ActionSink,
     modifier: Modifier,
     padding: PaddingValues,
 ) {
-    val primaryColor = animateColorAsState(
-        targetValue = if (model.active) {
-            MaterialTheme.colorScheme.primary
+    Box(
+        modifier = modifier.nameRowFrame(
+            listItemName = "IconNameValueListItem",
+            clickAction = model.clickAction,
+            actionSink = actionSink,
+            selected = model.active,
+            padding = padding,
+        ),
+    ) {
+        val contentPadding = padding.innerFocusPadding()
+        if (model.value.isEmpty()) {
+            GlyphNameValue(model, contentPadding, maxValueWidth = Dp.Unspecified)
         } else {
-            MaterialTheme.colorScheme.onBackground
-        },
-        label = "IconNameValueListItem.primaryColor",
-    )
-    val valueColor = animateColorAsState(
-        targetValue = if (model.active) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onTertiaryContainer
-        },
-        label = "IconNameValueListItem.valueColor",
-    )
-    // Snapped, not animated: animating FontWeight re-measures the text every frame.
-    val fontWeight = if (model.active) FontWeight.Bold else null
-    val clickAction = model.clickAction
-    val rowSemantics = if (clickAction is SageAction.Noop) {
-        Modifier.semantics(mergeDescendants = true) { }
-    } else {
-        Modifier.clickable { actionSink.sendAction(clickAction) }
+            BoxWithConstraints {
+                GlyphNameValue(model, contentPadding, maxValueWidth = maxWidth * ROW_VALUE_MAX_WIDTH_FRACTION)
+            }
+        }
     }
+}
 
-    BoxWithConstraints(
-        modifier = modifier
-            .listItemDebugOverlay("IconNameValueListItem")
-            .outerFocusPadding(padding)
+@Composable
+private fun GlyphNameValue(model: IconNameValueListModel, contentPadding: PaddingValues, maxValueWidth: Dp) {
+    val textColor = rowTextColor(model.active)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
             .fillMaxWidth()
             .wrapContentHeight()
-            .clip(FocusAreaShape)
-            .then(rowSemantics)
-            .rowSelected(model.active),
+            .padding(contentPadding),
     ) {
-        val maxValueWidth = maxWidth * ROW_VALUE_MAX_WIDTH_FRACTION
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        LeadingGlyph(
+            glyph = model.leading,
+            color = textColor,
+            active = model.active,
             modifier = Modifier
-                .fillMaxWidth()
-                .wrapContentHeight()
-                .padding(padding.innerFocusPadding()),
-        ) {
-            LeadingGlyph(
-                glyph = model.leading,
-                color = primaryColor,
-                active = model.active,
-                modifier = Modifier
-                    .align(Alignment.CenterVertically)
-                    .padding(start = 4.dp)
-                    .padding(vertical = 12.dp),
-            )
+                .padding(start = 4.dp)
+                .padding(vertical = ACTION_ICON_VERTICAL_PADDING),
+        )
 
-            Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(ACTION_ICON_LABEL_SPACING))
 
+        TintedText(
+            text = model.name,
+            style = MaterialTheme.typography.bodyMedium,
+            color = textColor,
+            fontWeight = rowFontWeight(model.active),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = ROW_TEXT_VERTICAL_PADDING),
+        )
+
+        if (model.value.isNotEmpty()) {
+            Spacer(modifier = Modifier.width(8.dp))
             TintedText(
-                text = model.name,
-                style = MaterialTheme.typography.bodyMedium,
-                color = primaryColor,
-                fontWeight = fontWeight,
+                text = model.value,
+                textAlign = TextAlign.End,
+                style = MaterialTheme.typography.labelLarge,
+                color = rowValueColor(model.active),
+                fontWeight = rowFontWeight(model.active),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .weight(1f)
-                    .align(Alignment.CenterVertically)
-                    .padding(vertical = 16.dp),
+                    .widthIn(max = maxValueWidth)
+                    .padding(end = if (model.valueIcon == null) 4.dp else 0.dp),
             )
+        }
 
-            if (model.value.isNotEmpty()) {
-                Spacer(modifier = Modifier.width(8.dp))
-                TintedText(
-                    text = model.value,
-                    textAlign = TextAlign.End,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = valueColor,
-                    fontWeight = fontWeight,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .widthIn(max = maxValueWidth)
-                        .align(Alignment.CenterVertically)
-                        .padding(end = if (model.valueIcon == null) 4.dp else 0.dp),
-                )
-            }
-
-            model.valueIcon?.let { valueIcon ->
-                Spacer(modifier = Modifier.width(8.dp))
-                ValueIconView(
-                    valueIcon = valueIcon,
-                    modifier = Modifier
-                        .align(Alignment.CenterVertically)
-                        .padding(end = 4.dp),
-                )
-            }
+        model.valueIcon?.let { valueIcon ->
+            Spacer(modifier = Modifier.width(8.dp))
+            ValueIconView(
+                valueIcon = valueIcon,
+                modifier = Modifier.padding(end = 4.dp),
+            )
         }
     }
 }

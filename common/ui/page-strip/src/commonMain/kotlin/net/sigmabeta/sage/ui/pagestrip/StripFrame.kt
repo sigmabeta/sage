@@ -69,6 +69,7 @@ import kotlin.math.roundToInt
 internal fun StripFrame(
     state: DocumentStripState,
     onTap: () -> Unit,
+    onMove: () -> Unit,
     modifier: Modifier,
     snapToPages: Boolean,
     content: @Composable () -> Unit,
@@ -76,7 +77,10 @@ internal fun StripFrame(
     val currentOnTap by rememberUpdatedState(onTap)
     val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
-    SideEffect { state.snapToPages = snapToPages }
+    SideEffect {
+        state.snapToPages = snapToPages
+        state.onMove = onMove
+    }
     DisposableEffect(state) { onDispose { state.onDetached() } }
 
     LaunchedEffect(state) {
@@ -138,8 +142,8 @@ private val PAGING_FLING_VELOCITY = 400.dp
  * it on a Page on release (see [pageAfterDrag]). Other gestures are left to telephoto, and once one
  * ends the strip settles on the nearest Page (see [DocumentStripState.settleAfterGesture]). It also
  * tells [state] when each press starts and ends, for every gesture, so a resize telephoto took
- * during a press that didn't pan or zoom is applied once it ends. Whether a gesture pages is
- * decided when it starts.
+ * during a press that didn't pan or zoom is applied once it ends, and when a gesture that moved
+ * ends ([DocumentStripState.onMove]). Whether a gesture pages is decided when it starts.
  *
  * A press that telephoto will take as the second tap of a double tap is never dragged, so double
  * tap and quick zoom work; the test mirrors telephoto's (see [isSecondTapAfter]). Past touch slop
@@ -160,10 +164,13 @@ private fun Modifier.pagingDrag(state: DocumentStripState, scope: CoroutineScope
             // Wait out the rest of the gesture, which telephoto may own, until every pointer is up.
             var event = currentEvent
             var pointers = event.changes.size
+            var moved = dragged
             while (event.changes.any { it.pressed }) {
                 event = awaitPointerEvent()
                 pointers = maxOf(pointers, event.changes.size)
+                moved = moved || event.changes.any { !isNear(down, it) }
             }
+            if (moved) state.onMove()
             val resized = state.endPress()
             if (!dragged) {
                 lastTap = event.changes.singleOrNull()?.takeIf { pointers == 1 && isTap(down, it) }?.let {
@@ -187,7 +194,11 @@ private class TapUp(val position: Offset, val uptimeMillis: Long)
 private fun PointerInputScope.isTap(down: PointerInputChange, up: PointerInputChange): Boolean =
     !up.pressed &&
         up.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis &&
-        (up.position - down.position).getDistance() <= viewConfiguration.touchSlop
+        isNear(down, up)
+
+/** True when [change] is within touch slop of where the pointer went [down]. */
+private fun PointerInputScope.isNear(down: PointerInputChange, change: PointerInputChange): Boolean =
+    (change.position - down.position).getDistance() <= viewConfiguration.touchSlop
 
 /**
  * True when [down] is the second tap of a double tap after [tap], as telephoto decides it: within

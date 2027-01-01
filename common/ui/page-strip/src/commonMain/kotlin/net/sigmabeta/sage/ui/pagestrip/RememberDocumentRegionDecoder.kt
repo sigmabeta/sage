@@ -28,13 +28,14 @@ fun rememberDocumentRegionDecoder(
     // Bumped by a failure's retry, to open the document again.
     var attempt by remember(source, config) { mutableIntStateOf(0) }
     LaunchedEffect(source, config, attempt) {
-        // A download or a broken file must not take the composition down: report it instead.
+        // A download or a broken file must not take the composition down: report it instead. An Error too: a
+        // file whose objects refer to each other can overflow the stack, and a huge one can run out of memory.
         @Suppress("TooGenericExceptionCaught")
         val opened = try {
             source.open(config)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (failure: Exception) {
+        } catch (failure: Throwable) {
             state = DecoderState.Failed(failure) {
                 state = DecoderState.Loading
                 attempt++
