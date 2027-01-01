@@ -43,6 +43,7 @@ import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.IconNameValueListModel
 import net.sigmabeta.sage.components.ListModel
+import net.sigmabeta.sage.components.NameCaptionValueListModel
 import net.sigmabeta.sage.components.RowGlyph
 import net.sigmabeta.sage.components.StatusTone
 import net.sigmabeta.sage.components.ValueIcon
@@ -471,5 +472,95 @@ class IconNameValueListItemUiTest {
         models = listOf(row.copy(value = "Ready"))
         waitForIdle()
         onNodeWithTag("IconNameValueListModel").assertIsFocused()
+    }
+
+    private fun ComposeUiTest.showAgainstReference(
+        iconRow: IconNameValueListModel,
+        referenceRow: NameCaptionValueListModel,
+    ) {
+        setContent {
+            TestTheme {
+                Column(
+                    modifier = Modifier
+                        .width(ROW_WIDTH_DP.dp)
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    Box(Modifier.fillMaxWidth().testTag("icon-row")) {
+                        iconRow.Content(ActionSink { }, false, Modifier, rowPadding)
+                    }
+                    Box(Modifier.fillMaxWidth().testTag("reference-row")) {
+                        referenceRow.Content(ActionSink { }, false, Modifier, rowPadding)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `captioned row matches the name caption value row height and baselines`() = runComposeUiTest {
+        val iconRow = IconNameValueListModel(
+            dataId = 1L,
+            name = "Build server",
+            leading = RowGlyph.Registry(Icon.Computer),
+            value = "Up to date",
+            valueIcon = ValueIcon(Icon.Tag, StatusTone.POSITIVE, "Up to date"),
+            caption = "Thu 17 Dec 2026",
+        )
+        val referenceRow = NameCaptionValueListModel(
+            dataId = 2L,
+            name = "Reference",
+            caption = "Reference caption",
+            value = "Done",
+            clickAction = SageAction.Noop,
+        )
+        showAgainstReference(iconRow, referenceRow)
+        val pxPerDp = density.density
+        val iconBounds = onNodeWithTag("icon-row").fetchSemanticsNode().boundsInRoot
+        val referenceBounds = onNodeWithTag("reference-row").fetchSemanticsNode().boundsInRoot
+        val iconName = boundsOfText("Build server")
+        val iconCaption = boundsOfText("Thu 17 Dec 2026")
+        val referenceName = boundsOfText("Reference")
+        val referenceCaption = boundsOfText("Reference caption")
+
+        assertEquals(referenceBounds.height, iconBounds.height, 1.5f, "row height")
+        assertEquals(
+            referenceName.top - referenceBounds.top,
+            iconName.top - iconBounds.top,
+            1.5f,
+            "name offset from row top",
+        )
+        assertEquals(
+            referenceCaption.top - referenceBounds.top,
+            iconCaption.top - iconBounds.top,
+            1.5f,
+            "caption offset from row top",
+        )
+        assertEquals(
+            referenceName.height,
+            iconName.height,
+            1.5f,
+            "name text height",
+        )
+        assertEquals(
+            referenceCaption.height,
+            iconCaption.height,
+            1.5f,
+            "caption text height",
+        )
+        val glyph = onNodeWithTag(ROW_GLYPH_REGISTRY_TAG, useUnmergedTree = true).fetchSemanticsNode()
+        assertEquals(
+            (ROW_EDGE_DP + 4f + 24f + 12f) * pxPerDp,
+            iconName.left,
+            1.5f,
+            "name starts 12 dp after the glyph",
+        )
+        assertEquals(iconName.left, iconCaption.left, 1.5f, "name and caption share a left edge")
+        assertEquals(
+            glyph.boundsInRoot.right + 12f * pxPerDp,
+            iconName.left,
+            1.5f,
+            "name starts 12 dp after the glyph",
+        )
+        assertTrue(iconBounds.height > 52f * pxPerDp, "captioned row is taller than the plain row")
     }
 }

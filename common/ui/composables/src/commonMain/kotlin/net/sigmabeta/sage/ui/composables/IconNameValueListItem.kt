@@ -54,12 +54,90 @@ fun IconNameValueListItem(
         ),
     ) {
         val contentPadding = padding.innerFocusPadding()
-        if (model.value.isEmpty()) {
-            GlyphNameValue(model, contentPadding, maxValueWidth = Dp.Unspecified)
-        } else {
-            BoxWithConstraints {
-                GlyphNameValue(model, contentPadding, maxValueWidth = maxWidth * ROW_VALUE_MAX_WIDTH_FRACTION)
+        when {
+            model.caption.isNotEmpty() && model.value.isNotEmpty() -> {
+                BoxWithConstraints {
+                    GlyphNameCaptionValue(
+                        model,
+                        contentPadding,
+                        maxValueWidth = maxWidth * ROW_VALUE_MAX_WIDTH_FRACTION,
+                    )
+                }
             }
+
+            model.caption.isNotEmpty() -> {
+                GlyphNameCaptionValue(model, contentPadding, maxValueWidth = Dp.Unspecified)
+            }
+
+            model.value.isEmpty() -> {
+                GlyphNameValue(model, contentPadding, maxValueWidth = Dp.Unspecified)
+            }
+
+            else -> {
+                BoxWithConstraints {
+                    GlyphNameValue(model, contentPadding, maxValueWidth = maxWidth * ROW_VALUE_MAX_WIDTH_FRACTION)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlyphNameCaptionValue(
+    model: IconNameValueListModel,
+    contentPadding: PaddingValues,
+    maxValueWidth: Dp,
+) {
+    val textColor = rowTextColor(model.active)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .wrapContentHeight()
+            .padding(contentPadding),
+    ) {
+        LeadingGlyph(
+            glyph = model.leading,
+            color = textColor,
+            active = model.active,
+            modifier = Modifier
+                .padding(start = 4.dp)
+                .padding(vertical = ACTION_ICON_VERTICAL_PADDING),
+        )
+
+        Spacer(modifier = Modifier.width(ACTION_ICON_LABEL_SPACING))
+
+        NameOverCaption(
+            name = model.name,
+            caption = model.caption,
+            textColor = textColor,
+            active = model.active,
+            modifier = Modifier.weight(1f),
+        )
+
+        if (model.value.isNotEmpty()) {
+            Spacer(modifier = Modifier.width(8.dp))
+            TintedText(
+                text = model.value,
+                textAlign = TextAlign.End,
+                style = MaterialTheme.typography.labelLarge,
+                color = rowValueColor(model.active),
+                fontWeight = rowFontWeight(model.active),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .widthIn(max = maxValueWidth)
+                    .padding(end = if (model.valueIcon == null) 4.dp else 0.dp),
+            )
+        }
+
+        model.valueIcon?.let { valueIcon ->
+            Spacer(modifier = Modifier.width(8.dp))
+            ValueIconView(
+                valueIcon = valueIcon,
+                modifier = Modifier.padding(end = 4.dp),
+            )
         }
     }
 }
