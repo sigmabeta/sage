@@ -123,12 +123,15 @@ gives you the state and model types).
   initialFirstVisibleItemScrollOffset)` holds the first visible row's index and offset, not a
   `LazyListState` or `LazyGridState`, so one position can pass from a leaving list to an arriving
   one. A list composed with it starts there on its first layout (its first frame already shows that
-  place), wins over the screen's own saved position, and writes its position back as it scrolls. When
-  two lists share one position, the one that enters composition last owns it and the leaving one
-  stops writing. A row index past the last row clamps as usual, and a waiting `ListScrollRequest`
-  still runs after the position is applied (`onlyIfHidden` with `focus` focuses a visible row without
-  moving the list). Staggered grids ignore `scrollPosition`. Without a position everything behaves
-  as before.
+  place), wins over the screen's own saved position, and writes its position back as it scrolls.
+  Lists that share one position keep it in order of arrival: the latest still composed one owns it,
+  and when it leaves the one before owns it again and its later scrolls are written. If the list has
+  too few rows to reach the held place (loading rows, an error row or a short first page), it keeps
+  the held place and does not write the clamped one; when enough rows arrive it goes there, before
+  the first frame that shows them if possible. A user scroll or a carried-out `ListScrollRequest`
+  ends that wait, and writing starts from then. A waiting `ListScrollRequest` still runs after the
+  position is applied (`onlyIfHidden` with `focus` focuses a visible row without moving the list).
+  Staggered grids ignore `scrollPosition`. Without a position everything behaves as before.
 - **Row placement** — `ListScreen` and `GridScreen` give each row `animatedRowModifier` from
   `:common:ui:composables`, so a focused row does not slide over the others when it scrolls out of
   view.
@@ -259,8 +262,11 @@ another way (for example a pushed screen) while the layout keeps showing only th
   previous page and one carried out while a page loads, a user drag while a request waits, and
   focus including a visible row and a row that leaves before it is focused.
   `ListScrollPositionTest` pins the caller-owned position: first-frame placement, writing on scroll,
-  clamping, winning over saved state, the arriving list taking ownership, a visible `onlyIfHidden`
-  focus request, and the list, grid, staggered grid and `AdaptiveListScreen` paths. `EditTextDraftUiTest` types in an edit row and changes panes, leaves the screen, scrolls and switches
+  keeping the held place through loading rows, an error row and a short page and going there when
+  enough rows arrive, a user scroll winning while waiting, popping back during loading, winning over
+  saved state, ownership returning in order of arrival, a visible `onlyIfHidden` focus request, and
+  the list, regular grid and `AdaptiveListScreen` paths; it checks that a staggered grid ignores the
+  position. `EditTextDraftUiTest` types in an edit row and changes panes, leaves the screen, scrolls and switches
   between list and grid, then closes and reopens the row. It also swaps a list's view model in place
   and shows one row in two lists at once. `ReorderableColumnTest` drags rows again
   after a move and across a list change, and ends drags in ways that could be taken for a cancel.
