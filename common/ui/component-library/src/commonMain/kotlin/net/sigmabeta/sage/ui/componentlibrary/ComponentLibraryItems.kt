@@ -654,6 +654,7 @@ private fun notif(dataId: Long, title: String, description: String, actionLabel:
         actionLabel = actionLabel,
         action = SageAction.Noop,
         isError = isError,
+        dismissDescription = "Dismiss",
     )
 
 private fun gridCells(
