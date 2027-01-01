@@ -77,7 +77,8 @@ SageNavScaffold(
 While one screen replaces another, both are on screen and their chrome may differ. With
 `contentKeepsClear = false` the content gets the whole window, and calls `ShellScreenArea(chrome)` around each
 screen with that screen's own chrome. Each then stays at the place and the size its own bars leave it, while the
-bars come and go over the two. `SageTabShell` does this for its screens, so an app on it does nothing.
+bars come and go over the two. A screen that takes another's place with no transition, sharing a pane with it,
+passes `startsAtBars = true`: it starts at the bars as they are and goes along with them. `SageTabShell` does this for its screens, so an app on it does nothing.
 
 ### Content under the bars
 
@@ -132,7 +133,8 @@ Items placed `RailOnly` are omitted from the bottom bar, and selecting one leave
 item unselected. The pure decisions (`navLayoutFor`, `navItemsFor`, `isNavItemSelected`,
 `railInsetSides`, `bottomBarInsetSides`, `bottomOverlayInsetSides`, `reservedBottomOverlayHeight` and `shouldAttachTopBarNestedScroll`) are unit-tested in `NavScaffoldPolicyTest`;
 `SageNavScaffoldTest` drives the real composable with `runComposeUiTest` on the JVM, and
-`ShellAreaTest` watches the bars frame by frame as they come and go.
+`ShellAreaTest` watches the bars frame by frame as they come and go. `ShellInsetsTest` covers the table above
+over made-up system bars: the snackbar, list, start and navigation-bar insets, with and without the bars.
 
 ## Module facts
 
@@ -140,5 +142,5 @@ item unselected. The pure decisions (`navLayoutFor`, `navItemsFor`, `isNavItemSe
 - **Targets:** Android, JVM, JS
 - **SAGE/module dependencies:** `:common:list`, `:common:ui:composables`, `:common:ui:list-screens`
   (`api`)
-- **Tests:** `NavScaffoldPolicyTest` (pure decisions), `SageNavScaffoldTest` and
-  `ShellAreaTest` (Compose UI on the JVM)
+- **Tests:** `NavScaffoldPolicyTest` (pure decisions), `SageNavScaffoldTest`,
+  `ShellAreaTest` and `ShellInsetsTest` (Compose UI on the JVM)

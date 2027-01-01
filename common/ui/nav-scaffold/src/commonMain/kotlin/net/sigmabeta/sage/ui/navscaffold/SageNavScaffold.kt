@@ -166,10 +166,11 @@ fun SageNavScaffold(
             remember(sizes, innerPadding) { sizes.also { it.measured = innerPadding } }
             CompositionLocalProvider(
                 LocalShellBarSizes provides sizes,
+                LocalShellBarsArea provides area,
                 LocalListBottomInset provides reservedOverlayHeight,
             ) {
                 Box(Modifier.fillMaxSize()) {
-                    if (contentKeepsClear) ShellScreenArea(chrome, content) else content()
+                    if (contentKeepsClear) ShellScreenArea(chrome, content = content) else content()
                 }
                 if (bottomOverlay != null) {
                     Box(Modifier.fillMaxSize().keepClearOf(area)) {

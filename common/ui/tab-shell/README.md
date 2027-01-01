@@ -119,7 +119,9 @@ object SettingsScreen : Screen, ShellChromeScreen {
   and the new screen's request, and stops the outgoing screen's request from applying the moment
   the route changes.
 - The bars slide in and out as the effective chrome changes. Each screen is laid out beside the bars of its
-  own chrome (`ShellScreenArea`), so a screen sliding in or out keeps its size meanwhile. Put a page that
+  own chrome (`ShellScreenArea`), so a screen sliding in or out keeps its size meanwhile. On a shared-pane
+  swap nothing slides, so the arriving screen starts at the bars as they are and goes along with them: the
+  list pane doesn't jump when the two screens' chrome differs. Put a page that
   must not move with the bars under them, with `Modifier.underShellBars()`.
 - The chrome controller behind the requests is internal; screens use `ShellChromeScreen` and the two
   request composables.
@@ -563,7 +565,7 @@ reset-on-entry saver and the tab navigator's saved-state saver are tested direct
 recreated host above uses its own `SaveableStateRegistry`. `SageTabShellMenuTest` taps Menu on the
 first frame and after a tab switch. `SageTabShellChromeTest` renders the chrome with no shell around
 it, in the harness's `PreviewChrome` shape. `SageTabShellBarsTest` watches screens with different bars, frame
-by frame, as one replaces the other. `ShellDeepLinkSourceTest` checks the source queue and
+by frame, as one replaces the other, and two that share a list pane. `ShellDeepLinkSourceTest` checks the source queue and
 `SageTabShellDeepLinkTest` drives the real shell through `ShellDeepLinkEffect`: a pending target
 before opening, an offer later, a recreated shell not replaying a consumed link, and a second offer
 made while the first is being applied.

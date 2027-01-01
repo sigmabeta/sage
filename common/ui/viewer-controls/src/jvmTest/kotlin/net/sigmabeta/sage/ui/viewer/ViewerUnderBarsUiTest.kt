@@ -106,6 +106,7 @@ class ViewerUnderBarsUiTest {
             },
         )
         setContent {
+            EdgeToEdgeWindow()
             MaterialTheme {
                 Box(Modifier.testTag(VIEWPORT)) { SageTabShell(tabs, widthClass, topBar) }
             }

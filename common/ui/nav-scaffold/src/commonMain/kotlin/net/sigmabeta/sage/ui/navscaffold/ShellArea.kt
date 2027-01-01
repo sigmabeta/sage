@@ -1,8 +1,8 @@
 package net.sigmabeta.sage.ui.navscaffold
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
@@ -24,7 +25,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
@@ -69,11 +72,15 @@ internal class ShellBarSizes {
         return lastTop
     }
 
+    /** The bottom bar's height, or what it last was. */
     fun bottom(density: Density): Int {
-        val now = with(density) { measured.calculateBottomPadding().roundToPx() }
+        val now = measuredBottom(density)
         if (hasBottomBar()) lastBottom = now
         return lastBottom
     }
+
+    /** What the inner `Scaffold` keeps free for the bottom bar now: nothing once that is gone. */
+    fun measuredBottom(density: Density): Int = with(density) { measured.calculateBottomPadding().roundToPx() }
 }
 
 /**
@@ -98,8 +105,9 @@ internal class ShellArea(
 
     override fun getBottom(density: Density): Int = (sizes.bottom(density) * navShown.value).roundToInt()
 
-    /** How far down the bottom bar has slid. */
-    fun bottomBarOffset(density: Density): Int = sizes.bottom(density) - getBottom(density)
+    /** How far down the bottom bar has slid from where the inner `Scaffold` puts it. Zero once it is gone. */
+    fun bottomBarOffset(density: Density): Int =
+        (sizes.measuredBottom(density) - getBottom(density)).coerceAtLeast(0)
 }
 
 /** As much of [insets] as [area]'s bars cover, except at the top, where a screen has never had to ask. */
@@ -118,22 +126,30 @@ private class CoveredInsets(private val area: ShellArea, private val insets: Win
 /** The bars of the scaffold around this. Null outside a [SageNavScaffold]. */
 internal val LocalShellBarSizes = compositionLocalOf<ShellBarSizes?> { null }
 
+/** Where the bars of the scaffold around this are now, whichever screen's they are. */
+internal val LocalShellBarsArea = compositionLocalOf<ShellArea?> { null }
+
 private val LocalShellArea = compositionLocalOf<ShellArea?> { null }
 
-/** The area of [chrome]: at rest when first composed, then following each change of [chrome]. */
+/**
+ * The area of [chrome], following each change of it. When first composed it is at rest, or where [from] is now
+ * and on its way to where [chrome] has it.
+ */
 @Composable
-internal fun rememberShellArea(sizes: ShellBarSizes, chrome: ShellChrome): ShellArea {
-    val topShown = animateShown(chrome.showTopBar, "ShellArea.top")
-    val navShown = animateShown(chrome.showNavBar, "ShellArea.nav")
+internal fun rememberShellArea(sizes: ShellBarSizes, chrome: ShellChrome, from: ShellArea? = null): ShellArea {
+    val topShown = animateShown(chrome.showTopBar, from?.topShown)
+    val navShown = animateShown(chrome.showNavBar, from?.navShown)
     return remember(sizes, topShown, navShown) { ShellArea(sizes, topShown, navShown) }
 }
 
 @Composable
-private fun animateShown(shown: Boolean, label: String): State<Float> = animateFloatAsState(
-    targetValue = if (shown) 1f else 0f,
-    animationSpec = barsSpec(shown, LocalAnimationScale.current),
-    label = label,
-)
+private fun animateShown(shown: Boolean, from: State<Float>?): State<Float> {
+    val target = if (shown) 1f else 0f
+    val scale by rememberUpdatedState(LocalAnimationScale.current)
+    val fraction = remember { Animatable(Snapshot.withoutReadObservation { from?.value } ?: target) }
+    LaunchedEffect(fraction, target) { fraction.animateTo(target, barsSpec(shown, scale)) }
+    return remember(fraction) { fraction.asState() }
+}
 
 /** Android's own timing for its system bars, so that the app's bars move as one with them. */
 internal fun barsSpec(shown: Boolean, scale: Float): AnimationSpec<Float> = if (scale <= 0f) {
@@ -153,17 +169,21 @@ private const val BARS_OUT_MILLIS = 340
  * one screen replaces another, each then keeps the place its own bars leave it, and neither is resized as the
  * bars come and go. A change of a screen's own [chrome] moves its edges along with the bars.
  *
+ * A screen that takes another's place without a transition shares what it shows with it, such as a list pane.
+ * Call it with [startsAtBars], so that it starts where the bars are then, and goes along with them to where its
+ * own [chrome] has them. Only the first composition uses it.
+ *
  * It provides the screen's [LocalListSideInsets] and consumes the insets that the bars cover. Outside a
  * [SageNavScaffold] it does nothing.
  */
 @Composable
-fun ShellScreenArea(chrome: ShellChrome, content: @Composable () -> Unit) {
+fun ShellScreenArea(chrome: ShellChrome, startsAtBars: Boolean = false, content: @Composable () -> Unit) {
     val sizes = LocalShellBarSizes.current
     if (sizes == null) {
         content()
         return
     }
-    val area = rememberShellArea(sizes, chrome)
+    val area = rememberShellArea(sizes, chrome, from = LocalShellBarsArea.current.takeIf { startsAtBars })
     val steady = steadyBarInsets()
     val sideInsets = remember(area, steady) { steady.only(WindowInsetsSides.Horizontal).exclude(area) }
     CompositionLocalProvider(

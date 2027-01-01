@@ -187,13 +187,13 @@ internal fun ShellTabContent(tab: ShellTab) {
                     navigator = navigator,
                     screenStates = screenStates,
                     widthClass = LocalShellWidthClass.current,
-                ) { screen ->
+                ) { screen, isPaneSwap ->
                     WithPerScreenViewModelStore(screen) {
                         val requestKey = ShellRequestKey(tab.key, screen.key)
                         val chrome = LocalShellChrome.current
                             .chromeFor(requestKey, screen, LocalShellDefaultChrome.current)
                         CompositionLocalProvider(LocalShellRequestKey provides requestKey) {
-                            ShellScreenArea(chrome) { screen.Content() }
+                            ShellScreenArea(chrome, startsAtBars = isPaneSwap) { screen.Content() }
                         }
                     }
                 }

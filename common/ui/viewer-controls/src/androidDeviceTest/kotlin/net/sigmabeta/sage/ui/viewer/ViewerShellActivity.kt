@@ -32,7 +32,7 @@ import net.sigmabeta.sage.appcomm.EventSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.appcomm.SageEvent
 import net.sigmabeta.sage.coroutines.SageDispatchers
-import net.sigmabeta.sage.list.WidthClass
+import net.sigmabeta.sage.ui.list.currentWindowWidthClass
 import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
 import net.sigmabeta.sage.ui.pagestrip.rememberPageStripState
 import net.sigmabeta.sage.ui.tabshell.LocalShellNavigator
@@ -79,7 +79,7 @@ class ViewerShellActivity : ComponentActivity() {
         )
         SageTabShell(
             tabs = remember { listOf(HOME, OTHER).map(::PlainTab) },
-            widthClass = WidthClass.COMPACT,
+            widthClass = currentWindowWidthClass(),
             topBar = topBar,
             onRouteChanged = { bus.sendEvent(SageEvent.NavigateSuccessTo(it.screen?.key ?: it.tabKey)) },
         )

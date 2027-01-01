@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import cafe.adriel.voyager.core.screen.Screen
 import net.sigmabeta.sage.list.WidthClass
+import net.sigmabeta.sage.ui.navscaffold.NAV_RAIL_TAG
 import net.sigmabeta.sage.ui.navscaffold.ShellChrome
 import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
 import net.sigmabeta.sage.ui.navscaffold.underShellBars
@@ -33,6 +34,7 @@ import kotlin.test.assertTrue
 private const val LIST = "list"
 private const val PAGE = "page"
 private const val SEARCH = "search"
+private const val TOP_BAR = "sage-tab-shell-top-bar"
 
 /** Moving between screens whose bars differ: each keeps its own place as the bars come and go. */
 class SageTabShellBarsTest {
@@ -65,15 +67,26 @@ class SageTabShellBarsTest {
         override fun Content() = Box(Modifier.fillMaxSize().testTag(SEARCH))
     }
 
-    private class HomeTab :
+    /** Two screens that show the same list pane when wide, the second without some bars. */
+    private class PaneScreen(override val key: String, override val shellChrome: ShellChrome?) :
+        Screen,
+        SharedListPaneScreen,
+        ShellChromeScreen {
+        override val listPaneKey = "pane"
+
+        @Composable
+        override fun Content() = Box(Modifier.fillMaxSize().testTag(key))
+    }
+
+    private class HomeTab(root: Screen) :
         ShellTab(
             navItem = ShellNavItem(key = "home", label = "Home", icon = { Box(Modifier.size(24.dp)) }),
-            root = ListRoot,
+            root = root,
         )
 
-    private fun ComposeUiTest.showShell(widthClass: WidthClass) {
+    private fun ComposeUiTest.showShell(widthClass: WidthClass, root: Screen = ListRoot) {
         PageScreen.barsHidden = false
-        val tabs = listOf(HomeTab())
+        val tabs = listOf(HomeTab(root))
         val topBar = ShellTopBarOptions(
             menuDescription = "Menu",
             backDescription = "Back",
@@ -144,6 +157,37 @@ class SageTabShellBarsTest {
         val search = checkNotNull(place(SEARCH))
         assertEquals(0f, search.top, "the search screen has no top bar to clear")
         assertSlidesOnly(SEARCH, search) { navigator.pop() }
+    }
+
+    /** The edges that the bars leave the top screen, whichever of [PaneScreen]'s two it is. */
+    private fun ComposeUiTest.assertPaneStaysAtTheBars(next: String, move: () -> Unit) {
+        mainClock.autoAdvance = false
+        runOnUiThread(move)
+        var seen = 0
+        repeat(FRAMES) {
+            mainClock.advanceTimeByFrame()
+            val pane = place(next) ?: return@repeat
+            seen++
+            assertEquals(place(TOP_BAR)?.bottom ?: 0f, pane.top, 1f, "$next is not at the top bar in frame $it")
+            assertEquals(place(NAV_RAIL_TAG)?.right ?: 0f, pane.left, 1f, "$next is not at the rail in frame $it")
+        }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertTrue(seen > FRAMES / 2, "$next was hardly seen")
+    }
+
+    @Test
+    fun `a list pane two screens share stays at the bars as they come and go`() = listOf(
+        ShellChrome(showTopBar = false),
+        ShellChrome(showNavBar = false),
+        ShellChrome(showTopBar = false, showNavBar = false),
+        null,
+    ).forEach { chrome ->
+        runComposeUiTest {
+            showShell(WidthClass.EXPANDED, root = PaneScreen(LIST, shellChrome = null))
+            assertPaneStaysAtTheBars(SEARCH) { navigator.push(PaneScreen(SEARCH, chrome)) }
+            assertPaneStaysAtTheBars(LIST) { navigator.pop() }
+        }
     }
 
     private companion object {

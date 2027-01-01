@@ -16,6 +16,7 @@ import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import net.sigmabeta.sage.ui.navscaffold.NAV_BAR_TAG
+import net.sigmabeta.sage.ui.navscaffold.NAV_RAIL_TAG
 import org.junit.After
 import org.junit.Before
 import kotlin.math.abs
@@ -31,7 +32,10 @@ class PageUnderBarsDeviceTest {
     private var systemBars = 1f
     private var statusBarHeight = 0
 
-    /** [app] and [system] are how much of the shell's bottom bar and of the system's bars shows, from 0 to 1. */
+    /**
+     * [app] and [system] are how much shows, from 0 to 1, of the shell's bottom bar or rail and of the
+     * system's bars.
+     */
     private data class Frame(val millis: Long, val page: Rect?, val app: Float, val system: Float)
 
     @Before
@@ -53,14 +57,12 @@ class PageUnderBarsDeviceTest {
     @Test
     fun thePageStaysPutAndAllBarsMoveAsOne() {
         onMain { openViewer("viewer") }
-        SystemClock.sleep(OPENED_MS)
+        awaitOnMain("the viewer never finished opening") { look(millis = 0).page?.left == 0f }
 
-        val hiding = record()
-        assertEquals(0f, hiding.last().app, "the bars should have hidden")
+        val hiding = record(until = 0f)
         check(hiding, "hiding")
 
-        val showing = record { tapPage() }
-        assertTrue(showing.any { it.app == 1f }, "the bars should have come back")
+        val showing = record(until = 1f) { tapPage() }
         check(showing, "showing")
         assertEquals(hiding.first().page, showing.last().page)
     }
@@ -78,13 +80,16 @@ class PageUnderBarsDeviceTest {
         return first { shown(it) > HALF != before }.millis
     }
 
-    /** What each frame shows for [RECORD_MS] after [start]. */
-    private fun record(start: () -> Unit = {}): List<Frame> {
+    /** What each frame shows from [start] until all bars have come to rest at [until]. */
+    private fun record(until: Float, start: () -> Unit = {}): List<Frame> {
         var isRecording = true
+        var atRest = 0
         val callback = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
                 if (!isRecording) return
-                frames += look(frameTimeNanos / NANOS_PER_MS)
+                val frame = look(frameTimeNanos / NANOS_PER_MS)
+                frames += frame
+                atRest = if (frame.app == until && frame.system == until) atRest + 1 else 0
                 Choreographer.getInstance().postFrameCallback(this)
             }
         }
@@ -93,9 +98,19 @@ class PageUnderBarsDeviceTest {
             Choreographer.getInstance().postFrameCallback(callback)
         }
         start()
-        SystemClock.sleep(RECORD_MS)
+        awaitOnMain("the bars never came to rest at $until") { atRest >= FRAMES_AT_REST }
         onMain { isRecording = false }
         return frames.toList()
+    }
+
+    private fun awaitOnMain(message: String, condition: () -> Boolean) {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT_MS
+        var isMet = false
+        while (!isMet && SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(POLL_MS)
+            onMain { isMet = condition() }
+        }
+        assertTrue(isMet, message)
     }
 
     private fun look(millis: Long): Frame {
@@ -104,12 +119,17 @@ class PageUnderBarsDeviceTest {
             .toList()
         val page = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("page 1") }
         val bar = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == NAV_BAR_TAG }
+        val rail = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == NAV_RAIL_TAG }
         val height = activity.window.decorView.height
         return Frame(
             millis = millis,
             page = page?.run { Rect(positionInRoot, size.toSize()) },
-            // Composed but not laid out yet, it has no height.
-            app = bar?.takeIf { it.size.height > 0 }?.run { (height - positionInRoot.y) / size.height } ?: 0f,
+            // Composed but not laid out yet, a bar has no size.
+            app = when {
+                bar != null && bar.size.height > 0 -> (height - bar.positionInRoot.y) / bar.size.height
+                rail != null && rail.size.width > 0 -> rail.positionInRoot.x / rail.size.width + 1f
+                else -> 0f
+            },
             system = systemBars,
         )
     }
@@ -143,11 +163,9 @@ class PageUnderBarsDeviceTest {
     private fun onMain(block: ViewerShellActivity.() -> Unit) = instrumentation.runOnMainSync { activity.block() }
 
     private companion object {
-        /** Past the slide that opens the viewer, and before its bars hide. */
-        const val OPENED_MS = 900L
-
-        /** Until the bars are at rest, and not yet hiding again after a tap. */
-        const val RECORD_MS = 1_400L
+        const val TIMEOUT_MS = 10_000L
+        const val POLL_MS = 20L
+        const val FRAMES_AT_REST = 5
         val MIDWAY = 0.1f..0.9f
         const val HALF = 0.5f
 

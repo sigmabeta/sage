@@ -35,6 +35,7 @@ kotlin {
             }
         }
         named("jvmTest") {
+            kotlin.srcDir("src/jvmTest/desktopOnly")
             dependencies {
                 // ViewerPaperUiTest lays Pages on paper, as an app does.
                 implementation(projects.common.ui.pagePaper)

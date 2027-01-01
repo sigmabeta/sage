@@ -31,7 +31,9 @@ documents in one strip. What is being read and every text are the app's.
   for another 1.5 s; a tap while they are shown does nothing more. Turns never show them.
 - **The Page stays put.** The strip always has the whole window, and the bars slide over it: a Page keeps its
   place, its scale and its pixels as they come and go. The Turn buttons, the error page and everything else in
-  the surface stay clear of the bars, the system's bars and the cutouts.
+  the surface stay clear of the bars, the system's bars and the cutouts. On Android the app's window must be
+  edge to edge (`enableEdgeToEdge`, or `:android:ui:themes`' themed bars). Otherwise Android itself resizes it
+  before version 15, as the system's bars go.
 - **Turn buttons.** They fade 1 s after the bars hide. The bars coming back, a Turn (by button, key or
   pedal) and the end of a zoom show them again. A strip reports its zoom when it is first shown, so on
   opening they fade 1 s after that. A faded button still Turns. A button that can Turn no further is
