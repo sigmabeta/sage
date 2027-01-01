@@ -13,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
@@ -57,7 +58,7 @@ import net.sigmabeta.sage.ui.composables.holdTopBar
  * Every screen gets this slide: unlike with `SlideTransition`, a screen that implements Voyager's
  * `ScreenTransition` does not change its own enter and exit animation. Two screens that implement
  * [SharedListPaneScreen] with the same [SharedListPaneScreen.listPaneKey], when [widthClass] is
- * [WidthClass.EXPANDED], swap without a slide instead.
+ * [WidthClass.EXPANDED], swap without a slide instead. [content] is told so as the second one arrives.
  */
 @Composable
 internal fun ShellScreenTransition(
@@ -65,7 +66,7 @@ internal fun ShellScreenTransition(
     navigator: Navigator,
     screenStates: TabScreenStates,
     widthClass: WidthClass,
-    content: @Composable (Screen) -> Unit,
+    content: @Composable (screen: Screen, isPaneSwap: Boolean) -> Unit,
 ) {
     val topBarScroll = LocalShellTopBarScroll.current
     // Also runs when the tab is composed again, for screens that left the stack in between.
@@ -73,6 +74,9 @@ internal fun ShellScreenTransition(
         screenStates.removeLeftStack(navigator)
         onDispose {}
     }
+    val lastShown = remember { LastShownScreen() }
+    val isPaneSwap = sharedListPaneSwap(lastShown.screen, navigator.lastItem, widthClass)
+    SideEffect { lastShown.screen = navigator.lastItem }
     AnimatedContent(
         targetState = navigator.lastItem,
         contentKey = { it.key },
@@ -89,11 +93,16 @@ internal fun ShellScreenTransition(
         Box(if (isExiting) Modifier.inert(topBarScroll) else Modifier, propagateMinConstraints = true) {
             navigator.saveableState(transitionStateKey(tabKey), screen) {
                 screenStates.Provide(navigator, screen) {
-                    content(screen)
+                    content(screen, isPaneSwap && !isExiting)
                 }
             }
         }
     }
+}
+
+/** The screen on top before the current composition. */
+private class LastShownScreen {
+    var screen: Screen? = null
 }
 
 /** The saved state of one tab's screens, itself saved with the tab. */

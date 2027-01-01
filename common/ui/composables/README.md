@@ -670,6 +670,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `ShowSageSnackbar.kt` | `SnackbarHostState.showSageSnackbar(event[, duration])`, `snackbarDurationFor(event)` — shows a `SageEvent.ShowSnackbar` with the duration policy, or an explicit override, and reports to its sink (see above). |
 | `Transitions.kt` | Push/pop and tab-switch transition specs and builders, scaled by the animation scale. |
 | `SageTopBar.kt`, `TopBarScroll.kt` | The top bar and its collapse state: `rememberTopBarScroll`, `topBarNestedScroll`, `holdTopBar` (content on its way out, whose scrolling must not move the bar), `ReExpandTopBarOnRouteChange`. |
+| `SteadyBarInsets.kt` | `steadyBarInsets()`: the insets of the system's bars and the cutouts, the same whether the bars are shown or hidden. For an app's own bars, which then keep their size. |
 | `RowPlacement.kt` | `animatedRowModifier(state, key)` for the rows of a lazy list, grid or staggered grid (see above). |
 | `KeepStartOnPrepend.kt`, `PrependLazyState.kt` | `KeepStartOnPrepend(state, keys)` and `isPrepend`; the `PrependLazyState` seam and its list, grid and staggered-grid adapters (see above). |
 | `RowArrowButton.kt`, `RowArrowPointer.kt`, `RowArrowDistance.kt` | The row arrow button's drawing, its mouse handling and the pure click-distance rule behind `HorizontalScroller`'s overlay (see above). |

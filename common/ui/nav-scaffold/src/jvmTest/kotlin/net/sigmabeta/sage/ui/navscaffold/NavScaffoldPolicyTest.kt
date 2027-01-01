@@ -6,7 +6,6 @@ import net.sigmabeta.sage.list.WidthClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NavScaffoldPolicyTest {
@@ -19,25 +18,18 @@ class NavScaffoldPolicyTest {
     private val items = listOf(home, search, profile)
 
     @Test
-    fun `compact windows with the nav bar shown use the bottom bar`() {
-        assertEquals(NavLayout.BottomBar, navLayoutFor(WidthClass.COMPACT, showNavBar = true))
+    fun `compact windows use the bottom bar`() {
+        assertEquals(NavLayout.BottomBar, navLayoutFor(WidthClass.COMPACT))
     }
 
     @Test
-    fun `medium windows with the nav bar shown use the rail`() {
-        assertEquals(NavLayout.Rail, navLayoutFor(WidthClass.MEDIUM, showNavBar = true))
+    fun `medium windows use the rail`() {
+        assertEquals(NavLayout.Rail, navLayoutFor(WidthClass.MEDIUM))
     }
 
     @Test
-    fun `expanded windows with the nav bar shown use the rail`() {
-        assertEquals(NavLayout.Rail, navLayoutFor(WidthClass.EXPANDED, showNavBar = true))
-    }
-
-    @Test
-    fun `hiding the nav bar removes it on every width class`() {
-        assertEquals(NavLayout.None, navLayoutFor(WidthClass.COMPACT, showNavBar = false))
-        assertEquals(NavLayout.None, navLayoutFor(WidthClass.MEDIUM, showNavBar = false))
-        assertEquals(NavLayout.None, navLayoutFor(WidthClass.EXPANDED, showNavBar = false))
+    fun `expanded windows use the rail`() {
+        assertEquals(NavLayout.Rail, navLayoutFor(WidthClass.EXPANDED))
     }
 
     @Test
@@ -48,11 +40,6 @@ class NavScaffoldPolicyTest {
     @Test
     fun `the bottom bar omits rail-only items and keeps their order`() {
         assertEquals(listOf(home, search), navItemsFor(NavLayout.BottomBar, items))
-    }
-
-    @Test
-    fun `no layout shows items when the nav bar is hidden`() {
-        assertEquals(emptyList(), navItemsFor(NavLayout.None, items))
     }
 
     @Test
@@ -76,33 +63,6 @@ class NavScaffoldPolicyTest {
     @Test
     fun `the rail pads start and vertical edges only`() {
         assertEquals(WindowInsetsSides.Start + WindowInsetsSides.Vertical, railInsetSides)
-    }
-
-    @Test
-    fun `the column consumes the start inset only beside the rail`() {
-        assertEquals(WindowInsetsSides.Start, columnConsumedInsetSides(railVisible = true))
-        assertNull(columnConsumedInsetSides(railVisible = false))
-    }
-
-    @Test
-    fun `list side insets are end only beside the rail and horizontal without it`() {
-        assertEquals(WindowInsetsSides.End, listSideInsetSides(railVisible = true))
-        assertEquals(WindowInsetsSides.Horizontal, listSideInsetSides(railVisible = false))
-    }
-
-    @Test
-    fun `the snackbar keeps clear of the bottom edge only when no bottom bar covers it`() {
-        assertEquals(WindowInsetsSides.Horizontal, snackbarInsetSides(bottomBarVisible = true))
-        assertEquals(
-            WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
-            snackbarInsetSides(bottomBarVisible = false),
-        )
-    }
-
-    @Test
-    fun `content consumes the bottom navigation bar only while the bottom bar shows`() {
-        assertEquals(WindowInsetsSides.Bottom, contentConsumedInsetSides(bottomBarVisible = true))
-        assertNull(contentConsumedInsetSides(bottomBarVisible = false))
     }
 
     @Test

@@ -118,6 +118,11 @@ object SettingsScreen : Screen, ShellChromeScreen {
   reset-to-defaults on every route change without the ordering race between a shell reset effect
   and the new screen's request, and stops the outgoing screen's request from applying the moment
   the route changes.
+- The bars slide in and out as the effective chrome changes. Each screen is laid out beside the bars of its
+  own chrome (`ShellScreenArea`), so a screen sliding in or out keeps its size meanwhile. On a shared-pane
+  swap nothing slides, so the arriving screen starts at the bars as they are and goes along with them: the
+  list pane doesn't jump when the two screens' chrome differs. Put a page that
+  must not move with the bars under them, with `Modifier.underShellBars()`.
 - The chrome controller behind the requests is internal; screens use `ShellChromeScreen` and the two
   request composables.
 
@@ -139,7 +144,7 @@ The title text is the reported `title` or, without one, the current tab's `navIt
 leading affordance is Back when the reported `TitleBarModel.shouldShowBack` is true, or when there
 is no report and the active tab can pop (a tabless screen is always pushed, so it gets Back);
 otherwise it is Menu when `onMenu` is set, else nothing. The bar's visibility is the effective
-chrome's `showTopBar`, applied once by `SageNavScaffold`, which expands/shrinks and fades the bar;
+chrome's `showTopBar`, applied once by `SageNavScaffold`, which slides the bar in and out with the others;
 the shell scrolls it with its own `TopBarScroll` and re-expands it on route changes, except on a
 shared-pane swap, which leaves it as it is.
 
@@ -559,7 +564,8 @@ two tabs get two shared stores. `StateRestorationTester` is not implemented on t
 reset-on-entry saver and the tab navigator's saved-state saver are tested directly, and the
 recreated host above uses its own `SaveableStateRegistry`. `SageTabShellMenuTest` taps Menu on the
 first frame and after a tab switch. `SageTabShellChromeTest` renders the chrome with no shell around
-it, in the harness's `PreviewChrome` shape. `ShellDeepLinkSourceTest` checks the source queue and
+it, in the harness's `PreviewChrome` shape. `SageTabShellBarsTest` watches screens with different bars, frame
+by frame, as one replaces the other, and two that share a list pane. `ShellDeepLinkSourceTest` checks the source queue and
 `SageTabShellDeepLinkTest` drives the real shell through `ShellDeepLinkEffect`: a pending target
 before opening, an offer later, a recreated shell not replaying a consumed link, and a second offer
 made while the first is being applied.
@@ -590,5 +596,5 @@ bar up, in real time and not on the test clock.
   `SageTabShellRouteReportTest`,
   `SageTabShellTabListTest`, `SageTabShellSharedListPaneTest`, `SageTabShellSharedListPaneScrollTest`,
   `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
-  `SageTabShellChromeTest`, `SageTabShellDeepLinkTest`, `SageTabShellBrowserTest` and
+  `SageTabShellChromeTest`, `SageTabShellBarsTest`, `SageTabShellDeepLinkTest`, `SageTabShellBrowserTest` and
   `ShellTabViewModelStoreTest` (Compose UI on the JVM)

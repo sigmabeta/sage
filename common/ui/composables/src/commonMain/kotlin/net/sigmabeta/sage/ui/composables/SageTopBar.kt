@@ -9,6 +9,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -61,6 +63,8 @@ data class TopBarColors(
  * The title marquees when wider than the bar. With [centered] the title sits in the middle of the
  * bar. A title change crossfades in place: both titles keep the start edge, or the centre line when
  * [centered], while the two strings differ in width.
+ *
+ * It pads the status bar whether that is shown or hidden (see [steadyBarInsets]), so its height holds still.
  */
 @Composable
 fun SageTopBar(
@@ -110,11 +114,13 @@ fun SageTopBar(
             titleContentColor = colors.title,
         )
         val navigationIcon: @Composable () -> Unit = { LeadingButton(leading) }
+        val windowInsets = steadyBarInsets().only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
         if (centered) {
             CenterAlignedTopAppBar(
                 title = titleContent,
                 navigationIcon = navigationIcon,
                 actions = actions,
+                windowInsets = windowInsets,
                 colors = barColors,
                 scrollBehavior = scroll.behavior,
             )
@@ -123,6 +129,7 @@ fun SageTopBar(
                 title = titleContent,
                 navigationIcon = navigationIcon,
                 actions = actions,
+                windowInsets = windowInsets,
                 colors = barColors,
                 scrollBehavior = scroll.behavior,
             )

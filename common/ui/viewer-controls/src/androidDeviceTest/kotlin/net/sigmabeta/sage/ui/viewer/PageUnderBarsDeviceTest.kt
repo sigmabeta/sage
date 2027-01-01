@@ -1,0 +1,176 @@
+package net.sigmabeta.sage.ui.viewer
+
+import android.content.Intent
+import android.os.SystemClock
+import android.view.Choreographer
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.toSize
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsAnimationCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.platform.app.InstrumentationRegistry
+import net.sigmabeta.sage.ui.navscaffold.NAV_BAR_TAG
+import net.sigmabeta.sage.ui.navscaffold.NAV_RAIL_TAG
+import org.junit.After
+import org.junit.Before
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** The Page and the shell's bars in each frame of a real window, while the system's bars come and go too. */
+class PageUnderBarsDeviceTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private lateinit var activity: ViewerShellActivity
+    private val frames = mutableListOf<Frame>()
+    private var systemBars = 1f
+    private var statusBarHeight = 0
+
+    /**
+     * [app] and [system] are how much shows, from 0 to 1, of the shell's bottom bar or rail and of the
+     * system's bars.
+     */
+    private data class Frame(val millis: Long, val page: Rect?, val app: Float, val system: Float)
+
+    @Before
+    fun openApp() {
+        val intent = Intent(instrumentation.targetContext, ViewerShellActivity::class.java)
+        activity = instrumentation.startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            as ViewerShellActivity
+        instrumentation.waitForIdleSync()
+        onMain {
+            statusBarHeight = checkNotNull(ViewCompat.getRootWindowInsets(window.decorView))
+                .getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars()).top
+            ViewCompat.setWindowInsetsAnimationCallback(window.decorView, SystemBarsProgress())
+        }
+    }
+
+    @After
+    fun close() = onMain { finish() }
+
+    @Test
+    fun thePageStaysPutAndAllBarsMoveAsOne() {
+        onMain { openViewer("viewer") }
+        awaitOnMain("the viewer never finished opening") { look(millis = 0).page?.left == 0f }
+
+        val hiding = record(until = 0f)
+        check(hiding, "hiding")
+
+        val showing = record(until = 1f) { tapPage() }
+        check(showing, "showing")
+        assertEquals(hiding.first().page, showing.last().page)
+    }
+
+    private fun check(frames: List<Frame>, what: String) {
+        assertEquals(1, frames.map { it.page }.distinct().size, "$what: the Page moved: ${frames.map { it.page }}")
+        assertTrue(frames.any { it.app in MIDWAY }, "$what: the shell's bars jumped")
+        val apart = frames.halfway { it.app } - frames.halfway { it.system }
+        assertTrue(abs(apart) < MAX_APART_MS, "$what: the shell's bars are $apart ms from the system's: $frames")
+    }
+
+    /** When the bars that [shown] gives are first on the other side of half shown. */
+    private fun List<Frame>.halfway(shown: (Frame) -> Float): Long {
+        val before = shown(first()) > HALF
+        return first { shown(it) > HALF != before }.millis
+    }
+
+    /** What each frame shows from [start] until all bars have come to rest at [until]. */
+    private fun record(until: Float, start: () -> Unit = {}): List<Frame> {
+        var isRecording = true
+        var atRest = 0
+        val callback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (!isRecording) return
+                val frame = look(frameTimeNanos / NANOS_PER_MS)
+                frames += frame
+                atRest = if (frame.app == until && frame.system == until) atRest + 1 else 0
+                Choreographer.getInstance().postFrameCallback(this)
+            }
+        }
+        onMain {
+            frames.clear()
+            Choreographer.getInstance().postFrameCallback(callback)
+        }
+        start()
+        awaitOnMain("the bars never came to rest at $until") { atRest >= FRAMES_AT_REST }
+        onMain { isRecording = false }
+        return frames.toList()
+    }
+
+    private fun awaitOnMain(message: String, condition: () -> Boolean) {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT_MS
+        var isMet = false
+        while (!isMet && SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(POLL_MS)
+            onMain { isMet = condition() }
+        }
+        assertTrue(isMet, message)
+    }
+
+    private fun look(millis: Long): Frame {
+        val nodes = activity.window.decorView.composeRoots()
+            .flatMap { it.semanticsOwner.unmergedRootSemanticsNode.withDescendants() }
+            .toList()
+        val page = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("page 1") }
+        val bar = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == NAV_BAR_TAG }
+        val rail = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == NAV_RAIL_TAG }
+        val height = activity.window.decorView.height
+        return Frame(
+            millis = millis,
+            page = page?.run { Rect(positionInRoot, size.toSize()) },
+            // Composed but not laid out yet, a bar has no size.
+            app = when {
+                bar != null && bar.size.height > 0 -> (height - bar.positionInRoot.y) / bar.size.height
+                rail != null && rail.size.width > 0 -> rail.positionInRoot.x / rail.size.width + 1f
+                else -> 0f
+            },
+            system = systemBars,
+        )
+    }
+
+    /** Follows the status bar. The window's own insets are at their end from the first frame. */
+    private inner class SystemBarsProgress : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+        override fun onProgress(
+            insets: WindowInsetsCompat,
+            runningAnimations: List<WindowInsetsAnimationCompat>,
+        ): WindowInsetsCompat {
+            systemBars = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top.toFloat() / statusBarHeight
+            return insets
+        }
+    }
+
+    private fun tapPage() {
+        val decor = activity.window.decorView
+        instrumentation.uiAutomation.executeShellCommand("input tap ${decor.width / 2} ${decor.height / 2}").close()
+    }
+
+    private fun View.composeRoots(): Sequence<RootForTest> = sequence {
+        if (this@composeRoots is RootForTest) yield(this@composeRoots)
+        if (this@composeRoots is ViewGroup) {
+            for (i in 0 until childCount) yieldAll(getChildAt(i).composeRoots())
+        }
+    }
+
+    private fun SemanticsNode.withDescendants(): Sequence<SemanticsNode> =
+        sequenceOf(this) + children.asSequence().flatMap { it.withDescendants() }
+
+    private fun onMain(block: ViewerShellActivity.() -> Unit) = instrumentation.runOnMainSync { activity.block() }
+
+    private companion object {
+        const val TIMEOUT_MS = 10_000L
+        const val POLL_MS = 20L
+        const val FRAMES_AT_REST = 5
+        val MIDWAY = 0.1f..0.9f
+        const val HALF = 0.5f
+
+        /** The shell's bars start some frames later, as they are composed first. */
+        const val MAX_APART_MS = 150L
+        const val NANOS_PER_MS = 1_000_000L
+    }
+}
