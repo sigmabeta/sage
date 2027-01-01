@@ -12,6 +12,7 @@ the components named here; `sage-sample` is the worked reference.
 - A single tab keeps the shell with the nav bar/rail hidden by passing
   `defaultChrome = ShellChrome(showNavBar = false)` to `SageTabShell`; the top bar still shows the
   menu. A second top-level destination becomes a tab, not a bespoke shell.
+- A navigation label is one word of at most 10 characters; the screen's own title may be longer.
 - The shell owns the composition root, tabs, top bar, chrome and insets. Screens report chrome and
   title through `ShellChromeScreen`, `RequestShellChrome` and `ReportShellTitle`.
 - Never build a screen-local scaffold, top bar or navigation inside a feature.

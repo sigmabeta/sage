@@ -218,6 +218,7 @@ private fun ShellRail(
         windowInsets = steadyBarInsets().only(railInsetSides),
     ) {
         navItemsFor(NavLayout.Rail, navItems).forEach { item ->
+            requireValidNavLabel(item)
             NavigationRailItem(
                 selected = isNavItemSelected(item, selectedKey, NavLayout.Rail),
                 onClick = { onSelect(item.key) },
@@ -240,6 +241,7 @@ private fun ShellBottomBar(
         windowInsets = steadyBarInsets().only(bottomBarInsetSides),
     ) {
         navItemsFor(NavLayout.BottomBar, navItems).forEach { item ->
+            requireValidNavLabel(item)
             NavigationBarItem(
                 selected = isNavItemSelected(item, selectedKey, NavLayout.BottomBar),
                 onClick = { onSelect(item.key) },

@@ -24,6 +24,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -36,6 +38,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -48,6 +51,8 @@ import net.sigmabeta.sage.ui.composables.rememberTopBarScroll
 import net.sigmabeta.sage.ui.list.LocalListBottomInset
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 private const val OVERLAY_TAG = "bottom-overlay"
@@ -73,6 +78,7 @@ class SageNavScaffoldTest {
     @Composable
     private fun TestScaffold(
         widthClass: WidthClass,
+        navItems: List<ShellNavItem> = items,
         chrome: ShellChrome = ShellChrome.Default,
         selectedKey: String? = "home",
         onSelect: (String) -> Unit = {},
@@ -81,7 +87,7 @@ class SageNavScaffoldTest {
     ) {
         val topBarScroll = rememberTopBarScroll()
         SageNavScaffold(
-            navItems = items,
+            navItems = navItems,
             selectedKey = selectedKey,
             onSelect = onSelect,
             widthClass = widthClass,
@@ -407,4 +413,169 @@ class SageNavScaffoldTest {
         settle()
         assertEquals(0f, topBarScroll.collapsedFraction, 0.01f)
     }
+
+    private fun ComposeUiTest.showWithLabel(
+        widthClass: WidthClass,
+        key: String,
+        label: String,
+    ) {
+        setContent {
+            MaterialTheme {
+                TestScaffold(
+                    widthClass = widthClass,
+                    navItems = listOf(
+                        ShellNavItem(key, label, icon = { NavIconBox() }),
+                    ),
+                )
+            }
+        }
+        waitForIdle()
+    }
+
+    private fun assertLabelRejected(widthClass: WidthClass, label: String) {
+        val key = "rejected"
+        val failure = assertFailsWith<Throwable> {
+            runComposeUiTest { showWithLabel(widthClass, key, label) }
+        }
+        val causes = generateSequence(failure) { it.cause }.toList()
+        val rejection = causes.filterIsInstance<IllegalArgumentException>().firstOrNull { error ->
+            val message = error.message.orEmpty()
+            message.contains(key) && message.contains(label) && message.contains("10")
+        }
+        assertNotNull(rejection, "expected a label rejection naming '$key', '$label' and 10: $causes")
+    }
+
+    @Test
+    fun `an 11 character label throws in the rail`() {
+        assertLabelRejected(WidthClass.MEDIUM, "Abcdefghijk")
+    }
+
+    @Test
+    fun `a two word label throws in the rail`() {
+        assertLabelRejected(WidthClass.MEDIUM, "Two words")
+    }
+
+    @Test
+    fun `an 11 character label throws in the bottom bar`() {
+        assertLabelRejected(WidthClass.COMPACT, "Abcdefghijk")
+    }
+
+    @Test
+    fun `a two word label throws in the bottom bar`() {
+        assertLabelRejected(WidthClass.COMPACT, "Two words")
+    }
+
+    @Test
+    fun `a blank label throws in the rail`() {
+        assertLabelRejected(WidthClass.MEDIUM, " ")
+    }
+
+    @Test
+    fun `a 10 character label is fine in the rail`() = runComposeUiTest {
+        showWithLabel(WidthClass.MEDIUM, "long", "Abcdefghij")
+        onNodeWithText("Abcdefghij").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a 10 character label is fine in the bottom bar`() = runComposeUiTest {
+        showWithLabel(WidthClass.COMPACT, "long", "Abcdefghij")
+        onNodeWithText("Abcdefghij").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a long label is not checked while the nav bar is hidden`() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                TestScaffold(
+                    widthClass = WidthClass.COMPACT,
+                    navItems = listOf(
+                        ShellNavItem("long", "A very long label", icon = { NavIconBox() }),
+                    ),
+                    chrome = ShellChrome(showNavBar = false),
+                )
+            }
+        }
+        onNodeWithTag(NAV_BAR_TAG).assertDoesNotExist()
+        onNodeWithText("Content").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a long rail-only label is not checked in a compact bottom bar`() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                TestScaffold(
+                    widthClass = WidthClass.COMPACT,
+                    navItems = listOf(
+                        ShellNavItem("home", "Home", icon = { NavIconBox() }),
+                        ShellNavItem(
+                            "profile",
+                            "A very long label",
+                            icon = { NavIconBox() },
+                            placement = ShellNavPlacement.RailOnly,
+                        ),
+                    ),
+                )
+            }
+        }
+        onNodeWithTag(NAV_BAR_TAG).assertExists()
+        onNodeWithText("Home").assertIsDisplayed()
+        onNodeWithText("A very long label").assertDoesNotExist()
+    }
+
+    private fun ComposeUiTest.assertLabelsOnOneLine(
+        labels: List<String>,
+        itemWidth: Float,
+        barWidth: Float,
+    ) {
+        for (label in labels) {
+            val node = onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            val action = checkNotNull(
+                node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action,
+            ) { "no text layout result for '$label'" }
+            assertTrue(action(results), "text layout failed for '$label'")
+            val layout = results.single()
+            val detail = "'$label' layout=${layout.size} maxW=${layout.layoutInput.constraints.maxWidth} " +
+                "bounds=${node.boundsInRoot} bar=$barWidth item=$itemWidth"
+            assertEquals(1, layout.lineCount, "$detail lines=${layout.lineCount}")
+            assertTrue(
+                node.boundsInRoot.left >= 0f && node.boundsInRoot.right <= barWidth + 1f,
+                "$detail outside the bar",
+            )
+            assertTrue(node.boundsInRoot.width <= itemWidth + 1f, "$detail too wide")
+        }
+    }
+
+    @Test
+    fun `9 and 10 letter labels stay on one line in a 360 dp bottom bar with 4 items`() =
+        runComposeUiTest {
+            var labels by mutableStateOf(
+                listOf("Schedules", "Metronome", "Favorites", "Statistics"),
+            )
+            assertTrue(labels.all { it.length == 9 || it.length == 10 })
+            setContent {
+                val current = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(current.density, fontScale = 1f)) {
+                    MaterialTheme {
+                        Box(Modifier.size(360.dp, 640.dp)) {
+                            TestScaffold(
+                                widthClass = WidthClass.COMPACT,
+                                navItems = labels.mapIndexed { index, label ->
+                                    ShellNavItem("tab$index", label, icon = { NavIconBox() })
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+            val itemWidth = 90f * density.density
+            val barWidth = onNodeWithTag(NAV_BAR_TAG).fetchSemanticsNode().boundsInRoot.width
+            assertEquals(360f * density.density, barWidth, 1f, "bar width")
+            assertLabelsOnOneLine(labels, itemWidth, barWidth)
+
+            runOnIdle { labels = listOf("Components", "Schedules", "Metronome", "Favorites") }
+            waitForIdle()
+            assertLabelsOnOneLine(labels, itemWidth, barWidth)
+        }
 }
