@@ -412,6 +412,15 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
         ),
     )
     add(CtaListModel(icon = Icon.Search, name = content.title(10), clickAction = SageAction.Noop, dataId = id(13)))
+    add(
+        CtaListModel(
+            icon = Icon.Search,
+            name = content.title(10),
+            clickAction = SageAction.Noop,
+            dataId = id(65),
+            value = "24.6 MB",
+        ),
+    )
     add(EditTextListModel(id = id(14), header = content.title(11), hint = content.title(12), allowEmpty = false))
     add(ConfirmationListModel(id = id(15), header = content.title(0), bodyText = content.caption(0), confirmLabel = content.title(1)))
     add(

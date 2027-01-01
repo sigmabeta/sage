@@ -119,6 +119,15 @@ the value icon's content description; the leading glyph is decorative. Tones map
 defaults are `error` for `negative`, `outline` for `muted`, and accessible green and amber for
 `positive` and `caution`.
 
+## Action row
+
+`ActionItem` renders `CtaListModel`: a 24 dp leading icon tinted `primary`, a 12 dp gap and a one-line
+`titleMedium`/`primary` name with 16 dp above and below. An optional 8 dp-gapped value sits at the end
+of the row, vertically centred, in the same `labelLarge`/`onTertiaryContainer` style as the other
+value rows and capped at 45% of the row's width; the name takes the remaining width and ends in an
+ellipsis. Without a value the row is the icon and name alone. The whole row is one click target that
+sends `clickAction`, and its merged node reads the name then the value.
+
 ## Status card and summary line
 
 `StatusCard` renders `StatusCardListModel`: a card for a sideways row, with a 24 dp leading glyph,
@@ -659,6 +668,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `*ListItem.kt`, `*Item.kt`, `*Image.kt`, `SectionHeader.kt`, `Subsection*.kt`, `LoadingSectionHeader.kt`, `HorizontalScroller.kt`, `EmptyListIndicator.kt`, `SmallText.kt` | One renderer per built-in `ListModel`; `ListModel.Content` dispatches to them. |
 | `NameRowParts.kt` | The internal frame, active look, texts and no-action rule the name rows share (see above). |
 | `IconNameValueListItem.kt` | The one-line row: leading glyph, name, optional trailing value text and toned value icon (see above). |
+| `ActionItem.kt` | The clickable CTA row: leading icon, name and optional trailing value (see above). |
 | `RowGlyphDrawing.kt` | Shared internal drawing for a 24 dp leading `RowGlyph` and toned `ValueIcon`, used by `IconNameValueListItem` and `StatusCard`. |
 | `StatusCard.kt`, `SummaryLine.kt` | The sideways-row status card and the wrapping summary line (see above). |
 | `ImageCard.kt`, `LabelTag.kt` | The whole-picture image card and its toned label tag (see above). |
