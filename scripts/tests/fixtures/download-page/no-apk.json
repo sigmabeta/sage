@@ -1,0 +1,11 @@
+{
+  "tag_name": "no-apk",
+  "name": "no-apk",
+  "prerelease": false,
+  "assets": [
+    {
+      "name": "example-app-2.0.2-x64.msi",
+      "browser_download_url": "https://github.com/owner/name/releases/download/no-apk/example-app-2.0.2-x64.msi"
+    }
+  ]
+}
