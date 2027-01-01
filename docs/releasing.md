@@ -727,7 +727,8 @@ through the app's entry point `scripts/ci/gen-download-page.sh` (a copy of
 ```
 
 The Pages workflow must check out the `sage` submodule (`actions/checkout` with `submodules:
-true`), because the entry point runs SAGE's script from it. The generator reads the app's settings
+true`), because the entry point runs SAGE's script from it. If its `push` trigger filters
+on `paths:`, list `.sage/download-page.conf` and `sage`, so a change to either rebuilds the page. The generator reads the app's settings
 from `.sage/download-page.conf` at the app root (`DOWNLOAD_REPO`, `DOWNLOAD_BUILD_PAGE` and,
 when the app is on Google Play, `DOWNLOAD_PLAY_ID`; see
 [`scripts/README.md`](../scripts/README.md)) and needs an authenticated `gh` (the `GH_TOKEN` step

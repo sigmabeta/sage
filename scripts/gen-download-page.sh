@@ -161,7 +161,7 @@ assets_of() {
 }
 
 # dmg_app_name <url>: the app bundle name for the .dmg, from its file name without the version:
-# chipbox-3.1.0-arm64.dmg -> chipbox, chipbox-nightly-261231-arm64.dmg -> chipbox-nightly.
+# example-app-1.2.3-arm64.dmg -> example-app, example-app-nightly-261210-arm64.dmg -> example-app-nightly.
 dmg_app_name() {
   local base="${1##*/}"
   base="${base%.dmg}"
@@ -201,7 +201,6 @@ render_channel() {
   fi
   if [ -n "$apk_universal" ]; then
     button ':material-android: Download APK (universal) :material-download:' "$apk_universal" ' .md-button--primary'
-    printf '\n'
   elif [ -z "$any_apk" ]; then
     printf 'No APK in this release.\n\n'
   fi

@@ -212,10 +212,10 @@ assert_contains "both: the Windows heading" "$OUT" "    #### Windows"
 assert_contains "both: the Linux heading" "$OUT" "    #### Linux"
 assert_contains "both: the macOS heading names Apple Silicon" "$OUT" "    #### macOS (Apple Silicon)"
 assert_not_contains "both: the macOS unsupported line is gone" "$OUT" "macOS is not supported"
-assert_contains "both: chipbox's Windows button label" "$OUT" "Download .msi :material-download:"
-assert_contains "both: chipbox's .deb button label" "$OUT" ".deb (Debian / Ubuntu) :material-download:"
-assert_contains "both: chipbox's .rpm button label" "$OUT" ".rpm (Fedora / RHEL) :material-download:"
-assert_contains "both: chipbox's macOS button label" "$OUT" "Download .dmg :material-download:"
+assert_contains "both: the Windows button label" "$OUT" "Download .msi :material-download:"
+assert_contains "both: the .deb button label" "$OUT" ".deb (Debian / Ubuntu) :material-download:"
+assert_contains "both: the .rpm button label" "$OUT" ".rpm (Fedora / RHEL) :material-download:"
+assert_contains "both: the macOS button label" "$OUT" "Download .dmg :material-download:"
 assert_contains "both: the .dmg is said to be unsigned with the right-click workaround" "$OUT" \
   "The .dmg is unsigned, so Gatekeeper warns on the first open: right-click then **Open**, or"
 assert_contains "both: the stable xattr path names the app bundle" "$OUT" \
@@ -362,8 +362,6 @@ assert_contains "override check: names the override's repository" "$OUT" "other/
 assert_eq "override check: no gh call" "" "$(cat "$STUB_GH_LOG" 2>/dev/null || true)"
 /bin/rm -f "$STUB_GH_LOG"
 
-still_has_repo_assets="$(printf '%s\n' "$OUT" | grep -c "github.com/other/repo" || true)"
-[ -n "$still_has_repo_assets" ] && ok || bad "override check: expected the repo in the OK line"
 
 # ============================================================================
 # --check: validates only, never runs gh; --help; an unknown argument
