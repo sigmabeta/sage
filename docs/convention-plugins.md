@@ -340,10 +340,11 @@ commit=0123456789abcdef0123456789abcdef01234567
 commitTimeMs=1700000000000
 ```
 
-Each value comes from its override, else from git, else from the fallback. The commit is the full hash of the app's own
-checkout, never SAGE's, and `unknown` when nobody can supply it; an unknown commit time is left out. On a detached HEAD the branch is the short commit. CI often builds one (a tag, a pull request, a checkout by
-SHA), so a workflow that wants the branch's name there sets `<prefix>_BRANCH`. The version is not in the asset: the
-installed package already states it.
+Each value comes from its override, else from git, else from the fallback. The commit is the full hash of the app's
+own checkout, never SAGE's, and `unknown` when nobody can supply it; an unknown commit time is left out. On a detached
+HEAD the branch is the short commit. CI often builds one (a tag, a pull request, a checkout by SHA), so a workflow
+that wants the branch's name there sets `<prefix>_BRANCH`. The version is not in the asset: the installed package
+already states it.
 
 It is an asset, never generated Kotlin or a `BuildConfig` field, because the values change with every commit. The
 Kotlin compile, R8 and lint don't read it, so after a commit they stay up to date and only packaging runs again. Git

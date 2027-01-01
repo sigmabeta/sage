@@ -74,8 +74,8 @@ class SageDesktopAppBuildInfoFileBuildTest {
         commit("first", epochSeconds = 1_700_000_000)
     }
 
-    private fun output(vararg command: String, environment: Map<String, String> = emptyMap(), directory: File = dir): String {
-        val process = ProcessBuilder(*command).directory(directory).redirectErrorStream(true).also { it.environment() += environment }.start()
+    private fun output(vararg command: String, environment: Map<String, String> = emptyMap()): String {
+        val process = ProcessBuilder(*command).directory(dir).redirectErrorStream(true).also { it.environment() += environment }.start()
         val output = process.inputStream.bufferedReader().readText()
         check(process.waitFor() == 0) { "${command.toList()} failed: $output" }
         return output.trim()
@@ -167,10 +167,10 @@ class SageDesktopAppBuildInfoFileBuildTest {
             val rpm = File(dir, "build/compose/binaries/$variant/rpm").listFiles().orEmpty().single { it.extension == "rpm" }
             val listed = output("rpm", "-qplv", rpm.absolutePath).lines().single { it.endsWith("/build-info.properties") }
             assertTrue(listed.startsWith("-rw-r--r--") && listed.endsWith(" /opt/demo/$INSTALLED_PATH"), listed)
-            val installed = tempDir("desktop-build-info-rpm")
-            output("sh", "-c", "rpm2cpio \"\$1\" | cpio -idm --quiet", "sh", rpm.absolutePath, directory = installed)
-            val buildInfo = File(installed, "opt/demo").buildInfo()
-            assertEquals("branch=main\ncommit=${head()}\ncommitTimeMs=1700000000000\n", buildInfo, variant)
+            // The command the docs give for reading the file out of an rpm.
+            val read = "rpm2cpio \"\$1\" | cpio -i --quiet --to-stdout '*/$INSTALLED_PATH'"
+            val buildInfo = output("sh", "-c", read, "sh", rpm.absolutePath)
+            assertEquals("branch=main\ncommit=${head()}\ncommitTimeMs=1700000000000", buildInfo, variant)
         }
     }
 
