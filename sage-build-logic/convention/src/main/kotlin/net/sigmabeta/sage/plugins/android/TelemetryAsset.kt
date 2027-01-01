@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.plugins.android
 
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import net.sigmabeta.sage.plugins.buildinfo.propertyValue
 import net.sigmabeta.sage.plugins.telemetry.GenerateTelemetryConfig
 import net.sigmabeta.sage.plugins.telemetry.TelemetryEndpoint
 import net.sigmabeta.sage.plugins.telemetry.doNotCacheTelemetryToken

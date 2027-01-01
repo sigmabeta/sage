@@ -10,7 +10,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android library targets |
 | `sage.kmp.js` | `sage.kmp` modules the browser app consumes (opt-in JS/Node target) | none; when `-Psage.js=true`, adds a `js { nodejs() }` target, uses the system Node and gives its Mocha tests a 30 s timeout, otherwise a no-op |
 | `sage.compose.android` | Android library modules with Compose (alongside `sage.android`) | Compose compiler plugin, Compose BOM + `material3`/`foundation`/`runtime-tracing`/`ui-tooling-preview`, debug `ui-tooling`, `kotlinx-collections-immutable` |
-| `sage.android.app` | Android application modules | none; on request a [`build-info.properties` asset](#android-build-info) per variant, a [Telemetry endpoint](#telemetry-endpoint), and [per-ABI APKs](#per-abi-apks) |
+| `sage.android.app` | Android application modules | a [`build-info.properties` asset](#android-build-info) per variant; on request a [Telemetry endpoint](#telemetry-endpoint), and [per-ABI APKs](#per-abi-apks) |
 | `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin + `buildFeatures.compose` |
 | `sage.android.benchmark` | Macrobenchmark (`com.android.test`) modules | none |
 | `sage.android.native` | Android library modules with C/C++ code built by CMake | same as `sage.android`; the [NDK, CMake and prefab](#what-sageandroidnative-configures) |
@@ -20,7 +20,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
 | `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](../sage-build-logic/sage-settings/README.md)) | the Android and Kotlin plugins on the classpath, library repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
 | `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension (each platform's version, and whether the build is a nightly); `printAppVersion`; the helpers on the build script's classpath |
-| `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion`, the [runtime image's modules](#desktop-runtime), [shrunk release packages](#shrunk-release-packages) |
+| `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion`, the [runtime image's modules](#desktop-runtime), [shrunk release packages](#shrunk-release-packages), the [commit in Linux packages](#the-commit-in-linux-packages) |
 | `sage.jvm.app` | The modules of a JVM service or command-line tool (alongside `sage.jvm`) | `sage.app.versioning`, `Implementation-Version` in every jar's manifest, `printAppVersion` defaulting to desktop |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 | `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo` (`WebBuildInfo` + `build-info.js`), `checkWebIndexHtml`, bundle variants |
@@ -316,14 +316,14 @@ scripts require the two files and upload them as the `apk-arm64-v8a` and `apk-x8
 
 ### Android build info
 
-An Android app can package the branch and commit time it was built from, off by default:
+Every Android app packages the branch, full commit and commit time it was built from, with nothing to declare. What can
+be set:
 
 ```kotlin
 sageAndroidApp {
-    buildInfoAsset = true
     // Optional. Overrides for builds without `.git`, or whose checkout is not on the branch it builds: the environment
-    // variables MYAPP_BUILD_BRANCH and MYAPP_BUILD_TIME_MS, else the Gradle properties myapp.build.branch and
-    // myapp.build.timeMs. Default prefixes: SAGE_ANDROID_BUILD, sage.android.build.
+    // variables MYAPP_BUILD_BRANCH, MYAPP_BUILD_COMMIT (the full hash) and MYAPP_BUILD_TIME_MS, else the Gradle
+    // properties myapp.build.branch, .commit and .timeMs. Default prefixes: SAGE_ANDROID_BUILD, sage.android.build.
     overrideEnvironmentPrefix = "MYAPP_BUILD"
     overridePropertyPrefix = "myapp.build"
     // Optional. The branch without an override or git (default "unknown").
@@ -331,20 +331,22 @@ sageAndroidApp {
 }
 ```
 
-`generate<Variant>BuildInfoAsset` then writes `build-info.properties` into every variant's assets, debug included.
-Without `buildInfoAsset` the app gets neither the tasks nor the asset, and the other settings do nothing.
+`generate<Variant>BuildInfoAsset` writes `build-info.properties` into every variant's assets, debug included. With
+`buildInfoAsset = false` the app gets neither the tasks nor the asset, and the other settings do nothing.
 
 ```properties
 branch=main
+commit=0123456789abcdef0123456789abcdef01234567
 commitTimeMs=1700000000000
 ```
 
-Each value comes from its override, else from git, else from the fallback; a commit time nobody can supply is left
-out. On a detached HEAD the branch is the short commit. CI often builds one (a tag, a pull request, a checkout by
-SHA), so a workflow that wants the branch's name there sets `<prefix>_BRANCH`. The version is not in the asset: the
-installed package already states it.
+Each value comes from its override, else from git, else from the fallback. The commit is the full hash of the app's
+own checkout, never SAGE's, and `unknown` when nobody can supply it; an unknown commit time is left out. On a detached
+HEAD the branch is the short commit. CI often builds one (a tag, a pull request, a checkout by SHA), so a workflow
+that wants the branch's name there sets `<prefix>_BRANCH`. The version is not in the asset: the installed package
+already states it.
 
-It is an asset, never generated Kotlin or a `BuildConfig` field, because both values change with every commit. The
+It is an asset, never generated Kotlin or a `BuildConfig` field, because the values change with every commit. The
 Kotlin compile, R8 and lint don't read it, so after a commit they stay up to date and only packaging runs again. Git
 and the overrides are read when the task runs, so a new commit also keeps the configuration cache.
 `SageAndroidAppBuildInfoAssetBuildTest` checks both with real builds.
@@ -353,9 +355,20 @@ and the overrides are read when the task runs, so a new commit also keeps the co
 `PackageManager`, the branch and time from the asset, and the debug flag the app passes. A missing or malformed asset
 or value reads as branch `unknown` or no build time.
 
-To adopt it, in the app module:
+Another app on the device can read the commit of any app that is visible to it (by `<queries>` in its manifest),
+without starting it:
 
-1. Turn on `buildInfoAsset` as above, and delete any task of the app's own that writes a `build-info.properties`
+```kotlin
+val assets = context.packageManager.getResourcesForApplication("com.example.myapp").assets
+val commit = Properties().apply { assets.open("build-info.properties").use(::load) }.getProperty("commit")
+```
+
+From an APK file: `unzip -p myapp.apk assets/build-info.properties`. An app built before the asset was the default, or
+with an older SAGE, has no file or no `commit` line; treat both as unknown.
+
+To show the build in the app itself, in the app module:
+
+1. Delete any task of the app's own that writes a `build-info.properties`
    asset, which would collide with this one.
 2. Depend on `libs.sage.common.appinfo` and provide the result once:
 
@@ -806,6 +819,26 @@ sageDesktopApp {
 
 macOS and Windows packages and `createDistributable` itself bundle their runtime; no JVM is
 bundled in deb or rpm.
+
+### The commit in Linux packages
+
+On a Linux host, every app image (`createDistributable`, `createReleaseDistributable`), and so every deb and rpm, debug
+or release, installs a plain-text `build-info.properties` with the same keys as [Android's asset](#android-build-info):
+`branch`, `commit` (the full hash) and, when it is known, `commitTimeMs`. There is nothing to declare. The file is at
+`lib/build-info.properties` under the package's folder, which is `/opt/<packageName>` unless the app sets
+`linux.installationPath`, and every user can read it:
+
+```sh
+cat /opt/myapp/lib/build-info.properties                          # installed
+rpm2cpio myapp.rpm | cpio -i --quiet --to-stdout '*/lib/build-info.properties'   # from the rpm file
+```
+
+The values come from the same overrides as `DesktopBuildInfo`'s (`<prefix>_BRANCH`, `_COMMIT`, `_TIME_MS`), else from the
+app's git checkout. Without either the commit is `unknown`; the app's `fallbackCommit` is for `DesktopBuildInfo` only.
+`DesktopBuildInfo.BUILD_COMMIT` stays the short commit: the full one never reaches the Kotlin compile.
+`generateDesktopBuildInfoFile` reads git when it runs, so a new commit keeps the configuration cache.
+`SageDesktopAppBuildInfoFileBuildTest` checks all this with real images and rpms. macOS and Windows packages don't have
+the file.
 
 ### Shrunk release packages
 

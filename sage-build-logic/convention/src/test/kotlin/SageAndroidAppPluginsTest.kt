@@ -96,10 +96,10 @@ class SageAndroidAppPluginsTest {
     }
 
     @Test
-    fun `the build info asset is off by default and its override prefixes are SAGE's`() {
+    fun `the build info asset is on by default and its override prefixes are SAGE's`() {
         val app = project("sage.android.app").extensions.getByType(SageAndroidAppExtension::class.java)
 
-        assertFalse(app.buildInfoAsset.get())
+        assertTrue(app.buildInfoAsset.get())
         assertEquals("SAGE_ANDROID_BUILD", app.overrideEnvironmentPrefix.get())
         assertEquals("sage.android.build", app.overridePropertyPrefix.get())
         assertEquals("unknown", app.fallbackBranch.get())

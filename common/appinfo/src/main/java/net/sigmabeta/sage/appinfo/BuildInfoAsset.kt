@@ -2,7 +2,7 @@ package net.sigmabeta.sage.appinfo
 
 import java.util.Properties
 
-/** The asset `sage.android.app` writes. Its name and keys are a contract with that plugin's `renderBuildInfoAsset`. */
+/** The asset `sage.android.app` writes. Its name and keys are a contract with that plugin's `renderBuildInfoFile`. */
 internal const val BUILD_INFO_ASSET = "build-info.properties"
 
 private const val BRANCH = "branch"

@@ -6,6 +6,7 @@ import net.sigmabeta.sage.plugins.desktop.GenerateDesktopBuildInfo
 import net.sigmabeta.sage.plugins.desktop.configureDesktopReleaseShrinking
 import net.sigmabeta.sage.plugins.desktop.configureDesktopRuntime
 import net.sigmabeta.sage.plugins.desktop.configureTelemetryObject
+import net.sigmabeta.sage.plugins.desktop.installBuildInfoFile
 import net.sigmabeta.sage.plugins.desktop.packageVersionFrom
 import net.sigmabeta.sage.plugins.telemetry.TelemetryEndpointSettings
 import net.sigmabeta.sage.plugins.versioning.AppPlatform
@@ -61,6 +62,8 @@ abstract class SageDesktopAppExtension :
  *   allows native access in the app's JVM arguments.
  * - Then also gives ProGuard, which shrinks Compose's release packages, the rules they need
  *   ([configureDesktopReleaseShrinking]).
+ * - Then also installs a `build-info.properties` with the branch, full commit and commit time in the Linux packages
+ *   ([installBuildInfoFile]).
  *
  * It applies no Kotlin, Compose or packaging plugin: the module keeps `sage.jvm` (or its own base), the Compose
  * plugins and its `compose.desktop.application {}` block, if it packages at all. Only a release reads git for the
@@ -98,6 +101,7 @@ class SageDesktopAppPlugin : Plugin<Project> {
                 packageVersionFrom(desktopVersion.map { it.packageVersion })
                 configureDesktopRuntime()
                 configureDesktopReleaseShrinking(app.optimizeRelease)
+                installBuildInfoFile(app)
                 configureLinuxSystemJvmPackages(app)
             }
         }
