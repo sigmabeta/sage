@@ -31,9 +31,18 @@ internal object SideList : Screen {
         val app = LocalSideApp.current
         val visit = LocalSideVisit.current
         SideLayoutEffect(this)
-        ReportShellRoute(app.chosen?.takeIf { app.isWide || app.opensChosen(visit) } ?: this)
-        Text("List chosen=${app.chosen?.id}")
+        val own = app.filter?.let(::SideFilteredList) ?: this
+        ReportShellRoute(app.chosen?.takeIf { app.isWide || app.opensChosen(visit) } ?: own)
+        Text("List chosen=${app.chosen?.id}" + app.filter?.let { " filter=$it" }.orEmpty())
     }
+}
+
+/** What [SideList] reports while it is filtered, and what its address opens. */
+internal data class SideFilteredList(val filter: String) : Screen {
+    override val key: String get() = "side-list/$filter"
+
+    @Composable
+    override fun Content() = Text("Linked list filter=$filter")
 }
 
 /** An item of [SideList]: beside it in a wide window. */
@@ -46,6 +55,17 @@ internal data class SideItem(val id: String) : ShellItemScreen {
         SideLayoutEffect(this)
         Text("Item $id")
     }
+}
+
+/** An item beside [SideItem], which is beside its own list. */
+internal data class SideSubItem(
+    val id: String,
+    override val listScreen: Screen? = SideItem("a"),
+) : ShellItemScreen {
+    override val key: String get() = "side-sub/$id"
+
+    @Composable
+    override fun Content() = Text("Sub $id")
 }
 
 /** A part of an item, which is a page of its own at every width. */
@@ -116,17 +136,21 @@ internal const val HIDDEN = "hidden"
 
 private fun encodeSide(target: ShellTarget): String? = when (val screen = target.screen) {
     null -> "/${target.tabKey}"
+    is SideFilteredList -> "/${target.tabKey}?x=${screen.filter}"
     is SideItem -> "/${target.tabKey}/item/${screen.id}"
+    is SideSubItem -> "/${target.tabKey}/sub/${screen.id}"
     is SidePart -> "/${target.tabKey}/part/${screen.item}/${screen.id}"
     is SidePage -> if (screen.name.startsWith(HIDDEN)) null else "/${target.tabKey}/page/${screen.name}"
     else -> null
 }
 
 private fun decodeSide(address: String): ShellTarget? {
-    val parts = address.split('/').filter { it.isNotEmpty() }
+    val parts = address.substringBefore('?').split('/').filter { it.isNotEmpty() }
+    val filter = address.substringAfter("?x=", "").ifEmpty { null }
     val tabKey = parts.firstOrNull() ?: return null
     return when (parts.getOrNull(1)) {
-        null -> ShellTarget(tabKey)
+        null -> ShellTarget(tabKey, filter?.let(::SideFilteredList))
+        "sub" -> ShellTarget(tabKey, SideSubItem(parts[2]))
         "item" -> ShellTarget(tabKey, SideItem(parts[2]))
         "part" -> ShellTarget(tabKey, SidePart(parts[2], parts[3]), backStack = listOf(SideItem(parts[2])))
         "page" -> ShellTarget(tabKey, SidePage(parts[2]))
@@ -150,6 +174,7 @@ internal class SideBySideTestApp(
     var widthClass: WidthClass by mutableStateOf(WidthClass.COMPACT)
     val isWide: Boolean get() = widthClass == WidthClass.EXPANDED
     var chosen: SideItem? by mutableStateOf(null)
+    var filter: String? by mutableStateOf(null)
     var hasRule = true
     private var wasWide by mutableStateOf(false)
     private var visit: SideVisit? by mutableStateOf(null)

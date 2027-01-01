@@ -1,5 +1,8 @@
 package net.sigmabeta.sage.ui.tabshell
 
+import androidx.compose.runtime.Composable
+import cafe.adriel.voyager.core.screen.Screen
+import net.sigmabeta.sage.webshell.BrowserNavigation
 import net.sigmabeta.sage.webshell.ShellNavigation
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -65,6 +68,39 @@ class ShellHistoryTest {
         push(ShellTarget("other"), a)
         push(ShellTarget("list", SidePage("x")), ShellTarget("list", SideItem("a")))
         assertEquals(listOf("list", "other", "list/item/a", "list/page/x", "list/item/a"), urls)
+    }
+
+    @Test
+    fun `in a wide window an item of an item shares the outermost list's entry`() = wide {
+        val sub = ShellTarget("list", SideSubItem("s"))
+        push(a, sub, a)
+        assertEquals(listOf("list/item/a"), urls)
+        push(sub, list, sub, b)
+        assertEquals(listOf("list/item/b"), urls)
+        push(part, sub)
+        assertEquals(listOf("list/item/b", "list/part/a/1", "list/sub/s"), urls)
+    }
+
+    /** [id] `1` and `2` each name the other as their list. */
+    private data class LoopItem(val id: String) : ShellItemScreen {
+        override val key: String get() = "loop/$id"
+        override val listScreen: Screen get() = LoopItem(if (id == "1") "2" else "1")
+
+        @Composable
+        override fun Content() = Unit
+    }
+
+    @Test
+    fun `items that name each other as their list are one page`() = wide {
+        val seen = mutableListOf<Boolean>()
+        val browser = object : BrowserNavigation<ShellTarget> by bridge {
+            override fun onRouteChanged(route: ShellTarget, push: Boolean) {
+                seen += push
+            }
+        }
+        history.attach(browser)
+        push(ShellTarget("list", LoopItem("1")), ShellTarget("list", LoopItem("2")), ShellTarget("list", LoopItem("1")))
+        assertEquals(listOf(true, false, false), seen)
     }
 
     @Test

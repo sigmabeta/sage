@@ -13,7 +13,10 @@ import cafe.adriel.voyager.core.screen.Screen
  * its items usually share a [SharedListPaneScreen.listPaneKey] too, so that they swap without a slide.
  */
 interface ShellItemScreen : Screen {
-    /** The page of the list this is an item of, or null when that is the tab's root. It may be an item itself. */
+    /**
+     * The page of the list this is an item of, or null when that is the tab's root. It may be an item itself: if
+     * that one is beside its own list in a wide window, all three are one page there.
+     */
     val listScreen: Screen?
 
     /** Whether it stays a page of its own in a wide window, with its own history entry. */

@@ -98,10 +98,30 @@ internal class ShellHistory(
         one != null && one.tabKey == other.tabKey && one.keyOf(one.screen) == other.keyOf(other.screen)
 
     private val ShellTarget.widePageKey: String?
-        get() = keyOf(if (screen.isBesideList) (screen as ShellItemScreen).listScreen else screen)
+        get() = if (screen.isBesideList) screen.outermostListKey(rootKeyOf(tabKey)) else keyOf(screen)
 
     private fun ShellTarget.keyOf(screen: Screen?): String? = screen?.key ?: rootKeyOf(tabKey)
 }
 
 /** Whether a wide window shows this beside its list instead of as a page. */
 internal val Screen?.isBesideList: Boolean get() = this is ShellItemScreen && !isPageWhenWide
+
+/**
+ * The keys of the lists this is beside in a wide window, nearest first: its own, that one's own when it is an
+ * item beside a list itself, and so on. Empty when it isn't [isBesideList]. Items that name each other end it.
+ */
+internal fun Screen?.listKeys(rootKey: String?): Set<String?> = buildSet {
+    var screen = this@listKeys
+    while (screen.isBesideList) {
+        screen = (screen as ShellItemScreen).listScreen
+        if (!add(screen?.key ?: rootKey)) break
+    }
+}
+
+/** The key of the page a wide window shows this item on: the first list that isn't beside another. */
+private fun Screen?.outermostListKey(rootKey: String?): String? {
+    var screen = this
+    repeat(listKeys(rootKey).size) { screen = (screen as ShellItemScreen).listScreen }
+    // Items that name each other have no such list. Any key will do that is the same for all of them.
+    return if (screen.isBesideList) listKeys(rootKey).filterNotNull().minOrNull() else screen?.key ?: rootKey
+}
