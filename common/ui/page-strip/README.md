@@ -51,7 +51,8 @@ Button(enabled = state.canTurnForward, onClick = { scope.launch { state.turn(Tur
 `source` is a `DocumentRegionDecoderSource` from `:common:pdf`: in an app, the platform
 `DocumentRegionDecoderFactory` (`PdfRendererDocumentRegionDecoderFactory` on Android,
 `PdfBoxDocumentRegionDecoderFactory` on desktop); in a test, any lambda that opens a fake. `rememberDocumentRegionDecoder` returns a `DecoderState`: `Loading`, `Ready(decoder)` or
-`Failed(cause, retry)`; a failure to open is reported, never thrown. A null decoder means loading, and the strip
+`Failed(cause, retry)`; a failure to open is reported, never thrown, an `Error` such as a stack overflow
+included. A null decoder means loading, and the strip
 draws nothing. Any `DocumentRegionDecoder` works,
 for example a flat-colour fake in tests.
 
@@ -317,7 +318,8 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   showing a faint seam when zoomed. Neighbouring tiles share each snapped edge, so they meet with no
   gap or overlap, each within half a screen pixel of its exact place.
 - Tiles are cached by (region, sample size). Tiles that leave the screen or go stale on a zoom change
-  are dropped and their decodes cancelled. The decoder decodes off the main thread.
+  are dropped and their decodes cancelled. A tile whose decode fails, with an `Error` too, is left out and
+  isn't tried again while it stays wanted. The decoder decodes off the main thread.
 
 ## Module facts
 

@@ -272,13 +272,13 @@ private class OpenDocuments(private val state: DocumentStripState) {
         entries[key] = loading
         var current = loading
         try {
-            // A download or a broken file must not take the strip down: report it instead.
+            // A download or a broken file must not take the strip down: report it instead, an Error too.
             @Suppress("TooGenericExceptionCaught")
             val decoder = try {
                 source.open(config)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: Exception) {
+            } catch (failure: Throwable) {
                 val retry = {
                     failures.remove(key)
                     attempts[key] = attempt(key) + 1

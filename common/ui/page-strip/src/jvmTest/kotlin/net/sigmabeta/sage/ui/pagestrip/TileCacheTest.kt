@@ -22,6 +22,7 @@ class TileCacheTest {
     private class GatedDecoder : DocumentRegionDecoder {
         val release = CompletableDeferred<Unit>()
         var decodes = 0
+        var failure: Throwable? = null
 
         override val pageCount = 1
         override val pageAspectRatio = 1f
@@ -29,6 +30,7 @@ class TileCacheTest {
 
         override suspend fun decodeRegion(region: IntRect, sampleSize: Int): ImageBitmap {
             decodes++
+            failure?.let { throw it }
             release.await()
             return ImageBitmap(1, 1)
         }
@@ -55,5 +57,19 @@ class TileCacheTest {
 
         assertEquals(2, decoder.decodes)
         decoder.release.complete(Unit)
+    }
+
+    @Test
+    fun aTileWhoseDecodeThrowsAnErrorIsLeftOutAndNotTriedAgainWhileWanted() = runTest {
+        val decoder = GatedDecoder().apply { failure = OutOfMemoryError("No room for the tile.") }
+        val cache = TileCache(decoder)
+
+        cache.request(listOf(tile), scope = this)
+        runCurrent()
+        cache.request(listOf(tile), scope = this)
+        runCurrent()
+
+        assertEquals(1, decoder.decodes)
+        assertEquals(emptyMap(), cache.bitmaps.toMap())
     }
 }

@@ -73,6 +73,9 @@ internal class FakeSource(
     /** Documents whose open fails. */
     val failing = mutableSetOf<Long>()
 
+    /** What the open of a [failing] document throws. */
+    var failure: (Long) -> Throwable = { IOException("document $it is unavailable") }
+
     private val holds = mutableMapOf<Long, CompletableDeferred<Unit>>()
 
     /** Documents whose decodes wait, ignoring cancellation as a blocking render does, until [releaseDecodes]. */
@@ -122,7 +125,7 @@ internal class FakeSource(
         attempts += id
         val hold = holds[id]
         if (id in stubborn) withContext(NonCancellable) { hold?.await() } else hold?.await()
-        if (id in failing) throw IOException("document $id is unavailable")
+        if (id in failing) throw failure(id)
         opened += id
         mostOpen = maxOf(mostOpen, openNow.size)
         val decoder = decoderFor(id)
