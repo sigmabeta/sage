@@ -14,6 +14,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
 import net.sigmabeta.sage.components.ListModel
+import net.sigmabeta.sage.ui.composables.staysWhenPressed
 import sh.calvin.reorderable.ReorderableItem
 
 /**
@@ -54,6 +55,7 @@ fun <T : ListModel> ReorderableColumn(
             ReorderableItem(
                 state = state.reorderState,
                 key = item.dataId,
+                modifier = Modifier.staysWhenPressed(),
                 enabled = state.isDropTarget(index),
             ) { isDragging ->
                 val dragCancel = remember { ReorderableDragCancel() }

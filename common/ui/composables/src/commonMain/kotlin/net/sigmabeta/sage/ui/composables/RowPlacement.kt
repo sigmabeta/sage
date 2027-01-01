@@ -56,8 +56,11 @@ private class RowPlacement(
     val spec: FiniteAnimationSpec<IntOffset>?
         get() = if (scrollState.isScrollInProgress || isFocusedOutOfView) null else DefaultRowPlacementSpec
 
-    /** Goes on the row this places, to follow its focus. A row may put it on several of its nodes. */
-    val modifier: Modifier = RowFocusElement(this)
+    /**
+     * Goes on the row this places, to follow its focus and to keep the list still when the row is pressed.
+     * A row may put it on several of its nodes.
+     */
+    val modifier: Modifier = RowFocusElement(this).staysWhenPressed()
 
     fun onNodeFocusChanged(hasFocus: Boolean) {
         focusedNodes += if (hasFocus) 1 else -1
@@ -104,7 +107,8 @@ private class RowFocusNode(private var placement: RowPlacement) :
 /**
  * The modifier for one row of a lazy list: `animateItem()` with its default animations, except that a
  * focused row does not slide over the others when it scrolls out of view, and that rows come, move and go in one step
- * when the app's animation scale is 0 or the browser asks for less motion.
+ * when the app's animation scale is 0 or the browser asks for less motion. A press on the row gives it the
+ * focus without scrolling the list (see [staysWhenPressed]).
  *
  * [state] must be the state of the list this row is in, and [key] the row's item key. Call it once per
  * item, directly in the item's content.
