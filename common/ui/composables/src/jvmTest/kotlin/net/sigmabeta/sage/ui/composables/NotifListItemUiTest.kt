@@ -17,6 +17,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -37,6 +38,10 @@ class NotifListItemUiTest {
         const val CARD_MAX_WIDTH_DP = 340f
         const val CARD_HORIZONTAL_CONTENT_PADDING_DP = 24f
         const val TITLE_END_INSET_DP = 48f + 24f
+        const val CARD_TOP_INSET_DP = 16f
+        const val CARD_BOTTOM_INSET_DP = 24f
+        const val CLEAR_BUTTON_SIZE_DP = 48f
+        const val CARD_ROW_SPACING_DP = 16f
     }
 
     private val sent = mutableListOf<SageAction>()
@@ -59,6 +64,7 @@ class NotifListItemUiTest {
         padding: PaddingValues,
         containerWidth: Dp = CONTAINER_WIDTH_DP.dp,
         dismissDescription: String? = null,
+        withAction: Boolean = true,
     ) {
         this@NotifListItemUiTest.padding = padding
         this@NotifListItemUiTest.containerWidth = containerWidth
@@ -75,7 +81,7 @@ class NotifListItemUiTest {
                         title = "This App Is Cool",
                         description = "Here's what you need to know.",
                         actionLabel = "Find out more",
-                        action = SageAction.Noop,
+                        action = SageAction.Noop.takeIf { withAction },
                         isError = false,
                         dismissDescription = this@NotifListItemUiTest.dismissDescription,
                     )
@@ -142,6 +148,57 @@ class NotifListItemUiTest {
             right,
             1.5f,
             "right margin",
+        )
+    }
+
+    /**
+     * Vertical edges of a card without an action, derived from its content: the title is centred
+     * in the 48 dp clear button's row below the 16 dp top inset, and the description is the last
+     * child, above the 24 dp bottom inset.
+     */
+    private fun ComposeUiTest.cardVerticalBounds(): Pair<Float, Float> {
+        val pxPerDp = density.density
+        val title = onNodeWithText("This App Is Cool", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val cardTop = (title.top + title.bottom) / 2f -
+            (CARD_TOP_INSET_DP + CLEAR_BUTTON_SIZE_DP / 2f) * pxPerDp
+        val descriptionBottom = onNodeWithText("Here's what you need to know.", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+            .bottom
+        val cardBottom = descriptionBottom + CARD_BOTTOM_INSET_DP * pxPerDp
+        return cardTop to cardBottom
+    }
+
+    private fun ComposeUiTest.assertCardVerticalSpacing(
+        padding: PaddingValues,
+        expectedTopDp: Float,
+        expectedBottomDp: Float,
+    ) {
+        show(padding, withAction = false)
+        val pxPerDp = density.density
+        val row = onNodeWithTag("row-1").fetchSemanticsNode().boundsInRoot
+        val (cardTop, cardBottom) = cardVerticalBounds()
+        assertEquals(expectedTopDp * pxPerDp, cardTop - row.top, 1.5f, "space above the card")
+        assertEquals(expectedBottomDp * pxPerDp, row.bottom - cardBottom, 1.5f, "space below the card")
+    }
+
+    @Test
+    fun `the row leaves 16 dp above and below the card`() = runComposeUiTest {
+        assertCardVerticalSpacing(
+            padding = PaddingValues(),
+            expectedTopDp = 16f,
+            expectedBottomDp = 16f,
+        )
+    }
+
+    @Test
+    fun `caller padding sits outside the card spacing`() = runComposeUiTest {
+        assertCardVerticalSpacing(
+            padding = PaddingValues(top = 20.dp, bottom = 12.dp),
+            expectedTopDp = 20f + 16f,
+            expectedBottomDp = 12f + 16f,
         )
     }
 
