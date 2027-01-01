@@ -584,6 +584,17 @@ reorderable and search screens and `HorizontalScroller` have both.
 The row still gets the focus. Only the request that the press itself makes is held back: Tab, arrow keys, a
 D-pad, a screen reader and a program that requests the focus still scroll, and so does a pressed text field.
 
+A row whose content scrolls by itself, such as a line of chips, needs `staysWhenPressed()` inside that scroller as
+well. Every scroller passes the request on to the list around it only later, when it can no longer be told from
+one that a key made:
+
+```kotlin
+Row(modifier.horizontalScroll(rememberScrollState()).staysWhenPressed()) { chips.forEach { Chip(it) } }
+```
+
+In a `LazyRow` or a pager it goes on each item or page. `HorizontalScroller` already has it. One `watchPresses()`
+on the outermost list is enough.
+
 ## Keeping a lazy row at its start
 
 `KeepStartOnPrepend(state, keys)` keeps a non-paginated lazy list, grid or row that is scrolled

@@ -1,6 +1,7 @@
 package net.sigmabeta.sage.ui.list
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +65,7 @@ import net.sigmabeta.sage.ui.composables.HorizontalScroller
 import net.sigmabeta.sage.ui.composables.ProvideSageRenderers
 import net.sigmabeta.sage.ui.composables.SageRenderers
 import net.sigmabeta.sage.ui.composables.TextFieldListItem
+import net.sigmabeta.sage.ui.composables.staysWhenPressed
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -305,6 +308,26 @@ class PressedRowTest {
         }
     }
 
+    /** A row whose content scrolls sideways by itself, with a clickable tagged "inner" wider than the window. */
+    private val rowWithItsOwnScroller: @Composable (Modifier) -> Unit = { modifier ->
+        Box(modifier.horizontalScroll(rememberScrollState()).staysWhenPressed()) {
+            Box(Modifier.testTag("inner").size(600.dp, 250.dp).clickable {})
+        }
+    }
+
+    @Test
+    fun `a pressed item in a row's own scroller leaves the list where it is`() = Input.entries.forEach { input ->
+        screenTest(setUp = { special = mapOf(1L to rowWithItsOwnScroller) }) { screen ->
+            screen.assertCutOff("inner")
+            val before = screen.place("inner")
+
+            screen.press("inner", input)
+
+            assertEquals(before, screen.place("inner"), "a $input press")
+            onNodeWithTag("inner").assertIsFocused()
+        }
+    }
+
     @Test
     fun `a long press leaves the list where it is`() = forEachLayout { screen, input ->
         val tag = "row-${screen.layout.cutOff}"
@@ -419,6 +442,17 @@ class PressedRowTest {
         screen.key(Key.Tab)
         onNodeWithTag(tag).assertIsFocused()
         screen.assertWhole(tag)
+    }
+
+    @Test
+    fun `tab back to a pressed item in a row's own scroller shows it`() = Input.entries.forEach { input ->
+        screenTest(setUp = { special = mapOf(1L to rowWithItsOwnScroller) }) { screen ->
+            screen.press("inner", input)
+            screen.key(Key.Tab, shift = true)
+            screen.key(Key.Tab)
+            onNodeWithTag("inner").assertIsFocused()
+            screen.assertWhole("inner")
+        }
     }
 
     @Test
