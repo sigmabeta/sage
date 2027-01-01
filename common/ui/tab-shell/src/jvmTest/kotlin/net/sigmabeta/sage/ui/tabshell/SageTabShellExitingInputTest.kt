@@ -73,7 +73,7 @@ class SageTabShellExitingInputTest {
 
     private class TestTab(key: String) :
         ShellTab(
-            navItem = ShellNavItem(key = key, label = "Tab $key", icon = { Box(Modifier.size(24.dp)) }),
+            navItem = ShellNavItem(key = key, label = "Tab$key", icon = { Box(Modifier.size(24.dp)) }),
             root = PlainRoot(key),
         )
 
@@ -184,7 +184,7 @@ class SageTabShellExitingInputTest {
                 leaveDetailMidSwitch()
                 mainClock.advanceTimeBy(later)
                 assertTrue("detail" in composed, "still slides out after $later ms more")
-                navItem("Tab other").performTouchInput { click() }
+                navItem("Tabother").performTouchInput { click() }
                 mainClock.autoAdvance = true
                 settle()
 

@@ -88,7 +88,7 @@ class SageTabShellSharedListPaneScrollTest {
         ShellTab(
             navItem = ShellNavItem(
                 key = key,
-                label = "Tab $key",
+                label = "Tab$key",
                 icon = { Box(Modifier.size(24.dp)) },
             ),
             root = root,

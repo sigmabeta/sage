@@ -66,7 +66,7 @@ class SageTabShellReleaseTest {
 
     private class TestTab(key: String, root: Screen) :
         ShellTab(
-            navItem = ShellNavItem(key = key, label = "Tab $key", icon = { Box(Modifier.size(24.dp)) }),
+            navItem = ShellNavItem(key = key, label = "Tab$key", icon = { Box(Modifier.size(24.dp)) }),
             root = root,
         )
 
