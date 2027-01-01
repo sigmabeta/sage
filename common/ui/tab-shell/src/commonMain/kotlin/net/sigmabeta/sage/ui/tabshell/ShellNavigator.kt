@@ -123,6 +123,9 @@ interface ShellNavigator {
      * item was beside its list until now or its entry was last shown in a wide window. It drops the entries
      * ahead, as any new entry does. An item that was opened in a narrow window keeps its history.
      *
+     * A list that becomes a page again shows what it last reported when no item was beside it, such as a filter,
+     * or itself. That is also the address its entry gets.
+     *
      * Called from a screen, it does nothing unless that screen is on top. While a tab's navigator is not
      * registered yet it waits as [push] does, and is dropped if the tab is left meanwhile. This default, for
      * other implementations, does nothing.

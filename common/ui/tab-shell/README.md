@@ -284,16 +284,21 @@ An app also clears the choice when the person goes back to a narrow list, so tha
 
 - **`rearrange(stack, open)`** puts `stack` above the tab's root. Nothing new opens, so the address stays and there
   is no entry for it. Screens already on the stack keep their instance. `open` is what the new top screen shows, as
-  if it had called `ReportShellRoute`; a list that becomes a page again shows itself.
+  if it had called `ReportShellRoute`. A list that becomes a page again shows what it last reported when no item was
+  beside it, such as a filter, or itself.
 - **The list's entry.** In a narrow window an item gets its list's entry behind it, once, when its list is right
   below it in `stack` and either the item was beside the list until now or its entry was last shown in a wide
-  window. An item opened in a narrow window, or from a link there, keeps its history.
+  window. An item opened in a narrow window, or from a link there, keeps its history. The entry gets the address the
+  list shows by the rule above, so a filtered list keeps its filter even when the item's address replaced it.
+- **An item of an item** shares the page of the outermost list: the shell follows `listScreen` until a screen that
+  isn't beside its own list.
 - **Choosing in a wide window** rewrites the entry, whether the list reports the item or pushes its screen. An item
   with `isPageWhenWide` gets an entry.
 - **`address`** is the last address the browser applied, a new `ShellAddress` each time, also when it names what is
   on top already. `from` is what was shown before. `take()` is true once. It is null without a browser.
 - **`openInPlace(screen)`** is for an app whose open page is the screen itself, with no selection: another row
-  replaces the top screen and its entry. If the entry behind is that page already, it goes back to it.
+  replaces the top screen and its entry. If the entry behind is that page already, by the address it reports now,
+  it goes back to it.
 - **From a screen**, `rearrange` and `openInPlace` only work while that screen is on top, because one that is being
   left still runs its effects. So each screen's `LocalShellNavigator` is an instance of its own that knows its
   screen; the top bar has the shell's. While the tab's navigator isn't registered they wait, and leaving the tab drops them.
@@ -306,6 +311,12 @@ Limits:
   `:common:web-shell`).
 - "Last shown in a wide window" is not kept over a reload. An item reached with Back in a narrow window then keeps
   its history until the window is resized on it.
+- A list's own address is known from its reports. After a reload on the item, or when a filtered list was opened by
+  its address as a screen of its own, the list hasn't reported the filter: the added entry gets the plain list's
+  address, also when a filtered list is behind already.
+- A filter changed while an item is beside the list can't be reported then. The list's entry keeps the filter from
+  before, and is rewritten when the list reports the new one after Back.
+- Narrowing on an item of an item adds only the entry of its direct list, not those of the lists above that.
 - A `BrowserNavigation` that wraps the bridge must pass on `depth` and `behind`, or the list's entry is added again
   on every narrowing.
 

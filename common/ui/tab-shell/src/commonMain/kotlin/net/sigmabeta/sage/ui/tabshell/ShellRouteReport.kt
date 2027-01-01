@@ -53,13 +53,32 @@ internal val LocalShellRouteReports = staticCompositionLocalOf<ShellRouteReports
     error("No ShellRouteReports provided — render tabs inside SageTabShell.")
 }
 
+/**
+ * What a screen shows: [screen], and [own], which it last reported when no item was beside it. They differ while a
+ * list reports the item chosen in it. [own] is null when it never reported anything else.
+ */
+private data class RouteReport(val screen: Screen, val own: Screen?)
+
 /** What each screen on a stack last reported through [ReportShellRoute], by the tab and screen it came from. */
 @Stable
-internal class ShellRouteReports(restored: Map<ShellRequestKey, Screen> = emptyMap()) {
-    private val reports = mutableStateMapOf<ShellRequestKey, Screen>().apply { putAll(restored) }
+internal class ShellRouteReports private constructor(restored: Map<ShellRequestKey, RouteReport>) {
+    constructor() : this(emptyMap())
 
-    fun record(requestKey: ShellRequestKey, screen: Screen) {
-        reports[requestKey] = screen
+    private val reports = mutableStateMapOf<ShellRequestKey, RouteReport>().apply { putAll(restored) }
+
+    /** The entry [entryKey] on [tab]'s stack shows [screen]: an item beside it, or something of its own. */
+    fun record(tab: ShellTab, entryKey: String, screen: Screen) {
+        val key = ShellRequestKey(tab.key, entryKey)
+        val isSelection = entryKey in screen.listKeys(tab.root.key)
+        reports[key] = RouteReport(screen, own = if (isSelection) reports[key]?.own else screen)
+    }
+
+    /** [entry], on [tabKey]'s stack, has no item beside it any more: it shows its own last report, or itself. */
+    fun dropSelection(tabKey: String, entry: Screen) {
+        val key = ShellRequestKey(tabKey, entry.key)
+        val report = reports[key] ?: return
+        val own = report.own ?: entry
+        if (report.screen != own) reports[key] = RouteReport(own, own)
     }
 
     /** Whether [entry], on [tabKey]'s stack, has reported. */
@@ -67,11 +86,11 @@ internal class ShellRouteReports(restored: Map<ShellRequestKey, Screen> = emptyM
 
     /** Whether [entry], on [tabKey]'s stack, is the page [screen]: by its key, or as what it reported. */
     fun isPage(tabKey: String, entry: Screen, screen: Screen): Boolean =
-        entry.key == screen.key || reports[ShellRequestKey(tabKey, entry.key)] == screen
+        entry.key == screen.key || reports[ShellRequestKey(tabKey, entry.key)]?.screen == screen
 
     /** The route [entry] on [tab]'s stack has now: what it reported, else itself. */
     fun routeFor(tab: ShellTab, entry: Screen): ShellTarget =
-        shellRouteFor(tab, reports[ShellRequestKey(tab.key, entry.key)] ?: entry)
+        shellRouteFor(tab, reports[ShellRequestKey(tab.key, entry.key)]?.screen ?: entry)
 
     /**
      * The entry of [tab]'s [stack] (root first) to return to for [target], or null when there is none.
@@ -95,17 +114,20 @@ internal class ShellRouteReports(restored: Map<ShellRequestKey, Screen> = emptyM
 
     companion object {
         /** Saves the reported screens as Voyager saves the stack's: as they are. */
-        val Saver: Saver<ShellRouteReports, *> = listSaver<ShellRouteReports, Any>(
-            save = { saved -> saved.reports.flatMap { (key, screen) -> listOf(key.tabKey, key.screenKey, screen) } },
+        val Saver: Saver<ShellRouteReports, *> = listSaver<ShellRouteReports, Any?>(
+            save = { saved ->
+                saved.reports.flatMap { (key, report) -> listOf(key.tabKey, key.screenKey, report.screen, report.own) }
+            },
             restore = { values ->
                 ShellRouteReports(
-                    values.chunked(SAVED_PARTS).associate { (tabKey, screenKey, screen) ->
-                        ShellRequestKey(tabKey as String, screenKey as String) to screen as Screen
+                    values.chunked(SAVED_PARTS).associate { (tabKey, screenKey, screen, own) ->
+                        ShellRequestKey(tabKey as String, screenKey as String) to
+                            RouteReport(screen as Screen, own as Screen?)
                     },
                 )
             },
         )
 
-        private const val SAVED_PARTS = 3
+        private const val SAVED_PARTS = 4
     }
 }

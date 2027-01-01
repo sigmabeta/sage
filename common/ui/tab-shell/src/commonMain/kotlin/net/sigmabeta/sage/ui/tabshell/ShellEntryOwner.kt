@@ -29,7 +29,7 @@ internal class ShellEntryOwner(private val history: ShellHistory) {
         if (isOwner(key) || !isDone) reportedEarly.clear()
         if (!isDone) {
             ownerKey = key
-            history.report(route, push)
+            history.report(route, push, key.screenKey)
         }
         return !isDone
     }

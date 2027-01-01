@@ -194,7 +194,9 @@ fun SageTabShell(
                     // The screen may have reported since this was composed. Its entry is added first even
                     // so: a report of the previous entry's address would otherwise leave it without one.
                     val reported = routeReports.routeFor(currentTab, activeScreen)
-                    if (isReported && reported != route) navigation.history.report(reported, push = false)
+                    if (isReported && reported != route) {
+                        navigation.history.report(reported, push = false, activeScreen.key)
+                    }
                 }
             }
             ReExpandTopBarOnRouteChange(topBarScroll, routeKey, reExpand = !isSharedPaneSwap)
@@ -439,11 +441,13 @@ private class DefaultShellNavigator(
     override fun reportRoute(requestKey: ShellRequestKey, screen: Screen) {
         if (!isShown(requestKey)) return
         val before = route
-        routeReports.record(requestKey, screen)
+        routeReports.record(currentTab, requestKey.screenKey, screen)
         // Written at once, so that the entry says what was recorded even if the shell moves on before it
         // recomposes. A screen with no entry of its own yet gets it from the shell's route report.
         val after = route
-        if (after != before && entryOwner.isOwner(requestKey)) history.report(after, push = false)
+        if (after != before && entryOwner.isOwner(requestKey)) {
+            history.report(after, push = false, requestKey.screenKey)
+        }
     }
 
     private val currentTab: ShellTab
@@ -616,6 +620,7 @@ private class DefaultShellNavigator(
         val navigator = activeTabNavigator.navigatorFor(next.tabKey) ?: return
         pending = null
         if (next.rebuild) showOnStack(navigator, next)
+        if (next.origin != NavigationOrigin.App) history.onAddressShown(navigator.lastItem.key)
         next.pushes.forEach { applyPush(navigator, it) }
         next.edits.filter { isShown(it.caller) }.forEach { it.apply(currentTab, navigator) }
     }

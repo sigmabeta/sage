@@ -22,11 +22,9 @@ internal class ShellStackEditor(
         val kept = navigator.items.associateBy { it.key }
         val items = (listOf(root) + stack.map { kept[it.key] ?: it }).distinctBy { it.key }
         val top = items.last()
-        // A list that is a page again shows itself, not the item that was beside it.
-        items.dropLast(1)
-            .filter { routeReports.routeFor(tab, it).screen.let { shown -> shown !== it && shown.isBesideList } }
-            .forEach { routeReports.record(tab.keyFor(it), it) }
-        if (open != null) routeReports.record(tab.keyFor(top), open)
+        // A list that is a page again shows what it did before an item was beside it.
+        items.dropLast(1).forEach { routeReports.dropSelection(tab.key, it) }
+        if (open != null) routeReports.record(tab, top.key, open)
         writeEntry(tab, topBefore, below = items.getOrNull(items.lastIndex - 1), top)
         if (navigator.items.map { it.key } != items.map { it.key }) navigator.replaceAll(items)
         if (top.key != topBefore.key) entryOwner.handOver(tab.keyFor(top))
@@ -40,7 +38,7 @@ internal class ShellStackEditor(
             val list = routeReports.routeFor(tab, below)
             history.showItemPage(route, list, wasBeside = topBefore.key == listKey)
         } else {
-            history.keepShowing(route)
+            history.keepShowing(route, top.key)
         }
     }
 
@@ -55,7 +53,7 @@ internal class ShellStackEditor(
         if (history.isBehind(page) && goBack()) return
         if (open == null) navigator.replace(screen) else navigator.popUntil { it === open }
         val shown = navigator.lastItem
-        history.report(routeReports.routeFor(tab, shown), push = false)
+        history.report(routeReports.routeFor(tab, shown), push = false, shown.key)
         entryOwner.handOver(tab.keyFor(shown))
     }
 

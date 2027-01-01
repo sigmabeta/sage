@@ -21,6 +21,9 @@ internal class ShellHistory(
     /** The route last reported, or the one the browser moved to since. */
     private var shown: ShellTarget? = null
 
+    /** The key of the stack entry that shows [shown], which may have reported it, or null while that is unknown. */
+    private var shownBy: String? = null
+
     /** The depths of the entries that were current in a wide window and not turned into a list's since. */
     private val shownWide = mutableSetOf<Int>()
 
@@ -28,28 +31,41 @@ internal class ShellHistory(
     fun attach(browserNavigation: BrowserNavigation<ShellTarget>) {
         browser = browserNavigation
         shown = null
+        shownBy = null
         shownWide.clear()
     }
 
     /** The browser moved to the entry of [target]. */
     fun onAddress(target: ShellTarget) {
         shown = target
+        shownBy = null
         markIfWide()
+    }
+
+    /** The stack has followed the browser: its entry [screenKey] shows the address. */
+    fun onAddressShown(screenKey: String) {
+        shownBy = screenKey
     }
 
     /** The window has become wide with the current entry on display. */
     fun onWide() = markIfWide()
 
-    /** The shell shows [route]: in a new entry with [push], unless it is on the same page as the last one. */
-    fun report(route: ShellTarget, push: Boolean) {
-        val isSamePage = isWide() && sharePage(shown, route)
+    /**
+     * The shell shows [route]: in a new entry with [push], unless it is on the same page as the last one.
+     *
+     * [screenKey] is the stack entry that shows it, when that isn't the route's own screen: a list that reported
+     * its filter is still the page its items are beside.
+     */
+    fun report(route: ShellTarget, push: Boolean, screenKey: String? = null) {
+        val isSamePage = isWide() && sharePage(route, screenKey)
         shown = route
+        shownBy = screenKey
         write(route, push && !isSamePage)
     }
 
     /** The shell still shows what it did, as [route]: the current entry gets that address if it has another. */
-    fun keepShowing(route: ShellTarget) {
-        if (shown != route) report(route, push = false)
+    fun keepShowing(route: ShellTarget, screenKey: String? = null) {
+        if (shown != route) report(route, push = false, screenKey) else shownBy = screenKey
     }
 
     /**
@@ -88,17 +104,19 @@ internal class ShellHistory(
         if (depth != null && isWide()) shownWide += depth
     }
 
-    /** Whether a wide window shows [one] and [other] as one page because of an item beside its list. */
-    private fun sharePage(one: ShellTarget?, other: ShellTarget): Boolean =
-        one != null && one.tabKey == other.tabKey &&
-            (one.screen.isBesideList || other.screen.isBesideList) &&
-            one.widePageKey == other.widePageKey
+    /** Whether a wide window has [shown] and [route] on one page because of an item beside its list. */
+    private fun sharePage(route: ShellTarget, screenKey: String?): Boolean {
+        val last = shown
+        return last != null && last.tabKey == route.tabKey &&
+            (last.screen.isBesideList || route.screen.isBesideList) &&
+            last.widePageKey(shownBy) == route.widePageKey(screenKey)
+    }
 
     private fun isPage(one: ShellTarget?, other: ShellTarget): Boolean =
         one != null && one.tabKey == other.tabKey && one.keyOf(one.screen) == other.keyOf(other.screen)
 
-    private val ShellTarget.widePageKey: String?
-        get() = if (screen.isBesideList) screen.outermostListKey(rootKeyOf(tabKey)) else keyOf(screen)
+    private fun ShellTarget.widePageKey(screenKey: String?): String? =
+        if (screen.isBesideList) screen.outermostListKey(rootKeyOf(tabKey)) else screenKey ?: keyOf(screen)
 
     private fun ShellTarget.keyOf(screen: Screen?): String? = screen?.key ?: rootKeyOf(tabKey)
 }

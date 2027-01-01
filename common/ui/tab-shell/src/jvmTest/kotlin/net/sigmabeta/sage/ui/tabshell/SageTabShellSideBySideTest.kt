@@ -222,6 +222,96 @@ class SageTabShellSideBySideTest {
         assertShown(app, "List chosen=null", "list")
     }
 
+    private fun ComposeUiTest.filter(app: SideBySideTestApp, value: String?) = act { app.filter = value }
+
+    @Test
+    fun `a filtered list's entry is the list's, so a resize adds none`() = runComposeUiTest {
+        val app = open()
+        filter(app, "1")
+        choose(app, "a")
+        repeat(2) {
+            resize(app, isWide = true)
+            resize(app, isWide = false)
+            assertShown(app, "Item a", "list/item/a")
+            assertEquals(listOf("list?x=1", "list/item/a"), app.urls)
+        }
+        back(app)
+        assertShown(app, "List chosen=null filter=1", "list?x=1")
+        runOnIdle { assertFalse(app.shell.canPop, "it is the list, not a copy of it") }
+        act { app.history.forward() }
+        assertShown(app, "Item a", "list/item/a")
+        assertEquals(listOf("list?x=1", "list/item/a"), app.urls)
+    }
+
+    @Test
+    fun `an item chosen wide in a filtered list gets the filtered list's entry`() = runComposeUiTest {
+        val app = open(isWide = true)
+        filter(app, "1")
+        choose(app, "a")
+        assertEquals(listOf("list/item/a"), app.urls)
+        resize(app, isWide = false)
+        assertEquals(listOf("list?x=1", "list/item/a"), app.urls)
+        back(app)
+        assertShown(app, "List chosen=null filter=1", "list?x=1")
+    }
+
+    @Test
+    fun `an item pushed wide from a filtered list rewrites its entry`() = runComposeUiTest {
+        val app = open(isWide = true)
+        filter(app, "1")
+        act { app.shell.push(SideItem("a")) }
+        assertShown(app, "List chosen=a filter=1", "list/item/a")
+        assertEquals(listOf("list/item/a"), app.urls)
+    }
+
+    @Test
+    fun `an item pushed wide after Back to a filtered list rewrites its entry`() = runComposeUiTest {
+        val app = open(isWide = true)
+        filter(app, "1")
+        navItem("Tab other").performClick()
+        settle()
+        act { app.history.traverseTo(0) }
+        // The first visit opens the address anew; the second finds the list as it was.
+        act { app.shell.pop() }
+        act { app.shell.push(SidePage("x")) }
+        back(app)
+        act { app.shell.push(SideItem("a")) }
+        assertEquals("/list/item/a", app.history.current.url)
+        assertEquals(0, app.history.index)
+    }
+
+    @Test
+    fun `a filter changed beside an open item is in the list's address after Back`() {
+        listOf("2", null).forEach { later ->
+            runComposeUiTest {
+                val app = open()
+                filter(app, "1")
+                choose(app, "a")
+                resize(app, isWide = true)
+                filter(app, later)
+                resize(app, isWide = false)
+                assertEquals(listOf("list?x=1", "list/item/a"), app.urls)
+                back(app)
+                if (later == null) {
+                    assertShown(app, "List chosen=null", "list")
+                } else {
+                    assertShown(app, "List chosen=null filter=$later", "list?x=$later")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `without a browser a filtered list keeps its route across widths`() = runComposeUiTest {
+        val app = open(app = SideBySideTestApp(FakeBrowserHistory("/list"), bridge = null))
+        filter(app, "1")
+        choose(app, "a")
+        resize(app, isWide = true)
+        resize(app, isWide = false)
+        back(app)
+        runOnIdle { assertEquals(ShellTarget("list", SideFilteredList("1")), app.shell.route) }
+    }
+
     @Test
     fun `without a browser the stack follows the width`() = runComposeUiTest {
         val history = FakeBrowserHistory("/list")
