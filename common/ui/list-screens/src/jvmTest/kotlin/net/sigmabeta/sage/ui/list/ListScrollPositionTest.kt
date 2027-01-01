@@ -47,6 +47,20 @@ class ListScrollPositionTest {
         override val columns = 1
     }
 
+    /** A list that never gets past its top, and records what it was asked for. */
+    private class ShortLazyState : ListScrollPositionLazyState {
+        val requests = mutableListOf<Pair<Int, Int>>()
+        override val isScrollInProgress = false
+        override val firstVisibleItemIndex = 0
+        override val firstVisibleItemScrollOffset = 0
+
+        override fun isShowing(index: Int, offset: Int) = index == 0 && offset == 0
+
+        override fun requestScrollToItem(index: Int, offset: Int) {
+            requests += index to offset
+        }
+    }
+
     private object NoSink : ActionSink {
         override fun sendAction(action: SageAction) = Unit
     }
@@ -86,6 +100,78 @@ class ListScrollPositionTest {
                 scrollPosition = position,
             ) { model, _, _, modifier, _ -> Cell(model, modifier, clickable = true) }
         }
+    }
+
+    /** A list, or with [grid] a two-column grid, [height] dp tall and showing [rows]. Rows are 40 dp tall. */
+    @Composable
+    private fun Rows(
+        rows: List<ListModel>,
+        position: ListScrollPosition,
+        grid: Boolean,
+        prefix: String = "row",
+        height: Int = 400,
+        staysAtBottom: Boolean = false,
+        request: ListScrollRequest? = null,
+        onHandled: (ListScrollRequest) -> Unit = {},
+    ) {
+        Box(Modifier.width(400.dp).height(height.dp)) {
+            AdaptiveListScreen(
+                state = ListStateActual(
+                    columnType = if (grid) ColumnType.Regular(200) else ColumnType.One,
+                    listItems = rows.toImmutableList(),
+                    staysAtBottom = staysAtBottom,
+                ),
+                actionSink = NoSink,
+                showDebug = false,
+                widthClass = WidthClass.COMPACT,
+                sideMargin = 0.dp,
+                modifier = Modifier.testTag("$prefix-list"),
+                scrollRequest = request,
+                onScrollRequestHandled = onHandled,
+                scrollPosition = position,
+            ) { model, _, _, modifier, _ -> Cell(model, modifier, false, prefix) }
+        }
+    }
+
+    private fun rows(count: Int): List<ListModel> = (0L until count).map(::Row)
+
+    private fun loadingRows(count: Int): List<ListModel> =
+        (0 until count).map { LoadingItemListModel(LoadingType.COVER, "load", it) }
+
+    private fun errorRow(): List<ListModel> =
+        listOf(ErrorStateListModel("load", "Could not load", IllegalStateException("failed")))
+
+    private fun forListAndGrid(test: ComposeUiTest.(grid: Boolean) -> Unit) =
+        listOf(false, true).forEach { grid -> runComposeUiTest { test(grid) } }
+
+    private fun ListScrollPosition.place() = firstVisibleItemIndex to firstVisibleItemScrollOffset
+
+    private fun ComposeUiTest.assertRowAt(id: Int, offset: Int, message: String) {
+        assertTrue(existsTag("row-$id"), "row $id is not shown: $message")
+        val top = onNodeWithTag("row-$id").fetchSemanticsNode().positionInRoot.y
+        assertEquals(TOP_PADDING - offset, top, message)
+    }
+
+    /** Shows [short], which cannot reach the held place, then 100 rows, which can. */
+    private fun assertKeepsHeldPlace(index: Int, offset: Int, short: List<ListModel>) = forListAndGrid { grid ->
+        val position = ListScrollPosition(index, offset)
+        var current by mutableStateOf(short)
+        setContent { Rows(current, position, grid) }
+        waitForIdle()
+        assertEquals(index to offset, position.place(), "grid $grid: the short rows overwrote the place")
+
+        mainClock.autoAdvance = false
+        runOnIdle { current = rows(100) }
+        mainClock.advanceTimeByFrame()
+        assertRowAt(index, offset, "grid $grid: first frame with enough rows")
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertRowAt(index, offset, "grid $grid: settled")
+        assertEquals(index to offset, position.place())
+
+        onNodeWithTag("row-list").performScrollToIndex(50)
+        waitForIdle()
+        assertEquals(50 to 0, position.place(), "grid $grid: later scrolls are written")
     }
 
     private fun ComposeUiTest.top(id: Long): Float =
@@ -329,6 +415,142 @@ class ListScrollPositionTest {
     }
 
     @Test
+    fun `loading rows that outnumber the held index keep the place`() =
+        assertKeepsHeldPlace(index = 4, offset = 0, short = loadingRows(6))
+
+    @Test
+    fun `a single loading row keeps an offset into the first row`() =
+        assertKeepsHeldPlace(index = 0, offset = 15, short = loadingRows(1))
+
+    @Test
+    fun `an error row keeps an offset into the first row`() =
+        assertKeepsHeldPlace(index = 0, offset = 15, short = errorRow())
+
+    @Test
+    fun `a short page that holds the row but cannot scroll to it keeps the place`() =
+        assertKeepsHeldPlace(index = 30, offset = 10, short = rows(34))
+
+    @Test
+    fun `an empty list keeps the place`() =
+        assertKeepsHeldPlace(index = 30, offset = 10, short = emptyList())
+
+    @Test
+    fun `rows that stay too few keep the place through every change`() = forListAndGrid { grid ->
+        val position = ListScrollPosition(30, 10)
+        var current by mutableStateOf(loadingRows(5))
+        setContent { Rows(current, position, grid) }
+        waitForIdle()
+        listOf(rows(8), rows(32), errorRow(), rows(34)).forEach { short ->
+            runOnIdle { current = short }
+            waitForIdle()
+            assertEquals(30 to 10, position.place(), "grid $grid: after ${short.size} rows")
+        }
+    }
+
+    @Test
+    fun `a waiting list asks for its place once per change of rows`() = runComposeUiTest {
+        val position = ListScrollPosition(30, 10)
+        val scrollState = ShortLazyState()
+        var current by mutableStateOf(rows(5))
+        var recompositions by mutableStateOf(0)
+        setContent {
+            val owner = rememberListScrollPositionOwner(position)
+            Box(Modifier.testTag("pass-$recompositions").endWaitWhenShown(position, owner, scrollState))
+            ListScrollPositionEffect(position, owner, scrollState, current)
+        }
+        waitForIdle()
+        assertEquals(emptyList(), scrollState.requests, "the list starts at the place by itself")
+
+        runOnIdle { current = rows(8) }
+        waitForIdle()
+        repeat(5) {
+            runOnIdle { recompositions++ }
+            waitForIdle()
+        }
+        assertEquals(listOf(30 to 10), scrollState.requests)
+        assertEquals(30 to 10, position.place())
+    }
+
+    @Test
+    fun `popping back while few rows are loading leaves the other list in place`() = forListAndGrid { grid ->
+        val position = ListScrollPosition(4, 10)
+        var rootShown by mutableStateOf(true)
+        setContent {
+            if (rootShown) Rows(rows(50), position, grid) else Rows(loadingRows(6), position, grid, "detail")
+        }
+        waitForIdle()
+        assertRowAt(4, 10, "grid $grid: at first")
+
+        runOnIdle { rootShown = false }
+        waitForIdle()
+        runOnIdle { rootShown = true }
+        waitForIdle()
+        assertRowAt(4, 10, "grid $grid: after the pop")
+        assertEquals(4 to 10, position.place())
+    }
+
+    @Test
+    fun `a waiting request wins over the held place when its row arrives`() = forListAndGrid { grid ->
+        val position = ListScrollPosition(30, 10)
+        var current by mutableStateOf(loadingRows(5))
+        val request = ListScrollRequest(dataId = 12)
+        val handled = mutableListOf<ListScrollRequest>()
+        setContent { Rows(current, position, grid, request = request, onHandled = handled::add) }
+        waitForIdle()
+
+        runOnIdle { current = rows(100) }
+        waitForIdle()
+        assertRowAt(12, 0, "grid $grid")
+        assertEquals(12 to 0, position.place())
+        assertEquals(listOf(request), handled)
+
+        runOnIdle { current = rows(101) }
+        waitForIdle()
+        assertEquals(12 to 0, position.place(), "grid $grid: the held place came back")
+    }
+
+    @Test
+    fun `a request that leaves the clamped rows where they are ends the wait`() = forListAndGrid { grid ->
+        val position = ListScrollPosition(30, 10)
+        var request by mutableStateOf<ListScrollRequest?>(null)
+        setContent { Rows(rows(5), position, grid, request = request) }
+        waitForIdle()
+        assertEquals(30 to 10, position.place())
+
+        runOnIdle { request = ListScrollRequest(dataId = 0) }
+        waitForIdle()
+        assertEquals(0 to 0, position.place(), "grid $grid: the place the request chose is written")
+    }
+
+    @Test
+    fun `the held place wins over staying at the bottom while rows load`() = forListAndGrid { grid ->
+        val position = ListScrollPosition(30, 10)
+        var current by mutableStateOf(rows(34))
+        setContent { Rows(current, position, grid, staysAtBottom = true) }
+        waitForIdle()
+
+        runOnIdle { current = rows(100) }
+        waitForIdle()
+        assertRowAt(30, 10, "grid $grid")
+    }
+
+    @Test
+    fun `a grid takes a held row inside a line as shown with its line`() = runComposeUiTest {
+        val position = ListScrollPosition(31, 10)
+        var current by mutableStateOf(loadingRows(5))
+        setContent { Rows(current, position, grid = true) }
+        waitForIdle()
+        assertEquals(31 to 10, position.place())
+
+        runOnIdle { current = rows(100) }
+        waitForIdle()
+        assertRowAt(31, 10, "the held cell's line is at the top")
+        onNodeWithTag("row-list").performScrollToIndex(50)
+        waitForIdle()
+        assertEquals(50 to 0, position.place(), "later scrolls are written")
+    }
+
+    @Test
     fun `a holder wins over a screen's saved position`() = runComposeUiTest {
         val host = SaveRestoreHost()
         var position by mutableStateOf<ListScrollPosition?>(null)
@@ -509,6 +731,9 @@ class ListScrollPositionTest {
     }
 
     private companion object {
+        /** The list screens' own padding above the first row, at the tests' density of one. */
+        const val TOP_PADDING = 16f
+
         @Composable
         fun Cell(
             model: ListModel,

@@ -125,11 +125,14 @@ gives you the state and model types).
   one. A list composed with it starts there on its first layout (its first frame already shows that
   place), wins over the screen's own saved position, and writes its position back as it scrolls.
   Lists that share one position keep it in order of arrival: the latest still composed one owns it,
-  and when it leaves the one before owns it again and its later scrolls are written. If the list has
-  too few rows to reach the held place (loading rows, an error row or a short first page), it keeps
-  the held place and does not write the clamped one; when enough rows arrive it goes there, before
-  the first frame that shows them if possible. A user scroll or a carried-out `ListScrollRequest`
-  ends that wait, and writing starts from then. A waiting `ListScrollRequest` still runs after the
+  and when it leaves the one before owns it again and its later scrolls are written. A list waits
+  until a layout shows it at the held index and offset (in a grid, with the held cell in its first
+  line). Loading rows, an error row or a short page may be too few to scroll that far, even when they
+  outnumber the held index; until then nothing is written, and the place is applied again each time the
+  rows change, before the first frame that shows them. Content that stays too short keeps the place
+  held. A user scroll or a carried-out `ListScrollRequest` ends the wait early, and writing starts from
+  then. While a list waits, the held place wins over `staysAtBottom`, the
+  prepend rule and pagination's anchor. A waiting `ListScrollRequest` still runs after the
   position is applied (`onlyIfHidden` with `focus` focuses a visible row without moving the list).
   Staggered grids ignore `scrollPosition`. Without a position everything behaves as before.
 - **Row placement** — `ListScreen` and `GridScreen` give each row `animatedRowModifier` from
@@ -262,8 +265,10 @@ another way (for example a pushed screen) while the layout keeps showing only th
   previous page and one carried out while a page loads, a user drag while a request waits, and
   focus including a visible row and a row that leaves before it is focused.
   `ListScrollPositionTest` pins the caller-owned position: first-frame placement, writing on scroll,
-  keeping the held place through loading rows, an error row and a short page and going there when
-  enough rows arrive, a user scroll winning while waiting, popping back during loading, winning over
+  keeping the held place through loading rows, an error row, an empty list and a short page (in a list
+  and a regular grid) and going there when enough rows arrive, asking for it once per change of rows, a
+  user scroll or a scroll request winning while waiting, the held place winning over staying at the
+  bottom, popping back during loading, winning over
   saved state, ownership returning in order of arrival, a visible `onlyIfHidden` focus request, and
   the list, regular grid and `AdaptiveListScreen` paths; it checks that a staggered grid ignores the
   position. `EditTextDraftUiTest` types in an edit row and changes panes, leaves the screen, scrolls and switches

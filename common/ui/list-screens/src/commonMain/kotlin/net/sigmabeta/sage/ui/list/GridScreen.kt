@@ -176,15 +176,7 @@ fun GridScreen(
             }
         }
         val gridState = rememberGridStateFor(scrollPosition)
-        ListScrollPositionEffect(
-            position = scrollPosition,
-            owner = scrollPositionOwner,
-            itemCount = unrolledItems.size,
-            index = { gridState.firstVisibleItemIndex },
-            offset = { gridState.firstVisibleItemScrollOffset },
-            requestScrollTo = { index, offset -> gridState.requestScrollToItem(index, offset) },
-            isScrollInProgress = { gridState.isScrollInProgress },
-        )
+        val scrollPositionState = remember(gridState) { gridState.asListScrollPositionState() }
         val scrollToRowState = remember(gridState) { gridState.asScrollToRowState() }
         val focusState = remember(gridState) { RowFocusState() }
         val layoutPasses = remember(gridState) { LayoutPassState() }
@@ -204,6 +196,8 @@ fun GridScreen(
                 StayAtBottom(stayAtBottomState, keys)
             }
         }
+
+        ListScrollPositionEffect(scrollPosition, scrollPositionOwner, scrollPositionState, items, requestSignal)
 
         ScrollToRowEffect(
             scrollToRowState,
@@ -226,6 +220,7 @@ fun GridScreen(
                 modifier = modifier
                     .fillMaxSize()
                     .then(consumedInsets.modifier)
+                    .endWaitWhenShown(scrollPosition, scrollPositionOwner, scrollPositionState)
                     .trackLayoutPasses(layoutPasses)
             ) {
                 items(

@@ -47,15 +47,7 @@ fun ListScreen(
     val scrollPositionOwner = rememberListScrollPositionOwner(scrollPosition)
     val listState = rememberListStateFor(scrollPosition)
     val onScrollCarriedOut: () -> Unit = { scrollPosition.finishWaitingFor(scrollPositionOwner) }
-    ListScrollPositionEffect(
-        position = scrollPosition,
-        owner = scrollPositionOwner,
-        itemCount = items.size,
-        index = { listState.firstVisibleItemIndex },
-        offset = { listState.firstVisibleItemScrollOffset },
-        requestScrollTo = { index, offset -> listState.requestScrollToItem(index, offset) },
-        isScrollInProgress = { listState.isScrollInProgress },
-    )
+    val scrollPositionState = remember(listState) { listState.asListScrollPositionState() }
     val scrollToRowState = remember(listState) { listState.asScrollToRowState() }
     val focusState = remember(listState) { RowFocusState() }
     val layoutPasses = remember(listState) { LayoutPassState() }
@@ -72,6 +64,7 @@ fun ListScreen(
             StayAtBottom(stayAtBottomState, keys)
         }
     }
+    ListScrollPositionEffect(scrollPosition, scrollPositionOwner, scrollPositionState, items, requestSignal)
     ScrollToRowEffect(
         scrollToRowState,
         keys,
@@ -91,7 +84,7 @@ fun ListScreen(
         actionSink,
         showDebug,
         sideMargin,
-        modifier,
+        modifier.endWaitWhenShown(scrollPosition, scrollPositionOwner, scrollPositionState),
         contentPadding,
         consumedInsets,
         focusState,
