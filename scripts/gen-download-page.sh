@@ -194,7 +194,7 @@ render_channel() {
   dmg=$(pick '\.dmg$')
 
   printf '### Android\n\n'
-  if [ -n "$apk_arm64$apk_arm32$apk_x86" ]; then
+  if [ -n "$apk_universal" ] && [ -n "$apk_arm64$apk_arm32$apk_x86" ]; then
     printf 'Android 8.0 (API 26) or newer. The universal APK runs on any device; the\nper-architecture builds are smaller.\n\n'
   else
     printf 'Android 8.0 (API 26) or newer.\n\n'
@@ -277,7 +277,9 @@ install and update the app:
     reaches everyone and may have rough edges; you can leave the program at any time and go back to the
     stable release.
 
-The direct downloads below are the same app delivered by GitHub instead of Play: for a device without
+## Direct downloads
+
+The downloads below are the same app delivered by GitHub instead of Play: for a device without
 Play services, or to pin a version. If installing one over a Play-installed copy (or the reverse)
 fails with a signature error, uninstall the other copy first.
 

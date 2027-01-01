@@ -164,9 +164,10 @@ assert_contains "with play: the Play button is primary" "$OUT" \
 assert_contains "with play: the beta tip links the testing program" "$OUT" \
   "Join the [beta testing program](https://play.google.com/apps/testing/com.example.app) on Google Play."
 assert_contains "with play: the direct downloads paragraph" "$OUT" \
-  "The direct downloads below are the same app delivered by GitHub instead of Play"
+  "The downloads below are the same app delivered by GitHub instead of Play"
 assert_contains "with play: the signature error workaround" "$OUT" "fails with a signature error, uninstall the other copy first."
 assert_order "with play: Play comes before the tabs" "$OUT" "## Google Play" '=== "Stable"'
+assert_order "with play: the tabs have a heading of their own" "$OUT" "## Direct downloads" '=== "Stable"'
 PLAY_BLOCK="$(printf '%s\n' "$OUT" | sed -n '/^## Google Play$/,/^=== "Stable"$/p')"
 assert_not_contains "with play: no Build it yourself button in the Play block" "$PLAY_BLOCK" "Build it yourself"
 
@@ -268,7 +269,7 @@ assert_not_contains "no universal: no universal button" "$STABLE" "Download APK 
 assert_not_contains "no universal: never claims No APK" "$STABLE" "No APK in this release"
 assert_contains "no universal: the arm64 APK still shows" "$STABLE" "example-app-2.0.0-arm64-v8a.apk"
 assert_contains "no universal: the x86_64 APK still shows" "$STABLE" "example-app-2.0.0-x86_64.apk"
-assert_contains "no universal: the per-ABI sentence is present" "$STABLE" "The universal APK runs on any device"
+assert_not_contains "no universal: nothing claims a universal APK" "$STABLE" "The universal APK runs on any device"
 assert_contains "no universal: the per-ABI list is present" "$STABLE" \
   "Smaller per-architecture builds: [arm64-v8a]($RELEASES/download/no-universal/example-app-2.0.0-arm64-v8a.apk) · [x86_64]($RELEASES/download/no-universal/example-app-2.0.0-x86_64.apk)."
 assert_contains "no universal: the Android requirement is still stated" "$STABLE" "Android 8.0 (API 26) or newer."
