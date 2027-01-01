@@ -96,19 +96,21 @@ gives you the state and model types).
 - **Scroll to a row** — `ListScreen`, `GridScreen` and `AdaptiveListScreen` take optional
   `scrollRequest: ListScrollRequest?` (from `:common:list`) and
   `onScrollRequestHandled: (ListScrollRequest) -> Unit` before `itemContent`. `dataId` picks the row
-  the lazy layout really lays out; `onlyIfHidden` leaves the list alone when that row is already
-  wholly visible, otherwise the row goes to the top of the viewport (clamped near the end of the
-  content); a row under the before or after content padding (top margin, navigation bar,
-  mini-player) is not counted as visible. `focus` moves keyboard focus to the row's own focusable
-  once it is composed, doing nothing if it has none, and drops the focus if the row leaves the
+  the lazy layout really lays out, and that row goes to the top of the viewport (clamped near the end
+  of the content). With `onlyIfHidden` the list moves only as far as it must: not at all when the row is
+  wholly visible, by the shortest distance that shows it whole when an edge cuts it off (a row taller
+  than the viewport goes to its top), and to the top when it is out of view. What lies under the
+  before or after content padding (top margin, navigation bar, mini-player) is not counted as
+  visible. The scroll comes before the focus and both agree on the place, so the list moves once.
+  `focus` moves keyboard focus to the row's own focusable once it is composed, doing nothing if it has none, and drops the focus if the row leaves the
   list before it is laid out. `ScrollToRowEffect.kt` holds the effect and its
   `asScrollToRowState()` adapters for the list, grid and staggered-grid states. A request waits
   while its row is not in the rows yet. Without `onlyIfHidden` it runs in a `SideEffect` before the
   next measure, so it wins over a restored scroll position on the first layout. With `onlyIfHidden`
   it waits until the lazy layout has been measured with the current rows (a wrapper around the lazy
   container counts each measure after its child measured, even when the result is unchanged), then
-  decides on that layout; loading rows replaced by content, or a row moved to a new index, are
-  therefore judged against where the rows really are. The callback fires once when the request is
+  decides on that layout, in an effect after it; loading rows replaced by content, or a row moved to a
+  new index, are therefore judged against where the rows really are. The callback fires once when the request is
   carried out or dropped and the caller must drop the request from its state there; until it does,
   the effect's saved handled id stops the request running again on recomposition or changed rows.
   That id is saved state, so it also survives restoration when the screen's state is kept by a
@@ -266,6 +268,9 @@ another way (for example a pushed screen) while the layout keeps showing only th
   an `AdaptiveListScreen` list/grid switch, a request over a restored position, a request into a
   previous page and one carried out while a page loads, a user drag while a request waits, and
   focus including a visible row and a row that leaves before it is focused.
+  `ScrollToCutOffRowTest` sends `onlyIfHidden` requests for rows cut off at either edge, under the
+  bottom padding and taller than the viewport, in the list, grid and staggered grid, and checks that
+  a focused one moves once, that a held position follows and that a page landing above leaves it there.
   `ListScrollPositionTest` pins the caller-owned position: first-frame placement, writing on scroll,
   keeping the held place through loading rows, an error row, an empty list and a short page (in a list
   and a regular grid) and going there when enough rows arrive, asking for it once per change of rows, a
