@@ -535,7 +535,10 @@ navigation, in-app Back, popstate and Forward). `SageTabShellRouteReportTest` dr
 `ReportShellRoute` over the same bridge. `SageTabShellTabListTest` changes the `tabs` list
 under the shell (a new label, other tab keys, a removed selected tab, a navigation still waiting). `SageTabShellSharedListPaneTest` checks the
 no-slide swap of equal `listPaneKey` screens on push, pop and browser Back and Forward at
-`EXPANDED`, and that other keys, a missing key and narrower widths still slide. `SageTabShellSharedScreenTest` puts one
+`EXPANDED`, and that other keys, a missing key and narrower widths still slide.
+`SageTabShellSharedListPaneScrollTest` drives a scrolled list pane with a caller-owned
+`ListScrollPosition` across a push and a pop frame by frame and checks its rows' bounds never
+move. `SageTabShellSharedScreenTest` puts one
 screen on two tabs and switches with the clock paused mid-animation, back and forth, and checks
 saved state and view models across covering, popping, a push during a pop's slide, a tab reset and a
 recreated host. `SageTabShellReleaseTest` removes hidden and selected tabs and brings them back, and
@@ -580,6 +583,7 @@ bar up, in real time and not on the test clock.
   `androidx-activity-compose` (`implementation`)
 - **Tests:** `TabShellPolicyTest` (pure decisions), `ShellDeepLinkSourceTest`, `SageTabShellTest`,
   `SageTabShellRouteReportTest`,
-  `SageTabShellTabListTest`, `SageTabShellSharedListPaneTest`, `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
+  `SageTabShellTabListTest`, `SageTabShellSharedListPaneTest`, `SageTabShellSharedListPaneScrollTest`,
+  `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
   `SageTabShellChromeTest`, `SageTabShellDeepLinkTest`, `SageTabShellBrowserTest` and
   `ShellTabViewModelStoreTest` (Compose UI on the JVM)

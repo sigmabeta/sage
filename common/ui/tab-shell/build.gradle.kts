@@ -46,6 +46,8 @@ kotlin {
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.androidx.lifecycle.viewModelCompose)
+                // The shared list pane UI test drives a real ListScreen inside the shell.
+                implementation(projects.common.ui.listScreens)
             }
         }
 
@@ -55,6 +57,7 @@ kotlin {
                 implementation(libs.androidx.lifecycle.viewModelCompose)
                 // SageTabShellActivityTest hosts the shell in a real Activity.
                 implementation(libs.androidx.activity.compose)
+                implementation(projects.common.ui.listScreens)
             }
         }
     }
