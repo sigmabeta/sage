@@ -120,6 +120,24 @@ private fun Sample() {
             Modifier,
             padding,
         )
+        IconNameValueListItem(
+            IconNameValueListModel(
+                dataId = 5L,
+                name = "practical",
+                leading = RowGlyph.Registry(Icon.Computer),
+                caption = "Thu 17 Dec 2026",
+                value = "Up to date",
+                valueIcon = ValueIcon(
+                    icon = Icon.CheckCircleOutline,
+                    tone = StatusTone.POSITIVE,
+                    contentDescription = "Up to date",
+                ),
+                active = active,
+            ),
+            sink,
+            Modifier,
+            padding,
+        )
         Button(
             onClick = { active = !active },
             modifier = Modifier.padding(8.dp),
