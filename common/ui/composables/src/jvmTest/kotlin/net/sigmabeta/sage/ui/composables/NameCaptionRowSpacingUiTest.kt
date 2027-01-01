@@ -56,6 +56,9 @@ class NameCaptionRowSpacingUiTest {
                 MaterialTheme {
                     ProvideSageRenderers(
                         stringProvider = MapStringProvider(SageComponentStrings.english) { it.toString() },
+                        renderers = SageRenderers(
+                            imageContentFor = { { _, _, _, modifier -> Box(modifier.testTag("image")) } },
+                        ),
                     ) {
                         Column(Modifier.width(360.dp)) {
                             rows.forEachIndexed { index, model ->
@@ -101,6 +104,22 @@ class NameCaptionRowSpacingUiTest {
         )
         assertTrue(roundName.left == roundCaption.left, "round name and caption share a left edge")
         assertTrue(iconName.left == iconCaption.left, "icon name and caption share a left edge")
+
+        val image = onNodeWithTag("image", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val textCentre = (roundName.top + roundCaption.bottom) / 2f
+        val imageCentre = (image.top + image.bottom) / 2f
+        val maxCentreOffset = 2f * fontScale
+        assertTrue(
+            abs(textCentre - imageCentre) <= maxCentreOffset,
+            "text centre $textCentre is ${textCentre - imageCentre} dp from image centre $imageCentre " +
+                "(limit $maxCentreOffset) at fontScale $fontScale",
+        )
+        val spaceAboveName = roundName.top - roundRow.top
+        val iconSpaceAboveName = iconName.top - iconRow.top
+        assertTrue(
+            spaceAboveName >= 6f && iconSpaceAboveName >= 6f,
+            "space above name round=$spaceAboveName icon=$iconSpaceAboveName at fontScale $fontScale",
+        )
     }
 
     @Test
@@ -110,6 +129,8 @@ class NameCaptionRowSpacingUiTest {
 
     @Test
     fun `the rows keep the same name and caption offsets at larger font scales`() {
-        runComposeUiTest { assertSameOffsets(2f) }
+        listOf(1.3f, 2f).forEach { fontScale ->
+            runComposeUiTest { assertSameOffsets(fontScale) }
+        }
     }
 }
