@@ -34,11 +34,15 @@ Every web app shows the same splash until its first screen is up: the app's icon
 theme's background. It is plain markup in `index.html`, so it shows before any script has loaded:
 
 ```html
+<!DOCTYPE html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
+    <!-- Before anything that loads a URL, so that a deep link such as /browse/items finds the files too. -->
+    <base href="/">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>My App</title>
-    <link rel="icon" type="image/svg+xml" href="/icon.svg">
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
     <style>
         /* The theme's background and onBackground, light and dark. */
         :root { color-scheme: light dark; --background: #FEF7FF; --text: #1D1B20; }
@@ -56,13 +60,20 @@ theme's background. It is plain markup in `index.html`, so it shows before any s
 </head>
 <body>
 <div id="splash">
-    <img src="/icon.svg" width="96" height="96" alt="">
+    <img src="icon.svg" width="96" height="96" alt="">
     <div>My App</div>
 </div>
+<script src="build-info.js"></script>
 <script src="myapp.js"></script>
 </body>
+</html>
 ```
 
+- Every URL is relative to `<base href="/">`. Without it, a page opened at a nested path looks for the bundle below that
+  path, doesn't find it, and the splash never goes away.
+- `build-info.js` comes before the bundle, or
+  [`checkWebIndexHtml`](../../docs/convention-plugins.md#what-sagejsapp-and-sageserverweb-configure) fails the build. An app that sets
+  `telemetryEndpoint` also needs `<script src="telemetry-config.js"></script>` there, between the two.
 - The favicon and the splash are the same SVG, so the browser loads one file. The name is next to the icon, so the
   image has an empty `alt`.
 - The colours are the app theme's `background` and `onBackground`, so that the first screen doesn't flash.

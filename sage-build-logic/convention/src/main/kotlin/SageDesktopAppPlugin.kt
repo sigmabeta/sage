@@ -53,7 +53,8 @@ abstract class SageDesktopAppExtension :
     /**
      * The image Java shows from process start until the app's window draws, in `run`, `runRelease` and every package: a
      * PNG, GIF or JPEG. By default `src/main/splash/splash.png`, when that file exists; without an image there is no
-     * splash. An app that passes a `-splash:` JVM argument of its own keeps that one, and this image is not used.
+     * splash. An app with a `-splash:` of its own in `compose.desktop.application`'s `jvmArgs` keeps that one, and this
+     * image is not used. One set on the `run` task itself is not seen, and this image then wins.
      */
     abstract val splashImage: RegularFileProperty
 }

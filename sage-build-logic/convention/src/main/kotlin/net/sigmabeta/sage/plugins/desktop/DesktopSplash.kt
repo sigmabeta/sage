@@ -37,8 +37,9 @@ internal abstract class SplashArgument : CommandLineArgumentProvider {
 
 /**
  * Makes Java show [image] from process start: packaged among the app's resources and named in every launcher's
- * arguments, and by its own path in `run` and `runRelease`. Without an image, or when the app's JVM arguments have a
- * splash already, nothing is changed.
+ * arguments, and by its own path in `run` and `runRelease`. Without an image, or when `compose.desktop.application`'s
+ * `jvmArgs` have a `-splash:` already, nothing is changed. One set on the `run` task itself is not seen, and [image]
+ * then wins.
  *
  * The argument goes to Compose's tasks and not into the application's `jvmArgs`, which the launchers and the run tasks
  * share although the path differs.

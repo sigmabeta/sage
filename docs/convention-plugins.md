@@ -792,8 +792,9 @@ Then call [`CloseSplash()`](../common/ui/desktop-window/README.md#closing-the-sp
 - The packages get the image as `resources/splash.png`, beside what the app puts there with `appResourcesRootDir`, and
   the launchers get `-splash:$APPDIR/resources/splash.png`. An app can't have a `splash.png` of its own among those
   resources: the build fails on the duplicate. It also fails if `splashImage` names a file that doesn't exist.
-- The app's `jvmArgs` stay as they are. If they hold a `-splash:` argument, that one is used and SAGE adds neither an
-  argument nor the image.
+- The `jvmArgs` of `compose.desktop.application` stay as they are. If they hold a `-splash:` argument, that one is used
+  and SAGE adds neither an argument nor the image. A `-splash:` set on the `run` task itself is not seen, and SAGE's
+  then wins.
 - Java shows the image at its own size in the middle of the screen.
 
 `SageDesktopAppSplashBuildTest` checks this with real runs and app images.
