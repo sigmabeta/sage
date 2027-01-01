@@ -456,7 +456,7 @@ class ListScrollPositionTest {
     }
 
     @Test
-    fun `a staggered GridScreen starts at the holder's position`() = runComposeUiTest {
+    fun `a staggered GridScreen ignores the holder`() = runComposeUiTest {
         val position = ListScrollPosition(initialFirstVisibleItemIndex = 20)
         setContent {
             Box(Modifier.width(400.dp).height(768.dp)) {
@@ -478,8 +478,8 @@ class ListScrollPositionTest {
         }
         waitForIdle()
 
-        assertTrue(existsTag("s-row-20"))
-        assertTrue(!existsTag("s-row-0"))
+        assertTrue(existsTag("s-row-0"))
+        assertEquals(20, position.firstVisibleItemIndex)
     }
 
     @Test

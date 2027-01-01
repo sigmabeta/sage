@@ -4,8 +4,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -100,17 +98,6 @@ internal fun rememberGridStateFor(position: ListScrollPosition?): LazyGridState 
     } else {
         remember(position) {
             LazyGridState(position.firstVisibleItemIndex, position.firstVisibleItemScrollOffset)
-        }
-    }
-
-/** A staggered grid state starting at [position] when given, without restoring a saved position. */
-@Composable
-internal fun rememberStaggeredGridStateFor(position: ListScrollPosition?): LazyStaggeredGridState =
-    if (position == null) {
-        rememberLazyStaggeredGridState()
-    } else {
-        remember(position) {
-            LazyStaggeredGridState(position.firstVisibleItemIndex, position.firstVisibleItemScrollOffset)
         }
     }
 

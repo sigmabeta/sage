@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -35,7 +36,8 @@ import net.sigmabeta.sage.ui.composables.asPrependState
  * Grid screen for [state], regular or staggered. Pass [scrollRequest] to bring the cell with its
  * `dataId` into view (and optionally focus it); [onScrollRequestHandled] is told once the request
  * is carried out or dropped, so the caller can drop it from its state. Pass [scrollPosition] to
- * start at a caller-owned position on the first layout and keep it up to date as the grid scrolls.
+ * start at a caller-owned position on the first layout and keep it up to date as the grid scrolls;
+ * a staggered grid ignores it.
  */
 @Composable
 @Suppress("MagicNumber", "LongMethod")
@@ -55,12 +57,6 @@ fun GridScreen(
 ) {
     val title = state.title
     val items = state.listItems
-    val scrollPositionOwner = rememberListScrollPositionOwner(scrollPosition)
-    val onScrollCarriedOut: () -> Unit = {
-        if (scrollPositionOwner != null && scrollPosition != null) {
-            scrollPosition.finishWaiting(scrollPositionOwner)
-        }
-    }
 
     if (title.title != null) {
         LaunchedEffect(title.title) {
@@ -113,16 +109,7 @@ fun GridScreen(
             consumedWindowInsets = consumedInsets.insets,
         )
 
-        val staggeredState = rememberStaggeredGridStateFor(scrollPosition)
-        ListScrollPositionEffect(
-            position = scrollPosition,
-            owner = scrollPositionOwner,
-            itemCount = unrolledItems.size,
-            index = { staggeredState.firstVisibleItemIndex },
-            offset = { staggeredState.firstVisibleItemScrollOffset },
-            requestScrollTo = { index, offset -> staggeredState.requestScrollToItem(index, offset) },
-            isScrollInProgress = { staggeredState.isScrollInProgress },
-        )
+        val staggeredState = rememberLazyStaggeredGridState()
         val scrollToRowState = remember(staggeredState) { staggeredState.asScrollToRowState() }
         val focusState = remember(staggeredState) { RowFocusState() }
         val layoutPasses = remember(staggeredState) { LayoutPassState() }
@@ -140,7 +127,6 @@ fun GridScreen(
             layoutPasses,
             null,
             onScrollRequestHandled,
-            onCarriedOut = onScrollCarriedOut,
         )
 
         KeepEditTextDrafts(items, actionSink) {
@@ -183,6 +169,12 @@ fun GridScreen(
             consumedWindowInsets = consumedInsets.insets,
         )
 
+        val scrollPositionOwner = rememberListScrollPositionOwner(scrollPosition)
+        val onScrollCarriedOut: () -> Unit = {
+            if (scrollPositionOwner != null && scrollPosition != null) {
+                scrollPosition.finishWaiting(scrollPositionOwner)
+            }
+        }
         val gridState = rememberGridStateFor(scrollPosition)
         ListScrollPositionEffect(
             position = scrollPosition,

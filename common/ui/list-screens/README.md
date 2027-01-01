@@ -127,7 +127,8 @@ gives you the state and model types).
   two lists share one position, the one that enters composition last owns it and the leaving one
   stops writing. A row index past the last row clamps as usual, and a waiting `ListScrollRequest`
   still runs after the position is applied (`onlyIfHidden` with `focus` focuses a visible row without
-  moving the list). Without a position everything behaves as before.
+  moving the list). Staggered grids ignore `scrollPosition`. Without a position everything behaves
+  as before.
 - **Row placement** — `ListScreen` and `GridScreen` give each row `animatedRowModifier` from
   `:common:ui:composables`, so a focused row does not slide over the others when it scrolls out of
   view.
