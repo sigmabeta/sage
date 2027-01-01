@@ -20,6 +20,7 @@ internal enum class BookStringId : SageStringId {
     RATIONALE,
     BOOKS_FOUND,
     PAGES_FOUND,
+    BOOKS_FAILED,
 }
 
 internal val bookStrings = MapStringProvider(
@@ -27,6 +28,7 @@ internal val bookStrings = MapStringProvider(
         BookStringId.RATIONALE to "To add your books, allow access to the files on this device.",
         BookStringId.BOOKS_FOUND to "Books found",
         BookStringId.PAGES_FOUND to "Pages found",
+        BookStringId.BOOKS_FAILED to "Books failed",
     ),
 )
 

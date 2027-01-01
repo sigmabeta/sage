@@ -74,17 +74,17 @@ object SageLibraryStrings {
 
         SageLibraryStringId.SCAN_CHANGE_REMOVED -> "Removed"
 
-        SageLibraryStringId.SCAN_CARD_TITLE -> "Library Scan %1\$s"
+        SageLibraryStringId.SCAN_CARD_SCANNING -> "Scanning library"
 
-        SageLibraryStringId.SCAN_CARD_SCANNING -> "Scanning"
+        SageLibraryStringId.SCAN_CARD_COMPLETE -> "Scan complete"
 
-        SageLibraryStringId.SCAN_CARD_COMPLETE -> "Complete"
+        SageLibraryStringId.SCAN_CARD_NOTHING_NEW -> "Scan found nothing new"
 
-        SageLibraryStringId.SCAN_CARD_FAILED -> "Failed"
+        SageLibraryStringId.SCAN_CARD_FAILED -> "Scan failed"
 
-        SageLibraryStringId.SCAN_CARD_ERROR -> "The scan failed while reading %1\$s."
+        SageLibraryStringId.SCAN_CARD_ERROR -> "Couldn't read %1\$s."
 
-        SageLibraryStringId.SCAN_CARD_ERROR_GENERIC -> "The scan failed."
+        SageLibraryStringId.SCAN_CARD_ERROR_GENERIC -> "The scan stopped early."
 
         SageLibraryStringId.SCAN_CARD_DISMISS -> "Dismiss"
     }

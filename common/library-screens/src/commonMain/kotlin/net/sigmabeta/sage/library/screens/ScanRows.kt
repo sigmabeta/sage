@@ -1,10 +1,14 @@
 package net.sigmabeta.sage.library.screens
 
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.images.SourceInfo
+import net.sigmabeta.sage.library.scan.LibraryScanChangeKind
+import net.sigmabeta.sage.library.scan.LibraryScanPhase
 import net.sigmabeta.sage.library.scan.LibraryScanProgress
 import net.sigmabeta.sage.ui.SageLibraryStringId
 import net.sigmabeta.sage.ui.SageStringId
@@ -36,6 +40,38 @@ internal fun LibraryScanProgress.changeRows(
         imageShape = presentation.entryImageShape,
     )
 }.asReversed()
+
+/**
+ * The latest changes as entries of the card's shelf, newest first. There are [MAX_SHELF_ENTRIES] at most, as a first
+ * scan changes thousands. An entry's id is its change's position among all of them.
+ */
+internal fun LibraryScanProgress.shelfEntries(
+    stringProvider: StringProvider,
+    presentation: LibraryScanPresentation,
+    entryAction: (Long) -> SageAction,
+): ImmutableList<ScanEntryListModel> {
+    val newest = changes.lastIndex
+    val oldestShown = maxOf(0, changes.size - MAX_SHELF_ENTRIES)
+    return (newest downTo oldestShown).map { index ->
+        val change = changes[index]
+        // A removed entry is gone, so there is nothing to open.
+        val openableId = change.entryId.takeUnless { change.kind == LibraryScanChangeKind.REMOVED }
+        ScanEntryListModel(
+            dataId = index.toLong(),
+            name = change.name,
+            caption = presentation.captionOf(change, stringProvider),
+            kind = change.kind,
+            kindLabel = stringProvider.getString(change.kind.stringId()),
+            sourceInfo = SourceInfo(info = change.imageUrl),
+            imagePlaceholder = presentation.entryIcon,
+            imageShape = presentation.entryImageShape,
+            newest = index == newest && phase == LibraryScanPhase.SCANNING,
+            clickAction = openableId?.let(entryAction) ?: SageAction.Noop,
+        )
+    }.toImmutableList()
+}
+
+internal const val MAX_SHELF_ENTRIES = 50
 
 internal fun labelValue(stringProvider: StringProvider, label: SageStringId, value: String) = LabelValueListModel(
     label = stringProvider.getString(label),

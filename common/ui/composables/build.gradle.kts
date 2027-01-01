@@ -42,6 +42,16 @@ kotlin {
             }
         }
 
+        // The JS source set exists only in a build with `-Psage.js=true`.
+        if (providers.gradleProperty("sage.js").orNull.toBoolean()) {
+            named("jsMain") {
+                dependencies {
+                    // The browser's `prefers-reduced-motion`.
+                    implementation(projects.common.webShell)
+                }
+            }
+        }
+
         named("jvmTest") {
             // Specs that need the desktop JVM; the device tests mirror only src/jvmTest/kotlin.
             kotlin.srcDir("src/jvmTest/desktopOnly")

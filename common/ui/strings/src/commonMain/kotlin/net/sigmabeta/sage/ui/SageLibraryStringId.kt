@@ -104,22 +104,22 @@ enum class SageLibraryStringId : SageStringId {
     /** "Removed": an entry the scan removed. */
     SCAN_CHANGE_REMOVED,
 
-    /** "Library Scan %1$s": the scan card's heading; the argument is one of the next three. */
-    SCAN_CARD_TITLE,
-
-    /** "Scanning": the scan card while the scan runs. */
+    /** "Scanning library": the scan card's title while the scan runs. */
     SCAN_CARD_SCANNING,
 
-    /** "Complete": the scan card once the scan has finished. */
+    /** "Scan complete": the scan card's title once the scan has finished. */
     SCAN_CARD_COMPLETE,
 
-    /** "Failed": the scan card once the scan has failed. */
+    /** "Scan found nothing new": the scan card's title once a scan has finished that changed no entry. */
+    SCAN_CARD_NOTHING_NEW,
+
+    /** "Scan failed": the scan card's title once the scan has failed. */
     SCAN_CARD_FAILED,
 
-    /** "The scan failed while reading %1$s.": the scan card; the argument is the path. */
+    /** "Couldn't read %1$s.": why the scan failed, under that title; the argument is the path. */
     SCAN_CARD_ERROR,
 
-    /** "The scan failed.": the scan card without a reason for the failure. */
+    /** "The scan stopped early.": the same without a reason for the failure. */
     SCAN_CARD_ERROR_GENERIC,
 
     /** "Dismiss": what a tap on the card of a scan that has ended does, for a screen reader. */

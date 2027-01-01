@@ -31,6 +31,7 @@ import kotlinx.coroutines.delay
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.ui.composables.LocalAnimationScale
+import net.sigmabeta.sage.ui.composables.prefersReducedMotion
 import net.sigmabeta.sage.ui.composables.scaledMillis
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds

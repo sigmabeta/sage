@@ -1,61 +1,44 @@
 package net.sigmabeta.sage.ui.library
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.max
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.library.screens.ScanCardStatus
 import net.sigmabeta.sage.library.screens.ScanStatusCardListModel
-import net.sigmabeta.sage.library.screens.ScanStatusDetail
-import net.sigmabeta.sage.ui.composables.Content
-import kotlin.math.ceil
 
 /**
- * Renders [ScanStatusCardListModel] as a bounded two-column card. Left: coarse status + the file
- * currently being read (scanning only). Right: a vertically scrolling list of the supplied detail
- * rows (live changes / final summary) or a wrapping failure message. The columns are equally wide, except that live
- * changes take up to two thirds of the card once there are any, and nearer half on a narrow card or in large text. The
- * background colour animates to a success/error tint when the scan finishes.
+ * Renders [ScanStatusCardListModel]: a header with the scan's status, and under it the entries the scan changed, on a
+ * shelf that scrolls sideways to the card's edges.
  *
- * A tap outside the rows sends [ScanStatusCardListModel.openAction]. With a
- * [ScanStatusCardListModel.dismissAction] a tap anywhere sends that instead, on a row too.
+ * A tap outside the entries sends the model's `dismissAction`, or its `openAction` while there is none. So does one on
+ * an entry that can't be opened. The header is that tap's stop for a keyboard and a screen reader, and each entry is a
+ * stop of its own after it.
  */
 @Composable
 fun ScanStatusCard(
@@ -64,209 +47,86 @@ fun ScanStatusCard(
     modifier: Modifier = Modifier,
     padding: PaddingValues = PaddingValues(),
 ) {
-    val containerTarget = when (model.status) {
-        ScanCardStatus.SCANNING -> MaterialTheme.colorScheme.surfaceContainer
-        ScanCardStatus.COMPLETE -> MaterialTheme.colorScheme.tertiaryContainer
-        ScanCardStatus.FAILED -> MaterialTheme.colorScheme.errorContainer
-    }
-    val contentColor = when (model.status) {
-        ScanCardStatus.SCANNING -> MaterialTheme.colorScheme.onSurface
-        ScanCardStatus.COMPLETE -> MaterialTheme.colorScheme.onTertiaryContainer
-        ScanCardStatus.FAILED -> MaterialTheme.colorScheme.onErrorContainer
-    }
-    val containerColor by animateColorAsState(targetValue = containerTarget, label = "ScanStatusCard.containerColor")
+    val motion = rememberScanCardMotion()
+    val containerColor by animateColorAsState(
+        targetValue = if (model.status == ScanCardStatus.FAILED) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        animationSpec = motion.change(),
+        label = "ScanStatusCard.containerColor",
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+    val cardAction = model.dismissAction ?: model.openAction
+    val onTap: (() -> Unit)? = cardAction?.let { action -> { actionSink.sendAction(action) } }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .padding(padding)
-            .padding(top = CARD_TOP_PADDING),
-        contentAlignment = Alignment.TopCenter,
+            .padding(vertical = CARD_VERTICAL_MARGIN),
     ) {
+        val cardWidth = maxWidth
         Surface(
             shape = RoundedCornerShape(CARD_CORNER_RADIUS),
             color = containerColor,
-            modifier = Modifier
-                .widthIn(max = CARD_MAX_WIDTH)
-                .fillMaxWidth()
-                .height(CARD_HEIGHT),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            CardColumns(model = model, contentColor = contentColor, actionSink = actionSink)
+            Column(modifier = Modifier.cardTap(interactionSource, onTap)) {
+                ScanCardHeader(
+                    model = model,
+                    motion = motion,
+                    modifier = Modifier.headerStop(interactionSource, model.clickLabel, onTap),
+                )
+                ScanCardShelf(model = model, cardWidth = cardWidth, motion = motion, actionSink = actionSink)
+                Spacer(modifier = Modifier.height(CARD_PADDING))
+            }
         }
     }
 }
-
-/** The two columns, which together are the card's tap target and, for a screen reader, one stop beside the rows. */
-@Composable
-private fun CardColumns(model: ScanStatusCardListModel, contentColor: Color, actionSink: ActionSink) {
-    val dismissAction = model.dismissAction
-    val cardAction = dismissAction ?: model.openAction
-    // Once the scan has settled a tap anywhere dismisses the card, so its summary rows do that too. Until then the
-    // rows keep their own taps.
-    val rowSink = if (dismissAction == null) actionSink else ActionSink { actionSink.sendAction(dismissAction) }
-    val rowModifier = if (dismissAction == null) {
-        Modifier
-    } else {
-        // Over the row's own label, as the tap isn't the row's own either.
-        Modifier.semantics { onClick(label = model.clickLabel, action = null) }
-    }
-
-    val hasEntries = model.hasEntries()
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(
-                if (cardAction == null) {
-                    Modifier
-                } else {
-                    Modifier.clickable(onClickLabel = model.clickLabel, role = Role.Button) {
-                        actionSink.sendAction(cardAction)
-                    }
-                },
-            )
-            .padding(CARD_PADDING),
-    ) {
-        val statusModifier = if (hasEntries) {
-            Modifier.width(statusWidthBesideEntries(model.statusLabel, maxWidth))
-        } else {
-            null
-        }
-        Row(modifier = Modifier.fillMaxSize()) {
-            StatusColumn(
-                model = model,
-                contentColor = contentColor,
-                headingMaxLines = if (hasEntries) NARROW_HEADING_MAX_LINES else HEADING_MAX_LINES,
-                modifier = (statusModifier ?: Modifier.weight(1f))
-                    .fillMaxHeight()
-                    .padding(end = COLUMN_GAP),
-            )
-            DetailColumn(
-                detail = model.detail,
-                contentColor = contentColor,
-                actionSink = rowSink,
-                rowModifier = rowModifier,
-            )
-        }
-    }
-}
-
-/** Whether the card lists what a running scan changed. Their names are long, unlike a finished scan's counts. */
-private fun ScanStatusCardListModel.hasEntries(): Boolean =
-    status == ScanCardStatus.SCANNING && (detail as? ScanStatusDetail.Rows)?.items?.isNotEmpty() == true
 
 /**
- * The status column's width beside entries, its gap included: a third of the [columnsWidth], so that the names get the
- * rest. It is more where the longest word of the [heading] needs it, on a narrow card or in large text, but never more
- * than the half it has without entries.
+ * The card's tap as a button, without a highlight of its own: [cardTap] draws that over the whole card. Only the header
+ * has it, or the shelf would be part of the button for a screen reader.
  */
-@Composable
-private fun statusWidthBesideEntries(heading: String, columnsWidth: Dp): Dp {
-    // Measured, as Android scales large text less than small text: no other size grows by the heading's factor.
-    val longestWord = rememberTextMeasurer()
-        .measure(heading, MaterialTheme.typography.titleLarge)
-        .multiParagraph.intrinsics.minIntrinsicWidth
-    val wordWidth = with(LocalDensity.current) { ceil(longestWord).toDp() }
-    return max(columnsWidth * NARROW_STATUS_FRACTION, max(wordWidth, NARROW_HEADING_MIN_WIDTH) + COLUMN_GAP)
-        .coerceAtMost(columnsWidth / 2)
+private fun Modifier.headerStop(
+    interactionSource: MutableInteractionSource,
+    clickLabel: String?,
+    onTap: (() -> Unit)?,
+): Modifier = if (onTap == null) {
+    semantics(mergeDescendants = true) { }
+} else {
+    clickable(
+        interactionSource = interactionSource,
+        indication = null,
+        onClickLabel = clickLabel,
+        role = Role.Button,
+        onClick = onTap,
+    )
 }
 
+/** Takes the taps that neither the header nor an entry took, and draws the highlight of both over the card. */
 @Composable
-private fun StatusColumn(
-    model: ScanStatusCardListModel,
-    contentColor: Color,
-    headingMaxLines: Int,
-    modifier: Modifier,
-) {
-    Column(
-        modifier = modifier,
-        // Anchor the status + file to the bottom of the fixed-height card.
-        verticalArrangement = Arrangement.Bottom,
-    ) {
-        // Animate only on a status change; the (much more frequent) file updates recompose in
-        // place, so they tick without re-running the enter/exit transition.
-        AnimatedContent(
-            targetState = model.statusLabel,
-            label = "ScanStatusCard.statusText",
-        ) { label ->
-            Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = contentColor,
-                    maxLines = headingMaxLines,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // Folder above file: the coarser "where" over the faster-moving "what".
-                val folder = model.currentFolder
-                if (folder != null) {
-                    Spacer(modifier = Modifier.height(CURRENT_FILE_GAP))
-                    Text(
-                        text = folder,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                val file = model.currentFile
-                if (file != null) {
-                    Spacer(modifier = Modifier.height(CURRENT_FILE_GAP))
-                    Text(
-                        text = file,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+private fun Modifier.cardTap(interactionSource: MutableInteractionSource, onTap: (() -> Unit)?): Modifier {
+    val currentOnTap by rememberUpdatedState(onTap)
+    if (onTap == null) return this
+    return indication(interactionSource, LocalIndication.current)
+        .pointerInput(interactionSource) {
+            coroutineScope {
+                detectTapGestures { position ->
+                    launch {
+                        val press = PressInteraction.Press(position)
+                        interactionSource.emit(press)
+                        interactionSource.emit(PressInteraction.Release(press))
+                    }
+                    currentOnTap?.invoke()
                 }
             }
         }
-    }
 }
 
-@Composable
-private fun RowScope.DetailColumn(
-    detail: ScanStatusDetail,
-    contentColor: Color,
-    actionSink: ActionSink,
-    rowModifier: Modifier,
-) {
-    val columnModifier = Modifier
-        .weight(1f)
-        .fillMaxHeight()
-    when (detail) {
-        is ScanStatusDetail.Rows -> LazyColumn(
-            modifier = columnModifier,
-            verticalArrangement = Arrangement.spacedBy(DETAIL_ROW_GAP),
-        ) {
-            items(items = detail.items, key = { it.dataId }) { item ->
-                item.Content(sink = actionSink, debug = false, mod = rowModifier, pad = PaddingValues())
-            }
-        }
-
-        is ScanStatusDetail.Error -> Box(modifier = columnModifier.verticalScroll(rememberScrollState())) {
-            Text(
-                text = detail.message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = contentColor,
-            )
-        }
-    }
-}
-
-private val CARD_MAX_WIDTH = 600.dp
-
-// Breathing room above the card so it doesn't sit flush against whatever Home row precedes it.
-private val CARD_TOP_PADDING = 16.dp
-private val CARD_HEIGHT = 300.dp
+/** Between the card's edge and what is on it. */
+internal val CARD_PADDING = 16.dp
+private val CARD_VERTICAL_MARGIN = 8.dp
 private val CARD_CORNER_RADIUS = 16.dp
-private val CARD_PADDING = 16.dp
-private val COLUMN_GAP = 16.dp
-private val CURRENT_FILE_GAP = 8.dp
-private val DETAIL_ROW_GAP = 4.dp
-
-private val NARROW_HEADING_MIN_WIDTH = 104.dp
-private const val HEADING_MAX_LINES = 2
-private const val NARROW_HEADING_MAX_LINES = 3
-private const val NARROW_STATUS_FRACTION = 1f / 3
