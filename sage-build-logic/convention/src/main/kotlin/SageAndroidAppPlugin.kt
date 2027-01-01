@@ -56,8 +56,8 @@ abstract class SageAndroidAppExtension :
  * everything else with the synthetic dev version.
  *
  * `generate<Variant>BuildInfoAsset` packages the branch, full commit and commit time as an asset
- * ([configureBuildInfoAsset]), unless the module sets `sageAndroidApp { buildInfoAsset = false }`. An asset and not generated code, because the values change with every commit
- * and must not reach the Kotlin compile, R8 or lint.
+ * ([configureBuildInfoAsset]), unless the module sets `sageAndroidApp { buildInfoAsset = false }`. An asset and not
+ * generated code, because the values change with every commit and must not reach the Kotlin compile, R8 or lint.
  *
  * With `sageAndroidApp { telemetryEndpoint = true }`, `generate<Variant>TelemetryConfig` packages the Telemetry endpoint
  * the build was given, in the `release` build type only ([configureTelemetryAsset]).
