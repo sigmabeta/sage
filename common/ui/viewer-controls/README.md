@@ -4,8 +4,8 @@
 > that hide by themselves and come back on a tap, keeping the screen on, the keys, and the error page
 > with Retry.
 
-It works over a `PageStrip` (one document) and a `DocumentStrip` (several). What is being read, which
-document comes next and every text are the app's.
+It works over a `PageStrip` (one document) and a `DocumentStrip` (several), and reads an ordered list of
+documents in one strip. What is being read and every text are the app's.
 
 ## Contents
 
@@ -17,6 +17,9 @@ document comes next and every text are the app's.
 | `ViewerChrome.kt` | `ViewerChrome(visible)`: hides the shell's bars, and Android's system bars, for the viewer's screen. |
 | `ViewerSurface.kt` | The black background and the keys. |
 | `ViewerStrips.kt` | `ViewerPageStrip` and `ViewerDocumentStrip`: a strip with its Turn buttons. |
+| `ViewerDocumentList.kt` | `ViewerDocumentList`: an ordered list read as one `ViewerDocumentStrip`, which says which entry the reader is in and offers Retry and Skip on a document that failed to open. |
+| `FailedDocumentOptions.kt` | What the app says about such a document. |
+| `DocumentListPlace.kt` | `DocumentListPlace`: where the reader is in that list, and which entries are left out. No Compose. |
 | `TurnButton.kt` | `TurnButton`: one Turn button. The strips draw their own; use it only in a preview or a screenshot that lays out stand-in Pages without a strip. |
 | `TurnButtonOptions.kt` | The buttons' test tags and accessibility descriptions. |
 | `ViewerError.kt` | A document that could not be opened: the app's message, Retry, and room for more buttons. |
@@ -128,6 +131,42 @@ ViewerDocumentStrip(
 )
 ```
 
+An ordered list to read from any entry. The view model keeps the place, by the entries' own ids:
+
+```kotlin
+var place = DocumentListPlace(entries.filter { it.canBeOpened }.map { it.id }, entryId = startId)
+
+place = place.withEntries(ids)   // the list changed, or an entry came or went
+place = place.focusOn(id)        // from onFocused; place.focused is the entry the reader is in
+place = place.skip(id)           // from onSkip
+```
+
+```kotlin
+ViewerDocumentList(
+    documents = place.openable.map { id -> StripDocument(id, configOf(id), pageCountOf(id), aspectOf(id)) },
+    initialKey = place.entryId,
+    initialPage = 0,
+    source = remember(source, paper) { PagePaperSource(source, paper) },
+    controls = controlsState,
+    actionSink = viewModel,
+    onFocused = { key, page -> … },
+    onSkip = { key -> … },
+    failure = FailedDocumentOptions(MyStringId.CANT_OPEN.text(), MyStringId.RETRY.text(), MyStringId.SKIP.text()),
+)
+```
+
+- **An entry is its id, never its document.** The same document can be in the list twice, and two entries can be
+  Page ranges of one file (`PdfConfigById.pageRange`).
+- The strip moves by itself, and the place follows it. `onFocused` also says where the strip first is, as one
+  restored after the app was killed can be on another entry than the app's.
+- Leaving out an entry beside the reader doesn't move them. Leaving out the one they are on moves them to the
+  next, or to the previous if there is no next. `focused` is null until the strip says where it went.
+- An entry that was skipped stays out, also if it leaves the list and comes back. A new `DocumentListPlace` has
+  nothing skipped.
+- With nothing `openable`, show the app's own end of the list in place of `ViewerDocumentList`.
+- On a failed document, R and S retry and skip, and the strip has both as accessibility actions, as its buttons
+  never take the keyboard focus.
+
 - **The decoder supplies the paper.** The surface is black, the strips draw nothing behind a Page, and SAGE's PDF
   decoders leave the paper of a typeset Page transparent. Given one of those directly, a strip shows black ink on
   black. `PagePaperDecoder` and `PagePaperSource` come from `:common:ui:page-paper`, which the app adds itself.
@@ -154,10 +193,11 @@ ViewerDocumentStrip(
   `:common:ui:icons-real`, `:common:ui:list-screens`, `:common:ui:nav-scaffold`,
   `:common:ui:tab-shell` (`implementation`)
 - **Tests:** in `commonTest`, on virtual time, `ViewerBarsTest`, `ViewerButtonsTest` and
-  `ViewerScreenOnTest` pin the rules of `ViewerControls`. In `jvmTest` (mirrored to
+  `ViewerScreenOnTest` pin the rules of `ViewerControls`, and `DocumentListPlaceTest` those of a place in a list. In `jvmTest` (mirrored to
   `androidDeviceTest`), `ViewerStripControlsUiTest` runs each spec over both strips, as does
   `ViewerScreenOnUiTest`, which swipes and scrolls under the real ten-minute lock, `ViewerErrorUiTest`
   covers the error page, `ViewerPlaceholderUiTest` the same in a strip, for a document of four Pages,
+  `ViewerDocumentListUiTest` a list with a document twice and a broken one (focus, restoring, Retry and Skip),
   `ViewerPaperUiTest` checks that the ink of a transparent Page is legible on the surface through
   `:common:ui:page-paper` (a test-only dependency), and `ViewerChromeUiTest` the bars of the real
   `SageTabShell`. Android's system bars come back only when the last viewer in the window that hides them has gone: `HideRequestsTest`
