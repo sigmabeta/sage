@@ -46,12 +46,70 @@ class ShellRouteReportsTest {
         reports.record(tab, root.key, filtered)
         reports.select("a")
 
-        @Suppress("UNCHECKED_CAST")
-        val saver = ShellRouteReports.Saver as Saver<ShellRouteReports, Any>
-        val saved = with(saver) { SaverScope { true }.save(reports) }
-        val restored = checkNotNull(saver.restore(checkNotNull(saved)))
+        val restored = restore(save(reports))
 
         assertEquals(SideItem("a"), restored.routeFor(tab, root).screen)
         assertEquals(filtered, restored.afterSelection())
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private val saver = ShellRouteReports.Saver as Saver<ShellRouteReports, Any>
+
+    private fun save(reports: ShellRouteReports): Any? = with(saver) { SaverScope { true }.save(reports) }
+
+    /** No saved state is a fresh start, as in `rememberSaveable`. */
+    private fun restore(saved: Any?): ShellRouteReports = saved?.let(saver::restore) ?: ShellRouteReports()
+
+    private val pages = List(5) { SidePage("$it") }
+
+    private fun ShellRouteReports.shown() = pages.map { routeFor(tab, it).screen }
+
+    @Test
+    fun `any number of reports is saved`() {
+        for (count in 0..pages.size) {
+            val some = ShellRouteReports()
+            pages.take(count).forEach { some.record(tab, it.key, SideFilteredList(it.name)) }
+            assertEquals(some.shown(), restore(save(some)).shown(), "$count reports")
+        }
+    }
+
+    @Test
+    fun `reports saved without the list's own are restored`() {
+        for (count in 1..pages.size) {
+            val old = pages.take(count).flatMap { listOf(tab.key, it.key, SideFilteredList(it.name)) }
+            val restored = restore(ArrayList(old))
+
+            val expected = pages.mapIndexed { i, page -> if (i < count) SideFilteredList(page.name) else page }
+            assertEquals(expected, restored.shown(), "$count reports")
+            pages.forEach { restored.dropSelection(tab.key, it) }
+            assertEquals(expected, restored.shown(), "$count reports, a filter is the list's own")
+        }
+    }
+
+    @Test
+    fun `a selection saved without the list's own report gives way to the list`() {
+        val restored = restore(arrayListOf<Any?>(tab.key, root.key, SideItem("a")))
+
+        assertEquals(SideItem("a"), restored.routeFor(tab, root).screen)
+        assertEquals(null, restored.afterSelection())
+    }
+
+    @Test
+    fun `saved reports that make no sense are dropped`() {
+        val good = listOf(tab.key, pages[0].key, filtered)
+        val format = (save(ShellRouteReports().apply { select("a") }) as List<*>).first()
+        listOf(
+            listOf(tab.key),
+            good + tab.key,
+            listOf(tab.key, filtered, pages[0].key),
+            listOf(null, null, null),
+            listOf(format),
+            listOf(format) + good,
+            listOf(format) + good + "no screen",
+            listOf(format, null, pages[0].key, filtered, null),
+            listOf(-1) + good + filtered,
+        ).forEach { saved ->
+            assertEquals(pages, restore(ArrayList(saved)).shown(), "$saved")
+        }
     }
 }

@@ -113,21 +113,50 @@ internal class ShellRouteReports private constructor(restored: Map<ShellRequestK
     }
 
     companion object {
-        /** Saves the reported screens as Voyager saves the stack's: as they are. */
+        /**
+         * Saves the reported screens as Voyager saves the stack's: as they are. The list is [OWN_FORMAT], then four
+         * values for each report. Android can also restore what the app saved before an update: an older version
+         * saved three values for each, without [RouteReport.own], and no number in front. What is neither is dropped.
+         */
         val Saver: Saver<ShellRouteReports, *> = listSaver<ShellRouteReports, Any?>(
             save = { saved ->
-                saved.reports.flatMap { (key, report) -> listOf(key.tabKey, key.screenKey, report.screen, report.own) }
+                val values = saved.reports.flatMap { (key, report) ->
+                    listOf(key.tabKey, key.screenKey, report.screen, report.own)
+                }
+                if (values.isEmpty()) values else listOf(OWN_FORMAT) + values
             },
             restore = { values ->
-                ShellRouteReports(
-                    values.chunked(SAVED_PARTS).associate { (tabKey, screenKey, screen, own) ->
-                        ShellRequestKey(tabKey as String, screenKey as String) to
-                            RouteReport(screen as Screen, own as Screen?)
-                    },
-                )
+                val reports = when (values.firstOrNull()) {
+                    OWN_FORMAT -> restoreReports(values.drop(1), OWN_FORMAT_PARTS)
+                    is String -> restoreReports(values, OLD_FORMAT_PARTS)
+                    else -> emptyMap()
+                }
+                ShellRouteReports(reports)
             },
         )
 
-        private const val SAVED_PARTS = 4
+        private fun restoreReports(values: List<Any?>, parts: Int): Map<ShellRequestKey, RouteReport> =
+            if (values.size % parts == 0) values.chunked(parts).mapNotNull(::restoreReport).toMap() else emptyMap()
+
+        private fun restoreReport(values: List<Any?>): Pair<ShellRequestKey, RouteReport>? {
+            val (tabKey, screenKey, screen) = values
+            // An older version didn't say whether a report was the screen's own. An item beside its list wasn't.
+            val own = if (values.size == OLD_FORMAT_PARTS) {
+                (screen as? Screen).takeUnless { it.isBesideList }
+            } else {
+                values.last()
+            }
+            val isValid = tabKey is String && screenKey is String && screen is Screen && (own == null || own is Screen)
+            return if (isValid) {
+                ShellRequestKey(tabKey, screenKey) to RouteReport(screen, own)
+            } else {
+                null
+            }
+        }
+
+        /** In front of the reports that are saved with their own one; never a tab key, which is text. */
+        private const val OWN_FORMAT = 2
+        private const val OWN_FORMAT_PARTS = 4
+        private const val OLD_FORMAT_PARTS = 3
     }
 }
