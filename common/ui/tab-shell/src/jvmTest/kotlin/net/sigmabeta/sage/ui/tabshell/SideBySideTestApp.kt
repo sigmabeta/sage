@@ -85,12 +85,15 @@ internal data class SidePart(val item: String, val id: String) : ShellItemScreen
 internal data class SidePage(val name: String) : Screen {
     override val key: String get() = "side-page/$name"
 
+    /** What the app knows about the page and its address doesn't say. */
+    var title: String? = null
+
     @Composable
     override fun Content() {
         val app = LocalSideApp.current
         val navigator = LocalShellNavigator.current
         SideEffect { app.navigators[key] = navigator }
-        Text("Page $name")
+        Text("Page $name" + title?.let { " title=$it" }.orEmpty())
     }
 }
 
@@ -176,6 +179,7 @@ internal class SideBySideTestApp(
     var chosen: SideItem? by mutableStateOf(null)
     var filter: String? by mutableStateOf(null)
     var hasRule = true
+    var isShown by mutableStateOf(true)
     private var wasWide by mutableStateOf(false)
     private var visit: SideVisit? by mutableStateOf(null)
 
@@ -223,6 +227,7 @@ internal class SideBySideTestApp(
 
     @Composable
     fun Content() {
+        if (!isShown) return
         MaterialTheme {
             CompositionLocalProvider(LocalShellBrowserNavigation provides bridge, LocalSideApp provides this) {
                 SageTabShell(

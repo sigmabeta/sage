@@ -171,7 +171,10 @@ fun SageTabShell(
                 }
             }
             DisposableEffect(browserNavigation, navigation) {
-                onDispose { browserNavigation?.onShellDisposed() }
+                onDispose {
+                    browserNavigation?.onShellDisposed()
+                    navigation.forgetGoingBack()
+                }
             }
 
             LaunchedEffect(navigation, isWide.value) {
@@ -199,6 +202,7 @@ fun SageTabShell(
                     }
                 }
             }
+            LaunchedEffect(navigation, navigation.nextInPlace) { navigation.openNextInPlace() }
             ReExpandTopBarOnRouteChange(topBarScroll, routeKey, reExpand = !isSharedPaneSwap)
 
             val selectedTabRemoved = tabs.none { it.key == currentTab.key }
@@ -314,7 +318,8 @@ private fun ShellCurrentTab(tabNavigator: TabNavigator, tabKeys: Set<String>) {
  * With [rebuild] (from [ShellNavigator.navigateTo]) the tab's stack is first brought to [target]
  * with [backStack] below it (null [target]: the tab's root). [pushes] are [ShellNavigator.push] and
  * [ShellNavigator.pushOrReturnTo] calls made while the tab had no navigator yet; they are applied
- * afterwards, never treated as the target. [edits] come last. [origin] is who asked.
+ * afterwards, never treated as the target. [edits] come last. [origin] is who asked. [instance] is the
+ * screen to push for [target] when the stack has no entry for it, if that isn't [target] itself.
  */
 private data class PendingNavigation(
     val tabKey: String,
@@ -324,6 +329,7 @@ private data class PendingNavigation(
     val backStack: List<Screen> = emptyList(),
     val origin: NavigationOrigin = NavigationOrigin.App,
     val edits: List<PendingEdit> = emptyList(),
+    val instance: Screen? = null,
 )
 
 /** A change of the stack that [caller] asked for, dropped if it is not the top screen by then. */
@@ -377,8 +383,12 @@ private class DefaultShellNavigator(
         history = history,
         entryOwner = entryOwner,
         isWide = isWide,
-        goBack = { browser?.onBackRequested() == true },
+        // One that is under way goes to the same entry. A second would go past it.
+        goBack = { isBackDue || requestBack() },
     )
+
+    /** See [ShellStackEditor.nextInPlace]. */
+    val nextInPlace: Screen? get() = stackEditor.nextInPlace
 
     override var address: ShellAddress? by mutableStateOf(null)
         private set
@@ -392,12 +402,17 @@ private class DefaultShellNavigator(
 
     private var browser: BrowserNavigation<ShellTarget>? = null
 
+    /** Whether the browser was asked to go back and has not arrived anywhere since. */
+    private var isBackDue: Boolean = false
+
     /** True while the browser opens the address the page was loaded with. */
     private var isLoading: Boolean = false
 
     /** This navigator as the browser bridge sees it; kept off the public [ShellNavigator]. */
     val browserShell: ShellNavigation<ShellTarget> = object : ShellNavigation<ShellTarget> {
         override fun navigateTo(route: ShellTarget) {
+            isBackDue = false
+            val instance = stackEditor.arriveAt(route)
             val isTabGone = tabFor(route.tabKey) == null
             onAddress(if (isTabGone) ShellTarget(homeTabKey()) else route.copy(backStack = emptyList()))
             if (isTabGone) {
@@ -407,7 +422,7 @@ private class DefaultShellNavigator(
                 // In a wide window an item is beside its list, not a page to go back to.
                 val pages = route.backStack.filterNot { isWide() && it.isBesideList }
                 val origin = if (isSameTabEntry) NavigationOrigin.SameTabEntry else NavigationOrigin.Address
-                navigateTo(route.copy(backStack = pages), origin)
+                navigateTo(route.copy(backStack = pages), origin, instance)
             }
         }
 
@@ -424,13 +439,25 @@ private class DefaultShellNavigator(
     fun attachBrowser(browserNavigation: BrowserNavigation<ShellTarget>) {
         browser = browserNavigation
         history.attach(browserNavigation)
-        backHook = { pending == null && browserNavigation.onBackRequested() }
+        forgetGoingBack()
+        isBackDue = false
+        backHook = { pending == null && requestBack() }
         isLoading = true
         try {
             browserNavigation.onShellReady(browserShell)
         } finally {
             isLoading = false
         }
+    }
+
+    private fun requestBack(): Boolean =
+        (browser?.onBackRequested() == true).also { isAsked -> if (isAsked) isBackDue = true }
+
+    fun forgetGoingBack() = stackEditor.forgetGoingBack()
+
+    /** Opens what was asked for while the shell went back to the page shown now. */
+    fun openNextInPlace() {
+        nextInPlace?.let { openInPlace(it) }
     }
 
     override fun isShown(requestKey: ShellRequestKey): Boolean {
@@ -460,6 +487,7 @@ private class DefaultShellNavigator(
     override fun pushOrReturnTo(screen: Screen) = pushOrQueue(PendingPush(screen, returnToOpen = true))
 
     private fun pushOrQueue(push: PendingPush) {
+        forgetGoingBack()
         val tabKey = currentTab.key
         val navigator = activeTabNavigator.navigatorFor(tabKey)
         if (navigator == null) {
@@ -507,6 +535,7 @@ private class DefaultShellNavigator(
         get() = currentTab.let { tab -> ShellRequestKey(tab.key, activeScreenOf(tab).key) }
 
     override fun pop(): Boolean {
+        forgetGoingBack()
         val navigator = activeTabNavigator.navigatorFor(currentTab.key) ?: return false
         val canPop = navigator.canPop
         if (canPop) navigator.pop()
@@ -546,6 +575,7 @@ private class DefaultShellNavigator(
         val target = tabFor(key) ?: return
         // A tab tap supersedes a navigation still waiting for its tab.
         pending = null
+        forgetGoingBack()
         val current = currentTab
         when (tabTapFor(current.key, target.key)) {
             TabTap.PopToRoot -> activeTabNavigator.navigatorFor(current.key)?.popAll()
@@ -577,9 +607,12 @@ private class DefaultShellNavigator(
         navigateTo(ShellTarget(homeTabKey()))
     }
 
-    override fun navigateTo(target: ShellTarget) = navigateTo(target, NavigationOrigin.App)
+    override fun navigateTo(target: ShellTarget) {
+        forgetGoingBack()
+        navigateTo(target, NavigationOrigin.App)
+    }
 
-    private fun navigateTo(target: ShellTarget, origin: NavigationOrigin) {
+    private fun navigateTo(target: ShellTarget, origin: NavigationOrigin, instance: Screen? = null) {
         val tab = tabFor(target.tabKey) ?: return
         pending = PendingNavigation(
             tabKey = tab.key,
@@ -588,6 +621,7 @@ private class DefaultShellNavigator(
             pushes = emptyList(),
             backStack = target.backStack,
             origin = origin,
+            instance = instance,
         )
         val current = currentTab
         if (current.key != tab.key) {
@@ -653,7 +687,7 @@ private class DefaultShellNavigator(
         val entry = routeReports.entryFor(tab, navigator.items, next.target, leaveTop)
         if (entry == null) {
             navigator.popAll()
-            (next.backStack + listOfNotNull(next.target)).forEach { pushUnlessOnTop(navigator, it) }
+            (next.backStack + listOfNotNull(next.instance ?: next.target)).forEach { pushUnlessOnTop(navigator, it) }
             return
         }
         navigator.popUntil { it === entry }

@@ -139,6 +139,15 @@ interface ShellNavigator {
      * The stack is searched as by [pushOrReturnTo]. A page found there is behind when the entry behind has the
      * address it reports now. When [screen] is on top already nothing happens.
      *
+     * After a reload the entry behind can be [screen]'s page although the stack doesn't hold it. Going back then
+     * shows [screen] itself, with what the app has put on it, over the stack its address has. That is for this
+     * arrival only, and is forgotten if the browser arrives elsewhere or something else is opened first.
+     * [address] is the page's in any case.
+     *
+     * The browser goes back a moment later. Called again until then, this doesn't go back a second time, nor after
+     * a [back] to the same page that is still under way. The last call counts: with the same page its
+     * [screen] is the one shown, and another page opens in place of the first once that is reached.
+     *
      * Use it on a screen that has an address. Called from a screen, it does nothing unless that screen is on
      * top, and it waits and is dropped as [rearrange] is. This default, for other implementations, only calls
      * [push].

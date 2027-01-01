@@ -112,7 +112,8 @@ internal class ShellHistory(
             last.widePageKey(shownBy) == route.widePageKey(screenKey)
     }
 
-    private fun isPage(one: ShellTarget?, other: ShellTarget): Boolean =
+    /** Whether [one] and [other] name the same page: the tab and the screen key are the same. */
+    fun isPage(one: ShellTarget?, other: ShellTarget): Boolean =
         one != null && one.tabKey == other.tabKey && one.keyOf(one.screen) == other.keyOf(other.screen)
 
     private fun ShellTarget.widePageKey(screenKey: String?): String? =

@@ -298,7 +298,11 @@ An app also clears the choice when the person goes back to a narrow list, so tha
   on top already. `from` is what was shown before. `take()` is true once. It is null without a browser.
 - **`openInPlace(screen)`** is for an app whose open page is the screen itself, with no selection: another row
   replaces the top screen and its entry. If the entry behind is that page already, by the address it reports now,
-  it goes back to it.
+  it goes back to it. If that page isn't on the stack, as after a reload, the screen passed in is shown for it rather
+  than one made from its address, so it keeps what the address doesn't say. This is for that one arrival: it is
+  forgotten when the browser arrives elsewhere, or another navigation or a tab switch comes first.
+  The browser goes back a moment later. A second call before that doesn't go back again, and the last one counts:
+  another page then opens in the place of the first once that is reached, which shows for a frame.
 - **From a screen**, `rearrange` and `openInPlace` only work while that screen is on top, because one that is being
   left still runs its effects. So each screen's `LocalShellNavigator` is an instance of its own that knows its
   screen; the top bar has the shell's. While the tab's navigator isn't registered they wait, and leaving the tab drops them.
@@ -681,7 +685,8 @@ bar up, in real time and not on the test clock.
   `:common:ui:desktop-window` (`implementation`) and coroutines (`api`); `androidMain`:
   `androidx-activity-compose` (`implementation`)
 - **Tests:** `TabShellPolicyTest` (pure decisions), `ShellDeepLinkSourceTest`, `SageTabShellTest`,
-  `SageTabShellRouteReportTest`, `SageTabShellSideBySideTest`, `ShellHistoryTest`, `ShellEntryOwnerTest`,
+  `SageTabShellRouteReportTest`, `SageTabShellSideBySideTest`, `SageTabShellGoingBackTest`,
+  `ShellHistoryTest`, `ShellEntryOwnerTest`,
   `SageTabShellTabListTest`, `SageTabShellSharedListPaneTest`, `SageTabShellSharedListPaneScrollTest`,
   `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
   `SageTabShellChromeTest`, `SageTabShellBarsTest`, `SageTabShellDeepLinkTest`, `SageTabShellBrowserTest` and
