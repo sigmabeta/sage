@@ -209,6 +209,7 @@ fun SageTabShell(
                 LocalShellRouteReporter provides navigation,
                 LocalShellRouteReports provides routeReports,
                 LocalShellTopBarScroll provides topBarScroll,
+                LocalShellWidthClass provides widthClass,
             ) {
                 SageTabShellChrome(
                     navItems = tabs.map { it.navItem },

@@ -2,6 +2,8 @@ package net.sigmabeta.sage.ui.tabshell
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
@@ -31,6 +33,7 @@ import androidx.compose.ui.unit.IntOffset
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.stack.StackEvent
 import cafe.adriel.voyager.navigator.Navigator
+import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.composables.TopBarScroll
 import net.sigmabeta.sage.ui.composables.holdTopBar
 
@@ -52,13 +55,16 @@ import net.sigmabeta.sage.ui.composables.holdTopBar
  * screen below it too.
  *
  * Every screen gets this slide: unlike with `SlideTransition`, a screen that implements Voyager's
- * `ScreenTransition` does not change its own enter and exit animation.
+ * `ScreenTransition` does not change its own enter and exit animation. Two screens that implement
+ * [SharedListPaneScreen] with the same [SharedListPaneScreen.listPaneKey], when [widthClass] is
+ * [WidthClass.EXPANDED], swap without a slide instead.
  */
 @Composable
 internal fun ShellScreenTransition(
     tabKey: String,
     navigator: Navigator,
     screenStates: TabScreenStates,
+    widthClass: WidthClass,
     content: @Composable (Screen) -> Unit,
 ) {
     val topBarScroll = LocalShellTopBarScroll.current
@@ -70,7 +76,13 @@ internal fun ShellScreenTransition(
     AnimatedContent(
         targetState = navigator.lastItem,
         contentKey = { it.key },
-        transitionSpec = { slideFor(navigator.lastEvent) },
+        transitionSpec = {
+            if (sharedListPaneSwap(initialState, targetState, widthClass)) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                slideFor(navigator.lastEvent)
+            }
+        },
         label = "ScreenPushPop",
     ) { screen ->
         val isExiting = screen.key != navigator.lastItem.key
@@ -139,6 +151,11 @@ private val ScreenKeysSaver = listSaver<MutableSet<String>, String>(
     restore = { it.toMutableSet() },
 )
 
+/** The shell's width class, provided by [SageTabShell] for its screen transition. */
+internal val LocalShellWidthClass = staticCompositionLocalOf<WidthClass> {
+    error("No width class: this content is not in a SageTabShell")
+}
+
 /** The scroll state of the shell's top bar, for content that is being left to keep its hands off. */
 internal val LocalShellTopBarScroll = staticCompositionLocalOf<TopBarScroll> {
     error("No top bar: this content is not in a SageTabShell")
@@ -190,6 +207,12 @@ private fun transitionStateKey(tabKey: String): String = "transition:$tabKey"
 internal fun voyagerScreenStateKeys(tabKey: String, screenKey: String): List<String> {
     val stateKey = "$screenKey:${transitionStateKey(tabKey)}"
     return listOf(stateKey, "$stateKey:lifecycle")
+}
+
+private fun sharedListPaneSwap(from: Screen, to: Screen, widthClass: WidthClass): Boolean {
+    val fromKey = (from as? SharedListPaneScreen)?.listPaneKey
+    val toKey = (to as? SharedListPaneScreen)?.listPaneKey
+    return widthClass == WidthClass.EXPANDED && from !== to && fromKey != null && fromKey == toKey
 }
 
 /** A pop slides towards the end edge; anything else slides towards the start edge. */

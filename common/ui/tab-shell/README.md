@@ -259,6 +259,12 @@ implements Voyager's `ScreenTransition` is not honoured: it slides like any othe
 SAGE's `tabSwitchTransition` with `tabSwitchSpec(LocalAnimationScale.current)`. Each screen is
 wrapped in `WithPerScreenViewModelStore`.
 
+At `WidthClass.EXPANDED`, two screens that implement `SharedListPaneScreen` with the same
+`listPaneKey` swap without a slide on push, pop and browser Back and Forward: the list pane beside
+the changing detail keeps its place. Different keys, a screen without the interface on either side,
+and every width class below `EXPANDED` slide as before. Screen keys, saved state, view models and
+the `inert` guard on the leaving screen are unchanged.
+
 A screen that is sliding out, or on a tab that is being left, takes no taps, no Enter or Space and no
 clicks from an accessibility service, so a second quick press on its own back button cannot pop another
 screen or leave the app. On Android and the desktop, services do not find its controls at all; test
@@ -527,7 +533,9 @@ Back, `ShellNavigator.back()` and a desktop `backKeys` flow) and in `SageTabShel
 real `BrowserHistoryBridge` over a fake `BrowserHistory`: startup URL, history entries, external
 navigation, in-app Back, popstate and Forward). `SageTabShellRouteReportTest` drives
 `ReportShellRoute` over the same bridge. `SageTabShellTabListTest` changes the `tabs` list
-under the shell (a new label, other tab keys, a removed selected tab, a navigation still waiting). `SageTabShellSharedScreenTest` puts one
+under the shell (a new label, other tab keys, a removed selected tab, a navigation still waiting). `SageTabShellSharedListPaneTest` checks the
+no-slide swap of equal `listPaneKey` screens on push, pop and browser Back and Forward at
+`EXPANDED`, and that other keys, a missing key and narrower widths still slide. `SageTabShellSharedScreenTest` puts one
 screen on two tabs and switches with the clock paused mid-animation, back and forth, and checks
 saved state and view models across covering, popping, a push during a pop's slide, a tab reset and a
 recreated host. `SageTabShellReleaseTest` removes hidden and selected tabs and brings them back, and
@@ -572,6 +580,6 @@ bar up, in real time and not on the test clock.
   `androidx-activity-compose` (`implementation`)
 - **Tests:** `TabShellPolicyTest` (pure decisions), `ShellDeepLinkSourceTest`, `SageTabShellTest`,
   `SageTabShellRouteReportTest`,
-  `SageTabShellTabListTest`, `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
+  `SageTabShellTabListTest`, `SageTabShellSharedListPaneTest`, `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
   `SageTabShellChromeTest`, `SageTabShellDeepLinkTest`, `SageTabShellBrowserTest` and
   `ShellTabViewModelStoreTest` (Compose UI on the JVM)
