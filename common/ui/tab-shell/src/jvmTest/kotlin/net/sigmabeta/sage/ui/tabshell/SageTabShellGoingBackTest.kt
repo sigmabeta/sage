@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import cafe.adriel.voyager.core.screen.Screen
 import net.sigmabeta.sage.list.WidthClass
+import net.sigmabeta.sage.webshell.BrowserNavigation
 import net.sigmabeta.sage.webshell.ShellNavigation
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,7 +45,10 @@ class SageTabShellGoingBackTest {
         reloaded(SidePage("x"), SidePage("y"), isWide = isWide)
 
     /** The entry `list` and one for each of [screens], loaded again on the last one. */
-    private fun ComposeUiTest.reloaded(vararg screens: Screen, isWide: Boolean = false): SideBySideTestApp {
+    private fun ComposeUiTest.reloaded(vararg screens: Screen, isWide: Boolean = false): SideBySideTestApp =
+        open(SideBySideTestApp(historyOf(*screens)), isWide)
+
+    private fun historyOf(vararg screens: Screen): FakeBrowserHistory {
         val history = FakeBrowserHistory("/list")
         sideBridge(history).apply {
             onShellReady(object : ShellNavigation<ShellTarget> {
@@ -52,7 +56,7 @@ class SageTabShellGoingBackTest {
             })
             screens.forEach { onRouteChanged(ShellTarget("list", it), push = true) }
         }
-        return open(SideBySideTestApp(history), isWide)
+        return history
     }
 
     private fun titled(name: String, title: String = "new") = SidePage(name).also { it.title = title }
@@ -147,6 +151,76 @@ class SageTabShellGoingBackTest {
         assertShown(app, "Sheet a size=null", "list/sheet/a")
         runOnIdle { assertSame(sheet, app.shell.route.screen) }
         assertEquals(listOf("list", "list/sheet/a", "list/page/y"), app.urls)
+    }
+
+    @Test
+    fun `a Back that arrives within the call shows the screens passed in`() = runComposeUiTest {
+        val app = reloaded(SidePage("x"), SidePage("w"), SidePage("y"))
+        app.history.isImmediate = true
+        listOf("w" to 2, "x" to 1).forEach { (name, index) ->
+            act { app.shell.openInPlace(titled(name)) }
+            assertShown(app, "Page $name title=new", "list/page/$name")
+            assertEquals(index, app.history.index)
+        }
+        assertEquals(2, app.history.backCalls)
+
+        act { app.shell.openInPlace(titled("z")) }
+        assertShown(app, "Page z title=new", "list/page/z")
+        assertEquals(listOf("list", "list/page/z", "list/page/w", "list/page/y"), app.urls)
+    }
+
+    @Test
+    fun `a second opening after a Back that arrived within the call takes the entry reached`() = runComposeUiTest {
+        val app = reloadedOnY()
+        app.history.isImmediate = true
+        act {
+            app.shell.openInPlace(titled("x"))
+            app.shell.openInPlace(titled("z"))
+        }
+        assertShown(app, "Page z title=new", "list/page/z")
+        assertEquals(listOf("list", "list/page/z", "list/page/y"), app.urls)
+        assertEquals(1, app.history.backCalls)
+    }
+
+    @Test
+    fun `after the shell's Back arrived within the call the next opening goes back again`() = runComposeUiTest {
+        val app = reloaded(SidePage("x"), SidePage("w"), SidePage("y"))
+        app.history.isImmediate = true
+        act { app.shell.back() }
+        assertShown(app, "Page w", "list/page/w")
+        act { app.shell.openInPlace(titled("x")) }
+        assertEquals(2, app.history.backCalls)
+        assertShown(app, "Page x title=new", "list/page/x")
+    }
+
+    /** A bridge that doesn't go back while it [refuses]. */
+    private class RefusingBrowser(
+        private val bridge: BrowserNavigation<ShellTarget>,
+    ) : BrowserNavigation<ShellTarget> by bridge {
+        var refuses = true
+
+        override fun onBackRequested(): Boolean = !refuses && bridge.onBackRequested()
+    }
+
+    @Test
+    fun `a refused Back leaves nothing behind`() {
+        listOf<(ShellNavigator) -> Unit>({ it.openInPlace(SidePage("w")) }, { it.back() }).forEach { request ->
+            runComposeUiTest {
+                val history = historyOf(SidePage("x"), SidePage("w"), SidePage("y"))
+                val browser = RefusingBrowser(sideBridge(history))
+                val app = open(SideBySideTestApp(history, browser))
+                act { request(app.shell) }
+                // Opened at once, and not kept for an arrival that doesn't come.
+                act { app.shell.openInPlace(titled("z")) }
+                assertEquals("/list/page/z", history.current.url)
+
+                browser.refuses = false
+                act { app.shell.openInPlace(titled("w")) }
+                assertEquals(1, history.backCalls)
+                act { history.settle() }
+                assertShown(app, "Page w title=new", "list/page/w")
+            }
+        }
     }
 
     @Test

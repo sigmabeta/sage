@@ -450,8 +450,14 @@ private class DefaultShellNavigator(
         }
     }
 
-    private fun requestBack(): Boolean =
-        (browser?.onBackRequested() == true).also { isAsked -> if (isAsked) isBackDue = true }
+    private fun requestBack(): Boolean {
+        val wasBackDue = isBackDue
+        // Set first: a host may arrive within the call, and that clears it.
+        isBackDue = true
+        val isGoingBack = browser?.onBackRequested() == true
+        if (!isGoingBack) isBackDue = wasBackDue
+        return isGoingBack
+    }
 
     fun forgetGoingBack() = stackEditor.forgetGoingBack()
 
