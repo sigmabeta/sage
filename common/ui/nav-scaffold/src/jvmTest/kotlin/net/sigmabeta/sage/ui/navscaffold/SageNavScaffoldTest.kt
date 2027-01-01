@@ -49,6 +49,7 @@ import net.sigmabeta.sage.ui.composables.TopBarLeading
 import net.sigmabeta.sage.ui.composables.TopBarScroll
 import net.sigmabeta.sage.ui.composables.rememberTopBarScroll
 import net.sigmabeta.sage.ui.list.LocalListBottomInset
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -578,4 +579,80 @@ class SageNavScaffoldTest {
             waitForIdle()
             assertLabelsOnOneLine(labels, itemWidth, barWidth)
         }
+
+    private fun ComposeUiTest.showRailLabels(labels: List<String>, fontScale: Float) {
+        setContent {
+            val current = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(current.density, fontScale = fontScale)) {
+                MaterialTheme {
+                    Box(Modifier.size(360.dp, 640.dp)) {
+                        TestScaffold(
+                            widthClass = WidthClass.MEDIUM,
+                            navItems = labels.map { label ->
+                                val key = label.lowercase()
+                                ShellNavItem(
+                                    key = key,
+                                    label = label,
+                                    icon = { Box(Modifier.size(24.dp).testTag("icon-$key")) },
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.assertRailLabelsPadded(labels: List<String>) {
+        val rail = onNodeWithTag(NAV_RAIL_TAG).fetchSemanticsNode().boundsInRoot
+        val requiredGap = 3f * density.density
+        for (label in labels) {
+            val key = label.lowercase()
+            val text = onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val icon = onNodeWithTag("icon-$key", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val gap = text.left - rail.left
+            assertTrue(
+                gap >= requiredGap - 0.01f,
+                "'$label' starts ${gap}px from the rail start; expected at least ${requiredGap}px",
+            )
+            val textCentre = (text.left + text.right) / 2f
+            val iconCentre = (icon.left + icon.right) / 2f
+            assertTrue(
+                abs(textCentre - iconCentre) <= 1f,
+                "'$label' centre $textCentre is not under icon centre $iconCentre",
+            )
+        }
+    }
+
+    @Test
+    fun `a 9 letter rail label keeps 3 dp from the start edge at 200 percent`() = runComposeUiTest {
+        showRailLabels(listOf("Metronome", "Schedules"), fontScale = 2f)
+        assertRailLabelsPadded(listOf("Metronome", "Schedules"))
+    }
+
+    @Test
+    fun `a 10 letter rail label keeps 3 dp from the start edge at 200 percent`() = runComposeUiTest {
+        showRailLabels(listOf("Components", "Statistics"), fontScale = 2f)
+        assertRailLabelsPadded(listOf("Components", "Statistics"))
+    }
+
+    @Test
+    fun `rail width and label positions are unchanged at 100 percent`() = runComposeUiTest {
+        val labels = listOf("Metronome", "Overrides", "Schedules")
+        showRailLabels(labels, fontScale = 1f)
+        val px = density.density
+        val rail = onNodeWithTag(NAV_RAIL_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals(80f * px, rail.width, 0.5f, "rail width")
+        val expected = mapOf(
+            "Metronome" to listOf(3f, 40f, 76f, 56f),
+            "Overrides" to listOf(9f, 100f, 70f, 116f),
+            "Schedules" to listOf(8f, 160f, 71f, 176f),
+        )
+        for (label in labels) {
+            val bounds = onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val values = listOf(bounds.left, bounds.top, bounds.right, bounds.bottom)
+            assertEquals(expected.getValue(label).map { it * px }, values, label)
+        }
+    }
 }

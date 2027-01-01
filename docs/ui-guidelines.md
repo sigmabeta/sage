@@ -13,6 +13,8 @@ the components named here; `sage-sample` is the worked reference.
   `defaultChrome = ShellChrome(showNavBar = false)` to `SageTabShell`; the top bar still shows the
   menu. A second top-level destination becomes a tab, not a bespoke shell.
 - A navigation label is one word of at most 10 characters; the screen's own title may be longer.
+  With five items on a 360 dp wide phone, some 9-letter labels already wrap, so keep them shorter
+  there.
 - The shell owns the composition root, tabs, top bar, chrome and insets. Screens report chrome and
   title through `ShellChromeScreen`, `RequestShellChrome` and `ReportShellTitle`.
 - Never build a screen-local scaffold, top bar or navigation inside a feature.
