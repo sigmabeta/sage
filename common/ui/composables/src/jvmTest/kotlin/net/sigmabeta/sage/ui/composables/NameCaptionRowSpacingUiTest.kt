@@ -22,6 +22,8 @@ import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.IconNameCaptionListModel
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.ListModel
+import net.sigmabeta.sage.components.NameCaptionCheckboxListModel
+import net.sigmabeta.sage.components.NameCaptionValueListModel
 import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.MapStringProvider
@@ -46,6 +48,20 @@ class NameCaptionRowSpacingUiTest {
             name = "Icon name",
             caption = "Icon caption",
             icon = Icon.Album,
+            clickAction = SageAction.Noop,
+        ),
+        NameCaptionCheckboxListModel(
+            settingId = "checkbox",
+            name = "Checkbox name",
+            caption = "Checkbox caption",
+            checked = true,
+            clickAction = SageAction.Noop,
+        ),
+        NameCaptionValueListModel(
+            dataId = 4L,
+            name = "Value name",
+            caption = "Value caption",
+            value = "42",
             clickAction = SageAction.Noop,
         ),
     )
@@ -131,6 +147,31 @@ class NameCaptionRowSpacingUiTest {
     fun `the rows keep the same name and caption offsets at larger font scales`() {
         listOf(1.3f, 2f).forEach { fontScale ->
             runComposeUiTest { assertSameOffsets(fontScale) }
+        }
+    }
+
+    private fun ComposeUiTest.assertNameRoom(fontScale: Float) {
+        show(fontScale)
+        val checkboxRow = onNodeWithTag("row-2").fetchSemanticsNode().boundsInRoot
+        val checkboxName = onNodeWithText("Checkbox name", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val valueRow = onNodeWithTag("row-3").fetchSemanticsNode().boundsInRoot
+        val valueName = onNodeWithText("Value name", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val checkboxSpace = checkboxName.top - checkboxRow.top
+        val valueSpace = valueName.top - valueRow.top
+        assertTrue(
+            checkboxSpace >= 6f,
+            "space above checkbox name=$checkboxSpace at fontScale $fontScale",
+        )
+        assertTrue(
+            valueSpace >= 6f,
+            "space above value name=$valueSpace at fontScale $fontScale",
+        )
+    }
+
+    @Test
+    fun `the checkbox and value rows keep room above their names at every font scale`() {
+        listOf(1f, 1.3f, 2f).forEach { fontScale ->
+            runComposeUiTest { assertNameRoom(fontScale) }
         }
     }
 }
