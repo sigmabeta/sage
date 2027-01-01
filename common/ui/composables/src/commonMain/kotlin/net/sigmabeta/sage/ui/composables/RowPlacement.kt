@@ -108,7 +108,7 @@ private class RowFocusNode(private var placement: RowPlacement) :
  * The modifier for one row of a lazy list: `animateItem()` with its default animations, except that a
  * focused row does not slide over the others when it scrolls out of view, and that rows come, move and go in one step
  * when the app's animation scale is 0 or the browser asks for less motion. A press on the row gives it the
- * focus without scrolling the list (see [staysWhenPressed]).
+ * focus without scrolling the list, provided that the list has [watchPresses].
  *
  * [state] must be the state of the list this row is in, and [key] the row's item key. Call it once per
  * item, directly in the item's content.

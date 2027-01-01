@@ -573,6 +573,17 @@ it across the rows in view. This modifier has `animateItem()`'s default animatio
 animation while the layout scrolls or while a focused row is out of view. Rows fade in and out either
 way. When `LocalAnimationScale` is 0 or the browser asks for less motion, rows come, move and go in one step. A row recomposes for this when a scroll starts and stops, not on the frames in between.
 
+## Pressing a row that an edge cuts off
+
+Compose gives a pressed row the focus and then scrolls the whole row into view, so the list moves while the
+row's page opens. Two modifiers keep it still, sideways too for a card in a `HorizontalScroller`:
+`watchPresses()` on the lazy list, grid or row, and `staysWhenPressed()` on each of its rows.
+`animatedRowModifier` includes the second, so a list that uses it only needs the first. SAGE's list, grid,
+reorderable and search screens and `HorizontalScroller` have both.
+
+The row still gets the focus. Only the request that the press itself makes is held back: Tab, arrow keys, a
+D-pad, a screen reader and a program that requests the focus still scroll, and so does a pressed text field.
+
 ## Keeping a lazy row at its start
 
 `KeepStartOnPrepend(state, keys)` keeps a non-paginated lazy list, grid or row that is scrolled
@@ -671,6 +682,7 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `Transitions.kt` | Push/pop and tab-switch transition specs and builders, scaled by the animation scale. |
 | `SageTopBar.kt`, `TopBarScroll.kt` | The top bar and its collapse state: `rememberTopBarScroll`, `topBarNestedScroll`, `holdTopBar` (content on its way out, whose scrolling must not move the bar), `ReExpandTopBarOnRouteChange`. |
 | `SteadyBarInsets.kt` | `steadyBarInsets()`: the insets of the system's bars and the cutouts, the same whether the bars are shown or hidden. For an app's own bars, which then keep their size. |
+| `PressedRow.kt` | `watchPresses()` and `staysWhenPressed()`, which keep a list still when a row is pressed (see above). |
 | `RowPlacement.kt` | `animatedRowModifier(state, key)` for the rows of a lazy list, grid or staggered grid (see above). |
 | `KeepStartOnPrepend.kt`, `PrependLazyState.kt` | `KeepStartOnPrepend(state, keys)` and `isPrepend`; the `PrependLazyState` seam and its list, grid and staggered-grid adapters (see above). |
 | `RowArrowButton.kt`, `RowArrowPointer.kt`, `RowArrowDistance.kt` | The row arrow button's drawing, its mouse handling and the pure click-distance rule behind `HorizontalScroller`'s overlay (see above). |

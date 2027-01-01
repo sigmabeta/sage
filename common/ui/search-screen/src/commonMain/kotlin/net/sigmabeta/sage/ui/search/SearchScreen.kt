@@ -48,6 +48,7 @@ import net.sigmabeta.sage.ui.composables.Content
 import net.sigmabeta.sage.ui.composables.KeepStartOnPrepend
 import net.sigmabeta.sage.ui.composables.animatedRowModifier
 import net.sigmabeta.sage.ui.composables.asPrependState
+import net.sigmabeta.sage.ui.composables.watchPresses
 import net.sigmabeta.sage.ui.list.LocalListBottomInset
 import net.sigmabeta.sage.ui.list.LocalListSideInsets
 import net.sigmabeta.sage.ui.list.navigationBarBottomInset
@@ -72,7 +73,7 @@ private val GridSpacing = 8.dp
  * At the top it stays there when rows arrive above the first one; scrolled at all, the rows in view stay put.
  *
  * Down in the field goes to the first row below it that takes the focus, and Up from the first row to the field. A row
- * that gets the focus scrolls clear of the field.
+ * that gets the focus scrolls clear of the field, unless a press gave it: that leaves the grid where it is.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -141,6 +142,7 @@ fun SearchScreen(
                     .fillMaxSize()
                     .leadUpTo(fieldFocus, rows = rowsFocus, top = fieldBottom)
                     .then(consumedInsets.modifier)
+                    .watchPresses()
                     .testTag(SEARCH_GRID_TAG),
             ) {
                 items(

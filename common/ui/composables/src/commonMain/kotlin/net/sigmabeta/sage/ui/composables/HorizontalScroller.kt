@@ -152,7 +152,7 @@ fun HorizontalScroller(
             state = listState,
             contentPadding = padding,
             horizontalArrangement = Arrangement.spacedBy(ROW_ARROW_GAP),
-            modifier = Modifier.fillMaxWidth().wrapContentHeight(),
+            modifier = Modifier.watchPresses().fillMaxWidth().wrapContentHeight(),
         ) {
             items(
                 items = items,

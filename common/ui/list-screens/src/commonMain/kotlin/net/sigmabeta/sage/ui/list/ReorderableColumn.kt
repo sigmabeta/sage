@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.ui.composables.staysWhenPressed
+import net.sigmabeta.sage.ui.composables.watchPresses
 import sh.calvin.reorderable.ReorderableItem
 
 /**
@@ -29,6 +30,7 @@ import sh.calvin.reorderable.ReorderableItem
  *
  * @param leadingContent non-reorderable rows placed before the reorderable ones; the number of
  * lazy items it adds must equal the `leadingItemCount` the [state] was created with.
+ * Clickable ones need [staysWhenPressed], which the reorderable rows have, to keep the list still when pressed.
  */
 @Composable
 fun <T : ListModel> ReorderableColumn(
@@ -44,7 +46,7 @@ fun <T : ListModel> ReorderableColumn(
     LazyColumn(
         state = state.listState,
         contentPadding = contentPadding,
-        modifier = modifier,
+        modifier = modifier.watchPresses(),
     ) {
         leadingContent()
         itemsIndexed(

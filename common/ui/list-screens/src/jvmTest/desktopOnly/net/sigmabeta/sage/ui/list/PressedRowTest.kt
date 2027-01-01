@@ -269,6 +269,33 @@ class PressedRowTest {
     }
 
     @Test
+    fun `a pressed tile of a shelf outside any list stays`() = Input.entries.forEach { input ->
+        runComposeUiTest {
+            val shelf = HorizontalScrollerListModel(0, List(COUNT) { Row(it.toLong()) }.toImmutableList())
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                    MaterialTheme {
+                        ProvideSageRenderers(STRINGS, tiles) {
+                            Box(Modifier.width(WINDOW.dp)) {
+                                HorizontalScroller(shelf, NoSink, false, Modifier, PaddingValues())
+                            }
+                        }
+                    }
+                }
+            }
+            fun left() = onNodeWithTag("tile-2").fetchSemanticsNode().positionInRoot.x
+            val before = left()
+            when (input) {
+                Input.MOUSE -> onNodeWithTag("tile-2").performMouseInput { click(Offset(20f, 20f)) }
+                Input.TOUCH -> onNodeWithTag("tile-2").performTouchInput { click(Offset(20f, 20f)) }
+            }
+            waitForIdle()
+            assertEquals(before, left(), "a $input press")
+            onNodeWithTag("tile-2").assertIsFocused()
+        }
+    }
+
+    @Test
     fun `a long press leaves the list where it is`() = forEachLayout { screen, input ->
         val tag = "row-${screen.layout.cutOff}"
         val before = screen.place(tag)
@@ -345,6 +372,20 @@ class PressedRowTest {
             screen.press("block", input, at = Offset(40f, 60f))
 
             assertEquals(before, screen.place("block"), "a $input press")
+        }
+    }
+
+    @Test
+    fun `a touch just beside a low row still clicks it`() = listOf(Layout.LIST, Layout.REORDERABLE).forEach { layout ->
+        var clicks = 0
+        val plain: @Composable (Modifier) -> Unit = { Box(it.testTag("plain").fillMaxWidth().height(100.dp)) }
+        val low: @Composable (Modifier) -> Unit = { modifier ->
+            Box(modifier.testTag("low").fillMaxWidth().height(20.dp).clickable { clicks++ })
+        }
+        screenTest(layout, setUp = { special = mapOf(0L to plain, layout.cutOff to low) }) { screen ->
+            onNodeWithTag("low").performTouchInput { click(Offset(20f, -4f)) }
+            waitForIdle()
+            assertEquals(1, clicks, "$layout: the touch lands in the low row's touch area")
         }
     }
 
