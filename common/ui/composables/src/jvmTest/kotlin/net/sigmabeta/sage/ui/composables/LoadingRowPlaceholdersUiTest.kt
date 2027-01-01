@@ -22,10 +22,12 @@ import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.CtaListModel
+import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.components.LoadingItemListModel
 import net.sigmabeta.sage.components.LoadingType
+import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.ui.Icon
 import net.sigmabeta.sage.ui.MapStringProvider
 import net.sigmabeta.sage.ui.SageComponentStrings
@@ -123,6 +125,21 @@ class LoadingRowPlaceholdersUiTest {
         clickAction = SageAction.Noop,
     )
 
+    private fun imageCaptionPlaceholder() = LoadingItemListModel(
+        loadingType = LoadingType.TEXT_CAPTION_IMAGE,
+        loadOperationName = "image_caption",
+        loadPositionOffset = 0,
+    )
+
+    private fun imageCaptionRow() = ImageNameCaptionListModel(
+        dataId = 1L,
+        name = "Name",
+        caption = "Caption",
+        sourceInfo = SourceInfo("placeholder"),
+        imagePlaceholder = Icon.Album,
+        clickAction = SageAction.Noop,
+    )
+
     private fun unspecifiedLineHeightTypography(): Typography {
         val base = Typography()
         return Typography(
@@ -141,6 +158,22 @@ class LoadingRowPlaceholdersUiTest {
     fun `LABEL_VALUE placeholder matches LabelValueListItem row height`() = runComposeUiTest {
         renderPair(labelValuePlaceholder(), labelValueRow())
         assertEqualHeights("LABEL_VALUE")
+    }
+
+    @Test
+    fun `TEXT_CAPTION_IMAGE placeholder matches ImageNameCaptionListItem row height`() = runComposeUiTest {
+        renderPair(imageCaptionPlaceholder(), imageCaptionRow())
+        assertEqualHeights("TEXT_CAPTION_IMAGE")
+    }
+
+    @Test
+    fun `TEXT_CAPTION_IMAGE placeholder matches row height at scaled densities`() {
+        listOf(1.3f, 2f).forEach { scale ->
+            runComposeUiTest {
+                renderPair(imageCaptionPlaceholder(), imageCaptionRow(), density = Density(2.625f, scale))
+                assertEqualHeights("TEXT_CAPTION_IMAGE scaled $scale")
+            }
+        }
     }
 
     @Test

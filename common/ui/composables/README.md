@@ -95,7 +95,7 @@ in `NameRowParts.kt`; build a new row of this kind from them too.
 - `rowTextColor`, `rowValueColor` and `rowFontWeight` are the active look. The colours are `State`s that `TintedText`
   reads while drawing, so their animation recomposes no row.
 - `NameOverCaption` is the name above its caption, placed by their baselines; `RowNameText` and `RowCaptionText` are
-  its two texts for a row that spaces them differently.
+  its two texts.
 
 **A row with nothing to do takes no input.** When its `clickAction` is `SageAction.Noop`, such a row, a page-shaped
 row, a search result, a status card or a summary line has no ripple, focus stop or click semantics. It still reads as
