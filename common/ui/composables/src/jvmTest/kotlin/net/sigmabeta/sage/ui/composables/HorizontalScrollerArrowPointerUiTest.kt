@@ -96,7 +96,8 @@ class HorizontalScrollerArrowPointerUiTest {
         val row = shownRow()
         row.mouse {
             moveTo(row.at(NEXT_X))
-            scroll(1f, ScrollWheel.Horizontal)
+            // Three notches: Compose scrolls 10 dp for each on macOS, and more on Linux and Windows.
+            scroll(3f, ScrollWheel.Horizontal)
         }
         row.settle()
         assertTrue(row.start(0) < 0f, "card 0 moved from 16: ${row.start(0)}")
