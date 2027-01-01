@@ -202,5 +202,6 @@ ViewerDocumentList(
   `:common:ui:page-paper` (a test-only dependency), and `ViewerChromeUiTest` the bars of the real
   `SageTabShell`. Android's system bars come back only when the last viewer in the window that hides them has gone: `HideRequestsTest`
   (`commonTest`) pins the counting, and `HideSystemBarsDeviceTest` (`androidDeviceTest`) checks two
-  overlapping viewers on a real window. The gate only compiles the device test; run it on a connected
-  device with `./gradlew :common:ui:viewer-controls:connectedAndroidDeviceTest`.
+  overlapping viewers on a real window. `SystemBarsAfterViewerDeviceTest` takes each way out of a viewer in the
+  real tab shell, in real time, and checks that the window no longer asks for hidden bars, at rest and after
+  input. The gate only compiles the device tests; run them on a connected device with `./gradlew :common:ui:viewer-controls:connectedAndroidDeviceTest`.

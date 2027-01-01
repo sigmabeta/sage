@@ -48,6 +48,8 @@ kotlin {
                 // HideSystemBarsDeviceTest reads the bars of its Activity's window.
                 implementation(libs.androidx.activity.compose)
                 implementation(libs.androidx.core.ktx)
+                // ViewerShellActivity tells its viewers when they are resumed.
+                implementation(projects.common.ui.voyager)
             }
         }
     }
