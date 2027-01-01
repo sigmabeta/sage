@@ -186,7 +186,9 @@ label above the block; it is not clickable and sends no actions. Use these inste
 - `EditTextListModel` is a self-contained inline edit with its own cancel/submit buttons that
   reports once on submit; its renderer keeps the typed text until the row leaves the list. A form field has no buttons of its own, reports every keystroke and can
   be masked or reset by the reducer.
-- `CtaListModel` is an icon-and-text clickable row with no disabled or emphasis state.
+- `CtaListModel` is an icon-and-text clickable row with no disabled or emphasis state. Its optional
+  `value` is one short fact about the action, such as a download's size, drawn at the end of the row;
+  the name takes the remaining width and ends in an ellipsis. With no value it is the icon and name alone.
 
 **Stable ids.** A field's `id` identifies it in
 `SageAction.TextFieldChanged(id, text)` / `SageAction.TextFieldDone(id)` and is its `dataId`. A

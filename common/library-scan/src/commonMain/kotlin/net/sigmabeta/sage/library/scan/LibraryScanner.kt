@@ -11,7 +11,11 @@ interface LibraryScanner {
     val status: Flow<LibraryScanStatus>
 
     /**
-     * What happens during a scan, in order. A new collector doesn't need the earlier events. The flow never completes.
+     * What happens during a scan, in order. The flow never completes.
+     *
+     * A new collector first hears every [LibraryScanEvent.Changed] so far of the scan that [status] is about, whether
+     * it is running or has ended, and then what happens next. Without them a screen opened late would say that the scan
+     * found nothing. The folders and files reached earlier are not needed.
      */
     val events: Flow<LibraryScanEvent>
 

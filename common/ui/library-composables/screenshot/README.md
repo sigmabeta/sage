@@ -3,8 +3,10 @@
 > Paparazzi goldens of the shared library screens, for an imaginary app that keeps books.
 
 A test leaf: nothing may depend on it. It covers the folder picker, Manage Library, the scan status screen, the scan
-card's three looks, long names and page-shaped entries, and the prompt for file access, on every device of
-`ScreenshotDevices.matrix`, in light and dark. The card with long names is also on a phone at 200% font size.
+card and the entries of its shelf, and the prompt for file access, on every device of `ScreenshotDevices.matrix`, in
+light and dark. The card is there running, complete, failed, without entries, with long names and with a single entry,
+with round and page-shaped pictures. It is also on phones at 200% font size. The progress ring is on its first frame, so
+only the start of its arc shows.
 
 ```
 ./gradlew :common:ui:library-composables:screenshot:verifyPaparazziDebug

@@ -31,7 +31,7 @@ internal val MIN_TOUCH_TARGET = 48.dp
 
 /** The height of a real one-line run in [style], matching the text layout the rows draw. */
 @Composable
-internal fun rememberMeasuredLineHeight(style: TextStyle): Dp {
+fun rememberMeasuredLineHeight(style: TextStyle): Dp {
     val measurer = rememberTextMeasurer()
     return with(LocalDensity.current) {
         measurer.measure(text = " ", style = style, maxLines = 1).size.height.toDp()

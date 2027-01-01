@@ -33,7 +33,8 @@ class BookScanner(private val importer: BookImporter) : LibraryScanner {
                 LibraryScanStatus.Failed(state.scanId, LibraryScanFailure.AtPath(state.path), state.seconds, counts)
         }
     }
-    override val events = importer.log.map { it.toScanEvent() }
+    // A state has all changes of its scan, so a late collector hears the earlier ones first.
+    override val events = importer.state.scanEvents()
     override fun startScan() = importer.start()
     override fun clearScan() = importer.reset()
 }
@@ -49,6 +50,9 @@ class BookScanner(private val importer: BookImporter) : LibraryScanner {
   another afterwards, or restarts it. It can't be dropped, as the running scan may not know of a folder just added.
 - **A second scan may go unseen.** A flow of statuses can skip `Scanning` when a scan is short. The ids still keep its
   changes apart from the first scan's.
+- **A late collector hears the changes so far.** A new collector of `events` first gets every change of the scan that
+  `status` is about, running or ended. Without them the Home card of a screen opened late says that the scan found
+  nothing. Earlier folders and files aren't needed.
 - **A failure may be passing.** After `Failed`, a `Scanning` with the same id goes on with what the scan had found.
 - **A finished scan keeps its changes** until the next one starts.
 - **A failure shows the time and counts it is given.** Pass the last ones reached; the defaults are zero and none.

@@ -30,4 +30,25 @@ class ScanScreenshots : ScreenshotTest() {
 
     @Test
     fun scanCardFailed() = snapshot { ScanCardFailed() }
+
+    @Test
+    fun scanShelfPages() = snapshot { ScanShelfPages() }
+
+    @Test
+    fun scanShelfPagesComplete() = snapshot { ScanShelfPagesComplete() }
+
+    @Test
+    fun scanShelfNothingFoundYet() = snapshot { ScanShelfNothingFoundYet() }
+
+    @Test
+    fun scanShelfNothingNew() = snapshot { ScanShelfNothingNew() }
+
+    @Test
+    fun scanShelfOneLongName() = snapshot { ScanShelfOneLongName() }
+
+    @Test
+    fun scanShelfOneLongNameRound() = snapshot { ScanShelfOneLongNameRound() }
+
+    @Test
+    fun scanEntries() = snapshot { ScanEntries() }
 }
