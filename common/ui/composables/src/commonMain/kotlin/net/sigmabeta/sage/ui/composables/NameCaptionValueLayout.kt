@@ -19,14 +19,13 @@ import androidx.compose.ui.unit.dp
 private val MAIN_TO_TRAILING_SPACING = 8.dp
 
 /**
- * The layout the name/caption/value rows share: a name above a caption in the width the trailing
+ * The layout of the name/caption/value row: a name above a caption in the width the trailing
  * content leaves free, both sides vertically centred.
  *
- * Each row draws its own text. Their vertical metrics differ, and a row with an active state paints
- * its text in the draw phase, which is not pixel-identical to a plain `Text`.
+ * The row draws its own text. Its vertical metrics differ from a plain `Text`, and a row with an
+ * active state paints its text in the draw phase, which is not pixel-identical.
  *
- * [trailing] receives the row's own width and the widest its value may be. Both are measured before
- * [contentPadding] is taken off.
+ * [trailing] receives the widest its value may be, measured before [contentPadding] is taken off.
  */
 @Composable
 internal fun NameCaptionValueLayout(
@@ -34,10 +33,10 @@ internal fun NameCaptionValueLayout(
     caption: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
-    trailing: @Composable (rowWidth: Dp, maxValueWidth: Dp) -> Unit,
+    trailing: @Composable (maxValueWidth: Dp) -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier) {
-        val rowWidth = maxWidth
+        val maxValueWidth = maxWidth * ROW_VALUE_MAX_WIDTH_FRACTION
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -55,7 +54,7 @@ internal fun NameCaptionValueLayout(
                 caption()
             }
             Spacer(modifier = Modifier.width(MAIN_TO_TRAILING_SPACING))
-            trailing(rowWidth, rowWidth * ROW_VALUE_MAX_WIDTH_FRACTION)
+            trailing(maxValueWidth)
         }
     }
 }

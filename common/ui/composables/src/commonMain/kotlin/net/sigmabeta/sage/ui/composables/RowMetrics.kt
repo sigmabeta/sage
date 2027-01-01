@@ -1,6 +1,5 @@
 package net.sigmabeta.sage.ui.composables
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -29,12 +28,6 @@ internal const val ROW_VALUE_MAX_WIDTH_FRACTION = 0.45f
 
 /** The smallest a button or icon that takes clicks inside a row or bar may be, in each direction. */
 internal val MIN_TOUCH_TARGET = 48.dp
-
-/** The content padding of a button at the end of a row, tighter than Material's default. */
-internal val TRAILING_BUTTON_CONTENT_PADDING = PaddingValues(
-    horizontal = 12.dp,
-    vertical = FORM_ROW_VERTICAL_PADDING,
-)
 
 /** The height of a real one-line run in [style], matching the text layout the rows draw. */
 @Composable

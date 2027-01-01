@@ -33,7 +33,7 @@ fun NameCaptionValueListItem(
             selected = model.active,
             padding = padding,
         ),
-    ) { _, maxValueWidth ->
+    ) { maxValueWidth ->
         TintedText(
             text = model.value,
             textAlign = TextAlign.End,
