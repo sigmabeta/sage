@@ -82,6 +82,7 @@ class ViewerScreenOnTest {
             ViewerAction.ScreenTapped,
             ViewerAction.TurnButtonTapped(TurnDirection.FORWARD),
             ViewerAction.TurnKeyPressed(TurnDirection.BACKWARD),
+            ViewerAction.StripMoved,
             ViewerAction.ZoomChanged(isZoomed = true),
             ViewerAction.ZoomChanged(isZoomed = false),
         )

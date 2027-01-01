@@ -158,6 +158,9 @@ internal class DocStrip(val source: FakeSource, documents: List<StripDocument>, 
     /** Focus notices that arrived while the strip was being measured. */
     val focusChangesInMeasure = mutableListOf<StripFocus>()
 
+    /** How many times the strip said the reader moved it. */
+    var moves = 0
+
     /** What each document's placeholder was last drawn with. */
     val placeholders = mutableStateMapOf<Any, DecoderState>()
 }
@@ -198,6 +201,7 @@ internal fun DocumentStripContent(strip: DocStrip, initialKey: Any, initialPage:
                 onTap = {},
                 modifier = Modifier.fillMaxSize(),
                 pageDescription = { key, page -> describe(key, page) },
+                onMove = { strip.moves++ },
                 placeholder = { key, state ->
                     SideEffect { strip.placeholders[key] = state }
                     Box(Modifier.fillMaxSize().testTag(placeholderTag(key)))

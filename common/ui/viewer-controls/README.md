@@ -12,7 +12,7 @@ document comes next and every text are the app's.
 | File | What it is |
 | --- | --- |
 | `ViewerControls.kt` | `ViewerControls`: when the bars and the buttons hide and come back, and when the screen is kept on. No Compose; the time is injected. Also its `ViewerControlsState` and `ViewerTimings`. |
-| `ViewerAction.kt` | What the composables send: `ScreenTapped`, `TurnButtonTapped`, `TurnKeyPressed`, `ZoomChanged`. |
+| `ViewerAction.kt` | What the composables send: `ScreenTapped`, `TurnButtonTapped`, `TurnKeyPressed`, `StripMoved`, `ZoomChanged`. |
 | `UiChromeVisibility.kt` | Whether the app's bars are shown, kept on the event bus: one per app. |
 | `ViewerChrome.kt` | `ViewerChrome(visible)`: hides the shell's bars, and Android's system bars, for the viewer's screen. |
 | `ViewerSurface.kt` | The black background and the keys. |
@@ -34,7 +34,9 @@ document comes next and every text are the app's.
   taps Turn twice without zooming.
 - **Keys.** Left/Right and PageUp/PageDown Turn; Back and Escape are sent as `SageAction.DeviceBack`.
 - **Screen.** While the viewer is shown and the app's setting is on, it holds the `:common:wakelocks`
-  lock, and asks again at each tap, Turn and zoom. It lets go when it is paused (the app goes to the
+  lock, and asks again at each tap, Turn, zoom and move of the strip: a swipe to another Page, a drag within a
+  long or zoomed Page, or an accessibility service's scroll. Opening on a Page isn't one, nor is a mouse wheel
+  that stays on the Page. It lets go when it is paused (the app goes to the
   background), closed, or covered by another route, and when the setting is turned off. The desktop
   has nothing to hold: bind `NoopWakeLockManager`.
 
@@ -129,6 +131,8 @@ ViewerDocumentStrip(
 - **The decoder supplies the paper.** The surface is black, the strips draw nothing behind a Page, and SAGE's PDF
   decoders leave the paper of a typeset Page transparent. Given one of those directly, a strip shows black ink on
   black. `PagePaperDecoder` and `PagePaperSource` come from `:common:ui:page-paper`, which the app adds itself.
+- Pass every `ViewerAction` on to `ViewerControls.handleAction`, as above, rather than picking out some: a new one
+  then works without a change in the app.
 - Send `SageAction.Resume` and `Pause` with `ScreenLifecycleEffect` from `:common:ui:voyager`.
 - An app whose navigation already answers `ShowUiChrome` and `HideUiChrome` with `SystemBarsBecameShown`
   and `SystemBarsBecameHidden` keeps doing so, and doesn't need `UiChromeVisibility`.
@@ -151,7 +155,8 @@ ViewerDocumentStrip(
   `:common:ui:tab-shell` (`implementation`)
 - **Tests:** in `commonTest`, on virtual time, `ViewerBarsTest`, `ViewerButtonsTest` and
   `ViewerScreenOnTest` pin the rules of `ViewerControls`. In `jvmTest` (mirrored to
-  `androidDeviceTest`), `ViewerStripControlsUiTest` runs each spec over both strips, `ViewerErrorUiTest`
+  `androidDeviceTest`), `ViewerStripControlsUiTest` runs each spec over both strips, as does
+  `ViewerScreenOnUiTest`, which swipes and scrolls under the real ten-minute lock, `ViewerErrorUiTest`
   covers the error page, `ViewerPlaceholderUiTest` the same in a strip, for a document of four Pages,
   `ViewerPaperUiTest` checks that the ink of a transparent Page is legible on the surface through
   `:common:ui:page-paper` (a test-only dependency), and `ViewerChromeUiTest` the bars of the real

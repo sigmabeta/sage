@@ -71,6 +71,9 @@ val DEFAULT_DOCUMENT_GAP: Dp = 16.dp
  * [DecoderState] (whose [DecoderState.Failed.retry] opens it again), panned and zoomed with the
  * strip.
  *
+ * [onMove] is called as [PageStrip]'s is. The Focused page changing because [documents] did, or
+ * because one opened with a shape other than its hint, isn't the reader's doing and doesn't call it.
+ *
  * @throws IllegalArgumentException if two of [documents] share a key.
  *
  * Each Page of an open document is a semantics node described by [pageDescription] with the
@@ -86,6 +89,7 @@ fun DocumentStrip(
     pageDescription: (key: Any, page: Int) -> String = { _, page -> "page ${page + 1}" },
     gap: Dp = DEFAULT_DOCUMENT_GAP,
     snapToPages: Boolean = true,
+    onMove: () -> Unit = {},
     placeholder: @Composable (key: Any, state: DecoderState) -> Unit = { _, _ -> },
 ) {
     remember(documents) { requireUniqueKeys(documents) }
@@ -112,7 +116,7 @@ fun DocumentStrip(
     val gapPx = with(LocalDensity.current) { gap.toPx() }
     val scope = rememberCoroutineScope()
 
-    StripFrame(state, onTap, modifier, snapToPages) {
+    StripFrame(state, onTap, onMove, modifier, snapToPages) {
         val places = applied
         SideEffect { if (places.isEmpty()) state.onEmptied(scope) }
         if (places.isNotEmpty()) {
