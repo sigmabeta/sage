@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Checkbox
@@ -76,7 +75,7 @@ fun NameCaptionCheckboxListItem(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .paddingFromBaseline(top = 24.dp)
+                    .nameBaseline()
             )
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -89,7 +88,7 @@ fun NameCaptionCheckboxListItem(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .paddingFromBaseline(bottom = 12.dp)
+                    .captionBaseline()
             )
         }
 

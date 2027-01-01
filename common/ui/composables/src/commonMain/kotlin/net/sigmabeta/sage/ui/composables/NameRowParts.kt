@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.ui.composables.subs.TintedText
@@ -31,8 +32,9 @@ import net.sigmabeta.sage.ui.composables.utils.FocusAreaShape
 import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
 import net.sigmabeta.sage.ui.composables.utils.outerFocusPadding
 
-private val NAME_BASELINE_FROM_TOP = 24.dp
-private val CAPTION_BASELINE_FROM_BOTTOM = 12.dp
+/** In `sp` so the baseline offsets grow with the text and the name never touches the row's top. */
+private val NAME_BASELINE_FROM_TOP = 24.sp
+private val CAPTION_BASELINE_FROM_BOTTOM = 12.sp
 
 /**
  * A row with a name: [nameRowFrame] around a [Row] whose content starts at the list's margin.

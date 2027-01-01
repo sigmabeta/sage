@@ -19,8 +19,7 @@ lives in the consuming UI layer.
   with `actual`s in `src/main/java` (`javaClass.name`, JVM/Android) and `src/jsMain`
   (simple name, JS); it backs `ListModel.layoutId()`.
 - **Text & label rows** — `SingleTextListModel`, `SmallTextListModel`,
-  `NameCaptionListModel`, `NameCaptionValueListModel`, `NameCaptionValueActionListModel` (a
-  name/caption/value row with a trailing outlined action button and an optional error line),
+  `NameCaptionListModel`, `NameCaptionValueListModel`,
   `LabelValueListModel`, `LabelRatingStarListModel`, `SectionHeaderListModel`, `SubsectionHeaderListModel`.
 - **Card and summary rows** — `StatusCardListModel` (a sideways-row card with a leading
   `RowGlyph`, a two-line name, an optional one-line caption and an optional toned `ValueIcon`
@@ -164,18 +163,12 @@ Its renderer is `ImageCard`, and its label tag is `LabelTag`, in `:common:ui:com
 
 ## Name/caption/value rows
 
-Both rows put a name above a caption, with an end-aligned value capped at 45% of the row's width on
-the trailing side. Their built-in renderers in `:common:ui:composables` share one layout.
+The row puts a name above a caption, with an end-aligned value capped at 45% of the row's width on
+the trailing side. Its built-in renderer is in `:common:ui:composables`.
 
 - `NameCaptionValueListModel(dataId, name, caption, value, clickAction, active = false)` is clickable
   as a whole and can be the active row. The name and caption stay on one line each; the value wraps
   to two lines, and a short value stays on one vertically centred line.
-- `NameCaptionValueActionListModel(dataId, name, caption, value, buttonLabel, buttonAction,
-  buttonEnabled = true, error = "")` has a trailing `OutlinedButton` and an optional error line under
-  the row. The row itself is not clickable: only the button sends `buttonAction`, and only when
-  `buttonEnabled`. A blank `error` hides the line. The name and value stay on one line and the
-  caption wraps to two. The value sits above the button when the row is narrower than 600 dp and
-  beside it from 600 dp.
 
 ## Form rows
 

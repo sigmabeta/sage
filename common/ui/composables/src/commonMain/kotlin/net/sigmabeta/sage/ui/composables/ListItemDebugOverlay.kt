@@ -46,7 +46,6 @@ internal val LIST_ITEM_DEBUG_OVERLAY_NAMES: List<String> = listOf(
     "LoadingTextItem",
     "NameCaptionCheckboxListItem",
     "NameCaptionListItem",
-    "NameCaptionValueActionListItem",
     "NameCaptionValueListItem",
     "NotifListItem",
     "SearchHistoryListItem",

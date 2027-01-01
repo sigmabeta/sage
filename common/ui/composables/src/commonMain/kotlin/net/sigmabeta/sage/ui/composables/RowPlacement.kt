@@ -103,7 +103,8 @@ private class RowFocusNode(private var placement: RowPlacement) :
 
 /**
  * The modifier for one row of a lazy list: `animateItem()` with its default animations, except that a
- * focused row does not slide over the others when it scrolls out of view.
+ * focused row does not slide over the others when it scrolls out of view, and that rows come, move and go in one step
+ * when the app's animation scale is 0 or the browser asks for less motion.
  *
  * [state] must be the state of the list this row is in, and [key] the row's item key. Call it once per
  * item, directly in the item's content.
@@ -113,7 +114,11 @@ fun LazyItemScope.animatedRowModifier(state: LazyListState, key: Any): Modifier 
     val placement = remember(state, key) {
         RowPlacement(state) { state.layoutInfo.visibleItemsInfo.fastAny { it.key == key } }
     }
-    return placement.modifier.animateItem(placementSpec = placement.spec)
+    return if (isAnimationOff()) {
+        placement.modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)
+    } else {
+        placement.modifier.animateItem(placementSpec = placement.spec)
+    }
 }
 
 /** [animatedRowModifier] for one cell of a lazy grid. */
@@ -122,7 +127,11 @@ fun LazyGridItemScope.animatedRowModifier(state: LazyGridState, key: Any): Modif
     val placement = remember(state, key) {
         RowPlacement(state) { state.layoutInfo.visibleItemsInfo.fastAny { it.key == key } }
     }
-    return placement.modifier.animateItem(placementSpec = placement.spec)
+    return if (isAnimationOff()) {
+        placement.modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)
+    } else {
+        placement.modifier.animateItem(placementSpec = placement.spec)
+    }
 }
 
 /** [animatedRowModifier] for one cell of a lazy staggered grid. */
@@ -131,5 +140,9 @@ fun LazyStaggeredGridItemScope.animatedRowModifier(state: LazyStaggeredGridState
     val placement = remember(state, key) {
         RowPlacement(state) { state.layoutInfo.visibleItemsInfo.fastAny { it.key == key } }
     }
-    return placement.modifier.animateItem(placementSpec = placement.spec)
+    return if (isAnimationOff()) {
+        placement.modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)
+    } else {
+        placement.modifier.animateItem(placementSpec = placement.spec)
+    }
 }

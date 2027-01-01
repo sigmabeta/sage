@@ -95,7 +95,7 @@ in `NameRowParts.kt`; build a new row of this kind from them too.
 - `rowTextColor`, `rowValueColor` and `rowFontWeight` are the active look. The colours are `State`s that `TintedText`
   reads while drawing, so their animation recomposes no row.
 - `NameOverCaption` is the name above its caption, placed by their baselines; `RowNameText` and `RowCaptionText` are
-  its two texts for a row that spaces them differently.
+  its two texts.
 
 **A row with nothing to do takes no input.** When its `clickAction` is `SageAction.Noop`, such a row, a page-shaped
 row, a search result, a status card or a summary line has no ripple, focus stop or click semantics. It still reads as
@@ -502,12 +502,11 @@ The composable is app-agnostic and holds no log state of its own.
 
 ## Name/caption/value rows
 
-`NameCaptionValueListItem` and `NameCaptionValueActionListItem` render `NameCaptionValueListModel`
-and `NameCaptionValueActionListModel` from the built-in dispatch in `ListModel.Content`. They share
-one internal layout: a `titleMedium` name 4 dp above a `bodySmall` caption, filling the width the
-trailing side leaves free, 8 dp before an end-aligned `labelLarge`/`onTertiaryContainer` value. The
-value is capped at 45% of the row's width, so a long one ends in an ellipsis instead of crowding the
-name, and both sides are vertically centred.
+`NameCaptionValueListItem` renders `NameCaptionValueListModel` from the built-in dispatch in
+`ListModel.Content`. It has a `titleMedium` name 4 dp above a `bodySmall` caption, filling the width
+the trailing side leaves free, 8 dp before an end-aligned `labelLarge`/`onTertiaryContainer` value.
+The value is capped at 45% of the row's width, so a long one ends in an ellipsis instead of crowding
+the name, and both sides are vertically centred.
 
 ### `NameCaptionValueListItem`
 
@@ -515,18 +514,6 @@ The whole row is one click target that sends `clickAction`, with the focus-area 
 `selected` semantics of the other clickable rows. The name and caption stay on one line each. The
 value wraps to at most two lines; a short value keeps its natural width on one line. An active row
 colours its text `primary` and bolds the name and value.
-
-### `NameCaptionValueActionListItem`
-
-The row has a trailing Material 3 `OutlinedButton` with 12 dp horizontal content padding and a 48 dp
-minimum touch target. The row itself is not clickable: only the button sends the model's
-`buttonAction`, and only when `buttonEnabled`. The name stays on one line, the caption wraps to at
-most two, and the value stays on one. When the model's `error` is not blank, an error line shows
-under the row in `bodySmall`/`error`, wrapped to at most two lines, as a polite live region.
-
-The row measures its own width. Below 600 dp the value sits above the button, end-aligned, 4 dp
-apart, and the trailing column has 10 dp padding above and below; at 600 dp and wider the value sits
-16 dp before the button on one line, both vertically centred, with 8 dp vertical padding.
 
 ## Shared elements and the artwork handoff
 
@@ -540,6 +527,14 @@ per-host/per-screen — an app provides them, they are not part of `SageRenderer
   request and corner), so the destination can draw that bitmap on its first frame.
 - `LocalAnimationScale` (`Float`) — the animation-speed multiplier; renderers scale their durations
   by it.
+
+## Reduced motion
+
+`isMotionReduced()` is true when `LocalAnimationScale` is 0, the system's animations are off, or the browser asks with
+`prefers-reduced-motion`. An animation that ends is over at once in the first two cases anyway. Use it to replace one
+that never ends, such as a progress ring, and to leave an animation out in a browser.
+
+Outside a composition, `prefersReducedMotion()` answers for the browser alone. It is false on Android and the desktop.
 
 ## Platform behaviour
 
@@ -555,7 +550,7 @@ per-host/per-screen — an app provides them, they are not part of `SageRenderer
 
 `animatedRowModifier(state, key)` is the modifier to give each row of a lazy list, grid or staggered
 grid in place of `Modifier.animateItem()`. SAGE's list, grid and search screens and
-`HorizontalScroller` use it.
+`HorizontalScroller` use it. A caller that needs to know where a `HorizontalScroller` is passes its own `listState`.
 
 ```kotlin
 LazyColumn(state = listState) {
@@ -568,7 +563,7 @@ LazyColumn(state = listState) {
 Compose keeps a focused row composed after it leaves the viewport, and a plain `animateItem()` slides
 it across the rows in view. This modifier has `animateItem()`'s default animations, but no placement
 animation while the layout scrolls or while a focused row is out of view. Rows fade in and out either
-way. A row recomposes for this when a scroll starts and stops, not on the frames in between.
+way. When `LocalAnimationScale` is 0 or the browser asks for less motion, rows come, move and go in one step. A row recomposes for this when a scroll starts and stops, not on the frames in between.
 
 ## Keeping a lazy row at its start
 
@@ -681,11 +676,12 @@ lazy list by id so a removed row's swipe state is not handed to the row that tak
 | `PageRow.kt` | The page-shaped `ImageNameCaptionListItem` and its loading placeholder, in one shared layout (see above). |
 | `LevelBarListItem.kt`, `LevelBarGeometry.kt`, `LevelBarFrame.kt`, `LevelBarMotion.kt`, `LevelBarLabelPlacement.kt`, `LevelBarDrawing.kt` | The Level Bar row (see above); the pure geometry of its Levels (scale, crossings, solid and striped parts, stripe direction and tint); the pure animation targets, frames and stripe phase; the animated values themselves; the pure end position, label placement and collision rule; and the drawing of one frame. |
 | `TextFieldListItem.kt`, `ButtonListItem.kt`, `FormMessageListItem.kt`, `CodeBlockListItem.kt` | Shared form rows: a labelled text field with optional placeholder, supporting text and error state; a full-width filled or outlined button; an info, heading or error message; and a selectable monospace code block with an optional label (see above). |
-| `NameCaptionValueListItem.kt`, `NameCaptionValueActionListItem.kt` | The clickable name/caption/value row, and the one with a trailing outlined button and optional error line (see above). |
-| `NameCaptionValueLayout.kt`, `RowMetrics.kt` | The internal layout those two rows share, and the sizes, paddings and value width cap the renderers have in common. |
+| `NameCaptionValueListItem.kt` | The clickable name/caption/value row (see above). |
+| `NameCaptionValueLayout.kt`, `RowMetrics.kt` | The internal layout that row uses, and the sizes, paddings and value width cap the renderers have in common. |
 | `CrossfadeText.kt`, `StackFrameSummary.kt` | Text that crossfades when it changes: with Compose's own animation by default, or with SAGE's shared fades and size spring when given an `animationScale`, which also keeps the outgoing text out of semantics. Also the one-line summary of a stack frame. |
+| `ReducedMotion.kt` | `isMotionReduced()` and `prefersReducedMotion()` (see above). |
 | `SharedElements.kt`, `ImageLabelChoreography.kt`, `AnimationScale.kt` | Shared-element / label-choreography plumbing; the animation-scale local and the duration and spring scaling. |
-| `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect`, `MenuActionIcon`, `FakeImage`, `TraceSection`, `LocalFirstContentReporter`, `LocalForceFakeImages`, and the platform `expect`/`actual` gates. |
+| `subs/` | Shared primitives: `CrossfadeImage`, `ElevatedRoundRect` and `ElevatedCircle` (a shadow whose height and color can be set), `MenuActionIcon`, `FakeImage`, `TraceSection`, `LocalFirstContentReporter`, `LocalForceFakeImages`, and the platform `expect`/`actual` gates. |
 | `utils/` | `FocusAreaShape`, `ImageSize`, small layout helpers, and `keepLeftAndRightKeys()`, which keeps the arrow keys in a text field at the ends of its text. |
 | `previews/` | Constants the renderers share with their Android `@Preview` fixtures. |
 
@@ -712,7 +708,7 @@ if (info is ImageCollage) {
   `jsMain`
 - **SAGE dependencies:** `:common:images`, `:common:ui:components`, `:common:ui:strings`,
   `:common:appcomm`, `:common:ui:icons-real`, `:common:ui:perf-compose`, `:common:ui:theme`
-  (status colours for the `IconNameValue` value icon); tests also use `:testing:uitest-harness`
+  (status colours for the `IconNameValue` value icon), `:common:web-shell` on JS; tests also use `:testing:uitest-harness`
 - **Tests:** `src/jvmTest` runs on the JVM and, mirrored by `sage.compose.uitest`, on a device;
   `CrossfadeImageSemanticsTest` runs through `runSageUiTest` from `:testing:uitest-harness`.
   `HorizontalScrollerKeepStartTest` drives `HorizontalScroller` through prepends and reorders at

@@ -18,6 +18,8 @@ kotlin {
                 api(projects.common.libraryScreens)
                 // SageRenderers' content type is in the public signatures.
                 api(projects.common.ui.composables)
+                // The card's status icons and the marks on its entries.
+                implementation(projects.common.ui.iconsReal)
             }
         }
         named("jvmTest") {
