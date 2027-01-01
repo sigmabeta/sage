@@ -182,6 +182,24 @@ class ScanStatusHomeModuleTest {
         assertTrue(card().entries.isEmpty())
     }
 
+    /** Entry ids start again with each scan, and no empty card need come in between. */
+    @Test
+    fun `a card says which scan its entries are of`() = moduleTest {
+        scanner.pushStatus(scanning())
+        scanner.pushEvent(added("Old"))
+        tick()
+        assertEquals(1L, card().scanId)
+        val id = card().entries.single().dataId
+
+        scanner.pushStatus(scanning(seconds = 0, scanId = 2L))
+        scanner.pushEvent(added("New", scanId = 2L))
+        tick()
+
+        assertEquals(2L, card().scanId)
+        assertEquals(listOf("New"), card().entries.map { it.name })
+        assertEquals(id, card().entries.single().dataId)
+    }
+
     @Test
     fun `a first scan's thousand changes make one card per refresh, with the newest fifty`() = moduleTest {
         scanner.pushStatus(scanning())

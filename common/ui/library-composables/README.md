@@ -27,13 +27,15 @@ Package: `net.sigmabeta.sage.ui.library`.
 - **A screen reader** gets the header as one button, with the model's `clickLabel` for what a tap does, and then each
   entry, with "Added", "Updated" or "Removed" as its state. Only the title is a live region, as files change twice a
   second.
-- **The shelf keeps its start in view** while entries arrive there. Once the user has scrolled it, nothing moves.
-- **Entries are widened a little** where the row would otherwise end between two of them, so that a cut entry always
-  shows that there is more.
+- **The shelf keeps its start in view** while entries arrive there. Once the user has scrolled it, nothing moves: it
+  keeps the entries it had, also those the model has dropped for newer ones, and takes the current ones back at the
+  start. A model with another `scanId` starts a new row.
+- **The card's edge always cuts an entry through its picture** when the row goes on, and leaves a third of it or more.
+  Entries are widened a little where it wouldn't, or narrowed if that would make them too wide.
 - **The one entry of a finished scan** lies across the card, with its app's caption and up to three lines of name.
 - **From a font scale of 1.5** the folder is left out, each count has a line of its own, and entries are wider.
-- **With reduced motion** (`isMotionReduced()`) a still icon takes the place of the turning ring, and nothing fades,
-  slides or grows.
+- **With reduced motion** (`isMotionReduced()`) a still icon takes the place of the turning ring, and nothing slides
+  or grows. Nothing fades either, except a picture that arrives late: `CrossfadeImage` still fades it in.
 
 ## File access on Android
 

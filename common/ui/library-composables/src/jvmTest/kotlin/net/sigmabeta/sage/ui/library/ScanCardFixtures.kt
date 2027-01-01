@@ -90,5 +90,9 @@ internal fun entry(
 private fun LibraryScanChangeKind.label() = name.lowercase().replaceFirstChar { it.uppercase() }
 
 /** Books 1 to [count], newest first, as the card's model has them. */
-internal fun books(count: Int): Array<ScanEntryListModel> =
-    (count downTo 1).map { entry(it.toLong(), "Book $it") }.toTypedArray()
+internal fun books(count: Int): Array<ScanEntryListModel> = books(1..count)
+
+/** The books with these numbers, newest first. Only the first can be the [newest]. */
+internal fun books(numbers: IntRange, newest: Boolean = false): Array<ScanEntryListModel> = numbers.reversed()
+    .map { entry(it.toLong(), "Book $it", newest = newest && it == numbers.last) }
+    .toTypedArray()

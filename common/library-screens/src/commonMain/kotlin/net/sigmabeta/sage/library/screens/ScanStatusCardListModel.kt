@@ -35,6 +35,8 @@ data class ScanCardCount(val value: String, val label: String)
  * @property openAction Opens the scan from the same tap while there is no [dismissAction]. With neither, the card takes
  *   no tap of its own.
  * @property clickLabel What that tap does ("Open Scan status", "Dismiss"), for a screen reader.
+ * @property scanId The scan the [entries] are of. Their ids start again with each scan, so this tells the shelf that it
+ *   has other entries now.
  * @property dataId Fixed by default, as Home has one such card. A gallery that shows several gives each its own.
  */
 data class ScanStatusCardListModel(
@@ -45,6 +47,7 @@ data class ScanStatusCardListModel(
     val dismissAction: SageAction? = null,
     val openAction: SageAction? = null,
     val clickLabel: String? = null,
+    val scanId: Long = 0L,
     override val dataId: Long = DATA_ID,
 ) : ListModel() {
     override val columns: Int = COLUMNS_ALL

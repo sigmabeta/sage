@@ -70,6 +70,7 @@ open class ScanStatusHomeModule(
             dismissAction = ScanStatusAction.CardDismissed.takeUnless { running },
             openAction = openAction.takeIf { running },
             clickLabel = clickLabel(running),
+            scanId = progress.scanId,
         )
         return LCE.Content(HomeModuleSection(title = card.title, items = persistentListOf(card)))
     }

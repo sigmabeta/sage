@@ -554,7 +554,7 @@ Outside a composition, `prefersReducedMotion()` answers for the browser alone. I
 
 `animatedRowModifier(state, key)` is the modifier to give each row of a lazy list, grid or staggered
 grid in place of `Modifier.animateItem()`. SAGE's list, grid and search screens and
-`HorizontalScroller` use it.
+`HorizontalScroller` use it. A caller that needs to know where a `HorizontalScroller` is passes its own `listState`.
 
 ```kotlin
 LazyColumn(state = listState) {

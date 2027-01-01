@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -39,6 +40,12 @@ import kotlinx.coroutines.launch
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 
+/**
+ * A row of cards that scrolls sideways, with arrow buttons for a mouse. It stays at its start while new items arrive
+ * there, and keeps its place once scrolled, as long as the first item in view is still in [model].
+ *
+ * @param listState For a caller that wants to know where the row is, or to move it.
+ */
 @Composable
 @Suppress("MagicNumber", "LongMethod")
 fun HorizontalScroller(
@@ -47,10 +54,10 @@ fun HorizontalScroller(
     showDebug: Boolean,
     modifier: Modifier,
     padding: PaddingValues,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val items = model.scrollingItems
     val keys = remember(items) { items.map { it.dataId } }
-    val listState = rememberLazyListState()
     val prependState = remember(listState) { listState.asPrependState() }
     KeepStartOnPrepend(prependState, keys)
 

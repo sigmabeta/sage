@@ -4,6 +4,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.platform.LocalDensity
@@ -17,11 +19,14 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.library.screens.ScanStatusAction
 import net.sigmabeta.sage.library.screens.ScanStatusCardListModel
 import net.sigmabeta.sage.ui.composables.LocalAnimationScale
 import kotlin.test.Test
@@ -35,6 +40,7 @@ class ScanCardShelfTest {
     private var card by mutableStateOf(runningCard())
     private var width by mutableStateOf(PHONE_CARD_WIDTH)
     private var fontScale by mutableStateOf(1f)
+    private val sent = mutableListOf<SageAction>()
 
     @Test
     fun theCardIsAsTallAsWhatItSays() = runComposeUiTest {
@@ -61,6 +67,66 @@ class ScanCardShelfTest {
 
         assertEquals(first, left("Book 6"))
         assertEquals(second, left("Book 5"))
+    }
+
+    /** The model keeps the newest 50 only, so what the user looks at can be gone from it. */
+    @Test
+    fun nothingMovesWhenTheScrolledToEntriesAreNoLongerAmongTheNewest() = runComposeUiTest {
+        host(runningCard(*books(1..50)))
+        scrollBy(2_500f)
+        val before = left("Book 23")
+
+        show(runningCard(*books(31..80)))
+        assertEquals(before, left("Book 23"))
+        show(completeCard(*books(151..200)))
+        assertEquals(before, left("Book 23"), "nor when the scan ends")
+        onNodeWithText("Book 23").performClick()
+        assertEquals<List<SageAction>>(listOf(ScanStatusAction.EntryClicked(23L)), sent)
+
+        scrollBy(-5_000f)
+        assertEquals(FIRST_ENTRY_LEFT, left("Book 200"))
+        onNodeWithText("Book 199").assertIsDisplayed()
+    }
+
+    @Test
+    fun anEntryInAScrolledShelfIsNotTheNewestOnceTheScanEnds() = runComposeUiTest {
+        host(runningCard(*books(1..50, newest = true)))
+        scrollBy(3f)
+        assertNotEquals(shadowOver("Book 49"), shadowOver("Book 50"), "raised while the scan runs")
+
+        show(completeCard(*books(31..80)))
+
+        onNodeWithText("Book 80").assertDoesNotExist()
+        assertEquals(shadowOver("Book 49"), shadowOver("Book 50"))
+    }
+
+    /** Ids start again with each scan, and the first change can come together with the scan's start. */
+    @Test
+    fun anotherScanStartsWithItsOwnEntries() = runComposeUiTest {
+        host(completeCard(*books(1..50)).copy(scanId = 1L))
+        scrollBy(2_500f)
+
+        val maps = (40L downTo 1L).map { entry(it, "Map $it") }.toTypedArray()
+        show(runningCard(*maps).copy(scanId = 2L))
+
+        assertEquals(FIRST_ENTRY_LEFT, left("Map 40"))
+        onNodeWithText("Map 39").assertIsDisplayed()
+        onNodeWithText("Book 23").assertDoesNotExist()
+    }
+
+    /** The smallest phone's card at 200%, where the picture is less than half as wide as its entry. */
+    @Test
+    fun largeTextStillCutsAnEntryThroughItsPicture() = runComposeUiTest {
+        fontScale = 2f
+        width = 352.dp
+        host(runningCard(*books(7)))
+
+        val third = onNodeWithText("Book 5").fetchSemanticsNode().run {
+            with(density) { positionInRoot.x.toDp() to size.width.toDp() }
+        }
+        val pictureStart = third.first + (third.second - 60.dp) / 2
+
+        assertTrue(352.dp - pictureStart in 20.dp..58.dp, "${352.dp - pictureStart} of the picture shows")
     }
 
     @Test
@@ -166,7 +232,7 @@ class ScanCardShelfTest {
             CompositionLocalProvider(
                 LocalAnimationScale provides animationScale,
                 LocalDensity provides Density(LocalDensity.current.density, fontScale),
-            ) { ScanCard(card, actionSink = { }, width = width) }
+            ) { ScanCard(card, actionSink = { sent += it }, width = width) }
         }
         waitForIdle()
     }
@@ -183,6 +249,13 @@ class ScanCardShelfTest {
         waitForIdle()
     }
 
+    /** The color just over the middle of an entry's picture. */
+    private fun ComposeUiTest.shadowOver(name: String): Color {
+        val entry = onNodeWithText(name).fetchSemanticsNode().run { positionInRoot + Offset(size.width / 2f, 0f) }
+        val card = onNodeWithTag(CARD).fetchSemanticsNode().positionInRoot
+        return onNodeWithTag(CARD).captureToImage().toPixelMap()[entry.x.toInt(), (entry.y - card.y).toInt() - 2]
+    }
+
     private fun ComposeUiTest.left(name: String): Dp = onNodeWithText(name).getBoundsInRoot().left
 
     /** Without the space the card keeps around itself. */
@@ -191,4 +264,8 @@ class ScanCardShelfTest {
 
     private fun ComposeUiTest.assertCardHeight(expected: Dp, message: String) =
         assertEquals(expected.value, cardHeight().value, 1f, message)
+
+    private companion object {
+        val FIRST_ENTRY_LEFT = 16.dp
+    }
 }
