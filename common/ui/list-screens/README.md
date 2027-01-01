@@ -118,6 +118,16 @@ gives you the state and model types).
   disarms `PaginationEffects`' prepend anchor, so a previous page landing does not take the list
   back to the old first row. Screens with no request behave as before; `ReorderableScreen` does not
   take one.
+- **Caller-owned position** — `ListScreen`, `GridScreen` and `AdaptiveListScreen` take an optional
+  `scrollPosition: ListScrollPosition?` before `itemContent`. `ListScrollPosition(initialFirstVisibleItemIndex,
+  initialFirstVisibleItemScrollOffset)` holds the first visible row's index and offset, not a
+  `LazyListState` or `LazyGridState`, so one position can pass from a leaving list to an arriving
+  one. A list composed with it starts there on its first layout (its first frame already shows that
+  place), wins over the screen's own saved position, and writes its position back as it scrolls. When
+  two lists share one position, the one that enters composition last owns it and the leaving one
+  stops writing. A row index past the last row clamps as usual, and a waiting `ListScrollRequest`
+  still runs after the position is applied (`onlyIfHidden` with `focus` focuses a visible row without
+  moving the list). Without a position everything behaves as before.
 - **Row placement** — `ListScreen` and `GridScreen` give each row `animatedRowModifier` from
   `:common:ui:composables`, so a focused row does not slide over the others when it scrolls out of
   view.
@@ -246,7 +256,10 @@ another way (for example a pushed screen) while the layout keeps showing only th
   across recomposition, changed rows, restoring, showing again through a saveable state holder and
   an `AdaptiveListScreen` list/grid switch, a request over a restored position, a request into a
   previous page and one carried out while a page loads, a user drag while a request waits, and
-  focus including a visible row and a row that leaves before it is focused. `EditTextDraftUiTest` types in an edit row and changes panes, leaves the screen, scrolls and switches
+  focus including a visible row and a row that leaves before it is focused.
+  `ListScrollPositionTest` pins the caller-owned position: first-frame placement, writing on scroll,
+  clamping, winning over saved state, the arriving list taking ownership, a visible `onlyIfHidden`
+  focus request, and the list, grid, staggered grid and `AdaptiveListScreen` paths. `EditTextDraftUiTest` types in an edit row and changes panes, leaves the screen, scrolls and switches
   between list and grid, then closes and reopens the row. It also swaps a list's view model in place
   and shows one row in two lists at once. `ReorderableColumnTest` drags rows again
   after a move and across a list change, and ends drags in ways that could be taken for a cancel.

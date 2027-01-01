@@ -7,12 +7,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -36,7 +34,8 @@ import net.sigmabeta.sage.ui.composables.asPrependState
 /**
  * Grid screen for [state], regular or staggered. Pass [scrollRequest] to bring the cell with its
  * `dataId` into view (and optionally focus it); [onScrollRequestHandled] is told once the request
- * is carried out or dropped, so the caller can drop it from its state.
+ * is carried out or dropped, so the caller can drop it from its state. Pass [scrollPosition] to
+ * start at a caller-owned position on the first layout and keep it up to date as the grid scrolls.
  */
 @Composable
 @Suppress("MagicNumber", "LongMethod")
@@ -51,10 +50,12 @@ fun GridScreen(
     modifier: Modifier,
     scrollRequest: ListScrollRequest? = null,
     onScrollRequestHandled: (ListScrollRequest) -> Unit = {},
+    scrollPosition: ListScrollPosition? = null,
     itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -> Unit,
 ) {
     val title = state.title
     val items = state.listItems
+    val scrollPositionOwner = rememberListScrollPositionOwner(scrollPosition)
 
     if (title.title != null) {
         LaunchedEffect(title.title) {
@@ -107,7 +108,13 @@ fun GridScreen(
             consumedWindowInsets = consumedInsets.insets,
         )
 
-        val staggeredState = rememberLazyStaggeredGridState()
+        val staggeredState = rememberStaggeredGridStateFor(scrollPosition)
+        ListScrollPositionEffect(
+            scrollPosition,
+            scrollPositionOwner,
+            { staggeredState.firstVisibleItemIndex },
+            { staggeredState.firstVisibleItemScrollOffset },
+        )
         val scrollToRowState = remember(staggeredState) { staggeredState.asScrollToRowState() }
         val focusState = remember(staggeredState) { RowFocusState() }
         val layoutPasses = remember(staggeredState) { LayoutPassState() }
@@ -167,7 +174,13 @@ fun GridScreen(
             consumedWindowInsets = consumedInsets.insets,
         )
 
-        val gridState = rememberLazyGridState()
+        val gridState = rememberGridStateFor(scrollPosition)
+        ListScrollPositionEffect(
+            scrollPosition,
+            scrollPositionOwner,
+            { gridState.firstVisibleItemIndex },
+            { gridState.firstVisibleItemScrollOffset },
+        )
         val scrollToRowState = remember(gridState) { gridState.asScrollToRowState() }
         val focusState = remember(gridState) { RowFocusState() }
         val layoutPasses = remember(gridState) { LayoutPassState() }

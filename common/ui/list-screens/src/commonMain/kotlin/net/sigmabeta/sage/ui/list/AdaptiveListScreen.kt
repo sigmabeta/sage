@@ -33,6 +33,7 @@ fun AdaptiveListScreen(
     modifier: Modifier,
     scrollRequest: ListScrollRequest? = null,
     onScrollRequestHandled: (ListScrollRequest) -> Unit = {},
+    scrollPosition: ListScrollPosition? = null,
     itemContent: @Composable (
         model: ListModel,
         sink: ActionSink,
@@ -52,6 +53,7 @@ fun AdaptiveListScreen(
                 modifier = modifier,
                 scrollRequest = scrollRequest,
                 onScrollRequestHandled = onScrollRequestHandled,
+                scrollPosition = scrollPosition,
                 itemContent = itemContent,
             )
 
@@ -66,6 +68,7 @@ fun AdaptiveListScreen(
                 modifier = modifier,
                 scrollRequest = scrollRequest,
                 onScrollRequestHandled = onScrollRequestHandled,
+                scrollPosition = scrollPosition,
                 itemContent = itemContent,
             )
         }

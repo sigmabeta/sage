@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -27,7 +26,8 @@ import net.sigmabeta.sage.ui.composables.asPrependState
  *
  * Pass [scrollRequest] to bring the row with its `dataId` into view (and optionally focus it);
  * [onScrollRequestHandled] is told once the request is carried out or dropped, so the caller can
- * drop it from its state.
+ * drop it from its state. Pass [scrollPosition] to start at a caller-owned position on the first
+ * layout and keep it up to date as the list scrolls.
  */
 @Composable
 fun ListScreen(
@@ -38,12 +38,20 @@ fun ListScreen(
     modifier: Modifier,
     scrollRequest: ListScrollRequest? = null,
     onScrollRequestHandled: (ListScrollRequest) -> Unit = {},
+    scrollPosition: ListScrollPosition? = null,
     itemContent: @Composable (model: ListModel, sink: ActionSink, debug: Boolean, modifier: Modifier, padding: PaddingValues) -> Unit,
 ) {
     val items = state.listItems
     val keys = remember(items) { items.map { it.dataId } }
     state.title.title?.let { title -> LaunchedEffect(title) { actionSink.sendAction(SageAction.Resume) } }
-    val listState = rememberLazyListState()
+    val scrollPositionOwner = rememberListScrollPositionOwner(scrollPosition)
+    val listState = rememberListStateFor(scrollPosition)
+    ListScrollPositionEffect(
+        scrollPosition,
+        scrollPositionOwner,
+        { listState.firstVisibleItemIndex },
+        { listState.firstVisibleItemScrollOffset },
+    )
     val scrollToRowState = remember(listState) { listState.asScrollToRowState() }
     val focusState = remember(listState) { RowFocusState() }
     val layoutPasses = remember(listState) { LayoutPassState() }
