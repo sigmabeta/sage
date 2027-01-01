@@ -569,6 +569,24 @@ assert_contains "cap: the message is truncated" "$OUT_TXT" "..."
 zeros="$(printf '%0200d' 0)"
 assert_not_contains "cap: a long message is cut, not printed whole" "$OUT_TXT" "$zeros"
 
+# A file's time moves in ticks of a few milliseconds on Linux, so the files around a step's start can
+# share one. Fifty tries, because a single one can straddle a tick and pass by luck.
+M="$TMP/start-marker"
+mkdir -p "$M"
+MISSED=0
+EARLIER=0
+n=0
+while [ "$n" -lt 50 ]; do
+  : >"$M/before"
+  verify__start_marker "$M/start"
+  : >"$M/after"
+  [ -n "$(find "$M/after" -newer "$M/start")" ] || MISSED=$((MISSED + 1))
+  [ -z "$(find "$M/before" -newer "$M/start")" ] || EARLIER=$((EARLIER + 1))
+  n=$((n + 1))
+done
+assert_eq "step start: a report written at once is newer" "0" "$MISSED"
+assert_eq "step start: a report written just before is not newer" "0" "$EARLIER"
+
 # ---- a task cannot end or move the run ------------------------------------
 new_case isolation
 WRAPPER_EXTRA='app_exit() { exit 7; }
