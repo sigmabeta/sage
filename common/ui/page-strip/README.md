@@ -51,7 +51,8 @@ Button(enabled = state.canTurnForward, onClick = { scope.launch { state.turn(Tur
 `source` is a `DocumentRegionDecoderSource` from `:common:pdf`: in an app, the platform
 `DocumentRegionDecoderFactory` (`PdfRendererDocumentRegionDecoderFactory` on Android,
 `PdfBoxDocumentRegionDecoderFactory` on desktop); in a test, any lambda that opens a fake. `rememberDocumentRegionDecoder` returns a `DecoderState`: `Loading`, `Ready(decoder)` or
-`Failed(cause, retry)`; a failure to open is reported, never thrown. A null decoder means loading, and the strip
+`Failed(cause, retry)`; a failure to open is reported, never thrown, an `Error` such as a stack overflow
+included. A null decoder means loading, and the strip
 draws nothing. Any `DocumentRegionDecoder` works,
 for example a flat-colour fake in tests.
 
@@ -66,7 +67,7 @@ and hint the range's Page count and aspect, not the file's. A range that isn't i
 ```kotlin
 @Composable fun PageStrip(state: PageStripState, decoder: DocumentRegionDecoder?, onTap: () -> Unit,
     modifier: Modifier = Modifier, pageDescription: (Int) -> String = { "page ${it + 1}" },
-    snapToPages: Boolean = true)
+    snapToPages: Boolean = true, onMove: () -> Unit = {})
 
 @Stable class PageStripState {
     val focusedPage: Int; val isZoomed: Boolean
@@ -87,7 +88,7 @@ val DEFAULT_DOCUMENT_GAP: Dp   // 16.dp
 @Composable fun DocumentStrip(state: DocumentStripState, documents: List<StripDocument>,
     source: DocumentRegionDecoderSource, onTap: () -> Unit, modifier: Modifier = Modifier,
     pageDescription: (key: Any, page: Int) -> String = { _, p -> "page ${p + 1}" },
-    gap: Dp = DEFAULT_DOCUMENT_GAP, snapToPages: Boolean = true,
+    gap: Dp = DEFAULT_DOCUMENT_GAP, snapToPages: Boolean = true, onMove: () -> Unit = {},
     placeholder: @Composable (key: Any, state: DecoderState) -> Unit = { _, _ -> })
 @Stable class DocumentStripState {
     val focused: StripFocus?   // null until laid out with the focused key
@@ -193,6 +194,9 @@ runs on them, and `PageStrip` is the same composable's internals over one docume
   the Focused page (the one under the centre) with `placePage`.
 - The Focused page follows `focusAfterScroll` on every pan or zoom and `placePage(initialPage)` on
   opening; each change calls `onFocusedPageChange`. A resize never changes it.
+- `onMove` is called when the reader moves the strip: as a drag or a pinch ends, and when the Focused page changes
+  by a Turn, a fling or a semantic scroll, so one swipe can call it twice. Opening on a Page, a tap, the documents
+  changing and a mouse wheel that stays on the Page don't call it.
 - After a resize the strip sits where `resize` says: the strip point under the viewport's centre stays
   there, a Focused page that was whole is kept whole, and the offset is clamped; when the width
   changes and with it the number of fully visible Pages (a rotation), the Focused page is placed with
@@ -314,7 +318,8 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   showing a faint seam when zoomed. Neighbouring tiles share each snapped edge, so they meet with no
   gap or overlap, each within half a screen pixel of its exact place.
 - Tiles are cached by (region, sample size). Tiles that leave the screen or go stale on a zoom change
-  are dropped and their decodes cancelled. The decoder decodes off the main thread.
+  are dropped and their decodes cancelled. A tile whose decode fails, with an `Error` too, is left out and
+  isn't tried again while it stays wanted. The decoder decodes off the main thread.
 
 ## Module facts
 
@@ -377,4 +382,5 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   `StripVisibleUiTest` opens a `PageStrip` and a `DocumentStrip` at a later Page, and saves, drops and restores
   them, beside layers that fade as the strip is laid out, and checks the Page's drawn colour: at once, and with
   the document or its tiles arriving late.
+  `StripMoveUiTest` pins what `onMove` reports and what it doesn't.
   `PagePlacementUiTest` checks that a drag, a Turn and a zoom don't place the Pages again.

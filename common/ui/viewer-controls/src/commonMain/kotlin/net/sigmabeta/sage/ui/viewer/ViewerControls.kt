@@ -108,6 +108,7 @@ class ViewerControls(
             is SageAction.Resume -> resume()
             is SageAction.Pause -> pause()
             is ViewerAction.ScreenTapped -> onScreenTapped()
+            is ViewerAction.StripMoved -> keepScreenOnIfWanted()
             is ViewerAction.TurnButtonTapped, is ViewerAction.TurnKeyPressed -> showButtonsForAWhile()
             is ViewerAction.ZoomChanged -> onZoomChanged(action.isZoomed)
         }

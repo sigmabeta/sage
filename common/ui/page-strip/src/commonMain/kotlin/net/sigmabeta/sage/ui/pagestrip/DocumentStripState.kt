@@ -88,6 +88,9 @@ class DocumentStripState internal constructor(
 
     internal var onFocusedChange: (key: Any, page: Int) -> Unit = { _, _ -> }
 
+    /** Runs each time the reader moves the strip: see [DocumentStrip]'s `onMove`. */
+    internal var onMove: () -> Unit = {}
+
     /** Runs each time the strip places its Pages: a test seam, for counting how often it does. */
     internal var onPagesPlaced: () -> Unit = {}
 
@@ -756,6 +759,7 @@ class DocumentStripState internal constructor(
     /**
      * Stores [focus] and reports it. A change made while the strip is measured is reported once
      * measuring is done (see [deliverFocusNotices]), so the caller never runs inside a measure pass.
+     * Only that kind of change isn't the reader's: the documents or the viewport changed.
      */
     private fun setRawFocus(focus: StripFocus) {
         if (focus == focusHolder.value) return
@@ -765,6 +769,7 @@ class DocumentStripState internal constructor(
         } else {
             deliverPendingNotice()
             report(focus)
+            onMove()
         }
     }
 

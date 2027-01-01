@@ -14,6 +14,12 @@ sealed class ViewerAction : SageAction() {
     /** Pressed a Turn key, as a page-turning pedal does; the strip Turns by itself. */
     data class TurnKeyPressed(val direction: TurnDirection) : ViewerAction()
 
+    /**
+     * Moved the strip, by a drag, a pinch or anything that changed the Focused page. One swipe can send it
+     * twice, and a Turn sends it besides its own action.
+     */
+    data object StripMoved : ViewerAction()
+
     /** The strip zoomed in past its fitted size, or is back at it. Also sent once when a strip is first shown. */
     data class ZoomChanged(val isZoomed: Boolean) : ViewerAction()
 }

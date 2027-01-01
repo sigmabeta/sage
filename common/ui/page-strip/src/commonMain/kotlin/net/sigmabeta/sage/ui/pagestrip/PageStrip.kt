@@ -20,6 +20,10 @@ import net.sigmabeta.sage.pdf.DocumentRegionDecoder
  * - A tap calls [onTap], and a double tap zooms. The strip draws no controls of its own. Controls
  *   drawn over it must consume the release of every tap they handle: the strip counts an unconsumed
  *   release towards its own tap and double tap, so two quick taps on a button would also zoom.
+ * - [onMove] is called when the reader moves the strip: once a drag or a pinch ends, and whenever
+ *   the Focused page changes other than by the strip being laid out again, as after a Turn, a fling
+ *   or an accessibility service's scroll. One swipe can call it twice. A tap doesn't, and nor does a
+ *   mouse wheel that stays on the Page.
  * - Each Page is a semantics node with [pageDescription] as its content description, and its bounds
  *   follow the pan and zoom, so a test can tell which Pages are fully visible.
  * - When the strip's size changes, it moves where [resize] says, drawn in the frame the new size is
@@ -38,8 +42,9 @@ fun PageStrip(
     modifier: Modifier = Modifier,
     pageDescription: (Int) -> String = { "page ${it + 1}" },
     snapToPages: Boolean = true,
+    onMove: () -> Unit = {},
 ) {
-    StripFrame(state.strip, onTap, modifier, snapToPages) {
+    StripFrame(state.strip, onTap, onMove, modifier, snapToPages) {
         if (decoder != null) SingleDocumentContent(state.strip, decoder, pageDescription)
     }
 }

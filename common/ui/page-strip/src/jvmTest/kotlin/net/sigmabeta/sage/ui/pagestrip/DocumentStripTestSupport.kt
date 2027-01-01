@@ -73,6 +73,9 @@ internal class FakeSource(
     /** Documents whose open fails. */
     val failing = mutableSetOf<Long>()
 
+    /** What the open of a [failing] document throws. */
+    var failure: (Long) -> Throwable = { IOException("document $it is unavailable") }
+
     private val holds = mutableMapOf<Long, CompletableDeferred<Unit>>()
 
     /** Documents whose decodes wait, ignoring cancellation as a blocking render does, until [releaseDecodes]. */
@@ -122,7 +125,7 @@ internal class FakeSource(
         attempts += id
         val hold = holds[id]
         if (id in stubborn) withContext(NonCancellable) { hold?.await() } else hold?.await()
-        if (id in failing) throw IOException("document $id is unavailable")
+        if (id in failing) throw failure(id)
         opened += id
         mostOpen = maxOf(mostOpen, openNow.size)
         val decoder = decoderFor(id)
@@ -157,6 +160,9 @@ internal class DocStrip(val source: FakeSource, documents: List<StripDocument>, 
 
     /** Focus notices that arrived while the strip was being measured. */
     val focusChangesInMeasure = mutableListOf<StripFocus>()
+
+    /** How many times the strip said the reader moved it. */
+    var moves = 0
 
     /** What each document's placeholder was last drawn with. */
     val placeholders = mutableStateMapOf<Any, DecoderState>()
@@ -198,6 +204,7 @@ internal fun DocumentStripContent(strip: DocStrip, initialKey: Any, initialPage:
                 onTap = {},
                 modifier = Modifier.fillMaxSize(),
                 pageDescription = { key, page -> describe(key, page) },
+                onMove = { strip.moves++ },
                 placeholder = { key, state ->
                     SideEffect { strip.placeholders[key] = state }
                     Box(Modifier.fillMaxSize().testTag(placeholderTag(key)))

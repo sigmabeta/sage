@@ -11,7 +11,8 @@ sealed interface DecoderState {
     data class Ready(val decoder: DocumentRegionDecoder) : DecoderState
 
     /**
-     * Could not be opened, for example with no network or a broken file. [retry] opens the document
+     * Could not be opened, for example with no network or a broken file. [cause] can be an [Error], such as a
+     * stack overflow in a malformed file. [retry] opens the document
      * again, going back to [Loading].
      */
     class Failed(val cause: Throwable, val retry: () -> Unit = {}) : DecoderState

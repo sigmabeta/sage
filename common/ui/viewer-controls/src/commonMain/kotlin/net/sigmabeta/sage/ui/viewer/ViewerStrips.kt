@@ -24,7 +24,7 @@ import net.sigmabeta.sage.ui.pagestrip.TurnDirection
 /**
  * One document in a [PageStrip] that fills the viewer, with the Turn buttons over it.
  *
- * Its taps, Turns and zooms go to [actionSink] as [ViewerAction]s; [controls] says what to draw.
+ * Its taps, Turns, moves and zooms go to [actionSink] as [ViewerAction]s; [controls] says what to draw.
  *
  * @param decoder must supply its own paper, as `PagePaperDecoder` from `:common:ui:page-paper` does. The
  *   strip draws nothing behind its Pages, so ink on a transparent Page would be black on black.
@@ -50,6 +50,7 @@ fun BoxScope.ViewerPageStrip(
         modifier = modifier.fillMaxSize(),
         pageDescription = pageDescription,
         snapToPages = !scrollFreelyInPortrait,
+        onMove = { actionSink.sendAction(ViewerAction.StripMoved) },
     )
     TurnButtons(
         canTurn = { if (it == TurnDirection.FORWARD) state.canTurnForward else state.canTurnBackward },
@@ -95,6 +96,7 @@ fun BoxScope.ViewerDocumentStrip(
         pageDescription = pageDescription,
         gap = gap,
         snapToPages = !scrollFreelyInPortrait,
+        onMove = { actionSink.sendAction(ViewerAction.StripMoved) },
         placeholder = placeholder,
     )
     TurnButtons(

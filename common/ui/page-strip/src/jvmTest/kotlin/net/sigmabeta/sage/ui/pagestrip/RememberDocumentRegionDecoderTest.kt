@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runComposeUiTest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import net.sigmabeta.sage.images.PdfSize
 import net.sigmabeta.sage.pdf.DocumentRegionDecoder
 import net.sigmabeta.sage.pdf.DocumentRegionDecoderFactory
@@ -97,6 +99,39 @@ class RememberDocumentRegionDecoderTest {
 
         val failed = assertIs<DecoderState.Failed>(remembered)
         assertEquals(broken, failed.cause)
+    }
+
+    @Test
+    fun `an Error while opening is reported too`() = runComposeUiTest {
+        val broken = StackOverflowError("The file's pages refer to each other.")
+        val source = DocumentRegionDecoderSource { throw broken }
+        var remembered: DecoderState? = null
+        setContent { remembered = rememberDocumentRegionDecoder(source, config) }
+        waitForIdle()
+
+        assertEquals(broken, assertIs<DecoderState.Failed>(remembered).cause)
+    }
+
+    @Test
+    fun `an open cancelled by leaving the composition is not a failure`() = runComposeUiTest {
+        var shown by mutableStateOf(true)
+        var outcome: Throwable? = null
+        val source = DocumentRegionDecoderSource {
+            try {
+                awaitCancellation()
+            } catch (ended: CancellationException) {
+                outcome = ended
+                throw ended
+            }
+        }
+        val states = mutableListOf<DecoderState>()
+        setContent { if (shown) states += rememberDocumentRegionDecoder(source, config) }
+        waitForIdle()
+        shown = false
+        waitForIdle()
+
+        assertIs<CancellationException>(outcome)
+        assertEquals(setOf<DecoderState>(DecoderState.Loading), states.toSet())
     }
 
     @Test

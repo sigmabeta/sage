@@ -227,6 +227,18 @@ class DocumentStripUiTest {
     }
 
     @Test
+    fun `a document whose open throws an Error shows the placeholder, and the others still open`() = runComposeUiTest {
+        val source = FakeSource().apply {
+            failing += 2L
+            failure = { OutOfMemoryError("document $it is too large") }
+        }
+        val strip = showDocumentStrip(three, initialKey = 1L, initialPage = 2, source = source)
+
+        assertIs<OutOfMemoryError>(assertIs<DecoderState.Failed>(strip.placeholders[2L]).cause)
+        assertTrue(isFullyVisible(key = 1L, page = 2))
+    }
+
+    @Test
     fun `a document that fails to open shows the placeholder with the failure, and retry opens it`() =
         runComposeUiTest {
             val source = FakeSource().apply { failing += 2L }
