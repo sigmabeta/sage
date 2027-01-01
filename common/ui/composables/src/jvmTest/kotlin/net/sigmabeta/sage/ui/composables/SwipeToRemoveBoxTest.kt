@@ -43,30 +43,38 @@ class SwipeToRemoveBoxTest {
     private class Host(ids: List<Long>) {
         var ids by mutableStateOf(ids)
         val removed = mutableListOf<Long>()
+
+        /** Whether a confirmed swipe takes the row out of [ids] at once. */
+        var removesAtOnce = true
     }
 
     /** A keyed list of swipeable rows, each removed from [Host.ids] when the swipe is confirmed. */
     private fun ComposeUiTest.renderList(host: Host) {
-        setContent {
-            MaterialTheme {
-                Box(Modifier.width(WIDTH.dp).height((HEIGHT * 4).dp)) {
-                    LazyColumn {
-                        items(host.ids, key = { it }) { id ->
-                            SwipeToRemoveBox(
-                                onRemove = {
-                                    host.removed += id
-                                    host.ids = host.ids - id
-                                },
-                                modifier = Modifier.testTag("swipe-$id"),
-                            ) {
-                                Box(Modifier.fillMaxWidth().height(HEIGHT.dp).testTag("row-$id"))
-                            }
+        setContent { RowList(host) }
+    }
+
+    @Composable
+    private fun RowList(host: Host) {
+        MaterialTheme {
+            Box(Modifier.width(WIDTH.dp).height((HEIGHT * 4).dp)) {
+                LazyColumn {
+                    items(host.ids, key = { it }) { id ->
+                        SwipeToRemoveBox(
+                            onRemove = {
+                                host.removed += id
+                                if (host.removesAtOnce) host.ids -= id
+                            },
+                            modifier = Modifier.testTag("swipe-$id"),
+                        ) {
+                            Box(Modifier.fillMaxWidth().height(HEIGHT.dp).testTag("row-$id"))
                         }
                     }
                 }
             }
         }
     }
+
+    private fun ComposeUiTest.left(id: Long) = onNodeWithTag("row-$id").fetchSemanticsNode().positionInRoot.x
 
     /** One transparent row filling a [WIDTH] x [HEIGHT] box, so reveal and row colours are readable. */
     private fun ComposeUiTest.renderSingle(
@@ -122,10 +130,9 @@ class SwipeToRemoveBoxTest {
 
         dragLeft("box", 0.9f, release = true)
 
-        // Exactly once even though this host keeps the row: it stays settled away, and a recomposition
-        // must not report the same removal again.
+        // Exactly once even though this host keeps the row: coming back into place is no second removal.
         assertEquals(1, removed)
-        mainClock.advanceTimeBy(1_000)
+        mainClock.advanceTimeBy(3_000)
         assertEquals(1, removed)
     }
 
@@ -166,8 +173,7 @@ class SwipeToRemoveBoxTest {
         dragLeft("box", 0.9f, release = true)
         assertEquals(1, removed)
 
-        // The dismiss state is saveable, so the rebuilt row comes back settled away. That is the
-        // same removal, not a new one.
+        // The owner has yet to apply the removal it was told of. That is the same one, not a new one.
         restoration.saveAndRestore(this)
         mainClock.advanceTimeBy(1_000)
 
@@ -261,6 +267,66 @@ class SwipeToRemoveBoxTest {
         // And it can be swiped away itself, rather than starting already dismissed.
         dragLeft("swipe-1", 0.9f, release = true)
         assertEquals(listOf(0L, 1L), host.removed)
+    }
+
+    @Test
+    fun `a row put back after its removal is in place and can be swiped away again`() = runComposeUiTest {
+        val host = Host(listOf(0, 1, 2))
+        renderList(host)
+
+        repeat(3) { round ->
+            dragLeft("swipe-1", 0.9f, release = true)
+            assertEquals(List(round + 1) { 1L }, host.removed)
+            onNodeWithTag("row-1").assertDoesNotExist()
+
+            // Put back right away, and after a long while.
+            mainClock.advanceTimeBy(round * 5_000L)
+            host.ids = listOf(0, 1, 2)
+            waitForIdle()
+            assertEquals(0f, left(1), 0.5f, "in place after removal ${round + 1}")
+            mainClock.advanceTimeBy(3_000)
+            assertEquals(0f, left(1), 0.5f)
+            assertEquals(List(round + 1) { 1L }, host.removed, "coming back reports nothing")
+        }
+    }
+
+    @Test
+    fun `a row put back before the list showed its removal comes back into place`() = runComposeUiTest {
+        val host = Host(listOf(0, 1, 2))
+        // Removed and put back between two frames: the list never changes.
+        host.removesAtOnce = false
+        renderList(host)
+
+        repeat(2) { round ->
+            dragLeft("swipe-1", 0.9f, release = true)
+            assertEquals(List(round + 1) { 1L }, host.removed)
+            mainClock.advanceTimeBy(3_000)
+            waitForIdle()
+            assertEquals(0f, left(1), 0.5f)
+            assertEquals(List(round + 1) { 1L }, host.removed)
+        }
+    }
+
+    @Test
+    fun `a list restored before the removal is applied reports it once and the row can return`() = runComposeUiTest {
+        val host = Host(listOf(0, 1, 2)).apply { removesAtOnce = false }
+        val restoration = SaveAndRestoreHost()
+        setContent { restoration.Host { RowList(host) } }
+
+        dragLeft("swipe-1", 0.9f, release = true)
+        restoration.saveAndRestore(this)
+        mainClock.advanceTimeBy(3_000)
+        assertEquals(listOf(1L), host.removed)
+
+        host.ids = listOf(0, 2)
+        waitForIdle()
+        onNodeWithTag("row-1").assertDoesNotExist()
+        host.ids = listOf(0, 1, 2)
+        waitForIdle()
+        assertEquals(0f, left(1), 0.5f)
+        assertEquals(listOf(1L), host.removed)
+        dragLeft("swipe-1", 0.9f, release = true)
+        assertEquals(listOf(1L, 1L), host.removed)
     }
 
     @Test
