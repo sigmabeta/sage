@@ -35,6 +35,7 @@ kotlin {
             }
         }
         named("jvmTest") {
+            kotlin.srcDir("src/jvmTest/desktopOnly")
             dependencies {
                 // ViewerPaperUiTest lays Pages on paper, as an app does.
                 implementation(projects.common.ui.pagePaper)
@@ -48,6 +49,8 @@ kotlin {
                 // HideSystemBarsDeviceTest reads the bars of its Activity's window.
                 implementation(libs.androidx.activity.compose)
                 implementation(libs.androidx.core.ktx)
+                // ViewerShellActivity tells its viewers when they are resumed.
+                implementation(projects.common.ui.voyager)
             }
         }
     }

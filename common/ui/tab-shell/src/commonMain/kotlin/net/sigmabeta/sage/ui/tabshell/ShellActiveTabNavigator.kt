@@ -19,6 +19,7 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.NavigatorSaver
 import cafe.adriel.voyager.navigator.defaultNavigatorSaver
 import cafe.adriel.voyager.navigator.lifecycle.NavigatorLifecycleStore
+import net.sigmabeta.sage.ui.navscaffold.ShellScreenArea
 import net.sigmabeta.sage.ui.voyager.WithPerScreenViewModelStore
 import net.sigmabeta.sage.ui.voyager.rememberScreenScopeViewModelStoreOwner
 
@@ -186,12 +187,13 @@ internal fun ShellTabContent(tab: ShellTab) {
                     navigator = navigator,
                     screenStates = screenStates,
                     widthClass = LocalShellWidthClass.current,
-                ) { screen ->
+                ) { screen, isPaneSwap ->
                     WithPerScreenViewModelStore(screen) {
-                        CompositionLocalProvider(
-                            LocalShellRequestKey provides ShellRequestKey(tab.key, screen.key),
-                        ) {
-                            screen.Content()
+                        val requestKey = ShellRequestKey(tab.key, screen.key)
+                        val chrome = LocalShellChrome.current
+                            .chromeFor(requestKey, screen, LocalShellDefaultChrome.current)
+                        CompositionLocalProvider(LocalShellRequestKey provides requestKey) {
+                            ShellScreenArea(chrome, startsAtBars = isPaneSwap) { screen.Content() }
                         }
                     }
                 }

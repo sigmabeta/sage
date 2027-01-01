@@ -3,6 +3,7 @@ package net.sigmabeta.sage.ui.tabshell
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import cafe.adriel.voyager.core.screen.Screen
@@ -83,6 +84,9 @@ interface ShellChromeScreen {
 internal val LocalShellChrome = staticCompositionLocalOf<ShellChromeController> {
     error("No ShellChromeController provided — render screens inside SageTabShell.")
 }
+
+/** The shell's `defaultChrome`, for laying out each screen. Provided by [SageTabShell]. */
+internal val LocalShellDefaultChrome = compositionLocalOf { ShellChrome.Default }
 
 /**
  * The request key of the screen currently being composed inside a tab's stack: its tab key and

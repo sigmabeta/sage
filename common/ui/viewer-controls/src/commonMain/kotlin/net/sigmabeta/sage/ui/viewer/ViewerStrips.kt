@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.pdf.DocumentRegionDecoder
 import net.sigmabeta.sage.pdf.DocumentRegionDecoderSource
+import net.sigmabeta.sage.ui.navscaffold.underShellBars
 import net.sigmabeta.sage.ui.pagestrip.DEFAULT_DOCUMENT_GAP
 import net.sigmabeta.sage.ui.pagestrip.DecoderState
 import net.sigmabeta.sage.ui.pagestrip.DocumentStrip
@@ -47,7 +48,7 @@ fun BoxScope.ViewerPageStrip(
         state = state,
         decoder = decoder,
         onTap = { actionSink.sendAction(ViewerAction.ScreenTapped) },
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.underShellBars().then(modifier).fillMaxSize(),
         pageDescription = pageDescription,
         snapToPages = !scrollFreelyInPortrait,
         onMove = { actionSink.sendAction(ViewerAction.StripMoved) },
@@ -92,7 +93,7 @@ fun BoxScope.ViewerDocumentStrip(
         documents = documents,
         source = source,
         onTap = { actionSink.sendAction(ViewerAction.ScreenTapped) },
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.underShellBars().then(modifier).fillMaxSize(),
         pageDescription = pageDescription,
         gap = gap,
         snapToPages = !scrollFreelyInPortrait,
