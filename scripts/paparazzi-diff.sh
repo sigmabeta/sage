@@ -10,17 +10,26 @@
 # Non-destructive: the regenerated goldens are reverted to the committed baseline
 # afterward (pass --keep to keep them, e.g. when you've decided to re-record).
 #
+# With --changes <dir> (needs jq) it also writes a folder holding the untouched before
+# and after image of every changed, added and removed screenshot, plus manifest.json
+# describing them; see scripts/paparazzi-diff.md. The default task is then
+# cleanRecordPaparazziDebug, so goldens of deleted tests go away too.
+#
 # If the record task fails, whatever was recorded is still ranked (and restored), and the
 # script exits 1.
 #
 # Usage:
-#   scripts/dev/paparazzi-diff.sh [--repo <dir>] [--keep] [--no-record] [--top N] [gradle-task]
+#   scripts/dev/paparazzi-diff.sh [--repo <dir>] [--keep] [--no-record] [--top N]
+#                                 [--changes <dir>] [gradle-task]
 #     (or sage/scripts/paparazzi-diff.sh). Run from anywhere inside the app's checkout: the repo
 #     to review is the one containing the current directory, or the app itself when the current
 #     directory is inside its sage/ submodule or in no checkout. --repo <dir> acts on that
 #     checkout instead, and --repo . acts on SAGE itself (scripts/README.md).
-#     gradle-task  defaults to recordPaparazziDebug (all screenshot modules); pass a
-#                  scoped task to narrow it, e.g. :features:home:screenshot:recordPaparazziDebug
+#     --changes <dir>  write the changes folder (relative to the caller's directory) and
+#                      manifest.json; needs jq.
+#     gradle-task      defaults to recordPaparazziDebug (all screenshot modules), or to
+#                      cleanRecordPaparazziDebug with --changes. Pass a scoped task to narrow
+#                      it, e.g. :features:home:screenshot:recordPaparazziDebug
 #
 set -u
 
@@ -30,22 +39,36 @@ HERE="$(cd "$(dirname "$src")" && pwd -P)"
 # shellcheck source=lib/app.sh
 . "$HERE/lib/app.sh"
 
+CALLER_PWD="$PWD"
 REPO_ROOT=""
 REPO_ARG=""
 KEEP=0
 TOP=5
 NORECORD=0
 FAILED=0
-TASK="recordPaparazziDebug"
+CHANGES_ARG=""
+TASK=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --repo)      REPO_ARG="${2:?--repo needs a directory}"; shift 2 ;;
     --keep)      KEEP=1; shift ;;
     --no-record) NORECORD=1; shift ;;   # skip gradle; rank whatever renders are already in the tree
     --top)       shift; TOP="${1:?--top needs a number}"; shift ;;
+    --changes)   CHANGES_ARG="${2:?--changes needs a directory}"; shift 2 ;;
     *)           TASK="$1"; shift ;;
   esac
 done
+if [ -z "$TASK" ]; then
+  if [ -n "$CHANGES_ARG" ]; then TASK="cleanRecordPaparazziDebug"; else TASK="recordPaparazziDebug"; fi
+fi
+
+CHANGES=""
+if [ -n "$CHANGES_ARG" ]; then
+  case "$CHANGES_ARG" in
+    /*) CHANGES="$CHANGES_ARG" ;;
+    *)  CHANGES="$CALLER_PWD/$CHANGES_ARG" ;;
+  esac
+fi
 
 if [ -n "$REPO_ARG" ]; then
   REPO_ROOT="$REPO_ARG"
@@ -60,45 +83,39 @@ cd "$REPO_ROOT" || exit 1
 
 command -v magick  >/dev/null 2>&1 || { echo "error: needs ImageMagick (magick/compare/montage)"; exit 1; }
 command -v compare  >/dev/null 2>&1 || { echo "error: needs ImageMagick 'compare'"; exit 1; }
+if [ -n "$CHANGES" ]; then
+  command -v jq >/dev/null 2>&1 || { echo "error: --changes needs jq" >&2; exit 1; }
+fi
 
 # Passes differences of 3/255 (1.18%) and up; 2/255 is 0.78%.
 NOISE='0.9%'
 
 GLOB='snapshots/images/.*\.png$'
 
-if [ "$NORECORD" -eq 0 ]; then
-  echo "▶ recording goldens ($TASK) …"
-  # Keep going on failure: Paparazzi writes each golden as its test runs, so one crashing screen
-  # (or, with --continue, one failing module) still leaves the rest worth ranking. The run exits 1.
-  if ! ./gradlew "$TASK" --continue --console=plain -q; then
-    FAILED=1
-    echo "⚠ the record task failed — ranking whatever was recorded; results may be incomplete" >&2
+# validate_changes_dir <dir>: a non-empty folder may only be replaced when it carries our manifest.
+validate_changes_dir() {
+  local dir="$1" manifest="$1/manifest.json"
+  [ -e "$dir" ] || return 0
+  if [ ! -d "$dir" ]; then
+    echo "error: --changes path is not a directory: $dir" >&2
+    return 1
   fi
-else
-  echo "▶ --no-record: ranking the renders already in the working tree"
-fi
-
-# Goldens that changed vs the committed baseline (HEAD — catches staged or unstaged), and
-# brand-new ones with no baseline.
-mapfile -t changed < <(git diff --name-only HEAD       | grep -E "$GLOB" || true)
-mapfile -t added   < <(git ls-files --others --exclude-standard | grep -E "$GLOB" || true)
-
-if [ "${#changed[@]}" -eq 0 ] && [ "${#added[@]}" -eq 0 ]; then
-  if [ "$FAILED" -ne 0 ]; then
-    echo "error: gradle task failed and no golden changed — nothing to review" >&2; exit 1
+  [ -z "$(ls -A "$dir" 2>/dev/null)" ] && return 0
+  if [ ! -f "$manifest" ] ||
+     ! jq -e 'type == "object" and .format == "screenshot-changes"' "$manifest" >/dev/null 2>&1; then
+    echo "error: --changes directory is not empty and has no screenshot-changes manifest: $dir" >&2
+    return 1
   fi
-  echo "🎉 hooray — every screenshot matches its golden, nothing diverged."
-  exit 0
+}
+
+if [ -n "$CHANGES" ]; then
+  validate_changes_dir "$CHANGES" || exit 1
+  rm -rf "$CHANGES"
+  mkdir -p "$CHANGES" || { echo "error: cannot create changes folder: $CHANGES" >&2; exit 1; }
 fi
 
 tmp="$(mktemp -d)"
-review="build/paparazzi-review"
 trap 'rm -rf "$tmp"' EXIT
-# Start clean so stale montages from a previous run (e.g. a larger --top, or
-# screenshots that no longer diverge) can't masquerade as current results.
-rm -rf "$review"
-mkdir -p "$review"
-scores="$tmp/scores"; : > "$scores"
 
 # AE% between two same-named-safe PNGs. Echoes: "<pct> <diffpx> <totalpx>"
 ae_pct() {
@@ -122,20 +139,363 @@ ae_pct() {
   awk -v a="$ae" -v t="$total" 'BEGIN{ printf "%.4f %d %d", (t ? 100*a/t : 0), a, t }'
 }
 
-# ImageMagick treats [..] / (..) in filenames as read modifiers, so always copy to a
-# bracket-free temp name before handing a golden path to magick/compare.
-noise=0
-for f in "${changed[@]}"; do
-  git show "HEAD:$f" 2>/dev/null | git lfs smudge 2>/dev/null > "$tmp/old.png" || true
-  [ -s "$tmp/old.png" ] || continue
-  cp "$f" "$tmp/new.png"
-  read -r pct cnt tot < <(ae_pct "$tmp/old.png" "$tmp/new.png")
-  if [ "$cnt" -eq 0 ] && [ "$tot" -gt 0 ]; then noise=$((noise+1)); continue; fi
-  printf '%s\t%s\t%s/%s\n' "$pct" "$f" "$cnt" "$tot" >> "$scores"
+# resolve_head_image <repo path> <dest>: HEAD's blob through git lfs smudge. Fails when the result is
+# empty or still an LFS pointer, setting UNRESOLVED_REASON.
+UNRESOLVED_REASON=""
+resolve_head_image() {
+  local path="$1" dest="$2"
+  mkdir -p "$(dirname "$dest")"
+  git show "HEAD:$path" 2>/dev/null | git lfs smudge 2>/dev/null > "$dest" || true
+  if [ ! -s "$dest" ]; then UNRESOLVED_REASON="empty"; return 1; fi
+  if head -n 1 "$dest" 2>/dev/null | grep -q -x -F 'version https://git-lfs.github.com/spec/v1'; then
+    UNRESOLVED_REASON="still an LFS pointer"; return 1
+  fi
+  return 0
+}
+
+# parse_golden <repo path>: fills G_GROUP, G_STATE, G_DEVICE_NAME, G_WIDTH, G_HEIGHT, G_VARIANT,
+# G_THEME from a Paparazzi golden name. Empty means null in the manifest.
+parse_golden() {
+  local path="$1" stem="${1##*/}"
+  stem="${stem%.png}"
+  G_GROUP=""; G_STATE=""; G_DEVICE_NAME=""; G_WIDTH=""; G_HEIGHT=""; G_VARIANT=""; G_THEME=""
+  local label="" suffix="" method="" chain="$stem"
+  case "$stem" in
+    *"["*"]"*)
+      label="${stem#*[}"
+      label="${label%%]*}"
+      suffix="${stem##*]}"
+      stem="${stem%%[*}"
+      chain="$stem"
+      ;;
+  esac
+  # Paparazzi joins package, simple class and method with underscores. The package is the first
+  # component and contains dots.
+  case "$chain" in
+    *_*)
+      case "${chain%%_*}" in
+        *.*) chain="${chain#*_}" ;;
+      esac ;;
+  esac
+  case "$chain" in
+    *_*)
+      G_GROUP="${chain%%_*}"
+      method="${chain#*_}"
+      ;;
+    *)
+      G_GROUP="$chain"
+      method=""
+      ;;
+  esac
+  G_STATE="$method$suffix"
+
+  if [ -n "$label" ]; then
+    # Split into words and parenthesized groups; an underscore inside parentheses is a space.
+    local tokens=() cur="" ch i len=${#label} in_paren=0
+    for ((i = 0; i < len; i++)); do
+      ch="${label:i:1}"
+      if [ "$ch" = "(" ]; then
+        if [ -n "$cur" ]; then tokens+=("$cur"); cur=""; fi
+        in_paren=1
+        cur="("
+      elif [ "$ch" = ")" ]; then
+        cur="$cur)"
+        if [ "$in_paren" -eq 1 ]; then
+          tokens+=("$cur")
+          cur=""
+          in_paren=0
+        fi
+      elif [ "$ch" = "_" ]; then
+        if [ "$in_paren" -eq 1 ]; then
+          cur="$cur "
+        elif [ -n "$cur" ]; then
+          tokens+=("$cur")
+          cur=""
+        fi
+      else
+        cur="$cur$ch"
+      fi
+    done
+    [ -n "$cur" ] && tokens+=("$cur")
+    local ntok=${#tokens[@]}
+    if [ "$ntok" -gt 0 ] && [[ "${tokens[$((ntok - 1))]}" =~ ^([0-9]+)x([0-9]+)$ ]]; then
+      G_WIDTH="${BASH_REMATCH[1]}"
+      G_HEIGHT="${BASH_REMATCH[2]}"
+      local dev_words=() var_words=() tok inner low j
+      for ((j = 0; j < ntok - 1; j++)); do
+        tok="${tokens[$j]}"
+        low="${tok,,}"
+        if [ "$low" = "(light)" ] || [ "$low" = "(dark)" ]; then
+          G_THEME="${low:1:${#low}-2}"
+        elif [[ "$tok" == \(*\) ]]; then
+          inner="${tok:1:${#tok}-2}"
+          var_words+=("$inner")
+        else
+          dev_words+=("$tok")
+        fi
+      done
+      if [ "${#dev_words[@]}" -gt 0 ]; then
+        G_DEVICE_NAME="${dev_words[0]}"
+        for ((j = 1; j < ${#dev_words[@]}; j++)); do
+          G_DEVICE_NAME="$G_DEVICE_NAME ${dev_words[$j]}"
+        done
+      fi
+      if [ "${#var_words[@]}" -gt 0 ]; then
+        G_VARIANT="${var_words[0]}"
+        for ((j = 1; j < ${#var_words[@]}; j++)); do
+          G_VARIANT="$G_VARIANT ${var_words[$j]}"
+        done
+      fi
+    else
+      # A label the rules cannot read still gives an entry: its words as the device name.
+      G_DEVICE_NAME="${label//_/ }"
+    fi
+  fi
+  if [ -z "$G_THEME" ]; then
+    case "$G_STATE" in
+      *Light) G_THEME="light"; G_STATE="${G_STATE%Light}" ;;
+      *Dark)  G_THEME="dark";  G_STATE="${G_STATE%Dark}" ;;
+    esac
+  fi
+}
+
+# emit_change <golden> <before-relative-or-empty> <after-relative-or-empty>: one compact JSON object.
+emit_change() {
+  local path="$1" before="$2" after="$3"
+  local width_json="null" height_json="null"
+  parse_golden "$path"
+  [ -n "$G_WIDTH" ] && width_json=$((10#$G_WIDTH))
+  [ -n "$G_HEIGHT" ] && height_json=$((10#$G_HEIGHT))
+  jq -cn \
+    --arg golden "$path" \
+    --arg group "$G_GROUP" \
+    --arg state "$G_STATE" \
+    --arg device_name "$G_DEVICE_NAME" \
+    --argjson width "$width_json" \
+    --argjson height "$height_json" \
+    --arg variant "$G_VARIANT" \
+    --arg theme "$G_THEME" \
+    --arg before "$before" \
+    --arg after "$after" \
+    '{
+       golden: $golden,
+       group: $group,
+       state: $state,
+       device: (if $device_name == "" then null
+                else {name: $device_name, widthPx: $width, heightPx: $height} end),
+       variant: (if $variant == "" then null else $variant end),
+       theme: (if $theme == "" then null else $theme end),
+       before: (if $before == "" then null else $before end),
+       after: (if $after == "" then null else $after end)
+     }' >> "$tmp/changes.ndjson"
+}
+
+# HEAD's goldens, and those already missing before recording (for failed clean recordings).
+head_goldens=()
+mapfile -t head_goldens < <(git ls-tree -r --name-only HEAD | grep -E "$GLOB" || true)
+declare -A in_head=() missing_before=()
+for p in "${head_goldens[@]+"${head_goldens[@]}"}"; do
+  in_head["$p"]=1
+  [ -e "$p" ] || missing_before["$p"]=1
 done
 
+if [ "$NORECORD" -eq 0 ]; then
+  echo "▶ recording goldens ($TASK) …"
+  # Keep going on failure: Paparazzi writes each golden as its test runs, so one crashing screen
+  # (or, with --continue, one failing module) still leaves the rest worth ranking. The run exits 1.
+  if ! ./gradlew "$TASK" --continue --console=plain -q; then
+    FAILED=1
+    echo "⚠ the record task failed — ranking whatever was recorded; results may be incomplete" >&2
+  fi
+else
+  echo "▶ --no-record: ranking the renders already in the working tree"
+fi
+
+# Goldens that differ from HEAD (working tree vs HEAD, staged included; no rename folding, so the
+# old name of a staged rename stays visible) and goldens that exist in the working tree now.
+diff_goldens=()
+mapfile -t diff_goldens < <(git diff --name-only --no-renames HEAD -- | grep -E "$GLOB" || true)
+declare -A diff_set=()
+for p in "${diff_goldens[@]+"${diff_goldens[@]}"}"; do diff_set["$p"]=1; done
+
+work_goldens=()
+declare -A present_after=()
+while IFS= read -r p; do
+  if [ -f "$p" ]; then
+    present_after["$p"]=1
+    work_goldens+=("$p")
+  fi
+done < <(git ls-files -c -o --exclude-standard | grep -E "$GLOB" || true)
+
+# Scope of unchanged for a module task (the task's folder, when it exists).
+MODULE_SCOPE=""
+case "$TASK" in
+  *:*)
+    mod="${TASK%:*}"
+    mod="${mod#:}"
+    mod="${mod//:/\/}"
+    if [ -n "$mod" ] && [ -d "$mod" ]; then MODULE_SCOPE="$mod/"; fi ;;
+esac
+
+changed_all=()   # HEAD goldens modified on disk (real changes, noise, and unresolved baselines)
+real_changed=()  # visible changes: in the manifest and ranked
+added=()         # worktree goldens with no baseline in HEAD
+removed=()       # HEAD goldens missing afterwards (or missing before a failed recording)
+not_rendered=()  # HEAD goldens a failed clean deleted and did not recreate
+unresolved=()    # committed images that could not be resolved for --changes
+declare -A real_change_set=() noise_set=() removed_set=() notrendered_set=() unresolved_set=()
+scores="$tmp/scores"; : > "$scores"
+: > "$tmp/changes.ndjson"
+noise=0
+
+for p in "${head_goldens[@]+"${head_goldens[@]}"}"; do
+  if [ -z "${present_after[$p]:-}" ]; then
+    if [ "$FAILED" -ne 0 ] && [ -z "${missing_before[$p]:-}" ]; then
+      not_rendered+=("$p")
+      notrendered_set["$p"]=1
+    else
+      removed+=("$p")
+      removed_set["$p"]=1
+      if [ -n "$CHANGES" ] && ! resolve_head_image "$p" "$tmp/base/$p"; then
+        unresolved+=("$p ($UNRESOLVED_REASON)")
+        unresolved_set["$p"]=1
+      fi
+    fi
+    continue
+  fi
+  [ -n "${diff_set[$p]:-}" ] || continue
+  changed_all+=("$p")
+  dest="$tmp/base/$p"
+  if ! resolve_head_image "$p" "$dest"; then
+    if [ -n "$CHANGES" ]; then
+      unresolved+=("$p ($UNRESOLVED_REASON)")
+      unresolved_set["$p"]=1
+    fi
+    continue
+  fi
+  cp "$p" "$tmp/new.png"
+  read -r pct cnt tot < <(ae_pct "$dest" "$tmp/new.png")
+  if [ "$cnt" -eq 0 ] && [ "$tot" -gt 0 ]; then noise=$((noise+1)); noise_set["$p"]=1; continue; fi
+  real_changed+=("$p")
+  real_change_set["$p"]=1
+  printf '%s\t%s\t%s/%s\n' "$pct" "$p" "$cnt" "$tot" >> "$scores"
+done
+for p in "${work_goldens[@]+"${work_goldens[@]}"}"; do
+  [ -n "${in_head[$p]:-}" ] || added+=("$p")
+done
+if [ "${#added[@]}" -gt 1 ]; then
+  mapfile -t added < <(printf '%s\n' "${added[@]}" | LC_ALL=C sort)
+fi
+
+if [ "${#not_rendered[@]}" -gt 0 ]; then
+  echo "warning: not rendered (deleted by the clean, not re-recorded):" >&2
+  printf '           %s\n' "${not_rendered[@]}" >&2
+fi
+
+# unchanged: HEAD's goldens in scope that are none of the above.
+unchanged=0
+for p in "${head_goldens[@]+"${head_goldens[@]}"}"; do
+  if [ -n "$MODULE_SCOPE" ]; then
+    case "$p" in "$MODULE_SCOPE"*) ;; *) continue ;; esac
+  fi
+  if [ -n "${real_change_set[$p]:-}" ] || [ -n "${noise_set[$p]:-}" ] ||
+     [ -n "${removed_set[$p]:-}" ] || [ -n "${notrendered_set[$p]:-}" ]; then
+    continue
+  fi
+  unchanged=$((unchanged + 1))
+done
+
+restore_head=()
+for p in "${changed_all[@]+"${changed_all[@]}"}" "${removed[@]+"${removed[@]}"}" \
+         "${not_rendered[@]+"${not_rendered[@]}"}"; do
+  restore_head+=("$p")
+done
+
+restore_goldens() {
+  [ "${#restore_head[@]}" -gt 0 ] && git checkout HEAD -- "${restore_head[@]}" 2>/dev/null || true
+  local p
+  for p in "${added[@]+"${added[@]}"}"; do
+    if git ls-files --error-unmatch -- "$p" >/dev/null 2>&1; then
+      git update-index --force-remove -- "$p" 2>/dev/null || true
+    fi
+    rm -f "$p"
+  done
+}
+
+write_changes_folder() {
+  local p mf="$tmp/manifest.json" incomplete=false
+  [ "$FAILED" -ne 0 ] && incomplete=true
+  mkdir -p "$CHANGES"
+  : > "$tmp/changes.ndjson"
+  for p in "${real_changed[@]+"${real_changed[@]}"}"; do
+    mkdir -p "$CHANGES/before/$(dirname "$p")" "$CHANGES/after/$(dirname "$p")"
+    cp "$tmp/base/$p" "$CHANGES/before/$p"
+    cp "$p" "$CHANGES/after/$p"
+    emit_change "$p" "before/$p" "after/$p"
+  done
+  for p in "${added[@]+"${added[@]}"}"; do
+    mkdir -p "$CHANGES/after/$(dirname "$p")"
+    cp "$p" "$CHANGES/after/$p"
+    emit_change "$p" "" "after/$p"
+  done
+  for p in "${removed[@]+"${removed[@]}"}"; do
+    mkdir -p "$CHANGES/before/$(dirname "$p")"
+    cp "$tmp/base/$p" "$CHANGES/before/$p"
+    emit_change "$p" "before/$p" ""
+  done
+  jq -s \
+    --arg format "screenshot-changes" \
+    --argjson version 1 \
+    --argjson incomplete "$incomplete" \
+    --argjson unchanged "$unchanged" \
+    --argjson roundingNoise "$noise" \
+    '{format: $format, version: $version, incomplete: $incomplete, unchanged: $unchanged,
+      roundingNoise: $roundingNoise, changes: (sort_by(.golden))}' \
+    "$tmp/changes.ndjson" > "$mf"
+  cp "$mf" "$CHANGES/manifest.json"   # manifest last: without it the folder is not a finished one
+}
+
+if [ "${#unresolved[@]}" -gt 0 ]; then
+  [ "$KEEP" -eq 0 ] && restore_goldens
+  for u in "${unresolved[@]}"; do
+    echo "error: committed image cannot be resolved: $u" >&2
+  done
+  exit 1
+fi
+
+if [ "${#changed_all[@]}" -eq 0 ] && [ "${#added[@]}" -eq 0 ] && [ "${#removed[@]}" -eq 0 ]; then
+  if [ "$FAILED" -ne 0 ]; then
+    if [ -n "$CHANGES" ]; then
+      write_changes_folder
+      [ "$KEEP" -eq 0 ] && restore_goldens
+      echo
+      echo "error: gradle task failed — the results above may be incomplete" >&2
+      exit 1
+    fi
+    [ "$KEEP" -eq 0 ] && restore_goldens
+    echo "error: gradle task failed and no golden changed — nothing to review" >&2
+    exit 1
+  fi
+  echo "🎉 hooray — every screenshot matches its golden, nothing diverged."
+  if [ -n "$CHANGES" ]; then
+    write_changes_folder
+    echo "Changes folder: $CHANGES"
+  fi
+  exit 0
+fi
+
+review="build/paparazzi-review"
+# Start clean so stale montages from a previous run (e.g. a larger --top, or
+# screenshots that no longer diverge) can't masquerade as current results.
+rm -rf "$review"
+mkdir -p "$review"
+
+# ImageMagick treats [..] / (..) in filenames as read modifiers, so always copy to a
+# bracket-free temp name before handing a golden path to magick/compare.
 echo
-[ "$noise" -gt 0 ] && echo "Not ranked: $noise screenshot(s) differing only by rounding noise (at most 2/255 per channel)."
+if [ "$noise" -gt 0 ]; then
+  echo "Not ranked: $noise screenshot(s) differing only by rounding noise (at most 2/255 per channel)."
+fi
 if [ ! -s "$scores" ]; then
   echo "No existing golden diverged visibly."
 else
@@ -144,7 +504,7 @@ else
   while IFS=$'\t' read -r pct path detail; do
     i=$((i+1))
     # build a golden|diff|new montage for review
-    git show "HEAD:$path" 2>/dev/null | git lfs smudge 2>/dev/null > "$tmp/old.png" || true
+    cp "$tmp/base/$path" "$tmp/old.png"
     cp "$path" "$tmp/new.png"
     compare -fuzz "$NOISE" "$tmp/old.png" "$tmp/new.png" "$tmp/diff.png" 2>/dev/null || true
     # Drop the Kotlin package from the review name: net.foo.preview_FooScreenshots_bar.png ->
@@ -164,9 +524,20 @@ if [ "${#added[@]}" -gt 0 ]; then
   printf '           %s\n' "${added[@]}"
 fi
 
+if [ "${#removed[@]}" -gt 0 ]; then
+  echo
+  echo "Goldens removed since the baseline (not ranked):"
+  printf '           %s\n' "${removed[@]}"
+fi
+
+if [ -n "$CHANGES" ]; then
+  write_changes_folder
+  echo
+  echo "Changes folder: $CHANGES"
+fi
+
 if [ "$KEEP" -eq 0 ]; then
-  [ "${#changed[@]}" -gt 0 ] && git checkout HEAD -- "${changed[@]}" 2>/dev/null || true
-  [ "${#added[@]}"   -gt 0 ] && rm -f "${added[@]}"
+  restore_goldens
   echo
   echo "(goldens restored to the committed baseline — pass --keep to keep the new renders)"
 fi
