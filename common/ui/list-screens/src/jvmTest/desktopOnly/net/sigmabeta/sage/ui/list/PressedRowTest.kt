@@ -120,11 +120,21 @@ class PressedRowTest {
             val handled: (ListScrollRequest) -> Unit = { request = null }
             when (layout) {
                 Layout.LIST -> ListScreen(
-                    state, NoSink, false, 0.dp, Modifier, request, handled,
+                    state = state,
+                    actionSink = NoSink,
+                    showDebug = false,
+                    sideMargin = 0.dp,
+                    modifier = Modifier,
+                    scrollRequest = request,
+                    onScrollRequestHandled = handled,
                 ) { model, _, _, modifier, _ -> Cell(model, modifier) }
 
                 Layout.REORDERABLE -> ReorderableScreen(
-                    state, NoSink, false, 0.dp, Modifier,
+                    state = state,
+                    actionSink = NoSink,
+                    showDebug = false,
+                    sideMargin = 0.dp,
+                    modifier = Modifier,
                 ) { model, _, _, _, _, modifier, _ -> Cell(model, modifier) }
 
                 else -> GridScreen(
