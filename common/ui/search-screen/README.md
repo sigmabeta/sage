@@ -29,7 +29,7 @@ An unsuffixed shared UI module. It draws; it owns no state. Pair it with the que
   scrolled, and Up from the first row goes to the field. With nothing focusable in the grid, Down does what it
   does elsewhere. The text field hears each key first. This needs no set-up on Android (keyboard or D-pad); on
   the desktop and the web it needs the app's `arrowKeyFocus()` only for the moves between rows.
-- **Focused rows clear the field.** A row that gets the focus scrolls to below the field, not behind it. Inside
+- **Focused rows clear the field.** A row that gets the focus other than by a press scrolls to below the field, not behind it. Inside
   a row the platform's own `LocalBringIntoViewSpec` applies.
 - **Cursor.** A query that is set from outside (returning to the screen, a history entry) puts the cursor
   at its end. `onValueChange` is called only when the text changes, not for cursor moves.
@@ -50,6 +50,8 @@ An unsuffixed shared UI module. It draws; it owns no state. Pair it with the que
   while the overlay is shown; the navigation bar is handled separately.
 - **Focused rows.** Each row gets `animatedRowModifier` from `:common:ui:composables`, so a focused row
   does not slide over the others when it scrolls out of view.
+- **Pressed rows.** A press on a row that an edge or the field cuts off gives it the focus without scrolling the
+  grid (`watchPresses` from `:common:ui:composables`).
 - **Scrim.** Light or dark is judged from the luminance of `MaterialTheme.colorScheme.background`, the
   scheme on screen, never from the system setting.
 
@@ -77,7 +79,7 @@ SearchScreen(
   `:common:ui:composables`, `:common:ui:icons-real`, `:common:ui:nav-scaffold` (`implementation`)
 - **Tests:** `SearchScreenTest` drives the real UI with `runComposeUiTest` on the JVM.
   `SearchScreenPinnedRowTest` focuses the first row, scrolls it out of view and back, and checks every
-  frame that it stays off-screen. `SearchFieldArrowKeysTest` checks which arrow keys leave the search box,
+  frame that it stays off-screen. `SearchScreenPressedRowTest` presses a row that is cut off. `SearchFieldArrowKeysTest` checks which arrow keys leave the search box,
   `SearchScreenArrowKeysTest` the way between the box and the rows, and `SearchScreenPlaceTest` the place in the
   results across leaving, coming back and a recreated host. `SearchScreenLateResultsTest` adds a section above the
   results at rest, during the scroll back to the top, and after the user has scrolled.

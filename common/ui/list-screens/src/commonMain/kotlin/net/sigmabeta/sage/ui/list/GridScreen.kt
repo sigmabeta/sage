@@ -31,6 +31,7 @@ import net.sigmabeta.sage.ui.composables.KeepEditTextDrafts
 import net.sigmabeta.sage.ui.composables.KeepStartOnPrepend
 import net.sigmabeta.sage.ui.composables.animatedRowModifier
 import net.sigmabeta.sage.ui.composables.asPrependState
+import net.sigmabeta.sage.ui.composables.watchPresses
 
 /**
  * Grid screen for [state], regular or staggered. Pass [scrollRequest] to bring the cell with its
@@ -139,6 +140,7 @@ fun GridScreen(
                     .fillMaxSize()
                     .then(consumedInsets.modifier)
                     .trackLayoutPasses(layoutPasses)
+                    .watchPresses()
             ) {
                 items(
                     items = unrolledItems,
@@ -222,6 +224,7 @@ fun GridScreen(
                     .then(consumedInsets.modifier)
                     .endWaitWhenShown(scrollPosition, scrollPositionOwner, scrollPositionState)
                     .trackLayoutPasses(layoutPasses)
+                    .watchPresses()
             ) {
                 items(
                     items = unrolledItems,

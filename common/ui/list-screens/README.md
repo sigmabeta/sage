@@ -146,6 +146,12 @@ gives you the state and model types).
 - **Row placement** — `ListScreen` and `GridScreen` give each row `animatedRowModifier` from
   `:common:ui:composables`, so a focused row does not slide over the others when it scrolls out of
   view.
+- **Pressed rows** — A press on a row that an edge cuts off gives it the focus and does not scroll the
+  list, or the shelf the pressed card is in. Keys, `scrollRequest`, accessibility services, programs that
+  request the focus and pressed text fields scroll as usual. This is `watchPresses` on the lazy layout and
+  `staysWhenPressed` on its rows, from `:common:ui:composables`; `ReorderableColumn` has it as well, except
+  for its `leadingContent`, whose rows the caller gives `staysWhenPressed` if they are clickable. A row with a
+  scroller of its own needs `staysWhenPressed` inside that scroller too (see that module's README).
 - **Edit rows** — `ListScreen`, `GridScreen` and `ReorderableScreen` wrap their rows in
   `KeepEditTextDrafts` from `:common:ui:composables`, so typed text in an `EditTextListModel` row
   lasts until the row leaves the list.
@@ -299,5 +305,9 @@ another way (for example a pushed screen) while the layout keeps showing only th
   focused leaves no state behind, and that scroll frames do not recompose the rows in view.
   Its wheel tests need Compose's scroll timeouts on the test clock, so the build sets
   `kotlinx.coroutines.main.delay` for `jvmTest` and the test sets the main dispatcher.
+  `PressedRowTest` presses cut-off rows, cards and buttons with a mouse and by touch in the list, grid,
+  staggered grid, reorderable list, a shelf and a row with its own scroller, and checks that nothing moves; then that keys, scroll
+  requests, accessibility actions, focus requests and pressed text fields still scroll. It is desktop only
+  because a touch does not give a row the focus on Android.
   `PinnedRowScrollTest` and `StayAtBottomTest` use desktop Skiko APIs and live in
   `src/jvmTest/desktopOnly`, so only `jvmTest` compiles and runs them.
