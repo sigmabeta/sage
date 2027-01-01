@@ -23,6 +23,8 @@ An unsuffixed shared UI module. It draws; it owns no state. Pair it with the que
 
 - **Place.** The last query shown is saved with the grid's place, so coming back to the screen, or a recreated
   host, shows the results where they were. A query that changed while the screen was away starts at the top.
+- **Late results.** A grid that rests at the top stays there when rows arrive above its first one, through
+  `KeepStartOnPrepend` from `:common:ui:composables`. One the user has scrolled keeps its rows in place.
 - **Arrow keys.** Down in the field goes to the first row below it that takes the focus, also when the grid is
   scrolled, and Up from the first row goes to the field. With nothing focusable in the grid, Down does what it
   does elsewhere. The text field hears each key first. This needs no set-up on Android (keyboard or D-pad); on
@@ -77,4 +79,5 @@ SearchScreen(
   `SearchScreenPinnedRowTest` focuses the first row, scrolls it out of view and back, and checks every
   frame that it stays off-screen. `SearchFieldArrowKeysTest` checks which arrow keys leave the search box,
   `SearchScreenArrowKeysTest` the way between the box and the rows, and `SearchScreenPlaceTest` the place in the
-  results across leaving, coming back and a recreated host.
+  results across leaving, coming back and a recreated host. `SearchScreenLateResultsTest` adds a section above the
+  results at rest, during the scroll back to the top, and after the user has scrolled.

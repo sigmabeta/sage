@@ -45,7 +45,9 @@ import kotlinx.collections.immutable.ImmutableList
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.ListModel
 import net.sigmabeta.sage.ui.composables.Content
+import net.sigmabeta.sage.ui.composables.KeepStartOnPrepend
 import net.sigmabeta.sage.ui.composables.animatedRowModifier
+import net.sigmabeta.sage.ui.composables.asPrependState
 import net.sigmabeta.sage.ui.list.LocalListBottomInset
 import net.sigmabeta.sage.ui.list.LocalListSideInsets
 import net.sigmabeta.sage.ui.list.navigationBarBottomInset
@@ -67,6 +69,7 @@ private val GridSpacing = 8.dp
  * Models with no column count, or fewer than one, span the whole grid (rows and headers); the rest
  * take as many lanes as they declare. The grid returns to the top when [query] is not the one it last
  * showed, and otherwise stays where it was, also when the screen is left and shown again.
+ * At the top it stays there when rows arrive above the first one; scrolled at all, the rows in view stay put.
  *
  * Down in the field goes to the first row below it that takes the focus, and Up from the first row to the field. A row
  * that gets the focus scrolls clear of the field.
@@ -116,6 +119,9 @@ fun SearchScreen(
 
         val gridState = rememberLazyGridState()
         ScrollToTopOnNewQuery(query, gridState)
+        // A new query's results may arrive after that scroll, some of them above the rows already there.
+        val prependState = remember(gridState) { gridState.asPrependState() }
+        KeepStartOnPrepend(prependState, keys = remember(listItems) { listItems.map { it.dataId } })
 
         val rowsFocus = remember { FocusRequester() }
         val fieldFocus = remember { FocusRequester() }
