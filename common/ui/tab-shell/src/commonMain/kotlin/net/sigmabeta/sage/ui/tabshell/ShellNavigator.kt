@@ -104,6 +104,42 @@ interface ShellNavigator {
 
     /** Whether the active tab's stack can pop. */
     val canPop: Boolean
+
+    /**
+     * The last address the browser applied, or null when there is none, as on a host without a browser. It is
+     * snapshot state and set before the stack changes, also when the screen it names is on top already.
+     */
+    val address: ShellAddress? get() = null
+
+    /**
+     * Gives the active tab's stack the shape the window's width asks for: its root with [stack] above it. What
+     * is open stays open, so this is not a navigation: the address stays, and no history entry is added for it.
+     *
+     * [open] is what the new top screen shows, for a list that takes over the item chosen in it, as if the
+     * screen had called [ReportShellRoute] with it. Null leaves it as it is.
+     *
+     * In a narrow window a [ShellItemScreen] on top gets its list's entry behind it, so that Back shows the
+     * list. That happens when [stack] has the list right below it, the list's entry isn't there yet, and the
+     * item was beside its list until now or its entry was last shown in a wide window. It drops the entries
+     * ahead, as any new entry does. An item that was opened in a narrow window keeps its history.
+     *
+     * Called from a screen, it does nothing unless that screen is on top. While a tab's navigator is not
+     * registered yet it waits as [push] does, and is dropped if the tab is left meanwhile. This default, for
+     * other implementations, does nothing.
+     */
+    fun rearrange(stack: List<Screen>, open: Screen? = null) = Unit
+
+    /**
+     * Opens [screen] in the place of the top screen, rewriting its history entry: another row chosen in a list
+     * beside the open page. No Back then leads from a page to itself: when the entry behind is [screen]'s page
+     * this goes back to it, and when the stack holds [screen] further down it returns to it there. Pages are
+     * the same when their screen keys are. When [screen] is on top already nothing happens.
+     *
+     * Use it on a screen that has an address. Called from a screen, it does nothing unless that screen is on
+     * top, and it waits and is dropped as [rearrange] is. This default, for other implementations, only calls
+     * [push].
+     */
+    fun openInPlace(screen: Screen) = push(screen)
 }
 
 /** Provided by [SageTabShell] around the shell's chrome and screens; there is no useful default. */
@@ -157,15 +193,16 @@ internal fun shellPlatformBackEnabled(
  * it; the shell's route report consumes it.
  */
 internal class ReplaceNextReport {
-    private var pending: Boolean = false
+    var isMarked: Boolean = false
+        private set
 
     fun mark() {
-        pending = true
+        isMarked = true
     }
 
     fun consume(): Boolean {
-        val replace = pending
-        pending = false
+        val replace = isMarked
+        isMarked = false
         return replace
     }
 }

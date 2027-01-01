@@ -14,6 +14,7 @@ import net.sigmabeta.sage.webshell.BrowserNavigation
  *
  * - the URL follows the shell's route: a forward navigation pushes a history entry, an in-app Back
  *   or return to the home tab rewrites the current entry;
+ * - in a wide window a list and its items share one entry (see [ShellItemScreen]);
  * - browser Back/Forward move the shell through the bridge's `popstate` handling;
  * - the URL loaded at startup opens its tab and screen once the shell exists, and is rewritten in
  *   canonical form.

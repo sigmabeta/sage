@@ -192,7 +192,10 @@ internal fun ShellTabContent(tab: ShellTab) {
                         val requestKey = ShellRequestKey(tab.key, screen.key)
                         val chrome = LocalShellChrome.current
                             .chromeFor(requestKey, screen, LocalShellDefaultChrome.current)
-                        CompositionLocalProvider(LocalShellRequestKey provides requestKey) {
+                        CompositionLocalProvider(
+                            LocalShellRequestKey provides requestKey,
+                            LocalShellNavigator provides rememberScreenNavigator(navigation, requestKey),
+                        ) {
                             ShellScreenArea(chrome, startsAtBars = isPaneSwap) { screen.Content() }
                         }
                     }
