@@ -11,15 +11,24 @@ An unsuffixed shared UI module. It draws; it owns no state. Pair it with the que
 - **`SearchScreen`**: one `LazyVerticalGrid` with `GridCells.Adaptive(160.dp)` drawing every `ListModel`,
   the `SearchField` overlaid on top, and a gradient scrim under the status bar. A model whose `columns`
   is below one spans the whole grid (rows, headers); the others take the lanes they declare. The grid
-  scrolls back to the top whenever `query` changes. Rows are drawn by `itemContent`, which defaults to
+  scrolls back to the top when `query` is not the one it last showed. Rows are drawn by `itemContent`, which defaults to
   `:common:ui:composables`' `Content`.
 - **`SearchField`**: back button, the text (with a hint while empty), a clear button while it is not.
   The caller passes the text, the hint and both icons' content descriptions as strings, and the three
   callbacks (`onValueChange`, `onClear`, `onBack`). It requests focus when first composed, except under
-  `LocalInspectionMode` (previews, Paparazzi), where raising an IME crashes layoutlib.
+  `LocalInspectionMode` (previews, Paparazzi), where raising an IME crashes layoutlib. An optional
+  `focusRequester` asks for the focus of the text itself.
 
 ## Behaviour worth knowing
 
+- **Place.** The last query shown is saved with the grid's place, so coming back to the screen, or a recreated
+  host, shows the results where they were. A query that changed while the screen was away starts at the top.
+- **Arrow keys.** Down in the field goes to the first row below it that takes the focus, also when the grid is
+  scrolled, and Up from the first row goes to the field. With nothing focusable in the grid, Down does what it
+  does elsewhere. The text field hears each key first. This needs no set-up on Android (keyboard or D-pad); on
+  the desktop and the web it needs the app's `arrowKeyFocus()` only for the moves between rows.
+- **Focused rows clear the field.** A row that gets the focus scrolls to below the field, not behind it. Inside
+  a row the platform's own `LocalBringIntoViewSpec` applies.
 - **Cursor.** A query that is set from outside (returning to the screen, a history entry) puts the cursor
   at its end. `onValueChange` is called only when the text changes, not for cursor moves.
 - **Lagging text.** The field keeps what was typed and the cursor while the host's `text` catches up:
@@ -66,4 +75,6 @@ SearchScreen(
   `:common:ui:composables`, `:common:ui:icons-real`, `:common:ui:nav-scaffold` (`implementation`)
 - **Tests:** `SearchScreenTest` drives the real UI with `runComposeUiTest` on the JVM.
   `SearchScreenPinnedRowTest` focuses the first row, scrolls it out of view and back, and checks every
-  frame that it stays off-screen. `SearchFieldArrowKeysTest` checks which arrow keys leave the search box.
+  frame that it stays off-screen. `SearchFieldArrowKeysTest` checks which arrow keys leave the search box,
+  `SearchScreenArrowKeysTest` the way between the box and the rows, and `SearchScreenPlaceTest` the place in the
+  results across leaving, coming back and a recreated host.
