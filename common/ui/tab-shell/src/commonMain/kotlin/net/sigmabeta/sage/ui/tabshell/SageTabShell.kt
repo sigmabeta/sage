@@ -32,6 +32,7 @@ import net.sigmabeta.sage.ui.composables.tabSwitchSpec
 import net.sigmabeta.sage.ui.composables.tabSwitchTransition
 import net.sigmabeta.sage.ui.navscaffold.SageNavScaffold
 import net.sigmabeta.sage.ui.navscaffold.ShellChrome
+import net.sigmabeta.sage.ui.navscaffold.ShellScreenArea
 import net.sigmabeta.sage.ui.navscaffold.TopBarCollapse
 import net.sigmabeta.sage.webshell.BrowserNavigation
 import net.sigmabeta.sage.webshell.ShellNavigation
@@ -60,7 +61,9 @@ import net.sigmabeta.sage.webshell.ShellNavigation
  *   and title come from the active top screen's [RequestShellChrome] and [ReportShellTitle]
  *   requests, else what it declares as a [ShellChromeScreen] (read during composition, so it
  *   applies from the screen's first frame), falling back to [defaultChrome] and the current tab's
- *   label. [SageNavScaffold] is the only gate on the top bar's visibility, so it animates.
+ *   label. [SageNavScaffold] is the only gate on the bars' visibility, so they animate.
+ * - Each screen is laid out beside the bars of its own chrome ([ShellScreenArea]), also while it slides
+ *   in or out as the bars come and go.
  * - [LocalShellNavigator] is provided to every screen.
  * - Each tab has one shared `ViewModelStoreOwner`, scoped to its root, which every screen on the
  *   tab's stack can reach with [shellTabViewModelStoreOwner].
@@ -210,6 +213,7 @@ fun SageTabShell(
                 LocalNavigatorSaver provides DefaultNavigatorSaver,
                 LocalShellNavigator provides navigation,
                 LocalShellChrome provides chromeController,
+                LocalShellDefaultChrome provides defaultChrome,
                 LocalShellActiveTabNavigator provides activeTabNavigator,
                 LocalShellRouteReporter provides navigation,
                 LocalShellRouteReports provides routeReports,
@@ -233,6 +237,7 @@ fun SageTabShell(
                     onSelect = { key -> navigation.selectTab(key) },
                     onBack = back,
                     onMenu = { topBar.onMenu?.invoke(navigation) },
+                    contentKeepsClear = false,
                 ) {
                     ShellCurrentTab(tabNavigator, tabs.mapTo(mutableSetOf()) { it.key })
                 }

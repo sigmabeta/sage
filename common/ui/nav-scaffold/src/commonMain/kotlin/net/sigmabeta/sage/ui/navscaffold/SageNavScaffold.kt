@@ -2,26 +2,20 @@ package net.sigmabeta.sage.ui.navscaffold
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.NavigationBar
@@ -35,23 +29,31 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.composables.LocalAnimationScale
 import net.sigmabeta.sage.ui.composables.TopBarScroll
+import net.sigmabeta.sage.ui.composables.steadyBarInsets
 import net.sigmabeta.sage.ui.composables.topBarNestedScroll
 import net.sigmabeta.sage.ui.list.LocalListBottomInset
 import net.sigmabeta.sage.ui.list.LocalListSideInsets
+import kotlin.math.roundToInt
 
 /** Test tag on the navigation rail this scaffold draws on non-compact windows. */
 const val NAV_RAIL_TAG = "sage-nav-rail"
@@ -64,34 +66,32 @@ const val NAV_BAR_TAG = "sage-nav-bar"
  *
  * The scaffold owns the window-inset decisions:
  * - The rail shows when [widthClass] is not [WidthClass.COMPACT] and [ShellChrome.showNavBar] is
- *   true, as a sibling beside the window's column. It pads `systemBars` union `displayCutout` on
- *   its start and vertical edges only, never the IME, so it does not resize for the keyboard.
- * - The column consumes the `safeDrawing` start inset beside a visible rail, so the top bar does
- *   not pad that edge again.
- * - The column gets `imePadding()`, so the top bar, content and bottom bar end directly above the
+ *   true, at the window's start edge. It pads the system bars and the cutout on its start and vertical
+ *   edges only, never the IME, so it does not resize for the keyboard.
+ * - The bottom bar shows on [WidthClass.COMPACT] when [ShellChrome.showNavBar] is true. Items placed
+ *   [ShellNavPlacement.RailOnly] are omitted and never selected there.
+ * - The top bar, content and bottom bar get `imePadding()`, so they end directly above the
  *   keyboard; the consumed IME inset leaves their own navigation-bar bottom reads at zero.
- * - The bottom bar shows on [WidthClass.COMPACT] when [ShellChrome.showNavBar] is true, using
- *   Material's default insets. Items placed [ShellNavPlacement.RailOnly] are omitted and never
- *   selected there.
- * - Content receives the inner scaffold padding and the side insets in [LocalListSideInsets]. When
- *   the bottom bar is visible the content consumes the navigation-bar bottom inset, because the bar
- *   already covers it; list screens read their bottom navigation-bar inset net of consumed insets
- *   through the shared list-screens helper, so that consumption removes the duplicate padding.
- *   Without a bottom bar the content stays edge to edge and list screens pad that inset themselves.
- * - The bottom overlay runs inside the content area, aligned bottom-centre over the content and
+ * - The bars pad the system's bars whether those are shown or hidden, so that they keep their size
+ *   while a viewer hides the system's.
+ * - [ShellChrome.showTopBar] and [ShellChrome.showNavBar] are the only gates on the bars. All of them
+ *   slide out of the window and back in together, in the time Android's system bars take, or in one step
+ *   with animations off. Callers leave the [topBar] slot's own visibility alone (for `SageTopBar`, keep
+ *   the default `visible = true`). A bar stays composed while it slides out.
+ * - Content is laid out beside and between the bars by [ShellScreenArea], which also provides
+ *   [LocalListSideInsets] and consumes what the bars cover of the navigation bar and the start edge. Without a
+ *   bottom bar the content stays edge to edge and list screens pad the navigation bar themselves. With
+ *   [contentKeepsClear] false, [content] gets the whole window, and must call [ShellScreenArea] itself around
+ *   each screen it shows. Something in it can go under the bars with [underShellBars].
+ * - The bottom overlay runs over the content, aligned bottom-centre, and
  *   padded `safeDrawing` horizontally plus the bottom edge. Because that padding is
  *   consumption-aware it adds nothing under a visible bottom bar or an open keyboard, and clears
  *   the system navigation bar when neither is there. It is shown while
  *   [ShellChrome.showBottomOverlay] is true and slides in and out vertically. The scaffold measures
  *   the overlay content itself and provides its animated height in [LocalListBottomInset] while it
  *   is shown; an overlay that draws nothing reserves zero.
- * - The snackbar host pads `safeDrawing` horizontally, plus the bottom edge when no bottom bar
- *   covers it, and sits above the reserved bottom-overlay height.
- * - [ShellChrome.showTopBar] is the only gate on the [topBar] slot: the scaffold shows and hides it
- *   with an expand/shrink and fade, whatever the slot draws. Callers leave the slot's own
- *   visibility alone (for `SageTopBar`, keep the default `visible = true`), so the bar is not
- *   gated twice and the animation plays. The slot stays composed while it animates out, so its
- *   content keeps running (effects, measurement) until the exit finishes.
+ * - The snackbar host clears the bars and what `safeDrawing` has beyond them, and sits above the
+ *   reserved bottom-overlay height.
  * - [TopBarCollapse] decides whether the top-bar nested-scroll connection is attached; when it
  *   detaches as the window grows, a collapsed bar animates back open.
  *
@@ -111,32 +111,18 @@ fun SageNavScaffold(
     topBarCollapse: TopBarCollapse = TopBarCollapse.Always,
     snackbarHostState: SnackbarHostState? = null,
     bottomOverlay: (@Composable () -> Unit)? = null,
+    contentKeepsClear: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val layout = navLayoutFor(widthClass, chrome.showNavBar)
-    val railVisible = layout == NavLayout.Rail
-    val bottomBarVisible = layout == NavLayout.BottomBar
+    val layout = navLayoutFor(widthClass)
+    // New for another layout: a rail leaves no width behind for a window with a bottom bar.
+    val sizes = remember(layout) { ShellBarSizes() }
+    val area = rememberShellArea(sizes, chrome)
+    val topBarPresent by rememberPresent(chrome.showTopBar, area.topShown)
+    val navBarPresent by rememberPresent(chrome.showNavBar, area.navShown)
+    sizes.hasTopBar = { topBarPresent }
+    sizes.hasBottomBar = { navBarPresent }
 
-    val windowHeightDp = with(LocalDensity.current) {
-        LocalWindowInfo.current.containerSize.height.toDp()
-    }
-    val attachTopBarNestedScroll = shouldAttachTopBarNestedScroll(topBarCollapse, windowHeightDp)
-    val scrollModifier = if (attachTopBarNestedScroll) {
-        Modifier.topBarNestedScroll(topBarScroll)
-    } else {
-        Modifier
-    }
-    val animationScale = LocalAnimationScale.current
-    // When the window grows out of TopBarCollapse.ShortWindowsOnly the nested-scroll connection is
-    // detached, so nothing else would bring a collapsed bar back after an in-place config change.
-    LaunchedEffect(attachTopBarNestedScroll) {
-        if (!attachTopBarNestedScroll) {
-            topBarScroll.animateToExpanded(animationScale)
-        }
-    }
-    val columnConsumeModifier = columnConsumedInsetSides(railVisible)?.let { sides ->
-        Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(sides))
-    } ?: Modifier
     var overlayHeight by remember { mutableStateOf<Dp?>(null) }
     val reservedOverlayHeight by animateDpAsState(
         targetValue = reservedBottomOverlayHeight(
@@ -147,98 +133,164 @@ fun SageNavScaffold(
         label = "SageNavScaffold.listBottomInset",
     )
 
-    Row(modifier = modifier.fillMaxSize()) {
-        if (railVisible) {
-            NavigationRail(
-                modifier = Modifier.testTag(NAV_RAIL_TAG),
-                windowInsets = WindowInsets.systemBars
-                    .union(WindowInsets.displayCutout)
-                    .only(railInsetSides),
-            ) {
-                navItemsFor(layout, navItems).forEach { item ->
-                    NavigationRailItem(
-                        selected = isNavItemSelected(item, selectedKey, layout),
-                        onClick = { onSelect(item.key) },
-                        icon = { NavIcon(item) },
-                        label = { Text(item.label) },
-                    )
-                }
-            }
+    Box(modifier = modifier.fillMaxSize()) {
+        // Before the rest, which is laid out beside it: in measuring, and for the Tab key.
+        if (layout == NavLayout.Rail && navBarPresent) {
+            ShellRail(navItems, selectedKey, onSelect, Modifier.zIndex(1f).slideAsRail(sizes, area))
         }
 
         Scaffold(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .then(columnConsumeModifier)
+                .fillMaxSize()
                 .imePadding()
-                .then(scrollModifier),
+                .then(rememberTopBarScrollModifier(topBarScroll, topBarCollapse)),
             topBar = {
                 // The single visibility gate for the top bar; the slot itself stays visible.
-                AnimatedVisibility(
-                    visible = chrome.showTopBar,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
-                ) {
-                    topBar()
-                }
+                if (topBarPresent) Box(Modifier.slideAsTopBar(area)) { topBar() }
             },
             snackbarHost = {
                 if (snackbarHostState != null) {
                     SnackbarHost(
                         hostState = snackbarHostState,
-                        modifier = Modifier
-                            .windowInsetsPadding(
-                                WindowInsets.safeDrawing.only(snackbarInsetSides(bottomBarVisible)),
-                            )
-                            .padding(bottom = reservedOverlayHeight),
+                        modifier = Modifier.clearBarsAsSnackbar(area).padding(bottom = reservedOverlayHeight),
                     )
                 }
             },
             bottomBar = {
-                if (bottomBarVisible) {
-                    NavigationBar(modifier = Modifier.testTag(NAV_BAR_TAG)) {
-                        navItemsFor(layout, navItems).forEach { item ->
-                            NavigationBarItem(
-                                selected = isNavItemSelected(item, selectedKey, layout),
-                                onClick = { onSelect(item.key) },
-                                icon = { NavIcon(item) },
-                                label = { Text(item.label) },
-                            )
-                        }
-                    }
+                if (layout == NavLayout.BottomBar && navBarPresent) {
+                    ShellBottomBar(navItems, selectedKey, onSelect, Modifier.slideAsBottomBar(area))
                 }
             },
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) { innerPadding ->
+            remember(sizes, innerPadding) { sizes.also { it.measured = innerPadding } }
             CompositionLocalProvider(
-                LocalListSideInsets provides WindowInsets.safeDrawing.only(listSideInsetSides(railVisible)),
+                LocalShellBarSizes provides sizes,
                 LocalListBottomInset provides reservedOverlayHeight,
             ) {
-                val contentConsumeModifier = contentConsumedInsetSides(bottomBarVisible)?.let { sides ->
-                    Modifier.consumeWindowInsets(WindowInsets.navigationBars.only(sides))
-                } ?: Modifier
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .then(contentConsumeModifier),
-                ) {
-                    content()
-                    val overlay = bottomOverlay
-                    if (overlay != null) {
+                Box(Modifier.fillMaxSize()) {
+                    if (contentKeepsClear) ShellScreenArea(chrome, content) else content()
+                }
+                if (bottomOverlay != null) {
+                    Box(Modifier.fillMaxSize().keepClearOf(area)) {
                         BottomOverlaySlot(
                             visible = chrome.showBottomOverlay,
                             onHeightChanged = { overlayHeight = it },
                             modifier = Modifier.align(Alignment.BottomCenter),
-                        ) {
-                            overlay()
-                        }
+                            content = bottomOverlay,
+                        )
                     }
                 }
             }
         }
     }
+}
+
+/** Whether a bar is composed: while it is to be [shown], and until it has slid out. */
+@Composable
+private fun rememberPresent(shown: Boolean, fraction: State<Float>): State<Boolean> =
+    remember(shown, fraction) { derivedStateOf { shown || fraction.value > 0f } }
+
+/** Collapses the top bar as the content scrolls, on the windows where [collapse] says so. */
+@Composable
+private fun rememberTopBarScrollModifier(scroll: TopBarScroll, collapse: TopBarCollapse): Modifier {
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val isAttached = shouldAttachTopBarNestedScroll(collapse, windowHeight)
+    val animationScale = LocalAnimationScale.current
+    // When the window grows out of TopBarCollapse.ShortWindowsOnly the nested-scroll connection is
+    // detached, so nothing else would bring a collapsed bar back after an in-place config change.
+    LaunchedEffect(isAttached) {
+        if (!isAttached) scroll.animateToExpanded(animationScale)
+    }
+    return if (isAttached) Modifier.topBarNestedScroll(scroll) else Modifier
+}
+
+@Composable
+private fun ShellRail(
+    navItems: List<ShellNavItem>,
+    selectedKey: String?,
+    onSelect: (String) -> Unit,
+    modifier: Modifier,
+) {
+    NavigationRail(
+        modifier = modifier.testTag(NAV_RAIL_TAG),
+        windowInsets = steadyBarInsets().only(railInsetSides),
+    ) {
+        navItemsFor(NavLayout.Rail, navItems).forEach { item ->
+            NavigationRailItem(
+                selected = isNavItemSelected(item, selectedKey, NavLayout.Rail),
+                onClick = { onSelect(item.key) },
+                icon = { NavIcon(item) },
+                label = { Text(item.label) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShellBottomBar(
+    navItems: List<ShellNavItem>,
+    selectedKey: String?,
+    onSelect: (String) -> Unit,
+    modifier: Modifier,
+) {
+    NavigationBar(
+        modifier = modifier.testTag(NAV_BAR_TAG),
+        windowInsets = steadyBarInsets().only(bottomBarInsetSides),
+    ) {
+        navItemsFor(NavLayout.BottomBar, navItems).forEach { item ->
+            NavigationBarItem(
+                selected = isNavItemSelected(item, selectedKey, NavLayout.BottomBar),
+                onClick = { onSelect(item.key) },
+                icon = { NavIcon(item) },
+                label = { Text(item.label) },
+            )
+        }
+    }
+}
+
+/** Keeps every press on a bar from the content that may be under it. */
+private fun Modifier.blockPresses(): Modifier = pointerInput(Unit) {}
+
+private fun Modifier.slideAsRail(sizes: ShellBarSizes, area: ShellArea): Modifier = this
+    .layout { measurable, constraints ->
+        val rail = measurable.measure(constraints)
+        sizes.rail = rail.width
+        layout(rail.width, rail.height) {
+            rail.placeRelative(x = ((area.navShown.value - 1f) * rail.width).roundToInt(), y = 0)
+        }
+    }
+    .blockPresses()
+
+/** Beside the rail, and up out of the window. */
+@Composable
+private fun Modifier.slideAsTopBar(area: ShellArea): Modifier {
+    val start = remember(area) { area.only(WindowInsetsSides.Start) }
+    return this
+        .layout { measurable, constraints ->
+            val bar = measurable.measure(constraints)
+            layout(bar.width, bar.height) {
+                bar.place(x = 0, y = ((area.topShown.value - 1f) * bar.height).roundToInt())
+            }
+        }
+        .padding(start.asPaddingValues())
+        .consumeWindowInsets(start)
+        .blockPresses()
+}
+
+private fun Modifier.slideAsBottomBar(area: ShellArea): Modifier = this
+    .offset { IntOffset(x = 0, y = area.bottomBarOffset(this)) }
+    .blockPresses()
+
+/** Beside the rail and above the bottom bar, which it follows down. The inner `Scaffold` puts it above a full one. */
+@Composable
+private fun Modifier.clearBarsAsSnackbar(area: ShellArea): Modifier {
+    val safe = WindowInsets.safeDrawing
+    val uncovered = remember(area, safe) { safe.only(bottomOverlayInsetSides).exclude(area) }
+    return this
+        .offset { IntOffset(x = 0, y = area.bottomBarOffset(this)) }
+        .padding(remember(area) { area.only(WindowInsetsSides.Horizontal) }.asPaddingValues())
+        .windowInsetsPadding(uncovered)
 }
 
 @Composable

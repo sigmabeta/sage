@@ -11,9 +11,13 @@ navigation-library shell on top of it.
 ## Contents
 
 - **`SageNavScaffold`**: draws the rail (when the width class is not `COMPACT` and the nav bar is
-  shown) as a sibling beside the column, the inner `Scaffold` with the top bar, snackbar host,
-  bottom bar (on `COMPACT` when the nav bar is shown), optional bottom overlay and content, and
-  provides `LocalListSideInsets` and `LocalListBottomInset` to the content.
+  shown), the inner `Scaffold` with the top bar, snackbar host, bottom bar (on `COMPACT` when the nav
+  bar is shown), optional bottom overlay and content, and provides `LocalListSideInsets` and
+  `LocalListBottomInset` to the content.
+- **`ShellScreenArea`**: lays out one screen beside and between the bars of its own `ShellChrome`. The
+  scaffold does it for its whole content; a shell with several screens does it for each of them.
+- **`Modifier.underShellBars()` / `shellBarInsets()`**: lays something out over the whole window, under the
+  bars, and says what the bars cover of it. See [Content under the bars](#content-under-the-bars).
 - **`ShellNavItem` / `ShellNavPlacement`**: one destination's key, label, icon, optional badge and
   placement. `Both` shows in the rail and bottom bar; `RailOnly` shows only in the rail.
 - **`ShellChrome`**: visibility of the top bar, navigation bar and bottom overlay.
@@ -54,11 +58,41 @@ SageNavScaffold(
 }
 ```
 
-`SageNavScaffold` applies the inner `Scaffold`'s padding to the content and wraps it with the side
-and bottom-inset locals. `ShellChrome.showTopBar` is the only gate on the `topBar` slot: the
-scaffold expands/shrinks and fades whatever the slot draws, so the slot should not hide itself too
-(leave `SageTopBar`'s `visible` at its default). The slot stays composed during its exit animation
-and leaves composition once the bar has shrunk away. When `snackbarHostState` is null no snackbar host is drawn.
+`ShellChrome` holds the only gates on the bars, so the `topBar` slot should not hide itself too (leave
+`SageTopBar`'s `visible` at its default). A bar stays composed until it is out of the window. When
+`snackbarHostState` is null no snackbar host is drawn.
+
+## Bars that come and go
+
+- The rail, the bottom bar and the top bar slide out of the window and back in, together, each past its own
+  edge. They take as long as Android's system bars do, and so move with them when both are hidden. With
+  animations off (`LocalAnimationScale` at 0) they take one step.
+- The bars pad the system's bars whether those are shown or hidden (`steadyBarInsets()` in
+  `:common:ui:composables`), so they don't change size while the system's go.
+- Content ends at the bars, and its edges follow them as they slide.
+- A press on a bar never reaches the content, also where that is under the bar.
+
+### One screen after another
+
+While one screen replaces another, both are on screen and their chrome may differ. With
+`contentKeepsClear = false` the content gets the whole window, and calls `ShellScreenArea(chrome)` around each
+screen with that screen's own chrome. Each then stays at the place and the size its own bars leave it, while the
+bars come and go over the two. `SageTabShell` does this for its screens, so an app on it does nothing.
+
+### Content under the bars
+
+Something that must not move when the bars do, such as a viewer's page, goes under them:
+
+```kotlin
+Box(Modifier.fillMaxSize()) {                          // a screen, between the bars
+    PageStrip(…, Modifier.underShellBars().fillMaxSize()) // the whole window, whatever the bars do
+    Button(…, Modifier.align(Alignment.BottomCenter))  // stays clear of the bars
+}
+```
+
+- Put it on something that fills its screen, with no padding or clipping in between.
+- Inside it, `shellBarInsets()` is what the bars cover now.
+- Outside a `SageNavScaffold` both do nothing.
 
 ## Bottom overlay
 
@@ -78,27 +112,27 @@ host is padded by the same reserved height so it floats above the overlay.
 
 | Part | Insets it applies | Consumed insets it leaves below |
 | --- | --- | --- |
-| Rail | `systemBars` ∪ `displayCutout`, `Start + Vertical` only; never the IME | — |
-| Column beside the rail | — | `safeDrawing.only(Start)`, so the top bar does not pad the start edge again |
-| Whole column (top bar, content, bottom bar) | `imePadding()` | The IME inset, so the bottom bar and lists read zero through the consumed-insets helper while the keyboard is open and the chrome ends directly above it |
-| Bottom bar | Material `NavigationBar` defaults | — |
-| Content | Inner scaffold padding | `navigationBars.only(Bottom)` only while the bottom bar is visible; list screens and `SearchScreen` read their bottom navigation-bar inset through `:common:ui:list-screens`' consumed-insets helper, so this consumption removes the duplicate navigation-bar padding. With no bottom bar nothing is consumed and lists draw edge to edge and pad the navigation bar themselves. The pure decision is pinned by `content consumes the bottom navigation bar only while the bottom bar shows` |
-| `LocalListSideInsets` | — | `safeDrawing.only(End)` beside a visible rail, else `safeDrawing.only(Horizontal)` |
+| Rail | `steadyBarInsets()`, `Start + Vertical` only; never the IME | — |
+| Top bar | Its own (`SageTopBar`: `steadyBarInsets()`) | It is laid out beside the rail, whose start inset is consumed for it |
+| Everything but the rail | `imePadding()` | The IME inset, so the bottom bar and lists read zero through the consumed-insets helper while the keyboard is open and the chrome ends directly above it |
+| Bottom bar | `steadyBarInsets()`, `Horizontal + Bottom` | — |
+| Content (`ShellScreenArea`) | What the bars of its chrome take from each side | `safeDrawing` at the start and the bottom, as far as the rail and the bottom bar cover it; list screens and `SearchScreen` read their bottom navigation-bar inset through `:common:ui:list-screens`' consumed-insets helper, so nothing is padded twice. With no bottom bar nothing is consumed there, and lists draw edge to edge and pad the navigation bar themselves. The top is never consumed |
+| `LocalListSideInsets` | — | `steadyBarInsets()` at the sides, less what the rail covers |
 | Bottom overlay | `safeDrawing.only(Horizontal + Bottom)`, consumption-aware so it adds nothing under a bottom bar or the IME and clears the system navigation bar without a bottom bar | — |
 | `LocalListBottomInset` | — | The overlay's own measured height while shown (`0.dp` otherwise); never the navigation bar or keyboard |
-| Snackbar host | `safeDrawing.only(Horizontal)`, plus `Bottom` when there is no bottom bar, plus the reserved bottom-overlay height | — |
+| Snackbar host | The bars, what `safeDrawing` has beyond them at the sides and the bottom, and the reserved bottom-overlay height | — |
 
-The rail is a sibling of the column, so it spans the window height and never resizes for the IME.
-The keyboard behaviour (the column ending above the keyboard, the rail staying put, and navigation
+The rail spans the window height and never resizes for the IME.
+The keyboard behaviour (the rest ending above the keyboard, the rail staying put, and navigation
 bar bottom reads going to zero) depends on real platform insets: the desktop JVM host reports zero
 insets for all of them, so the JVM tests pin the pure decisions and the rendered layout, while
 device checks cover the IME behaviour.
 
 Items placed `RailOnly` are omitted from the bottom bar, and selecting one leaves every bottom bar
 item unselected. The pure decisions (`navLayoutFor`, `navItemsFor`, `isNavItemSelected`,
-`railInsetSides`, `bottomOverlayInsetSides`, `reservedBottomOverlayHeight`, the inset-side helpers
-and `shouldAttachTopBarNestedScroll`) are unit-tested in `NavScaffoldPolicyTest`;
-`SageNavScaffoldTest` drives the real composable with `runComposeUiTest` on the JVM.
+`railInsetSides`, `bottomBarInsetSides`, `bottomOverlayInsetSides`, `reservedBottomOverlayHeight` and `shouldAttachTopBarNestedScroll`) are unit-tested in `NavScaffoldPolicyTest`;
+`SageNavScaffoldTest` drives the real composable with `runComposeUiTest` on the JVM, and
+`ShellAreaTest` watches the bars frame by frame as they come and go.
 
 ## Module facts
 
@@ -106,4 +140,5 @@ and `shouldAttachTopBarNestedScroll`) are unit-tested in `NavScaffoldPolicyTest`
 - **Targets:** Android, JVM, JS
 - **SAGE/module dependencies:** `:common:list`, `:common:ui:composables`, `:common:ui:list-screens`
   (`api`)
-- **Tests:** `NavScaffoldPolicyTest` (pure decisions), `SageNavScaffoldTest` (Compose UI on the JVM)
+- **Tests:** `NavScaffoldPolicyTest` (pure decisions), `SageNavScaffoldTest` and
+  `ShellAreaTest` (Compose UI on the JVM)

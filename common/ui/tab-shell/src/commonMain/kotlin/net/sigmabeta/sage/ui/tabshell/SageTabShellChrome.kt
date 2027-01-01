@@ -29,6 +29,7 @@ internal const val SHELL_TOP_BAR_TAG = "sage-tab-shell-top-bar"
  *   otherwise Menu when [topBar] has a menu action, else nothing.
  * - [onBack] and [onMenu] run when those controls are tapped. [ShellTopBarOptions.onMenu] only
  *   decides whether Menu shows, because running it takes a navigator.
+ * - [contentKeepsClear] is [SageNavScaffold]'s: the shell lays out each of its screens itself.
  *
  * [LocalShellNavigator] is not provided here: when [topBar]'s `actions` or `titleContent` read it,
  * the caller provides one.
@@ -52,6 +53,7 @@ fun SageTabShellChrome(
     onSelect: (String) -> Unit = {},
     onBack: () -> Unit = {},
     onMenu: () -> Unit = {},
+    contentKeepsClear: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     SageNavScaffold(
@@ -74,6 +76,7 @@ fun SageTabShellChrome(
         topBarCollapse = topBarCollapse,
         snackbarHostState = snackbarHostState,
         bottomOverlay = bottomOverlay,
+        contentKeepsClear = contentKeepsClear,
         content = content,
     )
 }
