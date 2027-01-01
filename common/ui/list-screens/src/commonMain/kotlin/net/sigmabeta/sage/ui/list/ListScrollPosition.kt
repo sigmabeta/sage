@@ -40,7 +40,8 @@ internal class ListScrollPositionOwner {
  * A list waits until a layout shows the held place: loading rows, an error row or a short page may be
  * too few to scroll that far. While it waits it writes nothing, and it applies the place again each time
  * its rows change, so it gets there with the first rows that reach. A user scroll or a carried-out scroll
- * request ends the wait early.
+ * request ends the wait early. Once the wait has ended, the list writes whatever it shows: a refresh that
+ * swaps its content for a few loading rows then does write the clamped place.
  */
 @Stable
 class ListScrollPosition(

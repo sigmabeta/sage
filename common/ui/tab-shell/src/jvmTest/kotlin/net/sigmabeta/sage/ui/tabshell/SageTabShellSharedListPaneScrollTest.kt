@@ -174,6 +174,8 @@ class SageTabShellSharedListPaneScrollTest {
             mainClock.autoAdvance = false
             runOnIdle { harness.navigator!!.push(detail) }
             mainClock.advanceTimeByFrame()
+            onNodeWithTag("screen-root").assertExists("the leaving list is still composed")
+            onNodeWithTag("screen-detail").assertExists("the arriving list is composed")
             runOnIdle { harness.navigator!!.back() }
             settle()
             mainClock.autoAdvance = true

@@ -131,7 +131,9 @@ gives you the state and model types).
   outnumber the held index; until then nothing is written, and the place is applied again each time the
   rows change, before the first frame that shows them. Content that stays too short keeps the place
   held. A user scroll or a carried-out `ListScrollRequest` ends the wait early, and writing starts from
-  then. While a list waits, the held place wins over `staysAtBottom`, the
+  then. Once the wait has ended the list writes whatever it shows, so a refresh that swaps the content
+  for a few loading rows in the same list does write the clamped place; keep the content on screen while
+  it refreshes to avoid that. While a list waits, the held place wins over `staysAtBottom`, the
   prepend rule and pagination's anchor. A waiting `ListScrollRequest` still runs after the
   position is applied (`onlyIfHidden` with `focus` focuses a visible row without moving the list).
   Staggered grids ignore `scrollPosition`. Without a position everything behaves as before.
