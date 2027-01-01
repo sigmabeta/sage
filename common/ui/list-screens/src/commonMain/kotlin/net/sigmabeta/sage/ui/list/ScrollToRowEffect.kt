@@ -195,6 +195,7 @@ internal fun ScrollToRowEffect(
     layoutPasses: LayoutPassState,
     requestSignal: ScrollRequestSignal?,
     onHandled: (ListScrollRequest) -> Unit,
+    onCarriedOut: () -> Unit = {},
 ) {
     val providedHandled = LocalScrollRequestHandledId.current
     val ownedHandled = rememberSaveable(scrollState) { mutableStateOf<String?>(null) }
@@ -222,6 +223,7 @@ internal fun ScrollToRowEffect(
             requestSignal?.onMoved()
         }
         if (pending.focus) focusState.begin(pending.dataId)
+        onCarriedOut()
         markHandled(pending)
     }
 

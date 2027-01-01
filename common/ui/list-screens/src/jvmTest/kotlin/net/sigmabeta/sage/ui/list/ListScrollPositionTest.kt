@@ -22,12 +22,17 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toImmutableList
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.components.ErrorStateListModel
 import net.sigmabeta.sage.components.ListModel
+import net.sigmabeta.sage.components.LoadingItemListModel
+import net.sigmabeta.sage.components.LoadingType
 import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.list.ListScrollRequest
 import net.sigmabeta.sage.list.ListStateActual
@@ -120,7 +125,7 @@ class ListScrollPositionTest {
     }
 
     @Test
-    fun `a list clamps a holder index past its last row`() = runComposeUiTest {
+    fun `a list clamps a holder index past its last row without overwriting it`() = runComposeUiTest {
         val shortItems = (0L until 5L).map(::Row).toImmutableList()
         val position = ListScrollPosition(initialFirstVisibleItemIndex = 100)
         setContent {
@@ -138,7 +143,150 @@ class ListScrollPositionTest {
         waitForIdle()
 
         onNodeWithTag("row-4").assertIsDisplayed()
-        assertTrue(position.firstVisibleItemIndex <= 4)
+        assertEquals(100, position.firstVisibleItemIndex)
+    }
+
+    @Test
+    fun `loading rows keep the held place and the list goes there when enough rows arrive`() =
+        runComposeUiTest {
+            val position = ListScrollPosition(initialFirstVisibleItemIndex = 30)
+            val loading = (0 until 5).map { LoadingItemListModel(LoadingType.COVER, "load", it) }
+            var current: List<ListModel> by mutableStateOf(loading)
+            setContent {
+                Box(Modifier.width(400.dp).height(768.dp)) {
+                    ListScreen(
+                        state = ListStateActual(listItems = current.toImmutableList()),
+                        actionSink = NoSink,
+                        showDebug = false,
+                        sideMargin = 0.dp,
+                        modifier = Modifier.testTag("list"),
+                        scrollPosition = position,
+                    ) { model, _, _, modifier, _ -> Cell(model, modifier, clickable = false) }
+                }
+            }
+            waitForIdle()
+            assertEquals(30, position.firstVisibleItemIndex)
+
+            val full = (0L until 50L).map(::Row)
+            mainClock.autoAdvance = false
+            runOnIdle { current = full }
+            mainClock.advanceTimeByFrame()
+
+            assertTrue(exists(30), "row 30 is shown on the first frame with the full rows")
+            assertTrue(!exists(0), "row 0 was never shown")
+            mainClock.autoAdvance = true
+            waitForIdle()
+            assertEquals(30, position.firstVisibleItemIndex)
+        }
+
+    @Test
+    fun `an error row keeps the held place and the list goes there when enough rows arrive`() =
+        runComposeUiTest {
+            val position = ListScrollPosition(initialFirstVisibleItemIndex = 30)
+            val error = listOf<ListModel>(
+                ErrorStateListModel("load", "Could not load", IllegalStateException("failed")),
+            )
+            var current: List<ListModel> by mutableStateOf(error)
+            setContent {
+                Box(Modifier.width(400.dp).height(768.dp)) {
+                    ListScreen(
+                        state = ListStateActual(listItems = current.toImmutableList()),
+                        actionSink = NoSink,
+                        showDebug = false,
+                        sideMargin = 0.dp,
+                        modifier = Modifier.testTag("list"),
+                        scrollPosition = position,
+                    ) { model, _, _, modifier, _ -> Cell(model, modifier, clickable = false) }
+                }
+            }
+            waitForIdle()
+            assertEquals(30, position.firstVisibleItemIndex)
+
+            val full = (0L until 50L).map(::Row)
+            mainClock.autoAdvance = false
+            runOnIdle { current = full }
+            mainClock.advanceTimeByFrame()
+
+            assertTrue(exists(30), "row 30 is shown on the first frame with the full rows")
+            assertTrue(!exists(0), "row 0 was never shown")
+            mainClock.autoAdvance = true
+            waitForIdle()
+            assertEquals(30, position.firstVisibleItemIndex)
+        }
+
+    @Test
+    fun `a user scroll while waiting wins`() = runComposeUiTest {
+        val position = ListScrollPosition(initialFirstVisibleItemIndex = 30)
+        val shortPage = (0L until 20L).map(::Row)
+        var current: List<ListModel> by mutableStateOf(shortPage)
+        setContent {
+            Box(Modifier.width(400.dp).height(400.dp)) {
+                ListScreen(
+                    state = ListStateActual(listItems = current.toImmutableList()),
+                    actionSink = NoSink,
+                    showDebug = false,
+                    sideMargin = 0.dp,
+                    modifier = Modifier.testTag("list"),
+                    scrollPosition = position,
+                ) { model, _, _, modifier, _ -> Cell(model, modifier, clickable = true) }
+            }
+        }
+        waitForIdle()
+        assertEquals(30, position.firstVisibleItemIndex)
+
+        onNodeWithTag("list").performTouchInput { swipeDown() }
+        waitForIdle()
+        val scrolled = position.firstVisibleItemIndex
+        assertTrue(scrolled < 30, "the user scrolled to $scrolled")
+
+        val full = (0L until 50L).map(::Row)
+        runOnIdle { current = full }
+        waitForIdle()
+
+        assertEquals(scrolled, position.firstVisibleItemIndex, "the list did not jump to the held place")
+    }
+
+    @Test
+    fun `popping back during loading leaves the other list at its held place`() = runComposeUiTest {
+        val position = ListScrollPosition(initialFirstVisibleItemIndex = 30)
+        val loading = (0 until 5).map { LoadingItemListModel(LoadingType.COVER, "load", it) }
+            .toImmutableList()
+        var rootShown by mutableStateOf(true)
+        setContent {
+            Box(Modifier.width(400.dp).height(768.dp)) {
+                if (rootShown) {
+                    ListScreen(
+                        state = state,
+                        actionSink = NoSink,
+                        showDebug = false,
+                        sideMargin = 0.dp,
+                        modifier = Modifier.testTag("root-list"),
+                        scrollPosition = position,
+                    ) { model, _, _, modifier, _ -> Cell(model, modifier, false, "root") }
+                } else {
+                    ListScreen(
+                        state = ListStateActual(listItems = loading),
+                        actionSink = NoSink,
+                        showDebug = false,
+                        sideMargin = 0.dp,
+                        modifier = Modifier.testTag("detail-list"),
+                        scrollPosition = position,
+                    ) { model, _, _, modifier, _ -> Cell(model, modifier, false, "detail") }
+                }
+            }
+        }
+        waitForIdle()
+        assertTrue(existsTag("root-row-30"))
+        assertEquals(30, position.firstVisibleItemIndex)
+
+        runOnIdle { rootShown = false }
+        waitForIdle()
+        assertEquals(30, position.firstVisibleItemIndex, "the loading list kept the held place")
+
+        runOnIdle { rootShown = true }
+        waitForIdle()
+        assertTrue(existsTag("root-row-30"))
+        assertEquals(30, position.firstVisibleItemIndex)
     }
 
     @Test

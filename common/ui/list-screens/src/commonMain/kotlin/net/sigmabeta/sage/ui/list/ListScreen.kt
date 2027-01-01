@@ -46,11 +46,15 @@ fun ListScreen(
     state.title.title?.let { title -> LaunchedEffect(title) { actionSink.sendAction(SageAction.Resume) } }
     val scrollPositionOwner = rememberListScrollPositionOwner(scrollPosition)
     val listState = rememberListStateFor(scrollPosition)
+    val onScrollCarriedOut: () -> Unit = { scrollPosition.finishWaitingFor(scrollPositionOwner) }
     ListScrollPositionEffect(
-        scrollPosition,
-        scrollPositionOwner,
-        { listState.firstVisibleItemIndex },
-        { listState.firstVisibleItemScrollOffset },
+        position = scrollPosition,
+        owner = scrollPositionOwner,
+        itemCount = items.size,
+        index = { listState.firstVisibleItemIndex },
+        offset = { listState.firstVisibleItemScrollOffset },
+        requestScrollTo = { index, offset -> listState.requestScrollToItem(index, offset) },
+        isScrollInProgress = { listState.isScrollInProgress },
     )
     val scrollToRowState = remember(listState) { listState.asScrollToRowState() }
     val focusState = remember(listState) { RowFocusState() }
@@ -76,6 +80,7 @@ fun ListScreen(
         layoutPasses,
         requestSignal,
         onScrollRequestHandled,
+        onCarriedOut = onScrollCarriedOut,
     )
     val consumedInsets = rememberConsumedWindowInsets()
     val contentPadding = listContentPadding(consumedWindowInsets = consumedInsets.insets)

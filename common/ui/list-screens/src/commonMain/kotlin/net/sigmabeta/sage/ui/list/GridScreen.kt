@@ -56,6 +56,11 @@ fun GridScreen(
     val title = state.title
     val items = state.listItems
     val scrollPositionOwner = rememberListScrollPositionOwner(scrollPosition)
+    val onScrollCarriedOut: () -> Unit = {
+        if (scrollPositionOwner != null && scrollPosition != null) {
+            scrollPosition.finishWaiting(scrollPositionOwner)
+        }
+    }
 
     if (title.title != null) {
         LaunchedEffect(title.title) {
@@ -110,10 +115,13 @@ fun GridScreen(
 
         val staggeredState = rememberStaggeredGridStateFor(scrollPosition)
         ListScrollPositionEffect(
-            scrollPosition,
-            scrollPositionOwner,
-            { staggeredState.firstVisibleItemIndex },
-            { staggeredState.firstVisibleItemScrollOffset },
+            position = scrollPosition,
+            owner = scrollPositionOwner,
+            itemCount = unrolledItems.size,
+            index = { staggeredState.firstVisibleItemIndex },
+            offset = { staggeredState.firstVisibleItemScrollOffset },
+            requestScrollTo = { index, offset -> staggeredState.requestScrollToItem(index, offset) },
+            isScrollInProgress = { staggeredState.isScrollInProgress },
         )
         val scrollToRowState = remember(staggeredState) { staggeredState.asScrollToRowState() }
         val focusState = remember(staggeredState) { RowFocusState() }
@@ -132,6 +140,7 @@ fun GridScreen(
             layoutPasses,
             null,
             onScrollRequestHandled,
+            onCarriedOut = onScrollCarriedOut,
         )
 
         KeepEditTextDrafts(items, actionSink) {
@@ -176,10 +185,13 @@ fun GridScreen(
 
         val gridState = rememberGridStateFor(scrollPosition)
         ListScrollPositionEffect(
-            scrollPosition,
-            scrollPositionOwner,
-            { gridState.firstVisibleItemIndex },
-            { gridState.firstVisibleItemScrollOffset },
+            position = scrollPosition,
+            owner = scrollPositionOwner,
+            itemCount = unrolledItems.size,
+            index = { gridState.firstVisibleItemIndex },
+            offset = { gridState.firstVisibleItemScrollOffset },
+            requestScrollTo = { index, offset -> gridState.requestScrollToItem(index, offset) },
+            isScrollInProgress = { gridState.isScrollInProgress },
         )
         val scrollToRowState = remember(gridState) { gridState.asScrollToRowState() }
         val focusState = remember(gridState) { RowFocusState() }
@@ -209,6 +221,7 @@ fun GridScreen(
             layoutPasses,
             requestSignal,
             onScrollRequestHandled,
+            onCarriedOut = onScrollCarriedOut,
         )
 
         KeepEditTextDrafts(items, actionSink) {

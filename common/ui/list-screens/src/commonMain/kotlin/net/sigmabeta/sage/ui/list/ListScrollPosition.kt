@@ -8,12 +8,18 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+
+/** One composed list's claim on a [ListScrollPosition]. */
+internal class ListScrollPositionOwner {
+    internal var waiting: Boolean = true
+}
 
 /**
  * A list or grid position a caller owns and passes to a screen.
@@ -23,6 +29,10 @@ import androidx.compose.runtime.snapshotFlow
  * composed with it starts there on its first layout, ignoring the screen's own saved position, and
  * writes its position back as it scrolls. When two lists share one position, the one that enters
  * composition last owns it and the one before stops writing.
+ *
+ * A list with too few rows to reach the held place keeps it and does not write the clamped one, so
+ * loading, error or short first pages never overwrite it. It goes to the held place once enough rows
+ * arrive, or until a user scroll or carried-out request ends the wait.
  */
 @Stable
 class ListScrollPosition(
@@ -37,12 +47,19 @@ class ListScrollPosition(
     var firstVisibleItemScrollOffset: Int by mutableIntStateOf(initialFirstVisibleItemScrollOffset)
         private set
 
-    private var owner: Any? = null
+    private var owner: ListScrollPositionOwner? = null
 
-    internal fun claim(): Any = Any().also { owner = it }
+    internal fun claim(): ListScrollPositionOwner =
+        ListScrollPositionOwner().also { owner = it }
 
-    internal fun write(owner: Any, index: Int, offset: Int) {
-        if (this.owner !== owner) return
+    internal fun isOwner(owner: ListScrollPositionOwner): Boolean = this.owner === owner
+
+    internal fun finishWaiting(owner: ListScrollPositionOwner) {
+        owner.waiting = false
+    }
+
+    internal fun write(owner: ListScrollPositionOwner, index: Int, offset: Int) {
+        if (this.owner !== owner || owner.waiting) return
         firstVisibleItemIndex = index
         firstVisibleItemScrollOffset = offset
     }
@@ -50,7 +67,7 @@ class ListScrollPosition(
 
 /** Claims [position] for this composition, so a list that arrives last owns it. */
 @Composable
-internal fun rememberListScrollPositionOwner(position: ListScrollPosition?): Any? =
+internal fun rememberListScrollPositionOwner(position: ListScrollPosition?): ListScrollPositionOwner? =
     if (position == null) null else remember(position) { position.claim() }
 
 /** A list state starting at [position] when given, without restoring the screen's saved position. */
@@ -86,17 +103,38 @@ internal fun rememberStaggeredGridStateFor(position: ListScrollPosition?): LazyS
         }
     }
 
-/** Writes the list state's position to [position] while [owner] still owns it. */
+/**
+ * Applies [position]'s held place once [itemCount] rows reach it, watches for a user scroll that ends
+ * the wait, and writes the list's position to [position] while [owner] owns it.
+ */
 @Composable
 internal fun ListScrollPositionEffect(
     position: ListScrollPosition?,
-    owner: Any?,
+    owner: ListScrollPositionOwner?,
+    itemCount: Int,
     index: () -> Int,
     offset: () -> Int,
+    requestScrollTo: (Int, Int) -> Unit,
+    isScrollInProgress: () -> Boolean,
 ) {
     if (position == null || owner == null) return
+    SideEffect {
+        if (position.isOwner(owner) && owner.waiting && itemCount > position.firstVisibleItemIndex) {
+            requestScrollTo(position.firstVisibleItemIndex, position.firstVisibleItemScrollOffset)
+            position.finishWaiting(owner)
+        }
+    }
+    LaunchedEffect(position, owner) {
+        snapshotFlow { isScrollInProgress() }
+            .collect { if (it) position.finishWaiting(owner) }
+    }
     LaunchedEffect(position, owner) {
         snapshotFlow { index() to offset() }
             .collect { (first, scrollOffset) -> position.write(owner, first, scrollOffset) }
     }
+}
+
+/** Ends the wait for [owner] when both the position and its owner are present. */
+internal fun ListScrollPosition?.finishWaitingFor(owner: ListScrollPositionOwner?) {
+    if (this != null && owner != null) finishWaiting(owner)
 }
