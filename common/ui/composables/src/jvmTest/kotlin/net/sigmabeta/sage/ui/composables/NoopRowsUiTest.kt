@@ -19,7 +19,6 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.IconNameCaptionListModel
-import net.sigmabeta.sage.components.IconNameListModel
 import net.sigmabeta.sage.components.IconNameValueListModel
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.ImageNameListModel
@@ -58,9 +57,6 @@ class NoopRowsUiTest {
         },
         RowCase("name, caption, value", listOf("Name", "Caption", "Value")) { action, active ->
             NameCaptionValueListModel(1L, "Name", "Caption", "Value", action, active = active)
-        },
-        RowCase("icon, name", listOf("Name")) { action, active ->
-            IconNameListModel(1L, "Name", Icon.Play, action, active = active)
         },
         RowCase("icon, name, value", listOf("Name", "Value")) { action, active ->
             IconNameValueListModel(1L, "Name", RowGlyph.Registry(Icon.Play), action, "Value", active = active)

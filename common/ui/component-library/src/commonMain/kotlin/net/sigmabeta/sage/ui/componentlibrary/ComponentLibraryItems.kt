@@ -24,7 +24,6 @@ import net.sigmabeta.sage.components.GridImageListModel
 import net.sigmabeta.sage.components.HeroImageListModel
 import net.sigmabeta.sage.components.HorizontalScrollerListModel
 import net.sigmabeta.sage.components.IconNameCaptionListModel
-import net.sigmabeta.sage.components.IconNameListModel
 import net.sigmabeta.sage.components.IconNameValueListModel
 import net.sigmabeta.sage.components.ImageCardLabel
 import net.sigmabeta.sage.components.ImageCardListModel
@@ -287,7 +286,7 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
 
     add(SectionHeaderListModel("Icon / text rows"))
     add(IconNameCaptionListModel(id(2), content.title(1), content.caption(1), Icon.MusicNote, SageAction.Noop))
-    add(IconNameListModel(id(3), content.title(2), Icon.Tag, SageAction.Noop))
+    add(IconNameValueListModel(id(3), content.title(2), RowGlyph.Registry(Icon.Tag), SageAction.Noop))
     add(
         IconNameValueListModel(
             dataId = id(25),

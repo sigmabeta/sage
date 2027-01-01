@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.ui.composables
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
@@ -30,20 +32,19 @@ import net.sigmabeta.sage.ui.composables.utils.innerFocusPadding
  * (no ripple and no click semantics) while still exposing `active` as selected semantics. The row
  * merges its text and the value icon's content description into one accessibility node; the
  * leading glyph is decorative.
+ *
+ * Only a row with value text measures its own width, to cap that text, and such a row cannot be
+ * asked for its intrinsic size. The click target is outside that measurement, so a row keeps its
+ * focus when a value arrives.
  */
 @Composable
-@Suppress("LongMethod")
 fun IconNameValueListItem(
     model: IconNameValueListModel,
     actionSink: ActionSink,
     modifier: Modifier,
     padding: PaddingValues,
 ) {
-    val textColor = rowTextColor(model.active)
-    val valueColor = rowValueColor(model.active)
-    val fontWeight = rowFontWeight(model.active)
-
-    BoxWithConstraints(
+    Box(
         modifier = modifier.nameRowFrame(
             listItemName = "IconNameValueListItem",
             clickAction = model.clickAction,
@@ -52,65 +53,73 @@ fun IconNameValueListItem(
             padding = padding,
         ),
     ) {
-        val maxValueWidth = maxWidth * ROW_VALUE_MAX_WIDTH_FRACTION
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        val contentPadding = padding.innerFocusPadding()
+        if (model.value.isEmpty()) {
+            GlyphNameValue(model, contentPadding, maxValueWidth = Dp.Unspecified)
+        } else {
+            BoxWithConstraints {
+                GlyphNameValue(model, contentPadding, maxValueWidth = maxWidth * ROW_VALUE_MAX_WIDTH_FRACTION)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlyphNameValue(model: IconNameValueListModel, contentPadding: PaddingValues, maxValueWidth: Dp) {
+    val textColor = rowTextColor(model.active)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .wrapContentHeight()
+            .padding(contentPadding),
+    ) {
+        LeadingGlyph(
+            glyph = model.leading,
+            color = textColor,
+            active = model.active,
             modifier = Modifier
-                .fillMaxWidth()
-                .wrapContentHeight()
-                .padding(padding.innerFocusPadding()),
-        ) {
-            LeadingGlyph(
-                glyph = model.leading,
-                color = textColor,
-                active = model.active,
-                modifier = Modifier
-                    .align(Alignment.CenterVertically)
-                    .padding(start = 4.dp)
-                    .padding(vertical = ACTION_ICON_VERTICAL_PADDING),
-            )
+                .padding(start = 4.dp)
+                .padding(vertical = ACTION_ICON_VERTICAL_PADDING),
+        )
 
-            Spacer(modifier = Modifier.width(ACTION_ICON_LABEL_SPACING))
+        Spacer(modifier = Modifier.width(ACTION_ICON_LABEL_SPACING))
 
+        TintedText(
+            text = model.name,
+            style = MaterialTheme.typography.bodyMedium,
+            color = textColor,
+            fontWeight = rowFontWeight(model.active),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = ROW_TEXT_VERTICAL_PADDING),
+        )
+
+        if (model.value.isNotEmpty()) {
+            Spacer(modifier = Modifier.width(8.dp))
             TintedText(
-                text = model.name,
-                style = MaterialTheme.typography.bodyMedium,
-                color = textColor,
-                fontWeight = fontWeight,
+                text = model.value,
+                textAlign = TextAlign.End,
+                style = MaterialTheme.typography.labelLarge,
+                color = rowValueColor(model.active),
+                fontWeight = rowFontWeight(model.active),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .weight(1f)
-                    .align(Alignment.CenterVertically)
-                    .padding(vertical = ROW_TEXT_VERTICAL_PADDING),
+                    .widthIn(max = maxValueWidth)
+                    .padding(end = if (model.valueIcon == null) 4.dp else 0.dp),
             )
+        }
 
-            if (model.value.isNotEmpty()) {
-                Spacer(modifier = Modifier.width(8.dp))
-                TintedText(
-                    text = model.value,
-                    textAlign = TextAlign.End,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = valueColor,
-                    fontWeight = fontWeight,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .widthIn(max = maxValueWidth)
-                        .align(Alignment.CenterVertically)
-                        .padding(end = if (model.valueIcon == null) 4.dp else 0.dp),
-                )
-            }
-
-            model.valueIcon?.let { valueIcon ->
-                Spacer(modifier = Modifier.width(8.dp))
-                ValueIconView(
-                    valueIcon = valueIcon,
-                    modifier = Modifier
-                        .align(Alignment.CenterVertically)
-                        .padding(end = 4.dp),
-                )
-            }
+        model.valueIcon?.let { valueIcon ->
+            Spacer(modifier = Modifier.width(8.dp))
+            ValueIconView(
+                valueIcon = valueIcon,
+                modifier = Modifier.padding(end = 4.dp),
+            )
         }
     }
 }

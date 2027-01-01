@@ -18,13 +18,14 @@ import net.sigmabeta.sage.components.CheckableListModel
 import net.sigmabeta.sage.components.CtaListModel
 import net.sigmabeta.sage.components.DropdownSettingListModel
 import net.sigmabeta.sage.components.IconNameCaptionListModel
-import net.sigmabeta.sage.components.IconNameListModel
+import net.sigmabeta.sage.components.IconNameValueListModel
 import net.sigmabeta.sage.components.ImageNameCaptionListModel
 import net.sigmabeta.sage.components.ImageNameListModel
 import net.sigmabeta.sage.components.LabelRatingStarListModel
 import net.sigmabeta.sage.components.LabelValueListModel
 import net.sigmabeta.sage.components.NameCaptionListModel
 import net.sigmabeta.sage.components.NameCaptionValueListModel
+import net.sigmabeta.sage.components.RowGlyph
 import net.sigmabeta.sage.components.SearchHistoryListModel
 import net.sigmabeta.sage.components.SingleTextListModel
 import net.sigmabeta.sage.images.SourceInfo
@@ -61,11 +62,11 @@ private fun Showcase() {
         modifier = Modifier.background(color = MaterialTheme.colorScheme.background),
     ) {
         Column {
-            IconNameListItem(
-                model = IconNameListModel(
+            IconNameValueListItem(
+                model = IconNameValueListModel(
                     dataId = 2L,
                     name = "Nintendo Entertainment System",
-                    icon = Icon.Chip,
+                    leading = RowGlyph.Registry(Icon.Chip),
                     clickAction = SageAction.Noop,
                     active = false,
                 ),

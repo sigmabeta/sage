@@ -105,7 +105,7 @@ class VerbsTest {
             "CtaListModel" to { assertCtaDisplayed("Same") },
             "EmptyStateListModel" to { assertEmptyStateDisplayed("Same") },
             "GridImageListModel" to { assertGridImageItemDisplayed("Same") },
-            "IconNameListModel" to { assertIconNameItemDisplayed("Same") },
+            "IconNameValueListModel" to { assertIconNameItemDisplayed("Same") },
             "ImageCardListModel" to { assertImageCardItemDisplayed("Same") },
             "IconNameCaptionListModel" to { assertIconNameCaptionItemDisplayed("Same", "caption") },
             "NameCaptionListModel" to { assertNameCaptionItemDisplayed("Same", "caption") },
