@@ -109,8 +109,8 @@ gives you the state and model types).
   next measure, so it wins over a restored scroll position on the first layout. With `onlyIfHidden`
   it waits until the lazy layout has been measured with the current rows (a wrapper around the lazy
   container counts each measure after its child measured, even when the result is unchanged), then
-  decides on that layout, in an effect after it; loading rows replaced by content, or a row moved to a
-  new index, are therefore judged against where the rows really are. The callback fires once when the request is
+  decides on that finished layout at the start of the next frame, never inside the measure itself;
+  loading rows replaced by content, or a row moved to a new index, are therefore judged against where the rows really are. The callback fires once when the request is
   carried out or dropped and the caller must drop the request from its state there; until it does,
   the effect's saved handled id stops the request running again on recomposition or changed rows.
   That id is saved state, so it also survives restoration when the screen's state is kept by a
@@ -271,6 +271,7 @@ another way (for example a pushed screen) while the layout keeps showing only th
   `ScrollToCutOffRowTest` sends `onlyIfHidden` requests for rows cut off at either edge, under the
   bottom padding and taller than the viewport, in the list, grid and staggered grid, and checks that
   a focused one moves once, that a held position follows and that a page landing above leaves it there.
+  Each case also runs under `:testing:uitest-harness`, whose dispatcher resumes effects inside a measure.
   `ListScrollPositionTest` pins the caller-owned position: first-frame placement, writing on scroll,
   keeping the held place through loading rows, an error row, an empty list and a short page (in a list
   and a regular grid) and going there when enough rows arrive, asking for it once per change of rows, a

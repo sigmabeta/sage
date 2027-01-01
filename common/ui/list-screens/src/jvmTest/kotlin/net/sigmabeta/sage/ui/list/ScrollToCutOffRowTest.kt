@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toImmutableList
@@ -29,6 +31,10 @@ import net.sigmabeta.sage.list.ColumnType
 import net.sigmabeta.sage.list.ListScrollRequest
 import net.sigmabeta.sage.list.ListStateActual
 import net.sigmabeta.sage.list.PaginationType
+import net.sigmabeta.sage.logging.BluntHatchet
+import net.sigmabeta.sage.logging.Hatchet
+import net.sigmabeta.sage.testing.uitest.SageUiTest
+import net.sigmabeta.sage.testing.uitest.runSageUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -37,6 +43,9 @@ import kotlin.test.assertTrue
  * An `onlyIfHidden` request moves a row that the viewport cuts off by the shortest distance that shows it
  * whole. Rows are 40 px in a 768 px high window with 16 px of padding above the first and below the last,
  * at a density of one; a regular grid adds 8 px between its lines.
+ *
+ * Every case runs in both kinds of UI test. The second-generation one queues what a layout resumes, as an
+ * app's dispatcher does; `runSageUiTest` runs it at once, in the middle of the measure.
  */
 @OptIn(ExperimentalTestApi::class)
 class ScrollToCutOffRowTest {
@@ -55,7 +64,20 @@ class ScrollToCutOffRowTest {
         STAGGERED(ColumnType.Staggered(200, allowHorizScroller = false), cutOff = 36),
     }
 
-    private inner class Screen(val test: ComposeUiTest, val layout: Layout) {
+    /** Hosts a [Screen] in the shared harness. */
+    private class Scene(val test: ComposeUiTest) : SageUiTest(test) {
+        override val hatchet: Hatchet = BluntHatchet()
+        var content by mutableStateOf<@Composable () -> Unit>({})
+
+        @Composable
+        override fun Content() = content()
+    }
+
+    private inner class Screen(
+        val test: ComposeUiTest,
+        val layout: Layout,
+        private val setContent: (@Composable () -> Unit) -> Unit,
+    ) {
         var items by mutableStateOf<List<ListModel>>(rows(0, 100))
         var request by mutableStateOf<ListScrollRequest?>(null)
         var bottomInset by mutableStateOf(0.dp)
@@ -65,8 +87,11 @@ class ScrollToCutOffRowTest {
         val handled = mutableListOf<ListScrollRequest>()
 
         fun render() {
-            test.setContent {
-                CompositionLocalProvider(LocalListBottomInset provides bottomInset) {
+            setContent {
+                CompositionLocalProvider(
+                    LocalListBottomInset provides bottomInset,
+                    LocalDensity provides Density(1f),
+                ) {
                     Box(Modifier.width(400.dp).height(768.dp)) { Content() }
                 }
             }
@@ -158,7 +183,12 @@ class ScrollToCutOffRowTest {
     private fun forEachLayout(
         layouts: List<Layout> = Layout.entries,
         test: ComposeUiTest.(screen: Screen) -> Unit,
-    ) = layouts.forEach { layout -> runComposeUiTest { test(Screen(this, layout)) } }
+    ) = layouts.forEach { layout ->
+        runComposeUiTest { test(Screen(this, layout, ::setContent)) }
+        runSageUiTest(create = ::Scene) {
+            this.test.test(Screen(this.test, layout) { content = it })
+        }
+    }
 
     @Test
     fun `a row cut off at the bottom moves up until it is whole`() = forEachLayout { screen ->
@@ -216,6 +246,64 @@ class ScrollToCutOffRowTest {
         screen.send(8)
         assertEquals(CONTENT_START, screen.top(8), "${screen.layout}: and stays there")
     }
+
+    @Test
+    fun `a row cut off when the screen is first shown moves until it is whole`() = forEachLayout { screen ->
+        val cutOff = screen.layout.cutOff
+        screen.request = ListScrollRequest(dataId = cutOff, onlyIfHidden = true, focus = true)
+        screen.render()
+
+        assertEquals(CONTENT_END, screen.bottom(cutOff), "${screen.layout}")
+        onNodeWithTag("row-$cutOff").assertIsFocused()
+        assertEquals(1, screen.handled.size, "${screen.layout}: handled once")
+    }
+
+    @Test
+    fun `a row that arrives cut off moves until it is whole`() = forEachLayout { screen ->
+        val cutOff = screen.layout.cutOff
+        screen.items = rows(500, 5)
+        screen.request = ListScrollRequest(dataId = cutOff, onlyIfHidden = true, focus = true)
+        screen.render()
+        assertTrue(screen.handled.isEmpty(), "${screen.layout}: the row is not there yet")
+
+        runOnIdle { screen.items = rows(0, 100) }
+        waitForIdle()
+
+        assertEquals(CONTENT_END, screen.bottom(cutOff), "${screen.layout}")
+        onNodeWithTag("row-$cutOff").assertIsFocused()
+        assertEquals(1, screen.handled.size, "${screen.layout}: handled once")
+    }
+
+    @Test
+    fun `the last row moves until it is whole at the end of the content`() = forEachLayout { screen ->
+        screen.render()
+        val nearEnd = when (screen.layout) {
+            Layout.LIST -> 81
+            Layout.GRID -> 68
+            Layout.STAGGERED -> 62
+        }
+        onNodeWithTag(SCREEN).performScrollToIndex(nearEnd)
+        waitForIdle()
+        assertTrue(screen.bottom(99) > CONTENT_END, "${screen.layout}: the last row is cut off")
+
+        screen.send(99)
+
+        assertEquals(CONTENT_END, screen.bottom(99), "${screen.layout}")
+    }
+
+    @Test
+    fun `a held position shown with a cut-off row takes the place the request chose`() =
+        forEachLayout(listOf(Layout.LIST, Layout.GRID)) { screen ->
+            val position = ListScrollPosition(20, 10)
+            screen.position = position
+            val cutOff = if (screen.layout == Layout.LIST) 38L else 50L
+            screen.request = ListScrollRequest(dataId = cutOff, onlyIfHidden = true)
+            screen.render()
+
+            assertEquals(CONTENT_END, screen.bottom(cutOff), "${screen.layout}")
+            val first = position.firstVisibleItemIndex.toLong()
+            assertEquals(CONTENT_START - position.firstVisibleItemScrollOffset, screen.top(first))
+        }
 
     @Test
     fun `uneven columns of a staggered grid move together`() = forEachLayout(listOf(Layout.STAGGERED)) { screen ->

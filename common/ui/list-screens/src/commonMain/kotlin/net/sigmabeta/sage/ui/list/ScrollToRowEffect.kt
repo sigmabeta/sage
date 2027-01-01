@@ -59,7 +59,7 @@ internal interface ScrollToRowLazyState {
     /** Puts the row at [index] at the top of the viewport on the next measure. */
     fun requestScrollToItem(index: Int)
 
-    /** Scrolls by [distance] now, measuring if it has to: never call it while composing. */
+    /** Scrolls by [distance] now, measuring if it has to: never call it while composing or measuring. */
     fun scrollBy(distance: Int)
 }
 
@@ -273,7 +273,8 @@ private class TallRowNode(var contentHeight: Int) :
  *
  * A request without `onlyIfHidden` runs in a [SideEffect] before the next measure, so it wins over
  * a restored scroll position on the first layout. A request with `onlyIfHidden` waits until the
- * lazy layout has been measured with the current rows, then moves the list only as far as needed:
+ * lazy layout has been measured with the current rows, and for the frame after that, so that it
+ * never scrolls inside a measure. Then it moves the list only as far as needed:
  * not at all for a wholly visible row, by the shortest distance for one the viewport or its content
  * padding cuts off (see [shortestScroll]), and to the top for one out of view. It scrolls before it
  * asks for the focus, so Compose finds the focused row in view and does not scroll again. A request
@@ -334,29 +335,38 @@ internal fun ScrollToRowEffect(
 
     SideEffect {
         val pending = request ?: return@SideEffect
-        // `onlyIfHidden` needs a layout, and may scroll at once: the effect below does both.
+        // `onlyIfHidden` needs a finished layout, and may scroll at once: the effect below waits for one.
         if (pending.onlyIfHidden || pending.id == handledIdState.value) return@SideEffect
         val index = keys.indexOf(pending.dataId)
         if (index < 0) return@SideEffect
         carryOut(pending, index)
     }
 
+    fun outcomeOf(pending: ListScrollRequest): ScrollWaitOutcome = when {
+        pending.id == handledIdState.value -> ScrollWaitOutcome.DONE
+
+        scrollState.isScrollInProgress -> ScrollWaitOutcome.CANCELLED
+
+        pending.onlyIfHidden &&
+            layoutPasses.snapshotGeneration() > currentKeysGeneration &&
+            currentKeys.contains(pending.dataId) -> ScrollWaitOutcome.READY
+
+        else -> ScrollWaitOutcome.WAITING
+    }
+
     LaunchedEffect(scrollState, request) {
         val pending = request ?: return@LaunchedEffect
         if (pending.id == handledIdState.value) return@LaunchedEffect
-        val outcome = snapshotFlow {
-            when {
-                pending.id == handledIdState.value -> ScrollWaitOutcome.DONE
-
-                scrollState.isScrollInProgress -> ScrollWaitOutcome.CANCELLED
-
-                pending.onlyIfHidden &&
-                    layoutPasses.snapshotGeneration() > currentKeysGeneration &&
-                    currentKeys.contains(pending.dataId) -> ScrollWaitOutcome.READY
-
-                else -> ScrollWaitOutcome.WAITING
+        var outcome: ScrollWaitOutcome
+        do {
+            outcome = snapshotFlow { outcomeOf(pending) }.first { it != ScrollWaitOutcome.WAITING }
+            if (outcome == ScrollWaitOutcome.READY) {
+                // The measure that made it ready may still be running, when the dispatcher resumes this in
+                // place. A frame starts outside any measure, with that layout finished; look again there.
+                withFrameNanos { }
+                outcome = outcomeOf(pending)
             }
-        }.first { it != ScrollWaitOutcome.WAITING }
+        } while (outcome == ScrollWaitOutcome.WAITING)
         when (outcome) {
             ScrollWaitOutcome.CANCELLED -> markHandled(pending)
 
