@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.IntSize
 import kotlinx.collections.immutable.persistentListOf
 import net.sigmabeta.sage.appcomm.SageAction
 import kotlin.test.Test
@@ -144,6 +145,66 @@ class ImageCompareMenuKeysUiTest {
         press(Key.Escape)
         assertEquals(1, sent<SageAction.DeviceBack>().size)
         assertTrue(sent<SageAction.DeviceBack>().size == 1)
+    }
+
+    @Test
+    fun `arrow keys and Home and End move focus in an open menu and stop at the ends`() = runCompareTest {
+        windowSize = IntSize(411, 768)
+        pickers = persistentListOf(manyPagePicker(selectedId = "p1"))
+        open()
+        awaitShown()
+        openPickerByPointer("Page")
+        menu().assertExists()
+        settle()
+        ui.onNodeWithText("Page 1").assertIsFocused()
+        pressInMenu(Key.DirectionDown)
+        ui.onNodeWithText("Page 2").assertIsFocused()
+        pressInMenu(Key.DirectionUp)
+        ui.onNodeWithText("Page 1").assertIsFocused()
+        pressInMenu(Key.DirectionUp)
+        ui.onNodeWithText("Page 1").assertIsFocused()
+        pressInMenu(Key.MoveEnd)
+        ui.onNodeWithText("Page 22").assertIsFocused()
+        val menuBounds = menu().rootBounds()
+        val last = ui.onNodeWithText("Page 22").rootBounds()
+        assertTrue(
+            last.top >= menuBounds.top - 1f && last.bottom <= menuBounds.bottom + 1f,
+            "last option $last not within $menuBounds",
+        )
+        pressInMenu(Key.DirectionDown)
+        ui.onNodeWithText("Page 22").assertIsFocused()
+        pressInMenu(Key.MoveHome)
+        ui.onNodeWithText("Page 1").assertIsFocused()
+        val first = ui.onNodeWithText("Page 1").rootBounds()
+        assertTrue(
+            first.top >= menuBounds.top - 1f && first.bottom <= menuBounds.bottom + 1f,
+            "first option $first not within $menuBounds",
+        )
+        pressInMenu(Key.DirectionDown)
+        pressInMenu(Key.Enter)
+        menu().assertDoesNotExist()
+        assertEquals(listOf("p2"), sent<ImageCompareAction.PickerSelected>().map { it.optionId })
+    }
+
+    @Test
+    fun `menu navigation keys do not move or change the image behind`() = runCompareTest {
+        windowSize = IntSize(411, 768)
+        pickers = persistentListOf(manyPagePicker(selectedId = "p1"))
+        open()
+        awaitShown()
+        press(Key.Z)
+        val offsetBefore = offset
+        val scaleBefore = scale
+        openPickerByPointer("Page")
+        menu().assertExists()
+        settle()
+        for (key in listOf(Key.DirectionDown, Key.DirectionUp, Key.MoveHome, Key.MoveEnd)) {
+            pressInMenu(key)
+            assertEquals(offsetBefore, offset, "$key moved the image")
+            assertEquals(scaleBefore, scale, "$key zoomed the image")
+            assertCurrent("b")
+        }
+        menu().assertExists()
     }
 
     @Test

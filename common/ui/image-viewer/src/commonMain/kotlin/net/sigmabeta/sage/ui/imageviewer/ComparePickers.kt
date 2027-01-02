@@ -3,6 +3,8 @@ package net.sigmabeta.sage.ui.imageviewer
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -288,16 +290,17 @@ private fun PickerMenu(
         PickerMenuPositionProvider(controlsTop, pickerTop, horizontalMargin, verticalMargin)
     }
     val scrollState = rememberScrollState()
-    val initialFocus = remember { FocusRequester() }
+    val optionCount = picker.options.size
+    val focusRequesters = remember(picker.id, optionCount) { List(optionCount) { FocusRequester() } }
+    val bringIntoViews = remember(picker.id, optionCount) { List(optionCount) { BringIntoViewRequester() } }
     val initialIndex = remember(picker.id, picker.selectedId) {
         picker.options.indexOfFirst { it.id == picker.selectedId }.takeIf { it >= 0 } ?: 0
     }
     var chosenY by remember { mutableStateOf<Float?>(null) }
-    var focusedIndex by remember(picker.id) { mutableStateOf(initialIndex) }
     val padding = with(density) { 8.dp.toPx() }
     LaunchedEffect(picker.id) {
         withFrameNanos { }
-        initialFocus.requestFocus()
+        focusRequesters.getOrNull(initialIndex)?.requestFocus()
     }
     LaunchedEffect(chosenY) {
         val y = chosenY
@@ -311,10 +314,9 @@ private fun PickerMenu(
         maxMenuHeight = maxMenuHeight,
         provider = provider,
         scrollState = scrollState,
-        initialFocus = initialFocus,
+        focusRequesters = focusRequesters,
+        bringIntoViews = bringIntoViews,
         initialIndex = initialIndex,
-        focusedIndex = focusedIndex,
-        onFocus = { focusedIndex = it },
         spent = spent,
         onChosenY = { chosenY = it },
         onClose = onClose,
@@ -328,15 +330,26 @@ private fun PickerMenuSurface(
     maxMenuHeight: Dp,
     provider: DropdownMenuPopupPositionProvider,
     scrollState: ScrollState,
-    initialFocus: FocusRequester,
+    focusRequesters: List<FocusRequester>,
+    bringIntoViews: List<BringIntoViewRequester>,
     initialIndex: Int,
-    focusedIndex: Int,
-    onFocus: (Int) -> Unit,
     spent: SpentKeys,
     onChosenY: (Float) -> Unit,
     onClose: () -> Unit,
     onChoose: (ComparePickerOption) -> Unit,
 ) {
+    val focused = remember(picker.id) { mutableStateOf(initialIndex) }
+    val moveFocus: (Int) -> Unit = { target ->
+        if (picker.options.isNotEmpty()) {
+            val next = target.coerceIn(0, picker.options.lastIndex)
+            focused.value = next
+            focusRequesters.getOrNull(next)?.requestFocus()
+        }
+    }
+    LaunchedEffect(focused.value, picker.id) {
+        withFrameNanos { }
+        bringIntoViews.getOrNull(focused.value)?.bringIntoView()
+    }
     DropdownMenuPopup(
         expanded = true,
         onDismissRequest = onClose,
@@ -349,7 +362,16 @@ private fun PickerMenuSurface(
                 .widthIn(min = 112.dp, max = 320.dp)
                 .heightIn(max = maxMenuHeight)
                 .onPreviewKeyEvent { event ->
-                    handleMenuKey(event, spent, picker.options.getOrNull(focusedIndex), onChoose, onClose)
+                    handleMenuKey(
+                        event = event,
+                        spent = spent,
+                        focusedIndex = focused.value,
+                        optionCount = picker.options.size,
+                        focused = picker.options.getOrNull(focused.value),
+                        onMoveFocus = moveFocus,
+                        onChoose = onChoose,
+                        onClose = onClose,
+                    )
                 },
             shape = RoundedCornerShape(4.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -369,8 +391,9 @@ private fun PickerMenuSurface(
                         onChoose = { onChoose(option) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .onFocusChanged { if (it.isFocused) onFocus(index) }
-                            .then(if (index == initialIndex) Modifier.focusRequester(initialFocus) else Modifier)
+                            .onFocusChanged { if (it.isFocused) focused.value = index }
+                            .focusRequester(focusRequesters[index])
+                            .bringIntoViewRequester(bringIntoViews[index])
                             .then(
                                 if (isChosen) {
                                     Modifier.onGloballyPositioned { onChosenY(it.positionInParent().y) }
@@ -385,16 +408,42 @@ private fun PickerMenuSurface(
     }
 }
 
+private val MENU_MOVE_KEYS = setOf(
+    Key.DirectionUp,
+    Key.DirectionDown,
+    Key.DirectionLeft,
+    Key.DirectionRight,
+    Key.MoveHome,
+    Key.MoveEnd,
+)
+
+@Suppress("LongParameterList")
 private fun handleMenuKey(
     event: KeyEvent,
     spent: SpentKeys,
+    focusedIndex: Int,
+    optionCount: Int,
     focused: ComparePickerOption?,
+    onMoveFocus: (Int) -> Unit,
     onChoose: (ComparePickerOption) -> Unit,
     onClose: () -> Unit,
 ): Boolean {
     val isDown = event.type == KeyEventType.KeyDown
     val isChoose = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Spacebar
     if (spent.swallow(event.key, isDown)) return true
+    if (event.key in MENU_MOVE_KEYS) {
+        if (isDown && optionCount > 0) {
+            val target = when (event.key) {
+                Key.DirectionDown -> (focusedIndex + 1).coerceAtMost(optionCount - 1)
+                Key.DirectionUp -> (focusedIndex - 1).coerceAtLeast(0)
+                Key.MoveHome -> 0
+                Key.MoveEnd -> optionCount - 1
+                else -> focusedIndex
+            }
+            if (target != focusedIndex) onMoveFocus(target)
+        }
+        return true
+    }
     if (isChoose) {
         if (isDown && focused != null) {
             spent.spend(event.key)
