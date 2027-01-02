@@ -277,7 +277,9 @@ internal class CompareKeys(private val state: ImageCompareState) {
         val action = keyActions[event.key]
         if (picker != null) {
             val option = picker.optionAfter(if (event.isShiftPressed) -1 else 1)
-            if (isDown && option != null) actionSink.sendAction(ImageCompareAction.PickerSelected(picker.id, option.id))
+            if (isDown && option != null && state.currentItem != null) {
+                actionSink.sendAction(ImageCompareAction.PickerSelected(picker.id, option.id))
+            }
         } else if (action != null && isDown && !isRepeat) {
             actionSink.sendAction(action)
         }

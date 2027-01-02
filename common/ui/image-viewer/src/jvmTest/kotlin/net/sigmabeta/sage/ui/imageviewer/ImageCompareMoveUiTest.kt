@@ -227,14 +227,16 @@ class ImageCompareMoveUiTest {
 
     @Test
     fun `without items there is a bare ground and nothing to do, until they come`() = runCompareTest {
+        pickers = persistentListOf(sizePicker())
         open(emptyList())
         listOf("Before", "After", "Both").forEach { ui.onNodeWithText(it).assertIsNotEnabled() }
         listOf("Highlight", "Zoom", "Next", "Previous").forEach {
             ui.onNodeWithContentDescription(it).assertIsNotEnabled()
         }
+        ui.onNodeWithContentDescription("Size", substring = true).assertIsNotEnabled()
         tap()
         touch { swipeLeft() }
-        listOf(Key.Spacebar, Key.B, Key.Z, Key.Plus, Key.DirectionDown, Key.DirectionRight).forEach(::press)
+        listOf(Key.Spacebar, Key.B, Key.Z, Key.Plus, Key.DirectionDown, Key.DirectionRight, Key.D).forEach(::press)
         assertEquals(emptyList(), actions.toList())
         assertFalse(state.isImageShown)
 
@@ -242,6 +244,12 @@ class ImageCompareMoveUiTest {
         awaitColor(GREEN)
         assertCurrent("b")
         assertEquals(emptyList(), actions.toList())
+        press(Key.D)
+        assertEquals(
+            listOf("large"),
+            sent<ImageCompareAction.PickerSelected>().map { it.optionId },
+            "the picker's key works once there is an item",
+        )
     }
 
     @Test
