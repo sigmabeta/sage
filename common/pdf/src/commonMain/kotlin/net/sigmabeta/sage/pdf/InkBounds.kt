@@ -5,9 +5,11 @@ import kotlin.math.abs
 
 /** Around everything on the Page that could be music, in pixels, or null when there is nothing. */
 internal fun PageInk.bounds(): IntRect? {
-    val marks = marks()
+    val marks = marks(::isInk)
     val holes = punchHoles(marks)
-    val (specks, others) = marks.filter { it !in holes }.partition { isSpeck(it.box) }
+    val (specks, inked) = marks.filter { it !in holes }.partition { isSpeck(it.box) }
+    val faint = marks(FaintLines(this)::isFaint).filter { maxOf(it.box.width, it.box.height) >= pixels(LINE) }
+    val others = inked + faint
     val box = others.map { it.box }.reduceOrNull(IntRect::around) ?: return null
     // A dot belongs to what it is beside, such as a note or a word.
     val dots = specks.map { it.box }.filter { speck ->
@@ -18,6 +20,9 @@ internal fun PageInk.bounds(): IntRect? {
 
 private const val BESIDE = 24f
 
+/** In units: the least length of a faint line. Noise that hangs together by chance is shorter. */
+private const val LINE = 20f
+
 /** Less than this each way, in units, is a speck: smaller than the smallest digit of a page number. */
 private const val SPECK = 3f
 
@@ -26,16 +31,23 @@ private fun PageInk.isSpeck(box: IntRect) = maxOf(box.width, box.height) <= pixe
 /** Ink that hangs together, or nearly. */
 private class Mark(val box: IntRect, val inked: Int)
 
-/** Every mark on the Page. What is less than about [NEARLY] units apart is one mark, as the bits of a faint digit. */
-private fun PageInk.marks(): List<Mark> {
-    val cells = InkCells(this, cell = pixels(NEARLY))
+/**
+ * Every mark on the Page, of the pixels that [isMarked]. What is less than about [NEARLY] units apart is one mark, as
+ * the bits of a faint digit.
+ */
+private fun PageInk.marks(isMarked: (x: Int, y: Int) -> Boolean): List<Mark> {
+    val cells = InkCells(this, cell = pixels(NEARLY), isMarked)
     return cells.indices.mapNotNull { cells.takeMarkAt(it) }
 }
 
 private const val NEARLY = 3f
 
 /** The Page in square cells, each with its ink, to find what hangs together without looking at each pixel again. */
-private class InkCells(private val ink: PageInk, private val cell: Int) {
+private class InkCells(
+    private val ink: PageInk,
+    private val cell: Int,
+    private val isMarked: (x: Int, y: Int) -> Boolean,
+) {
     private val columns = (ink.width + cell - 1) / cell
     private val rows = (ink.height + cell - 1) / cell
     private val marks = Array(columns * rows) { markIn(it % columns, it / columns) }
@@ -51,7 +63,7 @@ private class InkCells(private val ink: PageInk, private val cell: Int) {
         var bottom = 0
         for (y in row * cell until minOf((row + 1) * cell, ink.height)) {
             for (x in column * cell until minOf((column + 1) * cell, ink.width)) {
-                if (!ink.isInk(x, y)) continue
+                if (!isMarked(x, y)) continue
                 inked++
                 left = minOf(left, x)
                 top = minOf(top, y)

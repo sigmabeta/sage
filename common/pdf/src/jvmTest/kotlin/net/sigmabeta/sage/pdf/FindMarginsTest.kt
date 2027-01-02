@@ -10,12 +10,15 @@ import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDPageContentStream
 import org.apache.pdfbox.pdmodel.common.PDRectangle
 import org.apache.pdfbox.pdmodel.graphics.image.CCITTFactory
+import org.apache.pdfbox.pdmodel.graphics.image.JPEGFactory
 import java.awt.Color
 import java.awt.Font
+import java.awt.Graphics2D
 import java.awt.geom.Rectangle2D
 import java.awt.image.BufferedImage
 import java.io.File
 import java.io.IOException
+import java.util.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -106,6 +109,46 @@ class FindMarginsTest {
                 assertNear(PageMargins(70 / 612f, 90 / 792f, 72 / 612f, 42 / 792f), it.findMargins())
             }
         }
+    }
+
+    /** A 300 dpi JPEG of a staff on grey paper, as noisy as a cheap scanner's, with [extra] on it. */
+    private fun noisyPdf(extra: Graphics2D.() -> Unit = {}): File = File.createTempFile("scan", ".pdf").apply {
+        deleteOnExit()
+        val dots = 300 / 72.0
+        val image = BufferedImage((612 * dots).toInt(), (792 * dots).toInt(), BufferedImage.TYPE_BYTE_GRAY)
+        image.createGraphics().apply {
+            color = Color(215, 215, 215)
+            fillRect(0, 0, image.width, image.height)
+            scale(dots, dots)
+            color = Color(40, 40, 40)
+            repeat(5) { fill(Rectangle2D.Double(70.0, 90.0 + it * 6, 470.0, 0.5)) }
+            extra()
+            dispose()
+        }
+        val random = Random(1L)
+        val levels = image.raster.getSamples(0, 0, image.width, image.height, 0, null as IntArray?)
+        for (i in levels.indices) levels[i] = (levels[i] + random.nextGaussian() * 10).toInt().coerceIn(0, 255)
+        image.raster.setSamples(0, 0, image.width, image.height, 0, levels)
+        PDDocument().use { document ->
+            val page = PDPage(PDRectangle(612f, 792f))
+            document.addPage(page)
+            PDPageContentStream(document, page).use {
+                it.drawImage(JPEGFactory.createFromImage(document, image, 0.6f), 0f, 0f, 612f, 792f)
+            }
+            document.save(this)
+        }
+    }
+
+    @Test
+    fun `a noisy scan is trimmed and a pencilled line on it is seen`() = runTest {
+        val staff = PageMargins(70 / 612f, 90 / 792f, 72 / 612f, 677 / 792f)
+        open(noisyPdf()).use { assertEquals(staff.left, it.findMargins().left, 0.025f) }
+
+        val marked = noisyPdf {
+            color = Color(108, 108, 108)
+            fill(Rectangle2D.Double(200.0, 749.8, 60.0, 0.4))
+        }
+        open(marked).use { assertNear(staff.copy(bottom = 42 / 792f), it.findMargins()) }
     }
 
     @Test

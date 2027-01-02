@@ -16,7 +16,9 @@ import java.awt.Color
 import java.awt.Font
 import java.awt.Graphics2D
 import java.awt.Polygon
+import java.awt.geom.Line2D
 import java.util.Random
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -325,6 +327,52 @@ class MarginsOfPageTest {
             fillOval(302, TOP - 63, 8, 6)
         }
         assertTrimmedTo(typeset(high), top = TOP - 63)
+    }
+
+    /** A line of 0.4 points, half as dark as ink is, half on one row of pixels and half on the next: 10% on each. */
+    private fun Graphics2D.pencil(x1: Double, y1: Double, x2: Double, y2: Double) {
+        color = Color(0, 0, 0, 128)
+        stroke = BasicStroke(0.4f)
+        draw(Line2D.Double(x1, y1, x2, y2))
+    }
+
+    @Test
+    fun `faint thin lines beyond the music count`() {
+        val marks = mapOf<String, Graphics2D.() -> Unit>(
+            "a level line" to { pencil(200.0, 750.0, 260.0, 750.0) },
+            "a hairpin" to {
+                pencil(200.0, 746.0, 260.0, 742.0)
+                pencil(200.0, 746.0, 260.0, 750.0)
+            },
+            "a slash" to { pencil(200.0, 720.0, 230.0, 750.0) },
+        )
+        for ((name, mark) in marks) {
+            val marked: Graphics2D.() -> Unit = {
+                score()
+                mark()
+            }
+            assertTrimmedTo(typeset(marked), bottom = 750, what = name)
+            for (paper in listOf(Color.WHITE, grey, yellow)) {
+                assertTrimmedTo(scan(paper, draw = marked), bottom = 750, what = "$name on $paper")
+            }
+        }
+    }
+
+    @Test
+    fun `noise and shadows do not count`() {
+        for (noise in listOf(1, 3, 5)) {
+            assertTrimmedTo(scan(grey, noise = noise), what = "noise of $noise")
+        }
+        assertTrimmedTo(scan(grey, shade = 60), what = "shaded")
+        val creased: Graphics2D.() -> Unit = {
+            // A wide, soft shadow down the Page, as of a fold.
+            for (x in 0 until 40) {
+                color = Color(0, 0, 0, 14 - abs(x - 20) * 14 / 20)
+                fillRect(20 + x, 0, 1, HEIGHT)
+            }
+            score()
+        }
+        assertTrimmedTo(scan(grey, draw = creased), what = "a soft shadow")
     }
 
     @Test

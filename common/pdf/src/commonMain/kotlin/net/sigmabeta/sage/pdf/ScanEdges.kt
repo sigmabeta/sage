@@ -137,8 +137,14 @@ private class PageSide(
         for (line in band) {
             val usual = depths[line - band.first]
             // One pixel more: where the dark fades out.
-            val end = (if (runs[line] <= usual + ink.pixels(SLACK)) runs[line] else usual) + 1
-            for (depth in 0 until minOf(end, depth)) at(line, depth).let { (x, y) -> ink.clear(x, y) }
+            clear(line, end = (if (runs[line] <= usual + ink.pixels(SLACK)) runs[line] else usual) + 1)
+        }
+    }
+
+    /** Clears [line] up to [end], and what fades past that: it would be a faint line along the whole band. */
+    private fun clear(line: Int, end: Int) {
+        for (depth in 0 until minOf(end + ink.pixels(FADE), depth)) {
+            if (depth < end || !isInk(line, depth)) at(line, depth).let { (x, y) -> ink.clear(x, y) }
         }
     }
 
@@ -148,6 +154,9 @@ private class PageSide(
 
         /** In units: the least length of a band. */
         const val SHORTEST = 63f
+
+        /** In units: how far a band's fading goes past its ink. */
+        const val FADE = 3f
 
         /** In units: how far along the band its usual depth is taken from. More than a large digit is high. */
         const val NEAR = 40f

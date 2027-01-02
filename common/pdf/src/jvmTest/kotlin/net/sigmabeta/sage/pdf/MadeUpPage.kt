@@ -26,12 +26,17 @@ internal object MadeUpPage {
     /** [draw] on [paper]. */
     fun onPaper(paper: Color, draw: Graphics2D.() -> Unit = { score() }): IntArray = page(paper, draw)
 
-    /** A scan of [draw]: [paper] that gets darker by [shade] levels to the right, with noise. */
-    fun scan(paper: Color, shade: Int = 25, draw: Graphics2D.() -> Unit = { score() }): IntArray {
+    /** A scan of [draw]: [paper] that gets darker by [shade] levels to the right, with [noise] levels of noise. */
+    fun scan(
+        paper: Color,
+        shade: Int = 25,
+        noise: Int = 3,
+        draw: Graphics2D.() -> Unit = { score() },
+    ): IntArray {
         val random = Random(1L)
         return page(paper, draw).also { argb ->
             for (i in argb.indices) {
-                val change = (random.nextGaussian() * 3 - shade * (i % WIDTH) / WIDTH.toFloat()).roundToInt()
+                val change = (random.nextGaussian() * noise - shade * (i % WIDTH) / WIDTH.toFloat()).roundToInt()
                 val colour = Color(argb[i])
                 fun level(of: Int) = (of + change).coerceIn(0, 255)
                 argb[i] = Color(level(colour.red), level(colour.green), level(colour.blue)).rgb
