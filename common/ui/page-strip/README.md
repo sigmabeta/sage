@@ -309,13 +309,16 @@ PageStrip(state, decoder, onTap, trim = margins?.let { MarginTrim.Known(it) } ?:
   time. What was found is kept with the strip's state of that document, and `onMarginsFound` is called once.
 - `Known` trims from the first frame, a document's placeholder too, and looks for nothing. `pageAspectHint` is always
   of the whole Page. Keep margins by file, Page range and version: for another file they could cut music.
+  `PageMargins` throws when it is made of numbers that aren't margins (negative, or leaving nothing), so check what
+  comes out of a store first, and use `Find` if it is wrong.
 - **When the trim arrives**, it waits until no finger is down, nothing moves the strip, its size is still and it isn't
   zoomed. The Focused page then stays focused and where it is on screen, or on its Page while paging. It is one step,
   not an animation. The tiles are the same with and without a trim, so the Page is never blank on the way.
 - **Turned `Off` while open**, the whole Pages are back once the strip is at rest, zoomed too: then the spot in the
   middle of the viewport stays there, at the same zoom. Turning it on again while zoomed waits for the fitted size.
 - The margins belong to the document under its wrappers (`DocumentRegionDecoder.original`), so a change of paper keeps
-  them.
+  them. A document that is opened again has another `original`: a `PageStrip` with `Find` then shows whole Pages and
+  looks again, so pass what was found as `Known`. A `DocumentStrip` goes by the document's key and config instead.
 - A trimmed Page has another aspect, and `isWide`, `fullyVisibleCount` and all else here go by that.
 
 ## Coordinates

@@ -89,13 +89,17 @@ margins ahead of time.
   for a Page the size of US Letter, and scale with the Page.
 - **What is left out:** specks up to 3 points that are more than 24 points from anything else; a solid dark band or
   wedge along a side, as scanners leave, up to 60 points deep and at least 63 long; and two or more punch holes,
-  solid, round, alike, and in line near a side.
-- **What is kept, when in doubt:** anything else, a page number or a lone note included. A dark edge stays if
-  something is printed on it or if staff lines run into it, and then it limits that side.
+  round, alike, in line near a side, and with nothing on them.
+- **What is kept, when in doubt:** anything else, a page number or a lone note included. A dark edge stays if anything
+  is printed on it, if it is only mid-grey, or if staff lines run into it, and then it limits that side. What sticks
+  out of it, as a digit that touches it, stays too. So does a number in a filled circle.
+- **Faint lines.** A line too faint for its single pixels to be told from noise counts when it is at least 20 points
+  long and stands out from the paper around it, as a pencilled hairpin in a pale scan does.
 - **Cost.** Each Page is rendered once, at about a pixel per point, one at a time, and dropped. On a fast desktop a
   typeset chart of 2 Pages took 130 ms the first time and 11 to 14 ms after that, and a 500-Page book of 300 dpi scans
-  46 s, 93 ms a Page, nearly all of it PDFBox decoding the scans. It stops early once a Page leaves nothing to trim.
-  PDFBox keeps decoded scans until memory is short, whoever renders them.
+  46 s, 93 ms a Page, nearly all of it PDFBox decoding the scans. The look for faint lines, added since, takes about 5
+  ms more a Page. It stops early once a Page leaves nothing to trim. PDFBox keeps decoded scans until memory is short,
+  whoever renders them.
 - A render of a Page holds the document's lock, so a tile asked for meanwhile waits for one Page at most. Pass
   `eachPage` to wait before each, as the strips do.
 - It looks at `DocumentRegionDecoder.original`, past a wrapper that recolours. A wrapper made with `by inner` has that
@@ -107,8 +111,12 @@ Known limits:
   tune of a book with its `pageRange`.
 - A dark line that doesn't touch the side, a hole that is only an outline, a hole by itself, a stain, and a scan
   darker than a light grey limit the trim.
-- Ink less than an eighth darker than its paper isn't seen. So a page number, or a note, that is this faint is cut if it
-  is further out than all else in the document.
+- Faint marks that aren't long lines are only seen where a pixel, which is a point of the Page, is an eighth darker
+  than its paper. A pencilled digit in hairline strokes may not be, nor a long line that darkens its paper by less
+  than about a twelfth over two points, or by less than a noisy scan's noise. They are cut if they are further out
+  than all else in the document.
+- Print that is within an eighth of the full range from black to paper of the dark band or disc it is on isn't seen
+  either.
 - A mark up to 3 points that is alone in the margin, such as a dot or a full stop, is taken for dirt.
 - A Page that couldn't be read when it was looked at, but can be later, may be cut.
 
