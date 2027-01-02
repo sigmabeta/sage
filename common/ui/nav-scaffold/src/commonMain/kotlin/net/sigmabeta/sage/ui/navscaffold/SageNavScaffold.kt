@@ -89,7 +89,8 @@ internal val RAIL_LABEL_HORIZONTAL_PADDING = 3.dp
  *   [LocalListSideInsets] and consumes what the bars cover of the navigation bar and the start edge. Without a
  *   bottom bar the content stays edge to edge and list screens pad the navigation bar themselves. With
  *   [contentKeepsClear] false, [content] gets the whole window, and must call [ShellScreenArea] itself around
- *   each screen it shows. Something in it can go under the bars with [underShellBars].
+ *   each screen it shows. Content that no system bar may cover either, such as a page, pads those with
+ *   [clearOfSystemBars].
  * - The bottom overlay runs over the content, aligned bottom-centre, and
  *   padded `safeDrawing` horizontally plus the bottom edge. Because that padding is
  *   consumption-aware it adds nothing under a visible bottom bar or an open keyboard, and clears

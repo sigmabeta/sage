@@ -21,8 +21,8 @@ import kotlin.test.assertTrue
 
 /**
  * A press held while the viewport resizes, in a wide viewport: telephoto owns the press, so the
- * strip leaves the resize to it until the press ends, and then puts the Focused page where the
- * resize rule ([resize]) says from where the strip was before the resize.
+ * strip settles at the new size only once the press ends, with the Focused page where the resize rule
+ * ([resize]) says from where the strip was before the resize.
  */
 @OptIn(ExperimentalTestApi::class)
 class StripPressResizeUiTest {

@@ -121,8 +121,8 @@ object SettingsScreen : Screen, ShellChromeScreen {
 - The bars slide in and out as the effective chrome changes. Each screen is laid out beside the bars of its
   own chrome (`ShellScreenArea`), so a screen sliding in or out keeps its size meanwhile. On a shared-pane
   swap nothing slides, so the arriving screen starts at the bars as they are and goes along with them: the
-  list pane doesn't jump when the two screens' chrome differs. Put a page that
-  must not move with the bars under them, with `Modifier.underShellBars()`.
+  list pane doesn't jump when the two screens' chrome differs. A screen that is leaving, or is in another tab than
+  the one shown, keeps its place whatever the bars do next, also when it changes its own chrome.
 - The chrome controller behind the requests is internal; screens use `ShellChromeScreen` and the two
   request composables.
 
