@@ -30,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -230,14 +231,18 @@ private fun handlePickerKey(
     onOpen: (Boolean) -> Unit,
 ): Boolean {
     val isDown = event.type == KeyEventType.KeyDown
-    if (spent.swallow(event.key, isDown)) return true
     val isOpenKey = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Spacebar
-    if (!enabled || !isOpenKey) return false
-    if (isDown && !isOpen) {
-        spent.spend(event.key)
-        onOpen(true)
+    return when {
+        spent.swallow(event.key, isDown) -> true
+        !enabled || !isOpenKey -> false
+        else -> {
+            if (isDown && !isOpen) {
+                spent.spend(event.key)
+                onOpen(true)
+            }
+            true
+        }
     }
-    return true
 }
 
 @Composable
@@ -377,33 +382,54 @@ private fun PickerMenuSurface(
             color = MaterialTheme.colorScheme.surfaceContainer,
             shadowElevation = 8.dp,
         ) {
-            Column(
+            PickerMenuColumn(
+                picker = picker,
+                scrollState = scrollState,
+                focused = focused,
+                focusRequesters = focusRequesters,
+                bringIntoViews = bringIntoViews,
+                onChosenY = onChosenY,
+                onChoose = onChoose,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PickerMenuColumn(
+    picker: ComparePicker,
+    scrollState: ScrollState,
+    focused: MutableState<Int>,
+    focusRequesters: List<FocusRequester>,
+    bringIntoViews: List<BringIntoViewRequester>,
+    onChosenY: (Float) -> Unit,
+    onChoose: (ComparePickerOption) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .verticalScroll(scrollState)
+            .padding(vertical = 8.dp)
+            .selectableGroup(),
+    ) {
+        picker.options.forEachIndexed { index, option ->
+            val isChosen = option.id == picker.selectedId
+            PickerOptionRow(
+                option = option,
+                isChosen = isChosen,
+                onChoose = { onChoose(option) },
                 modifier = Modifier
-                    .verticalScroll(scrollState)
-                    .padding(vertical = 8.dp)
-                    .selectableGroup(),
-            ) {
-                picker.options.forEachIndexed { index, option ->
-                    val isChosen = option.id == picker.selectedId
-                    PickerOptionRow(
-                        option = option,
-                        isChosen = isChosen,
-                        onChoose = { onChoose(option) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { if (it.isFocused) focused.value = index }
-                            .focusRequester(focusRequesters[index])
-                            .bringIntoViewRequester(bringIntoViews[index])
-                            .then(
-                                if (isChosen) {
-                                    Modifier.onGloballyPositioned { onChosenY(it.positionInParent().y) }
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                    )
-                }
-            }
+                    .fillMaxWidth()
+                    .onFocusChanged { if (it.isFocused) focused.value = index }
+                    .focusRequester(focusRequesters[index])
+                    .bringIntoViewRequester(bringIntoViews[index])
+                    .then(
+                        if (isChosen) {
+                            Modifier.onGloballyPositioned { onChosenY(it.positionInParent().y) }
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
         }
     }
 }
@@ -430,34 +456,38 @@ private fun handleMenuKey(
 ): Boolean {
     val isDown = event.type == KeyEventType.KeyDown
     val isChoose = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Spacebar
-    if (spent.swallow(event.key, isDown)) return true
-    if (event.key in MENU_MOVE_KEYS) {
-        if (isDown && optionCount > 0) {
-            val target = when (event.key) {
-                Key.DirectionDown -> (focusedIndex + 1).coerceAtMost(optionCount - 1)
-                Key.DirectionUp -> (focusedIndex - 1).coerceAtLeast(0)
-                Key.MoveHome -> 0
-                Key.MoveEnd -> optionCount - 1
-                else -> focusedIndex
-            }
-            if (target != focusedIndex) onMoveFocus(target)
-        }
-        return true
-    }
-    if (isChoose) {
-        if (isDown && focused != null) {
-            spent.spend(event.key)
-            onChoose(focused)
-        }
-        return true
-    }
     val isBack = event.key == Key.Escape || event.key == Key.Back
-    if (!isBack) return false
-    if (isDown) {
-        spent.spend(event.key)
-        onClose()
+    return when {
+        spent.swallow(event.key, isDown) -> true
+        event.key in MENU_MOVE_KEYS -> {
+            if (isDown && optionCount > 0) {
+                val target = when (event.key) {
+                    Key.DirectionDown -> (focusedIndex + 1).coerceAtMost(optionCount - 1)
+                    Key.DirectionUp -> (focusedIndex - 1).coerceAtLeast(0)
+                    Key.MoveHome -> 0
+                    Key.MoveEnd -> optionCount - 1
+                    else -> focusedIndex
+                }
+                if (target != focusedIndex) onMoveFocus(target)
+            }
+            true
+        }
+        isChoose -> {
+            if (isDown && focused != null) {
+                spent.spend(event.key)
+                onChoose(focused)
+            }
+            true
+        }
+        isBack -> {
+            if (isDown) {
+                spent.spend(event.key)
+                onClose()
+            }
+            true
+        }
+        else -> false
     }
-    return true
 }
 
 private class PickerMenuPositionProvider(

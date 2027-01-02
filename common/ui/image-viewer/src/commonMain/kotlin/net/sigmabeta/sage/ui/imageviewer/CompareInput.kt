@@ -213,15 +213,21 @@ internal class CompareKeys(private val state: ImageCompareState) {
 
     fun onKey(event: KeyEvent): Boolean {
         val isDown = event.type == KeyEventType.KeyDown
-        if (menu.spent.swallow(event.key, isDown)) return true
         val isBack = event.key == Key.Escape || event.key == Key.Back
-        if (isBack && menu.isOpen) {
-            if (isDown) {
-                menu.spent.spend(event.key)
-                menu.dismiss()
+        return when {
+            menu.spent.swallow(event.key, isDown) -> true
+            isBack && menu.isOpen -> {
+                if (isDown) {
+                    menu.spent.spend(event.key)
+                    menu.dismiss()
+                }
+                true
             }
-            return true
+            else -> onOtherKey(event, isDown)
         }
+    }
+
+    private fun onOtherKey(event: KeyEvent, isDown: Boolean): Boolean {
         val isRepeat = isDown && held == event.key
         held = event.key.takeIf { isDown }
         val meaning = compareKeyMeaning(
