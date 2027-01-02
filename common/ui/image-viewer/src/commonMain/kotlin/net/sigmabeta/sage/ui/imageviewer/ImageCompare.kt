@@ -91,10 +91,10 @@ fun ImageCompare(
     topBarActions: @Composable RowScope.() -> Unit = {},
 ) {
     DriveState(state, items, actionSink)
-    HoldFullscreen(fullscreen, asksAtOnce = true, actionSink)
+    val menuState = remember { CompareMenuState() }
+    HoldFullscreen(fullscreen, asksAtOnce = true, actionSink, menuState::dismissIfOpen)
 
     val focus = remember { FocusRequester() }
-    val menuState = remember { CompareMenuState() }
     val onClose = {
         // First, so that the browser ending it can't count as a second Back.
         fullscreen.exit()

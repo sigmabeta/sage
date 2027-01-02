@@ -7,4 +7,7 @@ internal class CompareMenuState {
 
     /** Keys whose current press a menu has spent, and that nothing may act on until they are released. */
     val spent = SpentKeys()
+
+    /** Closes the menu if one is open, and says whether it did. */
+    fun dismissIfOpen(): Boolean = isOpen.also { if (it) dismiss() }
 }

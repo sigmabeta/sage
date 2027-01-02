@@ -46,12 +46,23 @@ internal fun KeepFocus(focus: FocusRequester, hasFocus: Boolean, whatGoes: List<
     }
 }
 
-/** Keeps [fullscreen] while composed, and sends Back when the reader leaves it by other means than the app's. */
+/**
+ * Keeps [fullscreen] while composed, and sends Back when the reader leaves it by other means than the app's.
+ * [onLeft] may take the leave first, such as closing an open menu; when it returns true no Back is sent.
+ */
 @Composable
-internal fun HoldFullscreen(fullscreen: Fullscreen, asksAtOnce: Boolean, actionSink: ActionSink) {
+internal fun HoldFullscreen(
+    fullscreen: Fullscreen,
+    asksAtOnce: Boolean,
+    actionSink: ActionSink,
+    onLeft: (() -> Boolean)? = null,
+) {
     val sink by rememberUpdatedState(actionSink)
+    val takeLeft by rememberUpdatedState(onLeft)
     DisposableEffect(fullscreen) {
-        val release = fullscreen.hold(onLeft = { sink.sendAction(SageAction.DeviceBack) })
+        val release = fullscreen.hold(onLeft = {
+            if (takeLeft?.invoke() != true) sink.sendAction(SageAction.DeviceBack)
+        })
         // Android allows it at any time. A browser has normally been asked in the touch that opened the viewer.
         if (asksAtOnce) fullscreen.request()
         onDispose(release)

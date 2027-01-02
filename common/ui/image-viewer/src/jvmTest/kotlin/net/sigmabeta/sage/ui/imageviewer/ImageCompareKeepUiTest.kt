@@ -68,6 +68,19 @@ class ImageCompareKeepUiTest {
     }
 
     @Test
+    fun `leaving fullscreen with a menu open closes only the menu`() = runCompareTest {
+        pickers = persistentListOf(pagePicker())
+        open()
+        awaitShown()
+        openPickerByPointer("Page")
+        menu().assertExists()
+        ui.runOnIdle { host.leave() }
+        settle()
+        menu().assertDoesNotExist()
+        assertEquals(emptyList(), sent<SageAction.DeviceBack>())
+    }
+
+    @Test
     fun `back changes nothing that was chosen`() = runCompareTest {
         open()
         choose()
