@@ -1,7 +1,16 @@
 package net.sigmabeta.sage.ui.pagestrip
 
+import net.sigmabeta.sage.ui.keyboardfocus.PedalKey
+
 /** Which way a Turn goes along the strip. */
 enum class TurnDirection { FORWARD, BACKWARD }
+
+/** The way a pedal key Turns. */
+val PedalKey.turnDirection: TurnDirection
+    get() = when (this) {
+        PedalKey.FORWARD -> TurnDirection.FORWARD
+        PedalKey.BACK -> TurnDirection.BACKWARD
+    }
 
 /**
  * Where the strip sits and which Page is the Focused page.

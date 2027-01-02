@@ -16,7 +16,7 @@ inside telephoto's `zoomable`, the same on Android and desktop.
 | `DocumentStripLayout.kt` | `data class DocumentStripLayout(documents, viewportWidth, viewportHeight, zoom = 1f, gap = 0f)`: the geometry of several documents (Sheets) in one strip, with a gap between them. `StripDocumentShape(pageCount, pageAspect)` per document, `PagePosition(document, page)` and the global Page index with conversions both ways, per-Page and per-document queries, and `DocumentStripPosition(offset, focused)`. |
 | `DocumentStripPolicy.kt` | The policy over a `DocumentStripLayout`, on global Pages: `turn`, `canTurn`, `placePage`, `resize`, `pageAfterDrag`, `focusAfterScroll`, and `panBounds`, the one place that says how far a pan may go. |
 | `PageStripLayout.kt` | `data class PageStripLayout(pageCount, pageAspect, viewportWidth, viewportHeight, zoom = 1f)`: one Sheet's strip (`pageWidth`, `stripWidth`, `isWide`, `fullyVisibleCount`, `pageStart`, `isFullyVisible`, `pageUnderViewportCentre`, `clampOffset`). It is a one-document `DocumentStripLayout` with no gap underneath. |
-| `PageStripPolicy.kt` | `TurnDirection`, `StripPosition(offset, focusedPage)`, and the single-document policy functions `turn`, `canTurn`, `placePage`, `resize`, `pageAfterDrag` and `focusAfterScroll`, each running the document-strip function on one document. |
+| `PageStripPolicy.kt` | `TurnDirection`, `PedalKey.turnDirection`, `StripPosition(offset, focusedPage)`, and the single-document policy functions `turn`, `canTurn`, `placePage`, `resize`, `pageAfterDrag` and `focusAfterScroll`, each running the document-strip function on one document. |
 | `DocumentStripRelayout.kt` | Internal `relayout`: where the strip sits when its documents change under the same viewport. |
 | `DocumentStrip.kt` | `StripDocument` and the `DocumentStrip` composable: several documents in one strip, opened through a source a window at a time. |
 | `DocumentStripState.kt` | `DocumentStripState`, `StripFocus` and `rememberDocumentStripState`: the state both strips run on. |
@@ -108,6 +108,7 @@ data class PageStripLayout(pageCount: Int, pageAspect: Float, viewportWidth: Flo
     viewportHeight: Float, zoom: Float = 1f)   // pageWidth, stripWidth, isWide, fullyVisibleCount,
                                                // pageStart, isFullyVisible, pageUnderViewportCentre, clampOffset
 enum class TurnDirection { FORWARD, BACKWARD }
+val PedalKey.turnDirection: TurnDirection
 data class StripPosition(offset: Float, focusedPage: Int)
 fun turn(layout: PageStripLayout, offset: Float, focusedPage: Int, direction: TurnDirection): StripPosition
 fun canTurn(layout: PageStripLayout, offset: Float, focusedPage: Int, direction: TurnDirection): Boolean
@@ -188,7 +189,8 @@ runs on them, and `PageStrip` is the same composable's internals over one docume
   pan is off while paging; pinch, double tap, quick zoom, taps and keys work as before.
 - Otherwise (a wide viewport, zoomed in, or `snapToPages` off) swipes scroll freely, with telephoto's
   fling. Pinch on a touch screen, or the mouse wheel with ctrl, cmd or alt held, zooms the whole strip, up to `maxZoom`. (Compose Desktop delivers no trackpad pinch gestures.)
-- Left/Right and PageUp/PageDown Turn on key-down. A Turn animates for 250 ms and lands where `turn`
+- Left/Right and PageUp/PageDown (`pedalKey` of `:common:ui:keyboard-focus`) Turn on key-down, also each time a
+  held key repeats. A Turn animates for 250 ms and lands where `turn`
   says; its target is focused as it starts, and a Turn during another counts from where that one lands.
   A Turn while zoomed (`isZoomed`: more than 1% past the fitted size) only resets the zoom, then places
   the Focused page (the one under the centre) with `placePage`.
@@ -327,7 +329,8 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
 - **Targets:** Android + JVM
 - **Source sets:** `commonMain`; pure tests in `commonTest`, Compose UI tests in `jvmTest` (mirrored
   to `androidDeviceTest`)
-- **Dependencies:** `:common:pdf` (api; the decoder types), `me.saket.telephoto:zoomable` (pan and
+- **Dependencies:** `:common:pdf` (api; the decoder types), `:common:ui:keyboard-focus` (api; the keys a
+  page-turning pedal sends), `me.saket.telephoto:zoomable` (pan and
   zoom). Telephoto is a dependency of this module only.
 
 ## Tests

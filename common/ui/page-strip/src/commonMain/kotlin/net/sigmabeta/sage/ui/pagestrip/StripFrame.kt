@@ -26,8 +26,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -58,6 +56,7 @@ import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.EnabledZoomGestures
 import me.saket.telephoto.zoomable.zoomable
 import net.sigmabeta.sage.pdf.DocumentRegionDecoder
+import net.sigmabeta.sage.ui.keyboardfocus.pedalKey
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -94,7 +93,7 @@ internal fun StripFrame(
     Box(
         modifier
             .onPreviewKeyEvent { event ->
-                val direction = event.turnDirection() ?: return@onPreviewKeyEvent false
+                val direction = pedalKey(event.key)?.turnDirection ?: return@onPreviewKeyEvent false
                 if (event.type == KeyEventType.KeyDown) scope.launch { state.turn(direction) }
                 true
             }
@@ -469,10 +468,4 @@ private fun DrawScope.drawTile(bitmap: ImageBitmap, destination: Rect) {
     }) {
         drawImage(bitmap)
     }
-}
-
-private fun KeyEvent.turnDirection(): TurnDirection? = when (key) {
-    Key.DirectionRight, Key.PageDown -> TurnDirection.FORWARD
-    Key.DirectionLeft, Key.PageUp -> TurnDirection.BACKWARD
-    else -> null
 }

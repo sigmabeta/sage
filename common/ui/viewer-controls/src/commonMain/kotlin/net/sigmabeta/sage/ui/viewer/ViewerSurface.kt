@@ -15,8 +15,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
+import net.sigmabeta.sage.ui.keyboardfocus.pedalKey
 import net.sigmabeta.sage.ui.navscaffold.underShellBars
-import net.sigmabeta.sage.ui.pagestrip.TurnDirection
+import net.sigmabeta.sage.ui.pagestrip.turnDirection
 
 /**
  * The viewer's black, full-size background, with its keys. Put a [ViewerPageStrip], a
@@ -52,11 +53,7 @@ fun ViewerSurface(
 
 private fun Modifier.viewerKeys(actionSink: ActionSink) = this
     .onPreviewKeyEvent { event ->
-        val direction = when (event.key) {
-            Key.DirectionLeft, Key.PageUp -> TurnDirection.BACKWARD
-            Key.DirectionRight, Key.PageDown -> TurnDirection.FORWARD
-            else -> null
-        }
+        val direction = pedalKey(event.key)?.turnDirection
         if (direction != null && event.type == KeyEventType.KeyDown) {
             actionSink.sendAction(ViewerAction.TurnKeyPressed(direction))
         }
