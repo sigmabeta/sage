@@ -48,7 +48,9 @@ Box(Modifier.fillMaxSize().pedalKeys(if (isPlaying) ::onPedal else null)) { AppU
   window comes back. It never takes focus from an element inside it, draws nothing, opens no on-screen keyboard and
   is no stop for Tab or the arrow keys. It does take focus from an element *outside* it in the same window, so
   it must hold everything that can be focused.
-- **Without a callback** (`null`) keys and focus are as they would be without the modifier.
+- **Without a callback** (`null`) keys and focus are as they would be without the modifier. If the container had
+  focus, it lets go of it as any element does: then nothing has it, except that Android, outside touch mode, focuses
+  the first element.
 - A dialog or a menu has a focus of its own, so the keys go there while it is open.
 
 A viewer doesn't need it: `:common:ui:page-strip` and `:common:ui:viewer-controls` take these keys themselves, and

@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -26,6 +27,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
@@ -45,7 +47,9 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Pedal keys reach the app wherever focus is, once per press, and leave everything else as it was. */
@@ -59,6 +63,12 @@ class PedalKeysTest {
     /** The cells that took focus, in order. */
     private val focused = mutableListOf<String>()
 
+    /** What in the content has focus now. */
+    private var holder: String? = null
+
+    /** Whether the container or anything in it has focus. */
+    private var isFocusInside = false
+
     private var onPress by mutableStateOf<((PedalKey) -> Unit)?>({ pressed += it })
     private var isWindowFocused by mutableStateOf(true)
     private var showButton by mutableStateOf(true)
@@ -68,15 +78,28 @@ class PedalKeysTest {
     /** While set, no key-up arrives, as when the window went away with the key held. */
     private var loseKeyUps = false
     private lateinit var inputMode: InputModeManager
+    private lateinit var focusManager: FocusManager
 
-    /** The UI under test: a button that can go or be disabled, a slider, and two cells. */
-    private fun ComposeUiTest.show() {
+    /**
+     * The UI under test: a button that can go or be disabled, a slider, and two cells. At first nothing in it has
+     * focus.
+     *
+     * [forKeyboard] has Android leave touch mode, in which buttons take no focus. With nothing focused Android then
+     * focuses the first element itself, so a test that turns pedal keys on later, and needs nothing focused until
+     * then, goes without.
+     */
+    private fun ComposeUiTest.show(forKeyboard: Boolean = true) {
+        passed.clear()
+        holder = null
+        isFocusInside = false
         setContent {
+            focusManager = LocalFocusManager.current
             val window = LocalWindowInfo.current
             inputMode = LocalInputModeManager.current
             CompositionLocalProvider(LocalWindowInfo provides FakeWindow(window) { isWindowFocused }) {
                 Column(
                     Modifier
+                        .onFocusChanged { isFocusInside = it.hasFocus }
                         .onPreviewKeyEvent { loseKeyUps && it.type == KeyEventType.KeyUp }
                         .onKeyEvent {
                             passed += it.key to it.type
@@ -99,8 +122,7 @@ class PedalKeysTest {
                 }
             }
         }
-        // A device that was last touched gives buttons no focus.
-        runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        if (forKeyboard) runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
         waitForIdle()
     }
 
@@ -108,7 +130,19 @@ class PedalKeysTest {
         override val isWindowFocused: Boolean get() = focused()
     }
 
-    private fun Modifier.reportFocus(name: String) = onFocusChanged { if (it.isFocused) focused += name }
+    private fun Modifier.reportFocus(name: String) = onFocusChanged {
+        if (it.isFocused) {
+            focused += name
+            holder = name
+        } else if (holder == name) {
+            holder = null
+        }
+    }
+
+    private fun ComposeUiTest.assertContainerHoldsFocus() = runOnIdle {
+        assertTrue(isFocusInside, "nothing has focus")
+        assertNull(holder, "the content has focus")
+    }
 
     @Composable
     private fun Cell(name: String) =
@@ -270,7 +304,7 @@ class PedalKeysTest {
     @Test
     fun `a press counts once the window has focus again`() = runComposeUiTest {
         isWindowFocused = false
-        show()
+        show(forKeyboard = false)
         press(Key.PageDown)
         assertEquals(emptyList(), pressed, "focus was taken in a window that has none")
         isWindowFocused = true
@@ -280,23 +314,72 @@ class PedalKeysTest {
     }
 
     @Test
-    fun `turned off it takes no key and gives its focus up`() = runComposeUiTest {
-        show()
-        press(Key.PageDown)
-        onPress = null
+    fun `the container takes focus only once its window has focus`() = runComposeUiTest {
+        isWindowFocused = false
+        show(forKeyboard = false)
+        assertFalse(isFocusInside, "focus was taken in a window that has none")
+        isWindowFocused = true
         waitForIdle()
-        listOf(Key.PageDown, Key.DirectionRight).forEach { press(it) }
-        assertEquals(1, pressed.size)
-        assertEquals(emptyList(), passed, "something still has focus")
-
-        onNodeWithTag("first").requestFocus()
+        assertContainerHoldsFocus()
         press(Key.PageDown)
-        assertEquals(listOf(Key.PageDown to KeyEventType.KeyDown, Key.PageDown to KeyEventType.KeyUp), passed)
+        assertEquals(listOf(PedalKey.FORWARD), pressed)
+    }
+
+    /** What has focus after an element without pedal keys let go of it, and the keys that get past it then. */
+    private fun afterAnElementLostFocus(): Pair<String?, List<Pair<Key, KeyEventType>>> {
+        var focusedThen: String? = null
+        onPress = null
+        runComposeUiTest {
+            show()
+            onNodeWithTag("second").requestFocus()
+            runOnIdle { focusManager.clearFocus(force = true) }
+            focusedThen = runOnIdle { holder }
+            listOf(Key.PageDown, Key.DirectionRight).forEach { press(it) }
+        }
+        return focusedThen to passed.toList()
+    }
+
+    @Test
+    fun `turned off it lets go of focus as any element does and takes no key`() {
+        val expected = afterAnElementLostFocus()
+        if (!IS_ANDROID) assertEquals(null to emptyList(), expected, "nothing takes focus by itself on a desktop")
 
         onPress = { pressed += it }
+        runComposeUiTest {
+            show()
+            press(Key.PageDown)
+            assertContainerHoldsFocus()
+            onPress = null
+            val focusedThen = runOnIdle { holder }
+            listOf(Key.PageDown, Key.DirectionRight).forEach { press(it) }
+            assertEquals(expected, focusedThen to passed.toList())
+            assertEquals(1, pressed.size)
+
+            passed.clear()
+            onNodeWithTag("first").requestFocus()
+            press(Key.PageDown)
+            assertEquals(listOf(Key.PageDown to KeyEventType.KeyDown, Key.PageDown to KeyEventType.KeyUp), passed)
+
+            onPress = { pressed += it }
+            waitForIdle()
+            press(Key.PageDown)
+            assertEquals(2, pressed.size)
+        }
+    }
+
+    @Test
+    fun `a press counts when turned on again after the container itself had focus`() = runComposeUiTest {
+        show()
+        assertContainerHoldsFocus()
+        onPress = null
         waitForIdle()
+        // Android may focus the first element now; PedalKeysTouchModeDeviceTest has this where it doesn't.
+        if (!IS_ANDROID) assertFalse(isFocusInside, "something still has focus")
+        onPress = { pressed += it }
+        waitForIdle()
+        if (!IS_ANDROID) assertContainerHoldsFocus()
         press(Key.PageDown)
-        assertEquals(2, pressed.size)
+        assertEquals(listOf(PedalKey.FORWARD), pressed)
     }
 
     @Test
@@ -311,12 +394,13 @@ class PedalKeysTest {
         assertEquals(listOf(PedalKey.BACK), later)
     }
 
-    /** What takes focus over two rounds of Tab, then two of Shift-Tab. */
-    private fun tabbedThrough(isOn: Boolean): List<String> {
-        focused.clear()
+    /** What takes focus over two rounds of Tab, then two of Shift-Tab, with [start] focused before, or nothing. */
+    private fun tabbedThrough(isOn: Boolean, start: String? = null): List<String> {
         if (!isOn) onPress = null
         runComposeUiTest {
             show()
+            if (start != null) onNodeWithTag(start).requestFocus()
+            runOnIdle { focused.clear() }
             repeat(TAB_PRESSES) { press(Key.Tab) }
             repeat(TAB_PRESSES) { onRoot().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } } }
             waitForIdle()
@@ -325,16 +409,30 @@ class PedalKeysTest {
     }
 
     @Test
-    fun `tab walks through the content as it does without pedal keys`() {
+    fun `tab walks through the content from the container and back`() {
+        val forward = listOf("button", "slider", "first", "second")
+        val back = listOf("first", "slider", "button", "second")
         val withPedals = tabbedThrough(isOn = true)
-        assertEquals(listOf("button", "slider", "first", "second", "button"), withPedals.take(5))
-        assertEquals(tabbedThrough(isOn = false), withPedals)
+        assertEquals(forward + forward + back + back, withPedals)
+        // On Android the content without pedal keys doesn't start with nothing focused.
+        if (!IS_ANDROID) assertEquals(tabbedThrough(isOn = false), withPedals)
+    }
+
+    @Test
+    fun `tab walks through the content as it does without pedal keys`() {
+        listOf("button", "second").forEach { start ->
+            onPress = { pressed += it }
+            val withPedals = tabbedThrough(isOn = true, start)
+            assertEquals(2 * TAB_PRESSES, withPedals.size, "a stop was missed from $start")
+            assertEquals(tabbedThrough(isOn = false, start), withPedals, "from $start")
+        }
     }
 
     @Test
     fun `taking focus draws nothing and focuses nothing in the content`() = runComposeUiTest {
         onPress = null
-        show()
+        show(forKeyboard = false)
+        assertFalse(isFocusInside, "something has focus already")
         val before = onRoot().captureToImage().toPixelMap().buffer
         onPress = { pressed += it }
         waitForIdle()
@@ -346,6 +444,9 @@ class PedalKeysTest {
 
     private companion object {
         const val TAB_PRESSES = 8
+
+        /** Out of touch mode, Android focuses the first element when what had focus lets go of it. */
+        val IS_ANDROID = System.getProperty("java.vm.name") == "Dalvik"
     }
 }
 

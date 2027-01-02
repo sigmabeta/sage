@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
@@ -43,6 +44,9 @@ class PedalKeysTouchModeDeviceTest {
     private var onPress by mutableStateOf<((PedalKey) -> Unit)?>({ pressed += it })
     private lateinit var view: View
 
+    /** Whether the container or anything in it has focus. */
+    private var isFocusInside = false
+
     @After
     fun leaveTouchMode() = instrumentation.setInTouchMode(false)
 
@@ -50,7 +54,7 @@ class PedalKeysTouchModeDeviceTest {
         instrumentation.setInTouchMode(true)
         setContent {
             view = LocalView.current
-            Column(Modifier.fillMaxSize().pedalKeys(onPress)) {
+            Column(Modifier.fillMaxSize().onFocusChanged { isFocusInside = it.hasFocus }.pedalKeys(onPress)) {
                 BasicTextField(rememberTextFieldState(), Modifier.testTag("field"))
                 if (showButton) Button(onClick = { clicks++ }, Modifier.testTag("button")) { Text("Go") }
             }
@@ -90,6 +94,20 @@ class PedalKeysTouchModeDeviceTest {
         assertEquals(1, clicks)
         showButton = false
         waitForIdle()
+        press(KeyEvent.KEYCODE_PAGE_DOWN)
+        assertEquals(listOf(PedalKey.FORWARD), pressed)
+    }
+
+    @Test
+    fun aPressCountsWhenTurnedOnAgainWithNothingFocused() = runComposeUiTest {
+        show()
+        assertTrue(isFocusInside, "the container didn't take focus")
+        onPress = null
+        waitForIdle()
+        assertFalse(isFocusInside, "something still has focus")
+        onPress = { pressed += it }
+        waitForIdle()
+        assertTrue(isFocusInside, "the container didn't take focus again")
         press(KeyEvent.KEYCODE_PAGE_DOWN)
         assertEquals(listOf(PedalKey.FORWARD), pressed)
     }
