@@ -25,6 +25,7 @@ sealed interface Icon {
     data object FavoriteEmpty : Icon
     data object FavoriteFilled : Icon
     data object Forward : Icon
+    data object Highlight : Icon
     data object Home : Icon
     data object Library : Icon
     data object Lock : Icon
@@ -54,4 +55,5 @@ sealed interface Icon {
     data object Visibility : Icon
     data object VisibilityOff : Icon
     data object Warning : Icon
+    data object ZoomIn : Icon
 }
