@@ -208,6 +208,8 @@ runs on them, and `PageStrip` is the same composable's internals over one docume
     when that number stays the same. Only when the viewport goes from narrow to wide or back, as in a rotation, is
     the Focused page placed with `placePage`.
   - A Turn, a fling, a drag and a pinch go on. A Turn lands where it would have at the size the strip has by then.
+    What is under a finger stays there, as far as the strip reaches in one gesture: close to an end of the strip it
+    can stop short of that end, or be there before the finger, until it settles.
   - Telephoto cancels all of those when its content changes size. So telephoto, and every rule here, keeps the size
     the strip last settled at, and the strip is only drawn at the size it has. It settles once the size has been
     still for 100 ms, no pointer is down and nothing moves. Only then are sharper tiles decoded, if they are needed.
@@ -381,7 +383,9 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   range under the same key.
   `StripPressResizeUiTest` holds a press (and taps a placeholder's control) across a resize in a wide
   viewport, wider and shorter, and checks the strip ends where `resize` says with the focus kept, and
-  that a press that pans stays where the pan left it.
+  that a press that pans stays where the pan left it. `StripGestureResizeUiTest` drags, flings, pinches, double taps,
+  turns the wheel and scrolls by a distance before such a strip has settled, and checks that what was under the
+  finger still is.
   `StripVisibleUiTest` opens a `PageStrip` and a `DocumentStrip` at a later Page, and saves, drops and restores
   them, beside layers that fade as the strip is laid out, and checks the Page's drawn colour: at once, and with
   the document or its tiles arriving late.

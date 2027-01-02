@@ -135,9 +135,11 @@ internal fun StripFrame(
 }
 
 /**
- * While the strip's size changes, lays out what follows, up to [liveSize], at the size it last settled at
- * and scales that to the size it has: telephoto would cancel its gestures and animations at each change (see
- * [StripResize]). What is inside [liveSize] is laid out at the size it has, and [Transformed] undoes the scale.
+ * While the strip's size changes, lays out what follows, up to [liveSize], at the size it last settled at:
+ * telephoto would cancel its gestures and animations at each change (see [StripResize]). That is stretched to the
+ * size the strip has, in each direction by itself, so that it gets every pointer on the strip. The strip is moved
+ * by as much as the pointers were on screen (see [ResizeOrigin.moved]). What is inside [liveSize] is laid out at
+ * the size it has, and [Transformed] undoes the stretch.
  */
 private fun Modifier.settledSize(state: DocumentStripState) = layout { measurable, constraints ->
     val live = IntSize(constraints.maxWidth, constraints.maxHeight)

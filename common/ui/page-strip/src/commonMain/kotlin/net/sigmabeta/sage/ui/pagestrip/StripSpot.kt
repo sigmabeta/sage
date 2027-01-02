@@ -36,18 +36,22 @@ internal class ResizeOrigin(val at: StripSpot, private val spotIn: (Size) -> Str
 
     /**
      * Where the strip is in [viewport] when it has moved to [now] since, by a scroll or a zoom. It goes on
-     * from [spotIn] as far as it has moved, and no further than the strip's ends.
+     * from [spotIn], no further than the strip's ends.
+     *
+     * The pointers that moved it were seen in the old viewport, stretched to the new one in each direction by
+     * itself (see [settledSize]). So is the move, and what is under a finger stays there. A zoom does that too:
+     * it is around the same place in both viewports, as the difference between the two grows with the zoom.
      */
     fun moved(now: StripSpot, viewport: Size): StripSpot {
         val placed = spotIn(viewport)
-        val from = at.centredIn(viewport)
-        val to = now.centredIn(viewport)
+        val layout = placed.layout.copy(zoom = now.layout.zoom)
         val zoomed = now.layout.zoom / at.layout.zoom
-        val top = to.top + (placed.top - from.top) * zoomed
+        val across = (now.offset - at.offset * zoomed) * viewport.width / now.layout.viewportWidth
+        val down = (now.top - at.top * zoomed) * viewport.height / now.layout.viewportHeight
         return StripSpot(
-            layout = to.layout,
-            offset = to.layout.clampOffset(to.offset + (placed.offset - from.offset) * zoomed),
-            top = to.layout.boundTop(top),
+            layout = layout,
+            offset = layout.clampOffset(placed.offset * zoomed + across),
+            top = layout.boundTop(placed.top * zoomed + down),
         )
     }
 

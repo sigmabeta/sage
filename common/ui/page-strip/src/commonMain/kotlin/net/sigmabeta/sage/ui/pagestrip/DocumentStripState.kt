@@ -250,10 +250,13 @@ class DocumentStripState internal constructor(
     internal val drawnScroll: Pair<DocumentStripLayout, Float>?
         get() = currentScroll()?.let { it.layout to it.offset }
 
-    /** Scrolls by [dx] pixels, as a drag would (positive moves towards the end), and refocuses after it. */
+    /** Scrolls by [dx] pixels as drawn, as a drag would (positive moves towards the end), and refocuses after it. */
     internal suspend fun scrollBy(dx: Float) {
         awaitHeld()
-        zoomableState.panBy(Offset(-dx, 0f), SnapSpec())
+        // Telephoto's pixels are those of the size the strip last settled at.
+        val settled = resizing.settled?.width ?: return
+        val live = resizing.live?.width?.takeIf { it > 0 } ?: return
+        zoomableState.panBy(Offset(-dx * settled / live, 0f), SnapSpec())
     }
 
     /** The strip at the size it last settled at, or null before it is shown. */
@@ -710,9 +713,18 @@ class DocumentStripState internal constructor(
         val counts = inFlight == null && previous != null && previous.layout.documents == scroll.layout.documents &&
             previous.layout.viewport == scroll.layout.viewport
         if (!counts || position == null) return
+        // By what is drawn, which is at another size while the strip is being resized.
+        val before = drawn(previous, position)
+        val now = drawn(scroll, position)
         // Compare in the new zoom's coordinates: the same content x at the viewport's left edge.
-        val previousOffset = previous.offset * scroll.layout.zoom / previous.layout.zoom
-        setFocused(focusAfterScroll(scroll.layout, previousOffset, scroll.offset, position))
+        val previousOffset = before.offset * now.layout.zoom / before.layout.zoom
+        setFocused(focusAfterScroll(now.layout, previousOffset, now.offset, position))
+    }
+
+    /** Where the strip is drawn across the size it has now, when it is at [scroll] at the size it settled at. */
+    private fun drawn(scroll: Scroll, focused: PagePosition): StripSpot {
+        val spot = StripSpot(scroll.layout, scroll.offset, top = 0f)
+        return resizing.liveViewport?.takeUnless { it.isEmpty() }?.let { resizing.spotIn(it, spot, focused) } ?: spot
     }
 
     /**
