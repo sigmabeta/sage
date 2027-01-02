@@ -90,7 +90,8 @@ data class ImageCompareText(
  * A choice of the app's own beside the comparison's controls, such as the size of the screen that is compared.
  *
  * @property text what its button says, such as the name of the selected option.
- * @property description what accessibility services call it.
+ * @property description what accessibility services call it, together with the current [text], such as "Size,
+ *   Standard".
  * @property key chooses the next option, and with Shift the previous one; null for no key.
  */
 @Immutable

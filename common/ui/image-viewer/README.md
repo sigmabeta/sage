@@ -174,29 +174,42 @@ What the app has to do:
   the end side, 360 dp wide. They grow with the text and scroll upright when they are taller than the room; in the
   narrow and wide layouts the image keeps at least 80 dp.
 - **Controls.** The labels line is on top. In the narrow and side layouts the pickers and Highlight and Zoom share the
-  next line, with Previous, the flip and Next below; in the wide layout pickers, the 420 dp move group and the actions
-  are on one line. Before, After and Both are three equal parts in one rounded outline, each a 48 dp target (a 40 dp
-  band, 48 dp at large text); the chosen part is filled and ticked, and all three lose the tick when any ticked label
-  would not fit its part. Highlight and Zoom are 48 dp toggles with a 40 dp `secondaryContainer` circle when on, and
-  are disabled when there are no changes. Each picker button shows its text and a turning arrow; its Material
-  `DropdownMenu` opens upward with its bottom edge at the controls' top edge (above the picker at the side), takes at
-  most 60% of the window's height, scrolls to the chosen option, marks it with a tick and `primary`, sends
-  `PickerSelected` once, and restores focus to the picker after a keyboard open or to the image after a pointer open.
+  next line, with Previous, the flip and Next below; in the wide layout pickers, a 420 dp move group and the actions
+  are on one line. The move group gives way to 320 dp when the pickers need the room and stays centred. The pickers sit
+  side by side when they fit; otherwise they stack one below the other, each with a 48 dp target, and their line
+  grows. A picker measures its text and chrome with each part rounded as the layout rounds it, and shortens its text
+  only when its button alone does not fit. Before, After and Both are three equal parts in one rounded outline, each a
+  48 dp target (a 40 dp band, 48 dp at large text); the chosen part is filled and ticked, and all three lose the tick
+  when any ticked label would not fit its part. Highlight and Zoom are 48 dp toggles with a 40 dp `secondaryContainer`
+  circle when on, and are disabled when there are no changes. Each picker button shows its text and a turning arrow;
+  its Material `DropdownMenu` opens upward with its bottom edge at the controls' top edge (above the picker at the
+  side), takes at most 60% of the window's height, scrolls to the chosen option, marks it with a tick and `primary`,
+  sends `PickerSelected` once, and restores focus to the picker after a keyboard open or to the image after a pointer
+  open. The menu closes when its options become empty or its picker is disabled. In the menu, Up and Down move the
+  focus between options, Home and End go to the first and last, the focused option scrolls into view, and the keys
+  stop at the ends; Enter or Space chooses it.
 - **Tooltips.** Hovering or focusing a control from the keyboard shows Material's plain tooltip with its name and key:
   "Before (F)", "After (F)", "Both (B)", "Highlight (H)", "Zoom to the change (Z)", or a picker's description and key.
   Previous and Next have no key. A tooltip takes no focus or tap and is hidden from screen readers so nothing is read
   twice.
 - **Focus.** Focus goes image, Back, top bar actions, pickers, Highlight, Zoom, Previous, the flip parts, Next in every
-  arrangement. Keyboard focus draws a 3 dp `secondary` ring inside the focused flip part. The image has focus unless Tab
-  moved it: clicking a control gives it back, so that the next Space flips. An open menu closes on Escape or Back
-  without leaving, and while it is open a browser holds a capture-phase Escape listener so the app's own listener does
-  not also go back.
-  On a page opened from a link, a browser sends no keys until its own focus is on the app's canvas. The first click or
-  tap puts it there, or the app does when it starts.
+  arrangement. Keyboard focus draws a 3 dp ring inside every control, in `secondary` except on a chosen flip part
+  filled with `primary`, where it is `onPrimary`. Controls other than the flip parts also show Material's hover and
+  press feedback, clipped to their shape. The image has focus unless Tab moved it: clicking a control gives it back, so
+  that the next Space flips. An open menu closes on Escape or Back without leaving, and while it is open a browser
+  holds a capture-phase Escape listener so the app's own listener does not also go back. Leaving fullscreen with a
+  menu open closes only the menu. From the press that opens, chooses for or closes a menu until that key is released,
+  nothing acts on it: repeats and the release are swallowed, so a held Enter does not open the menu again and holding
+  Escape or Back does not leave. An open menu also closes when the window is resized or its picker is disabled or
+  emptied.
+  On a page opened from a link, a browser sends no keys until its own focus is on the app's canvas. A mouse click puts
+  it there. A tap does not, because Compose cancels the end of a touch for anything that takes the tap, so after a tap
+  keys work only once the app has focused the canvas.
 - **Accessibility.** The image is one node with the description of what is shown, a click that flips, and actions for the
-  next and the previous comparison. The flip is a radio group of three; Highlight and Zoom are checkboxes; pickers and
-  menu options have roles and selected states. A live region of its own says "Before" or "After" after a flip, and the
-  `announcement` after a move.
+  next and the previous comparison. The flip is a radio group of three; Highlight and Zoom are checkboxes; a picker is
+  a dropdown list whose merged node gives its description and current text once, such as "Size, Standard", and its
+  value is not drawn twice for screen readers; menu options have radio roles and selected states. A live region of its
+  own says "Before" or "After" after a flip, and the `announcement` after a move.
 
 | Key | Does |
 | --- | --- |
@@ -206,7 +219,9 @@ What the app has to do:
 | H, Z | the highlight; the next change |
 | +, −, 0 | zoom in, zoom out, Fit. Plus and minus are the characters typed, wherever the keyboard has them |
 | Up, Down, Page Up, Page Down, Home, End, Shift with an arrow | pan |
-| Escape, Back | close an open menu; otherwise leave, when released |
+| Escape, Back | close an open menu without leaving; otherwise leave, when released. A press a menu spent stays spent until released |
+| Enter, Space on a focused picker or menu option | opens the menu; chooses the focused option. The press stays spent until released |
+| Up, Down, Home, End in an open menu | moves the focused option, which scrolls into view; stops at the ends |
 | a picker's key, with Shift | its next option, its previous one |
 | `keyActions` | the app's own |
 
@@ -220,15 +235,17 @@ What the app has to do:
 | `ComparePlace.kt` | Internal, pure: Fit, zooming around a point, panning, and the way through the changes. |
 | `CompareLayout.kt` | Internal, pure: where the controls go, and both images side by side or stacked. |
 | `CompareKeyMeaning.kt` | Internal, pure: what each key does. |
-| `CompareInput.kt` | Internal: the gestures, the wheel and the keys. |
+| `CompareInput.kt` | Internal: the gestures, the wheel and the keys, including keys a menu has spent. |
 | `CompareImages.kt` | Internal: both images of each comparison, as far as they have loaded. |
 | `CompareStage.kt`, `CompareMarks.kt` | Internal: the images with their placeholder and error message, the edge and the highlight. |
-| `CompareControls.kt` | Internal: the controls' panels and layouts, the Highlight and Zoom toggles, Previous and Next, and picker open/close state. |
-| `CompareFlipControl.kt` | Internal: the Before, After and Both parts, their tick measurement, disabled states and focus ring. |
-| `ComparePickers.kt` | Internal: picker buttons, width sharing, the upward menu and its positioning. |
+| `CompareControls.kt` | Internal: the controls' panels and layouts, the Highlight and Zoom toggles, Previous and Next, picker open/close state, and closing a menu that can no longer be used. |
+| `CompareFlipControl.kt` | Internal: the Before, After and Both parts, their tick measurement, disabled states and focus ring colours. |
+| `ComparePickers.kt` | Internal: picker buttons and their measured widths and stacking, the upward menu, its keys and positioning, and focus rings. |
+| `FocusRing.kt` | Internal: the shared 3 dp focus ring a keyboard-focused control draws inside itself. |
+| `SpentKeys.kt` | Internal: keys whose current press a menu spent, swallowed until released. |
 | `CompareTooltip.kt`, `CompareTooltipText.kt` | Internal: the plain tooltip wrapper, and control names with their key names. |
 | `CheckMark.kt` | Internal: the tick used by the flip control and menu options. |
-| `CompareMenuState.kt`, `CompareMenuEscape.kt`, `CompareMenuEscape.jvm.kt`, `CompareMenuEscape.android.kt`, `CompareMenuEscape.js.kt` | Internal: menu-open state for Escape and Back, and the browser capture-phase listener. |
+| `CompareMenuState.kt`, `CompareMenuEscape.kt`, `CompareMenuEscape.jvm.kt`, `CompareMenuEscape.android.kt`, `CompareMenuEscape.js.kt` | Internal: menu-open state, spent keys, dismissal without leaving, and the browser capture-phase listener. |
 
 ## Module facts
 
@@ -242,9 +259,10 @@ What the app has to do:
 - `jvmSharedTest`: the pure rules. They aren't in `commonTest` because Node can't load Compose's Skiko.
 - `jvmTest`: the viewer in a desktop Compose UI test over an image loader of its own (`ViewerScene`): moving,
   panning, scale, keys, bars, focus, fullscreen over a fake browser, semantics, loading, failing and retrying.
-  The comparison has its own (`CompareScene`): flipping, moving, zooming, what is kept, controls, pickers, menus,
+  The comparison has its own (`CompareScene`): flipping, moving, zooming, what is kept, controls, pickers, menus and
+  their keys, held keys, fullscreen with a menu open, layout and text at the widths and densities it supports,
   tooltips, focus order and semantics. They are compiled as device tests too.
 - `jvmTest/desktopOnly`: a long image's pixels across its bands, and a comparison's: a flip that changes nothing else,
-  the highlight, the focus ring, and enlarged pixels.
+  the highlight, focus rings on every control and menu option, and enlarged pixels.
 - Not covered by a test: the browser's own fullscreen, Android's system bars, a GPU's texture limit, and a
   pinch or Ctrl with the wheel in a real browser.
