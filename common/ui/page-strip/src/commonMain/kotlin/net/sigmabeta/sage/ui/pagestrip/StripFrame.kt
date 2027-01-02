@@ -92,6 +92,7 @@ internal fun StripFrame(
     LaunchedEffect(state) { state.deliverFocusNotices() }
     LaunchedEffect(state) { state.applyPanBounds() }
     LaunchedEffect(state) { state.settleSize() }
+    LaunchedEffect(state) { state.settleOnPageWhenResized() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     Box(

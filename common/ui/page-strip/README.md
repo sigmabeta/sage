@@ -207,6 +207,8 @@ runs on them, and `PageStrip` is the same composable's internals over one docume
   - How many Pages fit may change on the way. The strip then still keeps the point in the middle, as `resize` does
     when that number stays the same. Only when the viewport goes from narrow to wide or back, as in a rotation, is
     the Focused page placed with `placePage`.
+  - The strip can rest between two Pages where a Page is narrower than the viewport, and then be resized so that
+    one fills it. With paging on, it Turns onto the Focused page once it has settled.
   - A Turn, a fling, a drag and a pinch go on. A Turn lands where it would have at the size the strip has by then.
     What is under a finger stays there, as far as the strip reaches in one gesture: close to an end of the strip it
     can stop short of that end, or be there before the finger, until it settles.
@@ -361,7 +363,7 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   double tap out settles on a Page, and a semantic scroll Turns. `TileCacheTest` covers a tile wanted
   again while its old decode winds down, and one that stays until its replacement is decoded.
   `StripSlideUiTest` resizes the strip both ways over 20 frames, as sliding bars do: the strip ends where it was,
-  moves steadily when another number of Pages fits, carries a Turn on, is drawn in every frame, and decodes nothing
+  moves steadily when another number of Pages fits, rests on a Page once it pages, carries a Turn on, is drawn in every frame, and decodes nothing
   on the way and each tile once at rest. It also covers
   `rememberDocumentRegionDecoder` opening, closing and reporting a failure to open.
 - `jvmTest` drives `DocumentStrip` over a fake source that counts opens and closes and can fail or

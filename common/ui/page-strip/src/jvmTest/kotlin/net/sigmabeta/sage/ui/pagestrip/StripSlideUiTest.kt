@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.times
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -162,11 +163,61 @@ class StripSlideUiTest {
         }
     }
 
+    @Test
+    fun `a strip between two Pages comes to rest on one`() = listOf(-180.dp, 180.dp).forEach { by ->
+        runComposeUiTest {
+            val sized = SizedStrip(TALL_BESIDE.width, TALL_BESIDE.height)
+            show(sized, initialPage = 2)
+            drag(0.dp, by, SLOW_DRAG_MS)
+            assertFalse(isOnAPage(), "the drag left the strip on a Page")
+            val focused = sized.strip.state.focusedPage
+
+            slide(sized, TALL_WHOLE)
+            val offsets = mutableListOf(announcedOffset())
+            repeat(REST_FRAMES) {
+                mainClock.advanceTimeByFrame()
+                offsets += announcedOffset()
+            }
+            rest()
+            assertTrue(isOnAPage(), "the strip rests between Pages: $offsets")
+            assertTrue(distanceFromCentre(focused) < 1.dp, "the focused Page is not the one shown")
+            assertEquals(focused, sized.strip.state.focusedPage)
+            val steps = offsets.zipWithNext { a, b -> abs(b - a) }
+            assertTrue(steps.max() < px(560.dp) / 8, "the strip jumped: $offsets")
+        }
+    }
+
+    @Test
+    fun `a strip on a Page is where it was after a size at which a Page fills its width`() = runComposeUiTest {
+        val sized = SizedStrip(TALL_BESIDE.width, TALL_BESIDE.height)
+        show(sized, initialPage = 2)
+        // The Page is whole, and not quite in the middle.
+        drag(0.dp, 20.dp, SLOW_DRAG_MS)
+        val before = announcedOffset()
+        val focused = sized.strip.state.focusedPage
+        repeat(3) {
+            slide(sized, TALL_WHOLE)
+            rest()
+            assertTrue(isOnAPage(), "the strip rests between Pages")
+            slide(sized, TALL_BESIDE)
+            rest()
+            assertEquals(before, announcedOffset(), 0.1f)
+            assertEquals(focused, sized.strip.state.focusedPage)
+        }
+    }
+
     private companion object {
         const val SLIDE_FRAMES = 20
+
+        /** Longer than the strip takes to settle and to Turn. */
+        const val REST_FRAMES = 40
 
         /** Pages are 385 wide, then 423. */
         val BESIDE = DpSize(790.dp, 500.dp)
         val WHOLE = DpSize(830.dp, 550.dp)
+
+        /** A Page is narrower than the first and as wide as the second. */
+        val TALL_BESIDE = DpSize(560.dp, 656.dp)
+        val TALL_WHOLE = DpSize(560.dp, 800.dp)
     }
 }

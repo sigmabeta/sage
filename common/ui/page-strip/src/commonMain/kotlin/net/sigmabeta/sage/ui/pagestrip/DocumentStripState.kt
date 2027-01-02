@@ -624,10 +624,29 @@ class DocumentStripState internal constructor(
         // Telephoto starts its fling or zoom settle a frame after the gesture ends.
         withFrameNanos { }
         snapshotFlow { zoomableState.isAnimationRunning }.first { !it }
-        val isStill = isPaging && !dragging && held == null && inFlight == null
+        restOnPage { scroll -> scroll.layout.positionOf(scroll.layout.pageUnderViewportCentre(scroll.offset)) }
+    }
+
+    /**
+     * Each time the strip has settled at another size: while paging, moves onto the Focused page if the strip is
+     * between Pages, as it can be when a Page was narrower than the viewport before. Runs for as long as the
+     * strip is shown.
+     */
+    internal suspend fun settleOnPageWhenResized() {
+        snapshotFlow { resizing.settled }.filterNotNull().collectLatest {
+            // The strip is laid out at the new size in this frame, and telephoto is moved there after it.
+            withFrameNanos { }
+            awaitHeld()
+            // A gesture settles the strip itself as it ends.
+            if (!pointerDown) restOnPage { focusPosition() }
+        }
+    }
+
+    /** While paging and if nothing moves the strip, Turns it onto [page] if it isn't there. */
+    private suspend fun restOnPage(page: (Scroll) -> PagePosition?) {
+        val isStill = isPaging && !dragging && held == null && inFlight == null && !zoomableState.isAnimationRunning
         val scroll = currentScroll()?.takeIf { isStill } ?: return
-        val page = scroll.layout.pageUnderViewportCentre(scroll.offset)
-        val target = placePage(scroll.layout, scroll.layout.positionOf(page))
+        val target = placePage(scroll.layout, page(scroll) ?: return)
         if (abs(target.offset - scroll.offset) > DocumentStripLayout.EPSILON) {
             pagingSettle = currentCoroutineContext()[Job]
             moveTo(target, tween(TURN_DURATION_MS, easing = FastOutSlowInEasing))
