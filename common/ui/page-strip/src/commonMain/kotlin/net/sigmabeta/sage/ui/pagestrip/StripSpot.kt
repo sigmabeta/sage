@@ -91,11 +91,11 @@ private fun DocumentStripLayout.inViewport(viewport: Size): DocumentStripLayout 
     copy(viewportWidth = viewport.width, viewportHeight = viewport.height)
 
 /** The tallest Page's height, in zoomed strip coordinates. */
-private val DocumentStripLayout.stripHeight: Float
+internal val DocumentStripLayout.stripHeight: Float
     get() = documents.indices.maxOf { pageWidth(firstPageOf(it)) / documents[it].pageAspect }
 
 /** [top] with no more space above or below than there must be. A strip that fits is centred, as telephoto does. */
-private fun DocumentStripLayout.boundTop(top: Float): Float {
+internal fun DocumentStripLayout.boundTop(top: Float): Float {
     val space = viewportHeight - stripHeight
     return if (space < 0f) {
         top.coerceIn(space, 0f)

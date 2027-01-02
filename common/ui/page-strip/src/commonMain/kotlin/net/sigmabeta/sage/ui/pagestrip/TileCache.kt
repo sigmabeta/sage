@@ -18,7 +18,7 @@ import net.sigmabeta.sage.pdf.DocumentRegionDecoder
  * than is wanted now stays until the tiles that replace it are decoded. A tile whose decode failed is not
  * retried while it stays wanted.
  */
-internal class TileCache(private val decoder: DocumentRegionDecoder) {
+internal class TileCache(private val decoder: DocumentRegionDecoder, private val work: TileWork = TileWork()) {
     /** Decoded tiles, observable so drawing follows decodes. */
     val bitmaps = mutableStateMapOf<Tile, ImageBitmap>()
 
@@ -36,7 +36,7 @@ internal class TileCache(private val decoder: DocumentRegionDecoder) {
         dropReplaced()
         wanted
             .filter { it !in bitmaps && it !in decoding && it !in failed }
-            .forEach { tile -> decoding[tile] = scope.launch { decode(tile) } }
+            .forEach { tile -> decoding[tile] = scope.launch { decode(tile) }.also(work::track) }
     }
 
     /** Drops each bitmap that is not wanted, unless a wanted tile over it, at another sample size, is still to come. */

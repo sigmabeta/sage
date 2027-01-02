@@ -23,7 +23,9 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filterNotNull
+import net.sigmabeta.sage.pdf.DocumentRegionDecoder
 import net.sigmabeta.sage.pdf.DocumentRegionDecoderSource
+import net.sigmabeta.sage.pdf.PageMargins
 import net.sigmabeta.sage.pdf.PdfConfigById
 
 /**
@@ -35,9 +37,16 @@ import net.sigmabeta.sage.pdf.PdfConfigById
  *   `pageNumber` must be null. Ranges of one file are separate documents, each with its own [key].
  * @property pageCount the Page count to lay out until the document opens; at least 1.
  * @property pageAspectHint a Page's `width / height` to lay out until the document opens, such as
- *   letter size or the last opened document's aspect.
+ *   letter size or the last opened document's aspect. It is of the whole Page, whatever [trim] says.
+ * @property trim whether to show the Pages without their blank margins. Each document of a strip has its own.
  */
-data class StripDocument(val key: Any, val config: PdfConfigById, val pageCount: Int, val pageAspectHint: Float) {
+data class StripDocument(
+    val key: Any,
+    val config: PdfConfigById,
+    val pageCount: Int,
+    val pageAspectHint: Float,
+    val trim: MarginTrim = MarginTrim.Off,
+) {
     init {
         require(pageCount >= 1) { "pageCount must be at least 1, was $pageCount" }
         require(pageAspectHint > 0f) { "pageAspectHint must be positive, was $pageAspectHint" }
@@ -74,6 +83,9 @@ val DEFAULT_DOCUMENT_GAP: Dp = 16.dp
  * [onMove] is called as [PageStrip]'s is. The Focused page changing because [documents] did, or
  * because one opened with a shape other than its hint, isn't the reader's doing and doesn't call it.
  *
+ * A document whose [StripDocument.trim] is [MarginTrim.Find] has its margins looked for while it is open, and
+ * [onMarginsFound] gets them with its key. Keep them, and pass them as [MarginTrim.Known] the next time.
+ *
  * @throws IllegalArgumentException if two of [documents] share a key.
  *
  * Each Page of an open document is a semantics node described by [pageDescription] with the
@@ -90,11 +102,15 @@ fun DocumentStrip(
     gap: Dp = DEFAULT_DOCUMENT_GAP,
     snapToPages: Boolean = true,
     onMove: () -> Unit = {},
+    onMarginsFound: (key: Any, margins: PageMargins) -> Unit = { _, _ -> },
     placeholder: @Composable (key: Any, state: DecoderState) -> Unit = { _, _ -> },
 ) {
     remember(documents) { requireUniqueKeys(documents) }
-    val opened = remember(state) { OpenDocuments(state) }
     val currentDocuments by rememberUpdatedState(documents)
+    val currentOnMarginsFound by rememberUpdatedState(onMarginsFound)
+    val opened = remember(state) {
+        OpenDocuments(state, { currentDocuments }, { key, margins -> currentOnMarginsFound(key, margins) })
+    }
     val window by remember(state) { derivedStateOf { documentWindow(state, currentDocuments) } }
     val recent = remember(state) { RecentlyLeft() }
     // Decided here rather than in an effect, so a document leaving the window is never closed for a
@@ -106,12 +122,14 @@ fun DocumentStrip(
     SideEffect { opened.forgetFailuresExcept(documents) }
 
     // A document's real shape replaces its hint only between gestures that telephoto owns: its
-    // offset jumps when its content changes, which would show mid-pinch or mid-fling.
+    // offset jumps when its content changes, which would show mid-pinch or mid-fling. Its margins wait for more.
     val wanted = documents.map { opened.placeOf(it) }
     val currentWanted by rememberUpdatedState(wanted)
     var applied by remember(state) { mutableStateOf(wanted) }
     LaunchedEffect(state) {
-        snapshotFlow { currentWanted.takeIf { !state.telephotoBusy() } }.filterNotNull().collect { applied = it }
+        snapshotFlow { currentWanted.takeIf { !state.telephotoBusy() }?.let { state.trimmable(it, applied) } }
+            .filterNotNull()
+            .collect { applied = it }
     }
     val gapPx = with(LocalDensity.current) { gap.toPx() }
     val scope = rememberCoroutineScope()
@@ -130,6 +148,7 @@ fun DocumentStrip(
                         opened = places.map { it.opened },
                         gap = gapPx,
                         viewport = viewport,
+                        margins = places.map { it.margins },
                     )
                 },
                 pageDescription = pageDescription,
@@ -146,13 +165,35 @@ private fun requireUniqueKeys(documents: List<StripDocument>) {
     }
 }
 
-/** A document's place in the strip: its shape, real once [opened], else from its hints. */
+/**
+ * A document's place in the strip: the shape of its [whole] Pages, real once [opened], else from its hints, and the
+ * [margins] they are trimmed by.
+ */
 internal data class DocumentPlace(
     val key: Any,
     val config: PdfConfigById,
-    val shape: StripDocumentShape,
+    val whole: StripDocumentShape,
     val opened: Boolean,
-)
+    val margins: PageMargins,
+) {
+    val shape: StripDocumentShape get() = whole.trimmedBy(margins)
+}
+
+/** The [wanted] places, each with the margins it has in [applied] for as long as it can't be trimmed otherwise. */
+private fun DocumentStripState.trimmable(wanted: List<DocumentPlace>, applied: List<DocumentPlace>) =
+    if (wanted.all { it.margins == PageMargins.None } && applied.all { it.margins == PageMargins.None }) {
+        wanted
+    } else {
+        val now = applied.associateBy { it.key }
+        wanted.map { place ->
+            val before = now[place.key]?.takeIf { it.config == place.config } ?: return@map place
+            if (before.margins == place.margins || mayTrimBy(place.margins)) {
+                place
+            } else {
+                place.copy(margins = before.margins)
+            }
+        }
+    }
 
 /**
  * The documents a [DocumentStrip] keeps open: the Focused page's document and its neighbours in
@@ -212,12 +253,19 @@ private const val WINDOW_SLACK = 2
  * The documents a [DocumentStrip] has open, by key, and the real shape of each document it has
  * opened, which it keeps after closing the document.
  */
-private class OpenDocuments(private val state: DocumentStripState) {
+private class OpenDocuments(
+    private val state: DocumentStripState,
+    private val documents: () -> List<StripDocument>,
+    private val onMarginsFound: (key: Any, margins: PageMargins) -> Unit,
+) {
     private class Entry(val config: PdfConfigById, val decoderState: DecoderState, val tiles: DocumentTiles?)
 
     private val entries = mutableStateMapOf<Any, Entry>()
 
     private val learned = mutableStateMapOf<Any, Pair<PdfConfigById, StripDocumentShape>>()
+
+    /** The margins found in each document, kept after closing it. */
+    private val found = mutableStateMapOf<Any, Pair<PdfConfigById, PageMargins>>()
 
     /** Documents that failed to open, kept until their retry runs, so the window never retries them. */
     private val failures = mutableStateMapOf<Any, Entry>()
@@ -237,9 +285,23 @@ private class OpenDocuments(private val state: DocumentStripState) {
         return DocumentPlace(
             key = document.key,
             config = document.config,
-            shape = real ?: StripDocumentShape(document.pageCount, document.pageAspectHint),
+            whole = real ?: StripDocumentShape(document.pageCount, document.pageAspectHint),
             opened = real != null,
+            margins = document.trim.margins(foundIn(document.key, document.config)),
         )
+    }
+
+    private fun foundIn(key: Any, config: PdfConfigById): PageMargins? =
+        found[key]?.takeIf { it.first == config }?.second
+
+    /** True while the app wants the margins of document [key] and they weren't found before. */
+    private fun wantsMargins(key: Any, config: PdfConfigById): Boolean =
+        documents().any { it.key == key && it.trim == MarginTrim.Find } && foundIn(key, config) == null
+
+    private suspend fun findMargins(key: Any, config: PdfConfigById, decoder: DocumentRegionDecoder) {
+        val margins = state.findMarginsOf(decoder, isWanted = { wantsMargins(key, config) })
+        found[key] = config to margins
+        onMarginsFound(key, margins)
     }
 
     /**
@@ -296,7 +358,10 @@ private class OpenDocuments(private val state: DocumentStripState) {
                 learned[key] = config to StripDocumentShape(decoder.pageCount, decoder.pageAspectRatio)
                 current = Entry(config, DecoderState.Ready(decoder), tiles)
                 entries[key] = current
-                tiles.decodeUntilCancelled()
+                tiles.decodeUntilCancelled(
+                    isSearchWanted = { wantsMargins(key, config) },
+                    search = { findMargins(key, config, decoder) },
+                )
             } finally {
                 // Its decodes have all ended here; stop drawing its tiles, then close it.
                 if (entries[key] === current) entries.remove(key)

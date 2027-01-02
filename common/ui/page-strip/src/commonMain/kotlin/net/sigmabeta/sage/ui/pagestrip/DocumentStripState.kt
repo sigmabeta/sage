@@ -39,6 +39,7 @@ import me.saket.telephoto.zoomable.ZoomSpec
 import me.saket.telephoto.zoomable.ZoomableContentLocation
 import me.saket.telephoto.zoomable.ZoomableState
 import me.saket.telephoto.zoomable.rememberZoomableState
+import net.sigmabeta.sage.pdf.PageMargins
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -146,6 +147,9 @@ class DocumentStripState internal constructor(
 
     /** The strip's size while it changes, and where the strip is drawn meanwhile. */
     internal val resizing = StripResize()
+
+    /** The tiles of all documents being decoded now. */
+    internal val tileWork = TileWork()
 
     /** The settle animating the strip onto a Page after a paging drag or gesture, while it runs. */
     private var pagingSettle: Job? = null
@@ -280,9 +284,14 @@ class DocumentStripState internal constructor(
     }
 
     /** Settles the strip at each new size once it and the strip are still. Runs for as long as the strip is shown. */
-    internal suspend fun settleSize() = resizing.settleWhenStill {
-        pointerDown || dragging || easing || held != null || inFlight != null || zoomableState.isAnimationRunning
-    }
+    internal suspend fun settleSize() = resizing.settleWhenStill { isMoving }
+
+    private val isMoving: Boolean
+        get() = pointerDown || dragging || easing || held != null || inFlight != null ||
+            zoomableState.isAnimationRunning
+
+    /** True when the strip is laid out, no finger is on it, nothing moves it, and its size isn't changing. */
+    internal val isAtRest: Boolean get() = shape != null && !isMoving && resizing.live == resizing.settled
 
     /**
      * Called as the strip is measured at [newShape], before telephoto sees the new viewport. On
@@ -321,6 +330,9 @@ class DocumentStripState internal constructor(
         held = when {
             old == null || oldShape == null || oldFocus == null -> Scroll(layout, placePage(layout, focus).offset)
 
+            from != null && flight == null && newShape.isRetrimOf(oldShape) ->
+                retrimmed(from, oldShape, oldFocus, newShape, layout)
+
             !sameDocuments && !keepsPlaceOnChange -> Scroll(layout, placePage(layout, focus).offset)
 
             !sameDocuments -> Scroll(layout, keptInPlace(oldShape, old, oldFocus, newShape, layout))
@@ -340,6 +352,29 @@ class DocumentStripState internal constructor(
             resizing.onDocumentsChanged(spot(), focus)
         }
         if (keepsPlaceOnChange) confirmFocusedPage(newShape)
+    }
+
+    /**
+     * Where the strip sits once documents of [newShape] are trimmed otherwise than in [oldShape], where it was
+     * [from] with [focused] focused. Zoomed, what is in the middle stays there. Otherwise the Focused page does, as
+     * when documents change, and is placed on a Page while paging.
+     */
+    private fun retrimmed(
+        from: StripSpot,
+        oldShape: StripShape,
+        focused: PagePosition,
+        newShape: StripShape,
+        layout: DocumentStripLayout,
+    ): Scroll = when {
+        isZoomedIn(layout.zoom) -> {
+            val old = oldShape.marginsOf(focused.document)
+            val spot = from.retrimmed(focused, old, newShape.marginsOf(focused.document), layout)
+            Scroll(layout, spot.offset, spot.top)
+        }
+
+        snapToPages && !newShape.isWide(focused.document) -> Scroll(layout, placePage(layout, focused).offset)
+
+        else -> Scroll(layout, keptInPlace(oldShape, Scroll(from.layout, from.offset), focused, newShape, layout))
     }
 
     /**
@@ -937,6 +972,7 @@ class DocumentStripState internal constructor(
  * @property opened whether each document's shape is its real one rather than a hint.
  * @property gap the gap between documents at zoom 1, in pixels.
  * @property viewport the viewport, in pixels.
+ * @property margins what each document's Pages are trimmed by, which [documents] already has; empty when none is.
  */
 internal data class StripShape(
     val documents: List<StripDocumentShape>,
@@ -944,6 +980,7 @@ internal data class StripShape(
     val opened: List<Boolean>,
     val gap: Float,
     val viewport: Size,
+    val margins: List<PageMargins> = emptyList(),
 ) {
     private val base by lazy { layout(zoom = 1f, viewport = viewport) }
 
@@ -971,7 +1008,14 @@ internal data class StripShape(
     /** Where [document]'s [page] starts at zoom 1, in content pixels. */
     fun pageStart(document: Int, page: Int): Float = base.pageStart(base.globalIndex(PagePosition(document, page)))
 
+    /** Where [document]'s [page] ends at zoom 1: exactly where the next one starts. */
+    fun pageEnd(document: Int, page: Int): Float = base.pageEnd(base.globalIndex(PagePosition(document, page)))
+
     fun isWide(document: Int): Boolean = base.isWide(document)
+
+    fun marginsOf(document: Int): PageMargins = margins.getOrNull(document) ?: PageMargins.None
+
+    fun isTrimmed(document: Int): Boolean = marginsOf(document) != PageMargins.None
 
     /** The last layout built at the shape's own viewport, reused while the zoom stays the same. */
     private var lastLayout: DocumentStripLayout? = null
@@ -990,7 +1034,12 @@ internal data class StripShape(
     fun inViewport(viewport: Size): StripShape = if (viewport == this.viewport) this else copy(viewport = viewport)
 
     fun sameDocumentsAs(other: StripShape): Boolean =
-        documents == other.documents && keys == other.keys && opened == other.opened && gap == other.gap
+        documents == other.documents && keys == other.keys && opened == other.opened && gap == other.gap &&
+            margins == other.margins
+
+    /** True when this is [other] with only its margins trimmed otherwise. */
+    fun isRetrimOf(other: StripShape): Boolean = keys == other.keys && opened == other.opened &&
+        margins != other.margins && documents.map { it.pageCount } == other.documents.map { it.pageCount }
 }
 
 /** Telephoto's content: the whole strip, or only [span]'s document so that it pans inside it. */

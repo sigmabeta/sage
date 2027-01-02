@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import net.sigmabeta.sage.pdf.DocumentRegionDecoder
+import net.sigmabeta.sage.pdf.PageMargins
 
 /**
  * Every Page of a document side by side in one horizontal strip, panned and zoomed as one surface.
@@ -34,6 +35,9 @@ import net.sigmabeta.sage.pdf.DocumentRegionDecoder
  * The pixels come from [decoder], decoded tile by tile at the resolution the zoom needs over a
  * low-resolution layer of the whole strip. A null [decoder] means the document is still loading,
  * and nothing is drawn. The caller owns the decoder and closes it.
+ *
+ * With a [trim] the Pages are shown without the blank margins they all share, and so larger. Keep what
+ * [onMarginsFound] is given, and pass it as [MarginTrim.Known] the next time the document is opened.
  */
 @Composable
 fun PageStrip(
@@ -44,9 +48,14 @@ fun PageStrip(
     pageDescription: (Int) -> String = { "page ${it + 1}" },
     snapToPages: Boolean = true,
     onMove: () -> Unit = {},
+    trim: MarginTrim = MarginTrim.Off,
+    onMarginsFound: (PageMargins) -> Unit = {},
 ) {
     StripFrame(state.strip, onTap, onMove, modifier, snapToPages) {
-        if (decoder != null) SingleDocumentContent(state.strip, decoder, pageDescription)
+        if (decoder != null) {
+            val margins = rememberMargins(state.strip, decoder, trim, onMarginsFound)
+            SingleDocumentContent(state.strip, decoder, margins, pageDescription)
+        }
     }
 }
 
@@ -55,17 +64,25 @@ fun PageStrip(
 private fun SingleDocumentContent(
     state: DocumentStripState,
     decoder: DocumentRegionDecoder,
+    margins: PageMargins,
     pageDescription: (Int) -> String,
 ) {
     val tiles = remember(decoder) { DocumentTiles(state, SingleDocument, decoder) }
     // Decodes run in this effect, so a new decoder cancels the old one's decodes.
     LaunchedEffect(tiles) { tiles.decodeUntilCancelled() }
-    val document = StripDocumentShape(decoder.pageCount, decoder.pageAspectRatio)
+    val document = StripDocumentShape(decoder.pageCount, decoder.pageAspectRatio).trimmedBy(margins)
     StripContent(
         state = state,
         slots = listOf(StripSlot.Drawn(tiles)),
         shapeFor = { viewport: Size ->
-            StripShape(listOf(document), listOf(SingleDocument), opened = listOf(true), gap = 0f, viewport = viewport)
+            StripShape(
+                documents = listOf(document),
+                keys = listOf(SingleDocument),
+                opened = listOf(true),
+                gap = 0f,
+                viewport = viewport,
+                margins = listOf(margins),
+            )
         },
         pageDescription = { _, page -> pageDescription(page) },
     )

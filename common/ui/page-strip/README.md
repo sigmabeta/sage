@@ -27,6 +27,8 @@ inside telephoto's `zoomable`, the same on Android and desktop.
 | `StripFrame.kt` | Internal: the frame both strips share (keys, scroll semantics, the paging drag, telephoto) and the strip's content and tiles. |
 | `RememberDocumentRegionDecoder.kt` | `rememberDocumentRegionDecoder(source, config)`: opens and closes the document for a strip, as a `DecoderState`. |
 | `DecoderState.kt` | `DecoderState` (`Loading`, `Ready(decoder)`, `Failed(cause, retry)`) and `decoderOrNull`. |
+| `MarginTrim.kt` | `MarginTrim` (`Off`, `Find`, `Known(margins)`), and internal: when a strip looks for margins and when it applies them. |
+| `TrimmedPages.kt` | Internal: which part of each Page's tiles a trimmed document shows, and where; where a zoomed strip goes when a trim changes. |
 | `StripTiling.kt` | Internal tiling maths: `sampleSizeFor`, `visibleRegion`, `tilesCovering`, `baseTiles`, `tileDestination`. |
 | `TileCache.kt` | Internal: decodes, caches, cancels and drops tiles. |
 
@@ -68,7 +70,10 @@ and hint the range's Page count and aspect, not the file's. A range that isn't i
 ```kotlin
 @Composable fun PageStrip(state: PageStripState, decoder: DocumentRegionDecoder?, onTap: () -> Unit,
     modifier: Modifier = Modifier, pageDescription: (Int) -> String = { "page ${it + 1}" },
-    snapToPages: Boolean = true, onMove: () -> Unit = {})
+    snapToPages: Boolean = true, onMove: () -> Unit = {},
+    trim: MarginTrim = MarginTrim.Off, onMarginsFound: (PageMargins) -> Unit = {})
+
+sealed interface MarginTrim { Off; Find; Known(margins: PageMargins) }
 
 @Stable class PageStripState {
     val focusedPage: Int; val isZoomed: Boolean
@@ -83,13 +88,15 @@ and hint the range's Page count and aspect, not the file's. A range that isn't i
 sealed interface DecoderState { Loading; Ready(decoder); Failed(cause, retry) }
 val DecoderState.decoderOrNull: DocumentRegionDecoder?
 
-data class StripDocument(key: Any, config: PdfConfigById, pageCount: Int, pageAspectHint: Float)
+data class StripDocument(key: Any, config: PdfConfigById, pageCount: Int, pageAspectHint: Float,
+    trim: MarginTrim = MarginTrim.Off)
 data class StripFocus(key: Any, page: Int)
 val DEFAULT_DOCUMENT_GAP: Dp   // 16.dp
 @Composable fun DocumentStrip(state: DocumentStripState, documents: List<StripDocument>,
     source: DocumentRegionDecoderSource, onTap: () -> Unit, modifier: Modifier = Modifier,
     pageDescription: (key: Any, page: Int) -> String = { _, p -> "page ${p + 1}" },
     gap: Dp = DEFAULT_DOCUMENT_GAP, snapToPages: Boolean = true, onMove: () -> Unit = {},
+    onMarginsFound: (key: Any, margins: PageMargins) -> Unit = { _, _ -> },
     placeholder: @Composable (key: Any, state: DecoderState) -> Unit = { _, _ -> })
 @Stable class DocumentStripState {
     val focused: StripFocus?   // null until laid out with the focused key
@@ -282,6 +289,38 @@ runs on them, and `PageStrip` is the same composable's internals over one docume
   described by `pageDescription(key, page)`. Pages of documents outside the window have no node.
 - Pages of documents with different aspects are each centred vertically in the strip's height.
 
+### Trimming the margins
+
+With a `MarginTrim` a document's Pages are shown without their blank margins, and so larger. Off unless asked for.
+
+```kotlin
+var margins by remember(song) { mutableStateOf(store.marginsOf(song)) }   // a PageMargins, or null
+PageStrip(state, decoder, onTap, trim = margins?.let { MarginTrim.Known(it) } ?: MarginTrim.Find,
+    onMarginsFound = { margins = it; store.keepMargins(song, it) })
+```
+
+- **One trim for all of a document's Pages**, so the music has one size. `findMargins` of `:common:pdf` says what
+  counts as blank, and has the known limits. In a `DocumentStrip` each document has its own `StripDocument.trim`.
+- `Find` shows the whole Pages at once and looks for the margins in the background: only while the strip is at rest
+  and none of its tiles are being decoded, one Page at a time over all its documents. A tile asked for meanwhile waits
+  for one Page at most. The first layer of all Pages comes first, so a long document takes about twice as long as that
+  layer does.
+- It is cancelled when the document leaves the window or the strip, and starts again from the first Page the next
+  time. What was found is kept with the strip's state of that document, and `onMarginsFound` is called once.
+- `Known` trims from the first frame, a document's placeholder too, and looks for nothing. `pageAspectHint` is always
+  of the whole Page. Keep margins by file, Page range and version: for another file they could cut music.
+  `PageMargins` throws when it is made of numbers that aren't margins (negative, or leaving nothing), so check what
+  comes out of a store first, and use `Find` if it is wrong.
+- **When the trim arrives**, it waits until no finger is down, nothing moves the strip, its size is still and it isn't
+  zoomed. The Focused page then stays focused and where it is on screen, or on its Page while paging. It is one step,
+  not an animation. The tiles are the same with and without a trim, so the Page is never blank on the way.
+- **Turned `Off` while open**, the whole Pages are back once the strip is at rest, zoomed too: then the spot in the
+  middle of the viewport stays there, at the same zoom. Turning it on again while zoomed waits for the fitted size.
+- The margins belong to the document under its wrappers (`DocumentRegionDecoder.original`), so a change of paper keeps
+  them. A document that is opened again has another `original`: a `PageStrip` with `Find` then shows whole Pages and
+  looks again, so pass what was found as `Known`. A `DocumentStrip` goes by the document's key and config instead.
+- A trimmed Page has another aspect, and `isWide`, `fullyVisibleCount` and all else here go by that.
+
 ## Coordinates
 
 - `pageAspect` is a Page's `width / height`. At zoom 1 a Page is `min(viewportWidth, viewportHeight *
@@ -394,5 +433,8 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   `StripVisibleUiTest` opens a `PageStrip` and a `DocumentStrip` at a later Page, and saves, drops and restores
   them, beside layers that fade as the strip is laid out, and checks the Page's drawn colour: at once, and with
   the document or its tiles arriving late.
+  `StripTrimUiTest` trims a made-up document: known margins from the first frame, the search after the tiles, its arrival
+  at rest, on a later Page, zoomed, during a Turn, under a finger and in a strip of several documents, turning it off,
+  a resize, and that the Pages meet without a seam.
   `StripMoveUiTest` pins what `onMove` reports and what it doesn't.
   `PagePlacementUiTest` checks that a drag, a Turn and a zoom don't place the Pages again.

@@ -33,6 +33,15 @@ interface DocumentRegionDecoder : AutoCloseable {
     val imageSize: IntSize
 
     /**
+     * The decoder that reads the document itself: this one, or what it wraps. Two wrappers of one decoder,
+     * such as the same document on two colours of paper, have the same one. [findMargins] looks at its Pages.
+     *
+     * A wrapper that is a `DocumentRegionDecoder by inner` has this right already. One that changes where
+     * on a Page things are must return itself.
+     */
+    val original: DocumentRegionDecoder get() = this
+
+    /**
      * Decodes [region] (virtual-image pixels, at sample size 1) shrunk by [sampleSize] (1, 2, 4, ...).
      * The result is `region.size / sampleSize` pixels, at least 1 x 1.
      *

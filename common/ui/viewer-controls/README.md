@@ -178,6 +178,9 @@ ViewerDocumentList(
 - **The decoder supplies the paper.** The surface is black, the strips draw nothing behind a Page, and SAGE's PDF
   decoders leave the paper of a typeset Page transparent. Given one of those directly, a strip shows black ink on
   black. `PagePaperDecoder` and `PagePaperSource` come from `:common:ui:page-paper`, which the app adds itself.
+- **Without the margins.** `ViewerPageStrip(trim = …, onMarginsFound = …)` shows the Pages without their blank margins,
+  and so does `StripDocument(trim = …)` in the other two, which take `onMarginsFound` with the document's key. See "Trimming the
+  margins" in `:common:ui:page-strip`'s README. It works with any paper and beside the bars.
 - Pass every `ViewerAction` on to `ViewerControls.handleAction`, as above, rather than picking out some: a new one
   then works without a change in the app.
 - Send `SageAction.Resume` and `Pause` with `ScreenLifecycleEffect` from `:common:ui:voyager`.
@@ -209,7 +212,7 @@ ViewerDocumentList(
   covers the error page, `ViewerPlaceholderUiTest` the same in a strip, for a document of four Pages,
   `ViewerDocumentListUiTest` a list with a document twice and a broken one (focus, restoring, Retry and Skip),
   `ViewerPaperUiTest` checks that the ink of a transparent Page is legible on the surface through
-  `:common:ui:page-paper` (a test-only dependency), `ViewerChromeUiTest` the bars of the real
+  `:common:ui:page-paper` (a test-only dependency), and that a Page is trimmed on each paper, `ViewerChromeUiTest` the bars of the real
   `SageTabShell`, and `ViewerBesideBarsUiTest` that the Pages have what those leave free in every frame: whole, centred
   and not decoded on the way, as they were afterwards, zoomed too, and with a Turn, a fling or a swipe under way. Android's system bars come back only when the last viewer in the window that hides them has gone: `HideRequestsTest`
   (`commonTest`) pins the counting, and `HideSystemBarsDeviceTest` (`androidDeviceTest`) checks two

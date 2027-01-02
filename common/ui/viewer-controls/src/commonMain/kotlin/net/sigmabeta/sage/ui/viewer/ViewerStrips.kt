@@ -12,10 +12,12 @@ import kotlinx.coroutines.launch
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.pdf.DocumentRegionDecoder
 import net.sigmabeta.sage.pdf.DocumentRegionDecoderSource
+import net.sigmabeta.sage.pdf.PageMargins
 import net.sigmabeta.sage.ui.pagestrip.DEFAULT_DOCUMENT_GAP
 import net.sigmabeta.sage.ui.pagestrip.DecoderState
 import net.sigmabeta.sage.ui.pagestrip.DocumentStrip
 import net.sigmabeta.sage.ui.pagestrip.DocumentStripState
+import net.sigmabeta.sage.ui.pagestrip.MarginTrim
 import net.sigmabeta.sage.ui.pagestrip.PageStrip
 import net.sigmabeta.sage.ui.pagestrip.PageStripState
 import net.sigmabeta.sage.ui.pagestrip.StripDocument
@@ -30,6 +32,8 @@ import net.sigmabeta.sage.ui.pagestrip.TurnDirection
  *   strip draws nothing behind its Pages, so ink on a transparent Page would be black on black.
  * @param modifier for the strip alone, not the buttons.
  * @param scrollFreelyInPortrait scrolls freely where the strip would otherwise go one Page per swipe.
+ * @param trim shows the Pages larger, without their blank margins. Keep what [onMarginsFound] is given for the
+ *   next time, as a [MarginTrim.Known].
  */
 @Composable
 fun BoxScope.ViewerPageStrip(
@@ -41,6 +45,8 @@ fun BoxScope.ViewerPageStrip(
     scrollFreelyInPortrait: Boolean = false,
     pageDescription: (Int) -> String = { "page ${it + 1}" },
     turnButtons: TurnButtonOptions = TurnButtonOptions(),
+    trim: MarginTrim = MarginTrim.Off,
+    onMarginsFound: (PageMargins) -> Unit = {},
 ) {
     ReportZoom(state, { state.isZoomed }, actionSink)
     PageStrip(
@@ -51,6 +57,8 @@ fun BoxScope.ViewerPageStrip(
         pageDescription = pageDescription,
         snapToPages = !scrollFreelyInPortrait,
         onMove = { actionSink.sendAction(ViewerAction.StripMoved) },
+        trim = trim,
+        onMarginsFound = onMarginsFound,
     )
     TurnButtons(
         canTurn = { if (it == TurnDirection.FORWARD) state.canTurnForward else state.canTurnBackward },
@@ -71,6 +79,7 @@ fun BoxScope.ViewerPageStrip(
  *   would be black on black.
  * @param placeholder is as wide as all of its document's Pages. For one that failed to open, put a
  *   [ViewerError] in a [ViewerPlaceholder], which keeps it on the Page the reader is on.
+ * @param onMarginsFound gets the margins of each document whose [StripDocument.trim] asks for them, with its key.
  */
 @Composable
 fun BoxScope.ViewerDocumentStrip(
@@ -84,6 +93,7 @@ fun BoxScope.ViewerDocumentStrip(
     pageDescription: (key: Any, page: Int) -> String = { _, page -> "page ${page + 1}" },
     turnButtons: TurnButtonOptions = TurnButtonOptions(),
     gap: Dp = DEFAULT_DOCUMENT_GAP,
+    onMarginsFound: (key: Any, margins: PageMargins) -> Unit = { _, _ -> },
     placeholder: @Composable (key: Any, state: DecoderState) -> Unit = { _, _ -> },
 ) {
     ReportZoom(state, { state.isZoomed }, actionSink)
@@ -97,6 +107,7 @@ fun BoxScope.ViewerDocumentStrip(
         gap = gap,
         snapToPages = !scrollFreelyInPortrait,
         onMove = { actionSink.sendAction(ViewerAction.StripMoved) },
+        onMarginsFound = onMarginsFound,
         placeholder = placeholder,
     )
     TurnButtons(

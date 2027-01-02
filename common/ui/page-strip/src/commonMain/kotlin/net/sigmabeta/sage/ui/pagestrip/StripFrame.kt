@@ -307,7 +307,7 @@ private suspend fun AwaitPointerEventScope.dragPage(
  * its visible part, decoded from [decoder] into [cache].
  */
 internal class DocumentTiles(state: DocumentStripState, val key: Any, val decoder: DocumentRegionDecoder) {
-    val cache = TileCache(decoder)
+    val cache = TileCache(decoder, state.tileWork)
 
     private val base = baseTiles(decoder.imageSize, decoder.pageCount)
 
@@ -322,11 +322,22 @@ internal class DocumentTiles(state: DocumentStripState, val key: Any, val decode
     }
 
     /**
-     * Decodes the wanted tiles as they change, until cancelled. Decodes run in this call's scope, so
-     * it returns (by throwing the cancellation) only once every decode has finished.
+     * Decodes the wanted tiles as they change, until cancelled, and runs [search] once, from when [isSearchWanted].
+     * All of it runs in this call's scope, so it returns (by throwing the cancellation) only once every decode has
+     * finished.
      */
-    suspend fun decodeUntilCancelled(): Nothing = coroutineScope {
-        snapshotFlow { wanted }.collect { cache.request(it, scope = this) }
+    suspend fun decodeUntilCancelled(
+        isSearchWanted: () -> Boolean = { false },
+        search: suspend () -> Unit = {},
+    ): Nothing = coroutineScope {
+        var hasSearched = false
+        snapshotFlow { wanted to isSearchWanted() }.collect { (tiles, startSearch) ->
+            cache.request(tiles, scope = this)
+            if (startSearch && !hasSearched) {
+                hasSearched = true
+                launch { search() }
+            }
+        }
         awaitCancellation()
     }
 }
@@ -484,6 +495,10 @@ private fun placeholderPlacement(
  */
 private fun DrawScope.drawDocument(shape: StripShape, tiles: DocumentTiles, scale: Float, translation: Offset) {
     val document = shape.keys.indexOf(tiles.key).takeIf { it >= 0 } ?: return
+    if (shape.isTrimmed(document)) {
+        drawTrimmed(TrimmedPages(shape, document, tiles.decoder.imageSize), tiles, scale, translation)
+        return
+    }
     val virtualPerContentPx = tiles.decoder.imageSize.height / shape.fittedPage(document).height
     val origin = shape.documentOrigin(document)
     tiles.drawn.forEach { tile ->
@@ -508,24 +523,31 @@ private fun sharpTiles(
     val document = shape?.keys?.indexOf(key) ?: -1
     val scale = transformation.scale.scaleX
     val fittedHeight = if (shape != null && document >= 0) shape.fittedPage(document).height else 0f
-    val sampleSize = if (fittedHeight > 0f && transformation.isSpecified) {
-        sampleSizeFor(decoder.imageSize.height, fittedHeight, scale)
+    val sampleSize = if (shape != null && fittedHeight > 0f && transformation.isSpecified) {
+        val keptHeight = decoder.imageSize.height * shape.marginsOf(document).keptHeight
+        sampleSizeFor(keptHeight.toInt(), fittedHeight, scale)
     } else {
         baseSampleSize
     }
     if (shape == null || sampleSize >= baseSampleSize) return emptyList()
-    val virtualPerContentPx = decoder.imageSize.height / fittedHeight
-    // The document's image starts at its origin in the strip.
-    val offset = state.drawnOffset + shape.documentOrigin(document) * scale
-    val region = visibleRegion(shape.viewport, scale, offset, virtualPerContentPx, decoder.imageSize)
-    return tilesCovering(region, sampleSize, decoder.imageSize, margin = TILE_SIZE * sampleSize / MARGIN_DIVISOR)
+    val margin = TILE_SIZE * sampleSize / MARGIN_DIVISOR
+    return if (shape.isTrimmed(document)) {
+        val pages = TrimmedPages(shape, document, decoder.imageSize)
+        tilesCovering(pages, shape.viewport, sampleSize, decoder.imageSize, margin, scale, state.drawnOffset)
+    } else {
+        val virtualPerContentPx = decoder.imageSize.height / fittedHeight
+        // The document's image starts at its origin in the strip.
+        val offset = state.drawnOffset + shape.documentOrigin(document) * scale
+        val region = visibleRegion(shape.viewport, scale, offset, virtualPerContentPx, decoder.imageSize)
+        tilesCovering(region, sampleSize, decoder.imageSize, margin)
+    }
 }
 
 /** A quarter of a tile beyond each edge of the viewport is decoded ahead of a pan. */
 private const val MARGIN_DIVISOR = 4
 
 /** Draws [bitmap] stretched over [destination], in content pixels, which needn't be whole. */
-private fun DrawScope.drawTile(bitmap: ImageBitmap, destination: Rect) {
+internal fun DrawScope.drawTile(bitmap: ImageBitmap, destination: Rect) {
     if (destination.width <= 0f || destination.height <= 0f) return
     withTransform({
         translate(destination.left, destination.top)
