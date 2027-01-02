@@ -85,7 +85,8 @@ private class InkCells(private val ink: PageInk, private val cell: Int) {
 
 /**
  * The punch holes among [marks]: at least two solid discs of a hole's size, one size, near a side of the Page and in
- * line with it, well apart. One alone could be anything.
+ * line with it, well apart. One alone could be anything. One with anything on it, such as a number in a filled circle,
+ * is none.
  */
 private fun PageInk.punchHoles(marks: List<Mark>): Set<Mark> {
     val discs = marks.filter { isDisc(it) }
@@ -96,8 +97,32 @@ private fun PageInk.isDisc(mark: Mark): Boolean {
     val size = maxOf(mark.box.width, mark.box.height)
     val isRound = abs(mark.box.width - mark.box.height) <= size * OUT_OF_ROUND + 1
     return isRound && size in pixels(SMALLEST_HOLE)..pixels(LARGEST_HOLE) &&
-        mark.inked / (mark.box.width * mark.box.height).toFloat() in LEAST_DISC_FILL..MOST_DISC_FILL
+        mark.inked / (mark.box.width * mark.box.height).toFloat() in LEAST_DISC_FILL..MOST_DISC_FILL &&
+        isOneLevel(mark.box)
 }
+
+/** True when the disc in [box] has nothing on it, lighter or darker. Its rim, where it fades, doesn't count. */
+private fun PageInk.isOneLevel(box: IntRect): Boolean {
+    val radius = minOf(box.width, box.height) / 2f - pixels(RIM)
+    var darkest = Int.MAX_VALUE
+    var lightest = 0
+    for (y in box.top until box.bottom) {
+        for (x in box.left until box.right) {
+            val across = x + HALF - (box.left + box.right) / 2f
+            val down = y + HALF - (box.top + box.bottom) / 2f
+            if (across * across + down * down > radius * radius) continue
+            darkest = minOf(darkest, level(x, y))
+            lightest = maxOf(lightest, level(x, y))
+        }
+    }
+    return lightest - darkest <= MOST_UNEVEN
+}
+
+private const val RIM = 2f
+private const val HALF = 0.5f
+
+/** The most that the levels in a hole differ: a few times the noise of a scan. */
+private const val MOST_UNEVEN = 32
 
 private fun PageInk.arePunchedTogether(one: IntRect, other: IntRect): Boolean {
     val across = abs(one.center.x - other.center.x)
@@ -116,7 +141,7 @@ private const val APART = 100f
 private const val OUT_OF_LINE = 4f
 private const val OUT_OF_ROUND = 0.15f
 
-/** How much of its square a disc fills: about pi / 4. A white letter on it leaves less, and a square fills it. */
+/** How much of its square a disc fills: about pi / 4. */
 private const val LEAST_DISC_FILL = 0.72f
 private const val MOST_DISC_FILL = 0.88f
 

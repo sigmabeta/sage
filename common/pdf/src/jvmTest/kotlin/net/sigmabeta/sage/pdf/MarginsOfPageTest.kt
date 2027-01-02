@@ -13,6 +13,7 @@ import net.sigmabeta.sage.pdf.MadeUpPage.text
 import net.sigmabeta.sage.pdf.MadeUpPage.typeset
 import java.awt.BasicStroke
 import java.awt.Color
+import java.awt.Font
 import java.awt.Graphics2D
 import java.awt.Polygon
 import java.util.Random
@@ -152,6 +153,39 @@ class MarginsOfPageTest {
             fillOval(20, 300, 20, 20)
         }
         assertTrimmedTo(typeset(marked), left = 20)
+    }
+
+    /** Two discs in line at the left, 20 points from the side, as punch holes are, each with something on it. */
+    private fun numberedDiscs(
+        disc: Color,
+        print: Color,
+        size: Int,
+        first: String,
+        second: String,
+    ): Graphics2D.() -> Unit = {
+        score()
+        for ((text, y) in listOf(first to 150, second to 400)) {
+            color = disc
+            fillOval(20, y, 20, 20)
+            color = print
+            font = Font(Font.SANS_SERIF, Font.PLAIN, size)
+            drawString(text, 30 - fontMetrics.stringWidth(text) / 2, y + 10 + size / 3)
+        }
+    }
+
+    @Test
+    fun `numbers and letters in filled circles count`() {
+        val discs = mapOf(
+            "white numbers on black" to numberedDiscs(Color.BLACK, Color.WHITE, 12, "1", "2"),
+            "small white numbers on black" to numberedDiscs(Color.BLACK, Color.WHITE, 7, "1", "2"),
+            "rehearsal marks" to numberedDiscs(Color.BLACK, Color.WHITE, 14, "A", "B"),
+            "black numbers on grey" to numberedDiscs(Color(150, 150, 150), Color.BLACK, 12, "1", "2"),
+            "black numbers on dark grey" to numberedDiscs(Color(90, 90, 90), Color.BLACK, 12, "1", "2"),
+        )
+        for ((name, draw) in discs) {
+            assertTrimmedTo(typeset(draw), left = 20, what = name)
+            assertTrimmedTo(scan(Color(235, 235, 235), draw = draw), left = 20, what = "$name, scanned")
+        }
     }
 
     @Test
