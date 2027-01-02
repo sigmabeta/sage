@@ -47,7 +47,10 @@ internal sealed interface ViewerImage {
 }
 
 /** An image as painters, one per band. [width] and [height] are its own pixels, or 0 if it has none. */
-internal class DrawnImage(val width: Int, val height: Int, val bands: List<Pair<ImageBand, Painter>>)
+internal class DrawnImage(val width: Int, val height: Int, val bands: List<DrawnBand>)
+
+/** Both painters draw the same pixels: [smooth] blends them when they are enlarged, [sharp] keeps them squares. */
+internal class DrawnBand(val band: ImageBand, val smooth: Painter, val sharp: Painter)
 
 /**
  * Loads [source] at its original size while composed, and again for each new [attempt]. The image is held
@@ -88,8 +91,12 @@ private fun cachedImage(context: PlatformContext, source: SourceInfo): DrawnImag
 
 private fun wholeImage(image: Image, context: PlatformContext): DrawnImage {
     val height = image.height.coerceAtLeast(0)
-    val painter = image.asPainter(context, FilterQuality.Medium)
-    return DrawnImage(image.width.coerceAtLeast(0), height, listOf(ImageBand(0, maxOf(1, height)) to painter))
+    val band = DrawnBand(
+        band = ImageBand(0, maxOf(1, height)),
+        smooth = image.asPainter(context, FilterQuality.Medium),
+        sharp = image.asPainter(context, FilterQuality.None),
+    )
+    return DrawnImage(image.width.coerceAtLeast(0), height, listOf(band))
 }
 
 /** Copies a long [image] into bitmaps of one band each, so that no texture is longer than that. */
@@ -105,19 +112,27 @@ private suspend fun cutIntoBands(image: Image, context: PlatformContext): DrawnI
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), size) {
             translate(top = -band.top.toFloat()) { with(painter) { draw(whole) } }
         }
-        band to BitmapPainter(bitmap, filterQuality = FilterQuality.Medium)
+        DrawnBand(
+            band = band,
+            smooth = BitmapPainter(bitmap, filterQuality = FilterQuality.Medium),
+            sharp = BitmapPainter(bitmap, filterQuality = FilterQuality.None),
+        )
     }
     return DrawnImage(image.width, image.height, bands)
 }
 
-/** Draws [image] over [size] from [topLeft], on whole pixels, leaving out the bands off the display. */
-internal fun DrawScope.drawViewerImage(image: DrawnImage, topLeft: Offset, size: Size) {
+/**
+ * Draws [image] over [size] from [topLeft], on whole pixels, leaving out the bands off the display. Its enlarged
+ * pixels are blended, or squares when [isSharp].
+ */
+internal fun DrawScope.drawViewerImage(image: DrawnImage, topLeft: Offset, size: Size, isSharp: Boolean = false) {
     val width = pixelsFor(size.width, image.width)
     val height = pixelsFor(size.height, image.height)
     val left = topLeft.x.roundToInt().toFloat()
     val top = topLeft.y.roundToInt()
-    image.bands.forEach { (band, painter) ->
-        val rows = band.placeIn(maxOf(1, image.height), drawnTop = top, drawnHeight = height)
+    image.bands.forEach { band ->
+        val painter = if (isSharp) band.sharp else band.smooth
+        val rows = band.band.placeIn(maxOf(1, image.height), drawnTop = top, drawnHeight = height)
         if (isOnDisplay(rows, this.size.height.roundToInt())) {
             val bandSize = Size(width.toFloat(), (rows.last - rows.first + 1).toFloat())
             translate(left, rows.first.toFloat()) { with(painter) { draw(bandSize) } }

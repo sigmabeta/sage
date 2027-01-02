@@ -1,12 +1,7 @@
 package net.sigmabeta.sage.ui.imageviewer
 
-import androidx.compose.animation.core.AnimationState
-import androidx.compose.animation.core.AnimationVector2D
-import androidx.compose.animation.core.DecayAnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -21,9 +16,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -64,17 +56,13 @@ class ImageViewerState internal constructor(
     /** Where each image was left, and how it was drawn then. One without a position is where it opens. */
     private val positions = mutableStateMapOf<Any, Position>()
 
-    private var motion: Job? = null
+    private val motion = ViewerMotion()
 
     /** Where [currentKey] was last seen, for when its image leaves the list. */
     private var lastIndex = 0
 
     internal val currentIndex: Int
-        get() {
-            val items = frame?.items.orEmpty()
-            val index = items.indexOfFirst { it.key == currentKey }
-            return if (index >= 0) index else lastIndex.coerceAtMost(items.lastIndex)
-        }
+        get() = frame?.items.orEmpty().currentIndex(lastIndex) { it.key == currentKey }
 
     internal val currentItem: ImageViewerItem? get() = frame?.items?.getOrNull(currentIndex)
 
@@ -181,7 +169,7 @@ class ImageViewerState internal constructor(
 
     /** Brings the current image to its place. */
     private fun settle() = move {
-        val millis = driver?.motionMillis?.invoke() ?: 0
+        val millis = driver?.motionMillis?.invoke(MOVE_MILLIS) ?: 0
         if (millis > 0) {
             animate(moved, 0f, animationSpec = tween(millis, easing = FastOutSlowInEasing)) { x, _ -> moved = x }
         }
@@ -196,7 +184,7 @@ class ImageViewerState internal constructor(
             val place = placeOf(item, scale)
             positions[item.key] = Position(place, from.place.zoomAroundCentre(from.offset, to = place))
         }
-        val millis = driver?.motionMillis?.invoke() ?: 0
+        val millis = driver?.motionMillis?.invoke(MOVE_MILLIS) ?: 0
         if (millis > 0) {
             changingScale = fromScale
             val movedFrom = moved
@@ -217,39 +205,21 @@ class ImageViewerState internal constructor(
         }
     }
 
-    private var onMotionStopped: () -> Unit = {}
-
     /** Runs [block] as the viewer's only motion. [onStopped] runs once, when it ends or is cut short. */
     private fun move(onStopped: () -> Unit = {}, block: suspend () -> Unit) {
         // A key can have started one while a finger was down.
         stopMotion()
         val scope = driver?.scope
-        onMotionStopped = onStopped
         if (scope == null) {
             moved = 0f
-            endMotion()
+            onStopped()
         } else {
-            val job = scope.launch {
-                block()
-                endMotion()
-            }
-            // It may have run to its end already.
-            if (job.isActive) motion = job
+            motion.start(scope, onStopped, block)
         }
     }
 
-    private fun endMotion() {
-        motion = null
-        onMotionStopped.also { onMotionStopped = {} }()
-    }
-
     /** Stops whatever moves, where it is; a change of scale is completed. Returns whether anything moved. */
-    private fun stopMotion(): Boolean {
-        val running = motion ?: return false
-        running.cancel()
-        endMotion()
-        return true
-    }
+    private fun stopMotion(): Boolean = motion.stop()
 
     /** The viewer left the composition, where nothing can move any more: everything is in its place at once. */
     internal fun finishMotion() {
@@ -307,18 +277,8 @@ class ImageViewerState internal constructor(
 
     private fun fling(velocity: Offset) {
         val decay = driver?.decay
-        val item = currentItem
-        if (decay == null || item == null || velocity == Offset.Zero) return
-        move {
-            val start = offsetOf(item)
-            var last = start
-            AnimationState(Offset.VectorConverter, start, AnimationVector2D(velocity.x, velocity.y))
-                .animateDecay(decay) {
-                    val wanted = value - last
-                    last = value
-                    if (panBy(wanted) == Offset.Zero && wanted != Offset.Zero) cancelAnimation()
-                }
-        }
+        if (decay == null || currentItem == null || velocity == Offset.Zero) return
+        move { fling(decay, velocity, ::panBy) }
     }
 
     internal companion object {
@@ -347,14 +307,6 @@ internal data class ViewerFrame(val items: List<ImageViewerItem>, val display: S
     }
 }
 
-/** What moves the images while the viewer is composed. [motionMillis] gives 0 when nothing should be animated. */
-internal class ViewerDriver(
-    val scope: CoroutineScope,
-    val decay: DecayAnimationSpec<Offset>,
-    val motionMillis: () -> Int,
-    val report: (ImageViewerAction) -> Unit,
-)
-
 /** A drag under way: what it means, and how far it can take the image when it moves it. */
 internal class ViewerDrag(val meaning: DragMeaning, val range: ClosedFloatingPointRange<Float> = 0f..0f)
 
@@ -366,4 +318,7 @@ private fun isRealSize(scale: Float): Boolean = abs(scale - 1f) <= REAL_SIZE_TOL
 private const val REAL_SIZE_TOLERANCE = 0.005f
 
 /** The release speed past which a moving drag goes on to the next image whatever its distance. */
-private const val MOVE_FLING_DP_PER_SECOND = 400f
+internal const val MOVE_FLING_DP_PER_SECOND = 400f
+
+/** How long moving to another image, and changing the scale, take at animation scale one. */
+private const val MOVE_MILLIS = 250

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Button
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -146,7 +148,7 @@ private fun ImagePage(
                 sourceInfo = item.source,
                 imagePlaceholder = Icon.Warning,
                 contentDescription = null,
-                modifier = Modifier.atPlaceOf(state, item),
+                modifier = Modifier.atPlace({ state.offsetOf(item) }, { state.placeOf(item).image }),
                 forceGenBitmap = true,
             )
         } else {
@@ -169,10 +171,19 @@ private fun LoadedPage(
 
         is ViewerImage.Loading -> {
             val standIn = image.standIn
-            if (standIn != null) DrawnPage(state, item, standIn) else LoadingPage(state, item)
+            if (standIn != null) {
+                DrawnPage(state, item, standIn)
+            } else {
+                LoadingImage(
+                    colorScheme = item.colorScheme,
+                    modifier = Modifier
+                        .atPlace({ state.offsetOf(item) }, { state.placeOf(item).image })
+                        .testTag(IMAGE_VIEWER_LOADING_TAG),
+                )
+            }
         }
 
-        is ViewerImage.Failed -> FailedPage(item, isCurrent, text) {
+        is ViewerImage.Failed -> FailedImage(item.colorScheme, text.failed, text.retry, isCurrent) {
             attempt++
             onRetry(item.key)
         }
@@ -188,45 +199,52 @@ private fun DrawnPage(state: ImageViewerState, item: ImageViewerItem, image: Dra
 
 /** The image's place, flashing as SAGE's placeholders do. Its size is known, so nothing moves when it comes. */
 @Composable
-private fun LoadingPage(state: ImageViewerState, item: ImageViewerItem) {
-    MaterialTheme(colorScheme = item.colorScheme) {
-        ElevatedRoundRect(Modifier.atPlaceOf(state, item).testTag(IMAGE_VIEWER_LOADING_TAG)) { Flasher() }
+internal fun LoadingImage(colorScheme: ColorScheme, modifier: Modifier) {
+    MaterialTheme(colorScheme = colorScheme) {
+        ElevatedRoundRect(modifier) { Flasher() }
     }
 }
 
 /** The test tag of the placeholder of an image that is still loading. */
 const val IMAGE_VIEWER_LOADING_TAG = "sage.imageViewer.loading"
 
+/** What is shown for an image that couldn't be loaded. Only the current one's button can have the focus. */
 @Composable
-private fun FailedPage(item: ImageViewerItem, isCurrent: Boolean, text: ImageViewerText, onRetry: () -> Unit) {
+internal fun FailedImage(
+    colorScheme: ColorScheme,
+    message: String,
+    retry: String,
+    isCurrent: Boolean,
+    onRetry: () -> Unit,
+) {
     // The message is drawn in the outline colour, which is meant for the background and not for this ground.
-    MaterialTheme(colorScheme = item.colorScheme.copy(outline = item.colorScheme.onSurface)) {
+    MaterialTheme(colorScheme = colorScheme.copy(outline = colorScheme.onSurface)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 EmptyListIndicator(
                     model = ErrorStateListModel(
                         failedOperationName = OPERATION_LOAD_IMAGE,
-                        errorString = text.failed,
+                        errorString = message,
                         error = ImageNotLoaded,
                     ),
                     modifier = Modifier,
                     showDebug = false,
                 )
                 Button(onClick = onRetry, modifier = Modifier.focusProperties { canFocus = isCurrent }) {
-                    Text(text.retry)
+                    Text(retry)
                 }
             }
         }
     }
 }
 
-/** Makes this [item]'s image: as large, and where the reader has moved it. */
-private fun Modifier.atPlaceOf(state: ImageViewerState, item: ImageViewerItem) = layout { measurable, constraints ->
-    val image = state.placeOf(item).image
+/** Makes this [size] at [offset] in the space there is, both in pixels, read only when it is laid out. */
+internal fun Modifier.atPlace(offset: () -> Offset, size: () -> Size) = layout { measurable, constraints ->
+    val image = size()
     val placeable = measurable.measure(Constraints.fixed(image.width.roundToInt(), image.height.roundToInt()))
     layout(constraints.maxWidth, constraints.maxHeight) {
-        val offset = state.offsetOf(item)
-        placeable.place(offset.x.roundToInt(), offset.y.roundToInt())
+        val topLeft = offset()
+        placeable.place(topLeft.x.roundToInt(), topLeft.y.roundToInt())
     }
 }
 
