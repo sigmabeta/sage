@@ -144,4 +144,88 @@ class ImageCompareMenuKeysUiTest {
         assertEquals(1, sent<SageAction.DeviceBack>().size)
         assertTrue(sent<SageAction.DeviceBack>().size == 1)
     }
+
+    @Test
+    fun `holding Enter or Space on a picker keeps the menu open until a later press chooses`() = runCompareTest {
+        for (key in listOf(Key.Enter, Key.Spacebar)) {
+            actions.clear()
+            pickers = persistentListOf(pagePicker())
+            open()
+            awaitShown()
+            picker("Page").requestFocus()
+            picker("Page").performKeyInput { keyDown(key) }
+            settle()
+            menu().assertExists()
+            menu().performKeyInput {
+                keyDown(key)
+                advanceEventTime(800)
+                keyUp(key)
+            }
+            settle()
+            picker("Page").performKeyInput { keyUp(key) }
+            settle()
+            menu().assertExists()
+            assertEquals(emptyList(), sent<ImageCompareAction.PickerSelected>(), "held $key chose nothing")
+            ui.onNodeWithText("Profile page").requestFocus()
+            settle()
+            menu().performKeyInput { pressKey(key) }
+            settle()
+            menu().assertDoesNotExist()
+            assertEquals(
+                listOf("profile"),
+                sent<ImageCompareAction.PickerSelected>().map { it.optionId },
+                "a later $key chooses",
+            )
+        }
+    }
+
+    @Test
+    fun `holding Enter while choosing an option does not open the menu again`() = runCompareTest {
+        pickers = persistentListOf(pagePicker())
+        open()
+        awaitShown()
+        openPickerByKey("Page", Key.Enter)
+        ui.onNodeWithText("Profile page").requestFocus()
+        settle()
+        menu().performKeyInput { keyDown(Key.Enter) }
+        settle()
+        menu().assertDoesNotExist()
+        assertEquals(listOf("profile"), sent<ImageCompareAction.PickerSelected>().map { it.optionId })
+        picker("Page").assertIsFocused()
+        picker("Page").performKeyInput {
+            keyDown(Key.Enter)
+            advanceEventTime(800)
+            keyUp(Key.Enter)
+        }
+        settle()
+        menu().assertDoesNotExist()
+        picker("Page").performKeyInput { pressKey(Key.Enter) }
+        settle()
+        menu().assertExists()
+    }
+
+    @Test
+    fun `holding Space while choosing an option does not open the menu again`() = runCompareTest {
+        pickers = persistentListOf(pagePicker())
+        open()
+        awaitShown()
+        openPickerByKey("Page", Key.Enter)
+        ui.onNodeWithText("Profile page").requestFocus()
+        settle()
+        menu().performKeyInput { keyDown(Key.Spacebar) }
+        settle()
+        menu().assertDoesNotExist()
+        assertEquals(listOf("profile"), sent<ImageCompareAction.PickerSelected>().map { it.optionId })
+        picker("Page").assertIsFocused()
+        picker("Page").performKeyInput {
+            keyDown(Key.Spacebar)
+            advanceEventTime(800)
+            keyUp(Key.Spacebar)
+        }
+        settle()
+        menu().assertDoesNotExist()
+        picker("Page").performKeyInput { pressKey(Key.Spacebar) }
+        settle()
+        menu().assertExists()
+    }
 }

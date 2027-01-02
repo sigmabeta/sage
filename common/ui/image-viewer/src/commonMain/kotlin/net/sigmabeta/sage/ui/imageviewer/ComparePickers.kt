@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.key.Key
@@ -270,6 +271,7 @@ private fun PickerMenu(
         picker.options.indexOfFirst { it.id == picker.selectedId }.takeIf { it >= 0 } ?: 0
     }
     var chosenY by remember { mutableStateOf<Float?>(null) }
+    var focusedIndex by remember(picker.id) { mutableStateOf(initialIndex) }
     val padding = with(density) { 8.dp.toPx() }
     LaunchedEffect(picker.id) {
         withFrameNanos { }
@@ -289,6 +291,8 @@ private fun PickerMenu(
         scrollState = scrollState,
         initialFocus = initialFocus,
         initialIndex = initialIndex,
+        focusedIndex = focusedIndex,
+        onFocus = { focusedIndex = it },
         spent = spent,
         onChosenY = { chosenY = it },
         onClose = onClose,
@@ -304,6 +308,8 @@ private fun PickerMenuSurface(
     scrollState: ScrollState,
     initialFocus: FocusRequester,
     initialIndex: Int,
+    focusedIndex: Int,
+    onFocus: (Int) -> Unit,
     spent: SpentKeys,
     onChosenY: (Float) -> Unit,
     onClose: () -> Unit,
@@ -320,7 +326,9 @@ private fun PickerMenuSurface(
                 .testTag(IMAGE_COMPARE_MENU_TAG)
                 .widthIn(min = 112.dp, max = 320.dp)
                 .heightIn(max = maxMenuHeight)
-                .onPreviewKeyEvent { event -> handleMenuKey(event, spent, onClose) },
+                .onPreviewKeyEvent { event ->
+                    handleMenuKey(event, spent, picker.options.getOrNull(focusedIndex), onChoose, onClose)
+                },
             shape = RoundedCornerShape(4.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             shadowElevation = 8.dp,
@@ -339,6 +347,7 @@ private fun PickerMenuSurface(
                         onChoose = { onChoose(option) },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onFocusChanged { if (it.isFocused) onFocus(index) }
                             .then(if (index == initialIndex) Modifier.focusRequester(initialFocus) else Modifier)
                             .then(
                                 if (isChosen) {
@@ -354,9 +363,23 @@ private fun PickerMenuSurface(
     }
 }
 
-private fun handleMenuKey(event: KeyEvent, spent: SpentKeys, onClose: () -> Unit): Boolean {
+private fun handleMenuKey(
+    event: KeyEvent,
+    spent: SpentKeys,
+    focused: ComparePickerOption?,
+    onChoose: (ComparePickerOption) -> Unit,
+    onClose: () -> Unit,
+): Boolean {
     val isDown = event.type == KeyEventType.KeyDown
+    val isChoose = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Spacebar
     if (spent.swallow(event.key, isDown)) return true
+    if (isChoose) {
+        if (isDown && focused != null) {
+            spent.spend(event.key)
+            onChoose(focused)
+        }
+        return true
+    }
     val isBack = event.key == Key.Escape || event.key == Key.Back
     if (!isBack) return false
     if (isDown) {

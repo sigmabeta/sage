@@ -67,7 +67,15 @@ internal fun CompareScene.openPickerByPointer(description: String) {
 
 internal fun CompareScene.openPickerByKey(description: String, key: Key = Key.Enter) {
     picker(description).requestFocus()
-    picker(description).performKeyInput { pressKey(key) }
+    picker(description).performKeyInput { keyDown(key) }
+    settle()
+    menu().assertExists()
+    // The release reaches the option that got the focus, as it does in a real window.
+    menu().performKeyInput {
+        keyDown(key)
+        keyUp(key)
+    }
+    picker(description).performKeyInput { keyUp(key) }
     settle()
 }
 
