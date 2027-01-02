@@ -148,6 +148,25 @@ chrome's `showTopBar`, applied once by `SageNavScaffold`, which slides the bar i
 the shell scrolls it with its own `TopBarScroll` and re-expands it on route changes, except on a
 shared-pane swap, which leaves it as it is.
 
+A screen that replaces its content without a navigation calls `ReExpandShellTopBarOnChange(contentKey)`, or a
+bar that the old content had scrolled away stays away above the new one:
+
+```kotlin
+@Composable
+override fun Content() {
+    val showsPanes = isWide && !isReading
+    ReExpandShellTopBarOnChange(showsPanes)
+    if (showsPanes) Panes() else Page()
+}
+```
+
+- Call it from the screen itself, beside the content and not inside one branch of it. The key should change
+  only when the content is replaced, not for content that stays where it was scrolled.
+- The bar comes back on each change of the key, in the time the app's animation scale gives it. The first key
+  does nothing, and neither does a change in a screen that is covered or on its way out.
+- The shell runs the animation, so the bar ends fully shown also when the key changes back or the screen is
+  left before it is done.
+
 ## Previewing the chrome
 
 `SageTabShellChrome` is what `SageTabShell` draws around its screens (scaffold, nav items, top bar with
@@ -481,7 +500,7 @@ Back is left to the system.
 `onRouteChanged(ShellTarget)` fires once for the initial route and once for each visible route
 change, keyed by the tab and top screen keys (with a fallback to the current tab's root while a
 tab composed for the first time has not registered its navigator yet). The shell also owns the
-`TopBarScroll` and calls `ReExpandTopBarOnRouteChange` on the same key.
+`TopBarScroll` and brings the bar back on the same key.
 
 ### Changing the route in place
 
@@ -649,7 +668,8 @@ saved state and view models across covering, popping, a push during a pop's slid
 recreated host. `SageTabShellReleaseTest` removes hidden and selected tabs and brings them back, and
 pops a shell that sits on another navigator's screen. `SageTabShellExitingInputTest` taps a screen
 again while it slides out or its tab is being left, and the nav bar meanwhile. `SageTabShellTopBarTest`
-navigates while the outgoing list still scrolls and checks the top bar. `ServiceClickSpec` does
+navigates while the outgoing list still scrolls and checks the top bar. `SageTabShellContentChangeTest` changes a
+screen's content in place under a collapsed bar. `ServiceClickSpec` does
 the same as an accessibility service would, through each platform's own entry points:
 `ServiceClickDesktopTest` and `ServiceClickDeviceTest`.
 `SageTabShellEditTextTest` leaves a tab with an open edit row and comes back. `ShellTabViewModelStoreTest` drives the
@@ -691,6 +711,6 @@ bar up, in real time and not on the test clock.
   `SageTabShellRouteReportTest`, `SageTabShellSideBySideTest`, `SageTabShellGoingBackTest`,
   `ShellHistoryTest`, `ShellEntryOwnerTest`,
   `SageTabShellTabListTest`, `SageTabShellSharedListPaneTest`, `SageTabShellSharedListPaneScrollTest`,
-  `SageTabShellSharedScreenTest`, `SageTabShellMenuTest`,
+  `SageTabShellSharedScreenTest`, `SageTabShellContentChangeTest`, `SageTabShellMenuTest`,
   `SageTabShellChromeTest`, `SageTabShellBarsTest`, `SageTabShellDeepLinkTest`, `SageTabShellBrowserTest` and
   `ShellTabViewModelStoreTest` (Compose UI on the JVM)

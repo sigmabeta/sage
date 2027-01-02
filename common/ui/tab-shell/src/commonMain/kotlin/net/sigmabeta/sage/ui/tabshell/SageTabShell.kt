@@ -25,7 +25,6 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.tab.TabNavigator
 import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.composables.LocalAnimationScale
-import net.sigmabeta.sage.ui.composables.ReExpandTopBarOnRouteChange
 import net.sigmabeta.sage.ui.composables.TopBarScroll
 import net.sigmabeta.sage.ui.composables.rememberTopBarScroll
 import net.sigmabeta.sage.ui.composables.tabSwitchSpec
@@ -56,7 +55,8 @@ import net.sigmabeta.sage.webshell.ShellNavigation
  * - A [TablessScreen] on top of the active tab selects no nav item.
  * - [onRouteChanged] runs once for the initial route and once per visible route change (keyed by
  *   the tab and top screen keys, with the active-screen fallback during the registration lag);
- *   `ReExpandTopBarOnRouteChange` runs on the same key.
+ *   the top bar comes back on the same key, and when a
+ *   screen asks with [ReExpandShellTopBarOnChange].
  * - The shell owns the top bar ([ShellTopBarOptions]), scrolling it with its [TopBarScroll]. Chrome
  *   and title come from the active top screen's [RequestShellChrome] and [ReportShellTitle]
  *   requests, else what it declares as a [ShellChromeScreen] (read during composition, so it
@@ -148,6 +148,7 @@ fun SageTabShell(
                 sharedListPaneSwap(lastShown.screen, activeScreen, widthClass)
             SideEffect { lastShown.record(currentTab.key, activeScreen) }
             val topBarScroll = rememberTopBarScroll()
+            val topBarRequests = remember { ShellTopBarRequests() }
             // Requests are filed under the active tab and screen.
             val requestKey = ShellRequestKey(currentTab.key, activeScreen.key)
             val chrome = chromeController.chromeFor(requestKey, activeScreen, defaultChrome)
@@ -203,7 +204,7 @@ fun SageTabShell(
                 }
             }
             LaunchedEffect(navigation, navigation.nextInPlace) { navigation.openNextInPlace() }
-            ReExpandTopBarOnRouteChange(topBarScroll, routeKey, reExpand = !isSharedPaneSwap)
+            ReExpandShellTopBar(topBarScroll, routeKey, isSharedPaneSwap, topBarRequests)
 
             val selectedTabRemoved = tabs.none { it.key == currentTab.key }
             LaunchedEffect(navigation, selectedTabRemoved) {
@@ -232,6 +233,7 @@ fun SageTabShell(
                 LocalShellStackEdits provides navigation,
                 LocalShellRouteReports provides routeReports,
                 LocalShellTopBarScroll provides topBarScroll,
+                LocalShellTopBarRequests provides topBarRequests,
                 LocalShellWidthClass provides widthClass,
             ) {
                 SageTabShellChrome(

@@ -28,6 +28,57 @@ Compose-free on purpose, so `commonTest` also runs under Node in CI. Every decis
 | `jsMain/EscapeListener.kt` | `installEscapeListener { … }` on `window`; returns a remover. |
 | `jsMain/Splash.kt` | `removeSplashElement()`: `removeSplash` over `document.getElementById`. |
 
+## The splash
+
+Every web app shows the same splash until its first screen is up: the app's icon at 96 px, its name below, on the
+theme's background. It is plain markup in `index.html`, so it shows before any script has loaded:
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!-- Before anything that loads a URL, so that a deep link such as /browse/items finds the files too. -->
+    <base href="/">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My App</title>
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <style>
+        /* The theme's background and onBackground, light and dark. */
+        :root { color-scheme: light dark; --background: #FEF7FF; --text: #1D1B20; }
+        @media (prefers-color-scheme: dark) {
+            :root { --background: #141218; --text: #E6E0E9; }
+        }
+        html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); }
+        #splash {
+            position: fixed; inset: 0;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+            font: 600 20px/1.2 system-ui, sans-serif;
+            color: var(--text); background: var(--background);
+        }
+    </style>
+</head>
+<body>
+<div id="splash">
+    <img src="icon.svg" width="96" height="96" alt="">
+    <div>My App</div>
+</div>
+<script src="build-info.js"></script>
+<script src="myapp.js"></script>
+</body>
+</html>
+```
+
+- Every URL is relative to `<base href="/">`. Without it, a page opened at a nested path looks for the bundle below that
+  path, doesn't find it, and the splash never goes away.
+- `build-info.js` comes before the bundle, or
+  [`checkWebIndexHtml`](../../docs/convention-plugins.md#what-sagejsapp-and-sageserverweb-configure) fails the build. An app that sets
+  `telemetryEndpoint` also needs `<script src="telemetry-config.js"></script>` there, between the two.
+- The favicon and the splash are the same SVG, so the browser loads one file. The name is next to the icon, so the
+  image has an empty `alt`.
+- The colours are the app theme's `background` and `onBackground`, so that the first screen doesn't flash.
+- Call `removeSplashElement()` once the first screen is up. It finds the element by the id `splash`.
+
 ## Using the bridge
 
 ```kotlin
