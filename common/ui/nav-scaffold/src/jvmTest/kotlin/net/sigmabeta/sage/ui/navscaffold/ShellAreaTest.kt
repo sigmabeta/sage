@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -168,6 +169,38 @@ class ShellAreaTest {
         listOf(HIDDEN, ShellChrome.Default).forEach { next ->
             val edges = framesOf(next) { place(SCREEN)!!.run { left to top } }
             assertTrue(edges.distinct().size <= 2, "the bars took several steps: ${edges.distinct()}")
+        }
+    }
+
+    @Test
+    fun `bars at rest wait for no frame`() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent { Shell(WidthClass.COMPACT) }
+        // Two frames for what runs once. The bars would take far longer.
+        repeat(2) { mainClock.advanceTimeByFrame() }
+        assertTrue(Recomposer.runningRecomposers.value.none { it.hasPendingWork }, "something still animates")
+
+        chrome = HIDDEN
+        repeat(2) { mainClock.advanceTimeByFrame() }
+        assertTrue(Recomposer.runningRecomposers.value.any { it.hasPendingWork }, "the bars don't animate")
+    }
+
+    @Test
+    fun `bars turned back on their way end where they were last sent`() = runComposeUiTest {
+        setContent { Shell(WidthClass.COMPACT) }
+        listOf(1, 2, 8).forEach { frames ->
+            listOf(HIDDEN to ShellChrome.Default, ShellChrome.Default to HIDDEN).forEach { (away, last) ->
+                chrome = last
+                waitForIdle()
+                mainClock.autoAdvance = false
+                chrome = away
+                repeat(frames) { mainClock.advanceTimeByFrame() }
+                chrome = last
+                mainClock.autoAdvance = true
+                waitForIdle()
+                val shown = if (last == HIDDEN) 0f else 1f
+                assertEquals(shown to shown, shownOf(TOP_BAR) to shownOf(NAV_BAR_TAG), "$last after $frames frames")
+            }
         }
     }
 

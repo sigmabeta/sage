@@ -147,7 +147,10 @@ private fun animateShown(shown: Boolean, from: State<Float>?): State<Float> {
     val target = if (shown) 1f else 0f
     val scale by rememberUpdatedState(LocalAnimationScale.current)
     val fraction = remember { Animatable(Snapshot.withoutReadObservation { from?.value } ?: target) }
-    LaunchedEffect(fraction, target) { fraction.animateTo(target, barsSpec(shown, scale)) }
+    LaunchedEffect(fraction, target) {
+        // At rest there is nothing to do, and an animation to where it is would still ask for frames.
+        if (fraction.value != target) fraction.animateTo(target, barsSpec(shown, scale))
+    }
     return remember(fraction) { fraction.asState() }
 }
 
