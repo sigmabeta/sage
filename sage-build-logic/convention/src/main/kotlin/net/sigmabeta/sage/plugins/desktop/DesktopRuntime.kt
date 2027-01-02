@@ -95,5 +95,6 @@ internal fun Project.configureDesktopRuntime() {
     }
 }
 
-private fun Project.composeDesktopApplication(): JvmApplication =
+/** The app's `compose.desktop.application`, which this creates if the module has none. */
+internal fun Project.composeDesktopApplication(): JvmApplication =
     extensions.getByType(ComposeExtension::class.java).extensions.getByType(DesktopExtension::class.java).application

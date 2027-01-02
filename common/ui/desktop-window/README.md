@@ -1,8 +1,8 @@
 # `:common:ui:desktop-window`
 
 > The window plumbing every Compose Desktop app repeats: a window size that survives restarts, Back
-> from the keyboard and the mouse side button, window focus as a flow and a lifecycle, and opening a
-> link in the browser.
+> from the keyboard and the mouse side button, window focus as a flow and a lifecycle, closing the
+> splash, the window's icon, and opening a link in the browser.
 
 Plain JVM; it depends on Compose Desktop, `:common:storage:common`, AndroidX lifecycle and coroutines, and
 nothing else. Arrow-key focus is not here: it also serves the browser build, so it lives in
@@ -81,6 +81,31 @@ application {
 - `rememberWindowFocusLifecycleOwner()` without arguments does both for an app that needs focus only
   inside Compose.
 
+## Closing the splash
+
+```kotlin
+Window(onCloseRequest = ::exitApplication) {
+    CloseSplash()
+    // ...
+}
+```
+
+`CloseSplash()` closes the image Java has shown since the process started, once the window's content first
+composes. The image comes from `sageDesktopApp.splashImage`; see
+[the splash](../../../docs/convention-plugins.md#desktop-splash). Without a splash or a display it does
+nothing, and calling it again is safe.
+
+## The window's icon
+
+```kotlin
+Window(onCloseRequest = ::exitApplication, icon = rememberWindowIcon("icons/myapp.png")) { /* ... */ }
+```
+
+`rememberWindowIcon` loads an image from the classpath: the file above is
+`src/main/resources/icons/myapp.png`, and the path has no leading slash. A 256 px PNG is a good size; WebP
+works too, SVG doesn't. A resource that is missing or isn't an image gives `null`, and the window then has
+the platform's default icon. The icons of the packages are set apart from this, in `nativeDistributions`.
+
 ## Opening a link
 
 ```kotlin
@@ -98,7 +123,8 @@ sits behind `UrlBrowser` (AWT's `Desktop` by default), so nothing in the tests o
 ## Tests
 
 All run headless (`java.awt.headless=true`) with no real window: the window state, key handler and
-open-link policy are plain unit tests; the text-field, mouse-button, window-focus and focus-lifecycle
+open-link policy are plain unit tests, and so are closing the splash, over a fake of Java's, and decoding
+the window's icon, from small fixtures. The text-field, mouse-button, window-focus and focus-lifecycle
 cases drive Compose with `runComposeUiTest`. `WindowFocusTest` pins the holder's start state, that
 `TrackWindowFocus` follows the window and reports unfocused once it leaves, and that the lifecycle
 owner built on a holder follows it.

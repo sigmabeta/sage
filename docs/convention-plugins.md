@@ -20,7 +20,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.compose.resources` | Modules holding Compose Multiplatform resources (strings, fonts) | Compose Multiplatform plugin, public `Res` class, Android resources on, `composeResourcesElements` jar |
 | `sage.settings` | An app's `settings.gradle.kts` (a settings plugin; see [its README](../sage-build-logic/sage-settings/README.md)) | the Android and Kotlin plugins on the classpath, library repositories, the `libs` catalog, project accessors, the SDK path for SAGE; the remote cache when `GRADLE_CACHE_URL` or `sage.buildCache.url` names one; opt-in CI Build Scans |
 | `sage.app.versioning` | App modules that read the standard version or call the versioning helpers | `sageAppVersion` extension (each platform's version, and whether the build is a nightly); `printAppVersion`; the helpers on the build script's classpath |
-| `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion`, the [runtime image's modules](#desktop-runtime), [shrunk release packages](#shrunk-release-packages), the [commit in Linux packages](#the-commit-in-linux-packages) |
+| `sage.desktop.app` | The desktop (JVM) app module | `sage.app.versioning`, `generateDesktopBuildInfo` into the main source set, the jpackage tasks' `packageVersion`, the [runtime image's modules](#desktop-runtime), [shrunk release packages](#shrunk-release-packages), the [splash](#desktop-splash), the [commit in Linux packages](#the-commit-in-linux-packages) |
 | `sage.jvm.app` | The modules of a JVM service or command-line tool (alongside `sage.jvm`) | `sage.app.versioning`, `Implementation-Version` in every jar's manifest, `printAppVersion` defaulting to desktop |
 | `sage.screenshot` | Leaf Paparazzi screenshot modules | `sage.android` + `sage.compose.android`, Paparazzi, `appcomm`, `list` |
 | `sage.js.app` | The browser app module (Kotlin/JS executable) | Multiplatform plugin, browser target, ktlint + detekt over `jsMain`, `generateWebBuildInfo` (`WebBuildInfo` + `build-info.js`), `checkWebIndexHtml`, bundle variants |
@@ -777,6 +777,27 @@ launchers and the Linux script below all take it from there.
 **The runtime's fonts.** Compose leaves the fonts of a JDK that brings its own, such as the JetBrains Runtime, out of the
 runtime image. Compose draws text with Skia and PDFBox with the system's fonts or its own, so neither misses them. An app
 that draws text with AWT or Swing on such a JDK can keep them with `nativeDistributions { stripJreFonts = false }`.
+
+<a id="desktop-splash"></a>
+**The splash.** Java can show an image from process start, before it has loaded the app. Put a PNG at
+`src/main/splash/splash.png` and `run`, `runRelease` and every package show it; without that file there is no splash and
+the build is unchanged. To use another file, or one that a task draws:
+
+```kotlin
+sageDesktopApp { splashImage = layout.projectDirectory.file("art/start.png") }
+```
+
+Then call [`CloseSplash()`](../common/ui/desktop-window/README.md#closing-the-splash) inside the app's `Window { }`.
+
+- The packages get the image as `resources/splash.png`, beside what the app puts there with `appResourcesRootDir`, and
+  the launchers get `-splash:$APPDIR/resources/splash.png`. An app can't have a `splash.png` of its own among those
+  resources: the build fails on the duplicate. It also fails if `splashImage` names a file that doesn't exist.
+- The `jvmArgs` of `compose.desktop.application` stay as they are. If they hold a `-splash:` argument, that one is used
+  and SAGE adds neither an argument nor the image. A `-splash:` set on the `run` task itself is not seen, and SAGE's
+  then wins.
+- Java shows the image at its own size in the middle of the screen.
+
+`SageDesktopAppSplashBuildTest` checks this with real runs and app images.
 
 **Linux system Java packages.** SAGE compiles JVM modules to Java 25 bytecode, so desktop apps need Java 25 or newer
 on Linux. On a Linux host, `packageDeb` and `packageRpm` don't bundle a JVM. They package a prepared copy of
