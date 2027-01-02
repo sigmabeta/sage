@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
@@ -143,6 +144,31 @@ class ImageCompareMenuKeysUiTest {
         press(Key.Escape)
         assertEquals(1, sent<SageAction.DeviceBack>().size)
         assertTrue(sent<SageAction.DeviceBack>().size == 1)
+    }
+
+    @Test
+    fun `an open menu closes when the comparison items become empty`() = runCompareTest {
+        pickers = persistentListOf(pagePicker())
+        open()
+        awaitShown()
+        openPickerByPointer("Page")
+        menu().assertExists()
+        items = emptyList()
+        settle()
+        menu().assertDoesNotExist()
+        picker("Page").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `an open menu closes when its picker has no options left`() = runCompareTest {
+        pickers = persistentListOf(pagePicker())
+        open()
+        awaitShown()
+        openPickerByPointer("Page")
+        menu().assertExists()
+        pickers = persistentListOf(pagePicker().copy(options = persistentListOf()))
+        settle()
+        menu().assertDoesNotExist()
     }
 
     @Test

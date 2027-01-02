@@ -95,8 +95,11 @@ internal fun CompareControls(
     }
     val windowSize = LocalWindowInfo.current.containerSize
     LaunchedEffect(arrangement, windowSize) { if (sheet.openId != null) close() }
-    LaunchedEffect(pickers) {
-        if (sheet.openId != null && pickers.none { it.id == sheet.openId }) close()
+    val pickerEnabled = state.currentItem != null
+    LaunchedEffect(pickers, pickerEnabled) {
+        val openId = sheet.openId ?: return@LaunchedEffect
+        val picker = pickers.firstOrNull { it.id == openId }
+        if (!pickerEnabled || picker == null || picker.options.isEmpty()) close()
     }
     LaunchedEffect(sheet.openId, sheet.pendingFocus) { sheet.restoreFocus(imageFocus) }
     ControlsPanel(
