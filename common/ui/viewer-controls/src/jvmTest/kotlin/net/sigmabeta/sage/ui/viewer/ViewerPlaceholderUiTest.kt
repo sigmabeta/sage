@@ -203,6 +203,8 @@ class ViewerPlaceholderUiTest {
 
         /** Under a pixel on any screen: a place read in dp is not exact. */
         val ROUNDING = 0.1.dp
-        val TWO_PAGES_WIDE = DpSize(450.dp, 300.dp)
+
+        /** No wider than an upright phone, which would cut it off. */
+        val TWO_PAGES_WIDE = DpSize(360.dp, 240.dp)
     }
 }
