@@ -4,13 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import net.sigmabeta.sage.ui.navscaffold.shellBarInsets
 import net.sigmabeta.sage.ui.pagestrip.DocumentStripState
 import net.sigmabeta.sage.ui.pagestrip.StripDocument
 import net.sigmabeta.sage.ui.pagestrip.StripFocus
@@ -22,7 +19,7 @@ import net.sigmabeta.sage.ui.pagestrip.StripFocus
  *
  * The Page is the one the reader is on. While they are on another document, it is this one's nearest
  * Page to that. The Pages are counted as the strip lays them out, which is the document's real Page
- * count if it has ever opened. [content] stays clear of the shell's bars, which the strip is under.
+ * count if it has ever opened.
  *
  * @param key the document's, as the strip gives it to its placeholder.
  * @param strip the strip's state.
@@ -39,12 +36,10 @@ fun ViewerPlaceholder(
     // The strip's own count: a document that has opened before may have other Pages than its hint says.
     val pageCount = strip.pageCountOf(key) ?: documents.firstOrNull { it.key == key }?.pageCount ?: 1
     val shownPage = nearestPage(strip.focused, key, documents, lastPage = pageCount - 1)
-    // The strip is under the shell's bars, and a Page can be at the very edge of it.
-    val bars = shellBarInsets().asPaddingValues()
     // As the strip lays Pages: left to right, whatever the layout direction.
     Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.Absolute.Left) {
         repeat(pageCount) { page ->
-            Box(Modifier.weight(1f).fillMaxHeight().padding(bars)) {
+            Box(Modifier.weight(1f).fillMaxHeight()) {
                 if (page == shownPage) content()
             }
         }

@@ -235,6 +235,7 @@ fun SageTabShell(
                 LocalShellTopBarScroll provides topBarScroll,
                 LocalShellTopBarRequests provides topBarRequests,
                 LocalShellWidthClass provides widthClass,
+                LocalShellActiveTabKey provides tabNavigator.current.key,
             ) {
                 SageTabShellChrome(
                     navItems = tabs.map { it.navItem },

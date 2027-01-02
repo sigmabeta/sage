@@ -5,11 +5,15 @@ import android.os.SystemClock
 import android.view.Choreographer
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
@@ -24,8 +28,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The Page and the shell's bars in each frame of a real window, while the system's bars come and go too. */
-class PageUnderBarsDeviceTest {
+/** The Page and all bars in each frame of a real window: the Page has what the shell's and the system's leave. */
+class PageBesideBarsDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private lateinit var activity: ViewerShellActivity
     private val frames = mutableListOf<Frame>()
@@ -33,10 +37,24 @@ class PageUnderBarsDeviceTest {
     private var statusBarHeight = 0
 
     /**
-     * [app] and [system] are how much shows, from 0 to 1, of the shell's bottom bar or rail and of the
-     * system's bars.
+     * [area] is where the Pages may be and [free] what all bars leave free of the window. [app] and [system] are
+     * how much shows, from 0 to 1, of the shell's bottom bar or rail and of the system's bars.
      */
-    private data class Frame(val millis: Long, val page: Rect?, val app: Float, val system: Float)
+    private data class Frame(
+        val millis: Long,
+        val page: Rect?,
+        val area: Rect?,
+        val free: Rect,
+        val app: Float,
+        val system: Float,
+    ) {
+        val isBesideBars: Boolean get() = area != null && area.isNear(free)
+
+        /** Whole Pages, in the middle of their area up and down. */
+        val isPageInArea: Boolean
+            get() = page != null && area != null && page.height <= area.height + NEAR_PX &&
+                abs(page.center.y - area.center.y) <= NEAR_PX
+    }
 
     @Before
     fun openApp() {
@@ -55,20 +73,27 @@ class PageUnderBarsDeviceTest {
     fun close() = onMain { finish() }
 
     @Test
-    fun thePageStaysPutAndAllBarsMoveAsOne() {
+    fun thePageFollowsAllBarsAsTheyMoveAsOne() {
         onMain { openViewer("viewer") }
-        awaitOnMain("the viewer never finished opening") { look(millis = 0).page?.left == 0f }
+        awaitOnMain("the viewer never finished opening") { look(millis = 0).isBesideBars }
 
         val hiding = record(until = 0f)
         check(hiding, "hiding")
+        val window = onMainGet { Rect(Offset.Zero, IntSize(window.decorView.width, window.decorView.height).toSize()) }
+        assertEquals(window, hiding.last().area, "with no bars the Page has the whole window")
 
         val showing = record(until = 1f) { tapPage() }
         check(showing, "showing")
-        assertEquals(hiding.first().page, showing.last().page)
+        val before = checkNotNull(hiding.first().page)
+        val after = checkNotNull(showing.last().page)
+        assertTrue(after.isNear(before), "the Page was at $before and came back at $after")
     }
 
     private fun check(frames: List<Frame>, what: String) {
-        assertEquals(1, frames.map { it.page }.distinct().size, "$what: the Page moved: ${frames.map { it.page }}")
+        val behind = frames.filterNot { it.isBesideBars }
+        assertEquals(emptyList(), behind, "$what: the Page's area is not what the bars leave free")
+        val off = frames.filterNot { it.isPageInArea }
+        assertEquals(emptyList(), off, "$what: the Page is not whole and centred in its area")
         assertTrue(frames.any { it.app in MIDWAY }, "$what: the shell's bars jumped")
         val apart = frames.halfway { it.app } - frames.halfway { it.system }
         assertTrue(abs(apart) < MAX_APART_MS, "$what: the shell's bars are $apart ms from the system's: $frames")
@@ -120,10 +145,14 @@ class PageUnderBarsDeviceTest {
         val page = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("page 1") }
         val bar = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == NAV_BAR_TAG }
         val rail = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == NAV_RAIL_TAG }
+        val topBar = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == TOP_BAR }
+        val strip = nodes.firstOrNull { SemanticsProperties.HorizontalScrollAxisRange in it.config }
         val height = activity.window.decorView.height
         return Frame(
             millis = millis,
-            page = page?.run { Rect(positionInRoot, size.toSize()) },
+            page = page?.place(),
+            area = strip?.place(),
+            free = freeOf(topBar?.place(), rail?.place(), bar?.place()),
             // Composed but not laid out yet, a bar has no size.
             app = when {
                 bar != null && bar.size.height > 0 -> (height - bar.positionInRoot.y) / bar.size.height
@@ -131,6 +160,22 @@ class PageUnderBarsDeviceTest {
                 else -> 0f
             },
             system = systemBars,
+        )
+    }
+
+    private fun SemanticsNode.place() = Rect(positionInRoot, size.toSize())
+
+    /** What the shell's bars at these places and the system's leave free of the window. */
+    private fun freeOf(topBar: Rect?, rail: Rect?, bottomBar: Rect?): Rect {
+        val decor = activity.window.decorView
+        val density = Density(activity)
+        val system = activity.systemBars
+        val bottom = (decor.height - system.getBottom(density)).toFloat()
+        return Rect(
+            left = maxOf(rail?.right ?: 0f, system.getLeft(density, LayoutDirection.Ltr).toFloat()),
+            top = maxOf(topBar?.bottom ?: 0f, system.getTop(density).toFloat()),
+            right = (decor.width - system.getRight(density, LayoutDirection.Ltr)).toFloat(),
+            bottom = minOf(bottomBar?.takeIf { it.height > 0f }?.top ?: bottom, bottom),
         )
     }
 
@@ -160,12 +205,28 @@ class PageUnderBarsDeviceTest {
     private fun SemanticsNode.withDescendants(): Sequence<SemanticsNode> =
         sequenceOf(this) + children.asSequence().flatMap { it.withDescendants() }
 
+    private fun <T> onMainGet(block: ViewerShellActivity.() -> T): T {
+        var result: T? = null
+        onMain { result = block() }
+        return checkNotNull(result)
+    }
+
     private fun onMain(block: ViewerShellActivity.() -> Unit) = instrumentation.runOnMainSync { activity.block() }
 
     private companion object {
         const val TIMEOUT_MS = 10_000L
         const val POLL_MS = 20L
-        const val FRAMES_AT_REST = 5
+
+        /** Long enough for the strip to settle at its new size too. */
+        const val FRAMES_AT_REST = 20
+        const val TOP_BAR = "sage-tab-shell-top-bar"
+
+        /** The bars and the Page are each rounded to whole pixels. */
+        const val NEAR_PX = 2f
+
+        fun Rect.isNear(other: Rect): Boolean = abs(left - other.left) <= NEAR_PX && abs(top - other.top) <= NEAR_PX &&
+            abs(right - other.right) <= NEAR_PX && abs(bottom - other.bottom) <= NEAR_PX
+
         val MIDWAY = 0.1f..0.9f
         const val HALF = 0.5f
 

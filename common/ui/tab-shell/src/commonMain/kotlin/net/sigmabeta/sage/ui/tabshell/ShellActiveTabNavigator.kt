@@ -187,7 +187,7 @@ internal fun ShellTabContent(tab: ShellTab) {
                     navigator = navigator,
                     screenStates = screenStates,
                     widthClass = LocalShellWidthClass.current,
-                ) { screen, isPaneSwap ->
+                ) { screen, isPaneSwap, isLeaving ->
                     WithPerScreenViewModelStore(screen) {
                         val requestKey = ShellRequestKey(tab.key, screen.key)
                         val chrome = LocalShellChrome.current
@@ -196,7 +196,8 @@ internal fun ShellTabContent(tab: ShellTab) {
                             LocalShellRequestKey provides requestKey,
                             LocalShellNavigator provides rememberScreenNavigator(navigation, requestKey),
                         ) {
-                            ShellScreenArea(chrome, startsAtBars = isPaneSwap) { screen.Content() }
+                            val isLeft = isLeaving || tab.key != LocalShellActiveTabKey.current
+                            ShellScreenArea(chrome, isPaneSwap, isLeft) { screen.Content() }
                         }
                     }
                 }

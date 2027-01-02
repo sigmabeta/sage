@@ -15,7 +15,7 @@ documents in one strip. What is being read and every text are the app's.
 | `ViewerAction.kt` | What the composables send: `ScreenTapped`, `TurnButtonTapped`, `TurnKeyPressed`, `StripMoved`, `ZoomChanged`. |
 | `UiChromeVisibility.kt` | Whether the app's bars are shown, kept on the event bus: one per app. |
 | `ViewerChrome.kt` | `ViewerChrome(visible)`: hides the shell's bars, and Android's system bars, for the viewer's screen. |
-| `ViewerSurface.kt` | The black background, under the bars too, and the keys. |
+| `ViewerSurface.kt` | The black background, the place beside the bars, and the keys. |
 | `ViewerStrips.kt` | `ViewerPageStrip` and `ViewerDocumentStrip`: a strip with its Turn buttons. |
 | `ViewerDocumentList.kt` | `ViewerDocumentList`: an ordered list read as one `ViewerDocumentStrip`, which says which entry the reader is in and offers Retry and Skip on a document that failed to open. |
 | `FailedDocumentOptions.kt` | What the app says about such a document. |
@@ -29,11 +29,13 @@ documents in one strip. What is being read and every text are the app's.
 
 - **Bars.** They hide 1.5 s after the viewer is shown. A tap on the document, or on the error page, shows them
   for another 1.5 s; a tap while they are shown does nothing more. Turns never show them.
-- **The Page stays put.** The strip always has the whole window, and the bars slide over it: a Page keeps its
-  place, its scale and its pixels as they come and go. The Turn buttons, the error page and everything else in
-  the surface stay clear of the bars, the system's bars and the cutouts. On Android the app's window must be
-  edge to edge (`enableEdgeToEdge`, or `:android:ui:themes`' themed bars). Otherwise Android itself resizes it
-  before version 15, as the system's bars go.
+- **The Page follows the bars.** In every frame the strip has what the bars leave free, the shell's and the
+  system's: its Pages shrink as the bars slide in and grow as they slide out, and with no bars they have the whole
+  window. Once the bars have come and gone the strip is where it was, zoomed too, and a Turn or a fling goes on
+  meanwhile. The Pages are scaled as they are, and decoded afresh only once the bars are at rest, if at all.
+  Everything in the surface is clear of the bars, and an error page and the Turn buttons of the cutouts too. On
+  Android the app's window must be edge to edge (`enableEdgeToEdge`, or `:android:ui:themes`' themed bars).
+  Otherwise Android itself resizes it before version 15, in one step.
 - **Turn buttons.** They fade 1 s after the bars hide. The bars coming back, a Turn (by button, key or
   pedal) and the end of a zoom show them again. A strip reports its zoom when it is first shown, so on
   opening they fade 1 s after that. A faded button still Turns. A button that can Turn no further is
@@ -185,9 +187,8 @@ ViewerDocumentList(
   as the strip lays them out (`DocumentStripState.pageCountOf`). Pass the error
   `controlsTakeFocus = false`, so the strip keeps the Turn keys, and `retryOnPageTap = false` when it has more
   buttons than Retry.
-- What the app draws in a `ViewerSurface` over the strip stays clear of the bars by itself. A stand-in for the
-  strip, in a preview, goes under them as the strip does: `Modifier.underShellBars()` from
-  `:common:ui:nav-scaffold`.
+- What the app draws in a `ViewerSurface` stays clear of the bars by itself, a preview's stand-in for the strip
+  too. Show a `ViewerError` in one as well, as it doesn't pad the shell's bars itself.
 - A double tap on an error page doesn't zoom the strip.
 - Pass `ViewerTimings` to run a UI test's timers faster.
 
@@ -208,10 +209,10 @@ ViewerDocumentList(
   `ViewerDocumentListUiTest` a list with a document twice and a broken one (focus, restoring, Retry and Skip),
   `ViewerPaperUiTest` checks that the ink of a transparent Page is legible on the surface through
   `:common:ui:page-paper` (a test-only dependency), `ViewerChromeUiTest` the bars of the real
-  `SageTabShell`, and `ViewerUnderBarsUiTest` that a Page stays as it is under them, frame by frame, zoomed too,
-  while every control stays clear. Android's system bars come back only when the last viewer in the window that hides them has gone: `HideRequestsTest`
+  `SageTabShell`, and `ViewerBesideBarsUiTest` that the Pages have what those leave free in every frame: whole, centred
+  and not decoded on the way, as they were afterwards, zoomed too, and with a Turn, a fling or a swipe under way. Android's system bars come back only when the last viewer in the window that hides them has gone: `HideRequestsTest`
   (`commonTest`) pins the counting, and `HideSystemBarsDeviceTest` (`androidDeviceTest`) checks two
   overlapping viewers on a real window. `SystemBarsAfterViewerDeviceTest` takes each way out of a viewer in the
   real tab shell, in real time, and checks that the window no longer asks for hidden bars, at rest and after
-  input. `PageUnderBarsDeviceTest` checks there that the
-  Page stays put as the system's bars go too, and that the shell's bars move in step with them. The gate only compiles the device tests; run them on a connected device with `./gradlew :common:ui:viewer-controls:connectedAndroidDeviceTest`.
+  input. `PageBesideBarsDeviceTest` checks there that in
+  each frame the Page has what the system's bars leave free too, and that the shell's bars move in step with them. The gate only compiles the device tests; run them on a connected device with `./gradlew :common:ui:viewer-controls:connectedAndroidDeviceTest`.

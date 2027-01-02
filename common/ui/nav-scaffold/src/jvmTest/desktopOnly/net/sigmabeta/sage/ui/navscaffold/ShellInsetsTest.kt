@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -55,6 +56,8 @@ private const val MESSAGE = "The screen turns off soon"
 private const val TOP_BAR_TEXT = "top-bar-text"
 private const val SCREEN = "screen"
 private const val SCREEN_TEXT = "screen-text"
+private const val PAGE = "page"
+private const val PAGE_TEXT = "page-text"
 
 /** What the scaffold does with the system's bars and cutouts, which are made up here: a desktop has none. */
 class ShellInsetsTest {
@@ -102,6 +105,9 @@ class ShellInsetsTest {
                 listSides = sides.getLeft(density, LayoutDirection.Ltr) to sides.getRight(density, LayoutDirection.Ltr)
                 Box(Modifier.fillMaxSize().testTag(SCREEN).windowInsetsPadding(WindowInsets.navigationBars)) {
                     Box(Modifier.fillMaxSize().testTag(SCREEN_TEXT))
+                }
+                Box(Modifier.clearOfSystemBars().fillMaxSize().testTag(PAGE)) {
+                    Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).fillMaxSize().testTag(PAGE_TEXT))
                 }
             }
         }
@@ -237,6 +243,84 @@ class ShellInsetsTest {
         listOf(SCREEN_TEXT, TOP_BAR_TEXT).forEach {
             assertEquals(SIDE.toFloat(), place(it).left, 0.5f, "$it: under the navigation bar")
         }
+    }
+
+    /** The sides of the window that [page] must leave free, in each frame that the bars take to go and come back. */
+    private fun ComposeUiTest.assertPageClearOf(system: Insets) {
+        listOf(HIDDEN, ShellChrome.Default).forEach { next ->
+            mainClock.autoAdvance = false
+            chrome = next
+            repeat(FRAMES) {
+                mainClock.advanceTimeByFrame()
+                val page = place(PAGE)
+                val rail = onAllNodesWithTag(NAV_RAIL_TAG).fetchSemanticsNodes().singleOrNull()?.place()?.right ?: 0f
+                val bar = onAllNodesWithTag(NAV_BAR_TAG).fetchSemanticsNodes().singleOrNull()?.place()?.top
+                assertEquals(maxOf(rail, system.left.toFloat()), page.left, 1f, "the page's left, frame $it")
+                assertEquals(window().right - system.right, page.right, 1f, "the page's right, frame $it")
+                val bottom = window().bottom - system.bottom
+                assertEquals(minOf(bar ?: bottom, bottom), page.bottom, 1f, "the page's bottom, frame $it")
+                assertEquals(page, place(PAGE_TEXT), "the insets are left to what is in the page, frame $it")
+            }
+            mainClock.autoAdvance = true
+            waitForIdle()
+        }
+    }
+
+    @Test
+    fun `a page is clear of the system's bars that the shell's don't cover`() = listOf(
+        WidthClass.MEDIUM to Insets(bottom = BAR),
+        WidthClass.MEDIUM to Insets(left = SIDE, right = BAR),
+        WidthClass.COMPACT to Insets(bottom = BAR),
+        WidthClass.COMPACT to Insets(left = SIDE, right = BAR),
+    ).forEach { (widthClass, system) ->
+        chrome = ShellChrome.Default
+        runComposeUiTest {
+            setContent { Shell(widthClass, system) }
+            waitForIdle()
+            assertPageClearOf(system)
+        }
+    }
+
+    @Test
+    fun `a screen that is leaving keeps its place whatever the bars do`() = runComposeUiTest {
+        var isLeaving by mutableStateOf(false)
+        var system by mutableStateOf(Insets())
+        setContent {
+            CompositionLocalProvider(
+                LocalPlatformWindowInsets provides SystemBars(system),
+                LocalDensity provides Density(1f),
+            ) {
+                MaterialTheme {
+                    SageNavScaffold(
+                        navItems = listOf(ShellNavItem("home", "Home", icon = { Box(Modifier.size(24.dp)) })),
+                        selectedKey = "home",
+                        onSelect = {},
+                        widthClass = WidthClass.MEDIUM,
+                        chrome = chrome,
+                        topBarScroll = rememberTopBarScroll(),
+                        topBar = { Box(Modifier.fillMaxWidth().height(64.dp)) },
+                        contentKeepsClear = false,
+                    ) {
+                        ShellScreenArea(chrome, isLeaving = isLeaving) {
+                            Box(Modifier.clearOfSystemBars().fillMaxSize().testTag(PAGE))
+                        }
+                    }
+                }
+            }
+        }
+        change(HIDDEN)
+        assertEquals(window(), place(PAGE))
+
+        isLeaving = true
+        waitForIdle()
+        system = Insets(bottom = BAR)
+        change(ShellChrome.Default)
+        assertEquals(window(), place(PAGE), "the leaving page was resized")
+
+        isLeaving = false
+        waitForIdle()
+        assertEquals(window().bottom - BAR, place(PAGE).bottom, 1f)
+        assertEquals(place(NAV_RAIL_TAG).right, place(PAGE).left, 1f)
     }
 
     @Test
