@@ -1,12 +1,17 @@
 package net.sigmabeta.sage.pdf
 
+import kotlin.math.abs
+
 /**
  * Clears the dark edges that a scanner leaves where the paper ended: a solid band or wedge along a side of the
  * Page. It must be safe to lose, so a band stays when
  *
  * - it reaches further into the Page than [DEEPEST];
- * - something is printed on it, lighter or darker than it is;
+ * - it is no darker than a grey that could be printed;
+ * - anything at all is on it that is lighter or darker than the band beside it;
  * - much of it runs on into the Page, as staff lines do that go up to it.
+ *
+ * What sticks out of a band, as a digit that touches it, is left where it is.
  */
 internal fun PageInk.clearScanEdges() {
     val across = pixels(DEEPEST).coerceAtMost(width)
@@ -84,37 +89,55 @@ private class PageSide(
         return found
     }
 
-    /** How deep the band is at each of its lines, by the lines around it that don't run on; 0 where none is near. */
+    /** How deep the band usually is around each of its lines, by those that don't run on; 0 where none is near. */
     private fun depthsOf(band: IntRange): IntArray {
         val near = ink.pixels(NEAR)
         return IntArray(band.last - band.first + 1) { i ->
             val line = band.first + i
-            deepestAround(line, near, band).takeIf { it > 0 } ?: deepestAround(line, depth + near, band)
+            usualAround(line, near, band).takeIf { it > 0 } ?: usualAround(line, depth + near, band)
         }
     }
 
-    private fun deepestAround(line: Int, reach: Int, band: IntRange): Int {
+    private fun usualAround(line: Int, reach: Int, band: IntRange): Int {
         val around = maxOf(line - reach, band.first)..minOf(line + reach, band.last)
-        return around.maxOf { if (runs[it] < depth) runs[it] else 0 }
+        val ending = around.map { runs[it] }.filter { it < depth }.sorted()
+        return if (ending.isEmpty()) 0 else ending[ending.size / 2]
     }
 
     private fun isSafeToLose(band: IntRange, depths: IntArray): Boolean {
         // In a corner the other side's edge runs on along this one.
         val lines = band.filter { it in depth until this.lines - depth }
         val runningOn = lines.count { runs[it] >= depth }
-        val printed = lines.count { isPrinted[it] || resumes(it, depths[it - band.first]) }
-        return lines.isNotEmpty() && depths.all { it > 0 } &&
-            runningOn <= lines.size * MOST_ODD && printed <= lines.size * MOST_ODD
+        return lines.isNotEmpty() && depths.all { it > 0 } && runningOn <= lines.size * MOST_RUNNING_ON &&
+            band.none { hasPrint(it, band, depths) }
+    }
+
+    /** True when something may be printed on [line] of the band, or the band is too light to tell. */
+    private fun hasPrint(line: Int, band: IntRange, depths: IntArray): Boolean {
+        val bandDepth = depths[line - band.first]
+        val isOdd = runs[line] < depth && (isPrinted[line] || resumes(line, bandDepth))
+        val isLight = bandDepth > ink.pixels(THIN) && level(line, bandDepth / 2) > LIGHTEST
+        return isOdd || isLight || differsAlong(line, band, depths)
     }
 
     /** True when [line] is light and then dark again within the band's [bandDepth]. */
     private fun resumes(line: Int, bandDepth: Int): Boolean =
         (runs[line] + ink.pixels(SLACK) until bandDepth - 1).any { isInk(line, it) }
 
+    /** True when the band is darker or lighter a little further along, as at the strokes of a digit. */
+    private fun differsAlong(line: Int, band: IntRange, depths: IntArray): Boolean {
+        val other = line + ink.pixels(ALONG)
+        if (other > band.last) return false
+        // Not where the band fades out, which isn't at the same depth on every line.
+        val end = minOf(depths[line - band.first], depths[other - band.first]) - ink.pixels(ALONG)
+        return (ink.pixels(SLACK) until end).any { abs(level(line, it) - level(other, it)) > CONTRAST }
+    }
+
     private fun clear(band: IntRange, depths: IntArray) {
         for (line in band) {
+            val usual = depths[line - band.first]
             // One pixel more: where the dark fades out.
-            val end = minOf(runs[line], depths[line - band.first]) + 1
+            val end = (if (runs[line] <= usual + ink.pixels(SLACK)) runs[line] else usual) + 1
             for (depth in 0 until minOf(end, depth)) at(line, depth).let { (x, y) -> ink.clear(x, y) }
         }
     }
@@ -126,13 +149,22 @@ private class PageSide(
         /** In units: the least length of a band. */
         const val SHORTEST = 63f
 
-        /** In units: how far along the band its depth is compared. */
-        const val NEAR = 10f
+        /** In units: how far along the band its usual depth is taken from. More than a large digit is high. */
+        const val NEAR = 40f
 
-        /** How much darker than the band's lightest, in levels, a pixel further in is when it is printed on it. */
-        const val CONTRAST = 50
+        /** In units: how far along two lines are compared. About the stroke of a digit. */
+        const val ALONG = 3f
 
-        /** The part of a band's lines that may be odd. */
-        const val MOST_ODD = 0.05f
+        /** How much two pixels of a band differ, in levels, when something is printed there: more than noise. */
+        const val CONTRAST = 32
+
+        /** The lightest level of a scan's edge. On a lighter grey, small print is too close to it to be told. */
+        const val LIGHTEST = 96
+
+        /** In units: a band this thin has no room for print that the space around the ink doesn't keep. */
+        const val THIN = 6f
+
+        /** The part of a band's lines that may run on into the Page. */
+        const val MOST_RUNNING_ON = 0.05f
     }
 }

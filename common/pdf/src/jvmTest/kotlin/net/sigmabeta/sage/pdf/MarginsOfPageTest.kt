@@ -137,6 +137,63 @@ class MarginsOfPageTest {
         assertTrue(margins.left * WIDTH <= 8, "${margins.left}")
     }
 
+    /** Asserts that a Page's [side] is trimmed by no more than [most] points, on white and as a scan. */
+    private fun assertKept(what: String, most: Int, side: (PageMargins) -> Float, draw: Graphics2D.() -> Unit) {
+        val pages = mapOf("clean" to onPaper(Color.WHITE, draw), "scanned" to scan(Color(235, 235, 235), draw = draw))
+        for ((kind, argb) in pages) {
+            val margins = assertNotNull(marginsOf(argb, WIDTH), "$what, $kind")
+            assertTrue(side(margins) <= most, "$what, $kind: ${side(margins)} points are cut off")
+        }
+    }
+
+    @Test
+    fun `a number anywhere on a band at the top counts`() {
+        val bands = listOf(Color(150, 150, 150), Color(90, 90, 90), Color(25, 25, 25))
+        for (band in bands) {
+            val print = if (band.red == 25) Color.WHITE else Color.BLACK
+            for (x in listOf(2, 30, 300, 590)) {
+                assertKept("a number at $x on ${band.red}", most = 0, { it.top * HEIGHT }) {
+                    score()
+                    color = band
+                    fillRect(0, 0, WIDTH, 40)
+                    text("12", x, 26, size = 11)
+                    color = print
+                    drawString("12", x, 26)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a number on a dark tab at the side counts`() {
+        for (y in listOf(0, 200, HEIGHT - 80)) {
+            assertKept("a tab at $y", most = 10, { it.right * WIDTH }) {
+                score()
+                color = Color.BLACK
+                fillRect(WIDTH - 30, y, 30, 80)
+                text("3", WIDTH - 20, y + 46, size = 14)
+                color = Color.WHITE
+                drawString("3", WIDTH - 20, y + 46)
+            }
+        }
+    }
+
+    @Test
+    fun `a digit that touches a dark scan edge counts`() {
+        for (size in listOf(8, 12, 30)) {
+            for (digit in listOf("1", "4", "7", "0")) {
+                for (baseline in listOf(45, 400)) {
+                    assertKept("$digit of $size at $baseline", most = 20, { it.left * WIDTH }) {
+                        score()
+                        color = Color(25, 25, 25)
+                        fillRect(0, 0, 20, HEIGHT)
+                        text(digit, 19, baseline, size)
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     fun `punch holes do not count`() {
         val punched: Graphics2D.() -> Unit = {
