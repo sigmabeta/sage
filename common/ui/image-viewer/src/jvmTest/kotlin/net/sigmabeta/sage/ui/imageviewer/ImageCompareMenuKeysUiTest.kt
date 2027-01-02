@@ -1,0 +1,147 @@
+@file:OptIn(ExperimentalTestApi::class)
+
+package net.sigmabeta.sage.ui.imageviewer
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import kotlinx.collections.immutable.persistentListOf
+import net.sigmabeta.sage.appcomm.SageAction
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Keys held while a picker's menu closes stay spent until they are released. */
+class ImageCompareMenuKeysUiTest {
+    /** Presses [key] on the menu, which closes it, then sends its repeats and release to the window. */
+    private fun CompareScene.holdKeyThroughClosing(key: Key) {
+        menu().performKeyInput { keyDown(key) }
+        settle()
+        menu().assertDoesNotExist()
+        picker("Page").performKeyInput {
+            keyDown(key)
+            advanceEventTime(800)
+            keyUp(key)
+        }
+        settle()
+    }
+
+    @Test
+    fun `holding Escape or Back through closing a menu does not leave, and a later press leaves once`() =
+        runCompareTest {
+            pickers = persistentListOf(pagePicker())
+            open()
+            awaitShown()
+            for (key in listOf(Key.Escape, Key.Back)) {
+                actions.clear()
+                openPickerByPointer("Page")
+                menu().assertExists()
+                holdKeyThroughClosing(key)
+                assertEquals(emptyList(), sent<SageAction.DeviceBack>(), "held $key must not leave")
+                picker("Page").performKeyInput { pressKey(key) }
+                settle()
+                assertEquals(1, sent<SageAction.DeviceBack>().size, "a later $key leaves once")
+            }
+        }
+
+    @Test
+    fun `losing the window focus while Escape is held keeps it spent until release`() = runCompareTest {
+        pickers = persistentListOf(pagePicker())
+        open()
+        awaitShown()
+        openPickerByPointer("Page")
+        menu().performKeyInput { keyDown(Key.Escape) }
+        settle()
+        menu().assertDoesNotExist()
+        isWindowFocused = false
+        settle()
+        isWindowFocused = true
+        settle()
+        picker("Page").performKeyInput {
+            keyDown(Key.Escape)
+            advanceEventTime(800)
+            keyUp(Key.Escape)
+        }
+        settle()
+        assertEquals(emptyList(), sent<SageAction.DeviceBack>())
+        picker("Page").performKeyInput { pressKey(Key.Escape) }
+        settle()
+        assertEquals(1, sent<SageAction.DeviceBack>().size)
+    }
+
+    private fun CompareScene.openWithHeldEnter() {
+        picker("Page").requestFocus()
+        picker("Page").performKeyInput { keyDown(Key.Enter) }
+        settle()
+        menu().assertExists()
+    }
+
+    private fun CompareScene.releaseHeldEnter() {
+        picker("Page").performKeyInput { advanceEventTime(800) }
+        settle()
+    }
+
+    private fun CompareScene.finishHeldEnter() {
+        picker("Page").performKeyInput { keyUp(Key.Enter) }
+        settle()
+    }
+
+    @Test
+    fun `a menu closed by a choice while Enter is held stays closed until Enter is released`() = runCompareTest {
+        pickers = persistentListOf(pagePicker())
+        open()
+        awaitShown()
+        openWithHeldEnter()
+        ui.onNodeWithText("Profile page").performMouseInput { click() }
+        settle()
+        menu().assertDoesNotExist()
+        releaseHeldEnter()
+        menu().assertDoesNotExist()
+        picker("Page").assertIsFocused()
+        finishHeldEnter()
+        picker("Page").performKeyInput { pressKey(Key.Enter) }
+        settle()
+        menu().assertExists()
+    }
+
+    @Test
+    fun `a menu closed by a click outside while Enter is held stays closed until Enter is released`() =
+        runCompareTest {
+            pickers = persistentListOf(pagePicker())
+            open()
+            awaitShown()
+            openWithHeldEnter()
+            menu().performMouseInput { click(Offset(300f, 100f)) }
+            settle()
+            menu().assertDoesNotExist()
+            releaseHeldEnter()
+            menu().assertDoesNotExist()
+            picker("Page").assertIsFocused()
+            finishHeldEnter()
+            picker("Page").performKeyInput { pressKey(Key.Enter) }
+            settle()
+            menu().assertExists()
+        }
+
+    @Test
+    fun `after a menu closes by a choice or outside, a later Escape leaves exactly once`() = runCompareTest {
+        pickers = persistentListOf(pagePicker())
+        open()
+        awaitShown()
+        openPickerByPointer("Page")
+        ui.onNodeWithText("Profile page").performMouseInput { click() }
+        settle()
+        menu().assertDoesNotExist()
+        actions.clear()
+        press(Key.Escape)
+        assertEquals(1, sent<SageAction.DeviceBack>().size)
+        assertTrue(sent<SageAction.DeviceBack>().size == 1)
+    }
+}

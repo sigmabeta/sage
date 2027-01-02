@@ -90,7 +90,7 @@ internal fun CompareControls(
     menuState.isOpen = sheet.openId != null
     menuState.dismiss = close
     HoldMenuEscape(isOpen = sheet.openId != null) {
-        menuState.swallowBack = true
+        menuState.spent.spend(Key.Escape)
         close()
     }
     val windowSize = LocalWindowInfo.current.containerSize
@@ -108,6 +108,7 @@ internal fun CompareControls(
         openPickerId = sheet.openId,
         controlsTop = sheet.controlsTop,
         focusRequesters = sheet.focus,
+        spent = menuState.spent,
         onTop = { sheet.controlsTop = it },
         onOpen = open,
         onClose = close,
@@ -165,6 +166,7 @@ private fun ControlsPanel(
     openPickerId: String?,
     controlsTop: Int?,
     focusRequesters: Map<String, FocusRequester>,
+    spent: SpentKeys,
     onTop: (Int) -> Unit,
     onOpen: (String, Boolean) -> Unit,
     onClose: () -> Unit,
@@ -185,6 +187,7 @@ private fun ControlsPanel(
         enabled = pickerEnabled,
         controlsTop = if (arrangement == CompareArrangement.SIDE) null else controlsTop,
         focusRequesters = focusRequesters,
+        spent = spent,
         onOpen = onOpen,
         onClose = onClose,
         onChoose = onChoose,
@@ -243,6 +246,7 @@ private class PickerArgs(
     val enabled: Boolean,
     val controlsTop: Int?,
     val focusRequesters: Map<String, FocusRequester>,
+    val spent: SpentKeys,
     val onOpen: (String, Boolean) -> Unit,
     val onClose: () -> Unit,
     val onChoose: (ComparePicker, ComparePickerOption) -> Unit,
@@ -260,6 +264,7 @@ private fun PickerActionsLine(state: ImageCompareState, text: ImageCompareText, 
             enabled = pickerArgs.enabled,
             controlsTop = pickerArgs.controlsTop,
             focusRequesters = pickerArgs.focusRequesters,
+            spent = pickerArgs.spent,
             onOpen = pickerArgs.onOpen,
             onClose = pickerArgs.onClose,
             onChoose = pickerArgs.onChoose,
@@ -366,6 +371,7 @@ private fun WideControlLine(state: ImageCompareState, text: ImageCompareText, pi
                     enabled = pickerArgs.enabled,
                     controlsTop = pickerArgs.controlsTop,
                     focusRequesters = pickerArgs.focusRequesters,
+                    spent = pickerArgs.spent,
                     onOpen = pickerArgs.onOpen,
                     onClose = pickerArgs.onClose,
                     onChoose = pickerArgs.onChoose,

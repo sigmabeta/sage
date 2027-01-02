@@ -74,7 +74,19 @@ internal fun CompareScene.openPickerByKey(description: String, key: Key = Key.En
 internal fun CompareScene.menu(): SemanticsNodeInteraction = ui.onNodeWithTag(MENU_TAG)
 
 internal fun CompareScene.pressInMenu(key: Key) {
-    menu().performKeyInput { pressKey(key) }
+    if (key != Key.Escape && key != Key.Back) {
+        menu().performKeyInput { pressKey(key) }
+        settle()
+        return
+    }
+    // The popup closes on the press; its repeats and release then reach the window, as they do in a real one.
+    menu().performKeyInput { keyDown(key) }
+    settle()
+    stage.performKeyInput {
+        keyDown(key)
+        advanceEventTime(800)
+        keyUp(key)
+    }
     settle()
 }
 

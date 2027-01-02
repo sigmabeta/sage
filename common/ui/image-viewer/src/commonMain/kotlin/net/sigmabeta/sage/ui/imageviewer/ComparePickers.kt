@@ -83,6 +83,7 @@ internal fun PickerRow(
     enabled: Boolean,
     controlsTop: Int?,
     focusRequesters: Map<String, FocusRequester>,
+    spent: SpentKeys,
     onOpen: (String, Boolean) -> Unit,
     onClose: () -> Unit,
     onChoose: (ComparePicker, ComparePickerOption) -> Unit,
@@ -106,6 +107,7 @@ internal fun PickerRow(
                     controlsTop = controlsTop,
                     width = widths[index],
                     focusRequester = focusRequesters.getValue(picker.id),
+                    spent = spent,
                     onOpen = { byKeyboard -> onOpen(picker.id, byKeyboard) },
                     onClose = onClose,
                     onChoose = { option -> onChoose(picker, option) },
@@ -160,6 +162,7 @@ private fun PickerButton(
     controlsTop: Int?,
     width: Dp,
     focusRequester: FocusRequester,
+    spent: SpentKeys,
     onOpen: (Boolean) -> Unit,
     onClose: () -> Unit,
     onChoose: (ComparePickerOption) -> Unit,
@@ -176,7 +179,7 @@ private fun PickerButton(
                 .heightIn(min = 48.dp)
                 .onGloballyPositioned { pickerTop = it.boundsInWindow().top.roundToInt() }
                 .focusRequester(focusRequester)
-                .onPreviewKeyEvent { event -> handlePickerKey(event, enabled, isOpen, onOpen) }
+                .onPreviewKeyEvent { event -> handlePickerKey(event, enabled, isOpen, spent, onOpen) }
                 .clickable(
                     interactionSource = interaction,
                     indication = null,
@@ -189,7 +192,7 @@ private fun PickerButton(
         ) {
             PickerFace(picker, isOpen, enabled)
             if (isOpen) {
-                PickerMenu(picker, controlsTop, pickerTop, onClose, onChoose)
+                PickerMenu(picker, controlsTop, pickerTop, spent, onClose, onChoose)
             }
         }
     }
@@ -199,11 +202,17 @@ private fun handlePickerKey(
     event: KeyEvent,
     enabled: Boolean,
     isOpen: Boolean,
+    spent: SpentKeys,
     onOpen: (Boolean) -> Unit,
 ): Boolean {
+    val isDown = event.type == KeyEventType.KeyDown
+    if (spent.swallow(event.key, isDown)) return true
     val isOpenKey = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Spacebar
     if (!enabled || !isOpenKey) return false
-    if (event.type == KeyEventType.KeyDown && !isOpen) onOpen(true)
+    if (isDown && !isOpen) {
+        spent.spend(event.key)
+        onOpen(true)
+    }
     return true
 }
 
@@ -243,6 +252,7 @@ private fun PickerMenu(
     picker: ComparePicker,
     controlsTop: Int?,
     pickerTop: Int?,
+    spent: SpentKeys,
     onClose: () -> Unit,
     onChoose: (ComparePickerOption) -> Unit,
 ) {
@@ -279,6 +289,7 @@ private fun PickerMenu(
         scrollState = scrollState,
         initialFocus = initialFocus,
         initialIndex = initialIndex,
+        spent = spent,
         onChosenY = { chosenY = it },
         onClose = onClose,
         onChoose = onChoose,
@@ -293,6 +304,7 @@ private fun PickerMenuSurface(
     scrollState: ScrollState,
     initialFocus: FocusRequester,
     initialIndex: Int,
+    spent: SpentKeys,
     onChosenY: (Float) -> Unit,
     onClose: () -> Unit,
     onChoose: (ComparePickerOption) -> Unit,
@@ -308,7 +320,7 @@ private fun PickerMenuSurface(
                 .testTag(IMAGE_COMPARE_MENU_TAG)
                 .widthIn(min = 112.dp, max = 320.dp)
                 .heightIn(max = maxMenuHeight)
-                .onPreviewKeyEvent { event -> handleMenuKey(event, onClose) },
+                .onPreviewKeyEvent { event -> handleMenuKey(event, spent, onClose) },
             shape = RoundedCornerShape(4.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             shadowElevation = 8.dp,
@@ -342,10 +354,15 @@ private fun PickerMenuSurface(
     }
 }
 
-private fun handleMenuKey(event: KeyEvent, onClose: () -> Unit): Boolean {
+private fun handleMenuKey(event: KeyEvent, spent: SpentKeys, onClose: () -> Unit): Boolean {
+    val isDown = event.type == KeyEventType.KeyDown
+    if (spent.swallow(event.key, isDown)) return true
     val isBack = event.key == Key.Escape || event.key == Key.Back
     if (!isBack) return false
-    if (event.type == KeyEventType.KeyDown) onClose()
+    if (isDown) {
+        spent.spend(event.key)
+        onClose()
+    }
     return true
 }
 

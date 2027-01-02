@@ -211,15 +211,19 @@ internal class CompareKeys(private val state: ImageCompareState) {
     /** The key that is down. Its repeats would make the image flicker. */
     private var held: Key? = null
 
-    /** Whether the last Back or Escape closed a menu, so its repeats must not go on to leave. */
-    private var heldByMenu = false
-
     fun onKey(event: KeyEvent): Boolean {
         val isDown = event.type == KeyEventType.KeyDown
+        if (menu.spent.swallow(event.key, isDown)) return true
         val isBack = event.key == Key.Escape || event.key == Key.Back
-        val isMenuBack = isBack && (menu.isOpen || menu.swallowBack || heldByMenu)
+        if (isBack && menu.isOpen) {
+            if (isDown) {
+                menu.spent.spend(event.key)
+                menu.dismiss()
+            }
+            return true
+        }
         val isRepeat = isDown && held == event.key
-        held = event.key.takeIf { isDown && !isMenuBack }
+        held = event.key.takeIf { isDown }
         val meaning = compareKeyMeaning(
             key = event.key,
             isShiftPressed = event.isShiftPressed,
@@ -227,12 +231,6 @@ internal class CompareKeys(private val state: ImageCompareState) {
             codePoint = event.utf16CodePoint,
         )
         return when {
-            isMenuBack -> {
-                if (isDown && menu.isOpen) menu.dismiss()
-                heldByMenu = isDown
-                true
-            }
-
             event.isLeftAlone() -> false
 
             meaning == null -> onAppKey(event, isRepeat)
@@ -245,11 +243,12 @@ internal class CompareKeys(private val state: ImageCompareState) {
         }
     }
 
-    /** The window lost the focus, and with it the release of whatever key is down. */
+    /**
+     * The window lost the focus, and with it the release of whatever key is down. A key a menu has spent stays
+     * spent: closing a popup can take the window's focus with it.
+     */
     fun forgetHeld() {
         held = null
-        heldByMenu = false
-        menu.swallowBack = false
     }
 
     private fun onKeyDown(meaning: CompareKeyMeaning, isRepeat: Boolean): Boolean {

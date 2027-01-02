@@ -124,6 +124,7 @@ internal class CompareScene(val ui: ComposeUiTest) : SageUiTest(ui) {
     var keyActions: ImmutableMap<Key, SageAction> = persistentMapOf()
     var windowSize by mutableStateOf(IntSize(WIDTH, HEIGHT))
     var fontScale by mutableStateOf(1f)
+    var isWindowFocused by mutableStateOf(true)
 
     /** Whether pictures are generated, as in a preview. */
     var areFake = false
@@ -143,7 +144,7 @@ internal class CompareScene(val ui: ComposeUiTest) : SageUiTest(ui) {
     private var registry = SaveableStateRegistry(null) { true }
 
     private val window = object : WindowInfo {
-        override val isWindowFocused = true
+        override val isWindowFocused get() = this@CompareScene.isWindowFocused
         override val containerSize get() = windowSize
     }
 
