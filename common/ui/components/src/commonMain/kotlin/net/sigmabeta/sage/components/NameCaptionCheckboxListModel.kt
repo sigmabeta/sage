@@ -5,8 +5,8 @@ import net.sigmabeta.sage.appcomm.SageAction
 /**
  * A captioned settings toggle: [name] over a smaller [caption], with a trailing checkbox driven by
  * [checked]. Combines [NameCaptionListModel]'s two-line text block with [CheckableListModel]'s
- * checkbox affordance, for settings whose on/off meaning needs a line of explanation. A caption that
- * doesn't fit on one line takes a second, and the row grows with it.
+ * checkbox affordance, for settings whose on/off meaning needs a line of explanation. A caption wraps
+ * to as many lines as it needs, and the row grows with it.
  *
  * [checked] is nullable so the row can show a loading spinner (`null`) before the backing
  * preference has emitted. Tapping anywhere on the row — label or checkbox — dispatches

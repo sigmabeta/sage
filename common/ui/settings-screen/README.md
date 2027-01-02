@@ -139,8 +139,8 @@ unique.
   their visible (localized) text, so a duplicate `dataId` makes `ListState.toActual` render its
   standard error row instead of the list. Put rows into SAGE's sections through the slots above.
 - Dropdown and checkbox rows hash their `settingId`; Version and Build date hash their labels.
-- Keep copy to a name and at most one short caption; names and captions stay one line and
-  ellipsize.
+- Keep copy to a name and at most one short caption; names stay one line and ellipsize, and a
+  checkbox row's caption wraps to as many lines as it needs, growing the row.
 
 ## Privacy and Telemetry consent
 
