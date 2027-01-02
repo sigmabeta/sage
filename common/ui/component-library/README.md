@@ -98,7 +98,8 @@ table. Don't ship it in a user-facing surface.
   registry, initial and app glyphs, captions, status tones and a plain variant, and the summary
   line both tappable (with a click label) and plain.
 - The list layout includes an `ImageCard` section: a whole card with every label tone and a
-  caption, a component on a panel at its real width, and a plain card with no labels or caption.
+  caption, a component on a panel at its real width, a plain card with no labels or caption, and
+  a card showing only part of its picture.
 - The sample text comes from `componentLibraryContent(seed)`: `StringGenerator` on JVM/Android,
   deterministic placeholders on JS. Pass the same seed for the same text.
 - `ComponentLibraryHost` forces `LocalInspectionMode = true`, so the catalog's synthetic `SourceInfo`s
