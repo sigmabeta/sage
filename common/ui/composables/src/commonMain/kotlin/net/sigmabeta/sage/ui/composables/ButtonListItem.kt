@@ -9,7 +9,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.ButtonEmphasis
@@ -32,10 +31,7 @@ fun ButtonListItem(
         .fillMaxWidth()
         .padding(padding)
         .padding(vertical = FORM_ROW_VERTICAL_PADDING)
-        .buttonRows(
-            rows = model.rows,
-            gap = padding.calculateTopPadding() + padding.calculateBottomPadding() + FORM_ROW_VERTICAL_PADDING * 2,
-        )
+        .buttonRows(model.rows, padding)
     val onClick = { actionSink.sendAction(model.clickAction) }
     when (model.emphasis) {
         ButtonEmphasis.PRIMARY -> Button(
@@ -57,15 +53,19 @@ fun ButtonListItem(
 }
 
 /**
- * Makes a button as tall as [rows] of its own one-row height, with [gap] between each two. The one-row
- * height is measured, so it has the touch target Material reserves and what a large font needs.
+ * Makes a button as tall as [rows] of its own one-row height, with the padding between each two: the
+ * list's own [padding] and the form row's. The one-row height is measured, so it has the touch target
+ * Material reserves and what a large font needs.
  */
-private fun Modifier.buttonRows(rows: Int, gap: Dp): Modifier = if (rows == 1) {
+private fun Modifier.buttonRows(rows: Int, padding: PaddingValues): Modifier = if (rows == 1) {
     this
 } else {
     layout { measurable, constraints ->
         val oneRow = measurable.minIntrinsicHeight(constraints.maxWidth)
-        val height = constraints.constrainHeight(oneRow * rows + gap.roundToPx() * (rows - 1))
+        // Each side is rounded by itself, as Modifier.padding does, or the sum is off by a pixel at some densities.
+        val gap = padding.calculateTopPadding().roundToPx() + padding.calculateBottomPadding().roundToPx() +
+            FORM_ROW_VERTICAL_PADDING.roundToPx() * 2
+        val height = constraints.constrainHeight(oneRow * rows + gap * (rows - 1))
         val placeable = measurable.measure(constraints.copy(minHeight = height))
         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }

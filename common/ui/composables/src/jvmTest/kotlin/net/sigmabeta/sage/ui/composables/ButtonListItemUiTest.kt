@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -114,6 +115,28 @@ class ButtonListItemUiTest {
         models = listOf(1, 1, 2, 3).mapIndexed { index, rows -> button(index + 1L, rows) }
         setContent { Rows(PaddingValues(start = 16.dp, top = 3.dp, end = 16.dp, bottom = 5.dp)) }
         assertStacks("padded")
+    }
+
+    @Test
+    fun `a taller button is as tall as the stacked buttons at fractional densities`() = runComposeUiTest {
+        var scale by mutableStateOf(1f)
+        var padding by mutableStateOf(rowPadding)
+        models = listOf(1, 1, 2, 3).mapIndexed { index, rows -> button(index + 1L, rows) }
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(scale, fontScale = 1f)) {
+                // The rows are taller than the window here, which would squeeze the last ones.
+                Box(Modifier.wrapContentHeight(unbounded = true)) { Rows(padding) }
+            }
+        }
+        val paddings = listOf(rowPadding, PaddingValues(start = 16.dp, top = 3.4.dp, end = 16.dp, bottom = 5.4.dp))
+        val failures = listOf(2.8125f, 2.4375f).flatMap { density ->
+            paddings.mapNotNull { listPadding ->
+                scale = density
+                padding = listPadding
+                runCatching { assertStacks("density $density, $listPadding") }.exceptionOrNull()?.message
+            }
+        }
+        assertEquals(emptyList(), failures)
     }
 
     @Test
