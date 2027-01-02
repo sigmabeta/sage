@@ -117,6 +117,7 @@ internal class CompareScene(val ui: ComposeUiTest) : SageUiTest(ui) {
 
     var items by mutableStateOf(emptyList<ImageComparison>())
     var pickers: ImmutableList<ComparePicker> by mutableStateOf(persistentListOf())
+    var customLabels: ImmutableList<ImageCardLabel>? = null
     var keyActions: ImmutableMap<Key, SageAction> = persistentMapOf()
     var windowSize by mutableStateOf(IntSize(WIDTH, HEIGHT))
     var fontScale by mutableStateOf(1f)
@@ -163,7 +164,8 @@ internal class CompareScene(val ui: ComposeUiTest) : SageUiTest(ui) {
             items = items,
             title = "Title ${state.currentKey}",
             text = TEXT,
-            labels = persistentListOf(ImageCardLabel("Label ${state.currentKey}", LabelTone.NEUTRAL)),
+            labels = customLabels
+                ?: persistentListOf(ImageCardLabel("Label ${state.currentKey}", LabelTone.NEUTRAL)),
             pickers = pickers,
             actionSink = actions::add,
             fullscreen = remember { Fullscreen(FullscreenSession(host)) },

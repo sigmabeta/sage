@@ -1,0 +1,433 @@
+package net.sigmabeta.sage.ui.imageviewer
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.DropdownMenuPopupPositionProvider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.ImmutableList
+import net.sigmabeta.sage.ui.Icon as SageIcon
+import net.sigmabeta.sage.ui.vector
+import kotlin.math.roundToInt
+
+/** The test tag of an open picker's menu. */
+internal const val IMAGE_COMPARE_MENU_TAG = "sage.imageCompare.menu"
+
+/** The pickers side by side, the longer giving way when both do not fit. */
+@Composable
+internal fun PickerRow(
+    pickers: ImmutableList<ComparePicker>,
+    openId: String?,
+    enabled: Boolean,
+    controlsTop: Int?,
+    focusRequesters: Map<String, FocusRequester>,
+    onOpen: (String, Boolean) -> Unit,
+    onClose: () -> Unit,
+    onChoose: (ComparePicker, ComparePickerOption) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val style = MaterialTheme.typography.labelLarge
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier) {
+        val natural = pickers.map { picker ->
+            val width = measurer.measure(AnnotatedString(picker.text), style = style, maxLines = 1).size.width
+            maxOf(48.dp, with(density) { width.toDp() } + PICKER_CHROME)
+        }
+        val widths = pickerWidths(natural, maxWidth)
+        Row(horizontalArrangement = Arrangement.spacedBy(PICKER_GAP)) {
+            pickers.forEachIndexed { index, picker ->
+                PickerButton(
+                    picker = picker,
+                    isOpen = openId == picker.id,
+                    enabled = enabled,
+                    controlsTop = controlsTop,
+                    width = widths[index],
+                    focusRequester = focusRequesters.getValue(picker.id),
+                    onOpen = { byKeyboard -> onOpen(picker.id, byKeyboard) },
+                    onClose = onClose,
+                    onChoose = { option -> onChoose(picker, option) },
+                )
+            }
+        }
+    }
+}
+
+/** How much room each picker's text, padding, gap and arrow take, beyond the text. */
+private val PICKER_CHROME = 38.dp
+private val PICKER_GAP = 4.dp
+private val PICKER_MIN = 48.dp
+private const val MENU_HEIGHT_FRACTION = 0.6f
+private const val HALF_TURN = 180f
+private const val HALF = 0.5f
+
+/**
+ * Splits [available] between [natural] widths when they do not all fit. The shorter ones keep their width first, so
+ * the longer gives way; when even the minimum widths do not fit, all are squeezed alike.
+ */
+internal fun pickerWidths(natural: List<Dp>, available: Dp): List<Dp> {
+    val gaps = PICKER_GAP * (natural.size - 1).coerceAtLeast(0)
+    val total = natural.fold(0.dp) { sum, width -> sum + width } + gaps
+    val base = PICKER_MIN * natural.size + gaps
+    return when {
+        natural.isEmpty() -> emptyList()
+
+        total <= available -> natural
+
+        available < base -> List(natural.size) { ((available - gaps) / natural.size.toFloat()).coerceAtLeast(0.dp) }
+
+        else -> {
+            val widths = MutableList(natural.size) { PICKER_MIN }
+            var spare = available - base
+            for (index in natural.indices.sortedBy { natural[it] }) {
+                val extra = (natural[index] - PICKER_MIN).coerceAtLeast(0.dp)
+                val give = extra.coerceAtMost(spare)
+                widths[index] = PICKER_MIN + give
+                spare -= give
+            }
+            widths
+        }
+    }
+}
+
+@Composable
+private fun PickerButton(
+    picker: ComparePicker,
+    isOpen: Boolean,
+    enabled: Boolean,
+    controlsTop: Int?,
+    width: Dp,
+    focusRequester: FocusRequester,
+    onOpen: (Boolean) -> Unit,
+    onClose: () -> Unit,
+    onChoose: (ComparePickerOption) -> Unit,
+) {
+    var pickerTop by remember { mutableStateOf<Int?>(null) }
+    val interaction = remember { MutableInteractionSource() }
+    CompareTooltip(
+        text = controlTooltip(picker.description, keyName(picker.key)),
+        modifier = Modifier.width(width),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .onGloballyPositioned { pickerTop = it.boundsInWindow().top.roundToInt() }
+                .focusRequester(focusRequester)
+                .onPreviewKeyEvent { event -> handlePickerKey(event, enabled, isOpen, onOpen) }
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = enabled,
+                    role = Role.DropdownList,
+                    onClick = { onOpen(false) },
+                )
+                .semantics { contentDescription = picker.description },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            PickerFace(picker, isOpen, enabled)
+            if (isOpen) {
+                PickerMenu(picker, controlsTop, pickerTop, onClose, onChoose)
+            }
+        }
+    }
+}
+
+private fun handlePickerKey(
+    event: KeyEvent,
+    enabled: Boolean,
+    isOpen: Boolean,
+    onOpen: (Boolean) -> Unit,
+): Boolean {
+    val isOpenKey = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Spacebar
+    if (!enabled || !isOpenKey) return false
+    if (event.type == KeyEventType.KeyDown && !isOpen) onOpen(true)
+    return true
+}
+
+@Composable
+private fun PickerFace(picker: ComparePicker, isOpen: Boolean, enabled: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val contentColor = if (enabled) colors.primary else colors.onSurface.copy(alpha = 0.38f)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (isOpen) colors.primary.copy(alpha = 0.12f) else Color.Transparent)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = picker.text,
+            style = MaterialTheme.typography.labelLarge,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = SageIcon.Caret.vector(),
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(20.dp).rotate(if (isOpen) HALF_TURN else 0f),
+        )
+    }
+}
+
+@Composable
+private fun PickerMenu(
+    picker: ComparePicker,
+    controlsTop: Int?,
+    pickerTop: Int?,
+    onClose: () -> Unit,
+    onChoose: (ComparePickerOption) -> Unit,
+) {
+    val density = LocalDensity.current
+    val windowSize = LocalWindowInfo.current.containerSize
+    val maxMenuHeight = with(density) { windowSize.height.toDp() } * MENU_HEIGHT_FRACTION
+    val horizontalMargin = with(density) { 8.dp.roundToPx() }
+    val verticalMargin = with(density) { 8.dp.roundToPx() }
+    val provider = remember(controlsTop, pickerTop, horizontalMargin, verticalMargin) {
+        PickerMenuPositionProvider(controlsTop, pickerTop, horizontalMargin, verticalMargin)
+    }
+    val scrollState = rememberScrollState()
+    val initialFocus = remember { FocusRequester() }
+    val initialIndex = remember(picker.id, picker.selectedId) {
+        picker.options.indexOfFirst { it.id == picker.selectedId }.takeIf { it >= 0 } ?: 0
+    }
+    var chosenY by remember { mutableStateOf<Float?>(null) }
+    val padding = with(density) { 8.dp.toPx() }
+    LaunchedEffect(picker.id) {
+        withFrameNanos { }
+        initialFocus.requestFocus()
+    }
+    LaunchedEffect(chosenY) {
+        val y = chosenY
+        if (y != null) {
+            withFrameNanos { }
+            scrollState.scrollTo((y - padding).roundToInt().coerceIn(0, scrollState.maxValue))
+        }
+    }
+    PickerMenuSurface(
+        picker = picker,
+        maxMenuHeight = maxMenuHeight,
+        provider = provider,
+        scrollState = scrollState,
+        initialFocus = initialFocus,
+        initialIndex = initialIndex,
+        onChosenY = { chosenY = it },
+        onClose = onClose,
+        onChoose = onChoose,
+    )
+}
+
+@Composable
+private fun PickerMenuSurface(
+    picker: ComparePicker,
+    maxMenuHeight: Dp,
+    provider: DropdownMenuPopupPositionProvider,
+    scrollState: ScrollState,
+    initialFocus: FocusRequester,
+    initialIndex: Int,
+    onChosenY: (Float) -> Unit,
+    onClose: () -> Unit,
+    onChoose: (ComparePickerOption) -> Unit,
+) {
+    DropdownMenuPopup(
+        expanded = true,
+        onDismissRequest = onClose,
+        popupPositionProvider = provider,
+        properties = MenuDefaults.DefaultMenuProperties,
+    ) {
+        Surface(
+            modifier = Modifier
+                .testTag(IMAGE_COMPARE_MENU_TAG)
+                .widthIn(min = 112.dp, max = 320.dp)
+                .heightIn(max = maxMenuHeight)
+                .onPreviewKeyEvent { event -> handleMenuKey(event, onClose) },
+            shape = RoundedCornerShape(4.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shadowElevation = 8.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(scrollState)
+                    .padding(vertical = 8.dp)
+                    .selectableGroup(),
+            ) {
+                picker.options.forEachIndexed { index, option ->
+                    val isChosen = option.id == picker.selectedId
+                    PickerOptionRow(
+                        option = option,
+                        isChosen = isChosen,
+                        onChoose = { onChoose(option) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (index == initialIndex) Modifier.focusRequester(initialFocus) else Modifier)
+                            .then(
+                                if (isChosen) {
+                                    Modifier.onGloballyPositioned { onChosenY(it.positionInParent().y) }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun handleMenuKey(event: KeyEvent, onClose: () -> Unit): Boolean {
+    val isBack = event.key == Key.Escape || event.key == Key.Back
+    if (!isBack) return false
+    if (event.type == KeyEventType.KeyDown) onClose()
+    return true
+}
+
+private class PickerMenuPositionProvider(
+    private val controlsTop: Int?,
+    private val pickerTop: Int?,
+    private val horizontalMargin: Int,
+    private val verticalMargin: Int,
+) : DropdownMenuPopupPositionProvider {
+    override val transformOrigin: TransformOrigin
+        get() = TransformOrigin(pivotFractionX = HALF, pivotFractionY = 1f)
+
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val rawX = when (layoutDirection) {
+            LayoutDirection.Ltr -> anchorBounds.left
+            LayoutDirection.Rtl -> anchorBounds.right - popupContentSize.width
+        }
+        val maxX = windowSize.width - horizontalMargin - popupContentSize.width
+        val x = rawX.coerceIn(horizontalMargin, maxX.coerceAtLeast(horizontalMargin))
+        val bottom = if (controlsTop != null && pickerTop != null) {
+            anchorBounds.top + (controlsTop - pickerTop)
+        } else {
+            anchorBounds.top
+        }
+        val y = (bottom - popupContentSize.height).coerceAtLeast(verticalMargin)
+        return IntOffset(x, y)
+    }
+}
+
+@Composable
+private fun PickerOptionRow(
+    option: ComparePickerOption,
+    isChosen: Boolean,
+    onChoose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val nameColor = if (isChosen) colors.primary else colors.onSurface
+    val captionColor = if (isChosen) colors.primary else colors.onSurfaceVariant
+    val weight = if (isChosen) FontWeight.Bold else FontWeight.Normal
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .selectable(
+                selected = isChosen,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.RadioButton,
+                onClick = onChoose,
+            )
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            if (isChosen) CheckMark(colors.primary, size = 24.dp)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = option.name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = weight,
+                color = nameColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (option.caption.isNotEmpty()) {
+                Text(
+                    text = option.caption,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = weight,
+                    color = captionColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}

@@ -85,9 +85,9 @@ class ImageCompareAccessUiTest {
         press(Key.Tab)
         ui.onNodeWithContentDescription("Back").assertIsFocused()
         press(Key.Tab)
-        ui.onNodeWithText("Highlight").assertIsFocused()
+        ui.onNodeWithContentDescription("Highlight").assertIsFocused()
         press(Key.Tab)
-        ui.onNodeWithText("Zoom").assertIsFocused()
+        ui.onNodeWithContentDescription("Zoom").assertIsFocused()
         press(Key.Tab)
         ui.onNodeWithContentDescription("Previous").assertIsFocused()
     }

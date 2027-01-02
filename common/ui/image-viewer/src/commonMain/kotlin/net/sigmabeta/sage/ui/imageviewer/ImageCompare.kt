@@ -46,6 +46,9 @@ import net.sigmabeta.sage.components.ImageCardLabel
 /** The test tag of what a screen reader is told after a flip or a move. */
 const val IMAGE_COMPARE_NEWS_TAG = "sage.imageCompare.news"
 
+/** The least room the images keep when the controls grow taller than they need. */
+private val MIN_STAGE_HEIGHT = 80.dp
+
 /**
  * Two versions of an image, flipped between in place, so that whatever changed is seen to move.
  *
@@ -87,6 +90,7 @@ fun ImageCompare(
     HoldFullscreen(fullscreen, asksAtOnce = true, actionSink)
 
     val focus = remember { FocusRequester() }
+    val menuState = remember { CompareMenuState() }
     val onClose = {
         // First, so that the browser ending it can't count as a second Back.
         fullscreen.exit()
@@ -102,7 +106,7 @@ fun ImageCompare(
             .fillMaxSize()
             .overWindow(windowSize)
             .compareFocus(state, pickers, focus)
-            .compareKeys(state, pickers, keyActions, actionSink, onClose),
+            .compareKeys(state, pickers, keyActions, actionSink, onClose, menuState),
         stage = {
             StageOnGround(state, arrangement) { stageModifier ->
                 CompareStage(
@@ -120,7 +124,19 @@ fun ImageCompare(
             News(state, text)
         },
         topBar = { ViewerTopBar(isVisible = true, title, text.back, onClose, topBarActions) },
-        controls = { CompareControls(state, text, labels, arrangement, Modifier.semantics { traversalIndex = 1f }) },
+        controls = {
+            CompareControls(
+                state = state,
+                text = text,
+                labels = labels,
+                pickers = pickers,
+                actionSink = actionSink,
+                arrangement = arrangement,
+                imageFocus = focus,
+                menuState = menuState,
+                modifier = Modifier.semantics { traversalIndex = 1f },
+            )
+        },
     )
 }
 
@@ -179,12 +195,14 @@ private fun Modifier.compareKeys(
     keyActions: ImmutableMap<Key, SageAction>,
     actionSink: ActionSink,
     onClose: () -> Unit,
+    menu: CompareMenuState,
 ): Modifier {
     val keys = remember(state) { CompareKeys(state) }
     keys.pickers = pickers
     keys.keyActions = keyActions
     keys.actionSink = actionSink
     keys.onClose = onClose
+    keys.menu = menu
     val isWindowFocused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(keys, isWindowFocused) { keys.forgetHeld() }
     return onKeyEvent(keys::onKey)
@@ -212,11 +230,12 @@ private fun CompareFrame(
         val width = constraints.maxWidth
         val bar = bars.single().measure(constraints.copy(minWidth = width, minHeight = 0))
         val height = (constraints.maxHeight - bar.height).coerceAtLeast(0)
+        val panelMax = if (isAtSide) height else (height - MIN_STAGE_HEIGHT.roundToPx()).coerceAtLeast(0)
         val panel = panels.single().measure(
             if (isAtSide) {
                 Constraints(maxWidth = width, minHeight = height, maxHeight = height)
             } else {
-                Constraints(minWidth = width, maxWidth = width, maxHeight = height)
+                Constraints(minWidth = width, maxWidth = width, maxHeight = panelMax)
             },
         )
         val stageWidth = if (isAtSide) width - panel.width else width

@@ -7,7 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
@@ -40,7 +40,7 @@ class ImageCompareZoomUiTest {
         open()
         awaitShown()
         assertAt(1f, fit)
-        ui.onNodeWithText("Zoom").performClick()
+        ui.onNodeWithContentDescription("Zoom").performClick()
         settle()
         assertAt(4f, Offset.Zero)
         assertTrue(state.isZoomed)

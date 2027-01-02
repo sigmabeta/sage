@@ -8,6 +8,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.IntSize
+import kotlinx.collections.immutable.persistentListOf
 import net.sigmabeta.sage.appcomm.SageAction
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -180,6 +181,40 @@ class ImageCompareKeepUiTest {
         assertEquals(CompareShow.AFTER, state.show)
         assertFalse(state.isHighlightOn)
         assertAt(1f, Offset(8f, 8f))
+    }
+
+    @Test
+    fun `an open menu closes across a resize in both directions, keeping what was chosen`() =
+        runCompareTest {
+            pickers = persistentListOf(sizePicker(selectedId = "beeg"))
+            open()
+            choose()
+            openPickerByPointer("Size")
+            menu().assertExists()
+            resize(900)
+            menu().assertDoesNotExist()
+            assertChosen()
+            openPickerByPointer("Size")
+            menu().assertExists()
+            resize(WIDTH)
+            menu().assertDoesNotExist()
+            assertChosen()
+            assertAt(4f, Offset(-360f, -90f))
+        }
+
+    @Test
+    fun `a restore with an open menu closes it and keeps what was chosen`() = runCompareTest {
+        pickers = persistentListOf(sizePicker(selectedId = "beeg"))
+        open()
+        choose()
+        actions.clear()
+        openPickerByPointer("Size")
+        menu().assertExists()
+        saveAndRestore()
+        menu().assertDoesNotExist()
+        assertChosen()
+        assertAt(4f, Offset(-360f, -90f))
+        assertEquals(emptyList(), sent<ImageCompareAction>(), "restoring chose nothing")
     }
 
     @Test

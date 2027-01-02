@@ -165,7 +165,7 @@ class ImageCompareMoveUiTest {
         assertTrue(state.isImageShown)
         press(Key.Spacebar)
         assertFalse(state.isImageShown)
-        ui.onNodeWithText("Zoom").assertIsNotEnabled()
+        ui.onNodeWithContentDescription("Zoom").assertIsNotEnabled()
         val placeholder = placeOf(IMAGE_COMPARE_LOADING_TAG)
         assertEquals(Offset(8f, 8f), placeholder.topLeft)
         assertEquals(FIT_WIDTH.toFloat(), placeholder.width)
@@ -213,8 +213,10 @@ class ImageCompareMoveUiTest {
     @Test
     fun `without items there is a bare ground and nothing to do, until they come`() = runCompareTest {
         open(emptyList())
-        listOf("Before", "After", "Both", "Highlight", "Zoom").forEach { ui.onNodeWithText(it).assertIsNotEnabled() }
-        listOf("Next", "Previous").forEach { ui.onNodeWithContentDescription(it).assertIsNotEnabled() }
+        listOf("Before", "After", "Both").forEach { ui.onNodeWithText(it).assertIsNotEnabled() }
+        listOf("Highlight", "Zoom", "Next", "Previous").forEach {
+            ui.onNodeWithContentDescription(it).assertIsNotEnabled()
+        }
         tap()
         touch { swipeLeft() }
         listOf(Key.Spacebar, Key.B, Key.Z, Key.Plus, Key.DirectionDown, Key.DirectionRight).forEach(::press)

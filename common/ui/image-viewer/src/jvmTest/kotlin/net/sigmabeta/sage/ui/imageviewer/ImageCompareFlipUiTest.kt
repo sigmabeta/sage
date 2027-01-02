@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -156,7 +157,10 @@ class ImageCompareFlipUiTest {
         assertEquals(CompareShow.BEFORE, state.show, "the choice stays for the next comparison")
         assertFalse(state.isHighlightOn)
         assertEquals(emptyList(), actions)
-        listOf("Before", "Both", "Highlight", "Zoom").forEach { ui.onNodeWithText(it).assertIsNotEnabled() }
+        listOf("Before", "Both").forEach { ui.onNodeWithText(it).assertIsNotEnabled() }
+        listOf("Highlight", "Zoom").forEach {
+            ui.onNodeWithContentDescription(it).assertIsNotEnabled()
+        }
     }
 
     @Test
