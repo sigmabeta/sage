@@ -110,7 +110,7 @@ class ViewerPlaceholderUiTest {
         val viewport = onNodeWithTag(VIEWPORT).getUnclippedBoundsInRoot()
         listOf(MESSAGE, RETRY).forEach { text ->
             val bounds = onNodeWithText(text).getUnclippedBoundsInRoot()
-            val isInside = bounds.left >= viewport.left && bounds.right <= viewport.right
+            val isInside = bounds.left >= viewport.left - ROUNDING && bounds.right <= viewport.right + ROUNDING
             assertTrue(isInside, "$where: $text is at $bounds, outside $viewport")
         }
     }
@@ -200,6 +200,9 @@ class ViewerPlaceholderUiTest {
         const val MESSAGE = "Kaputt"
         const val RETRY = "Nochmal"
         const val TURN_MS = 1_500L
+
+        /** Under a pixel on any screen: a place read in dp is not exact. */
+        val ROUNDING = 0.1.dp
         val TWO_PAGES_WIDE = DpSize(450.dp, 300.dp)
     }
 }
