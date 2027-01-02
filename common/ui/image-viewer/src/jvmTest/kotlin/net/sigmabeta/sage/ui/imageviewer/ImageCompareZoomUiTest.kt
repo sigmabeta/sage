@@ -5,6 +5,7 @@ package net.sigmabeta.sage.ui.imageviewer
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.withKeyDown
 import kotlin.test.Test
@@ -308,5 +310,82 @@ class ImageCompareZoomUiTest {
         stage.performTouchInput { up() }
         settle()
         assertEquals(caught, scale)
+    }
+
+    @Test
+    fun `ctrl with the wheel right after the wheel zooms, and the rest of the scroll doesn't pan on`() =
+        runCompareTest {
+            open()
+            zoomToTwice()
+            ui.mainClock.autoAdvance = false
+            stage.performMouseInput {
+                moveTo(center)
+                scroll(1f)
+            }
+            // Until it pans, and no longer: the next turn comes while it still does.
+            ui.mainClock.advanceTimeUntil { state.offsetOf(items[1]).y < twice.y }
+            stage.performKeyInput { keyDown(Key.CtrlLeft) }
+            stage.performMouseInput { scroll(-1f) }
+            val zoomed = offset
+            assertEquals(2.5f, scale, absoluteTolerance = 0.001f)
+            settle()
+            assertAt(2.5f, zoomed)
+
+            stage.performKeyInput { keyUp(Key.CtrlLeft) }
+            stage.performMouseInput { scroll(1f) }
+            settle()
+            assertTrue(offset.y < zoomed.y, "the wheel pans again")
+        }
+
+    @Test
+    fun `the page never gets the wheel with ctrl, also when there is nothing to zoom`() = runCompareTest {
+        open()
+        fun turn(by: Float) {
+            consumed.clear()
+            stage.performKeyInput { keyDown(Key.CtrlLeft) }
+            stage.performMouseInput {
+                moveTo(center)
+                scroll(by)
+            }
+            stage.performKeyInput { keyUp(Key.CtrlLeft) }
+            settle()
+            assertEquals(listOf(true), consumed.filter { it.first == PointerEventType.Scroll }.map { it.second })
+        }
+        turn(1f)
+        ui.runOnIdle { state.zoomInSteps(100f) }
+        settle()
+        assertEquals(16f, scale)
+        turn(-1f)
+        items = emptyList()
+        settle()
+        turn(-1f)
+    }
+
+    @Test
+    fun `the page gets nothing of a pinch from the second finger on, also when it doesn't move`() = runCompareTest {
+        open()
+        stage.performTouchInput { down(0, Offset(100f, 100f)) }
+        consumed.clear()
+        stage.performTouchInput {
+            down(1, Offset(300f, 300f))
+            moveBy(1, Offset(20f, 20f))
+            up(0)
+            moveBy(1, Offset(5f, 5f))
+            up(1)
+        }
+        settle()
+        assertTrue(consumed.size >= 5)
+        assertEquals(emptyList(), consumed.filterNot { it.second })
+    }
+
+    @Test
+    fun `a pan that the system takes away stays there, without a fling`() = runCompareTest {
+        open()
+        zoomToTwice()
+        takesGestureAway = true
+        touch { swipe(center, center + Offset(0f, 60f), durationMillis = 60) }
+        // All of the way but the touch slop.
+        assertTrue(offset.y in twice.y..twice.y + 60f, "was $offset")
+        assertEquals(2f, scale)
     }
 }

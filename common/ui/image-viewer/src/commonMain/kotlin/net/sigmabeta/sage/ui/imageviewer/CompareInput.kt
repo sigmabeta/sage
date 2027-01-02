@@ -1,5 +1,6 @@
 package net.sigmabeta.sage.ui.imageviewer
 
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -7,7 +8,9 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.rememberScrollable2DState
 import androidx.compose.foundation.gestures.scrollable2D
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -17,15 +20,16 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
@@ -34,6 +38,8 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import kotlin.math.exp
@@ -42,18 +48,28 @@ import kotlin.math.ln
 /** Everything a pointer does to the images. */
 @Composable
 internal fun Modifier.compareGestures(state: ImageCompareState): Modifier {
-    // The wheel and the trackpad, by each platform's own rules. The inputs inside take theirs first.
+    // The wheel and the trackpad, by each platform's own rules. The fingers' input inside takes its drags first.
     val scrollable = rememberScrollable2DState { delta -> state.panBy(delta) }
-    return scrollable2D(scrollable)
-        .pointerInput(state) { awaitPointerEventScope { while (true) zoomByWheel(state) } }
+    val scope = rememberCoroutineScope()
+    // Undispatched, so that the scroll has stopped before it can move the image again.
+    val stopScroll: () -> Unit = {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { scrollable.stopScroll(MutatePriority.PreventUserInput) }
+    }
+    return pointerInput(state, scrollable) { awaitPointerEventScope { while (true) zoomByWheel(state, stopScroll) } }
+        .scrollable2D(scrollable)
         .pointerInput(state) { awaitEachGesture { followGesture(state) } }
 }
 
-/** Ctrl or Cmd with the wheel zooms, and so does a pinch on a trackpad, which a browser reports as the same. */
-private suspend fun AwaitPointerEventScope.zoomByWheel(state: ImageCompareState) {
-    val event = awaitPointerEvent()
+/**
+ * Ctrl or Cmd with the wheel zooms, and so does a pinch on a trackpad, which a browser reports as the same. It is
+ * taken before the scrolling sees it, which would pan by it while it still moves from the last turn. That it is always
+ * consumed keeps the browser from zooming the page.
+ */
+private suspend fun AwaitPointerEventScope.zoomByWheel(state: ImageCompareState, stopScroll: () -> Unit) {
+    val event = awaitPointerEvent(PointerEventPass.Initial)
     val isZoom = event.keyboardModifiers.isCtrlPressed || event.keyboardModifiers.isMetaPressed
     if (event.type != PointerEventType.Scroll || !isZoom) return
+    stopScroll()
     event.changes.forEach { change ->
         if (change.scrollDelta.y != 0f) state.zoomBy(wheelZoom(change.scrollDelta.y, wheelNotch), change.position)
         change.consume()
@@ -73,6 +89,9 @@ internal fun wheelZoom(delta: Float, notch: Float): Float {
  * Follows the fingers, or the mouse's main button, from the first one down to the last one up. One finger taps,
  * swipes or pans, which is decided once, past the touch slop. A second one cancels that, and the two zoom and pan;
  * the one that stays then goes on panning.
+ *
+ * The system or the browser can take the gesture away, for one of its own. The fingers' release then comes already
+ * consumed, and is neither a tap nor the end of a swipe.
  */
 private suspend fun AwaitPointerEventScope.followGesture(state: ImageCompareState) {
     val down = awaitFirstDown(requireUnconsumed = false)
@@ -86,7 +105,7 @@ private suspend fun AwaitPointerEventScope.followGesture(state: ImageCompareStat
             gesture.onEvent(event)
         } while (event.changes.any { it.pressed })
         isFinished = true
-        gesture.release()?.takeIf { canTap && !it.isConsumed }?.let { up ->
+        gesture.release()?.takeIf { canTap }?.let { up ->
             up.consume()
             state.tap(up.position)
         }
@@ -106,6 +125,7 @@ private class CompareGesture(
     private var drag: ViewerDrag? = null
     private var last = down
     private var hadSecondFinger = false
+    private var isTakenAway = false
     private var isPinching = false
 
     init {
@@ -133,12 +153,14 @@ private class CompareGesture(
             state.endPinch()
         }
         state.panBy(event.calculatePan())
-        // Or a browser would zoom the page.
-        event.changes.filter { it.positionChange() != Offset.Zero }.forEach { it.consume() }
+        // All of it, from the second finger's press on, or a browser would zoom the page.
+        event.changes.forEach { it.consume() }
     }
 
     private fun onMove(change: PointerInputChange) {
         last = change
+        isTakenAway = change.changedToUpIgnoreConsumed() && change.isConsumed
+        if (isTakenAway) return
         velocity.addPointerInputChange(change)
         val delta = change.positionChangeIgnoreConsumed()
         travelled += delta
@@ -157,13 +179,13 @@ private class CompareGesture(
     /** Ends the gesture, and returns the change that lifted the finger if it was a tap, however long. */
     fun release(): PointerInputChange? {
         val ended = drag
-        if (ended != null) {
+        if (ended != null && !isTakenAway) {
             val speed = velocity.calculateVelocity()
             state.endDrag(ended, Offset(speed.x, speed.y))
         } else {
             state.release()
         }
-        return last.takeIf { ended == null && !hadSecondFinger }
+        return last.takeIf { ended == null && !hadSecondFinger && !isTakenAway }
     }
 }
 
@@ -198,7 +220,12 @@ internal class CompareKeys(private val state: ImageCompareState) {
         val isMenuBack = isBack && (menu.isOpen || menu.swallowBack || heldByMenu)
         val isRepeat = isDown && held == event.key
         held = event.key.takeIf { isDown && !isMenuBack }
-        val meaning = compareKeyMeaning(event.key, event.isShiftPressed, isOnControl = !state.hasFocus)
+        val meaning = compareKeyMeaning(
+            key = event.key,
+            isShiftPressed = event.isShiftPressed,
+            isOnControl = !state.hasFocus,
+            codePoint = event.utf16CodePoint,
+        )
         return when {
             isMenuBack -> {
                 if (isDown && menu.isOpen) menu.dismiss()

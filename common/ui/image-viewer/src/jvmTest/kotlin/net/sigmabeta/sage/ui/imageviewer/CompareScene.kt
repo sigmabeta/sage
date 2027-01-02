@@ -22,6 +22,9 @@ import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
@@ -126,6 +129,12 @@ internal class CompareScene(val ui: ComposeUiTest) : SageUiTest(ui) {
     var areFake = false
     var topBarActions: @Composable () -> Unit = {}
 
+    /** Whether the system takes the next gesture away: its release comes consumed, as from a browser. */
+    var takesGestureAway = false
+
+    /** Whether each pointer event was consumed in the end, which keeps a browser from acting on it too. */
+    val consumed = mutableListOf<Pair<PointerEventType, Boolean>>()
+
     private var isShown by mutableStateOf(false)
     private var start: Any = START
     private var initialShow = CompareShow.AFTER
@@ -151,7 +160,18 @@ internal class CompareScene(val ui: ComposeUiTest) : SageUiTest(ui) {
             LocalForceFakeImages provides areFake,
         ) {
             MaterialTheme {
-                Box(Modifier.requiredSize(windowSize.width.dp, windowSize.height.dp)) { Comparison() }
+                Box(Modifier.requiredSize(windowSize.width.dp, windowSize.height.dp).aroundGestures()) { Comparison() }
+            }
+        }
+    }
+
+    private fun Modifier.aroundGestures() = pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (takesGestureAway && event.type == PointerEventType.Release) event.changes.forEach { it.consume() }
+                val last = awaitPointerEvent(PointerEventPass.Final)
+                consumed += last.type to last.changes.all { it.isConsumed }
             }
         }
     }
