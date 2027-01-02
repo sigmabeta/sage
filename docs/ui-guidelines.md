@@ -50,9 +50,8 @@ the components named here; `sage-sample` is the worked reference.
 
 ## Low-detail lists link to detail screens
 
-- Prefer low-detail list rows that open a detail screen (or fill the detail pane of
-  `ListDetailLayout` on expanded windows) over dense lists showing everything. A row is a name and at
-  most one short caption or value; the detail screen carries the rest.
+- Prefer low-detail list rows that open a detail screen over dense lists showing everything. A row is
+  a name and at most one short caption or value; the detail screen carries the rest.
 - `*NameCaption*` rows are the default row family. One datum per field:
   - `name` is only the item's name; `caption` is one short secondary datum.
   - Never join, template or pack several values into one `name` or `caption`: no `"A · B"` separators
@@ -66,8 +65,24 @@ the components named here; `sage-sample` is the worked reference.
   chevrons and stay.
 - Detail screens: a pushed detail screen has its title in the top bar with Back, key actions and
   facts near the top, fuller data below composed from existing SAGE rows and components; still no
-  prose paragraphs. The detail pane of `ListDetailLayout` on wider windows keeps the list screen's
-  top bar.
+  prose paragraphs.
+
+## One pane by default
+
+- A screen shows one pane at every window width. Tapping a row pushes its detail screen on a tablet or
+  desktop window, just as on a phone. A wide window gives the content more room; it is not a reason to
+  show more at once.
+- On a wide window, a single column of rows (`ColumnType.One`) is centred and at most 640 dp wide. Do not
+  stretch rows across the window or fill the space with a second pane.
+- One pane can still use several columns: image-led lists and detail screens with several sections may
+  flow into a grid through their `ColumnType` (`Regular` or `Staggered`).
+- Two panes (`ListDetailLayout`) are an exception for power-user tools, where the main job is going
+  through many items in turn, or watching a list while acting on one of its items. The app's design
+  says why it needs them. Having a list and a detail is not a reason.
+- Never use two panes where the user's attention belongs elsewhere, such as practising, playing or
+  reading music.
+- Where the exception applies, `ListDetailLayout` shows both panes on expanded windows and the detail is
+  pushed on narrower ones. The detail pane keeps the list screen's top bar.
 
 ## Settings are reached from the top bar menu
 
@@ -84,8 +99,8 @@ the components named here; `sage-sample` is the worked reference.
 
 - Use SAGE's theme and typography (`:common:ui:theme`, `:common:ui:typography`) and shared components;
   no app-local colours, type scale, top bar or bespoke row renderer where a shared one exists.
-- Layout follows the screen's `ColumnType` and window width class; a list with a detail uses
-  `ListDetailLayout` on expanded windows and pushes the detail otherwise.
+- Layout follows the screen's `ColumnType` and window width class, in one pane unless the app is an
+  exception under [One pane by default](#one-pane-by-default).
 - Icon-only actions take their accessibility description from the app's string table; feedback uses
   the shell's snackbar host.
   - **Exception:** `HorizontalScroller`'s row arrow buttons are hidden from accessibility services,

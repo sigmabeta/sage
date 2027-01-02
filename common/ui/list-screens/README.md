@@ -232,8 +232,10 @@ which the screen ViewModel's reducer applies. Both are positions in the whole of
 `state.listItems`. When the list starts with rows that aren't entries, such as an
 edit screen's Done and Rename, pass their number as `fixedItemCount`.
 
-For a list with a detail beside it on wide windows, wrap them in `ListDetailLayout`
-and give the detail pane `DetailPlaceholder` when nothing is selected:
+One pane is the default at every width, and the detail is a pushed screen. Only an app that meets the
+exception in the [UI guidelines](../../../docs/ui-guidelines.md#one-pane-by-default) shows a detail beside
+its list on wide windows. It wraps them in `ListDetailLayout` and gives the detail pane
+`DetailPlaceholder` when nothing is selected:
 
 ```kotlin
 ListDetailLayout(
