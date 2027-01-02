@@ -193,15 +193,16 @@ What the app has to do:
   Previous and Next have no key. A tooltip takes no focus or tap and is hidden from screen readers so nothing is read
   twice.
 - **Focus.** Focus goes image, Back, top bar actions, pickers, Highlight, Zoom, Previous, the flip parts, Next in every
-  arrangement. Keyboard focus draws a 3 dp ring inside every control, in `secondary` except on a chosen flip part
-  filled with `primary`, where it is `onPrimary`. Controls other than the flip parts also show Material's hover and
-  press feedback, clipped to their shape. The image has focus unless Tab moved it: clicking a control gives it back, so
-  that the next Space flips. An open menu closes on Escape or Back without leaving, and while it is open a browser
-  holds a capture-phase Escape listener so the app's own listener does not also go back. Leaving fullscreen with a
-  menu open closes only the menu. From the press that opens, chooses for or closes a menu until that key is released,
-  nothing acts on it: repeats and the release are swallowed, so a held Enter does not open the menu again and holding
-  Escape or Back does not leave. An open menu also closes when the window is resized or its picker is disabled or
-  emptied.
+  arrangement. Keyboard focus draws a 3 dp ring inside each of the view's own controls, in `secondary` except on a
+  chosen flip part filled with `primary`, where it is `onPrimary`. A picker whose menu is open shows neither ring nor
+  tooltip, since the focus is in the menu. The top bar's buttons show the top bar's own mark, and the image shows none.
+  Controls other than the flip parts also show Material's hover and press feedback, clipped to their shape. The image
+  has focus unless Tab moved it: clicking a control gives it back, so that the next Space flips. With a menu open,
+  Escape, Android's Back and leaving the browser's fullscreen close only the menu. A browser holds a capture-phase
+  Escape listener meanwhile, so that the app's own listener does not also go back. Outside fullscreen, a browser's own
+  Back goes back in the page's history, which the app handles, menu or not. Each press of a key that opens, chooses in
+  or closes a menu acts once: holding it does nothing more, and its next press always works. An open menu also closes
+  when the window is resized or its picker is disabled or emptied.
   On a page opened from a link, a browser sends no keys until its own focus is on the app's canvas. A mouse click puts
   it there. A tap does not, because Compose cancels the end of a touch for anything that takes the tap, so after a tap
   keys work only once the app has focused the canvas.
@@ -219,8 +220,8 @@ What the app has to do:
 | H, Z | the highlight; the next change |
 | +, −, 0 | zoom in, zoom out, Fit. Plus and minus are the characters typed, wherever the keyboard has them |
 | Up, Down, Page Up, Page Down, Home, End, Shift with an arrow | pan |
-| Escape, Back | close an open menu without leaving; otherwise leave, when released. A press a menu spent stays spent until released |
-| Enter, Space on a focused picker or menu option | opens the menu; chooses the focused option. The press stays spent until released |
+| Escape, Back | close an open menu without leaving; otherwise leave, when released. The press that closed a menu does not leave |
+| Enter, Space on a focused picker or menu option | opens the menu; chooses the focused option. Holding it does nothing more |
 | Up, Down, Home, End in an open menu | moves the focused option, which scrolls into view; stops at the ends |
 | a picker's key, with Shift | its next option, its previous one |
 | `keyActions` | the app's own |
@@ -235,17 +236,18 @@ What the app has to do:
 | `ComparePlace.kt` | Internal, pure: Fit, zooming around a point, panning, and the way through the changes. |
 | `CompareLayout.kt` | Internal, pure: where the controls go, and both images side by side or stacked. |
 | `CompareKeyMeaning.kt` | Internal, pure: what each key does. |
-| `CompareInput.kt` | Internal: the gestures, the wheel and the keys, including keys a menu has spent. |
+| `CompareInput.kt` | Internal: the gestures, the wheel and the keys. |
 | `CompareImages.kt` | Internal: both images of each comparison, as far as they have loaded. |
 | `CompareStage.kt`, `CompareMarks.kt` | Internal: the images with their placeholder and error message, the edge and the highlight. |
 | `CompareControls.kt` | Internal: the controls' panels and layouts, the Highlight and Zoom toggles, Previous and Next, picker open/close state, and closing a menu that can no longer be used. |
 | `CompareFlipControl.kt` | Internal: the Before, After and Both parts, their tick measurement, disabled states and focus ring colours. |
 | `ComparePickers.kt` | Internal: picker buttons and their measured widths and stacking, the upward menu, its keys and positioning, and focus rings. |
 | `FocusRing.kt` | Internal: the shared 3 dp focus ring a keyboard-focused control draws inside itself. |
-| `SpentKeys.kt` | Internal: keys whose current press a menu spent, swallowed until released. |
+| `CompareMenuScroll.kt` | Internal: the one scroll of a picker's menu, which keeps the focused option whole. |
+| `KeyRepeats.kt`, `KeyRepeats.jvm.kt`, `KeyRepeats.android.kt`, `KeyRepeats.js.kt` | Internal: whether a key that goes down is a new press or the repeat of one that is held, as each platform tells. |
 | `CompareTooltip.kt`, `CompareTooltipText.kt` | Internal: the plain tooltip wrapper, and control names with their key names. |
 | `CheckMark.kt` | Internal: the tick used by the flip control and menu options. |
-| `CompareMenuState.kt`, `CompareMenuEscape.kt`, `CompareMenuEscape.jvm.kt`, `CompareMenuEscape.android.kt`, `CompareMenuEscape.js.kt` | Internal: menu-open state, spent keys, dismissal without leaving, and the browser capture-phase listener. |
+| `CompareMenuState.kt`, `CompareMenuEscape.kt`, `CompareMenuEscape.jvm.kt`, `CompareMenuEscape.android.kt`, `CompareMenuEscape.js.kt` | Internal: menu-open state, dismissal without leaving, and the browser capture-phase listener. |
 
 ## Module facts
 
@@ -263,6 +265,6 @@ What the app has to do:
   their keys, held keys, fullscreen with a menu open, layout and text at the widths and densities it supports,
   tooltips, focus order and semantics. They are compiled as device tests too.
 - `jvmTest/desktopOnly`: a long image's pixels across its bands, and a comparison's: a flip that changes nothing else,
-  the highlight, focus rings on every control and menu option, and enlarged pixels.
+  the highlight, focus rings on each of the view's controls and menu options, and enlarged pixels.
 - Not covered by a test: the browser's own fullscreen, Android's system bars, a GPU's texture limit, and a
   pinch or Ctrl with the wheel in a real browser.

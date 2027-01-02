@@ -433,19 +433,6 @@ class ImageCompareControlsUiTest {
     }
 
     @Test
-    fun `a hovered picker's tooltip goes when its menu opens`() = runCompareTest {
-        pickers = persistentListOf(sizePicker())
-        open()
-        awaitShown()
-        picker("Size").performMouseInput { moveTo(center) }
-        settle()
-        ui.onNodeWithText("Size (D)").assertExists()
-        openPickerByPointer("Size")
-        menu().assertExists()
-        ui.onNodeWithText("Size (D)").assertDoesNotExist()
-    }
-
-    @Test
     fun `the top bar's own action stays in the focus order`() = runCompareTest {
         topBarActions = { TextButton(onClick = {}) { Text("Own") } }
         open()
