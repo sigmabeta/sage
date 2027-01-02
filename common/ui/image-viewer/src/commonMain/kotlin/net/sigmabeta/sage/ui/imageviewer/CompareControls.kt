@@ -365,9 +365,10 @@ private fun NavButton(isPrevious: Boolean, text: ImageCompareText, enabled: Bool
 
 @Composable
 private fun WideControlLine(state: ImageCompareState, text: ImageCompareText, pickerArgs: PickerArgs) {
+    val natural = pickerNaturalWidths(pickerArgs.pickers)
     Layout(
         content = {
-            Box(Modifier.padding(horizontal = 4.dp)) {
+            Box(Modifier.padding(horizontal = WIDE_SIDE_PADDING)) {
                 PickerRow(
                     pickers = pickerArgs.pickers,
                     openId = pickerArgs.openId,
@@ -381,11 +382,11 @@ private fun WideControlLine(state: ImageCompareState, text: ImageCompareText, pi
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Box(Modifier.padding(horizontal = 4.dp)) { Row { ChangeToggles(state, text) } }
+            Box(Modifier.padding(horizontal = WIDE_SIDE_PADDING)) { Row { ChangeToggles(state, text) } }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.heightIn(min = 56.dp).padding(horizontal = 4.dp),
+                modifier = Modifier.heightIn(min = 56.dp).padding(horizontal = WIDE_SIDE_PADDING),
             ) {
                 MovementButtons(state, text)
             }
@@ -393,7 +394,14 @@ private fun WideControlLine(state: ImageCompareState, text: ImageCompareText, pi
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
     ) { measurables, constraints ->
         val width = constraints.maxWidth
-        val moveWidth = WIDE_MOVE_WIDTH.roundToPx().coerceAtMost(width)
+        val pickerNeed = if (natural.isEmpty()) {
+            0
+        } else {
+            pickerRowWidthPx(natural, this) + 2 * WIDE_SIDE_PADDING.roundToPx()
+        }
+        val maxMove = WIDE_MOVE_WIDTH.roundToPx().coerceAtMost(width)
+        val minMove = WIDE_MOVE_MIN.roundToPx().coerceAtMost(width)
+        val moveWidth = (width - 2 * pickerNeed).coerceAtMost(maxMove).coerceAtLeast(minMove)
         val sideWidth = ((width - moveWidth) / 2).coerceAtLeast(0)
         val pickers = measurables[0].measure(Constraints(minWidth = sideWidth, maxWidth = sideWidth))
         val actions = measurables[1].measure(Constraints())
@@ -411,5 +419,7 @@ private fun WideControlLine(state: ImageCompareState, text: ImageCompareText, pi
 }
 
 private val CONTROLS_ELEVATION = 4.dp
+private val WIDE_SIDE_PADDING = 4.dp
 private val WIDE_MOVE_WIDTH = 420.dp
+private val WIDE_MOVE_MIN = 320.dp
 private const val DISABLED_ALPHA = 0.38f

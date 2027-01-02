@@ -141,6 +141,54 @@ class ImageCompareControlsLayoutUiTest {
     }
 
     @Test
+    fun `pickers keep their full text and stack when they do not fit`() = runCompareTest {
+        setLabelsAndPickers()
+        windowSize = IntSize(840, 900)
+        open()
+        awaitShown()
+        val cases = listOf(
+            Triple(840, 900, 1f),
+            Triple(840, 900, 2f),
+            Triple(411, 914, 1f),
+            Triple(411, 914, 2f),
+            Triple(914, 411, 1f),
+            Triple(914, 411, 2f),
+        )
+        for ((width, height, scale) in cases) {
+            windowSize = IntSize(width, height)
+            fontScale = scale
+            settle()
+            for (text in listOf("1 of 22 Pages", "Standard")) {
+                assertFalse(
+                    textLayoutOf(text).isLineEllipsized(0),
+                    "$text was cut at ${width}x$height with text scale $scale",
+                )
+            }
+            val page = picker("Page").rootBounds()
+            val size = picker("Size").rootBounds()
+            assertTrue(page.height >= 48f - 1f, "page target at $width x $height: $page")
+            assertTrue(size.height >= 48f - 1f, "size target at $width x $height: $size")
+            assertFalse(page.overlaps(size), "pickers overlap at $width x $height: $page and $size")
+            val controls = ui.onNodeWithTag(IMAGE_COMPARE_CONTROLS_TAG).rootBounds()
+            assertWithin(page, controls, "page picker at $width x $height")
+            assertWithin(size, controls, "size picker at $width x $height")
+            assertTrue(stage.rootBounds().height >= 40f, "image keeps room at $width x $height")
+            if (width == 840 && scale == 1f) {
+                val previous = ui.onNodeWithContentDescription("Previous").rootBounds()
+                val next = ui.onNodeWithContentDescription("Next").rootBounds()
+                val middleWidth = next.right - previous.left
+                assertTrue(middleWidth in 319f..421f, "middle group width $middleWidth")
+                val center = (previous.left + next.right) / 2f
+                assertTrue(kotlin.math.abs(center - width / 2f) <= 1.5f, "middle group centered at $center")
+                assertTrue(kotlin.math.abs(page.top - size.top) <= 1f, "pickers side by side at 840")
+            }
+            if (width == 411 && scale == 2f) {
+                assertTrue(page.bottom <= size.top + 1f || size.bottom <= page.top + 1f, "pickers stacked")
+            }
+        }
+    }
+
+    @Test
     fun `picker texts are not cut at any density`() = runCompareTest {
         pickers = persistentListOf(manyPagePicker(), sizePicker())
         val firstDensity = 1.875f

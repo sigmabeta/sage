@@ -63,6 +63,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -77,7 +78,7 @@ import kotlin.math.roundToInt
 /** The test tag of an open picker's menu. */
 internal const val IMAGE_COMPARE_MENU_TAG = "sage.imageCompare.menu"
 
-/** The pickers side by side, the longer giving way when both do not fit. */
+/** The pickers side by side, or one below the other when they do not fit. */
 @Composable
 internal fun PickerRow(
     pickers: ImmutableList<ComparePicker>,
@@ -91,38 +92,71 @@ internal fun PickerRow(
     onChoose: (ComparePicker, ComparePickerOption) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val style = MaterialTheme.typography.labelLarge
-    val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
+    val natural = pickerNaturalWidths(pickers)
     BoxWithConstraints(modifier) {
-        val chrome = with(density) {
-            val padding = PICKER_PADDING.roundToPx() * 2
-            val icon = PICKER_ICON.roundToPx()
-            val gap = PICKER_GAP_ICON.roundToPx()
-            (padding + icon + gap).toDp()
-        }
-        val natural = pickers.map { picker ->
-            val width = measurer.measure(AnnotatedString(picker.text), style = style, maxLines = 1).size.width
-            maxOf(PICKER_MIN, with(density) { width.toDp() } + chrome)
-        }
-        val widths = pickerWidths(natural, maxWidth)
-        Row(horizontalArrangement = Arrangement.spacedBy(PICKER_GAP)) {
-            pickers.forEachIndexed { index, picker ->
-                PickerButton(
-                    picker = picker,
-                    isOpen = openId == picker.id,
-                    enabled = enabled,
-                    controlsTop = controlsTop,
-                    width = widths[index],
-                    focusRequester = focusRequesters.getValue(picker.id),
-                    spent = spent,
-                    onOpen = { byKeyboard -> onOpen(picker.id, byKeyboard) },
-                    onClose = onClose,
-                    onChoose = { option -> onChoose(picker, option) },
-                )
+        val available = maxWidth
+        if (pickerRowWidthPx(natural, density) <= constraints.maxWidth) {
+            Row(horizontalArrangement = Arrangement.spacedBy(PICKER_GAP)) {
+                pickers.forEachIndexed { index, picker ->
+                    PickerButton(
+                        picker = picker,
+                        isOpen = openId == picker.id,
+                        enabled = enabled,
+                        controlsTop = controlsTop,
+                        width = natural[index],
+                        focusRequester = focusRequesters.getValue(picker.id),
+                        spent = spent,
+                        onOpen = { byKeyboard -> onOpen(picker.id, byKeyboard) },
+                        onClose = onClose,
+                        onChoose = { option -> onChoose(picker, option) },
+                    )
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(PICKER_GAP)) {
+                pickers.forEachIndexed { index, picker ->
+                    PickerButton(
+                        picker = picker,
+                        isOpen = openId == picker.id,
+                        enabled = enabled,
+                        controlsTop = controlsTop,
+                        width = natural[index].coerceAtMost(available),
+                        focusRequester = focusRequesters.getValue(picker.id),
+                        spent = spent,
+                        onOpen = { byKeyboard -> onOpen(picker.id, byKeyboard) },
+                        onClose = onClose,
+                        onChoose = { option -> onChoose(picker, option) },
+                    )
+                }
             }
         }
     }
+}
+
+/** The width each picker needs for its text and its own chrome, before any giving way. */
+@Composable
+internal fun pickerNaturalWidths(pickers: ImmutableList<ComparePicker>): List<Dp> {
+    val style = MaterialTheme.typography.labelLarge
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val chrome = with(density) {
+        val padding = PICKER_PADDING.roundToPx() * 2
+        val icon = PICKER_ICON.roundToPx()
+        val gap = PICKER_GAP_ICON.roundToPx()
+        (padding + icon + gap).toDp()
+    }
+    return pickers.map { picker ->
+        val width = measurer.measure(AnnotatedString(picker.text), style = style, maxLines = 1).size.width
+        maxOf(PICKER_MIN, with(density) { width.toDp() } + chrome)
+    }
+}
+
+/** How wide [natural] pickers are side by side, in pixels, with the gaps and each width rounded. */
+internal fun pickerRowWidthPx(natural: List<Dp>, density: Density): Int {
+    if (natural.isEmpty()) return 0
+    val widths = natural.fold(0) { sum, width -> sum + with(density) { width.roundToPx() } }
+    return widths + with(density) { PICKER_GAP.roundToPx() } * (natural.size - 1)
 }
 
 /** What each picker adds around and beside its text, each rounded to pixels as the layout rounds it. */
@@ -134,35 +168,6 @@ private val PICKER_MIN = 48.dp
 private const val MENU_HEIGHT_FRACTION = 0.6f
 private const val HALF_TURN = 180f
 private const val HALF = 0.5f
-
-/**
- * Splits [available] between [natural] widths when they do not all fit. The shorter ones keep their width first, so
- * the longer gives way; when even the minimum widths do not fit, all are squeezed alike.
- */
-internal fun pickerWidths(natural: List<Dp>, available: Dp): List<Dp> {
-    val gaps = PICKER_GAP * (natural.size - 1).coerceAtLeast(0)
-    val total = natural.fold(0.dp) { sum, width -> sum + width } + gaps
-    val base = PICKER_MIN * natural.size + gaps
-    return when {
-        natural.isEmpty() -> emptyList()
-
-        total <= available -> natural
-
-        available < base -> List(natural.size) { ((available - gaps) / natural.size.toFloat()).coerceAtLeast(0.dp) }
-
-        else -> {
-            val widths = MutableList(natural.size) { PICKER_MIN }
-            var spare = available - base
-            for (index in natural.indices.sortedBy { natural[it] }) {
-                val extra = (natural[index] - PICKER_MIN).coerceAtLeast(0.dp)
-                val give = extra.coerceAtMost(spare)
-                widths[index] = PICKER_MIN + give
-                spare -= give
-            }
-            widths
-        }
-    }
-}
 
 @Composable
 private fun PickerButton(
