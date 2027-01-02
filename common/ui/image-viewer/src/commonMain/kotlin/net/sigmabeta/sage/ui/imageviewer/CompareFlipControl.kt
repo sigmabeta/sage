@@ -143,6 +143,7 @@ private fun FlipPartButton(
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
+            .onFocusChanged { isFocused = it.isFocused }
             .selectable(
                 selected = part.isSelected,
                 interactionSource = interaction,
@@ -151,7 +152,6 @@ private fun FlipPartButton(
                 role = Role.RadioButton,
                 onClick = { onSelect(part.show) },
             )
-            .onFocusChanged { isFocused = it.isFocused }
             .drawBehind { drawFlipPart(part, isFocused, band.toPx(), colors) },
         contentAlignment = Alignment.Center,
     ) {

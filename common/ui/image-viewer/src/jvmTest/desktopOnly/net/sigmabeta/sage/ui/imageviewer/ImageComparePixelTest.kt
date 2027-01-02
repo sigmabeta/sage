@@ -9,7 +9,14 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.requestFocus
 import coil3.asImage
 import kotlin.math.abs
 import kotlin.test.Test
@@ -17,7 +24,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
-/** What is really drawn: a flip that moves nothing, the highlight, and the image's own pixels when enlarged. */
+/** What is really drawn: a flip that moves nothing, the highlight, the focus ring, and the image's own pixels. */
+@OptIn(ExperimentalTestApi::class)
 class ImageComparePixelTest {
     private val colors = lightColorScheme()
 
@@ -103,6 +111,27 @@ class ImageComparePixelTest {
             (0 until both.height).any { y -> isNear(colors.tertiaryFixed, both[x, y]) }
         }
         assertTrue(frame.any { it < 199 } && frame.any { it > 200 }, "both have a frame")
+    }
+
+    private fun CompareScene.ringPixels(): Int {
+        val roots = ui.onAllNodes(isRoot()).fetchSemanticsNodes()
+        val main = roots.indices.maxBy { roots[it].boundsInRoot.width * roots[it].boundsInRoot.height }
+        val pixels = ui.onAllNodes(isRoot())[main].captureToImage().toPixelMap()
+        return (0 until pixels.height).sumOf { y ->
+            (0 until pixels.width).count { x -> isNear(colors.secondary, pixels[x, y]) }
+        }
+    }
+
+    @Test
+    fun `a focused flip part draws the focus ring inside it`() = runCompareTest {
+        resize(411, 768)
+        open()
+        awaitShown()
+        settle()
+        assertEquals(0, ringPixels(), "nothing is focused yet")
+        ui.onNode(hasText("Both").and(hasClickAction())).requestFocus()
+        settle()
+        assertTrue(ringPixels() > 300, "the ring is drawn in the part, was ${ringPixels()} pixels")
     }
 
     @Test
