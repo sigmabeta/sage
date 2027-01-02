@@ -54,6 +54,21 @@ class ImageCompareMoveUiTest {
     }
 
     @Test
+    fun `a gesture that the system takes away is neither a swipe nor a tap`() = runCompareTest {
+        open()
+        takesGestureAway = true
+        touch { swipeLeft() }
+        dragSlowly(Offset(-300f, 0f), start = Offset(390f, 196f))
+        tap()
+        assertCurrent("b")
+        assertEquals(0f, state.moved)
+        assertEquals(emptyList(), actions.toList())
+        takesGestureAway = false
+        touch { swipeLeft() }
+        assertCurrent("c")
+    }
+
+    @Test
     fun `an upright drag at fit does nothing`() = runCompareTest {
         open()
         dragSlowly(Offset(20f, -150f))
