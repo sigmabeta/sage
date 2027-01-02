@@ -233,6 +233,23 @@ class SageDesktopAppSplashTest {
     }
 
     @Test
+    fun `a partly transparent pixel in the band keeps its alpha`() {
+        val source = File(dir, "src/main/splash/splash.png").apply { parentFile.mkdirs() }
+        val picture = BufferedImage(100, 100, BufferedImage.TYPE_INT_ARGB)
+        picture.setRGB(50, 99, (128 shl 24) or 0x336699)
+        ImageIO.write(picture, "png", source)
+        val project = app()
+
+        project.runTask("stampDebugSplash")
+
+        val stamped = ImageIO.read(stampedSplash())
+        val pixel = stamped.getRGB(50, 99)
+        assertEquals(128, pixel ushr 24, "partly transparent pixel alpha")
+        assertEquals(0x111111, pixel and 0xFFFFFF, "stripe colour over the pixel")
+        assertEquals(0, stamped.getRGB(50, 98) ushr 24, "transparent neighbour alpha")
+    }
+
+    @Test
     fun `a square icon is stamped and a non-square icon stays as it is`() {
         val square = image("src/main/resources/icons/app.png", 100, 100)
         val wide = image("src/main/resources/icons/wide.png", 120, 60)

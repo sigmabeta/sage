@@ -16,14 +16,10 @@ import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.named
 import org.gradle.kotlin.dsl.register
 import org.gradle.language.jvm.tasks.ProcessResources
-import java.awt.AlphaComposite
-import java.awt.Color
-import java.awt.Graphics2D
-import java.awt.RenderingHints
-import java.awt.geom.Path2D
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
+import kotlin.math.floor
 
 /** The task that stamps the splash image in a dev build. */
 internal const val DEBUG_SPLASH_TASK = "stampDebugSplash"
@@ -37,53 +33,77 @@ internal const val DEBUG_STRIPES_DIRECTORY = "generated/sage/debugStripes"
 /** The y coordinate of the top edge of the striped band in the 100-unit square. */
 private const val BAND_TOP = 86.0
 
-/** The number of white and black stripe pairs across the square. */
-private const val STRIPE_COUNT = 12
+/** Where the first white stripe starts in x + y on the 100-unit square, and each stripe's width. */
+private const val FIRST_WHITE_STRIPE = 80.0
+private const val STRIPE_WIDTH = 6.0
 
-/** The near-black of the dark stripes, which reads as black over the images. */
-private val STRIPE_BLACK = Color(0x11, 0x11, 0x11)
+/** The white and near-black values of the stripes. */
+private const val STRIPE_WHITE = 0xFF
+private const val STRIPE_BLACK = 0x11
+
+/** The sub-samples per axis in each pixel's anti-aliasing grid. */
+private const val SUBSAMPLES = 4
+private const val SUBSAMPLE_COUNT = SUBSAMPLES * SUBSAMPLES
 
 /**
  * Draws a band of diagonal black and white warning stripes along the bottom 14% of [image], on the same size.
- * Each stripe is a slanted parallelogram six units wide at the bottom; the band is drawn source-atop, so
- * transparent corners stay transparent and pixels above the band are unchanged.
+ * Each pixel is sampled on a 4x4 grid: sub-samples at or below the band's top edge take the white or near-black
+ * stripe from their diagonal position x + y in the 100-unit square, with six-unit stripes. The averaged stripe
+ * colour is blended over the original pixel by coverage while keeping the original alpha, so transparent pixels
+ * stay transparent and pixels above the band are unchanged.
  */
 internal fun stampDebugStripes(image: BufferedImage): BufferedImage {
-    val stamped = BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_ARGB)
-    val graphics = stamped.createGraphics()
-    try {
-        graphics.drawImage(image, 0, 0, null)
-        graphics.composite = AlphaComposite.SrcAtop
-        graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
-        graphics.scale(image.width / 100.0, image.height / 100.0)
-        for (j in 0 until STRIPE_COUNT) {
-            paintStripe(graphics, j, -20, Color.WHITE)
-            paintStripe(graphics, j, -14, STRIPE_BLACK)
+    // Pure pixel arithmetic: initialising AWT's graphics environment fails in a Gradle daemon whose DISPLAY points
+    // at no server.
+    val width = image.width
+    val height = image.height
+    val stamped = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+    for (y in 0 until height) {
+        val aboveBand = (y + 1) * 100.0 / height <= BAND_TOP
+        for (x in 0 until width) {
+            val pixel = if (aboveBand) image.getRGB(x, y) else stampedPixel(image, x, y, width, height)
+            stamped.setRGB(x, y, pixel)
         }
-    } finally {
-        graphics.dispose()
     }
     return stamped
 }
 
-/** Paints one parallelogram stripe, in units of a 100-unit square, offset from the pattern's 12-unit step. */
-private fun paintStripe(graphics: Graphics2D, j: Int, offset: Int, color: Color) {
-    val stripe = Path2D.Double()
-    stripe.moveTo(j * 12.0 + offset, 100.0)
-    stripe.lineTo(j * 12.0 + offset + 14.0, BAND_TOP)
-    stripe.lineTo(j * 12.0 + offset + 20.0, BAND_TOP)
-    stripe.lineTo(j * 12.0 + offset + 6.0, 100.0)
-    stripe.closePath()
-    graphics.color = color
-    graphics.fill(stripe)
+/** The stamped colour of one pixel in the band: coverage-weighted stripe over the original, at its own alpha. */
+private fun stampedPixel(image: BufferedImage, x: Int, y: Int, width: Int, height: Int): Int {
+    val argb = image.getRGB(x, y)
+    var count = 0
+    var stripeSum = 0
+    for (sy in 0 until SUBSAMPLES) {
+        val yUnit = (y + (sy + 0.5) / SUBSAMPLES) * 100.0 / height
+        if (yUnit < BAND_TOP) continue
+        for (sx in 0 until SUBSAMPLES) {
+            val xUnit = (x + (sx + 0.5) / SUBSAMPLES) * 100.0 / width
+            stripeSum += stripeValue(xUnit + yUnit)
+            count++
+        }
+    }
+    val alpha = (argb ushr 24) and 0xFF
+    val red = blend((argb shr 16) and 0xFF, stripeSum, count)
+    val green = blend((argb shr 8) and 0xFF, stripeSum, count)
+    val blue = blend(argb and 0xFF, stripeSum, count)
+    return (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+}
+
+/** Blends [stripeSum], the sum of the covered sub-samples' grey value, over [original] by the coverage. */
+private fun blend(original: Int, stripeSum: Int, count: Int): Int =
+    (original * (SUBSAMPLE_COUNT - count) + stripeSum + SUBSAMPLE_COUNT / 2) / SUBSAMPLE_COUNT
+
+/** The stripe's grey value at a diagonal position x + y on the 100-unit square. */
+private fun stripeValue(diagonal: Double): Int {
+    val step = floor((diagonal - FIRST_WHITE_STRIPE) / STRIPE_WIDTH).toInt()
+    return if (step % 2 == 0) STRIPE_WHITE else STRIPE_BLACK
 }
 
 /**
- * Stamps [images] into [outputDirectory] with Java2D's offscreen images, one file per input under its own file
- * name. A square image is written as PNG bytes, while a non-square image is copied byte for byte, so only square
- * images get the band. Java's splash loader detects the format from the content, so PNG bytes under a `.gif` or
- * `.jpg` name are fine.
+ * Stamps [images] into [outputDirectory] by pixel arithmetic, one file per input under its own file name. A square
+ * image is written as PNG bytes, while a non-square image is copied byte for byte, so only square images get the
+ * band. Java's splash loader detects the format from the content, so PNG bytes under a `.gif` or `.jpg` name are
+ * fine.
  */
 @CacheableTask
 internal abstract class StampDebugStripes : DefaultTask() {

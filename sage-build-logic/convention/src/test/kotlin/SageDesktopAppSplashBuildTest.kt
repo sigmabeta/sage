@@ -134,6 +134,16 @@ class SageDesktopAppSplashBuildTest {
 
     private fun build(vararg arguments: String): BuildResult = runner(*arguments).build()
 
+    private fun freshRunner(environment: Map<String, String>, vararg arguments: String): GradleRunner =
+        GradleRunner.create()
+            .withProjectDir(dir)
+            .withPluginClasspath()
+            .withTestKitDir(
+                Files.createTempDirectory("desktop-display-testkit").toFile().also { it.deleteOnExit() },
+            )
+            .withEnvironment(System.getenv() + environment)
+            .withArguments(*arguments, "--configuration-cache", "--stacktrace", *mavenMirrorArguments())
+
     /** The JVM arguments the app printed, of those it looks for. */
     private fun BuildResult.arguments(): List<String> =
         output.lines().filter { it.startsWith("argument=") }.map { it.substringAfter('=') }
@@ -313,6 +323,17 @@ class SageDesktopAppSplashBuildTest {
         val packaged = File(only("binaries/main/app", "demo.cfg").parentFile, "resources/splash.png")
         assertTrue(hasStripes(packaged), "$packaged is not stamped")
         assertFalse(packaged.readBytes().contentEquals(jpg.readBytes()))
+    }
+
+    @Test
+    fun `a fresh daemon stamps with a DISPLAY that points at no server`() {
+        project()
+        addImage()
+
+        freshRunner(mapOf("DISPLAY" to ":65530"), "processResources", "prepareAppResources").build()
+
+        assertTrue(hasStripes(stampedSplash), "$stampedSplash is not stamped")
+        assertProcessed(stamped = true)
     }
 
     private fun assertUnmarked(mode: String) {
