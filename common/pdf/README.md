@@ -107,8 +107,8 @@ Known limits:
   tune of a book with its `pageRange`.
 - A dark line that doesn't touch the side, a hole that is only an outline, a hole by itself, a stain, and a scan
   darker than a light grey limit the trim.
-- Ink less than an eighth darker than its paper isn't seen. So a page number, or a whole note, that faint could be
-  cut, if it is outside everything else on all Pages.
+- Ink less than an eighth darker than its paper isn't seen. So a page number, or a note, that is this faint is cut if it
+  is further out than all else in the document.
 - A mark up to 3 points that is alone in the margin, such as a dot or a full stop, is taken for dirt.
 - A Page that couldn't be read when it was looked at, but can be later, may be cut.
 
