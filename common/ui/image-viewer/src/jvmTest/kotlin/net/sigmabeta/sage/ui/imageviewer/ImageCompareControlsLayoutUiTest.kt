@@ -33,8 +33,8 @@ class ImageCompareControlsLayoutUiTest {
         val expected = listOf(
             hasContentDescription("Back"),
             hasText("Own"),
-            hasContentDescription("Page"),
-            hasContentDescription("Size"),
+            hasContentDescription("Page", substring = true),
+            hasContentDescription("Size", substring = true),
             hasContentDescription("Highlight"),
             hasContentDescription("Zoom"),
             hasContentDescription("Previous"),

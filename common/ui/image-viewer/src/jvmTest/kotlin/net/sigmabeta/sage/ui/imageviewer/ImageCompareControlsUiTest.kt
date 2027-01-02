@@ -7,9 +7,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -34,6 +36,7 @@ import net.sigmabeta.sage.appcomm.SageAction
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The controls' choices, states, targets and tooltips. */
@@ -160,7 +163,7 @@ class ImageCompareControlsUiTest {
             ui.onNodeWithText(it).assertIsNotEnabled().assertIsNotSelected()
         }
         listOf("Highlight", "Zoom", "Previous", "Next", "Size").forEach {
-            ui.onNodeWithContentDescription(it).assertIsNotEnabled()
+            ui.onNodeWithContentDescription(it, substring = true).assertIsNotEnabled()
         }
         assertEquals(emptyList(), actions.toList())
     }
@@ -242,6 +245,19 @@ class ImageCompareControlsUiTest {
     }
 
     @Test
+    fun `a picker speaks its name and value once with the dropdown role`() = runCompareTest {
+        pickers = persistentListOf(pagePicker(), sizePicker())
+        open()
+        awaitShown()
+        val node = ui.onNodeWithContentDescription("Page, 1 of 3 Pages")
+        val config = node.fetchSemanticsNode().config
+        assertEquals(listOf("Page, 1 of 3 Pages"), config[SemanticsProperties.ContentDescription])
+        assertNull(config.getOrNull(SemanticsProperties.Text), "the visual text is not spoken twice")
+        assertEquals(Role.DropdownList, config[SemanticsProperties.Role])
+        node.assertHasClickAction()
+    }
+
+    @Test
     fun `pickers say their description and text, and open the menu by pointer and key`() =
         runCompareTest {
             pickers = persistentListOf(pagePicker(), sizePicker())
@@ -249,8 +265,8 @@ class ImageCompareControlsUiTest {
             awaitShown()
             val pageButton = picker("Page")
             val config = pageButton.fetchSemanticsNode().config
-            assertEquals("Page", config[SemanticsProperties.ContentDescription].single())
-            assertTrue(config[SemanticsProperties.Text].any { it.text == "1 of 3 Pages" })
+            assertEquals(listOf("Page, 1 of 3 Pages"), config[SemanticsProperties.ContentDescription])
+            assertNull(config.getOrNull(SemanticsProperties.Text))
             pageButton.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
             openPickerByKey("Page", Key.Enter)
             menu().assertExists()

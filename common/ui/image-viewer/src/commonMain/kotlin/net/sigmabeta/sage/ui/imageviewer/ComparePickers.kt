@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -188,7 +189,7 @@ private fun PickerButton(
                     role = Role.DropdownList,
                     onClick = { onOpen(false) },
                 )
-                .semantics { contentDescription = picker.description },
+                .semantics { contentDescription = "${picker.description}, ${picker.text}" },
             contentAlignment = Alignment.CenterStart,
         ) {
             PickerFace(picker, isOpen, enabled)
@@ -226,6 +227,7 @@ private fun PickerFace(picker: ComparePicker, isOpen: Boolean, enabled: Boolean)
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .clearAndSetSemantics { }
             .heightIn(min = 40.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(if (isOpen) colors.primary.copy(alpha = 0.12f) else Color.Transparent)

@@ -58,7 +58,7 @@ internal fun mockLabels() = persistentListOf(
 )
 
 internal fun CompareScene.picker(description: String): SemanticsNodeInteraction =
-    ui.onNodeWithContentDescription(description)
+    ui.onNodeWithContentDescription(description, substring = true)
 
 internal fun CompareScene.openPickerByPointer(description: String) {
     picker(description).performMouseInput { click() }
