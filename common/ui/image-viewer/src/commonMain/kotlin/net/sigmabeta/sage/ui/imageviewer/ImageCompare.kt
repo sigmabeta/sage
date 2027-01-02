@@ -58,9 +58,13 @@ private val MIN_STAGE_HEIGHT = 80.dp
  *   changed area to the next, and another frames them all.
  * - A swipe, the buttons, and Left and Right go to the next comparison. It loads both images of those next to the
  *   current one ahead.
+ * - The controls flip, highlight, zoom and open [pickers]. A picker's menu opens upward, scrolls to the chosen
+ *   option, and closes on Escape or Back without leaving. Hover and keyboard focus show each control's name and key
+ *   in a plain tooltip, and keyboard focus draws a ring inside the flip parts.
  * - SAGE's top bar with [title] and [topBarActions] and the controls always show, and never cover the image.
  * - The top bar's Back, the Back and Escape keys, and leaving [fullscreen] by any means but the app's own are sent
- *   as [SageAction.DeviceBack]. In a browser, Escape is left to the app's `installEscapeListener`.
+ *   as [SageAction.DeviceBack]. An open picker menu takes Escape and Back first. In a browser, Escape is left to the
+ *   app's `installEscapeListener` except while a menu is open, when a capture listener closes it.
  *
  * It lays itself out against the window rather than the space it is given, so the shell's bars must be hidden
  * for its screen, and nothing may clip it.

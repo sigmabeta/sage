@@ -167,12 +167,31 @@ What the app has to do:
 - **Loading.** Both images of the current comparison and of its neighbours, held as `ImageViewer` holds them. One that
   is still loading is a placeholder, never a smaller copy, whose blur could pass for a change. One that failed has its
   own message and button, and the other can still be seen. `state.isImageShown` says when the real image is there.
-- **Layout.** The top bar and the controls always show and never cover the image. The controls are below it, 144 dp
-  high, or 92 dp in a window from 840 dp wide. In one less than 480 dp high and at least 600 dp wide they are at the end
-  side, 360 dp wide. They grow with the text, and the image gives up the room.
-- **Focus.** The image has it unless Tab moved it: a control that was clicked gives it back, so that the next Space flips.
+- **Layout.** The top bar and the controls always show and never cover the image. The controls are below it, at least
+  144 dp high, or 92 dp in a window from 840 dp wide. In one less than 480 dp high and at least 600 dp wide they are at
+  the end side, 360 dp wide. They grow with the text and scroll upright when they are taller than the room; in the
+  narrow and wide layouts the image keeps at least 80 dp.
+- **Controls.** The labels line is on top. In the narrow and side layouts the pickers and Highlight and Zoom share the
+  next line, with Previous, the flip and Next below; in the wide layout pickers, the 420 dp move group and the actions
+  are on one line. Before, After and Both are three equal parts in one rounded outline, each a 48 dp target (a 40 dp
+  band, 48 dp at large text); the chosen part is filled and ticked, and all three lose the tick when any ticked label
+  would not fit its part. Highlight and Zoom are 48 dp toggles with a 40 dp `secondaryContainer` circle when on, and
+  are disabled when there are no changes. Each picker button shows its text and a turning arrow; its Material
+  `DropdownMenu` opens upward with its bottom edge at the controls' top edge (above the picker at the side), takes at
+  most 60% of the window's height, scrolls to the chosen option, marks it with a tick and `primary`, sends
+  `PickerSelected` once, and restores focus to the picker after a keyboard open or to the image after a pointer open.
+- **Tooltips.** Hovering or focusing a control from the keyboard shows Material's plain tooltip with its name and key:
+  "Before (F)", "After (F)", "Both (B)", "Highlight (H)", "Zoom to the change (Z)", or a picker's description and key.
+  Previous and Next have no key. A tooltip takes no focus or tap and is hidden from screen readers so nothing is read
+  twice.
+- **Focus.** Focus goes image, Back, top bar actions, pickers, Highlight, Zoom, Previous, the flip parts, Next in every
+  arrangement. Keyboard focus draws a 3 dp `secondary` ring inside the focused flip part. The image has focus unless Tab
+  moved it: clicking a control gives it back, so that the next Space flips. An open menu closes on Escape or Back
+  without leaving, and while it is open a browser holds a capture-phase Escape listener so the app's own listener does
+  not also go back.
 - **Accessibility.** The image is one node with the description of what is shown, a click that flips, and actions for the
-  next and the previous comparison. A live region of its own says "Before" or "After" after a flip, and the
+  next and the previous comparison. The flip is a radio group of three; Highlight and Zoom are checkboxes; pickers and
+  menu options have roles and selected states. A live region of its own says "Before" or "After" after a flip, and the
   `announcement` after a move.
 
 | Key | Does |
@@ -183,7 +202,7 @@ What the app has to do:
 | H, Z | the highlight; the next change |
 | +, −, 0 | zoom in, zoom out, Fit |
 | Up, Down, Page Up, Page Down, Home, End, Shift with an arrow | pan |
-| Escape, Back | leave, when released |
+| Escape, Back | close an open menu; otherwise leave, when released |
 | a picker's key, with Shift | its next option, its previous one |
 | `keyActions` | the app's own |
 
@@ -199,7 +218,13 @@ What the app has to do:
 | `CompareKeyMeaning.kt` | Internal, pure: what each key does. |
 | `CompareInput.kt` | Internal: the gestures, the wheel and the keys. |
 | `CompareImages.kt` | Internal: both images of each comparison, as far as they have loaded. |
-| `CompareStage.kt`, `CompareMarks.kt`, `CompareControls.kt` | Internal: the images with their placeholder and error message, the edge and the highlight, and the controls. |
+| `CompareStage.kt`, `CompareMarks.kt` | Internal: the images with their placeholder and error message, the edge and the highlight. |
+| `CompareControls.kt` | Internal: the controls' panels and layouts, the Highlight and Zoom toggles, Previous and Next, and picker open/close state. |
+| `CompareFlipControl.kt` | Internal: the Before, After and Both parts, their tick measurement, disabled states and focus ring. |
+| `ComparePickers.kt` | Internal: picker buttons, width sharing, the upward menu and its positioning. |
+| `CompareTooltip.kt`, `CompareTooltipText.kt` | Internal: the plain tooltip wrapper, and control names with their key names. |
+| `CheckMark.kt` | Internal: the tick used by the flip control and menu options. |
+| `CompareMenuState.kt`, `CompareMenuEscape.kt`, `CompareMenuEscape.jvm.kt`, `CompareMenuEscape.android.kt`, `CompareMenuEscape.js.kt` | Internal: menu-open state for Escape and Back, and the browser capture-phase listener. |
 
 ## Module facts
 
@@ -213,9 +238,9 @@ What the app has to do:
 - `jvmSharedTest`: the pure rules. They aren't in `commonTest` because Node can't load Compose's Skiko.
 - `jvmTest`: the viewer in a desktop Compose UI test over an image loader of its own (`ViewerScene`): moving,
   panning, scale, keys, bars, focus, fullscreen over a fake browser, semantics, loading, failing and retrying.
-  The comparison has its own (`CompareScene`): flipping, moving, zooming, what is kept, focus and semantics.
-  They are compiled as device tests too.
+  The comparison has its own (`CompareScene`): flipping, moving, zooming, what is kept, controls, pickers, menus,
+  tooltips, focus order and semantics. They are compiled as device tests too.
 - `jvmTest/desktopOnly`: a long image's pixels across its bands, and a comparison's: a flip that changes nothing else,
-  the highlight, and enlarged pixels.
+  the highlight, the focus ring, and enlarged pixels.
 - Not covered by a test: the browser's own fullscreen, Android's system bars, a GPU's texture limit, and a
   pinch or Ctrl with the wheel in a real browser.
