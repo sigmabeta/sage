@@ -1,10 +1,10 @@
 package net.sigmabeta.sage.ui.imageviewer
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,11 +29,13 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -53,7 +55,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -171,6 +173,7 @@ private val PICKER_CORNER = 20.dp
 private val PICKER_FACE_INSET = 4.dp
 private val PICKER_SHAPE = RoundedCornerShape(PICKER_CORNER)
 private val MENU_CORNER = 4.dp
+private val MENU_PADDING = 8.dp
 private const val MENU_HEIGHT_FRACTION = 0.6f
 private const val HALF_TURN = 180f
 private const val HALF = 0.5f
@@ -288,25 +291,20 @@ private fun PickerMenu(
     val provider = remember(controlsTop, pickerTop, horizontalMargin, verticalMargin) {
         PickerMenuPositionProvider(controlsTop, pickerTop, horizontalMargin, verticalMargin)
     }
-    val scrollState = rememberScrollState()
     val optionCount = picker.options.size
     val focusRequesters = remember(picker.id, optionCount) { List(optionCount) { FocusRequester() } }
-    val bringIntoViews = remember(picker.id, optionCount) { List(optionCount) { BringIntoViewRequester() } }
     val initialIndex = remember(picker.id, picker.selectedId) {
         picker.options.indexOfFirst { it.id == picker.selectedId }.takeIf { it >= 0 } ?: 0
     }
-    var chosenY by remember { mutableStateOf<Float?>(null) }
-    val padding = with(density) { 8.dp.toPx() }
+    val margin = with(density) { MENU_PADDING.toPx() }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val scroll = remember(picker.id, scrollState, margin) { CompareMenuScroll(scrollState, margin, scope) }
     LaunchedEffect(picker.id) {
-        withFrameNanos { }
+        if (picker.options.isEmpty()) return@LaunchedEffect
+        while (!scroll.isPlaced(initialIndex)) withFrameNanos { }
+        scroll.showAtTop(initialIndex)
         focusRequesters.getOrNull(initialIndex)?.requestFocus()
-    }
-    LaunchedEffect(chosenY) {
-        val y = chosenY
-        if (y != null) {
-            withFrameNanos { }
-            scrollState.scrollTo((y - padding).roundToInt().coerceIn(0, scrollState.maxValue))
-        }
     }
     PickerMenuSurface(
         picker = picker,
@@ -314,15 +312,15 @@ private fun PickerMenu(
         provider = provider,
         scrollState = scrollState,
         focusRequesters = focusRequesters,
-        bringIntoViews = bringIntoViews,
+        scroll = scroll,
         initialIndex = initialIndex,
         repeats = repeats,
-        onChosenY = { chosenY = it },
         onClose = onClose,
         onChoose = onChoose,
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PickerMenuSurface(
     picker: ComparePicker,
@@ -330,10 +328,9 @@ private fun PickerMenuSurface(
     provider: DropdownMenuPopupPositionProvider,
     scrollState: ScrollState,
     focusRequesters: List<FocusRequester>,
-    bringIntoViews: List<BringIntoViewRequester>,
+    scroll: CompareMenuScroll,
     initialIndex: Int,
     repeats: KeyRepeats,
-    onChosenY: (Float) -> Unit,
     onClose: () -> Unit,
     onChoose: (ComparePickerOption) -> Unit,
 ) {
@@ -343,11 +340,9 @@ private fun PickerMenuSurface(
             val next = target.coerceIn(0, picker.options.lastIndex)
             focused.value = next
             focusRequesters.getOrNull(next)?.requestFocus()
+            // Also when it had the focus: the reader may have scrolled away.
+            scroll.show(next)
         }
-    }
-    LaunchedEffect(focused.value, picker.id) {
-        withFrameNanos { }
-        bringIntoViews.getOrNull(focused.value)?.bringIntoView()
     }
     DropdownMenuPopup(
         expanded = true,
@@ -376,15 +371,9 @@ private fun PickerMenuSurface(
             color = MaterialTheme.colorScheme.surfaceContainer,
             shadowElevation = 8.dp,
         ) {
-            PickerMenuColumn(
-                picker = picker,
-                scrollState = scrollState,
-                focused = focused,
-                focusRequesters = focusRequesters,
-                bringIntoViews = bringIntoViews,
-                onChosenY = onChosenY,
-                onChoose = onChoose,
-            )
+            CompositionLocalProvider(LocalBringIntoViewSpec provides NoFocusScroll) {
+                PickerMenuColumn(picker, scrollState, focused, focusRequesters, scroll, onChoose)
+            }
         }
     }
 }
@@ -395,14 +384,14 @@ private fun PickerMenuColumn(
     scrollState: ScrollState,
     focused: MutableState<Int>,
     focusRequesters: List<FocusRequester>,
-    bringIntoViews: List<BringIntoViewRequester>,
-    onChosenY: (Float) -> Unit,
+    scroll: CompareMenuScroll,
     onChoose: (ComparePickerOption) -> Unit,
 ) {
     Column(
         modifier = Modifier
             .verticalScroll(scrollState)
-            .padding(vertical = 8.dp)
+            .onPlaced { scroll.content = it }
+            .padding(vertical = MENU_PADDING)
             .selectableGroup(),
     ) {
         picker.options.forEachIndexed { index, option ->
@@ -413,16 +402,14 @@ private fun PickerMenuColumn(
                 onChoose = { onChoose(option) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onFocusChanged { if (it.isFocused) focused.value = index }
-                    .focusRequester(focusRequesters[index])
-                    .bringIntoViewRequester(bringIntoViews[index])
-                    .then(
-                        if (isChosen) {
-                            Modifier.onGloballyPositioned { onChosenY(it.positionInParent().y) }
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    .onPlaced { scroll.place(index, it) }
+                    .onFocusChanged {
+                        if (it.isFocused) {
+                            focused.value = index
+                            scroll.show(index)
+                        }
+                    }
+                    .focusRequester(focusRequesters[index]),
             )
         }
     }
@@ -462,7 +449,7 @@ private fun handleMenuKey(
                     Key.MoveEnd -> optionCount - 1
                     else -> focusedIndex
                 }
-                if (target != focusedIndex) onMoveFocus(target)
+                onMoveFocus(target)
             }
             true
         }

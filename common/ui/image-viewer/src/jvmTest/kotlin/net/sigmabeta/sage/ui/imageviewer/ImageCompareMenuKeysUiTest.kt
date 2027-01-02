@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.IntSize
 import kotlinx.collections.immutable.persistentListOf
@@ -306,6 +307,45 @@ class ImageCompareMenuKeysUiTest {
         pressInMenu(Key.Enter)
         menu().assertDoesNotExist()
         assertEquals(listOf("p2"), sent<ImageCompareAction.PickerSelected>().map { it.optionId })
+    }
+
+    private fun CompareScene.openLongMenu() {
+        windowSize = IntSize(411, 768)
+        pickers = persistentListOf(manyPagePicker(selectedId = "p3"))
+        open()
+        awaitShown()
+        openPickerByPointer("Page")
+    }
+
+    /** What is cut off is missing from the bounds, not from the size. */
+    private fun CompareScene.assertWhole(option: Int, message: String) {
+        val node = ui.onNodeWithText("Page $option").assertIsFocused().fetchSemanticsNode()
+        assertEquals(node.size.height.toFloat(), node.boundsInRoot.height, absoluteTolerance = 0.5f, message)
+    }
+
+    @Test
+    fun `every option that a key reaches is whole at once`() = runCompareTest {
+        openLongMenu()
+        ui.mainClock.autoAdvance = false
+        fun reach(key: Key, option: Int) {
+            keyboard.down(key)
+            repeat(3) { ui.mainClock.advanceTimeByFrame() }
+            assertWhole(option, "option $option after $key")
+        }
+        reach(Key.MoveEnd, 22)
+        for (option in 21 downTo 1) reach(Key.DirectionUp, option)
+        for (option in 2..22) reach(Key.DirectionDown, option)
+        reach(Key.MoveHome, 1)
+    }
+
+    @Test
+    fun `a key brings its option back after the reader scrolled away from it`() = runCompareTest {
+        openLongMenu()
+        keyboard.press(Key.MoveEnd)
+        ui.onNodeWithText("Page 1").performScrollTo()
+        settle()
+        keyboard.press(Key.MoveEnd)
+        assertWhole(22, "after End")
     }
 
     @Test
