@@ -95,9 +95,15 @@ internal fun PickerRow(
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     BoxWithConstraints(modifier) {
+        val chrome = with(density) {
+            val padding = PICKER_PADDING.roundToPx() * 2
+            val icon = PICKER_ICON.roundToPx()
+            val gap = PICKER_GAP_ICON.roundToPx()
+            (padding + icon + gap).toDp()
+        }
         val natural = pickers.map { picker ->
             val width = measurer.measure(AnnotatedString(picker.text), style = style, maxLines = 1).size.width
-            maxOf(48.dp, with(density) { width.toDp() } + PICKER_CHROME)
+            maxOf(PICKER_MIN, with(density) { width.toDp() } + chrome)
         }
         val widths = pickerWidths(natural, maxWidth)
         Row(horizontalArrangement = Arrangement.spacedBy(PICKER_GAP)) {
@@ -119,8 +125,10 @@ internal fun PickerRow(
     }
 }
 
-/** How much room each picker's text, padding, gap and arrow take, beyond the text. */
-private val PICKER_CHROME = 38.dp
+/** What each picker adds around and beside its text, each rounded to pixels as the layout rounds it. */
+private val PICKER_PADDING = 8.dp
+private val PICKER_ICON = 20.dp
+private val PICKER_GAP_ICON = 2.dp
 private val PICKER_GAP = 4.dp
 private val PICKER_MIN = 48.dp
 private const val MENU_HEIGHT_FRACTION = 0.6f
@@ -224,14 +232,14 @@ private fun PickerFace(picker: ComparePicker, isOpen: Boolean, enabled: Boolean)
     val contentColor = if (enabled) colors.primary else colors.onSurface.copy(alpha = 0.38f)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(PICKER_GAP_ICON),
         modifier = Modifier
             .fillMaxWidth()
             .clearAndSetSemantics { }
             .heightIn(min = 40.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(if (isOpen) colors.primary.copy(alpha = 0.12f) else Color.Transparent)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = PICKER_PADDING, vertical = 4.dp),
     ) {
         Text(
             text = picker.text,
@@ -245,7 +253,7 @@ private fun PickerFace(picker: ComparePicker, isOpen: Boolean, enabled: Boolean)
             imageVector = SageIcon.Caret.vector(),
             contentDescription = null,
             tint = contentColor,
-            modifier = Modifier.size(20.dp).rotate(if (isOpen) HALF_TURN else 0f),
+            modifier = Modifier.size(PICKER_ICON).rotate(if (isOpen) HALF_TURN else 0f),
         )
     }
 }

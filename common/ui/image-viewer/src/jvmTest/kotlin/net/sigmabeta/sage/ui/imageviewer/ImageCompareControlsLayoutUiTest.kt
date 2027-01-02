@@ -6,6 +6,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
@@ -15,8 +17,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.IntSize
 import kotlinx.collections.immutable.persistentListOf
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -125,6 +129,40 @@ class ImageCompareControlsLayoutUiTest {
             settle()
             assertWithin(next.rootBounds(), controls, "next")
         }
+
+    private fun CompareScene.textLayoutOf(text: String): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        val node = ui.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        val action = checkNotNull(node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action) {
+            "no text layout for $text"
+        }
+        assertTrue(action(results), "GetTextLayoutResult failed for $text")
+        return results.single()
+    }
+
+    @Test
+    fun `picker texts are not cut at any density`() = runCompareTest {
+        pickers = persistentListOf(manyPagePicker(), sizePicker())
+        val firstDensity = 1.875f
+        density = firstDensity
+        windowSize = IntSize((411 * firstDensity).roundToInt(), (914 * firstDensity).roundToInt())
+        open()
+        awaitShown()
+        for (value in listOf(firstDensity, 1f, 1.5f, 2f, 2.625f, 3f)) {
+            if (density != value) {
+                density = value
+                windowSize = IntSize((411 * value).roundToInt(), (914 * value).roundToInt())
+                settle()
+            }
+            for (text in listOf("1 of 22 Pages", "Standard")) {
+                val layout = textLayoutOf(text)
+                assertFalse(
+                    layout.isLineEllipsized(0),
+                    "$text was cut at density $value (${layout.size}, ellipsized = ${layout.isLineEllipsized(0)})",
+                )
+            }
+        }
+    }
 
     @Test
     fun `at the side the menu opens above the picker's button`() = runCompareTest {

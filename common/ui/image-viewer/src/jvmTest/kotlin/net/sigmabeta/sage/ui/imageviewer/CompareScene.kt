@@ -124,6 +124,7 @@ internal class CompareScene(val ui: ComposeUiTest) : SageUiTest(ui) {
     var keyActions: ImmutableMap<Key, SageAction> = persistentMapOf()
     var windowSize by mutableStateOf(IntSize(WIDTH, HEIGHT))
     var fontScale by mutableStateOf(1f)
+    var density by mutableStateOf(1f)
     var isWindowFocused by mutableStateOf(true)
 
     /** Whether pictures are generated, as in a preview. */
@@ -155,13 +156,15 @@ internal class CompareScene(val ui: ComposeUiTest) : SageUiTest(ui) {
         if (!isShown) return
         CompositionLocalProvider(
             LocalSaveableStateRegistry provides registry,
-            LocalDensity provides Density(1f, fontScale),
+            LocalDensity provides Density(density, fontScale),
             LocalWindowInfo provides window,
             LocalAnimationScale provides animationScale,
             LocalForceFakeImages provides areFake,
         ) {
             MaterialTheme {
-                Box(Modifier.requiredSize(windowSize.width.dp, windowSize.height.dp).aroundGestures()) { Comparison() }
+                val width = with(LocalDensity.current) { windowSize.width.toDp() }
+                val height = with(LocalDensity.current) { windowSize.height.toDp() }
+                Box(Modifier.requiredSize(width, height).aroundGestures()) { Comparison() }
             }
         }
     }
