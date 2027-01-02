@@ -3,6 +3,7 @@ package net.sigmabeta.sage.components
 import net.sigmabeta.sage.appcomm.SageAction
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class FormListModelsTest {
@@ -31,6 +32,16 @@ class FormListModelsTest {
         assertEquals(ListModel.COLUMNS_ALL, model.columns)
         assertEquals(true, model.enabled)
         assertEquals(ButtonEmphasis.PRIMARY, model.emphasis)
+        assertEquals(1, model.rows)
+    }
+
+    @Test
+    fun `a button is at least one row tall`() {
+        listOf(0, -1).forEach { rows ->
+            assertFailsWith<IllegalArgumentException> {
+                ButtonListModel(label = "Continue", clickAction = SageAction.Noop, dataId = 12L, rows = rows)
+            }
+        }
     }
 
     @Test
