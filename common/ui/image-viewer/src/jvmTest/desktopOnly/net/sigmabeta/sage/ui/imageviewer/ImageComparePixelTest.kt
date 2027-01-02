@@ -12,10 +12,14 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.requestFocus
 import coil3.asImage
 import kotlin.math.abs
@@ -182,5 +186,154 @@ class ImageComparePixelTest {
         assertEquals(0, blended())
         press(Key.Spacebar)
         assertEquals(0, blended())
+    }
+
+    private fun CompareScene.mainPixels(): PixelMap {
+        val roots = ui.onAllNodes(isRoot())
+        val nodes = roots.fetchSemanticsNodes()
+        val main = nodes.indices.maxBy { nodes[it].boundsInRoot.width * nodes[it].boundsInRoot.height }
+        return roots[main].captureToImage().toPixelMap()
+    }
+
+    private fun PixelMap.forEachIn(bounds: Rect, action: (Int, Int) -> Unit) {
+        val left = bounds.left.toInt().coerceAtLeast(0)
+        val top = bounds.top.toInt().coerceAtLeast(0)
+        val right = bounds.right.toInt().coerceAtMost(width)
+        val bottom = bounds.bottom.toInt().coerceAtMost(height)
+        for (y in top until bottom) {
+            for (x in left until right) action(x, y)
+        }
+    }
+
+    private fun PixelMap.changedInside(before: PixelMap, bounds: Rect): Int {
+        var changed = 0
+        forEachIn(bounds) { x, y -> if (this[x, y] != before[x, y]) changed++ }
+        return changed
+    }
+
+    private fun PixelMap.addedNear(before: PixelMap, color: Color, bounds: Rect): Int {
+        var added = 0
+        forEachIn(bounds) { x, y ->
+            if (isNear(color, this[x, y]) && !isNear(color, before[x, y])) added++
+        }
+        return added
+    }
+
+    @Test
+    fun `every custom control draws a focus ring`() = runCompareTest {
+        resize(411, 768)
+        setLabelsAndPickers()
+        open()
+        awaitShown()
+        settle()
+        val controls = listOf(
+            Triple("Highlight", ui.onNodeWithContentDescription("Highlight"), colors.secondary),
+            Triple("Zoom", ui.onNodeWithContentDescription("Zoom"), colors.secondary),
+            Triple("Page", picker("Page"), colors.secondary),
+            Triple("Size", picker("Size"), colors.secondary),
+            Triple("Before", ui.onNode(hasText("Before").and(hasClickAction())), colors.secondary),
+            Triple("Both", ui.onNode(hasText("Both").and(hasClickAction())), colors.secondary),
+            Triple("After", ui.onNode(hasText("After").and(hasClickAction())), colors.onPrimary),
+        )
+        for ((name, node, ring) in controls) {
+            stage.requestFocus()
+            settle()
+            val bounds = node.rootBounds()
+            val before = mainPixels()
+            node.requestFocus()
+            settle()
+            node.assertIsFocused()
+            val after = mainPixels()
+            val ringPixels = after.addedNear(before, ring, bounds)
+            assertTrue(ringPixels > 60, "$name focus ring has only $ringPixels pixels of $ring")
+        }
+    }
+
+    @Test
+    fun `the chosen flip part ring differs from its fill`() = runCompareTest {
+        resize(411, 768)
+        open()
+        awaitShown()
+        settle()
+        assertNotEquals(colors.primary, colors.onPrimary)
+        stage.requestFocus()
+        settle()
+        val after = ui.onNode(hasText("After").and(hasClickAction()))
+        val bounds = after.rootBounds()
+        val before = mainPixels()
+        after.requestFocus()
+        settle()
+        after.assertIsFocused()
+        val focused = mainPixels()
+        val onPrimaryAdded = focused.addedNear(before, colors.onPrimary, bounds)
+        val secondaryAdded = focused.addedNear(before, colors.secondary, bounds)
+        assertTrue(onPrimaryAdded > 100, "chosen ring has only $onPrimaryAdded onPrimary pixels")
+        assertTrue(secondaryAdded < 20, "chosen ring drew $secondaryAdded secondary pixels")
+    }
+
+    @Test
+    fun `previous, next and back show focus`() = runCompareTest {
+        resize(411, 768)
+        open()
+        awaitShown()
+        settle()
+        for (name in listOf("Previous", "Next", "Back")) {
+            val node = ui.onNodeWithContentDescription(name)
+            stage.requestFocus()
+            settle()
+            val bounds = node.rootBounds()
+            val before = mainPixels()
+            node.requestFocus()
+            settle()
+            node.assertIsFocused()
+            val changed = mainPixels().changedInside(before, bounds)
+            assertTrue(changed > 20, "$name shows only $changed changed pixels when focused")
+        }
+    }
+
+    @Test
+    fun `retry shows focus`() = runCompareTest {
+        resize(411, 768)
+        images.failing += "b-new"
+        open(listOf(comparison("b")))
+        ui.waitUntil(timeoutMillis = 5_000) { showsText("Nochmal") }
+        settle()
+        val retry = ui.onNodeWithText("Nochmal")
+        stage.requestFocus()
+        settle()
+        val bounds = retry.rootBounds()
+        val before = mainPixels()
+        retry.requestFocus()
+        settle()
+        retry.assertIsFocused()
+        val changed = mainPixels().changedInside(before, bounds)
+        assertTrue(changed > 20, "retry shows only $changed changed pixels when focused")
+    }
+
+    @Test
+    fun `a menu option draws a focus ring`() = runCompareTest {
+        resize(411, 768)
+        pickers = kotlinx.collections.immutable.persistentListOf(pagePicker())
+        open()
+        awaitShown()
+        openPickerByPointer("Page")
+        menu().assertExists()
+        settle()
+        val profile = ui.onNodeWithText("Profile page")
+        profile.requestFocus()
+        settle()
+        profile.assertIsFocused()
+        val menuBounds = menu().rootBounds()
+        val optionBounds = profile.rootBounds()
+        val local = Rect(
+            optionBounds.left - menuBounds.left,
+            optionBounds.top - menuBounds.top,
+            optionBounds.right - menuBounds.left,
+            optionBounds.bottom - menuBounds.top,
+        )
+        val pixels = menu().captureToImage().toPixelMap()
+        var ringPixels = 0
+        pixels.forEachIn(local) { x, y -> if (isNear(colors.secondary, pixels[x, y])) ringPixels++ }
+        assertTrue(ringPixels > 60, "focused option ring has only $ringPixels pixels")
     }
 }

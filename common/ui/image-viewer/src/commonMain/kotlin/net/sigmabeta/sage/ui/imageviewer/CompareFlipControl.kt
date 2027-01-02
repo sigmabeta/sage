@@ -15,15 +15,11 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -138,12 +134,16 @@ private fun FlipPartButton(
     onSelect: (CompareShow) -> Unit,
     modifier: Modifier,
 ) {
-    var isFocused by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
+    val insetY = FOCUS_RING_INSET + (maxOf(48.dp, band) - band) / 2
     Box(
         modifier = modifier
-            .onFocusChanged { isFocused = it.isFocused }
+            .focusRing(
+                color = if (part.isSelected) colors.onPrimary else colors.secondary,
+                corner = CORNER - FOCUS_RING_INSET,
+                insetY = insetY,
+            )
             .selectable(
                 selected = part.isSelected,
                 interactionSource = interaction,
@@ -152,7 +152,7 @@ private fun FlipPartButton(
                 role = Role.RadioButton,
                 onClick = { onSelect(part.show) },
             )
-            .drawBehind { drawFlipPart(part, isFocused, band.toPx(), colors) },
+            .drawBehind { drawFlipPart(part, band.toPx(), colors) },
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -175,7 +175,7 @@ private fun FlipPartButton(
     }
 }
 
-private fun DrawScope.drawFlipPart(part: FlipPart, isFocused: Boolean, bandPx: Float, colors: ColorScheme) {
+private fun DrawScope.drawFlipPart(part: FlipPart, bandPx: Float, colors: ColorScheme) {
     val top = (size.height - bandPx) / 2f
     val rect = Rect(0f, top, size.width, top + bandPx)
     val radius = CornerRadius(CORNER.toPx())
@@ -203,22 +203,10 @@ private fun DrawScope.drawFlipPart(part: FlipPart, isFocused: Boolean, bandPx: F
             strokeWidth = 1.dp.toPx(),
         )
     }
-    if (isFocused) {
-        val inset = RING_INSET.toPx()
-        drawRoundRect(
-            color = colors.secondary,
-            topLeft = Offset(inset, top + inset),
-            size = Size(size.width - inset * 2f, bandPx - inset * 2f),
-            cornerRadius = CornerRadius((CORNER - RING_INSET).toPx()),
-            style = Stroke(RING_WIDTH.toPx()),
-        )
-    }
 }
 
 private val CORNER = 20.dp
 private val TICK_SIZE = 18.dp
 private val TICK_GAP = 6.dp
-private val RING_INSET = 4.dp
-private val RING_WIDTH = 3.dp
 private const val DISABLED_ALPHA = 0.38f
 private const val HALF_PIXEL = 0.5f

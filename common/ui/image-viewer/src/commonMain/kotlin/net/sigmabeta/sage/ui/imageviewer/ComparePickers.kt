@@ -3,7 +3,6 @@ package net.sigmabeta.sage.ui.imageviewer
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -165,6 +164,10 @@ private val PICKER_ICON = 20.dp
 private val PICKER_GAP_ICON = 2.dp
 private val PICKER_GAP = 4.dp
 private val PICKER_MIN = 48.dp
+private val PICKER_CORNER = 20.dp
+private val PICKER_FACE_INSET = 4.dp
+private val PICKER_SHAPE = RoundedCornerShape(PICKER_CORNER)
+private val MENU_CORNER = 4.dp
 private const val MENU_HEIGHT_FRACTION = 0.6f
 private const val HALF_TURN = 180f
 private const val HALF = 0.5f
@@ -183,7 +186,7 @@ private fun PickerButton(
     onChoose: (ComparePickerOption) -> Unit,
 ) {
     var pickerTop by remember { mutableStateOf<Int?>(null) }
-    val interaction = remember { MutableInteractionSource() }
+    val colors = MaterialTheme.colorScheme
     CompareTooltip(
         text = controlTooltip(picker.description, keyName(picker.key)),
         modifier = Modifier.width(width),
@@ -195,9 +198,13 @@ private fun PickerButton(
                 .onGloballyPositioned { pickerTop = it.boundsInWindow().top.roundToInt() }
                 .focusRequester(focusRequester)
                 .onPreviewKeyEvent { event -> handlePickerKey(event, enabled, isOpen, spent, onOpen) }
+                .focusRing(
+                    color = colors.secondary,
+                    corner = PICKER_CORNER - FOCUS_RING_INSET,
+                    insetY = FOCUS_RING_INSET + PICKER_FACE_INSET,
+                )
+                .clip(PICKER_SHAPE)
                 .clickable(
-                    interactionSource = interaction,
-                    indication = null,
                     enabled = enabled,
                     role = Role.DropdownList,
                     onClick = { onOpen(false) },
@@ -242,7 +249,7 @@ private fun PickerFace(picker: ComparePicker, isOpen: Boolean, enabled: Boolean)
             .fillMaxWidth()
             .clearAndSetSemantics { }
             .heightIn(min = 40.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(PICKER_SHAPE)
             .background(if (isOpen) colors.primary.copy(alpha = 0.12f) else Color.Transparent)
             .padding(horizontal = PICKER_PADDING, vertical = 4.dp),
     ) {
@@ -443,7 +450,6 @@ private fun PickerOptionRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
     val nameColor = if (isChosen) colors.primary else colors.onSurface
     val captionColor = if (isChosen) colors.primary else colors.onSurfaceVariant
     val weight = if (isChosen) FontWeight.Bold else FontWeight.Normal
@@ -451,11 +457,11 @@ private fun PickerOptionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
+            .focusRing(colors.secondary, corner = MENU_CORNER)
+            .clip(RoundedCornerShape(MENU_CORNER))
             .heightIn(min = 48.dp)
             .selectable(
                 selected = isChosen,
-                interactionSource = interaction,
-                indication = null,
                 role = Role.RadioButton,
                 onClick = onChoose,
             )

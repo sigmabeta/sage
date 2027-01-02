@@ -1,7 +1,6 @@
 package net.sigmabeta.sage.ui.imageviewer
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -297,7 +297,6 @@ private fun ChangeToggle(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
     val tint = when {
         !enabled -> colors.onSurfaceVariant.copy(alpha = DISABLED_ALPHA)
         isOn -> colors.onSecondaryContainer
@@ -307,11 +306,11 @@ private fun ChangeToggle(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
+                .focusRing(colors.secondary, corner = 16.dp, insetX = 8.dp, insetY = 8.dp)
                 .size(48.dp)
+                .clip(CircleShape)
                 .toggleable(
                     value = isOn,
-                    interactionSource = interaction,
-                    indication = null,
                     enabled = enabled,
                     role = Role.Checkbox,
                     onValueChange = { onClick() },
