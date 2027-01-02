@@ -186,8 +186,9 @@ and an app gives it to the image viewer's panel.
 `CrossfadeImage` takes `alignment: Alignment = Alignment.Center`, so existing callers stay centred
 and a tall picture can ask for `TopCenter`. It also takes `crop: ImageCrop? = null`: a crop shows
 only that part of the loaded or cached picture at the same scale and alignment, and its size
-request allows for the smaller part. Error and placeholder icons, generated preview art, collages
-and app renderers are not cropped.
+request allows for the smaller part, loading the original when it passes the largest bucket.
+Without a crop the request keeps its old bucketing. Error and placeholder icons, generated preview
+art, collages and app renderers are not cropped.
 
 ## Top bar
 

@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.Painter
 import net.sigmabeta.sage.components.ImageCrop
 
-/** Wraps [wrapped] so only [crop] shows; null leaves the painter as it is. */
+/** Wraps this painter so only [crop] shows; null leaves it as it is. */
 internal fun Painter.withCrop(crop: ImageCrop?): Painter =
     if (crop == null) this else CroppedImagePainter(this, crop)
 
