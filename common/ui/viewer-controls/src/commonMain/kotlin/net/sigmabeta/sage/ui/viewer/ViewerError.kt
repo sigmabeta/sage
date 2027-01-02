@@ -6,11 +6,10 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,14 +20,13 @@ import androidx.compose.ui.unit.dp
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.components.ErrorStateListModel
 import net.sigmabeta.sage.ui.composables.EmptyListIndicator
-import net.sigmabeta.sage.ui.navscaffold.shellBarInsets
 import net.sigmabeta.sage.ui.pagestrip.DecoderState
 
 /**
  * A document that could not be opened: [message] over the whole page, with a Retry button below it
  * and, after that, the app's own [actions].
  *
- * The text and the buttons stay clear of the system's bars and the cutouts.
+ * In a [ViewerSurface], the text and the buttons stay clear of the bars and the cutouts.
  *
  * The text comes from the app's string table. In a [ViewerDocumentStrip], put it in a
  * [ViewerPlaceholder].
@@ -61,14 +59,15 @@ fun BoxScope.ViewerError(
         actionSink.sendAction(ViewerAction.ScreenTapped)
         if (retryOnPageTap) failed.retry()
     }
-    val system = WindowInsets.safeDrawing.exclude(shellBarInsets()).asPaddingValues()
+    // What a ViewerSurface leaves of them: a cutout that no bar covers.
+    val system = WindowInsets.safeDrawing
     EmptyListIndicator(
         model = ErrorStateListModel(
             failedOperationName = OPERATION_OPEN_DOCUMENT,
             errorString = message,
             error = failed.cause,
         ),
-        modifier = modifier.fillMaxSize().then(focus).then(pageTap).padding(system),
+        modifier = modifier.fillMaxSize().then(focus).then(pageTap).windowInsetsPadding(system),
         showDebug = showDebug,
         onBlack = true,
     )
@@ -76,7 +75,7 @@ fun BoxScope.ViewerError(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
             .align(Alignment.BottomCenter)
-            .padding(system)
+            .windowInsetsPadding(system)
             .padding(bottom = 32.dp),
     ) {
         Button(onClick = failed.retry, modifier = focus) { Text(retryLabel) }

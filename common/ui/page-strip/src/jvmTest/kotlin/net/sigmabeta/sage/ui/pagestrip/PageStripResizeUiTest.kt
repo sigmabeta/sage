@@ -137,14 +137,14 @@ class PageStripResizeUiTest {
     }
 
     /**
-     * Every frame sits where [resize] puts it, applied frame by frame from the first, within
+     * Every frame sits where [resize] puts it from the first, so the strip ends where it began, within
      * [RESIZE_TOLERANCE_PX]; no frame moves further than the strip's own change in width explains;
      * and the forward Turn control never changes.
      */
     private fun assertSmoothResize(frames: List<ResizeFrame>, focusedPage: Int) {
-        var expected = frames.first().offset
+        val start = frames.first()
         frames.zipWithNext().forEachIndexed { index, (before, after) ->
-            expected = resize(before.layout, expected, after.layout, focusedPage).offset
+            val expected = resize(start.layout, start.offset, after.layout, focusedPage).offset
             val frame = index + 1
             assertEquals(expected, after.offset, RESIZE_TOLERANCE_PX, "frame $frame sits where resize says")
             val explained = abs(after.layout.stripWidth - before.layout.stripWidth) + RESIZE_TOLERANCE_PX

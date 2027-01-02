@@ -4,14 +4,17 @@ package net.sigmabeta.sage.ui.navscaffold
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -43,16 +46,21 @@ private const val TOP_BAR = "top-bar"
 private const val SCREEN = "screen"
 private const val PAGE = "page"
 
-/** How the scaffold's bars come and go, frame by frame, beside ordinary content and over a viewer's page. */
+/** How the scaffold's bars come and go, frame by frame, and the content beside them. */
 class ShellAreaTest {
     private var chrome by mutableStateOf(ShellChrome.Default)
     private var pageTaps = 0
 
-    /** [SCREEN] fills what the bars leave, and [PAGE] in it is under them. */
+    /** The bars of the system that a device has, and the desktop doesn't. */
+    private var system = WindowInsets()
+
+    /** [SCREEN] fills what the bars leave, and [PAGE] fills it. */
     @Composable
     private fun Shell(widthClass: WidthClass, scale: Float = 1f) = CompositionLocalProvider(
         LocalAnimationScale provides scale,
     ) {
+        val insets = WindowInsets.systemBars
+        SideEffect { system = insets }
         MaterialTheme {
             SageNavScaffold(
                 navItems = listOf(ShellNavItem("home", "Home", icon = { Box(Modifier.size(24.dp)) })),
@@ -64,7 +72,7 @@ class ShellAreaTest {
                 topBar = { Box(Modifier.fillMaxWidth().height(64.dp).testTag(TOP_BAR)) },
             ) {
                 Box(Modifier.fillMaxSize().testTag(SCREEN)) {
-                    Box(Modifier.underShellBars().fillMaxSize().testTag(PAGE).clickable { pageTaps++ })
+                    Box(Modifier.clearOfSystemBars().fillMaxSize().testTag(PAGE).clickable { pageTaps++ })
                 }
             }
         }
@@ -74,6 +82,18 @@ class ShellAreaTest {
     private fun ComposeUiTest.place(tag: String): Rect? = onAllNodesWithTag(tag).fetchSemanticsNodes()
         .singleOrNull()
         ?.let { Rect(it.positionInRoot, it.size.toSize()) }
+
+    /** What the bars leave free of the window now. */
+    private fun ComposeUiTest.besideBars(): Rect {
+        val window = window()
+        val bottom = window.bottom - system.getBottom(density)
+        return Rect(
+            left = maxOf(place(NAV_RAIL_TAG)?.right ?: 0f, system.getLeft(density, LayoutDirection.Ltr).toFloat()),
+            top = maxOf(place(TOP_BAR)?.bottom ?: 0f, system.getTop(density).toFloat()),
+            right = window.right - system.getRight(density, LayoutDirection.Ltr),
+            bottom = minOf(place(NAV_BAR_TAG)?.top ?: bottom, bottom),
+        )
+    }
 
     private fun ComposeUiTest.window(): Rect = onRoot().fetchSemanticsNode().boundsInRoot
 
@@ -136,16 +156,22 @@ class ShellAreaTest {
     }
 
     @Test
-    fun `all bars slide together over a page that stays in place`() = WidthClass.entries.forEach { widthClass ->
+    fun `a page is what the sliding bars leave free in every frame`() = WidthClass.entries.forEach { widthClass ->
         chrome = ShellChrome.Default
         runComposeUiTest {
             setContent { Shell(widthClass) }
             waitForIdle()
             val navTag = if (widthClass == WidthClass.COMPACT) NAV_BAR_TAG else NAV_RAIL_TAG
             listOf(HIDDEN, ShellChrome.Default).forEach { next ->
-                val frames = framesOf(next) { Triple(place(PAGE), shownOf(TOP_BAR), shownOf(navTag)) }
+                val frames = framesOf(next) { Triple(besideBars() to place(PAGE)!!, shownOf(TOP_BAR), shownOf(navTag)) }
                 frames.forEach { (page, top, nav) ->
-                    assertEquals(window(), page, "$widthClass: the page moved or was resized")
+                    val (free, place) = page
+                    listOf(
+                        free.left to place.left,
+                        free.top to place.top,
+                        free.right to place.right,
+                        free.bottom to place.bottom,
+                    ).forEach { (bar, edge) -> assertEquals(bar, edge, 1f, "$widthClass: $place is not $free") }
                     assertEquals(top, nav, 0.03f, "$widthClass: the bars don't move as one")
                 }
                 assertEquals(if (next == HIDDEN) 0f else 1f, frames.last().second, 0.01f)
@@ -214,13 +240,13 @@ class ShellAreaTest {
         val rail = checkNotNull(place(NAV_RAIL_TAG))
         assertEquals(window.right, rail.right, 0.5f)
 
-        val out = framesOf(HIDDEN) { place(SCREEN)!!.right to place(PAGE) }
+        val out = framesOf(HIDDEN) { place(SCREEN)!!.right to (place(NAV_RAIL_TAG)?.left ?: window.right) }
         assertMovesSmoothly(out.map { it.first }, window.right - rail.width, window.right, "the screen's edge")
-        out.forEach { assertEquals(window, it.second, "the page moved") }
+        out.forEach { (screen, railEdge) -> assertEquals(railEdge, screen, 1f, "a gap beside the rail") }
     }
 
     @Test
-    fun `a tap on a bar does not reach the page under it`() = WidthClass.entries.forEach { widthClass ->
+    fun `a tap on a bar does not reach the page`() = WidthClass.entries.forEach { widthClass ->
         runComposeUiTest {
             setContent { Shell(widthClass) }
             listOf(TOP_BAR, if (widthClass == WidthClass.COMPACT) NAV_BAR_TAG else NAV_RAIL_TAG).forEach { bar ->

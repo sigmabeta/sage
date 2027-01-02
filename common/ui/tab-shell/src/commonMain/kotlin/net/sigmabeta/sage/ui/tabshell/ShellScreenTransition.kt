@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.listSaver
@@ -58,7 +59,8 @@ import net.sigmabeta.sage.ui.composables.holdTopBar
  * Every screen gets this slide: unlike with `SlideTransition`, a screen that implements Voyager's
  * `ScreenTransition` does not change its own enter and exit animation. Two screens that implement
  * [SharedListPaneScreen] with the same [SharedListPaneScreen.listPaneKey], when [widthClass] is
- * [WidthClass.EXPANDED], swap without a slide instead. [content] is told so as the second one arrives.
+ * [WidthClass.EXPANDED], swap without a slide instead. [content] is told so as the second one arrives, and when a
+ * screen is leaving.
  */
 @Composable
 internal fun ShellScreenTransition(
@@ -66,7 +68,7 @@ internal fun ShellScreenTransition(
     navigator: Navigator,
     screenStates: TabScreenStates,
     widthClass: WidthClass,
-    content: @Composable (screen: Screen, isPaneSwap: Boolean) -> Unit,
+    content: @Composable (screen: Screen, isPaneSwap: Boolean, isLeaving: Boolean) -> Unit,
 ) {
     val topBarScroll = LocalShellTopBarScroll.current
     // Also runs when the tab is composed again, for screens that left the stack in between.
@@ -93,7 +95,7 @@ internal fun ShellScreenTransition(
         Box(if (isExiting) Modifier.inert(topBarScroll) else Modifier, propagateMinConstraints = true) {
             navigator.saveableState(transitionStateKey(tabKey), screen) {
                 screenStates.Provide(navigator, screen) {
-                    content(screen, isPaneSwap && !isExiting)
+                    content(screen, isPaneSwap && !isExiting, isExiting)
                 }
             }
         }
@@ -163,6 +165,11 @@ private val ScreenKeysSaver = listSaver<MutableSet<String>, String>(
 /** The shell's width class, provided by [SageTabShell] for its screen transition. */
 internal val LocalShellWidthClass = staticCompositionLocalOf<WidthClass> {
     error("No width class: this content is not in a SageTabShell")
+}
+
+/** The key of the tab that is shown, or on its way in. Provided by [SageTabShell] around the tabs. */
+internal val LocalShellActiveTabKey = compositionLocalOf<String> {
+    error("No active tab: this content is not in a SageTabShell")
 }
 
 /** The scroll state of the shell's top bar, for content that is being left to keep its hands off. */

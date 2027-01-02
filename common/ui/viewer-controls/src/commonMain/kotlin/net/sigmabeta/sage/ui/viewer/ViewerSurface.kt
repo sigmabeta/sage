@@ -16,16 +16,15 @@ import androidx.compose.ui.input.key.type
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.ui.keyboardfocus.pedalKey
-import net.sigmabeta.sage.ui.navscaffold.underShellBars
+import net.sigmabeta.sage.ui.navscaffold.clearOfSystemBars
 import net.sigmabeta.sage.ui.pagestrip.turnDirection
 
 /**
  * The viewer's black, full-size background, with its keys. Put a [ViewerPageStrip], a
  * [ViewerDocumentStrip] or a [ViewerError] in it, and anything the app draws over them.
  *
- * In a shell with bars, the black and the strips cover the whole window, and the bars slide over them: a Page
- * never moves or changes size as they come and go. Everything else in [content] stays clear of the bars. To put
- * something of the app's own under them, such as a stand-in for a strip, use `Modifier.underShellBars()`.
+ * [content] has what the bars leave free, the shell's and the system's. Its edges follow them as they slide in and
+ * out, and with no bars it has the whole window. The strips resize their Pages along with it.
  *
  * A strip's decoder must supply its own paper. SAGE's PDF decoders leave the paper of a typeset Page
  * transparent, so without it black ink is drawn on this black: wrap them with `PagePaperDecoder` or
@@ -44,11 +43,11 @@ fun ViewerSurface(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .viewerKeys(actionSink),
-    ) {
-        Box(Modifier.underShellBars().fillMaxSize().background(Color.Black))
-        content()
-    }
+            .viewerKeys(actionSink)
+            .background(Color.Black)
+            .clearOfSystemBars(),
+        content = content,
+    )
 }
 
 private fun Modifier.viewerKeys(actionSink: ActionSink) = this

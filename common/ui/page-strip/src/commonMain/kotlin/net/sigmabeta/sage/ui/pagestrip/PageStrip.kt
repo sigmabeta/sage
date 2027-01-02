@@ -26,8 +26,9 @@ import net.sigmabeta.sage.pdf.DocumentRegionDecoder
  *   mouse wheel that stays on the Page.
  * - Each Page is a semantics node with [pageDescription] as its content description, and its bounds
  *   follow the pan and zoom, so a test can tell which Pages are fully visible.
- * - When the strip's size changes, it moves where [resize] says, drawn in the frame the new size is
- *   laid out in, so an animated resize moves it smoothly. The Focused page stays.
+ * - When the strip's size changes, its Pages are resized with it in that same frame, so the strip can
+ *   follow bars that slide in and out. The Focused page stays, and back at its old size the strip is
+ *   where it was. Turns, flings and gestures go on. Nothing is decoded until the size is still.
  * - Its scroll semantics pan like a drag, or while paging Turn one Page in the sign of the scroll.
  *
  * The pixels come from [decoder], decoded tile by tile at the resolution the zoom needs over a
