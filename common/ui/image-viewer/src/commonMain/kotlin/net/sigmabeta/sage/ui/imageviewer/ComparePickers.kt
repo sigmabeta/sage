@@ -193,6 +193,8 @@ private fun PickerButton(
     CompareTooltip(
         text = controlTooltip(picker.description, keyName(picker.key)),
         modifier = Modifier.width(width),
+        // The menu has the focus then, and the option its ring.
+        isHidden = isOpen,
     ) {
         Box(
             modifier = Modifier
@@ -205,6 +207,7 @@ private fun PickerButton(
                     color = colors.secondary,
                     corner = PICKER_CORNER - FOCUS_RING_INSET,
                     insetY = FOCUS_RING_INSET + PICKER_FACE_INSET,
+                    isHidden = isOpen,
                 )
                 .clip(PICKER_SHAPE)
                 .clickable(

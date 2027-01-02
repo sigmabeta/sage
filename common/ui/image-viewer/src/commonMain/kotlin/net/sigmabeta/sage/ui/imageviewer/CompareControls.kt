@@ -303,7 +303,7 @@ private fun ChangeToggle(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .focusRing(colors.secondary, corner = 16.dp, insetX = 8.dp, insetY = 8.dp)
+                .roundFocusRing()
                 .size(48.dp)
                 .clip(CircleShape)
                 .toggleable(
@@ -324,6 +324,11 @@ private fun ChangeToggle(
         }
     }
 }
+
+/** The ring of a 48 dp button, just inside its 40 dp circle. */
+@Composable
+private fun Modifier.roundFocusRing(): Modifier =
+    focusRing(MaterialTheme.colorScheme.secondary, corner = 16.dp, insetX = 8.dp, insetY = 8.dp)
 
 @Composable
 private fun MoveLine(state: ImageCompareState, text: ImageCompareText, modifier: Modifier = Modifier) {
@@ -353,7 +358,12 @@ private fun NavButton(isPrevious: Boolean, text: ImageCompareText, enabled: Bool
         disabledContentColor = colors.onSurface.copy(alpha = DISABLED_ALPHA),
     )
     CompareTooltip(controlTooltip(name, null)) {
-        IconButton(onClick = onClick, enabled = enabled, colors = buttonColors, modifier = Modifier.size(48.dp)) {
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            colors = buttonColors,
+            modifier = Modifier.roundFocusRing().size(48.dp),
+        ) {
             Icon(icon.vector(), contentDescription = name)
         }
     }

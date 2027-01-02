@@ -230,6 +230,8 @@ class ImageComparePixelTest {
             Triple("Zoom", ui.onNodeWithContentDescription("Zoom"), colors.secondary),
             Triple("Page", picker("Page"), colors.secondary),
             Triple("Size", picker("Size"), colors.secondary),
+            Triple("Previous", ui.onNodeWithContentDescription("Previous"), colors.secondary),
+            Triple("Next", ui.onNodeWithContentDescription("Next"), colors.secondary),
             Triple("Before", ui.onNode(hasText("Before").and(hasClickAction())), colors.secondary),
             Triple("Both", ui.onNode(hasText("Both").and(hasClickAction())), colors.secondary),
             Triple("After", ui.onNode(hasText("After").and(hasClickAction())), colors.onPrimary),
@@ -271,23 +273,38 @@ class ImageComparePixelTest {
     }
 
     @Test
-    fun `previous, next and back show focus`() = runCompareTest {
+    fun `back shows focus`() = runCompareTest {
         resize(411, 768)
         open()
         awaitShown()
         settle()
-        for (name in listOf("Previous", "Next", "Back")) {
-            val node = ui.onNodeWithContentDescription(name)
-            stage.requestFocus()
-            settle()
-            val bounds = node.rootBounds()
-            val before = mainPixels()
-            node.requestFocus()
-            settle()
-            node.assertIsFocused()
-            val changed = mainPixels().changedInside(before, bounds)
-            assertTrue(changed > 20, "$name shows only $changed changed pixels when focused")
-        }
+        val node = ui.onNodeWithContentDescription("Back")
+        stage.requestFocus()
+        settle()
+        val bounds = node.rootBounds()
+        val before = mainPixels()
+        node.requestFocus()
+        settle()
+        node.assertIsFocused()
+        val changed = mainPixels().changedInside(before, bounds)
+        assertTrue(changed > 20, "back shows only $changed changed pixels when focused")
+    }
+
+    @Test
+    fun `a picker draws no focus ring while its menu is open`() = runCompareTest {
+        resize(411, 768)
+        setLabelsAndPickers()
+        open()
+        awaitShown()
+        settle()
+        val bounds = picker("Page").rootBounds()
+        val before = mainPixels()
+        fun ring() = mainPixels().addedNear(before, colors.secondary, bounds)
+        openPickerByKey("Page")
+        assertEquals(0, ring(), "with the menu open")
+        keyboard.press(Key.Escape)
+        picker("Page").assertIsFocused()
+        assertTrue(ring() > 60, "the ring is back, was ${ring()} pixels")
     }
 
     @Test

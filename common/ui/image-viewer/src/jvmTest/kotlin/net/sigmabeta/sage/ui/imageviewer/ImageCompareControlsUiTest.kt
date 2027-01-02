@@ -418,6 +418,34 @@ class ImageCompareControlsUiTest {
     }
 
     @Test
+    fun `a picker shows no tooltip while its menu is open`() = runCompareTest {
+        pickers = persistentListOf(sizePicker())
+        open()
+        awaitShown()
+        picker("Size").requestFocus()
+        settle()
+        ui.onNodeWithText("Size (D)").assertExists()
+        keyboard.press(Key.Enter)
+        menu().assertExists()
+        ui.onNodeWithText("Size (D)").assertDoesNotExist()
+        keyboard.press(Key.Escape)
+        picker("Size").assertIsFocused()
+    }
+
+    @Test
+    fun `a hovered picker's tooltip goes when its menu opens`() = runCompareTest {
+        pickers = persistentListOf(sizePicker())
+        open()
+        awaitShown()
+        picker("Size").performMouseInput { moveTo(center) }
+        settle()
+        ui.onNodeWithText("Size (D)").assertExists()
+        openPickerByPointer("Size")
+        menu().assertExists()
+        ui.onNodeWithText("Size (D)").assertDoesNotExist()
+    }
+
+    @Test
     fun `the top bar's own action stays in the focus order`() = runCompareTest {
         topBarActions = { TextButton(onClick = {}) { Text("Own") } }
         open()

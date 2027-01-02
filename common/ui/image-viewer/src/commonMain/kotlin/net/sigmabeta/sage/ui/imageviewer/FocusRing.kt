@@ -22,19 +22,20 @@ internal val FOCUS_RING_WIDTH = 3.dp
 /** How far a focused control's ring sits inside its bounds. */
 internal val FOCUS_RING_INSET = 4.dp
 
-/** Draws a focus ring inside the control when its node has the keyboard focus. */
+/** Draws a focus ring inside the control when its node has the keyboard focus, unless it [isHidden]. */
 @Composable
 internal fun Modifier.focusRing(
     color: Color,
     corner: Dp,
     insetX: Dp = FOCUS_RING_INSET,
     insetY: Dp = FOCUS_RING_INSET,
+    isHidden: Boolean = false,
 ): Modifier {
     var isFocused by remember { mutableStateOf(false) }
     return onFocusChanged { isFocused = it.isFocused }
         .drawWithContent {
             drawContent()
-            if (isFocused) {
+            if (isFocused && !isHidden) {
                 val left = insetX.toPx()
                 val top = insetY.toPx()
                 val width = size.width - left * 2f
