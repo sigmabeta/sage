@@ -129,6 +129,10 @@ When an agent presents screenshot changes to the user, it presents the montages
 - Run it from the app root before recording or committing goldens. The baseline is `HEAD`, so
   committed changes rank as unchanged, and without `--keep` (including with `--no-record`) the run
   discards every uncommitted golden, even ones that predate it.
+- Add `--changes <dir>` to also collect every changed, added and removed screenshot as untouched
+  before/after images plus a `manifest.json` for another tool to present; it defaults to the
+  `cleanRecordPaparazziDebug` task so goldens of deleted tests are reported as removed. See
+  [`scripts/paparazzi-diff.md`](../scripts/paparazzi-diff.md).
 - Set `--top` above the number of goldens so every diverged screenshot gets a montage; the default
   covers only the worst five.
 - A new golden has no montage and is deleted without `--keep`. Rerun with `--keep` and present the
