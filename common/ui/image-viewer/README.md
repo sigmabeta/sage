@@ -154,7 +154,9 @@ What the app has to do:
 - **Fit** is the whole image with 8 dp around it, at most at twice its size. It is the smallest scale; the largest is 16
   of the display's pixels for one of the image's. Two images of different sizes share their top left corner, and Fit holds
   the larger width and height.
-- **Zoom.** A pinch, Ctrl or Cmd with the wheel, and a trackpad's pinch in a browser zoom around the pointer. The
+- **Zoom.** A pinch, Ctrl or Cmd with the wheel, and a trackpad's pinch in a browser zoom around the pointer. In
+  Chromium and Firefox they never zoom the page, because the view consumes them. Safari's trackpad pinch isn't handled:
+  Safari sends it as events of its own, which Compose doesn't pass on. The
   button goes to the first change, then from top to bottom through the others, and back to Fit. It starts over once
   the reader has panned or zoomed.
 - **Scale and place are kept** as long as the key and the images' sizes in dp are the same: through a flip, both, the
@@ -162,7 +164,7 @@ What the app has to do:
 - **Enlarged pixels** are blended, and squares from 6 of the display's pixels for one of the image's. The image with
   fewer pixels for each dp decides for both, so that a difference in drawing never looks like a change.
 - **Dragging** pans a zoomed image and never leaves it. At Fit, a swipe goes to the next comparison, as in `ImageViewer`.
-  A second finger cancels a tap and a swipe.
+  A second finger cancels a tap and a swipe, and so does the system or the browser when it takes the gesture for its own.
 - **Highlight** frames each changed area, 4 dp outside it at any scale, and dims the rest of the image.
 - **Loading.** Both images of the current comparison and of its neighbours, held as `ImageViewer` holds them. One that
   is still loading is a placeholder, never a smaller copy, whose blur could pass for a change. One that failed has its
@@ -171,6 +173,8 @@ What the app has to do:
   high, or 92 dp in a window from 840 dp wide. In one less than 480 dp high and at least 600 dp wide they are at the end
   side, 360 dp wide. They grow with the text, and the image gives up the room.
 - **Focus.** The image has it unless Tab moved it: a control that was clicked gives it back, so that the next Space flips.
+  On a page opened from a link, a browser sends no keys until its own focus is on the app's canvas. The first click or tap
+  puts it there, or the app does when it starts.
 - **Accessibility.** The image is one node with the description of what is shown, a click that flips, and actions for the
   next and the previous comparison. A live region of its own says "Before" or "After" after a flip, and the
   `announcement` after a move.
@@ -181,7 +185,7 @@ What the app has to do:
 | B | both, and back |
 | Left, Right | the previous and the next comparison |
 | H, Z | the highlight; the next change |
-| +, −, 0 | zoom in, zoom out, Fit |
+| +, −, 0 | zoom in, zoom out, Fit. Plus and minus are the characters typed, wherever the keyboard has them |
 | Up, Down, Page Up, Page Down, Home, End, Shift with an arrow | pan |
 | Escape, Back | leave, when released |
 | a picker's key, with Shift | its next option, its previous one |
