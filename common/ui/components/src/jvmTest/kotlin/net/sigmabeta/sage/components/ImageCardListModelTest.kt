@@ -25,6 +25,7 @@ class ImageCardListModelTest {
         assertEquals(emptyList(), model.labels)
         assertNull(model.pictureWidthDp)
         assertEquals(false, model.onPanel)
+        assertNull(model.pictureCrop)
     }
 
     @Test
@@ -51,5 +52,9 @@ class ImageCardListModelTest {
         assertEquals(LabelTone.entries.toSet(), labels.map { it.tone }.toSet())
         assertEquals(48f, model.pictureWidthDp)
         assertEquals(true, model.onPanel)
+        assertNull(model.pictureCrop)
+
+        val crop = ImageCrop(0.1f, 0.2f, 0.5f, 0.25f)
+        assertEquals(crop, model.copy(pictureCrop = crop).pictureCrop)
     }
 }
