@@ -20,7 +20,7 @@ internal actual fun HoldMenuEscape(isOpen: Boolean, onEscape: () -> Unit) {
                 if (key == "Escape") {
                     event.preventDefault()
                     event.stopImmediatePropagation()
-                    currentOnEscape()
+                    if (raw.repeat != true) currentOnEscape()
                 }
             }
             window.addEventListener("keydown", listener, true)

@@ -78,10 +78,7 @@ class ImageCompareFlipUiTest {
     @Test
     fun `holding space flips once`() = runCompareTest {
         open()
-        stage.performKeyInput { keyDown(Key.Spacebar) }
-        stage.performKeyInput { advanceEventTime(2_000) }
-        stage.performKeyInput { keyUp(Key.Spacebar) }
-        settle()
+        keyboard.hold(Key.Spacebar)
         assertEquals(listOf(CompareShow.BEFORE), shows())
     }
 

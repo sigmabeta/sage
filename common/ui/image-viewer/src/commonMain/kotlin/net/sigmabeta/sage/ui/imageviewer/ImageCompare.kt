@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -58,13 +59,12 @@ private val MIN_STAGE_HEIGHT = 80.dp
  *   changed area to the next, and another frames them all.
  * - A swipe, the buttons, and Left and Right go to the next comparison. It loads both images of those next to the
  *   current one ahead.
- * - The controls flip, highlight, zoom and open [pickers]. A picker's menu opens upward, scrolls to the chosen
- *   option, moves its focused option with Up, Down, Home and End, chooses with Enter or Space, and closes when it can
- *   no longer be used or on Escape or Back without leaving. A key that opens, chooses for or closes a menu is spent
- *   until it is released, so holding it neither reopens the menu nor leaves. Hover and keyboard focus show each
- *   control's name and key in a plain tooltip; keyboard focus draws a 3 dp ring inside every control, in `onPrimary`
- *   on a chosen flip part and `secondary` elsewhere, and controls other than the flip parts keep Material's hover and
- *   press feedback.
+ * - The controls flip, highlight, zoom and open [pickers]. A picker's menu opens upward, scrolls to the chosen option,
+ *   moves its focused option with Up, Down, Home and End, chooses with Enter or Space, and closes when it can no
+ *   longer be used or on Escape or Back without leaving. Each press of those keys acts once, so that holding one
+ *   neither opens the menu again nor leaves. Hover and keyboard focus show each control's name and key in a plain
+ *   tooltip; keyboard focus draws a 3 dp ring inside every control, in `onPrimary` on a chosen flip part and
+ *   `secondary` elsewhere, and controls other than the flip parts keep Material's hover and press feedback.
  * - SAGE's top bar with [title] and [topBarActions] and the controls always show, and never cover the image.
  * - The top bar's Back, the Back and Escape keys, and leaving [fullscreen] by any means but the app's own are sent
  *   as [SageAction.DeviceBack], except that an open menu takes the leave first and closes only itself. In a browser,
@@ -96,7 +96,8 @@ fun ImageCompare(
     topBarActions: @Composable RowScope.() -> Unit = {},
 ) {
     DriveState(state, items, actionSink)
-    val menuState = remember { CompareMenuState() }
+    val repeats = LocalKeyRepeats.current ?: rememberKeyRepeats()
+    val menuState = remember(repeats) { CompareMenuState(repeats) }
     HoldFullscreen(fullscreen, asksAtOnce = true, actionSink, menuState::dismissIfOpen)
 
     val focus = remember { FocusRequester() }
@@ -212,9 +213,7 @@ private fun Modifier.compareKeys(
     keys.actionSink = actionSink
     keys.onClose = onClose
     keys.menu = menu
-    val isWindowFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(keys, isWindowFocused) { keys.forgetHeld() }
-    return onKeyEvent(keys::onKey)
+    return onPreviewKeyEvent(keys::onPreviewKey).onKeyEvent(keys::onKey)
 }
 
 /**

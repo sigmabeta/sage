@@ -88,7 +88,7 @@ internal fun PickerRow(
     enabled: Boolean,
     controlsTop: Int?,
     focusRequesters: Map<String, FocusRequester>,
-    spent: SpentKeys,
+    repeats: KeyRepeats,
     onOpen: (String, Boolean) -> Unit,
     onClose: () -> Unit,
     onChoose: (ComparePicker, ComparePickerOption) -> Unit,
@@ -108,7 +108,7 @@ internal fun PickerRow(
                         controlsTop = controlsTop,
                         width = natural[index],
                         focusRequester = focusRequesters.getValue(picker.id),
-                        spent = spent,
+                        repeats = repeats,
                         onOpen = { byKeyboard -> onOpen(picker.id, byKeyboard) },
                         onClose = onClose,
                         onChoose = { option -> onChoose(picker, option) },
@@ -125,7 +125,7 @@ internal fun PickerRow(
                         controlsTop = controlsTop,
                         width = natural[index].coerceAtMost(available),
                         focusRequester = focusRequesters.getValue(picker.id),
-                        spent = spent,
+                        repeats = repeats,
                         onOpen = { byKeyboard -> onOpen(picker.id, byKeyboard) },
                         onClose = onClose,
                         onChoose = { option -> onChoose(picker, option) },
@@ -183,7 +183,7 @@ private fun PickerButton(
     controlsTop: Int?,
     width: Dp,
     focusRequester: FocusRequester,
-    spent: SpentKeys,
+    repeats: KeyRepeats,
     onOpen: (Boolean) -> Unit,
     onClose: () -> Unit,
     onChoose: (ComparePickerOption) -> Unit,
@@ -200,7 +200,7 @@ private fun PickerButton(
                 .heightIn(min = 48.dp)
                 .onGloballyPositioned { pickerTop = it.boundsInWindow().top.roundToInt() }
                 .focusRequester(focusRequester)
-                .onPreviewKeyEvent { event -> handlePickerKey(event, enabled, isOpen, spent, onOpen) }
+                .onPreviewKeyEvent { event -> handlePickerKey(event, enabled, isOpen, repeats, onOpen) }
                 .focusRing(
                     color = colors.secondary,
                     corner = PICKER_CORNER - FOCUS_RING_INSET,
@@ -217,7 +217,7 @@ private fun PickerButton(
         ) {
             PickerFace(picker, isOpen, enabled)
             if (isOpen) {
-                PickerMenu(picker, controlsTop, pickerTop, spent, onClose, onChoose)
+                PickerMenu(picker, controlsTop, pickerTop, repeats, onClose, onChoose)
             }
         }
     }
@@ -227,24 +227,13 @@ private fun handlePickerKey(
     event: KeyEvent,
     enabled: Boolean,
     isOpen: Boolean,
-    spent: SpentKeys,
+    repeats: KeyRepeats,
     onOpen: (Boolean) -> Unit,
 ): Boolean {
-    val isDown = event.type == KeyEventType.KeyDown
     val isOpenKey = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Spacebar
-    return when {
-        spent.swallow(event.key, isDown) -> true
-
-        !enabled || !isOpenKey -> false
-
-        else -> {
-            if (isDown && !isOpen) {
-                spent.spend(event.key)
-                onOpen(true)
-            }
-            true
-        }
-    }
+    val isTaken = enabled && isOpenKey
+    if (isTaken && !isOpen && repeats.isPress(event)) onOpen(true)
+    return isTaken
 }
 
 @Composable
@@ -284,7 +273,7 @@ private fun PickerMenu(
     picker: ComparePicker,
     controlsTop: Int?,
     pickerTop: Int?,
-    spent: SpentKeys,
+    repeats: KeyRepeats,
     onClose: () -> Unit,
     onChoose: (ComparePickerOption) -> Unit,
 ) {
@@ -324,7 +313,7 @@ private fun PickerMenu(
         focusRequesters = focusRequesters,
         bringIntoViews = bringIntoViews,
         initialIndex = initialIndex,
-        spent = spent,
+        repeats = repeats,
         onChosenY = { chosenY = it },
         onClose = onClose,
         onChoose = onChoose,
@@ -340,7 +329,7 @@ private fun PickerMenuSurface(
     focusRequesters: List<FocusRequester>,
     bringIntoViews: List<BringIntoViewRequester>,
     initialIndex: Int,
-    spent: SpentKeys,
+    repeats: KeyRepeats,
     onChosenY: (Float) -> Unit,
     onClose: () -> Unit,
     onChoose: (ComparePickerOption) -> Unit,
@@ -371,7 +360,7 @@ private fun PickerMenuSurface(
                 .onPreviewKeyEvent { event ->
                     handleMenuKey(
                         event = event,
-                        spent = spent,
+                        repeats = repeats,
                         focusedIndex = focused.value,
                         optionCount = picker.options.size,
                         focused = picker.options.getOrNull(focused.value),
@@ -448,7 +437,7 @@ private val MENU_MOVE_KEYS = setOf(
 @Suppress("LongParameterList")
 private fun handleMenuKey(
     event: KeyEvent,
-    spent: SpentKeys,
+    repeats: KeyRepeats,
     focusedIndex: Int,
     optionCount: Int,
     focused: ComparePickerOption?,
@@ -457,11 +446,10 @@ private fun handleMenuKey(
     onClose: () -> Unit,
 ): Boolean {
     val isDown = event.type == KeyEventType.KeyDown
+    val isPress = repeats.isPress(event)
     val isChoose = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Spacebar
     val isBack = event.key == Key.Escape || event.key == Key.Back
     return when {
-        spent.swallow(event.key, isDown) -> true
-
         event.key in MENU_MOVE_KEYS -> {
             if (isDown && optionCount > 0) {
                 val target = when (event.key) {
@@ -477,18 +465,12 @@ private fun handleMenuKey(
         }
 
         isChoose -> {
-            if (isDown && focused != null) {
-                spent.spend(event.key)
-                onChoose(focused)
-            }
+            if (isPress && focused != null) onChoose(focused)
             true
         }
 
         isBack -> {
-            if (isDown) {
-                spent.spend(event.key)
-                onClose()
-            }
+            if (isPress) onClose()
             true
         }
 

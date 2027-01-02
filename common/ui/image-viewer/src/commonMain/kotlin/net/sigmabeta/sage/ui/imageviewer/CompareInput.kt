@@ -206,32 +206,25 @@ internal class CompareKeys(private val state: ImageCompareState) {
     var onClose: () -> Unit = {}
     var menu: CompareMenuState = CompareMenuState()
 
-    private val onRelease = ActOnRelease()
-
-    /** The key that is down. Its repeats would make the image flicker. */
-    private var held: Key? = null
+    /** Leaving comes before what is inside: a focused control's tooltip would take the first Escape to hide. */
+    fun onPreviewKey(event: KeyEvent): Boolean = event.isBack() && onKey(event)
 
     fun onKey(event: KeyEvent): Boolean {
         val isDown = event.type == KeyEventType.KeyDown
-        val isBack = event.key == Key.Escape || event.key == Key.Back
+        val isRepeat = isDown && menu.repeats.isRepeat(event)
         return when {
-            menu.spent.swallow(event.key, isDown) -> true
-
-            isBack && menu.isOpen -> {
-                if (isDown) {
-                    menu.spent.spend(event.key)
-                    menu.dismiss()
-                }
+            event.isBack() && menu.isOpen -> {
+                if (isDown && !isRepeat) menu.dismiss()
                 true
             }
 
-            else -> onOtherKey(event, isDown)
+            else -> onOtherKey(event, isDown, isRepeat)
         }
     }
 
-    private fun onOtherKey(event: KeyEvent, isDown: Boolean): Boolean {
-        val isRepeat = isDown && held == event.key
-        held = event.key.takeIf { isDown }
+    private fun KeyEvent.isBack(): Boolean = key == Key.Escape || key == Key.Back
+
+    private fun onOtherKey(event: KeyEvent, isDown: Boolean, isRepeat: Boolean): Boolean {
         val meaning = compareKeyMeaning(
             key = event.key,
             isShiftPressed = event.isShiftPressed,
@@ -241,20 +234,13 @@ internal class CompareKeys(private val state: ImageCompareState) {
         return when {
             event.isLeftAlone() -> false
             meaning == null -> onAppKey(event, isRepeat)
-            meaning is CompareKeyMeaning.AsInViewer -> onViewerKey(event, meaning.meaning)
+            meaning is CompareKeyMeaning.AsInViewer -> onViewerKey(event, meaning.meaning, isRepeat)
             isDown -> onKeyDown(meaning, isRepeat)
             else -> true
         }
     }
 
-    /**
-     * The window lost the focus, and with it the release of whatever key is down. A key a menu has spent stays
-     * spent: closing a popup can take the window's focus with it.
-     */
-    fun forgetHeld() {
-        held = null
-    }
-
+    /** Repeats would make the image flicker, so that they only zoom. */
     private fun onKeyDown(meaning: CompareKeyMeaning, isRepeat: Boolean): Boolean {
         when {
             meaning is CompareKeyMeaning.ZoomBy -> state.zoomInSteps(meaning.factor)
@@ -268,9 +254,10 @@ internal class CompareKeys(private val state: ImageCompareState) {
         return true
     }
 
-    private fun onViewerKey(event: KeyEvent, meaning: KeyMeaning): Boolean {
+    /** A repeat never begins to leave: its press may have closed a menu. */
+    private fun onViewerKey(event: KeyEvent, meaning: KeyMeaning, isRepeat: Boolean): Boolean {
         when {
-            meaning is KeyMeaning.Close -> onRelease.onKey(event, meaning, onClose)
+            meaning is KeyMeaning.Close -> if (!isRepeat) menu.leave.onKey(event, meaning, onClose)
             event.type != KeyEventType.KeyDown -> Unit
             meaning is KeyMeaning.Scroll -> scroll(meaning)
             meaning is KeyMeaning.Move -> if (meaning.step > 0) state.goForward() else state.goBack()

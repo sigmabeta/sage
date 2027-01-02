@@ -88,6 +88,10 @@ internal class ActOnRelease {
         pressed = meaning.takeIf { event.type == KeyEventType.KeyDown }
         if (isReleased) act()
     }
+
+    fun forget() {
+        pressed = null
+    }
 }
 
 /** Whether a key is the browser's or the system's, or Escape where the app listens for it. */

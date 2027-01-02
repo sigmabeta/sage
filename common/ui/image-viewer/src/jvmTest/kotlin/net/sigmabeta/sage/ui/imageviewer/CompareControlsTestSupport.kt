@@ -10,9 +10,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
-import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.IntSize
 import kotlinx.collections.immutable.persistentListOf
@@ -67,35 +65,15 @@ internal fun CompareScene.openPickerByPointer(description: String) {
 
 internal fun CompareScene.openPickerByKey(description: String, key: Key = Key.Enter) {
     picker(description).requestFocus()
-    picker(description).performKeyInput { keyDown(key) }
-    settle()
+    keyboard.press(key)
     menu().assertExists()
-    // The release reaches the option that got the focus, as it does in a real window.
-    menu().performKeyInput {
-        keyDown(key)
-        keyUp(key)
-    }
-    picker(description).performKeyInput { keyUp(key) }
-    settle()
 }
 
 internal fun CompareScene.menu(): SemanticsNodeInteraction = ui.onNodeWithTag(MENU_TAG)
 
 internal fun CompareScene.pressInMenu(key: Key) {
-    if (key != Key.Escape && key != Key.Back) {
-        menu().performKeyInput { pressKey(key) }
-        settle()
-        return
-    }
-    // The popup closes on the press; its repeats and release then reach the window, as they do in a real one.
-    menu().performKeyInput { keyDown(key) }
-    settle()
-    stage.performKeyInput {
-        keyDown(key)
-        advanceEventTime(800)
-        keyUp(key)
-    }
-    settle()
+    menu().assertExists()
+    keyboard.press(key)
 }
 
 internal fun SemanticsNodeInteraction.rootBounds(): Rect = fetchSemanticsNode().boundsInRoot

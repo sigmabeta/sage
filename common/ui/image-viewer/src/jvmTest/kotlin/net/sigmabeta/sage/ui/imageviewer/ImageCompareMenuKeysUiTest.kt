@@ -9,9 +9,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
-import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.IntSize
 import kotlinx.collections.immutable.persistentListOf
@@ -20,117 +18,241 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Keys held while a picker's menu closes stay spent until they are released. */
+/** The keys in a picker's menu. Every press acts once, wherever its repeats and its release end up. */
 class ImageCompareMenuKeysUiTest {
-    /** Presses [key] on the menu, which closes it, then sends its repeats and release to the window. */
-    private fun CompareScene.holdKeyThroughClosing(key: Key) {
-        menu().performKeyInput { keyDown(key) }
-        settle()
-        menu().assertDoesNotExist()
-        picker("Page").performKeyInput {
-            keyDown(key)
-            advanceEventTime(800)
-            keyUp(key)
-        }
-        settle()
-    }
+    private val chooseKeys = listOf(Key.Enter, Key.Spacebar)
+    private val closeKeys = listOf(Key.Escape, Key.Back)
 
-    @Test
-    fun `holding Escape or Back through closing a menu does not leave, and a later press leaves once`() =
-        runCompareTest {
-            pickers = persistentListOf(pagePicker())
-            open()
-            awaitShown()
-            for (key in listOf(Key.Escape, Key.Back)) {
-                actions.clear()
-                openPickerByPointer("Page")
-                menu().assertExists()
-                holdKeyThroughClosing(key)
-                assertEquals(emptyList(), sent<SageAction.DeviceBack>(), "held $key must not leave")
-                picker("Page").performKeyInput { pressKey(key) }
-                settle()
-                assertEquals(1, sent<SageAction.DeviceBack>().size, "a later $key leaves once")
-            }
-        }
-
-    @Test
-    fun `losing the window focus while Escape is held keeps it spent until release`() = runCompareTest {
+    private fun CompareScene.openWithPicker() {
         pickers = persistentListOf(pagePicker())
         open()
         awaitShown()
-        openPickerByPointer("Page")
-        menu().performKeyInput { keyDown(Key.Escape) }
-        settle()
-        menu().assertDoesNotExist()
+        actions.clear()
+    }
+
+    private fun CompareScene.chosen() = sent<ImageCompareAction.PickerSelected>().map { it.optionId }
+
+    private fun CompareScene.leaves() = sent<SageAction.DeviceBack>().size
+
+    /** As when another window takes the focus: the release of whatever is down never comes. */
+    private fun CompareScene.loseWindowFocus() {
         isWindowFocused = false
         settle()
         isWindowFocused = true
         settle()
-        picker("Page").performKeyInput {
-            keyDown(Key.Escape)
-            advanceEventTime(800)
-            keyUp(Key.Escape)
+    }
+
+    @Test
+    fun `a key opens, an arrow moves and the same key chooses, however quick the presses`() = runCompareTest {
+        openWithPicker()
+        for (key in chooseKeys) {
+            for (isQuick in listOf(false, true)) {
+                actions.clear()
+                picker("Page").requestFocus()
+                keyboard.press(key, isQuick)
+                menu().assertExists()
+                keyboard.press(Key.DirectionDown, isQuick)
+                keyboard.press(key, isQuick)
+                menu().assertDoesNotExist()
+                assertEquals(listOf("profile"), chosen(), "$key, quick: $isQuick")
+            }
         }
-        settle()
-        assertEquals(emptyList(), sent<SageAction.DeviceBack>())
-        picker("Page").performKeyInput { pressKey(Key.Escape) }
-        settle()
-        assertEquals(1, sent<SageAction.DeviceBack>().size)
-    }
-
-    private fun CompareScene.openWithHeldEnter() {
-        picker("Page").requestFocus()
-        picker("Page").performKeyInput { keyDown(Key.Enter) }
-        settle()
-        menu().assertExists()
-    }
-
-    private fun CompareScene.releaseHeldEnter() {
-        picker("Page").performKeyInput { advanceEventTime(800) }
-        settle()
-    }
-
-    private fun CompareScene.finishHeldEnter() {
-        picker("Page").performKeyInput { keyUp(Key.Enter) }
-        settle()
     }
 
     @Test
-    fun `a menu closed by a choice while Enter is held stays closed until Enter is released`() = runCompareTest {
-        pickers = persistentListOf(pagePicker())
-        open()
-        awaitShown()
-        openWithHeldEnter()
-        ui.onNodeWithText("Profile page").performMouseInput { click() }
-        settle()
-        menu().assertDoesNotExist()
-        releaseHeldEnter()
-        menu().assertDoesNotExist()
-        picker("Page").assertIsFocused()
-        finishHeldEnter()
-        picker("Page").performKeyInput { pressKey(Key.Enter) }
-        settle()
-        menu().assertExists()
-    }
-
-    @Test
-    fun `a menu closed by a click outside while Enter is held stays closed until Enter is released`() =
-        runCompareTest {
-            pickers = persistentListOf(pagePicker())
-            open()
-            awaitShown()
-            openWithHeldEnter()
-            menu().performMouseInput { click(Offset(300f, 100f)) }
-            settle()
-            menu().assertDoesNotExist()
-            releaseHeldEnter()
+    fun `a key opens the menu again right after Escape closed it`() = runCompareTest {
+        openWithPicker()
+        for (key in chooseKeys) {
+            picker("Page").requestFocus()
+            keyboard.press(key)
+            menu().assertExists()
+            keyboard.press(Key.Escape)
             menu().assertDoesNotExist()
             picker("Page").assertIsFocused()
-            finishHeldEnter()
-            picker("Page").performKeyInput { pressKey(Key.Enter) }
-            settle()
+            keyboard.press(key)
+            menu().assertExists()
+            keyboard.press(Key.Escape)
+            menu().assertDoesNotExist()
+        }
+        assertEquals(0, leaves())
+    }
+
+    @Test
+    fun `the key that chose opens the picker's menu again with its next press`() = runCompareTest {
+        openWithPicker()
+        for (key in chooseKeys) {
+            actions.clear()
+            openPickerByKey("Page", key)
+            keyboard.press(Key.DirectionDown)
+            keyboard.press(key)
+            assertEquals(listOf("profile"), chosen())
+            picker("Page").assertIsFocused()
+            keyboard.press(key)
+            menu().assertExists()
+            keyboard.press(Key.Escape)
+        }
+    }
+
+    @Test
+    fun `after a menu opened by the mouse, the key that chose acts on the image with its next press`() =
+        runCompareTest {
+            openWithPicker()
+            openPickerByPointer("Page")
+            keyboard.press(Key.DirectionDown)
+            keyboard.press(Key.Spacebar)
+            assertEquals(listOf("profile"), chosen())
+            stage.assertIsFocused()
+            assertEquals(CompareShow.AFTER, state.shown)
+            keyboard.press(Key.Spacebar)
+            assertEquals(CompareShow.BEFORE, state.shown)
+
+            openPickerByPointer("Page")
+            keyboard.press(Key.DirectionDown)
+            keyboard.press(Key.Enter)
+            assertEquals(listOf("profile", "profile"), chosen())
+            picker("Page").requestFocus()
+            keyboard.press(Key.Enter)
             menu().assertExists()
         }
+
+    @Test
+    fun `holding the key that opens leaves the menu open and chooses nothing`() = runCompareTest {
+        openWithPicker()
+        for (key in chooseKeys) {
+            actions.clear()
+            picker("Page").requestFocus()
+            keyboard.hold(key)
+            menu().assertExists()
+            assertEquals(emptyList(), chosen(), "held $key")
+            keyboard.press(Key.DirectionDown)
+            keyboard.press(key)
+            assertEquals(listOf("profile"), chosen(), "the next $key")
+            menu().assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `holding the key that chooses does it once, and neither opens the menu again nor flips`() = runCompareTest {
+        openWithPicker()
+        for (key in chooseKeys) {
+            for (isByPointer in listOf(false, true)) {
+                actions.clear()
+                if (isByPointer) openPickerByPointer("Page") else openPickerByKey("Page", key)
+                keyboard.press(Key.DirectionDown)
+                keyboard.hold(key)
+                menu().assertDoesNotExist()
+                assertEquals(listOf("profile"), chosen(), "held $key")
+                assertEquals(CompareShow.AFTER, state.shown, "held $key")
+                if (isByPointer) picker("Page").requestFocus()
+                keyboard.press(key)
+                menu().assertExists()
+                keyboard.press(Key.Escape)
+            }
+        }
+    }
+
+    @Test
+    fun `holding the key that closes does not leave, and its next press leaves once`() = runCompareTest {
+        openWithPicker()
+        for (key in closeKeys) {
+            for (isByPointer in listOf(false, true)) {
+                actions.clear()
+                if (isByPointer) openPickerByPointer("Page") else openPickerByKey("Page")
+                keyboard.hold(key)
+                menu().assertDoesNotExist()
+                assertEquals(0, leaves(), "held $key")
+                keyboard.press(key)
+                assertEquals(1, leaves(), "the next $key")
+            }
+        }
+    }
+
+    @Test
+    fun `a press works after the release of the last one was lost to another window`() = runCompareTest {
+        openWithPicker()
+        for (key in chooseKeys) {
+            actions.clear()
+            picker("Page").requestFocus()
+            keyboard.down(key)
+            loseWindowFocus()
+            keyboard.press(Key.DirectionDown)
+            keyboard.down(key)
+            loseWindowFocus()
+            assertEquals(listOf("profile"), chosen(), "after opening with $key")
+            picker("Page").assertIsFocused()
+            keyboard.press(key)
+            menu().assertExists()
+            keyboard.down(Key.Escape)
+            loseWindowFocus()
+            menu().assertDoesNotExist()
+            keyboard.press(Key.Escape)
+            assertEquals(1, leaves(), "after closing with Escape")
+        }
+    }
+
+    @Test
+    fun `repeats that go on after another window had the focus still do nothing`() = runCompareTest {
+        openWithPicker()
+        openPickerByPointer("Page")
+        keyboard.down(Key.Escape)
+        loseWindowFocus()
+        keyboard.repeat(Key.Escape)
+        keyboard.up(Key.Escape)
+        settle()
+        assertEquals(0, leaves())
+        keyboard.press(Key.Escape)
+        assertEquals(1, leaves())
+    }
+
+    @Test
+    fun `a key whose release went to a menu flips again with its next press`() = runCompareTest {
+        openWithPicker()
+        keyboard.down(Key.Spacebar)
+        assertEquals(CompareShow.BEFORE, state.shown)
+        openPickerByPointer("Page")
+        keyboard.up(Key.Spacebar)
+        keyboard.press(Key.Escape)
+        keyboard.press(Key.Spacebar)
+        assertEquals(CompareShow.AFTER, state.shown)
+    }
+
+    @Test
+    fun `closing a menu does not finish an Escape that the image had seen go down`() = runCompareTest {
+        openWithPicker()
+        keyboard.down(Key.Escape)
+        openPickerByPointer("Page")
+        keyboard.up(Key.Escape)
+        keyboard.press(Key.Escape)
+        menu().assertDoesNotExist()
+        assertEquals(0, leaves())
+        keyboard.press(Key.Escape)
+        assertEquals(1, leaves())
+    }
+
+    @Test
+    fun `a menu closed by the mouse while the key that opened it is held stays closed`() = runCompareTest {
+        openWithPicker()
+        val ways = listOf<() -> Unit>(
+            { ui.onNodeWithText("Profile page").performMouseInput { click() } },
+            { menu().performMouseInput { click(Offset(300f, 100f)) } },
+        )
+        for (close in ways) {
+            picker("Page").requestFocus()
+            keyboard.down(Key.Enter)
+            settle()
+            menu().assertExists()
+            close()
+            settle()
+            menu().assertDoesNotExist()
+            keyboard.repeat(Key.Enter)
+            menu().assertDoesNotExist()
+            picker("Page").assertIsFocused()
+            keyboard.up(Key.Enter)
+            keyboard.press(Key.Enter)
+            menu().assertExists()
+            keyboard.press(Key.Escape)
+        }
+    }
 
     @Test
     fun `after a menu closes by a choice or outside, a later Escape leaves exactly once`() = runCompareTest {
@@ -230,89 +352,5 @@ class ImageCompareMenuKeysUiTest {
         pickers = persistentListOf(pagePicker().copy(options = persistentListOf()))
         settle()
         menu().assertDoesNotExist()
-    }
-
-    @Test
-    fun `holding Enter or Space on a picker keeps the menu open until a later press chooses`() = runCompareTest {
-        for (key in listOf(Key.Enter, Key.Spacebar)) {
-            actions.clear()
-            pickers = persistentListOf(pagePicker())
-            open()
-            awaitShown()
-            picker("Page").requestFocus()
-            picker("Page").performKeyInput { keyDown(key) }
-            settle()
-            menu().assertExists()
-            menu().performKeyInput {
-                keyDown(key)
-                advanceEventTime(800)
-                keyUp(key)
-            }
-            settle()
-            picker("Page").performKeyInput { keyUp(key) }
-            settle()
-            menu().assertExists()
-            assertEquals(emptyList(), sent<ImageCompareAction.PickerSelected>(), "held $key chose nothing")
-            ui.onNodeWithText("Profile page").requestFocus()
-            settle()
-            menu().performKeyInput { pressKey(key) }
-            settle()
-            menu().assertDoesNotExist()
-            assertEquals(
-                listOf("profile"),
-                sent<ImageCompareAction.PickerSelected>().map { it.optionId },
-                "a later $key chooses",
-            )
-        }
-    }
-
-    @Test
-    fun `holding Enter while choosing an option does not open the menu again`() = runCompareTest {
-        pickers = persistentListOf(pagePicker())
-        open()
-        awaitShown()
-        openPickerByKey("Page", Key.Enter)
-        ui.onNodeWithText("Profile page").requestFocus()
-        settle()
-        menu().performKeyInput { keyDown(Key.Enter) }
-        settle()
-        menu().assertDoesNotExist()
-        assertEquals(listOf("profile"), sent<ImageCompareAction.PickerSelected>().map { it.optionId })
-        picker("Page").assertIsFocused()
-        picker("Page").performKeyInput {
-            keyDown(Key.Enter)
-            advanceEventTime(800)
-            keyUp(Key.Enter)
-        }
-        settle()
-        menu().assertDoesNotExist()
-        picker("Page").performKeyInput { pressKey(Key.Enter) }
-        settle()
-        menu().assertExists()
-    }
-
-    @Test
-    fun `holding Space while choosing an option does not open the menu again`() = runCompareTest {
-        pickers = persistentListOf(pagePicker())
-        open()
-        awaitShown()
-        openPickerByKey("Page", Key.Enter)
-        ui.onNodeWithText("Profile page").requestFocus()
-        settle()
-        menu().performKeyInput { keyDown(Key.Spacebar) }
-        settle()
-        menu().assertDoesNotExist()
-        assertEquals(listOf("profile"), sent<ImageCompareAction.PickerSelected>().map { it.optionId })
-        picker("Page").assertIsFocused()
-        picker("Page").performKeyInput {
-            keyDown(Key.Spacebar)
-            advanceEventTime(800)
-            keyUp(Key.Spacebar)
-        }
-        settle()
-        menu().assertDoesNotExist()
-        picker("Page").performKeyInput { pressKey(Key.Spacebar) }
-        settle()
-        menu().assertExists()
     }
 }

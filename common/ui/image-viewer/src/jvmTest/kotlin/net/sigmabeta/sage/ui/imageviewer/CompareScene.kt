@@ -115,6 +115,7 @@ internal class CompareScene(val ui: ComposeUiTest) : SageUiTest(ui) {
         serve("blue", solid(BLUE))
     }
     val host = TestFullscreenHost()
+    val keyboard = CompareKeyboard(this)
     val actions = mutableListOf<SageAction>()
     lateinit var state: ImageCompareState
 
@@ -160,6 +161,7 @@ internal class CompareScene(val ui: ComposeUiTest) : SageUiTest(ui) {
             LocalWindowInfo provides window,
             LocalAnimationScale provides animationScale,
             LocalForceFakeImages provides areFake,
+            LocalKeyRepeats provides keyboard.repeats,
         ) {
             MaterialTheme {
                 val width = with(LocalDensity.current) { windowSize.width.toDp() }
