@@ -40,11 +40,23 @@ class ImageSizeRequestTest {
     }
 
     @Test
-    fun `past the largest bucket loads the original`() {
+    fun `without a crop past the largest bucket keeps the largest bucket`() {
+        val measured = CoilSize(2000, 1000)
+
+        assertEquals(
+            ImageSizeRequest.Bucket(GridImageSize.XLarge),
+            imageSizeRequest(measured, crop = null),
+        )
+        assertEquals(CoilSize(784, 784), bucketedRequestSize(measured, crop = null))
+    }
+
+    @Test
+    fun `a crop past the largest bucket loads the original`() {
+        val measured = CoilSize(2000, 1000)
         val crop = ImageCrop(left = 0f, top = 0f, width = 0.5f, height = 0.5f)
 
-        assertEquals(ImageSizeRequest.Original, imageSizeRequest(CoilSize(400, 400), crop))
-        assertEquals(ImageSizeRequest.Original, imageSizeRequest(CoilSize(800, 400), crop = null))
+        assertEquals(ImageSizeRequest.Original, imageSizeRequest(measured, crop))
+        assertEquals(CoilSize.ORIGINAL, bucketedRequestSize(measured, crop))
     }
 
     @Test

@@ -514,6 +514,19 @@ private fun RealStandardImage(
     }
 }
 
+/**
+ * Wraps [painter] for [crop] once, keeping the wrapper across recompositions. A null crop or
+ * painter is returned as it is, without a remember, since the loader's painter is a
+ * [androidx.compose.runtime.RememberObserver] and must not be re-returned from `remember`.
+ */
+@Composable
+private fun rememberCroppedPainter(painter: Painter?, crop: ImageCrop?): Painter? =
+    if (painter == null || crop == null) {
+        painter
+    } else {
+        remember(painter, crop) { painter.withCrop(crop) }
+    }
+
 /** Pulled out so both the Crossfade'd + plain branches above share the state dispatch. */
 @Composable
 private fun stateBranch(
@@ -525,9 +538,11 @@ private fun stateBranch(
     alignment: Alignment,
     crop: ImageCrop?,
 ) {
+    val loadedPainter = rememberCroppedPainter(asyncPainter, crop) ?: asyncPainter
+    val cachedPainter = rememberCroppedPainter(placeholderPainter, crop)
     when (loadingState) {
         is AsyncImagePainter.State.Success -> Image(
-            painter = asyncPainter.withCrop(crop),
+            painter = loadedPainter,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = alignment,
@@ -544,8 +559,8 @@ private fun stateBranch(
         // (rather than waiting for the async hit) is what keeps a destination that reuses another
         // screen's artwork from flashing a stand-in.
         else -> when {
-            placeholderPainter != null -> Image(
-                painter = placeholderPainter.withCrop(crop),
+            cachedPainter != null -> Image(
+                painter = cachedPainter,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = alignment,
