@@ -1,10 +1,12 @@
 # `:common:ui:image-viewer`
 
-> Images over the whole display, one at a time, each at an exact scale: moving between them, scrolling and
-> panning, bars that a tap shows and hides, and fullscreen in a browser.
+> Images over the whole display, in two views. `ImageViewer` shows them one at a time, each at an exact scale.
+> `ImageCompare` shows two versions of an image and flips between them in place.
 
-For images whose size in dp matters, such as screenshots and drawings of a screen: at Real size, one dp of the
-image is one dp of the display, drawn pixel for pixel. For documents, use `:common:ui:viewer-controls`.
+`ImageViewer` is for images whose size in dp matters, such as screenshots and drawings of a screen: at Real size,
+one dp of the image is one dp of the display, drawn pixel for pixel. `ImageCompare` is for finding what differs
+between an old and a new version, such as two screenshots of a screen; see
+[Comparing two versions](#comparing-two-versions). For documents, use `:common:ui:viewer-controls`.
 
 ## Contents
 
@@ -20,6 +22,9 @@ image is one dp of the display, drawn pixel for pixel. For documents, use `:comm
 | `KeyMeaning.kt` | Internal, pure: what each key does. |
 | `ViewerImage.kt` | Internal: loading an original, cutting it into bands and drawing them. |
 | `ImageStage.kt`, `ViewerInput.kt`, `ViewerBars.kt` | Internal: the images with their placeholder and error message, the gestures and keys, and the bars. |
+| `ViewerMotion.kt`, `ViewerFrame.kt` | Internal: what both views move with, and how both fill the window, keep the focus and hold fullscreen. |
+
+The files of `ImageCompare` are listed in its own section. The next two sections are about `ImageViewer`.
 
 ## Using it
 
@@ -96,18 +101,121 @@ What the app has to do:
 - **Accessibility.** The current image is one node with its description, its state, a click action, actions for
   the previous and the next image, and a scroll range when it scrolls. Moving is announced.
 
+## Comparing two versions
+
+`ImageCompare` draws the old and the new version in the same place at the same scale. A tap anywhere on the image
+shows the other one in the next frame, and nothing else moves, so the eye catches whatever changed.
+
+```kotlin
+val state = rememberImageCompareState(initialKey = opened.id)
+val current = changes.first { it.id == state.currentKey }
+ImageCompare(
+    state = state,
+    items = changes.mapIndexed { index, it ->
+        ImageComparison(
+            key = it.id,
+            before = it.old?.let { old -> ComparedImage(SourceInfo(old.url), old.width, old.height, it.oldName) },
+            after = it.new?.let { new -> ComparedImage(SourceInfo(new.url), new.width, new.height, it.newName) },
+            changedAreas = it.areas,
+            description = "${it.name}, Before and After",
+            announcement = "${it.name}, ${index + 1} of ${changes.size}",
+            colorScheme = it.colors,
+        )
+    },
+    title = current.name,
+    text = compareText,
+    labels = persistentListOf(ImageCardLabel("Size changed", LabelTone.NOTICE)),
+    pickers = persistentListOf(
+        ComparePicker("size", text = "Phone", description = "Size", options = sizes, selectedId = "phone", key = Key.D),
+    ),
+    actionSink = actionSink,
+    keyActions = persistentMapOf(Key.T to MyAction.ThemeToggled),
+)
+```
+
+What the app has to do:
+
+- **Everything `ImageViewer` asks for**, above, but for `startScale`: hide the shell's bars, ask for fullscreen inside
+  the touch that opens it, handle `SageAction.DeviceBack`, and set up the page in a browser.
+- **Find the changed areas**, in dp of the image from its top left corner, and join those that lie close together. Each
+  one gets a frame and a stop of the zoom button. Without any, the highlight and the zoom button are disabled.
+- **Act on `PickerSelected`** by giving it new items and pickers. It has already acted on every other
+  `ImageCompareAction`.
+- **Keep `key` the same** for the same comparison in another theme or size, so that it changes in place.
+- **Pass no items** while they load: the page is there, with its controls disabled.
+
+### Behaviour
+
+- **What is shown.** The new version, until the reader flips or chooses both. Going on to another comparison shows its
+  new version again, while both and the highlight stay. A comparison with one image, which was added or removed,
+  shows that one, and its flip is disabled. `state.show` is the reader's choice, `state.shown` what is on screen.
+- **Both** are side by side or stacked, whichever draws them larger, at one scale and place. A tap on one shows it
+  alone.
+- **Fit** is the whole image with 8 dp around it, at most at twice its size. It is the smallest scale; the largest is 16
+  of the display's pixels for one of the image's. Two images of different sizes share their top left corner, and Fit holds
+  the larger width and height.
+- **Zoom.** A pinch, Ctrl or Cmd with the wheel, and a trackpad's pinch in a browser zoom around the pointer. The
+  button goes to the first change, then from top to bottom through the others, and back to Fit. It starts over once
+  the reader has panned or zoomed.
+- **Scale and place are kept** as long as the key and the images' sizes in dp are the same: through a flip, both, the
+  highlight, another theme, a resize and a restore. Otherwise it starts at Fit.
+- **Enlarged pixels** are blended, and squares from 6 of the display's pixels for one of the image's. The image with
+  fewer pixels for each dp decides for both, so that a difference in drawing never looks like a change.
+- **Dragging** pans a zoomed image and never leaves it. At Fit, a swipe goes to the next comparison, as in `ImageViewer`.
+  A second finger cancels a tap and a swipe.
+- **Highlight** frames each changed area, 4 dp outside it at any scale, and dims the rest of the image.
+- **Loading.** Both images of the current comparison and of its neighbours, held as `ImageViewer` holds them. One that
+  is still loading is a placeholder, never a smaller copy, whose blur could pass for a change. One that failed has its
+  own message and button, and the other can still be seen. `state.isImageShown` says when the real image is there.
+- **Layout.** The top bar and the controls always show and never cover the image. The controls are below it, 144 dp
+  high, or 92 dp in a window from 840 dp wide. In one less than 480 dp high and at least 600 dp wide they are at the end
+  side, 360 dp wide. They grow with the text, and the image gives up the room.
+- **Focus.** The image has it unless Tab moved it: a control that was clicked gives it back, so that the next Space flips.
+- **Accessibility.** The image is one node with the description of what is shown, a click that flips, and actions for the
+  next and the previous comparison. A live region of its own says "Before" or "After" after a flip, and the
+  `announcement` after a move.
+
+| Key | Does |
+| --- | --- |
+| Space, F | flips; from both, back to the version shown last. Space is a focused control's own |
+| B | both, and back |
+| Left, Right | the previous and the next comparison |
+| H, Z | the highlight; the next change |
+| +, −, 0 | zoom in, zoom out, Fit |
+| Up, Down, Page Up, Page Down, Home, End, Shift with an arrow | pan |
+| Escape, Back | leave, when released |
+| a picker's key, with Shift | its next option, its previous one |
+| `keyActions` | the app's own |
+
+### Files
+
+| File | What it is |
+| --- | --- |
+| `ImageCompare.kt` | The `ImageCompare` composable. |
+| `ImageComparison.kt` | What it takes and sends: `ImageComparison`, `ComparedImage`, `ImageCompareText`, `ComparePicker`, `ImageCompareAction`. |
+| `ImageCompareState.kt` | `ImageCompareState` and `rememberImageCompareState`: what is shown, the zoom, and every motion. |
+| `ComparePlace.kt` | Internal, pure: Fit, zooming around a point, panning, and the way through the changes. |
+| `CompareLayout.kt` | Internal, pure: where the controls go, and both images side by side or stacked. |
+| `CompareKeyMeaning.kt` | Internal, pure: what each key does. |
+| `CompareInput.kt` | Internal: the gestures, the wheel and the keys. |
+| `CompareImages.kt` | Internal: both images of each comparison, as far as they have loaded. |
+| `CompareStage.kt`, `CompareMarks.kt`, `CompareControls.kt` | Internal: the images with their placeholder and error message, the edge and the highlight, and the controls. |
+
 ## Module facts
 
 - **Plugins:** `sage.kmp`, `sage.kmp.js`, `sage.compose.kmp`, `sage.compose.uitest`
 - **Targets:** Android, JVM, JS (when `-Psage.js=true`)
-- **Dependencies:** `:common:appcomm` and `:common:images` (api), `:common:ui:components`,
-  `:common:ui:composables`, `:common:ui:icons-real`, `:common:web-shell`, Coil
+- **Dependencies:** `:common:appcomm`, `:common:images` and `:common:ui:components` (api), `:common:ui:composables`,
+  `:common:ui:icons-real`, `:common:web-shell`, Coil
 
 ## Tests
 
 - `jvmSharedTest`: the pure rules. They aren't in `commonTest` because Node can't load Compose's Skiko.
 - `jvmTest`: the viewer in a desktop Compose UI test over an image loader of its own (`ViewerScene`): moving,
   panning, scale, keys, bars, focus, fullscreen over a fake browser, semantics, loading, failing and retrying.
+  The comparison has its own (`CompareScene`): flipping, moving, zooming, what is kept, focus and semantics.
   They are compiled as device tests too.
-- `jvmTest/desktopOnly`: a long image's pixels across its bands.
-- Not covered by a test: the browser's own fullscreen, Android's system bars, and a GPU's texture limit.
+- `jvmTest/desktopOnly`: a long image's pixels across its bands, and a comparison's: a flip that changes nothing else,
+  the highlight, and enlarged pixels.
+- Not covered by a test: the browser's own fullscreen, Android's system bars, a GPU's texture limit, and a
+  pinch or Ctrl with the wheel in a real browser.

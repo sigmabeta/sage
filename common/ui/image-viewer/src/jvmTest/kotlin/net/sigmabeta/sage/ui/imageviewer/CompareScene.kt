@@ -55,6 +55,7 @@ import net.sigmabeta.sage.logging.BluntHatchet
 import net.sigmabeta.sage.logging.Hatchet
 import net.sigmabeta.sage.testing.uitest.SageUiTest
 import net.sigmabeta.sage.ui.composables.LocalAnimationScale
+import net.sigmabeta.sage.ui.composables.subs.LocalForceFakeImages
 import net.sigmabeta.sage.webshell.FullscreenSession
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -119,6 +120,9 @@ internal class CompareScene(val ui: ComposeUiTest) : SageUiTest(ui) {
     var keyActions: ImmutableMap<Key, SageAction> = persistentMapOf()
     var windowSize by mutableStateOf(IntSize(WIDTH, HEIGHT))
     var fontScale by mutableStateOf(1f)
+
+    /** Whether pictures are generated, as in a preview. */
+    var areFake = false
     var topBarActions: @Composable () -> Unit = {}
 
     private var isShown by mutableStateOf(false)
@@ -143,6 +147,7 @@ internal class CompareScene(val ui: ComposeUiTest) : SageUiTest(ui) {
             LocalDensity provides Density(1f, fontScale),
             LocalWindowInfo provides window,
             LocalAnimationScale provides animationScale,
+            LocalForceFakeImages provides areFake,
         ) {
             MaterialTheme {
                 Box(Modifier.requiredSize(windowSize.width.dp, windowSize.height.dp)) { Comparison() }

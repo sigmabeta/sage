@@ -190,6 +190,16 @@ class ImageCompareMoveUiTest {
     }
 
     @Test
+    fun `generated pictures load nothing, and can be highlighted`() = runCompareTest {
+        areFake = true
+        open()
+        assertTrue(state.isImageShown)
+        press(Key.H)
+        assertTrue(state.isHighlightOn)
+        assertEquals(emptyList(), images.requests.toList())
+    }
+
+    @Test
     fun `with both shown one that failed doesn't hide the other`() = runCompareTest {
         images.failing += "b-old"
         open(show = CompareShow.BOTH)
