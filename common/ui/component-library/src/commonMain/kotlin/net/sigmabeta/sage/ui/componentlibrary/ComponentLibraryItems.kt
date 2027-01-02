@@ -27,6 +27,7 @@ import net.sigmabeta.sage.components.IconNameCaptionListModel
 import net.sigmabeta.sage.components.IconNameValueListModel
 import net.sigmabeta.sage.components.ImageCardLabel
 import net.sigmabeta.sage.components.ImageCardListModel
+import net.sigmabeta.sage.components.ImageCrop
 import net.sigmabeta.sage.components.LabelTone
 import net.sigmabeta.sage.components.RowGlyph
 import net.sigmabeta.sage.components.RowImageShape
@@ -280,6 +281,18 @@ private fun listItems(config: ComponentLibraryConfig): List<ListModel> = buildLi
             imagePlaceholder = Icon.Album,
             aspectRatio = 1f,
             clickAction = SageAction.Noop,
+        ),
+    )
+    add(
+        ImageCardListModel(
+            dataId = id(66),
+            name = content.title(3),
+            sourceInfo = SourceInfo("$IMAGE_SEED/card/3"),
+            imagePlaceholder = Icon.Album,
+            aspectRatio = 1.6f,
+            clickAction = SageAction.Noop,
+            caption = content.caption(3),
+            pictureCrop = ImageCrop(left = 0.1f, top = 0.1f, width = 0.6f, height = 0.6f),
         ),
     )
 

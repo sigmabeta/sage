@@ -8,6 +8,7 @@ import net.sigmabeta.sage.ui.icons.IcArrowBack24dp
 import net.sigmabeta.sage.ui.icons.IcArrowForward24dp
 import net.sigmabeta.sage.ui.icons.IcBarChart24dp
 import net.sigmabeta.sage.ui.icons.IcBedtime24dp
+import net.sigmabeta.sage.ui.icons.IcCenterFocusStrong24dp
 import net.sigmabeta.sage.ui.icons.IcCheckCircle24dp
 import net.sigmabeta.sage.ui.icons.IcCheckCircleOutline24dp
 import net.sigmabeta.sage.ui.icons.IcClear24dp
@@ -54,6 +55,7 @@ import net.sigmabeta.sage.ui.icons.IcTagBlack24dp
 import net.sigmabeta.sage.ui.icons.IcVisibility24dp
 import net.sigmabeta.sage.ui.icons.IcVisibilityOff24dp
 import net.sigmabeta.sage.ui.icons.IcWarning24dp
+import net.sigmabeta.sage.ui.icons.IcZoomIn24dp
 
 fun Icon.vector(): ImageVector = when (this) {
     is Icon.Album -> SageMaterialVectors.IcAlbum24dp
@@ -78,6 +80,7 @@ fun Icon.vector(): ImageVector = when (this) {
     is Icon.Edit -> SageMaterialVectors.IcEdit24dp
     is Icon.Error -> SageMaterialVectors.IcError24dp
     is Icon.Forward -> SageMaterialVectors.IcArrowForward24dp
+    is Icon.Highlight -> SageMaterialVectors.IcCenterFocusStrong24dp
     is Icon.Home -> SageMaterialVectors.IcHome24dp
     is Icon.FavoriteEmpty -> SageMaterialVectors.IcFavoriteEmpty
     is Icon.FavoriteFilled -> SageMaterialVectors.IcFavoriteFilled
@@ -109,4 +112,5 @@ fun Icon.vector(): ImageVector = when (this) {
     is Icon.Visibility -> SageMaterialVectors.IcVisibility24dp
     is Icon.VisibilityOff -> SageMaterialVectors.IcVisibilityOff24dp
     is Icon.Warning -> SageMaterialVectors.IcWarning24dp
+    is Icon.ZoomIn -> SageMaterialVectors.IcZoomIn24dp
 }

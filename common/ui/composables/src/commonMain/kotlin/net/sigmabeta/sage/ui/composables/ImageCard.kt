@@ -152,6 +152,7 @@ private fun CardPicture(
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
             alignment = alignment,
+            crop = model.pictureCrop,
         )
     }
 }
