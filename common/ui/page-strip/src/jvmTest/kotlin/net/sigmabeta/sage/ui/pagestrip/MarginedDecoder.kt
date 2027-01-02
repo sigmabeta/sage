@@ -13,11 +13,13 @@ import net.sigmabeta.sage.pdf.PageMargins
 
 /**
  * A document of white Pages of [WIDTH] x [HEIGHT] virtual pixels, each with a block of [ink] that [INK] is around.
- * It tells the looks for margins, which render a whole Page at a sample size of 2, from the tiles.
+ * It tells the looks for margins, which render a whole Page at a sample size of 2, from the tiles. Looks wait for
+ * [looksGate] from Page [firstGatedLook] on.
  */
 internal class MarginedDecoder(
     override val pageCount: Int = 5,
     private val ink: Color = Color.Black,
+    private val firstGatedLook: Int = 0,
 ) : DocumentRegionDecoder {
     private val looked = mutableListOf<Int>()
     private val decoded = mutableListOf<Pair<IntRect, Int>>()
@@ -28,7 +30,7 @@ internal class MarginedDecoder(
     /** The tiles decoded, in order. */
     val tiles: List<Pair<IntRect, Int>> get() = synchronized(decoded) { decoded.toList() }
 
-    /** Looks wait for this. */
+    /** See [firstGatedLook]. */
     val looksGate = CompletableDeferred<Unit>()
 
     /** Tiles wait for this. */
@@ -40,7 +42,7 @@ internal class MarginedDecoder(
     override suspend fun decodeRegion(region: IntRect, sampleSize: Int): ImageBitmap {
         if (sampleSize == LOOK_SAMPLE_SIZE && region.width == WIDTH && region.height == HEIGHT) {
             synchronized(looked) { looked += region.left / WIDTH }
-            looksGate.await()
+            if (region.left / WIDTH >= firstGatedLook) looksGate.await()
         } else {
             synchronized(decoded) { decoded += region to sampleSize }
             tilesGate.await()

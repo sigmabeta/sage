@@ -231,23 +231,50 @@ class StripTrimUiTest {
         assertTrue(isFullyVisible(1))
     }
 
+    /**
+     * A strip whose last look is under way and only waits for its gate. Each look waits for the strip to be at rest
+     * before it starts, so only then can a trim be found while something moves.
+     */
+    private fun ComposeUiTest.showInLastLook(initialPage: Int, width: Dp = 300.dp, height: Dp = 500.dp): Trimmed {
+        val document = MarginedDecoder(firstGatedLook = LAST_PAGE)
+        val strip = showTrimmed(MarginTrim.Find, initialPage, document, width, height)
+        waitUntil(timeoutMillis = FIND_MS) { LAST_PAGE in document.looks }
+        waitForIdle()
+        assertNull(strip.found)
+        return strip
+    }
+
+    /** Opens the gate and waits until the margins are found, without moving the clock on. */
+    private fun ComposeUiTest.findNow(strip: Trimmed) {
+        strip.document.looksGate.complete(Unit)
+        val end = System.nanoTime() + FIND_MS * 1_000_000
+        while (strip.found == null) {
+            check(System.nanoTime() < end) { "nothing was found" }
+            Thread.sleep(2)
+            mainClock.advanceTimeBy(0)
+            runOnUiThread { }
+        }
+    }
+
     @Test
     fun `a Turn lands before the trim arrives`() = runComposeUiTest {
-        val strip = showTrimmed(MarginTrim.Find, initialPage = 1)
+        val strip = showInLastLook(initialPage = 1)
         mainClock.autoAdvance = false
         onNodeWithTag(VIEWPORT).performKeyInput { pressKey(Key.DirectionRight) }
         mainClock.advanceTimeBy(HALF_TURN_MS)
-        strip.document.looksGate.complete(Unit)
+        findNow(strip)
         val apart = mutableListOf(distanceFromCentre(2).value)
-        repeat(SETTLE_FRAMES) {
-            Thread.sleep(2)
+        assertTrue(apart.first() > 1f, "the Turn had landed already")
+        while (apart.last() > 1f) {
+            assertWhole(page = 2)
             mainClock.advanceTimeByFrame()
             apart += distanceFromCentre(2).value
+            check(apart.size < MANY_FRAMES) { "the Turn never landed" }
         }
-        assertTrue(apart.first() > 1f, "the Turn had landed already")
+        assertTrue(apart.size > 3, "the Turn jumped to its end: $apart")
         assertTrue(apart.zipWithNext().all { (a, b) -> b <= a + 1f }, "the Turn went back: $apart")
         mainClock.autoAdvance = true
-        letFind(strip)
+        waitForIdle()
         assertTrimmed(page = 2)
         assertEquals(2, strip.state.focusedPage)
         assertTrue(distanceFromCentre(2) < 1.dp)
@@ -256,27 +283,43 @@ class StripTrimUiTest {
     @Test
     fun `a Page under a finger is not trimmed until it is let go`() = listOf(300.dp, 900.dp).forEach { width ->
         runComposeUiTest {
-            val strip = showTrimmed(MarginTrim.Find, initialPage = 1, width = width, height = 420.dp)
-            // The last look ends with the finger down.
+            val strip = showInLastLook(initialPage = 1, width = width, height = 420.dp)
             onNodeWithTag(VIEWPORT).performTouchInput {
                 down(center)
                 repeat(4) { moveBy(Offset(-px(20.dp), 0f), delayMillis = SLOW_MOVE_MS) }
             }
             val dragged = page(1)
-            strip.document.looksGate.complete(Unit)
-            repeat(SETTLE_FRAMES) {
-                Thread.sleep(2)
-                mainClock.advanceTimeByFrame()
-            }
+            findNow(strip)
+            repeat(SETTLE_FRAMES) { mainClock.advanceTimeByFrame() }
             waitForIdle()
             assertWhole(page = 1)
             assertEquals(dragged, page(1), "the Page moved under the finger")
             onNodeWithTag(VIEWPORT).performTouchInput { up() }
             mainClock.advanceTimeBy(TAP_SETTLE_MS)
-            letFind(strip)
+            waitForIdle()
             assertTrimmed(page = 1)
             assertTrue(isFullyVisible(strip.state.focusedPage))
         }
+    }
+
+    @Test
+    fun `a strip beside bars that slide in is trimmed once they are in`() = runComposeUiTest {
+        val strip = showInLastLook(initialPage = 2, width = 700.dp)
+        mainClock.autoAdvance = false
+        repeat(RESIZE_FRAMES) { frame ->
+            strip.height = 500.dp - 80.dp * ((frame + 1) / RESIZE_FRAMES.toFloat())
+            mainClock.advanceTimeByFrame()
+            if (frame == RESIZE_FRAMES / 2) findNow(strip)
+            assertWhole(page = 2)
+            assertTrue(isFullyVisible(2))
+            assertTrue(distanceFromCentre(2) < 2.dp)
+        }
+        mainClock.autoAdvance = true
+        mainClock.advanceTimeBy(TAP_SETTLE_MS)
+        waitForIdle()
+        assertTrimmed(page = 2)
+        assertTrue(isFullyVisible(2))
+        assertEquals(2, strip.state.focusedPage)
     }
 
     @Test
@@ -470,5 +513,8 @@ class StripTrimUiTest {
 
         const val FIND_MS = 20_000L
         const val MANY_FRAMES = 2_000
+
+        /** Of a [MarginedDecoder]'s five. */
+        const val LAST_PAGE = 4
     }
 }
