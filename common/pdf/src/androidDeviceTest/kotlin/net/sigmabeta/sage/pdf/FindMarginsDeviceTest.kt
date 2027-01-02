@@ -44,21 +44,23 @@ class FindMarginsDeviceTest {
     private fun score(canvas: Canvas, numbered: Boolean = false) {
         val paint = Paint().apply { color = Color.BLACK }
         for (staff in 0 until STAVES) {
-            val top = TOP + staff * (BOTTOM - TOP - 25f) / (STAVES - 1)
-            for (line in 0 until 5) canvas.drawRect(LEFT, top + line * 6, RIGHT, top + line * 6 + 0.6f, paint)
+            val top = TOP + staff * (BOTTOM - TOP - STAFF_HEIGHT) / (STAVES - 1)
+            for (line in 0 until STAFF_LINES) {
+                val y = top + line * STAFF_SPACE
+                canvas.drawRect(LEFT, y, RIGHT, y + LINE_THICKNESS, paint)
+            }
         }
-        paint.textSize = 8f
-        if (numbered) canvas.drawText("1", 300f, NUMBER_BASELINE, paint)
+        paint.textSize = NUMBER_SIZE
+        if (numbered) canvas.drawText("1", WIDTH / 2f, NUMBER_BASELINE, paint)
     }
 
     /** A 200 dpi scan on [paper], with a dark edge at the left. */
     private fun scan(canvas: Canvas, paper: Int) {
-        val dots = 200 / 72f
-        val image = Bitmap.createBitmap((WIDTH * dots).toInt(), (HEIGHT * dots).toInt(), Bitmap.Config.ARGB_8888)
+        val image = Bitmap.createBitmap((WIDTH * DOTS).toInt(), (HEIGHT * DOTS).toInt(), Bitmap.Config.ARGB_8888)
         Canvas(image).apply {
             drawColor(paper)
-            drawRect(0f, 0f, 12 * dots, image.height.toFloat(), Paint().apply { color = Color.DKGRAY })
-            scale(dots, dots)
+            drawRect(0f, 0f, EDGE * DOTS, image.height.toFloat(), Paint().apply { color = Color.DKGRAY })
+            scale(DOTS, DOTS)
             score(this)
         }
         canvas.drawBitmap(image, null, Rect(0, 0, WIDTH, HEIGHT), Paint(Paint.FILTER_BITMAP_FLAG))
@@ -82,7 +84,7 @@ class FindMarginsDeviceTest {
             (1 - actual.right) * WIDTH - RIGHT,
             (1 - actual.bottom) * HEIGHT - bottom,
         )
-        assertTrue(spare.all { it in 5f..16f }, "$spare points are left around the ink")
+        assertTrue(spare.all { it in LEAST_SPARE..MOST_SPARE }, "$spare points are left around the ink")
     }
 
     @Test
@@ -90,7 +92,7 @@ class FindMarginsDeviceTest {
 
     @Test
     fun scansAreTrimmedToTheirInk() = runTest {
-        listOf(Color.WHITE, Color.rgb(215, 215, 215), Color.rgb(240, 222, 170)).forEach { paper ->
+        listOf(Color.WHITE, GREY, YELLOW).forEach { paper ->
             assertJustWithin(find(pdf({ scan(it, paper) })))
         }
     }
@@ -116,6 +118,21 @@ class FindMarginsDeviceTest {
         const val RIGHT = 520f
         const val BOTTOM = 690.6f
         const val STAVES = 8
+        const val STAFF_LINES = 5
+        const val STAFF_SPACE = 6f
+        const val LINE_THICKNESS = 0.6f
+        const val STAFF_HEIGHT = (STAFF_LINES - 1) * STAFF_SPACE + LINE_THICKNESS
+
+        /** Of a scan: dots per point, at 200 dpi, and the dark edge's depth in points. */
+        const val DOTS = 200 / 72f
+        const val EDGE = 12f
+        val GREY = Color.parseColor("#D7D7D7")
+        val YELLOW = Color.parseColor("#F0DEAA")
+
+        /** In points: what must be left around the ink, and the most that may be. */
+        const val LEAST_SPARE = 5f
+        const val MOST_SPARE = 16f
+        const val NUMBER_SIZE = 8f
         const val NUMBER_BASELINE = 760f
     }
 }
