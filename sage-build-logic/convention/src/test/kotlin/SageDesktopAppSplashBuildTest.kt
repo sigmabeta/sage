@@ -134,16 +134,6 @@ class SageDesktopAppSplashBuildTest {
 
     private fun build(vararg arguments: String): BuildResult = runner(*arguments).build()
 
-    private fun freshRunner(environment: Map<String, String>, vararg arguments: String): GradleRunner =
-        GradleRunner.create()
-            .withProjectDir(dir)
-            .withPluginClasspath()
-            .withTestKitDir(
-                Files.createTempDirectory("desktop-display-testkit").toFile().also { it.deleteOnExit() },
-            )
-            .withEnvironment(System.getenv() + environment)
-            .withArguments(*arguments, "--configuration-cache", "--stacktrace", *mavenMirrorArguments())
-
     /** The JVM arguments the app printed, of those it looks for. */
     private fun BuildResult.arguments(): List<String> =
         output.lines().filter { it.startsWith("argument=") }.map { it.substringAfter('=') }
@@ -330,7 +320,12 @@ class SageDesktopAppSplashBuildTest {
         project()
         addImage()
 
-        freshRunner(mapOf("DISPLAY" to ":65530"), "processResources", "prepareAppResources").build()
+        // A JVM argument no other daemon has starts a new one, where AWT can't have been initialised before.
+        File(dir, "gradle.properties").appendText("\norg.gradle.jvmargs=-Xmx1g -Dsplash.test=${dir.name}\n")
+
+        runner("processResources", "prepareAppResources")
+            .withEnvironment(System.getenv() + ("DISPLAY" to ":65530"))
+            .build()
 
         assertTrue(hasStripes(stampedSplash), "$stampedSplash is not stamped")
         assertProcessed(stamped = true)
