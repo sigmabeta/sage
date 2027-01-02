@@ -16,8 +16,8 @@ navigation-library shell on top of it.
   `LocalListBottomInset` to the content.
 - **`ShellScreenArea`**: lays out one screen beside and between the bars of its own `ShellChrome`. The
   scaffold does it for its whole content; a shell with several screens does it for each of them.
-- **`Modifier.underShellBars()` / `shellBarInsets()`**: lays something out over the whole window, under the
-  bars, and says what the bars cover of it. See [Content under the bars](#content-under-the-bars).
+- **`Modifier.clearOfSystemBars()`**: keeps something clear of the system's bars too, as they come and go. See
+  [Content that no bar may cover](#content-that-no-bar-may-cover).
 - **`ShellNavItem` / `ShellNavPlacement`**: one destination's key, label, icon, optional badge and
   placement. `Both` shows in the rail and bottom bar; `RailOnly` shows only in the rail. A label that
   is drawn must be one word of at most 10 characters or the scaffold throws; a screen's own title may
@@ -81,22 +81,30 @@ While one screen replaces another, both are on screen and their chrome may diffe
 `contentKeepsClear = false` the content gets the whole window, and calls `ShellScreenArea(chrome)` around each
 screen with that screen's own chrome. Each then stays at the place and the size its own bars leave it, while the
 bars come and go over the two. A screen that takes another's place with no transition, sharing a pane with it,
-passes `startsAtBars = true`: it starts at the bars as they are and goes along with them. `SageTabShell` does this for its screens, so an app on it does nothing.
+passes `startsAtBars = true`: it starts at the bars as they are and goes along with them.
 
-### Content under the bars
+A screen on its way out passes `isLeaving = true`. An app often shows its bars again as soon as the route changes,
+while the screen that hid them is still sliding out: that screen then keeps its place and its size, whatever becomes
+of its own chrome and of the system's bars. `SageTabShell` does all this for its screens, so an app on it does
+nothing.
 
-Something that must not move when the bars do, such as a viewer's page, goes under them:
+### Content that no bar may cover
+
+A screen ends at the shell's bars, but the system's can still be over it: the navigation bar below a screen with
+only a rail, or any of them once the shell's are gone. A list draws under those and pads its ends. A viewer's page
+must not be covered at all:
 
 ```kotlin
-Box(Modifier.fillMaxSize()) {                          // a screen, between the bars
-    PageStrip(…, Modifier.underShellBars().fillMaxSize()) // the whole window, whatever the bars do
-    Button(…, Modifier.align(Alignment.BottomCenter))  // stays clear of the bars
+Box(Modifier.fillMaxSize().background(Color.Black).clearOfSystemBars()) { // a screen, between the shell's bars
+    PageStrip(…, Modifier.fillMaxSize())                                 // what all the bars leave free
 }
 ```
 
-- Put it on something that fills its screen, with no padding or clipping in between.
-- Inside it, `shellBarInsets()` is what the bars cover now.
-- Outside a `SageNavScaffold` both do nothing.
+- In every frame it is what the shell's and the system's bars leave free: it shrinks as they slide in and grows as
+  they slide out. With no bars it has the whole window.
+- Put it on something that fills its screen, with no padding in between.
+- It consumes what it pads, so what is inside reads only the rest of `safeDrawing`, such as a cutout.
+- Outside a `SageNavScaffold` it pads the system's bars.
 
 ## Bottom overlay
 
@@ -121,6 +129,7 @@ host is padded by the same reserved height so it floats above the overlay.
 | Everything but the rail | `imePadding()` | The IME inset, so the bottom bar and lists read zero through the consumed-insets helper while the keyboard is open and the chrome ends directly above it |
 | Bottom bar | `steadyBarInsets()`, `Horizontal + Bottom` | — |
 | Content (`ShellScreenArea`) | What the bars of its chrome take from each side | `safeDrawing` at the start and the bottom, as far as the rail and the bottom bar cover it; list screens and `SearchScreen` read their bottom navigation-bar inset through `:common:ui:list-screens`' consumed-insets helper, so nothing is padded twice. With no bottom bar nothing is consumed there, and lists draw edge to edge and pad the navigation bar themselves. The top is never consumed |
+| `Modifier.clearOfSystemBars()` | What `systemBars` has beyond the bars of the screen's chrome, as it slides | `systemBars` and the shell's bars |
 | `LocalListSideInsets` | — | `steadyBarInsets()` at the sides, less what the rail covers |
 | Bottom overlay | `safeDrawing.only(Horizontal + Bottom)`, consumption-aware so it adds nothing under a bottom bar or the IME and clears the system navigation bar without a bottom bar | — |
 | `LocalListBottomInset` | — | The overlay's own measured height while shown (`0.dp` otherwise); never the navigation bar or keyboard |
@@ -137,7 +146,8 @@ item unselected. The pure decisions (`navLayoutFor`, `navItemsFor`, `isNavItemSe
 `railInsetSides`, `bottomBarInsetSides`, `bottomOverlayInsetSides`, `reservedBottomOverlayHeight` and `shouldAttachTopBarNestedScroll`) are unit-tested in `NavScaffoldPolicyTest`;
 `SageNavScaffoldTest` drives the real composable with `runComposeUiTest` on the JVM, and
 `ShellAreaTest` watches the bars frame by frame as they come and go. `ShellInsetsTest` covers the table above
-over made-up system bars: the snackbar, list, start and navigation-bar insets, with and without the bars.
+over made-up system bars: the snackbar, list, start and navigation-bar insets, with and without the bars, a page
+that no bar covers in any frame, and a screen that is leaving.
 
 ## Module facts
 

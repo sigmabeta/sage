@@ -6,8 +6,10 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +51,10 @@ class ViewerShellActivity : ComponentActivity() {
     internal lateinit var navigator: ShellNavigator
         private set
     internal var isDialogShown by mutableStateOf(false)
+
+    /** What the system's bars cover, as the app is laid out with it: it slides along with them. */
+    internal var systemBars = WindowInsets()
+        private set
     private val bus = TestBus()
     private val bars = UiChromeVisibility(bus).also(bus::addEventSink)
     private val viewers = mutableMapOf<String, ShellViewer>()
@@ -68,6 +74,8 @@ class ViewerShellActivity : ComponentActivity() {
 
     @Composable
     private fun Shell() {
+        val insets = WindowInsets.systemBars
+        SideEffect { systemBars = insets }
         val topBar = ShellTopBarOptions(
             menuDescription = "Menu",
             backDescription = "Back",

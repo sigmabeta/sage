@@ -105,14 +105,41 @@ fun resize(
     new: DocumentStripLayout,
     focused: PagePosition,
 ): DocumentStripPosition {
-    val zoomed = isZoomedIn(new.zoom)
-    val widthChanged = abs(old.viewportWidth - new.viewportWidth) > DocumentStripLayout.EPSILON
-    val fitChanged = old.fullyVisibleCount(focused.document) != new.fullyVisibleCount(focused.document)
-    if (!zoomed && widthChanged && fitChanged) return placePage(new, focused)
+    val isPlacedAgain = !isZoomedIn(new.zoom) && changesFit(old, new, focused.document)
+    return if (isPlacedAgain) placePage(new, focused) else keepPlace(old, oldOffset, new, focused)
+}
+
+/**
+ * As [resize], for a strip whose size may be animated, each frame from the same [old]. How many Pages fit can
+ * then change half-way, and placing [focused] afresh there would jump. So it is placed as [placePage] says
+ * only when the viewport also went from narrow to wide or back ([DocumentStripLayout.isWide]), as in a rotation.
+ */
+internal fun placeAfterResize(
+    old: DocumentStripLayout,
+    oldOffset: Float,
+    new: DocumentStripLayout,
+    focused: PagePosition,
+): DocumentStripPosition {
+    val isTurned = old.isWide(focused.document) != new.isWide(focused.document)
+    return if (isTurned) resize(old, oldOffset, new, focused) else keepPlace(old, oldOffset, new, focused)
+}
+
+/** True when the viewport's width changes and with it how many of [document]'s Pages fit. */
+private fun changesFit(old: DocumentStripLayout, new: DocumentStripLayout, document: Int): Boolean =
+    abs(old.viewportWidth - new.viewportWidth) > DocumentStripLayout.EPSILON &&
+        old.fullyVisibleCount(document) != new.fullyVisibleCount(document)
+
+/** The part of [resize] that doesn't place the Page afresh. */
+private fun keepPlace(
+    old: DocumentStripLayout,
+    oldOffset: Float,
+    new: DocumentStripLayout,
+    focused: PagePosition,
+): DocumentStripPosition {
     val anchor = old.anchorAt(oldOffset + old.viewportWidth / 2f)
     var offset = new.pointOf(anchor) - new.viewportWidth / 2f
     val page = new.globalIndex(focused)
-    val keepWhole = !zoomed && new.pageWidth(page) <= new.viewportWidth + DocumentStripLayout.EPSILON &&
+    val keepWhole = !isZoomedIn(new.zoom) && new.pageWidth(page) <= new.viewportWidth + DocumentStripLayout.EPSILON &&
         old.isFullyVisible(old.globalIndex(focused), oldOffset)
     if (keepWhole) {
         val start = new.pageStart(page)

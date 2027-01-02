@@ -187,8 +187,9 @@ the trailing side. Its built-in renderer is in `:common:ui:composables`.
 rows a form screen emits, each with a built-in renderer in `:common:ui:composables`.
 `TextFieldListModel` is a labelled, single-line text field with optional `placeholder`,
 `supportingText` and `isError` states; `ButtonListModel` is a full-width filled
-(`ButtonEmphasis.PRIMARY`, default) or outlined (`SECONDARY`) button; `FormMessageListModel` is a
-line of `INFO` (default), `HEADING` or `ERROR` text; `CodeBlockListModel(text, dataId, label = "")`
+(`ButtonEmphasis.PRIMARY`, default) or outlined (`SECONDARY`) button, `rows` (default 1) button rows
+tall; `FormMessageListModel` is a line of `INFO` (default), `HEADING` or `ERROR` text;
+`CodeBlockListModel(text, dataId, label = "")`
 is a selectable monospace block for a command, path or other text the user copies exactly. It keeps
 its line breaks, wraps anywhere without truncating or scrolling sideways, and takes an optional
 label above the block; it is not clickable and sends no actions. Use these instead of

@@ -26,8 +26,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -41,6 +39,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +48,7 @@ import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.EnabledZoomGestures
 import me.saket.telephoto.zoomable.zoomable
 import net.sigmabeta.sage.pdf.DocumentRegionDecoder
+import net.sigmabeta.sage.ui.keyboardfocus.pedalKey
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -89,12 +90,14 @@ internal fun StripFrame(
     LaunchedEffect(state) { state.settleHeld() }
     LaunchedEffect(state) { state.deliverFocusNotices() }
     LaunchedEffect(state) { state.applyPanBounds() }
+    LaunchedEffect(state) { state.settleSize() }
+    LaunchedEffect(state) { state.settleOnPageWhenResized() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     Box(
         modifier
             .onPreviewKeyEvent { event ->
-                val direction = event.turnDirection() ?: return@onPreviewKeyEvent false
+                val direction = pedalKey(event.key)?.turnDirection ?: return@onPreviewKeyEvent false
                 if (event.type == KeyEventType.KeyDown) scope.launch { state.turn(direction) }
                 true
             }
@@ -116,6 +119,7 @@ internal fun StripFrame(
                     true
                 }
             }
+            .settledSize(state)
             // Before zoomable, so telephoto sees each pointer event first: a pinch, a double tap or
             // a quick zoom it claims is not dragged here too.
             .pagingDrag(state, scope)
@@ -123,10 +127,55 @@ internal fun StripFrame(
                 state.zoomableState,
                 gestures = if (state.isPaging) PAGING_GESTURES else EnabledZoomGestures.ZoomAndPan,
                 onClick = { currentOnTap() },
-            ),
+            )
+            .liveSize(state),
     ) {
         content()
     }
+}
+
+/**
+ * While the strip's size changes, lays out what follows, up to [liveSize], at the size it last settled at:
+ * telephoto would cancel its gestures and animations at each change (see [StripResize]). That is stretched to the
+ * size the strip has, in each direction by itself, so that it gets every pointer on the strip. The strip is moved
+ * by as much as the pointers were on screen (see [ResizeOrigin.moved]). What is inside [liveSize] is laid out at
+ * the size it has, and [Transformed] undoes the stretch.
+ */
+private fun Modifier.settledSize(state: DocumentStripState) = layout { measurable, constraints ->
+    val live = IntSize(constraints.maxWidth, constraints.maxHeight)
+    // A lookahead pass measures a size the strip may never reach.
+    val settled = if (isLookingAhead) state.resizing.settled ?: live else state.onSized(live)
+    // Both sizes, for liveSize to take the other one.
+    val placeable = measurable.measure(
+        Constraints(
+            minWidth = minOf(live.width, settled.width),
+            maxWidth = maxOf(live.width, settled.width),
+            minHeight = minOf(live.height, settled.height),
+            maxHeight = maxOf(live.height, settled.height),
+        ),
+    )
+    layout(live.width, live.height) {
+        if (live == settled) {
+            placeable.place(0, 0)
+        } else {
+            placeable.placeWithLayer(0, 0) {
+                scaleX = live.width / settled.width.toFloat()
+                scaleY = live.height / settled.height.toFloat()
+                transformOrigin = TransformOrigin(0f, 0f)
+            }
+        }
+    }
+}
+
+/** See [settledSize]. */
+private fun Modifier.liveSize(state: DocumentStripState) = layout { measurable, constraints ->
+    val settled = state.resizing.settled ?: IntSize(constraints.maxWidth, constraints.maxHeight)
+    val live = IntSize(
+        width = if (constraints.maxWidth == settled.width) constraints.minWidth else constraints.maxWidth,
+        height = if (constraints.maxHeight == settled.height) constraints.minHeight else constraints.maxHeight,
+    )
+    val placeable = measurable.measure(Constraints.fixed(live.width, live.height))
+    layout(settled.width, settled.height) { placeable.place(0, 0) }
 }
 
 /** While paging, the strip drags itself; telephoto keeps pinch, double-tap and quick zoom. */
@@ -141,9 +190,9 @@ private val PAGING_FLING_VELOCITY = 400.dp
  * While [DocumentStripState.isPaging], drags the strip horizontally 1:1 with one finger and settles
  * it on a Page on release (see [pageAfterDrag]). Other gestures are left to telephoto, and once one
  * ends the strip settles on the nearest Page (see [DocumentStripState.settleAfterGesture]). It also
- * tells [state] when each press starts and ends, for every gesture, so a resize telephoto took
- * during a press that didn't pan or zoom is applied once it ends, and when a gesture that moved
- * ends ([DocumentStripState.onMove]). Whether a gesture pages is decided when it starts.
+ * tells [state] when each press starts and ends, for every gesture, so the strip doesn't settle at a
+ * new size under it, and when a gesture that moved ends ([DocumentStripState.onMove]). Whether a
+ * gesture pages is decided when it starts.
  *
  * A press that telephoto will take as the second tap of a double tap is never dragged, so double
  * tap and quick zoom work; the test mirrors telephoto's (see [isSecondTapAfter]). Past touch slop
@@ -153,7 +202,7 @@ private fun Modifier.pagingDrag(state: DocumentStripState, scope: CoroutineScope
     var lastTap: TapUp? = null
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        state.startPress()
+        state.pointerDown = true
         try {
             val canDrag = state.isPaging && lastTap?.let { isSecondTapAfter(it, down) } != true
             lastTap = null
@@ -171,15 +220,15 @@ private fun Modifier.pagingDrag(state: DocumentStripState, scope: CoroutineScope
                 moved = moved || event.changes.any { !isNear(down, it) }
             }
             if (moved) state.onMove()
-            val resized = state.endPress()
+            state.pointerDown = false
             if (!dragged) {
                 lastTap = event.changes.singleOrNull()?.takeIf { pointers == 1 && isTap(down, it) }?.let {
                     TapUp(it.position, it.uptimeMillis)
                 }
-                scope.launch { state.settleAfterGesture(resized) }
+                scope.launch { state.settleAfterGesture() }
             }
         } finally {
-            state.endPress()
+            state.pointerDown = false
         }
     }
 }
@@ -265,6 +314,13 @@ internal class DocumentTiles(state: DocumentStripState, val key: Any, val decode
     /** The tiles to draw now. */
     val wanted: List<Tile> by derivedStateOf { base + sharpTiles(state, key, decoder, base.first().sampleSize) }
 
+    /** The tiles to draw, each over those before it: those being replaced are between the base layer and the new. */
+    val drawn: List<Tile> by derivedStateOf {
+        val current = wanted.toSet()
+        val replaced = cache.bitmaps.keys.filter { it !in current }.sortedByDescending { it.sampleSize }
+        base + replaced + wanted.drop(base.size)
+    }
+
     /**
      * Decodes the wanted tiles as they change, until cancelled. Decodes run in this call's scope, so
      * it returns (by throwing the cancellation) only once every decode has finished.
@@ -294,8 +350,9 @@ private data class PlaceholderId(val key: Any)
 
 /**
  * The strip at its fitted size, in content coordinates, transformed onto the screen by the strip's
- * pan and zoom. Measuring it reports the viewport, through [shapeFor], to [state], so a resize is
- * placed in the frame it is laid out in. Each Page is centred vertically in the strip's height.
+ * pan and zoom. Measuring it reports the viewport the strip settled at, through [shapeFor], to [state],
+ * and lays out the Pages for the size the strip has now. Each Page is centred vertically in the strip's
+ * height.
  */
 @Composable
 internal fun StripContent(
@@ -324,20 +381,22 @@ internal fun StripContent(
             }
         },
         modifier = Modifier.drawBehind {
-            val shape = state.shape ?: return@drawBehind
+            val shape = state.shape?.inViewport(size) ?: return@drawBehind
             // Tiles are snapped to screen pixels through the transformation drawn now.
             val transformation = state.zoomableState.contentTransformation
             val scale = transformation.scale.scaleX.takeIf { transformation.isSpecified && it > 0f } ?: 1f
-            val translation = if (transformation.isSpecified) state.drawnOffset else Offset.Zero
+            val translation = if (transformation.isSpecified) state.drawnOffsetIn(size) else Offset.Zero
             slots.forEach { slot ->
                 if (slot is StripSlot.Drawn) drawDocument(shape, slot.tiles, scale, translation)
             }
         },
     ) { measurables, constraints ->
         val viewport = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-        val shape = shapeFor(viewport)
+        val settled = state.resizing.settled?.toSize() ?: viewport
+        val settledShape = shapeFor(settled)
         // A lookahead pass measures a size the strip may never reach.
-        if (!viewport.isEmpty() && !isLookingAhead) state.onMeasured(shape)
+        if (!settled.isEmpty() && !isLookingAhead) state.onMeasured(settledShape)
+        val shape = settledShape.inViewport(viewport)
         val placed = measurables.map { measurable ->
             if (viewport.isEmpty()) return@map measurable.measure(Constraints.fixed(0, 0)) to IntOffset.Zero
             when (val id = measurable.layoutId) {
@@ -366,12 +425,17 @@ private fun Transformed(state: DocumentStripState, content: @Composable () -> Un
             // reading a stale derived state in one (telephoto's transformation is one) can run another
             // layer's block half-way, leaving that layer's alpha or clip on this one.
             val scale = state.zoomableState.contentTransformation.scale
-            val offset = state.drawnOffset
+            val live = Size(placeable.width.toFloat(), placeable.height.toFloat())
+            val offset = state.drawnOffsetIn(live)
+            // The other way round than settledSize, which this is in.
+            val settled = state.resizing.settled?.toSize()?.takeUnless { it.isEmpty() || live.isEmpty() } ?: live
+            val across = if (settled.width == live.width) 1f else settled.width / live.width
+            val down = if (settled.height == live.height) 1f else settled.height / live.height
             placeable.placeWithLayer(0, 0) {
-                scaleX = scale.scaleX
-                scaleY = scale.scaleY
-                translationX = offset.x
-                translationY = offset.y
+                scaleX = scale.scaleX * across
+                scaleY = scale.scaleY * down
+                translationX = offset.x * across
+                translationY = offset.y * down
                 transformOrigin = TransformOrigin(0f, 0f)
             }
         }
@@ -422,7 +486,7 @@ private fun DrawScope.drawDocument(shape: StripShape, tiles: DocumentTiles, scal
     val document = shape.keys.indexOf(tiles.key).takeIf { it >= 0 } ?: return
     val virtualPerContentPx = tiles.decoder.imageSize.height / shape.fittedPage(document).height
     val origin = shape.documentOrigin(document)
-    tiles.wanted.forEach { tile ->
+    tiles.drawn.forEach { tile ->
         tiles.cache.bitmaps[tile]?.let { bitmap ->
             drawTile(bitmap, tileDestination(tile.region, origin, virtualPerContentPx, scale, translation))
         }
@@ -469,10 +533,4 @@ private fun DrawScope.drawTile(bitmap: ImageBitmap, destination: Rect) {
     }) {
         drawImage(bitmap)
     }
-}
-
-private fun KeyEvent.turnDirection(): TurnDirection? = when (key) {
-    Key.DirectionRight, Key.PageDown -> TurnDirection.FORWARD
-    Key.DirectionLeft, Key.PageUp -> TurnDirection.BACKWARD
-    else -> null
 }

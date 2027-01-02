@@ -26,7 +26,6 @@ import net.sigmabeta.sage.list.WidthClass
 import net.sigmabeta.sage.ui.navscaffold.NAV_RAIL_TAG
 import net.sigmabeta.sage.ui.navscaffold.ShellChrome
 import net.sigmabeta.sage.ui.navscaffold.ShellNavItem
-import net.sigmabeta.sage.ui.navscaffold.underShellBars
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -47,7 +46,7 @@ class SageTabShellBarsTest {
         override fun Content() = Box(Modifier.fillMaxSize().testTag(LIST))
     }
 
-    /** A viewer: its page is under the bars, which it hides. */
+    /** A viewer, which hides the bars. */
     private object PageScreen : Screen {
         override val key = "page-screen"
         var barsHidden by mutableStateOf(false)
@@ -55,7 +54,7 @@ class SageTabShellBarsTest {
         @Composable
         override fun Content() {
             if (barsHidden) RequestShellChrome(ShellChrome(showTopBar = false, showNavBar = false))
-            Box(Modifier.fillMaxSize()) { Box(Modifier.underShellBars().fillMaxSize().testTag(PAGE)) }
+            Box(Modifier.fillMaxSize().testTag(PAGE))
         }
     }
 
@@ -138,14 +137,19 @@ class SageTabShellBarsTest {
     @Test
     fun `a viewer's page only slides as it opens and as it closes`() = overWidths {
         showShell(it)
+        val list = checkNotNull(place(LIST))
         val window = onRoot().fetchSemanticsNode().boundsInRoot
-        assertSlidesOnly(PAGE, window) { navigator.push(PageScreen) }
-        assertEquals(window, place(PAGE))
+        assertSlidesOnly(PAGE, list) { navigator.push(PageScreen) }
+        assertEquals(list, place(PAGE))
 
         PageScreen.barsHidden = true
         waitForIdle()
         assertEquals(window, place(PAGE))
-        assertSlidesOnly(PAGE, window) { navigator.pop() }
+        // An app shows its bars again as the route changes, while the viewer is still on its way out.
+        assertSlidesOnly(PAGE, window) {
+            navigator.pop()
+            PageScreen.barsHidden = false
+        }
     }
 
     @Test

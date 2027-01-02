@@ -22,6 +22,8 @@ kotlin {
                 implementation(projects.common.ui.components)
                 implementation(projects.common.ui.composables)
                 implementation(projects.common.ui.iconsReal)
+                // The keys a page-turning pedal sends.
+                implementation(projects.common.ui.keyboardFocus)
                 implementation(projects.common.ui.listScreens)
                 // ViewerChrome asks the shell to hide its bars.
                 implementation(projects.common.ui.navScaffold)

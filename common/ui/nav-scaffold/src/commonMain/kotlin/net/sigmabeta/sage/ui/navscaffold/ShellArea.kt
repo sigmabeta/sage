@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -29,20 +32,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.Measurable
-import androidx.compose.ui.layout.MeasureResult
-import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
-import androidx.compose.ui.node.LayoutModifierNode
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.currentValueOf
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.constrainHeight
-import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
 import net.sigmabeta.sage.ui.composables.LocalAnimationScale
 import net.sigmabeta.sage.ui.composables.scaledMillis
 import net.sigmabeta.sage.ui.composables.steadyBarInsets
@@ -131,6 +125,8 @@ internal val LocalShellBarsArea = compositionLocalOf<ShellArea?> { null }
 
 private val LocalShellArea = compositionLocalOf<ShellArea?> { null }
 
+private val LocalScreenIsLeaving = compositionLocalOf { false }
+
 /**
  * The area of [chrome], following each change of it. When first composed it is at rest, or where [from] is now
  * and on its way to where [chrome] has it.
@@ -176,22 +172,36 @@ private const val BARS_OUT_MILLIS = 340
  * Call it with [startsAtBars], so that it starts where the bars are then, and goes along with them to where its
  * own [chrome] has them. Only the first composition uses it.
  *
+ * Say when the screen [isLeaving], as another takes its place. It then keeps the place it has, whatever becomes of
+ * its own [chrome] and the system's bars: what those do next is for the other screen.
+ *
  * It provides the screen's [LocalListSideInsets] and consumes the insets that the bars cover. Outside a
  * [SageNavScaffold] it does nothing.
  */
 @Composable
-fun ShellScreenArea(chrome: ShellChrome, startsAtBars: Boolean = false, content: @Composable () -> Unit) {
+fun ShellScreenArea(
+    chrome: ShellChrome,
+    startsAtBars: Boolean = false,
+    isLeaving: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val sizes = LocalShellBarSizes.current
     if (sizes == null) {
         content()
         return
     }
-    val area = rememberShellArea(sizes, chrome, from = LocalShellBarsArea.current.takeIf { startsAtBars })
+    val own = remember(isLeaving) { chrome }
+    val area = rememberShellArea(
+        sizes = sizes,
+        chrome = if (isLeaving) own else chrome,
+        from = LocalShellBarsArea.current.takeIf { startsAtBars },
+    )
     val steady = steadyBarInsets()
     val sideInsets = remember(area, steady) { steady.only(WindowInsetsSides.Horizontal).exclude(area) }
     CompositionLocalProvider(
         LocalShellArea provides area,
         LocalListSideInsets provides sideInsets,
+        LocalScreenIsLeaving provides isLeaving,
     ) {
         Box(Modifier.keepClearOf(area), propagateMinConstraints = true) { content() }
     }
@@ -207,46 +217,37 @@ internal fun Modifier.keepClearOf(area: ShellArea): Modifier {
 }
 
 /**
- * What the shell's bars take from each side of the screen calling this, as its [ShellScreenArea] pads them: for
- * something inside [underShellBars] content that must stay clear of them. They move with the bars. Zero outside
- * a [SageNavScaffold].
+ * Pads what the system's bars cover of this beyond the shell's own bars, following them as they slide in and
+ * out. For a viewer's page, which no bar may cover. What is inside reads what is left of the insets, such as
+ * those of a cutout.
+ *
+ * Use it on something that fills its screen. In a screen that [ShellScreenArea] says is leaving, it pads what it
+ * did before. Outside a [SageNavScaffold] it pads the system's bars.
  */
 @Composable
-fun shellBarInsets(): WindowInsets = LocalShellArea.current ?: NoInsets
-
-private val NoInsets = WindowInsets(0, 0, 0, 0)
-
-/**
- * Lays this out over the whole window, under the shell's bars, which then slide over it: it stays where it is
- * and keeps its size while they come and go. For a viewer's page. What must stay clear of the bars belongs
- * beside it, without this modifier.
- *
- * Use it on something that fills its screen, with no padding or clipping between the two. The parent still
- * sees the size between the bars. Outside a [SageNavScaffold] it does nothing.
- */
-fun Modifier.underShellBars(): Modifier = this then UnderShellBarsElement
-
-private data object UnderShellBarsElement : ModifierNodeElement<UnderShellBarsNode>() {
-    override fun create() = UnderShellBarsNode()
-
-    override fun update(node: UnderShellBarsNode) = Unit
+fun Modifier.clearOfSystemBars(): Modifier {
+    val system = heldInsets(WindowInsets.systemBars, LocalScreenIsLeaving.current)
+    val area = LocalShellArea.current ?: return windowInsetsPadding(system)
+    return this
+        .padding(remember(area, system) { system.exclude(area) }.asPaddingValues())
+        .consumeWindowInsets(remember(area, system) { system.union(area) })
 }
 
-private class UnderShellBarsNode :
-    Modifier.Node(),
-    LayoutModifierNode,
-    CompositionLocalConsumerModifierNode {
-    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
-        val area = currentValueOf(LocalShellArea)
-        val left = area?.getLeft(this, layoutDirection) ?: 0
-        val top = area?.getTop(this) ?: 0
-        val horizontal = left + (area?.getRight(this, layoutDirection) ?: 0)
-        val vertical = top + (area?.getBottom(this) ?: 0)
-
-        val placeable = measurable.measure(constraints.offset(horizontal, vertical))
-        return layout(
-            constraints.constrainWidth(placeable.width - horizontal),
-            constraints.constrainHeight(placeable.height - vertical),
-        ) { placeable.place(-left, -top) }
+/** [insets], or while [isHeld] what they were as it began. */
+@Composable
+private fun heldInsets(insets: WindowInsets, isHeld: Boolean): WindowInsets {
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val held = remember(isHeld) {
+        if (!isHeld) return@remember null
+        Snapshot.withoutReadObservation {
+            WindowInsets(
+                left = insets.getLeft(density, direction),
+                top = insets.getTop(density),
+                right = insets.getRight(density, direction),
+                bottom = insets.getBottom(density),
+            )
+        }
     }
+    return held ?: insets
 }

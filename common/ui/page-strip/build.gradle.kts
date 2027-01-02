@@ -14,6 +14,8 @@ kotlin {
             dependencies {
                 // The strip's image source: the whole-document region decoder and its factory.
                 api(projects.common.pdf)
+                // Which keys Turn: the strip takes those a page-turning pedal sends. A public signature names PedalKey.
+                api(projects.common.ui.keyboardFocus)
                 // One zoomable surface for pan and zoom. Only this module depends on telephoto.
                 implementation(libs.telephoto.zoomable)
             }

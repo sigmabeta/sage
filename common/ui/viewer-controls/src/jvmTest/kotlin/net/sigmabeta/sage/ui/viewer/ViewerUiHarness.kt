@@ -4,6 +4,9 @@ package net.sigmabeta.sage.ui.viewer
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -186,7 +189,10 @@ internal fun BoxScope.TestStrip(
     }
 }
 
-/** Shows a resumed viewer of [size] with [content] in it, on 0-based [initialPage]. */
+/**
+ * Shows a resumed viewer of [size] with [content] in it, on 0-based [initialPage]. It is clear of a device's bars
+ * and cutouts, so the Pages have all of [size] there too: how many fit decides where a Turn goes.
+ */
 internal fun ComposeUiTest.showViewer(
     size: DpSize = LANDSCAPE,
     initialPage: Int = 0,
@@ -196,7 +202,7 @@ internal fun ComposeUiTest.showViewer(
     viewer.focusedPage = initialPage
     setContent {
         MaterialTheme {
-            Box(Modifier.size(size).testTag(VIEWPORT)) {
+            Box(Modifier.size(size).consumeWindowInsets(WindowInsets.safeDrawing).testTag(VIEWPORT)) {
                 ViewerSurface(viewer) { content(viewer) }
             }
         }
