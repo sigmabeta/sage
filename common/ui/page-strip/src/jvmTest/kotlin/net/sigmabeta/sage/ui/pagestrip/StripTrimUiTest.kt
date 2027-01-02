@@ -245,10 +245,12 @@ class StripTrimUiTest {
     }
 
     /** Opens the gate and waits until the margins are found, without moving the clock on. */
-    private fun ComposeUiTest.findNow(strip: Trimmed) {
-        strip.document.looksGate.complete(Unit)
+    private fun ComposeUiTest.findNow(strip: Trimmed) = findNow(strip.document) { strip.found != null }
+
+    private fun ComposeUiTest.findNow(document: MarginedDecoder, isFound: () -> Boolean) {
+        document.looksGate.complete(Unit)
         val end = System.nanoTime() + FIND_MS * 1_000_000
-        while (strip.found == null) {
+        while (!isFound()) {
             check(System.nanoTime() < end) { "nothing was found" }
             Thread.sleep(2)
             mainClock.advanceTimeBy(0)
@@ -440,6 +442,51 @@ class StripTrimUiTest {
         assertTrue(abs((centreOnScreen(2L, 0) - before).value) < 1f, "the focused Page moved")
         assertEquals(StripFocus(2L, 0), strip.state.focused)
         assertEquals(0, strip.moves)
+    }
+
+    @Test
+    fun `documents are not trimmed during a Turn or under a finger`() = listOf(true, false).forEach { isTurn ->
+        runComposeUiTest {
+            val decoder = MarginedDecoder(firstGatedLook = LAST_PAGE).apply { tilesGate.complete(Unit) }
+            val whole = document(1L, pages = 5, aspect = WHOLE_ASPECT).copy(trim = MarginTrim.Find)
+            val strip = showDocumentStrip(listOf(whole), 1L, 1, FakeSource { decoder })
+            waitUntil(timeoutMillis = FIND_MS) { LAST_PAGE in decoder.looks }
+            waitForIdle()
+            fun aspect() = pageBounds(1L, 1).let { it.width / it.height }
+
+            mainClock.autoAdvance = false
+            if (isTurn) {
+                onNodeWithTag(VIEWPORT).performKeyInput { pressKey(Key.DirectionRight) }
+            } else {
+                onNodeWithTag(VIEWPORT).performTouchInput {
+                    down(center)
+                    moveBy(Offset(-px(60.dp), 0f), delayMillis = SLOW_MOVE_MS)
+                }
+            }
+            mainClock.advanceTimeBy(HALF_TURN_MS / 2)
+            findNow(decoder) { 1L in strip.marginsFound }
+            repeat(4) {
+                mainClock.advanceTimeByFrame()
+                assertEquals(WHOLE_ASPECT, aspect(), ASPECT_TOLERANCE, "trimmed too soon, a Turn: $isTurn")
+            }
+            if (!isTurn) onNodeWithTag(VIEWPORT).performTouchInput { up() }
+            mainClock.autoAdvance = true
+            mainClock.advanceTimeBy(TAP_SETTLE_MS)
+            waitForIdle()
+            assertEquals(TRIMMED_ASPECT, aspect(), ASPECT_TOLERANCE)
+            assertEquals(StripFocus(1L, if (isTurn) 2 else 1), strip.state.focused)
+        }
+    }
+
+    @Test
+    fun `a zoomed trimmed Page is sharpened where it is shown`() = runComposeUiTest {
+        val strip = showTrimmed(MarginTrim.Known(MarginedDecoder.EXACT), initialPage = 3)
+        val before = strip.document.tiles.size
+        zoomIn(strip, 3f)
+        val sharp = strip.document.tiles.drop(before)
+        // The middle of the ink of Page 4 is in the middle of the viewport.
+        val middle = MarginedDecoder.INK.translate(3 * MarginedDecoder.WIDTH, 0).center
+        assertTrue(sharp.any { (region, _) -> region.contains(middle) }, "$middle is in none of $sharp")
     }
 
     @Test
