@@ -234,7 +234,9 @@ private fun handlePickerKey(
     val isOpenKey = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Spacebar
     return when {
         spent.swallow(event.key, isDown) -> true
+
         !enabled || !isOpenKey -> false
+
         else -> {
             if (isDown && !isOpen) {
                 spent.spend(event.key)
@@ -459,6 +461,7 @@ private fun handleMenuKey(
     val isBack = event.key == Key.Escape || event.key == Key.Back
     return when {
         spent.swallow(event.key, isDown) -> true
+
         event.key in MENU_MOVE_KEYS -> {
             if (isDown && optionCount > 0) {
                 val target = when (event.key) {
@@ -472,6 +475,7 @@ private fun handleMenuKey(
             }
             true
         }
+
         isChoose -> {
             if (isDown && focused != null) {
                 spent.spend(event.key)
@@ -479,6 +483,7 @@ private fun handleMenuKey(
             }
             true
         }
+
         isBack -> {
             if (isDown) {
                 spent.spend(event.key)
@@ -486,6 +491,7 @@ private fun handleMenuKey(
             }
             true
         }
+
         else -> false
     }
 }

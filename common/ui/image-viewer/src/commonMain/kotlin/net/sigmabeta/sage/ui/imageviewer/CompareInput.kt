@@ -216,6 +216,7 @@ internal class CompareKeys(private val state: ImageCompareState) {
         val isBack = event.key == Key.Escape || event.key == Key.Back
         return when {
             menu.spent.swallow(event.key, isDown) -> true
+
             isBack && menu.isOpen -> {
                 if (isDown) {
                     menu.spent.spend(event.key)
@@ -223,6 +224,7 @@ internal class CompareKeys(private val state: ImageCompareState) {
                 }
                 true
             }
+
             else -> onOtherKey(event, isDown)
         }
     }
@@ -238,13 +240,9 @@ internal class CompareKeys(private val state: ImageCompareState) {
         )
         return when {
             event.isLeftAlone() -> false
-
             meaning == null -> onAppKey(event, isRepeat)
-
             meaning is CompareKeyMeaning.AsInViewer -> onViewerKey(event, meaning.meaning)
-
             isDown -> onKeyDown(meaning, isRepeat)
-
             else -> true
         }
     }
