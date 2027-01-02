@@ -145,7 +145,7 @@ class FindMarginsTest {
         open(noisyPdf()).use { assertEquals(staff.left, it.findMargins().left, 0.025f) }
 
         val marked = noisyPdf {
-            color = Color(108, 108, 108)
+            color = Color(125, 125, 125)
             fill(Rectangle2D.Double(200.0, 749.8, 60.0, 0.4))
         }
         open(marked).use { assertNear(staff.copy(bottom = 42 / 792f), it.findMargins()) }

@@ -91,8 +91,8 @@ margins ahead of time.
   wedge along a side, as scanners leave, up to 60 points deep and at least 63 long; and two or more punch holes,
   round, alike, in line near a side, and with nothing on them.
 - **What is kept, when in doubt:** anything else, a page number or a lone note included. A dark edge stays if anything
-  is printed on it, if it is only mid-grey, or if staff lines run into it, and then it limits that side. What sticks
-  out of it, as a digit that touches it, stays too. So does a number in a filled circle.
+  is printed on it or if it is only mid-grey, and then it limits that side. What sticks out of an edge, as a digit
+  that touches it or staff lines that run into it, stays. So does a number in a filled circle.
 - **Faint lines.** A line too faint for its single pixels to be told from noise counts when it is at least 20 points
   long and stands out from the paper around it, as a pencilled hairpin in a pale scan does.
 - **Cost.** Each Page is rendered once, at about a pixel per point, one at a time, and dropped. On a fast desktop a
@@ -117,6 +117,8 @@ Known limits:
   than all else in the document.
 - Print that is within an eighth of the full range from black to paper of the dark band or disc it is on isn't seen
   either.
+- Print that is no more than a fifth darker than its paper, and wholly within 4 points of a dark scan edge, goes with
+  it.
 - A mark up to 3 points that is alone in the margin, such as a dot or a full stop, is taken for dirt.
 - A Page that couldn't be read when it was looked at, but can be later, may be cut.
 

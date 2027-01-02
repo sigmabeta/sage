@@ -8,10 +8,9 @@ import kotlin.math.abs
  *
  * - it reaches further into the Page than [DEEPEST];
  * - it is no darker than a grey that could be printed;
- * - anything at all is on it that is lighter or darker than the band beside it;
- * - much of it runs on into the Page, as staff lines do that go up to it.
+ * - anything at all is on it that is lighter or darker than the band beside it.
  *
- * What sticks out of a band, as a digit that touches it, is left where it is.
+ * What sticks out of a band, as a digit that touches it or staff lines that run into it, is left where it is.
  */
 internal fun PageInk.clearScanEdges() {
     val across = pixels(DEEPEST).coerceAtMost(width)
@@ -38,8 +37,8 @@ private class PageSide(
     /** How far the dark goes in from the side on each line: 0 without any, and [depth] when it goes on past that. */
     private val runs = IntArray(lines)
 
-    /** The lines whose dark has something on it. */
-    private val isPrinted = BooleanArray(lines)
+    /** How far in each line's dark first has something darker on it than it is, or [depth] without that. */
+    private val printedAt = IntArray(lines) { depth }
 
     private fun level(line: Int, depth: Int): Int = at(line, depth).let { (x, y) -> ink.level(x, y) }
 
@@ -62,7 +61,7 @@ private class PageSide(
             val level = level(line, end)
             // The outermost pixels can be half off the scan.
             if (end > start + slack) {
-                if (level < lightest - CONTRAST) isPrinted[line] = true
+                if (level < lightest - CONTRAST) printedAt[line] = minOf(printedAt[line], end)
                 lightest = maxOf(lightest, level)
             }
             end++
@@ -104,18 +103,13 @@ private class PageSide(
         return if (ending.isEmpty()) 0 else ending[ending.size / 2]
     }
 
-    private fun isSafeToLose(band: IntRange, depths: IntArray): Boolean {
-        // In a corner the other side's edge runs on along this one.
-        val lines = band.filter { it in depth until this.lines - depth }
-        val runningOn = lines.count { runs[it] >= depth }
-        return lines.isNotEmpty() && depths.all { it > 0 } && runningOn <= lines.size * MOST_RUNNING_ON &&
-            band.none { hasPrint(it, band, depths) }
-    }
+    private fun isSafeToLose(band: IntRange, depths: IntArray): Boolean =
+        depths.all { it > 0 } && band.none { hasPrint(it, band, depths) }
 
     /** True when something may be printed on [line] of the band, or the band is too light to tell. */
     private fun hasPrint(line: Int, band: IntRange, depths: IntArray): Boolean {
         val bandDepth = depths[line - band.first]
-        val isOdd = runs[line] < depth && (isPrinted[line] || resumes(line, bandDepth))
+        val isOdd = printedAt[line] < bandDepth || (runs[line] < depth && resumes(line, bandDepth))
         val isLight = bandDepth > ink.pixels(THIN) && level(line, bandDepth / 2) > LIGHTEST
         return isOdd || isLight || differsAlong(line, band, depths)
     }
@@ -141,10 +135,10 @@ private class PageSide(
         }
     }
 
-    /** Clears [line] up to [end], and what fades past that: it would be a faint line along the whole band. */
+    /** Clears [line] up to [end], and what is pale just past that: it would be a faint line along the whole band. */
     private fun clear(line: Int, end: Int) {
         for (depth in 0 until minOf(end + ink.pixels(FADE), depth)) {
-            if (depth < end || !isInk(line, depth)) at(line, depth).let { (x, y) -> ink.clear(x, y) }
+            if (depth < end || level(line, depth) >= PALE) at(line, depth).let { (x, y) -> ink.clear(x, y) }
         }
     }
 
@@ -157,6 +151,9 @@ private class PageSide(
 
         /** In units: how far a band's fading goes past its ink. */
         const val FADE = 3f
+
+        /** The darkest level that is taken for a band's fading. The thinnest stroke of a digit is darker. */
+        const val PALE = 200
 
         /** In units: how far along the band its usual depth is taken from. More than a large digit is high. */
         const val NEAR = 40f
@@ -172,8 +169,5 @@ private class PageSide(
 
         /** In units: a band this thin has no room for print that the space around the ink doesn't keep. */
         const val THIN = 6f
-
-        /** The part of a band's lines that may run on into the Page. */
-        const val MOST_RUNNING_ON = 0.05f
     }
 }

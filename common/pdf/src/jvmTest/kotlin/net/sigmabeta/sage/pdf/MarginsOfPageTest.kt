@@ -114,6 +114,21 @@ class MarginsOfPageTest {
     }
 
     @Test
+    fun `a scan edge that fades out does not count`() {
+        val fading: Graphics2D.() -> Unit = {
+            score()
+            color = Color(25, 25, 25)
+            fillRect(0, 0, 20, HEIGHT)
+            listOf(140, 60, 28, 26, 24).forEachIndexed { i, alpha ->
+                color = Color(0, 0, 0, alpha)
+                fillRect(20 + i, 0, 1, HEIGHT)
+            }
+        }
+        assertTrimmedTo(onPaper(Color.WHITE, fading), what = "clean")
+        assertTrimmedTo(scan(grey, draw = fading), what = "scanned")
+    }
+
+    @Test
     fun `a dark band that is printed on counts`() {
         val banner: Graphics2D.() -> Unit = {
             score()
@@ -166,6 +181,37 @@ class MarginsOfPageTest {
         }
     }
 
+    /** A band over all of the top, [deep] points, with [print] on it. */
+    private fun band(grey: Int, deep: Int = 40, print: Graphics2D.() -> Unit): Graphics2D.() -> Unit = {
+        score()
+        color = Color(grey, grey, grey)
+        fillRect(0, 0, WIDTH, deep)
+        print()
+    }
+
+    @Test
+    fun `a number at the very edge of a dark band counts`() =
+        assertKept("a number at the edge", most = 0, { it.top * HEIGHT }, band(grey = 90) { text("1", 300, 9, 11) })
+
+    @Test
+    fun `lines all along a dark band count`() {
+        val staff = band(grey = 25) {
+            color = Color.WHITE
+            repeat(5) { fillRect(0, 10 + it * 5, WIDTH, 1) }
+        }
+        assertKept("a white staff", most = 0, { it.top * HEIGHT }, staff)
+    }
+
+    @Test
+    fun `a pale number on a grey band counts`() {
+        val pale = band(grey = 150) {
+            color = Color(128, 128, 128)
+            font = Font(Font.SANS_SERIF, Font.PLAIN, 14)
+            drawString("12", 300, 28)
+        }
+        assertKept("a pale number", most = 0, { it.top * HEIGHT }, pale)
+    }
+
     @Test
     fun `a number on a dark tab at the side counts`() {
         for (y in listOf(0, 200, HEIGHT - 80)) {
@@ -185,12 +231,15 @@ class MarginsOfPageTest {
         for (size in listOf(8, 12, 30)) {
             for (digit in listOf("1", "4", "7", "0")) {
                 for (baseline in listOf(45, 400)) {
-                    assertKept("$digit of $size at $baseline", most = 20, { it.left * WIDTH }) {
+                    val touching: Graphics2D.() -> Unit = {
                         score()
                         color = Color(25, 25, 25)
                         fillRect(0, 0, 20, HEIGHT)
                         text(digit, 19, baseline, size)
                     }
+                    assertKept("$digit of $size at $baseline", most = 20, { it.left * WIDTH }, touching)
+                    // The edge itself still goes.
+                    assertTrue(assertNotNull(marginsOf(onPaper(Color.WHITE, touching), WIDTH)).left * WIDTH > 5)
                 }
             }
         }
@@ -303,7 +352,7 @@ class MarginsOfPageTest {
             fillRect(0, 0, 20, HEIGHT)
         }
         val margins = assertNotNull(marginsOf(scan(grey, draw = bound), WIDTH))
-        assertTrue(margins.left * WIDTH <= 20, "${margins.left}")
+        assertTrue(margins.left * WIDTH in 5f..20f, "${margins.left}")
     }
 
     @Test
