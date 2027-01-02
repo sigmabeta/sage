@@ -10,7 +10,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android library targets |
 | `sage.kmp.js` | `sage.kmp` modules the browser app consumes (opt-in JS/Node target) | none; when `-Psage.js=true`, adds a `js { nodejs() }` target, uses the system Node and gives its Mocha tests a 30 s timeout, otherwise a no-op |
 | `sage.compose.android` | Android library modules with Compose (alongside `sage.android`) | Compose compiler plugin, Compose BOM + `material3`/`foundation`/`runtime-tracing`/`ui-tooling-preview`, debug `ui-tooling`, `kotlinx-collections-immutable` |
-| `sage.android.app` | Android application modules | a [`build-info.properties` asset](#android-build-info) per variant; on request a [Telemetry endpoint](#telemetry-endpoint), and [per-ABI APKs](#per-abi-apks) |
+| `sage.android.app` | Android application modules | a [`build-info.properties` asset](#android-build-info) per variant; on request a [Telemetry endpoint](#telemetry-endpoint), and [per-ABI APKs](#per-abi-apks); [stripes](#debug-launcher-icon) around the debug launcher icon |
 | `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin + `buildFeatures.compose` |
 | `sage.android.benchmark` | Macrobenchmark (`com.android.test`) modules | none |
 | `sage.android.native` | Android library modules with C/C++ code built by CMake | same as `sage.android`; the [NDK, CMake and prefab](#what-sageandroidnative-configures) |
@@ -297,6 +297,20 @@ is not covered.
 
 `isShrinkResources = false` alone keeps R8. Because of the opt-out, `isShrinkResources = true` on an unminified build
 type is ignored, where AGP by itself would fail the build.
+
+### Debug launcher icon
+
+In variants of the `debug` build type, `sage.android.app` draws a ring of black and white warning stripes around the
+launcher icon, so a debug build is told from a release on the home screen. The app declares nothing. Release, nightly and
+benchmark variants get no task and no resource.
+
+`generate<Variant>LauncherIconStripes` reads every adaptive icon named `ic_launcher*` in a `mipmap-anydpi*` folder of the
+app module or of a library it depends on. It generates the same file with the background replaced: the app's own
+background with the stripes over it. The foreground stays on top, so the stripes never cover the mark. An icon with
+another name, or one that is no adaptive icon, is left unmarked.
+
+The themed icon is the app's own monochrome layer, unmarked: a launcher draws it in one colour. Whatever else shows
+`@mipmap/ic_launcher`, such as the launch window, shows the stripes too.
 
 ### Per-ABI APKs
 

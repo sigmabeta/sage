@@ -2,6 +2,7 @@ import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import net.sigmabeta.sage.plugins.android.configureAbiApks
 import net.sigmabeta.sage.plugins.android.configureBuildInfoAsset
+import net.sigmabeta.sage.plugins.android.configureDebugLauncherIcon
 import net.sigmabeta.sage.plugins.android.configureReleaseShrinking
 import net.sigmabeta.sage.plugins.android.configureTelemetryAsset
 import net.sigmabeta.sage.plugins.buildinfo.BuildInfoOverrideSettings
@@ -64,6 +65,9 @@ abstract class SageAndroidAppExtension :
  *
  * With `sageAndroidApp { abiApks = true }`, every variant is split into one APK per ABI, arm64-v8a and x86_64, with
  * no universal APK ([configureAbiApks]).
+ *
+ * The `debug` build type's launcher icon is the app's own with black and white stripes around it, from
+ * `generate<Variant>LauncherIconStripes` ([configureDebugLauncherIcon]).
  */
 class SageAndroidAppPlugin : Plugin<Project> {
     override fun apply(target: Project) {
@@ -94,6 +98,7 @@ class SageAndroidAppPlugin : Plugin<Project> {
                 configureCollectReleaseApksTask(this)
                 configureBuildInfoAsset(this, app, app.buildInfoAsset)
                 configureTelemetryAsset(this, app.telemetryEndpoint)
+                configureDebugLauncherIcon(this)
             }
         }
     }
