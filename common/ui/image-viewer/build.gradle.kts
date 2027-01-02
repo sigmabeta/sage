@@ -13,12 +13,12 @@ kotlin {
     sourceSets {
         named("commonMain") {
             dependencies {
-                // Public signatures name the action sink and the image sources.
+                // Public signatures name the action sink, the image sources, and the labels with their immutable lists.
                 api(projects.common.appcomm)
                 api(projects.common.images)
+                api(projects.common.ui.components)
 
                 // The top bar, the loading placeholder and the error message.
-                implementation(projects.common.ui.components)
                 implementation(projects.common.ui.composables)
                 implementation(projects.common.ui.iconsReal)
                 // The decisions behind Fullscreen, and the browser's own.
