@@ -10,7 +10,7 @@ Defined in `sage-build-logic/`. The base module plugins (`sage.android`, `sage.j
 | `sage.kmp` | Kotlin Multiplatform modules (`commonMain`-hoisted) | `kotlin-stdlib`, JVM + Android library targets |
 | `sage.kmp.js` | `sage.kmp` modules the browser app consumes (opt-in JS/Node target) | none; when `-Psage.js=true`, adds a `js { nodejs() }` target, uses the system Node and gives its Mocha tests a 30 s timeout, otherwise a no-op |
 | `sage.compose.android` | Android library modules with Compose (alongside `sage.android`) | Compose compiler plugin, Compose BOM + `material3`/`foundation`/`runtime-tracing`/`ui-tooling-preview`, debug `ui-tooling`, `kotlinx-collections-immutable` |
-| `sage.android.app` | Android application modules | a [`build-info.properties` asset](#android-build-info) per variant; on request a [Telemetry endpoint](#telemetry-endpoint), and [per-ABI APKs](#per-abi-apks) |
+| `sage.android.app` | Android application modules | a [`build-info.properties` asset](#android-build-info) per variant; on request a [Telemetry endpoint](#telemetry-endpoint), and [per-ABI APKs](#per-abi-apks); [stripes](#debug-launcher-icon) around the debug launcher icon |
 | `sage.compose.android.app` | Android application modules with Compose | `sage.android.app` + Compose compiler plugin + `buildFeatures.compose` |
 | `sage.android.benchmark` | Macrobenchmark (`com.android.test`) modules | none |
 | `sage.android.native` | Android library modules with C/C++ code built by CMake | same as `sage.android`; the [NDK, CMake and prefab](#what-sageandroidnative-configures) |
@@ -297,6 +297,20 @@ is not covered.
 
 `isShrinkResources = false` alone keeps R8. Because of the opt-out, `isShrinkResources = true` on an unminified build
 type is ignored, where AGP by itself would fail the build.
+
+### Debug launcher icon
+
+In variants of the `debug` build type, `sage.android.app` draws a ring of black and white warning stripes around the
+launcher icon, so a debug build is told from a release on the home screen. The app declares nothing. Release, nightly and
+benchmark variants get no task and no resource.
+
+`generate<Variant>LauncherIconStripes` reads every adaptive icon named `ic_launcher*` in a `mipmap-anydpi*` folder of the
+app module or of a library it depends on. It generates the same file with the background replaced: the app's own
+background with the stripes over it. The foreground stays on top, so the stripes never cover the mark. An icon with
+another name, or one that is no adaptive icon, is left unmarked.
+
+The themed icon is the app's own monochrome layer, unmarked: a launcher draws it in one colour. Whatever else shows
+`@mipmap/ic_launcher`, such as the launch window, shows the stripes too.
 
 ### Per-ABI APKs
 
@@ -798,6 +812,15 @@ Then call [`CloseSplash()`](../common/ui/desktop-window/README.md#closing-the-sp
 - Java shows the image at its own size in the middle of the screen.
 
 `SageDesktopAppSplashBuildTest` checks this with real runs and app images.
+
+**Debug stripes.** A development build (neither a release nor a nightly) marks the app's splash and window icon with a
+band of diagonal black and white stripes along the bottom 14%, drawn over the opaque pixels without AWT's graphics
+environment, so the build needs no display. The splash's stamped copy feeds the usual `-splash:` path, and
+`processResources` takes stamped copies of the square PNGs under `src/main/resources/icons/` instead of the originals;
+an `icons/` image that isn't square stays as it is, and nothing else in the resources changes. The installers' own
+`.icns` and `.ico` icons are not marked. A release or nightly has no stamping task and keeps the app's files byte for
+byte; an app with its own `-splash:` stays untouched in every mode. `SageDesktopAppSplashBuildTest` checks the stamped
+files against the originals.
 
 **Linux system Java packages.** SAGE compiles JVM modules to Java 25 bytecode, so desktop apps need Java 25 or newer
 on Linux. On a Linux host, `packageDeb` and `packageRpm` don't bundle a JVM. They package a prepared copy of
