@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Clear
@@ -107,6 +108,7 @@ class IconVectorTest {
         is Icon.Browse -> Icons.AutoMirrored.Default.List
         is Icon.Calendar -> Icons.Default.DateRange
         is Icon.Caret -> Icons.Default.KeyboardArrowDown
+        is Icon.Check -> Icons.Default.Check
         is Icon.CheckCircle -> Icons.Default.CheckCircle
         is Icon.CheckCircleOutline -> Icons.Default.CheckCircleOutline
         is Icon.Chip -> Icons.Default.Memory

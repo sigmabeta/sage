@@ -8,6 +8,7 @@ sealed interface Icon {
     data object Browse : Icon
     data object Calendar : Icon
     data object Caret : Icon
+    data object Check : Icon
     data object CheckCircle : Icon
     data object CheckCircleOutline : Icon
     data object Chip : Icon

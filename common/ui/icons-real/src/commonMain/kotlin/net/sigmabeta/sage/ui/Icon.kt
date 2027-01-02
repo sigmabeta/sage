@@ -9,6 +9,7 @@ import net.sigmabeta.sage.ui.icons.IcArrowForward24dp
 import net.sigmabeta.sage.ui.icons.IcBarChart24dp
 import net.sigmabeta.sage.ui.icons.IcBedtime24dp
 import net.sigmabeta.sage.ui.icons.IcCenterFocusStrong24dp
+import net.sigmabeta.sage.ui.icons.IcCheck24dp
 import net.sigmabeta.sage.ui.icons.IcCheckCircle24dp
 import net.sigmabeta.sage.ui.icons.IcCheckCircleOutline24dp
 import net.sigmabeta.sage.ui.icons.IcClear24dp
@@ -65,6 +66,7 @@ fun Icon.vector(): ImageVector = when (this) {
     is Icon.Browse -> SageMaterialVectors.IcList24dp
     is Icon.Calendar -> SageMaterialVectors.IcDateRange24dp
     is Icon.Caret -> SageMaterialVectors.IcKeyboardArrowDown24dp
+    is Icon.Check -> SageMaterialVectors.IcCheck24dp
     is Icon.CheckCircle -> SageMaterialVectors.IcCheckCircle24dp
     is Icon.CheckCircleOutline -> SageMaterialVectors.IcCheckCircleOutline24dp
     is Icon.Chip -> SageMaterialVectors.IcMemory24dp
