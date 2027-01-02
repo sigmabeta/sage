@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import net.sigmabeta.sage.appcomm.ActionSink
 import net.sigmabeta.sage.pdf.DocumentRegionDecoderSource
+import net.sigmabeta.sage.pdf.PageMargins
 import net.sigmabeta.sage.ui.pagestrip.DEFAULT_DOCUMENT_GAP
 import net.sigmabeta.sage.ui.pagestrip.DecoderState
 import net.sigmabeta.sage.ui.pagestrip.DocumentStripState
@@ -53,6 +54,8 @@ import net.sigmabeta.sage.ui.pagestrip.rememberDocumentStripState
  * @param onSkip the reader wants the entry left out. Take it from [documents], and the strip goes on to the
  *   next entry, or back to the previous one if there is no next.
  * @param modifier for the strip alone, not the buttons.
+ * @param onMarginsFound gets the margins of each entry whose [StripDocument.trim] asks for them. They are the
+ *   document's, so entries of the same Pages have the same.
  */
 @Composable
 fun BoxScope.ViewerDocumentList(
@@ -70,6 +73,7 @@ fun BoxScope.ViewerDocumentList(
     pageDescription: (key: Any, page: Int) -> String = { _, page -> "page ${page + 1}" },
     turnButtons: TurnButtonOptions = TurnButtonOptions(),
     gap: Dp = DEFAULT_DOCUMENT_GAP,
+    onMarginsFound: (key: Any, margins: PageMargins) -> Unit = { _, _ -> },
 ) {
     val strip = rememberDocumentStripState(initialKey, initialPage, onFocusedChange = onFocused)
     ReportFirstFocus(strip, onFocused)
@@ -89,6 +93,7 @@ fun BoxScope.ViewerDocumentList(
         pageDescription = pageDescription,
         turnButtons = turnButtons,
         gap = gap,
+        onMarginsFound = onMarginsFound,
         placeholder = { key, state ->
             if (state is DecoderState.Failed) {
                 RecordFailure(failures, key, state)

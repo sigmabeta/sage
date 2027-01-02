@@ -420,7 +420,36 @@ class StripTrimUiTest {
     }
 
     @Test
-    fun `a placeholder has the trimmed Page's size from the first frame`() = runComposeUiTest {
+    fun `an open document is trimmed once asked and stays put when the app hands back what was found`() =
+        runComposeUiTest {
+            val decoder = MarginedDecoder(pageCount = 2).apply {
+                tilesGate.complete(Unit)
+                looksGate.complete(Unit)
+            }
+            val whole = document(1L, pages = 2, aspect = WHOLE_ASPECT)
+            val strip = showDocumentStrip(listOf(whole), 1L, 1, FakeSource { decoder })
+            assertEquals(emptyList(), decoder.looks)
+
+            strip.documents = listOf(whole.copy(trim = MarginTrim.Find))
+            waitUntil(timeoutMillis = FIND_MS) { 1L in strip.marginsFound }
+            waitForIdle()
+            val trimmed = pageBounds(1L, 1)
+            assertEquals(TRIMMED_ASPECT, trimmed.width / trimmed.height, ASPECT_TOLERANCE)
+
+            strip.documents = listOf(whole.copy(trim = MarginTrim.Known(strip.marginsFound.getValue(1L))))
+            waitForIdle()
+            assertEquals(trimmed, pageBounds(1L, 1))
+            assertEquals(listOf(0, 1), decoder.looks)
+            assertEquals(listOf(1L), strip.source.opened)
+
+            strip.documents = listOf(whole)
+            waitForIdle()
+            assertEquals(WHOLE_ASPECT, pageBounds(1L, 1).let { it.width / it.height }, ASPECT_TOLERANCE)
+            assertTrue(distanceFromCentre(1L, 1) < 1.dp)
+        }
+
+    @Test
+    fun `a placeholder has the size of the trimmed Page from the first frame`() = runComposeUiTest {
         val decoder = MarginedDecoder(pageCount = 1).apply { tilesGate.complete(Unit) }
         val source = FakeSource { decoder }.apply { hold(1L) }
         val known = document(1L, pages = 1, aspect = WHOLE_ASPECT)

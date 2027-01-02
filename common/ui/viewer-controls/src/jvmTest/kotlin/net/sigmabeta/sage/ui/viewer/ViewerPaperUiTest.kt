@@ -4,7 +4,10 @@ package net.sigmabeta.sage.ui.viewer
 
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -15,20 +18,25 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import net.sigmabeta.sage.pdf.DocumentRegionDecoder
+import net.sigmabeta.sage.pdf.PageMargins
+import net.sigmabeta.sage.ui.pagestrip.MarginTrim
 import net.sigmabeta.sage.ui.pagestrip.StripDocument
 import net.sigmabeta.sage.ui.pagestrip.rememberDocumentStripState
 import net.sigmabeta.sage.ui.pagestrip.rememberPageStripState
 import net.sigmabeta.sage.ui.paper.PagePaper
 import net.sigmabeta.sage.ui.paper.PagePaperDecoder
 import net.sigmabeta.sage.ui.paper.PagePaperSource
-import kotlin.test.Test
-import kotlin.test.assertTrue
+import net.sigmabeta.sage.ui.paper.contentColor
 
 /** Typeset Pages, which bring no paper of their own, on the viewer's black surface. */
 class ViewerPaperUiTest {
@@ -70,7 +78,43 @@ class ViewerPaperUiTest {
         )
     }
 
+    @Test
+    fun `a Page is trimmed on any paper and stays so when the paper changes`() = runComposeUiTest {
+        var paper by mutableStateOf(PagePaper.DARK)
+        val page = TypesetPage()
+        var found: PageMargins? = null
+        showViewer(size = PORTRAIT) { viewer ->
+            val shown = paper
+            ViewerPageStrip(
+                state = rememberPageStripState(0, onFocusedPageChange = {}),
+                decoder = remember(shown) { PagePaperDecoder(page, shown, Dispatchers.Unconfined) },
+                controls = ViewerControlsState(),
+                actionSink = viewer,
+                trim = MarginTrim.Find,
+                onMarginsFound = { found = it },
+            )
+        }
+        waitUntil { found != null }
+        waitForIdle()
+        fun aspect(): Float {
+            val size = onNodeWithContentDescription("page 1").fetchSemanticsNode().size
+            return size.width / size.height.toFloat()
+        }
+        // Only a band is on it, so the most that may be is trimmed: half of its height.
+        assertEquals(2 * TypesetPage.ASPECT, aspect(), ASPECT_TOLERANCE)
+
+        PagePaper.entries.forEach {
+            paper = it
+            waitForIdle()
+            assertEquals(2 * TypesetPage.ASPECT, aspect(), ASPECT_TOLERANCE, "$it")
+            val pixels = onNodeWithTag(VIEWPORT).captureToImage().toPixelMap()
+            assertEquals(it.contentColor, pixels[pixels.width / 2, pixels.height / 2], "the ink on $it")
+        }
+    }
+
     private companion object {
+        const val ASPECT_TOLERANCE = 0.02f
+
         /** What the contrast ratio adds to each luminance, and the least ratio text needs (WCAG 2, AA). */
         const val FLARE = 0.05f
         const val LEGIBLE = 4.5f
