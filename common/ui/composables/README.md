@@ -485,7 +485,9 @@ rows.
   text is a polite live region, while normal supporting text is not.
 - **Button.** A full-width Material 3 `Button` (`PRIMARY`) or `OutlinedButton` (`SECONDARY`). An
   enabled click sends `clickAction`; a disabled button sends nothing. `dataId` is the caller's
-  stable id, not derived from the label.
+  stable id, not derived from the label. With `rows` above 1 the button is exactly as tall as that
+  many one-row buttons below each other, the padding and touch target between them included; all of
+  it is clickable and the label stays centred.
 - **Message.** One run of text wrapping without a line limit: `INFO` is `bodyMedium` in
   `onSurfaceVariant`, `HEADING` is `titleMedium` in `onSurface` with heading semantics, and
   `ERROR` is `bodyMedium` in `error` and a polite live region. No icon, background or border.

@@ -42,7 +42,8 @@ documents in one strip. What is being read and every text are the app's.
   faint and disabled, and there are no buttons while the strip is zoomed.
 - **Taps and drags.** A button answers taps only: a drag that starts on it moves the strip, and two quick
   taps Turn twice without zooming.
-- **Keys.** Left/Right and PageUp/PageDown Turn; Back and Escape are sent as `SageAction.DeviceBack`.
+- **Keys.** Left/Right and PageUp/PageDown, which page-turning pedals send (`pedalKey` of
+  `:common:ui:keyboard-focus`), Turn, a held key each time it repeats; Back and Escape are sent as `SageAction.DeviceBack`.
 - **Screen.** While the viewer is shown and the app's setting is on, it holds the `:common:wakelocks`
   lock, and asks again at each tap, Turn, zoom and move of the strip: a swipe to another Page, a drag within a
   long or zoomed Page, or an accessibility service's scroll. Opening on a Page isn't one, nor is a mouse wheel
@@ -199,8 +200,8 @@ ViewerDocumentList(
 - **Source sets:** `commonMain`; `androidMain` hides the system bars, which `jvmMain` doesn't have
 - **SAGE/module dependencies:** `:common:appcomm`, `:common:coroutines`, `:common:wakelocks`,
   `:common:ui:page-strip` (`api`); `:common:ui:components`, `:common:ui:composables`,
-  `:common:ui:icons-real`, `:common:ui:list-screens`, `:common:ui:nav-scaffold`,
-  `:common:ui:tab-shell` (`implementation`)
+  `:common:ui:icons-real`, `:common:ui:keyboard-focus`, `:common:ui:list-screens`,
+  `:common:ui:nav-scaffold`, `:common:ui:tab-shell` (`implementation`)
 - **Tests:** in `commonTest`, on virtual time, `ViewerBarsTest`, `ViewerButtonsTest` and
   `ViewerScreenOnTest` pin the rules of `ViewerControls`, and `DocumentListPlaceTest` those of a place in a list. In `jvmTest` (mirrored to
   `androidDeviceTest`), `ViewerStripControlsUiTest` runs each spec over both strips, as does

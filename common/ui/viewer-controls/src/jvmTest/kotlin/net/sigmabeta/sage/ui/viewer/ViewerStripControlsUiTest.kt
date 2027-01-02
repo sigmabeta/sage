@@ -70,6 +70,37 @@ class ViewerStripControlsUiTest {
     }
 
     @Test
+    fun `a held Turn key Turns again each time it repeats`() = overEachStrip { kind ->
+        val viewer = showViewer { TestStrip(kind, it) }
+        onNodeWithTag(VIEWPORT).performKeyInput {
+            keyDown(Key.PageDown)
+            // Long enough for one repeat.
+            advanceEventTime(520)
+            keyUp(Key.PageDown)
+        }
+        settle()
+        assertEquals(
+            List(2) { TurnDirection.FORWARD },
+            viewer.sent<ViewerAction.TurnKeyPressed>().map { it.direction },
+        )
+        assertEquals(2, viewer.focusedPage, "$kind")
+    }
+
+    @Test
+    fun `every key a pedal sends Turns`() = overEachStrip { kind ->
+        val viewer = showViewer { TestStrip(kind, it) }
+        val pages = listOf(Key.PageDown, Key.DirectionRight, Key.PageUp, Key.DirectionLeft).map { key ->
+            press(key)
+            viewer.focusedPage
+        }
+        assertEquals(listOf(1, 2, 1, 0), pages, "$kind")
+        assertEquals(
+            listOf(TurnDirection.FORWARD, TurnDirection.FORWARD, TurnDirection.BACKWARD, TurnDirection.BACKWARD),
+            viewer.sent<ViewerAction.TurnKeyPressed>().map { it.direction },
+        )
+    }
+
+    @Test
     fun `two quick taps on a button Turn twice and neither zoom nor tap the page`() = overEachStrip { kind ->
         val viewer = showViewer { TestStrip(kind, it) }
         onNodeWithTag(TURN_NEXT_TAG).performTouchInput { doubleClick() }
