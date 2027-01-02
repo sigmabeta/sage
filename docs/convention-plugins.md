@@ -799,6 +799,14 @@ Then call [`CloseSplash()`](../common/ui/desktop-window/README.md#closing-the-sp
 
 `SageDesktopAppSplashBuildTest` checks this with real runs and app images.
 
+**Debug stripes.** A development build (neither a release nor a nightly) marks the app's splash and window icon with
+a band of diagonal black and white stripes along the bottom 14%, drawn over the opaque pixels with Java2D. The
+splash's stamped copy feeds the usual `-splash:` path, and `processResources` takes stamped copies of the square PNGs
+under `src/main/resources/icons/` instead of the originals; an `icons/` image that isn't square stays as it is, and
+nothing else in the resources changes. The installers' own `.icns` and `.ico` icons are not marked. A release or
+nightly has no stamping task and keeps the app's files byte for byte; an app with its own `-splash:` stays untouched
+in every mode. `SageDesktopAppSplashBuildTest` checks the stamped files against the originals.
+
 **Linux system Java packages.** SAGE compiles JVM modules to Java 25 bytecode, so desktop apps need Java 25 or newer
 on Linux. On a Linux host, `packageDeb` and `packageRpm` don't bundle a JVM. They package a prepared copy of
 `createDistributable`'s app image (`prepareSystemJvmAppImage`): the same files without `lib/runtime`,

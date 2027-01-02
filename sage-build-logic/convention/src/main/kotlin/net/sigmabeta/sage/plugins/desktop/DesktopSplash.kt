@@ -1,12 +1,15 @@
 package net.sigmabeta.sage.plugins.desktop
 
 import org.gradle.api.Project
+import org.gradle.api.file.RegularFile
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.JavaExec
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.Sync
+import org.gradle.kotlin.dsl.register
 import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
@@ -44,22 +47,43 @@ internal abstract class SplashArgument : CommandLineArgumentProvider {
  * The argument goes to Compose's tasks and not into the application's `jvmArgs`, which the launchers and the run tasks
  * share although the path differs.
  *
+ * In a dev build ([debugStripes] is true) the image is first stamped with debug stripes by
+ * [DEBUG_SPLASH_TASK]; release and nightly builds use the app's own file.
+ *
  * Call it once the Compose plugin is applied: its `afterEvaluate` then runs after Compose has registered its tasks, so
  * what it adds to a task comes after Compose has set that task's arguments. A module without
  * `compose.desktop.application` has none of the tasks.
  */
-internal fun Project.configureDesktopSplash(image: RegularFileProperty) {
+internal fun Project.configureDesktopSplash(image: Provider<RegularFile>, debugStripes: Boolean) {
     afterEvaluate {
-        if (showsSplash(image)) showSplash(image)
+        if (!showsSplash(image)) return@afterEvaluate
+        showSplash(if (debugStripes) stampSplash(image) else image)
     }
 }
 
 /** Asks for the application last: reading it creates one in a module without `compose.desktop.application`. */
-private fun Project.showsSplash(image: RegularFileProperty): Boolean = image.isPresent &&
+private fun Project.showsSplash(image: Provider<RegularFile>): Boolean = image.isPresent &&
     APP_RESOURCES_TASK in tasks.names &&
     composeDesktopApplication().jvmArgs.none { it.startsWith(SPLASH_OPTION) }
 
-private fun Project.showSplash(image: RegularFileProperty) {
+/**
+ * Stamps the splash in a cacheable task and returns its output file under [image]'s own file name. Java's splash
+ * loader detects the format from the content, so PNG bytes under a `.gif` or `.jpg` name are fine.
+ */
+private fun Project.stampSplash(image: Provider<RegularFile>): Provider<RegularFile> {
+    val stamp = tasks.register<StampDebugStripes>(DEBUG_SPLASH_TASK) {
+        description = "Stamps debug stripes on the app's splash image."
+        images.from(image)
+        outputDirectory.set(layout.buildDirectory.dir("$DEBUG_STRIPES_DIRECTORY/splash"))
+    }
+    return stamp.flatMap { task ->
+        task.outputDirectory.zip(image) { directory, file ->
+            directory.file(file.asFile.name)
+        }
+    }
+}
+
+private fun Project.showSplash(image: Provider<RegularFile>) {
     tasks.named(APP_RESOURCES_TASK, Sync::class.java).configure {
         // A copy skips a file that isn't there; as an input it fails the build instead.
         inputs.file(image).withPropertyName("sageSplashImage").withPathSensitivity(PathSensitivity.NONE)
