@@ -12,6 +12,7 @@ import net.sigmabeta.sage.ui.Icon
  * [aspectRatio] is the picture frame's width / height. The renderer sizes the frame before the image
  * loads, so the list never jumps. [pictureWidthDp] is the picture's real width in dp; the frame never
  * grows past it. With [onPanel] the picture is centred on a panel and never grows past its real size.
+ * [pictureCrop] shows only that part of the picture in the frame; null shows the whole picture.
  */
 data class ImageCardListModel(
     override val dataId: Long,
@@ -24,6 +25,7 @@ data class ImageCardListModel(
     val labels: ImmutableList<ImageCardLabel> = persistentListOf(),
     val pictureWidthDp: Float? = null,
     val onPanel: Boolean = false,
+    val pictureCrop: ImageCrop? = null,
 ) : ListModel() {
     override val columns = 1
 }

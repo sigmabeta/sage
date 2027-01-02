@@ -8,6 +8,7 @@ sealed interface Icon {
     data object Browse : Icon
     data object Calendar : Icon
     data object Caret : Icon
+    data object Check : Icon
     data object CheckCircle : Icon
     data object CheckCircleOutline : Icon
     data object Chip : Icon
@@ -25,6 +26,7 @@ sealed interface Icon {
     data object FavoriteEmpty : Icon
     data object FavoriteFilled : Icon
     data object Forward : Icon
+    data object Highlight : Icon
     data object Home : Icon
     data object Library : Icon
     data object Lock : Icon
@@ -54,4 +56,5 @@ sealed interface Icon {
     data object Visibility : Icon
     data object VisibilityOff : Icon
     data object Warning : Icon
+    data object ZoomIn : Icon
 }

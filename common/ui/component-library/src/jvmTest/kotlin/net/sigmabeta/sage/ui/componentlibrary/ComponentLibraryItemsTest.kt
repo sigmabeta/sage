@@ -274,6 +274,7 @@ class ComponentLibraryItemsTest {
         assertEquals(LabelTone.entries.toSet(), cards.flatMap { it.labels }.map { it.tone }.toSet())
         assertTrue(cards.any { it.labels.isEmpty() }, "card with no labels")
         assertTrue(cards.any { it.caption.isEmpty() }, "card with no caption")
+        assertTrue(cards.any { it.pictureCrop != null }, "card showing a part of its picture")
     }
 
     @Test

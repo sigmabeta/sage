@@ -8,6 +8,8 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Clear
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -105,6 +108,7 @@ class IconVectorTest {
         is Icon.Browse -> Icons.AutoMirrored.Default.List
         is Icon.Calendar -> Icons.Default.DateRange
         is Icon.Caret -> Icons.Default.KeyboardArrowDown
+        is Icon.Check -> Icons.Default.Check
         is Icon.CheckCircle -> Icons.Default.CheckCircle
         is Icon.CheckCircleOutline -> Icons.Default.CheckCircleOutline
         is Icon.Chip -> Icons.Default.Memory
@@ -122,6 +126,7 @@ class IconVectorTest {
         is Icon.FavoriteEmpty -> null
         is Icon.FavoriteFilled -> null
         is Icon.Forward -> Icons.AutoMirrored.Default.ArrowForward
+        is Icon.Highlight -> Icons.Default.CenterFocusStrong
         is Icon.Home -> Icons.Default.Home
         is Icon.Library -> Icons.Default.LibraryMusic
         is Icon.Lock -> Icons.Default.Lock
@@ -151,5 +156,6 @@ class IconVectorTest {
         is Icon.Visibility -> Icons.Default.Visibility
         is Icon.VisibilityOff -> Icons.Default.VisibilityOff
         is Icon.Warning -> Icons.Default.Warning
+        is Icon.ZoomIn -> Icons.Default.ZoomIn
     }
 }

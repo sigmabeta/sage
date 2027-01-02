@@ -156,14 +156,18 @@ Their renderers are `StatusCard` and `SummaryLine` in `:common:ui:composables`.
 ## Image card
 
 `ImageCardListModel(dataId, name, sourceInfo, imagePlaceholder, aspectRatio, clickAction,
-caption = "", labels = persistentListOf(), pictureWidthDp = null, onPanel = false)` is a whole
-picture card for screenshots, scans and posters:
+caption = "", labels = persistentListOf(), pictureWidthDp = null, onPanel = false,
+pictureCrop = null)` is a whole picture card for screenshots, scans and posters:
 
 - `aspectRatio` is the picture frame's width / height, so the card's height is known before the
   image loads. `pictureWidthDp` is the picture's real width in dp; the picture never grows past it.
 - `caption` is hidden when empty and `labels` (a list of `ImageCardLabel(text, tone)`) are absent
   when empty. `LabelTone` has `HIGHLIGHT`, `NOTICE` and `NEUTRAL`.
 - With `onPanel` the picture is centred on a panel, at least 96 dp high, at most Real size.
+- `pictureCrop` is an `ImageCrop(left, top, width, height)`, fractions of the picture's width and
+  height from its top left: the card shows only that part. Its fractions must be positive and lie
+  inside 0..1 (0.001 allowed over the edge for rounding). Without it the card shows the whole
+  picture.
 - `columns = 1`. There is no `active` field.
 
 Its renderer is `ImageCard`, and its label tag is `LabelTag`, in `:common:ui:composables`.

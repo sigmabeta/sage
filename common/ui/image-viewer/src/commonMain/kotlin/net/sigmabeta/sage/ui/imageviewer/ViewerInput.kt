@@ -46,29 +46,16 @@ private class ViewerKeys(private val state: ImageViewerState) {
     var onToggle: () -> Unit = {}
     var onClose: () -> Unit = {}
 
-    /**
-     * What went down here and acts when it comes up. Enter, so that holding it doesn't flicker the bars; Escape
-     * and Back, because the viewer is gone once it has closed, and the repeats of a key still held would reach
-     * the screen below and go back there too.
-     */
-    private var pressed: KeyMeaning? = null
+    private val onRelease = ActOnRelease()
 
     fun onKey(event: KeyEvent): Boolean {
-        val isShortcut = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
-        val isLeftToTheApp = event.key == Key.Escape && !closesOnEscape
-        val meaning = if (isShortcut || isLeftToTheApp) null else keyMeaning(event.key, event.isShiftPressed)
+        val meaning = if (event.isLeftAlone()) null else keyMeaning(event.key, event.isShiftPressed)
         when {
-            meaning == KeyMeaning.ToggleControls -> onPressAndRelease(event, meaning, onToggle)
-            meaning == KeyMeaning.Close -> onPressAndRelease(event, meaning, onClose)
+            meaning == KeyMeaning.ToggleControls -> onRelease.onKey(event, meaning, onToggle)
+            meaning == KeyMeaning.Close -> onRelease.onKey(event, meaning, onClose)
             meaning != null && event.type == KeyEventType.KeyDown -> onKeyDown(meaning)
         }
         return meaning != null
-    }
-
-    private fun onPressAndRelease(event: KeyEvent, meaning: KeyMeaning, act: () -> Unit) {
-        val isReleased = event.type == KeyEventType.KeyUp && pressed == meaning
-        pressed = meaning.takeIf { event.type == KeyEventType.KeyDown }
-        if (isReleased) act()
     }
 
     private fun onKeyDown(meaning: KeyMeaning) {
@@ -88,8 +75,31 @@ private class ViewerKeys(private val state: ImageViewerState) {
     }
 }
 
+/**
+ * For a key that acts when it comes up, if it went down here. Enter, so that holding it doesn't flicker the bars;
+ * Escape and Back, because the viewer is gone once it has closed, and the repeats of a key still held would reach
+ * the screen below and go back there too.
+ */
+internal class ActOnRelease {
+    private var pressed: KeyMeaning? = null
+
+    fun onKey(event: KeyEvent, meaning: KeyMeaning, act: () -> Unit) {
+        val isReleased = event.type == KeyEventType.KeyUp && pressed == meaning
+        pressed = meaning.takeIf { event.type == KeyEventType.KeyDown }
+        if (isReleased) act()
+    }
+
+    fun forget() {
+        pressed = null
+    }
+}
+
+/** Whether a key is the browser's or the system's, or Escape where the app listens for it. */
+internal fun KeyEvent.isLeftAlone(): Boolean =
+    isCtrlPressed || isAltPressed || isMetaPressed || (key == Key.Escape && !closesOnEscape)
+
 /** How far an arrow key scrolls or pans. */
-private val ARROW_STEP = 64.dp
+internal val ARROW_STEP = 64.dp
 
 /**
  * The viewer's drags and taps, with one finger or the mouse's main button. What a drag means is decided once,

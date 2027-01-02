@@ -68,7 +68,7 @@ import kotlin.test.assertEquals
 internal const val WIDTH = 400
 internal const val HEIGHT = 600
 
-private const val SCHEME = "sage-uitest"
+internal const val SCHEME = "sage-uitest"
 
 internal val RED = Color(0xFFE53935)
 internal val GREEN = Color(0xFF43A047)
@@ -321,14 +321,21 @@ internal class ViewerScene(val ui: ComposeUiTest) : SageUiTest(ui) {
 }
 
 /** Runs [block] on a scene whose images come from its own loader. */
-@OptIn(DelicateCoilApi::class)
-internal fun runViewerTest(block: ViewerScene.() -> Unit) {
+internal fun runViewerTest(block: ViewerScene.() -> Unit) = runImageTest(::ViewerScene, ViewerScene::images, block)
+
+/** Runs [block] on the scene that [create] makes, with the image loader serving its [images]. */
+@OptIn(ExperimentalTestApi::class, DelicateCoilApi::class)
+internal fun <S : SageUiTest> runImageTest(
+    create: (ComposeUiTest) -> S,
+    images: (S) -> TestImages,
+    block: S.() -> Unit,
+) {
     try {
         runSageUiTest(
             create = { ui ->
-                ViewerScene(ui).also { scene ->
+                create(ui).also { scene ->
                     SingletonImageLoader.setUnsafe { context ->
-                        ImageLoader.Builder(context).components { add(scene.images.factory()) }.build()
+                        ImageLoader.Builder(context).components { add(images(scene).factory()) }.build()
                     }
                 }
             },

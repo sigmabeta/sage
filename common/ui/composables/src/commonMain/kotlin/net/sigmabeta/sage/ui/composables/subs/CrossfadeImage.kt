@@ -42,10 +42,9 @@ import coil3.memory.MemoryCache
 import coil3.SingletonImageLoader
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
-import coil3.size.Dimension
 import coil3.size.Size as CoilSize
 import coil3.size.SizeResolver
-import net.sigmabeta.sage.components.GridImageSize
+import net.sigmabeta.sage.components.ImageCrop
 import net.sigmabeta.sage.images.ImageCollage
 import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.ui.Icon
@@ -87,6 +86,8 @@ fun CrossfadeImage(
     // Where a cropped picture is anchored in its frame. The centre keeps today's look; a tall
     // picture can ask for its top instead.
     alignment: Alignment = Alignment.Center,
+    // The part of the picture to show; null shows the whole picture.
+    crop: ImageCrop? = null,
 ) {
     // The first image cell to compose is the first content the app shows; hosts that measure
     // startup (the Android benchmark build) provide a reporter that reports the app fully drawn.
@@ -111,6 +112,7 @@ fun CrossfadeImage(
             onImageLoadedChange = onImageLoadedChange,
             loadOriginalSize = loadOriginalSize,
             alignment = alignment,
+            crop = crop,
         )
     }
 }
@@ -129,6 +131,7 @@ private fun CrossfadeImageContent(
     onImageLoadedChange: ((Boolean) -> Unit)?,
     loadOriginalSize: Boolean,
     alignment: Alignment,
+    crop: ImageCrop?,
 ) {
     // An app image renderer draws (and labels) this source itself, so the container must not label
     // it too; every other path is drawn by the branches below and is labelled here. The lookup runs
@@ -179,6 +182,7 @@ private fun CrossfadeImageContent(
                 onImageLoadedChange = onImageLoadedChange,
                 loadOriginalSize = loadOriginalSize,
                 alignment = alignment,
+                crop = crop,
             )
         }
     } else {
@@ -195,6 +199,7 @@ private fun CrossfadeImageContent(
                 onImageLoadedChange = onImageLoadedChange,
                 loadOriginalSize = loadOriginalSize,
                 alignment = alignment,
+                crop = crop,
             )
         }
     }
@@ -269,6 +274,7 @@ private fun sourceBranch(
     onImageLoadedChange: ((Boolean) -> Unit)?,
     loadOriginalSize: Boolean,
     alignment: Alignment,
+    crop: ImageCrop?,
 ) {
     val info = current.info
     when {
@@ -300,6 +306,7 @@ private fun sourceBranch(
                     modifier = Modifier.fillMaxSize(),
                     loadOriginalSize = loadOriginalSize,
                     alignment = alignment,
+                    crop = crop,
                 )
             }
         }
@@ -350,6 +357,7 @@ private fun RealImage(
     modifier: Modifier,
     loadOriginalSize: Boolean,
     alignment: Alignment,
+    crop: ImageCrop?,
 ) {
     if (simulateError) {
         ErrorImage(imagePlaceholder, contentDescription = null, modifier)
@@ -369,8 +377,9 @@ private fun RealImage(
     // Coil memory-cache key instead of pinning a separate decoded bitmap each. Each bucket
     // is a square max-dim target; Coil's Scale.FILL + INEXACT then decides what gets
     // decoded against the source aspect.
+    val currentCrop = rememberUpdatedState(crop)
     val bucketedSizeResolver = remember(sizeResolver) {
-        SizeResolver { bucketRequestSize(sizeResolver.size()) }
+        SizeResolver { bucketedRequestSize(sizeResolver.size(), currentCrop.value) }
     }
     val request = remember(context, sourceInfo.info, bucketedSizeResolver, loadOriginalSize) {
         val builder = ImageRequest.Builder(context).data(platformImageModel(sourceInfo.info))
@@ -389,26 +398,27 @@ private fun RealImage(
         filterQuality = FilterQuality.Medium,
     )
 
-    // Remeasure → reload, but only when the bucket changes. ConstraintsSizeResolver
-    // updates its latestConstraints on every measure pass; AsyncImagePainter only consumes
-    // sizeResolver.size() once per launchJob() execution. Calling painter.restart() pushes
-    // the painter back through Empty → Loading → Success — during Loading the Crossfade
-    // shows the dark placeholder, which is what you see as a black flicker when a window
-    // resize keeps the cell in the same bucket. Restart only when the bucket flips so
-    // the cached bitmap stays painted while the cell's measured size drifts within a
-    // bucket. (Skip entirely for original-size since pixel-size changes can't change
-    // what gets loaded.)
+    // Remeasure → reload, but only when the requested bucket (or original) changes.
+    // ConstraintsSizeResolver updates its latestConstraints on every measure pass;
+    // AsyncImagePainter only consumes sizeResolver.size() once per launchJob() execution.
+    // Calling painter.restart() pushes the painter back through Empty → Loading → Success —
+    // during Loading the Crossfade shows the dark placeholder, which is what you see as a black
+    // flicker when a window resize keeps the cell in the same bucket. Restart only when the
+    // request changes so the cached bitmap stays painted while the cell's measured size drifts
+    // within a bucket, or the crop changes within it. (Skip entirely for original-size since
+    // pixel-size changes can't change what gets loaded.)
     var measuredSize by remember(sourceInfo.info) { mutableStateOf(IntSize.Zero) }
-    var lastBucket by remember(sourceInfo.info) { mutableStateOf<GridImageSize?>(null) }
-    LaunchedEffect(measuredSize, loadOriginalSize) {
+    var lastRequest by remember(sourceInfo.info) { mutableStateOf<ImageSizeRequest?>(null) }
+    LaunchedEffect(measuredSize, crop, loadOriginalSize) {
         // A cell measured 0 in either axis (a collapsed layout region — e.g. a tiny desktop window
         // or a squeezed landscape pane) has nothing to bucket, and Coil's Size(w, h) rejects a
         // non-positive pixel dimension ("px must be > 0"). Skip until both axes are positive.
         if (loadOriginalSize || measuredSize.width <= 0 || measuredSize.height <= 0) return@LaunchedEffect
-        val newBucket = bucketFor(CoilSize(measuredSize.width, measuredSize.height)) ?: return@LaunchedEffect
-        val previousBucket = lastBucket
-        lastBucket = newBucket
-        if (previousBucket != null && previousBucket != newBucket) {
+        val measured = CoilSize(measuredSize.width, measuredSize.height)
+        val newRequest = imageSizeRequest(measured, crop) ?: return@LaunchedEffect
+        val previousRequest = lastRequest
+        lastRequest = newRequest
+        if (previousRequest != null && previousRequest != newRequest) {
             asyncPainter.restart()
         }
     }
@@ -431,6 +441,7 @@ private fun RealImage(
         onImageLoadedChange,
         sizingModifier,
         alignment,
+        crop,
     )
 }
 
@@ -444,6 +455,7 @@ private fun RealStandardImage(
     onImageLoadedChange: ((Boolean) -> Unit)?,
     modifier: Modifier,
     alignment: Alignment,
+    crop: ImageCrop?,
 ) {
     val state by asyncPainter.state.collectAsState()
     val isLoaded = state is AsyncImagePainter.State.Success
@@ -484,6 +496,7 @@ private fun RealStandardImage(
                 placeholderPainter,
                 placeholderIcon,
                 alignment,
+                crop,
             )
         }
     } else {
@@ -495,10 +508,24 @@ private fun RealStandardImage(
                 placeholderPainter,
                 placeholderIcon,
                 alignment,
+                crop,
             )
         }
     }
 }
+
+/**
+ * Wraps [painter] for [crop] once, keeping the wrapper across recompositions. A null crop or
+ * painter is returned as it is, without a remember, since the loader's painter is a
+ * [androidx.compose.runtime.RememberObserver] and must not be re-returned from `remember`.
+ */
+@Composable
+private fun rememberCroppedPainter(painter: Painter?, crop: ImageCrop?): Painter? =
+    if (painter == null || crop == null) {
+        painter
+    } else {
+        remember(painter, crop) { painter.withCrop(crop) }
+    }
 
 /** Pulled out so both the Crossfade'd + plain branches above share the state dispatch. */
 @Composable
@@ -509,10 +536,13 @@ private fun stateBranch(
     placeholderPainter: Painter?,
     placeholderIcon: Boolean,
     alignment: Alignment,
+    crop: ImageCrop?,
 ) {
+    val loadedPainter = rememberCroppedPainter(asyncPainter, crop) ?: asyncPainter
+    val cachedPainter = rememberCroppedPainter(placeholderPainter, crop)
     when (loadingState) {
         is AsyncImagePainter.State.Success -> Image(
-            painter = asyncPainter,
+            painter = loadedPainter,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = alignment,
@@ -529,8 +559,8 @@ private fun stateBranch(
         // (rather than waiting for the async hit) is what keeps a destination that reuses another
         // screen's artwork from flashing a stand-in.
         else -> when {
-            placeholderPainter != null -> Image(
-                painter = placeholderPainter,
+            cachedPainter != null -> Image(
+                painter = cachedPainter,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = alignment,
@@ -609,33 +639,4 @@ fun ErrorImage(
             modifier = Modifier.fillMaxSize()
         )
     }
-}
-
-/**
- * The [GridImageSize] bucket a measured cell falls into, or `null` if both axes are
- * unbounded (Dimension.Undefined) — in which case Coil's own fallbacks resolve the
- * request to the source's original size.
- *
- * Uses the largest measured dimension to pick the smallest bucket that contains it; if
- * the measurement is larger than every bucket, the largest bucket is used.
- */
-private fun bucketFor(measured: CoilSize): GridImageSize? {
-    val w = (measured.width as? Dimension.Pixels)?.px ?: 0
-    val h = (measured.height as? Dimension.Pixels)?.px ?: 0
-    val maxDim = maxOf(w, h)
-    if (maxDim <= 0) return null
-    return GridImageSize.entries.firstOrNull { maxDim <= it.pixels }
-        ?: GridImageSize.entries.last()
-}
-
-/**
- * Snap a measured size to one of the [GridImageSize] buckets so cells with slightly
- * different pixel measurements still share Coil memory-cache entries. Result is a square
- * ([pixels] × [pixels]); Coil's [coil3.size.Scale.FILL] + `Precision.INEXACT` then samples
- * the source bitmap to cover that square, preserving source aspect (so square buckets
- * don't force the decoded bitmap to be square).
- */
-private fun bucketRequestSize(measured: CoilSize): CoilSize {
-    val bucket = bucketFor(measured) ?: return measured
-    return CoilSize(bucket.pixels, bucket.pixels)
 }

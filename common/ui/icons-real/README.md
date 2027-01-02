@@ -11,14 +11,14 @@ copies of the Material icons this module uses (from Compose Multiplatform's
 `Android`) and the handful of custom vectors that are not compared with the library.
 
 The module does **not** depend on `material-icons-extended` at runtime: the vectors
-it uses are copied into `icons/Ic*.kt`. The 40 vectors the `jvmTest` compares with
+it uses are copied into `icons/Ic*.kt`. The 43 vectors the `jvmTest` compares with
 the library keep their upstream path data, name, viewport, size, fill and
 `autoMirror`. The test exempts 13 icons: five are original SAGE vectors and eight
 are copies, whose sources and differences are listed in the table below. The eight
 copies are renamed to `Ic*` and keep their sources' viewport dimensions, size
 and `autoMirror`; the table lists their path, fill and unused-stroke differences.
 
-Each of the 47 vectors copied from Compose's `material-icons` 1.7.3 keeps its
+Each of the 50 vectors copied from Compose's `material-icons` 1.7.3 keeps its
 upstream Android Open Source Project copyright and Apache License 2.0 header. The
 Material Symbols `cloud_download` SVG has no header upstream, so
 `IcCloudDownloadOutline24dp.kt` adds a Google LLC Apache License 2.0 notice. Every

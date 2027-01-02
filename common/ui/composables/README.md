@@ -175,14 +175,20 @@ its real size. The whole card is one button and one accessibility node: it reads
 then the full caption, and the picture is decorative. The press, hover and focus state layer is
 SAGE's indication over a 12 dp rounded rect extending 4 dp past the top and sides and ending 8 dp
 below the last line. Loading and failed pictures use `CrossfadeImage`'s placeholder and
-`ErrorImage` in the picture's shape.
+`ErrorImage` in the picture's shape. With `pictureCrop` the loaded picture and the cached picture
+shown while another loads are clipped to that part and fill the frame with the same crop scale and
+alignment; error and placeholder icons and generated preview art stay whole.
 
 `LabelTag(text, tone, modifier)` draws one short tag in a `LabelTone`: `HIGHLIGHT` is
 `primaryContainer`/`onPrimaryContainer`, `NOTICE` is `tertiaryContainer`/`onTertiaryContainer`, and
 `NEUTRAL` is `surfaceContainerHighest`/`onSurface`. `LabelRow(labels, modifier)` draws several, wrapped; the card uses it,
 and an app gives it to the image viewer's panel.
 `CrossfadeImage` takes `alignment: Alignment = Alignment.Center`, so existing callers stay centred
-and a tall picture can ask for `TopCenter`.
+and a tall picture can ask for `TopCenter`. It also takes `crop: ImageCrop? = null`: a crop shows
+only that part of the loaded or cached picture at the same scale and alignment, and its size
+request allows for the smaller part, loading the original when it passes the largest bucket.
+Without a crop the request keeps its old bucketing. Error and placeholder icons, generated preview
+art, collages and app renderers are not cropped.
 
 ## Top bar
 
