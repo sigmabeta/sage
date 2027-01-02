@@ -22,6 +22,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -103,12 +104,15 @@ class DocumentStripState internal constructor(
     /** The focus [onFocusedChange] was last called with. */
     private var lastReported: StripFocus? = null
 
-    /** What the strip lays out: set by [onMeasured] as the strip is measured. */
+    /**
+     * What the strip lays out, at the size it last settled at: set by [onMeasured] as the strip is measured.
+     * While the strip's size changes it is drawn at another: see [resizing].
+     */
     internal var shape: StripShape? by mutableStateOf(null)
         private set
 
     /**
-     * Where the strip is drawn ahead of telephoto, or null when it is drawn where telephoto has it:
+     * Where the strip is ahead of telephoto, or null when it is where telephoto has it:
      * where a resize or a re-layout put it, from the frame it is laid out, or where a finger is
      * paging it. [settleHeld] then moves telephoto's offset there and clears it, once no finger
      * holds it.
@@ -135,20 +139,13 @@ class DocumentStripState internal constructor(
     private var dragging: Boolean by mutableStateOf(false)
 
     /**
-     * True while any pointer is down on the strip, set by the strip's gesture handler. Outside a
-     * paging drag, telephoto owns that gesture, so a resize doesn't hold the strip ahead of it:
-     * moving telephoto there would cancel the gesture.
+     * True while any pointer is down on the strip, set by the strip's gesture handler. The strip doesn't
+     * settle at a new size meanwhile: telephoto would cancel the gesture.
      */
     internal var pointerDown: Boolean by mutableStateOf(false)
 
-    /** The resize left to telephoto during the press now down, for [settleAfterGesture] to apply. */
-    private val pressedResize = PressedResize()
-
-    /** Starts a press: a pointer is down (see [pointerDown]) and it has moved nothing yet. */
-    internal fun startPress() {
-        pointerDown = true
-        pressedResize.start()
-    }
+    /** The strip's size while it changes, and where the strip is drawn meanwhile. */
+    internal val resizing = StripResize()
 
     /** The settle animating the strip onto a Page after a paging drag or gesture, while it runs. */
     private var pagingSettle: Job? = null
@@ -157,7 +154,7 @@ class DocumentStripState internal constructor(
      * Where the strip is moving itself to, or null when it isn't. While set, pans and zooms do not
      * count as user scrolls, and a new Turn starts from here.
      */
-    private var inFlight: DocumentStripPosition? = null
+    private var inFlight: DocumentStripPosition? by mutableStateOf(null)
 
     private var lastScroll: Scroll? = null
 
@@ -218,11 +215,11 @@ class DocumentStripState internal constructor(
 
     /**
      * How far the strip is scrolled within the bounds pans have now (see [appliedBounds]), in zoomed
-     * strip pixels; 0 before it is shown.
+     * strip pixels as drawn; 0 before it is shown.
      */
     internal val scrollOffset: Float
         get() {
-            val scroll = currentScroll() ?: return 0f
+            val scroll = resizing.liveViewport?.let(::spotIn) ?: return 0f
             val bounds = appliedBounds(scroll.layout)
             return (scroll.offset - bounds.start).coerceIn(0f, maxOf(0f, bounds.endInclusive - bounds.start))
         }
@@ -233,7 +230,7 @@ class DocumentStripState internal constructor(
      */
     internal val maxScrollOffset: Float
         get() {
-            val bounds = appliedBounds(currentScroll()?.layout ?: return 0f)
+            val bounds = appliedBounds(resizing.liveViewport?.let(::spotIn)?.layout ?: return 0f)
             return (bounds.endInclusive - bounds.start).coerceAtLeast(0f)
         }
 
@@ -247,8 +244,8 @@ class DocumentStripState internal constructor(
     }
 
     /**
-     * The strip as drawn now: its layout at the current zoom and its offset, or null before it is
-     * shown.
+     * The strip at the size it last settled at: its layout at the current zoom and its offset, or null
+     * before it is shown.
      */
     internal val drawnScroll: Pair<DocumentStripLayout, Float>?
         get() = currentScroll()?.let { it.layout to it.offset }
@@ -259,14 +256,39 @@ class DocumentStripState internal constructor(
         zoomableState.panBy(Offset(-dx, 0f), SnapSpec())
     }
 
+    /** The strip at the size it last settled at, or null before it is shown. */
+    private fun spot(): StripSpot? = currentScroll()?.let { scroll ->
+        val transformation = zoomableState.contentTransformation
+        val top = scroll.top ?: if (transformation.isSpecified) transformation.offset.y else 0f
+        StripSpot(scroll.layout, scroll.offset, top)
+    }
+
+    /** Where the strip is drawn in [viewport], the size it has now, or null before it is shown. */
+    internal fun spotIn(viewport: Size): StripSpot? {
+        val now = spot()
+        val position = focusPosition()
+        return if (now == null || position == null) null else resizing.spotIn(viewport, now, position)
+    }
+
+    /** Called as the strip is measured at [size]: returns the size to lay out telephoto at. See [StripResize]. */
+    internal fun onSized(size: IntSize): IntSize {
+        val (now, position) = Snapshot.withoutReadObservation { spot() to focusPosition() }
+        return resizing.onSized(size, now, position)
+    }
+
+    /** Settles the strip at each new size once it and the strip are still. Runs for as long as the strip is shown. */
+    internal suspend fun settleSize() = resizing.settleWhenStill {
+        pointerDown || dragging || easing || held != null || inFlight != null || zoomableState.isAnimationRunning
+    }
+
     /**
      * Called as the strip is measured at [newShape], before telephoto sees the new viewport. On
-     * opening, the Focused page is placed as [placePage] says; on a resize, the strip goes where
-     * [resize] says. When the documents change (a [DocumentStrip] learns a real shape, or its list
-     * changes), the Focused page is found again by its key and stays where it is on screen (see
-     * [relayout]). Any of these is drawn from this very frame (see [drawnOffset]), and
+     * opening, the Focused page is placed as [placePage] says; once the strip has settled at another
+     * size, it stays where [spotIn] had drawn it. When the documents change (a [DocumentStrip] learns a
+     * real shape, or its list changes), the Focused page is found again by its key and stays where it is
+     * on screen (see [relayout]). Any of these is drawn from this very frame (see [drawnOffset]), and
      * [settleHeld] then moves telephoto's offset there, so no frame shows telephoto's interim
-     * position. A Turn in flight is re-anchored: its target is resized and the strip lands there.
+     * position.
      */
     internal fun onMeasured(newShape: StripShape) {
         measuring = true
@@ -282,6 +304,8 @@ class DocumentStripState internal constructor(
         if (newShape == oldShape) return@withoutReadObservation
         // Telephoto still has the old viewport here, so this is the position drawn last frame.
         val old = currentScroll()
+        val from = spot()
+        val drawn = spotIn(newShape.viewport)
         val oldFocus = oldShape?.let(::focusPosition)
         if (keepsPlaceOnChange) refocusByKey(oldShape, newShape)
         shape = newShape
@@ -289,10 +313,8 @@ class DocumentStripState internal constructor(
         zoomableState.setContentLocation(contentLocation(newShape, panSpan))
         val layout = newShape.layout(zoom = old?.layout?.zoom ?: 1f)
         val focus = focusPosition(newShape) ?: return@withoutReadObservation
-        val pending = held
         val sameDocuments = oldShape != null && oldShape.sameDocumentsAs(newShape)
-        // A press's resize is only good for the documents it was made with.
-        if (!sameDocuments) pressedResize.clear()
+        val flight = inFlight
         held = when {
             old == null || oldShape == null || oldFocus == null -> Scroll(layout, placePage(layout, focus).offset)
 
@@ -300,23 +322,19 @@ class DocumentStripState internal constructor(
 
             !sameDocuments -> Scroll(layout, keptInPlace(oldShape, old, oldFocus, newShape, layout))
 
-            // Telephoto owns a gesture in progress and keeps its own offset through the resize:
-            // moving it would cancel the gesture. Where the strip was is kept for when the press
-            // ends. A finger resting during a Turn or a settle leaves that move to be re-anchored
-            // below.
-            pointerDown && !dragging && inFlight == null -> {
-                pressedResize.resized(old.layout, old.offset, oldFocus)
-                null
-            }
-
-            // Nothing moves sideways (a height change in a narrow viewport): telephoto keeps the
-            // offset as it is, and a Turn in flight carries on.
-            old.layout.sameAcrossAs(layout) -> pending?.let { Scroll(layout, it.offset) }
-
-            else -> {
-                val anchor = inFlight ?: DocumentStripPosition(old.offset, focus)
+            // A move that began in the very frame the strip settled in: it lands.
+            flight != null || drawn == null -> {
+                val anchor = flight ?: DocumentStripPosition(old.offset, focus)
                 Scroll(layout, resize(old.layout, anchor.offset, layout, anchor.focused).offset)
             }
+
+            // Unzoomed, telephoto centres the strip up and down by itself.
+            else -> Scroll(layout, drawn.offset, top = drawn.top.takeIf { isZoomedIn(layout.zoom) })
+        }
+        if (sameDocuments && from != null && drawn != null) {
+            resizing.onSettled(from, drawn)
+        } else {
+            resizing.onDocumentsChanged(spot(), focus)
         }
         if (keepsPlaceOnChange) confirmFocusedPage(newShape)
     }
@@ -537,11 +555,13 @@ class DocumentStripState internal constructor(
             val start = currentScroll()?.takeIf { inFlight === claim && !isZoomed } ?: return
             val target = placePage(start.layout, claim.focused)
             setFocused(target.focused)
-            holding(target) {
-                zoomableState.panBy(
-                    Offset(start.offset - target.offset, 0f),
-                    tween(TURN_DURATION_MS, easing = FastOutSlowInEasing),
-                )
+            flying(target) {
+                holding(target) {
+                    zoomableState.panBy(
+                        Offset(start.offset - target.offset, 0f),
+                        tween(TURN_DURATION_MS, easing = FastOutSlowInEasing),
+                    )
+                }
             }
         } finally {
             if (inFlight === claim) {
@@ -572,7 +592,7 @@ class DocumentStripState internal constructor(
         lastScroll = null
         panSpan = null
         dragging = false
-        pressedResize.clear()
+        resizing.reset()
         // A focus moved by the last measure means nothing now, and with no shape it would be
         // reported as its raw request.
         pendingNotice = null
@@ -590,37 +610,22 @@ class DocumentStripState internal constructor(
         dragging = false
         held = null
         pointerDown = false
-        pressedResize.clear()
-    }
-
-    /**
-     * Ends the press now down: no pointer is down any more. Returns where the strip was before the
-     * first resize telephoto took during it (see [PressedResize]), or null when nothing resized
-     * or the press panned or zoomed the strip.
-     */
-    internal fun endPress(): BeforeResize? {
-        pointerDown = false
-        return pressedResize.end()
+        resizing.reset()
     }
 
     /**
      * After a gesture the strip didn't drag (a tap, a pinch or a double tap), and once telephoto has
-     * stopped. When the viewport resized under a press that neither panned nor zoomed, [resized]
-     * is where the strip was before it, and the strip moves where [resize] says from there (unless
-     * a new press is down by then): the resize telephoto took during the press is applied as the
-     * strip's own. Otherwise, while paging, settles on the Page under the centre if the strip is
-     * between Pages.
+     * stopped: while paging, settles on the Page under the centre if the strip is between Pages.
      */
-    internal suspend fun settleAfterGesture(resized: BeforeResize? = null) {
+    internal suspend fun settleAfterGesture() {
         // Telephoto starts its fling or zoom settle a frame after the gesture ends.
         withFrameNanos { }
         snapshotFlow { zoomableState.isAnimationRunning }.first { !it }
-        val scroll = currentScroll()?.takeIf { !dragging && held == null && inFlight == null } ?: return
-        val target = resized?.takeIf { !pointerDown }?.placeIn(scroll.layout)
-            ?: scroll.takeIf { isPaging }?.let {
-                placePage(it.layout, it.layout.positionOf(it.layout.pageUnderViewportCentre(it.offset)))
-            }
-        if (target != null && abs(target.offset - scroll.offset) > DocumentStripLayout.EPSILON) {
+        val isStill = isPaging && !dragging && held == null && inFlight == null
+        val scroll = currentScroll()?.takeIf { isStill } ?: return
+        val page = scroll.layout.pageUnderViewportCentre(scroll.offset)
+        val target = placePage(scroll.layout, scroll.layout.positionOf(page))
+        if (abs(target.offset - scroll.offset) > DocumentStripLayout.EPSILON) {
             pagingSettle = currentCoroutineContext()[Job]
             moveTo(target, tween(TURN_DURATION_MS, easing = FastOutSlowInEasing))
         }
@@ -654,18 +659,20 @@ class DocumentStripState internal constructor(
             val from = snapshotFlow { telephotoScroll()?.takeIf { it.layout.viewport == target.layout.viewport } }
                 .filterNotNull()
                 .first()
-            if (abs(from.offset - target.offset) <= DocumentStripLayout.EPSILON) break
-            moved = panTelephotoBy(from.offset - target.offset)
+            val right = from.offset - target.offset
+            val down = target.top?.let { it - zoomableState.contentTransformation.offset.y } ?: 0f
+            if (abs(right) <= DocumentStripLayout.EPSILON && abs(down) <= DocumentStripLayout.EPSILON) break
+            moved = panTelephotoBy(right, down)
         }
     }
 
     /**
-     * Snaps telephoto's offset by [dx] and returns true, or returns false when telephoto cancelled
+     * Snaps telephoto's offset by [right] and [down] and returns true, or returns false when telephoto cancelled
      * the pan: it rescales its offset when the content size changes, cancelling any running pan.
      */
     @Suppress("SwallowedException") // A cancelled pan is retried; a cancelled caller still throws.
-    private suspend fun panTelephotoBy(dx: Float): Boolean = try {
-        zoomableState.panBy(Offset(dx, 0f), SnapSpec())
+    private suspend fun panTelephotoBy(right: Float, down: Float = 0f): Boolean = try {
+        zoomableState.panBy(Offset(right, down), SnapSpec())
         true
     } catch (cancelled: CancellationException) {
         currentCoroutineContext().ensureActive()
@@ -678,15 +685,19 @@ class DocumentStripState internal constructor(
     }
 
     /**
-     * The content's translation on screen: telephoto's, except that the horizontal offset is the one
-     * [currentScroll] reports, so a resize shows in the frame it's laid out in.
+     * The content's translation at the size the strip last settled at: telephoto's, except that the offset
+     * is the one [currentScroll] reports, so a strip laid out anew shows there in the same frame.
      */
     internal val drawnOffset: Offset
         get() {
             val transformation = zoomableState.contentTransformation
-            val x = currentScroll()?.let { -it.offset } ?: transformation.offset.x
-            return Offset(x, transformation.offset.y)
+            val scroll = currentScroll() ?: return transformation.offset
+            return Offset(-scroll.offset, scroll.top ?: transformation.offset.y)
         }
+
+    /** The content's translation as drawn in [viewport], the size the strip has now. */
+    internal fun drawnOffsetIn(viewport: Size): Offset =
+        spotIn(viewport)?.let { Offset(-it.offset, it.top) } ?: drawnOffset
 
     /** Called with every new pan or zoom; updates the Focused page as [focusAfterScroll] says. */
     internal fun onScrolled() {
@@ -695,10 +706,9 @@ class DocumentStripState internal constructor(
         val previous = lastScroll
         lastScroll = scroll
         val position = focusPosition()
-        // Telephoto's own offset change as the viewport resizes under a press isn't a scroll either.
+        // Telephoto's own offset change as the strip settles at another size isn't a scroll either.
         val counts = inFlight == null && previous != null && previous.layout.documents == scroll.layout.documents &&
             previous.layout.viewport == scroll.layout.viewport
-        if (counts && pointerDown && previous.movedTo(scroll)) pressedResize.moved()
         if (!counts || position == null) return
         // Compare in the new zoom's coordinates: the same content x at the viewport's left edge.
         val previousOffset = previous.offset * scroll.layout.zoom / previous.layout.zoom
@@ -717,8 +727,22 @@ class DocumentStripState internal constructor(
             awaitHeld()
         }
         val start = currentScroll() ?: return
-        setFocused(target.focused)
-        holding(target) { zoomableState.panBy(Offset(start.offset - target.offset, 0f), animationSpec) }
+        flying(target) {
+            setFocused(target.focused)
+            holding(target) { zoomableState.panBy(Offset(start.offset - target.offset, 0f), animationSpec) }
+        }
+    }
+
+    /** Runs [move], which takes the strip to [target], so that it lands there at whatever size it has by then. */
+    private suspend fun flying(target: DocumentStripPosition, move: suspend () -> Unit) {
+        val now = spot()
+        val focus = focusPosition()
+        val flight = if (now == null || focus == null) null else resizing.takeOff(now, focus, target)
+        try {
+            move()
+        } finally {
+            flight?.let { resizing.land(it, spot()) }
+        }
     }
 
     /** Runs [move] with [target] as [inFlight], so the pans and zooms it makes don't refocus. */
@@ -850,11 +874,8 @@ class DocumentStripState internal constructor(
         return Scroll(shape.layout(zoom = transformation.scale.scaleX), -transformation.offset.x)
     }
 
-    private class Scroll(val layout: DocumentStripLayout, val offset: Float) {
-        /** True when [other] is panned or zoomed from this. */
-        fun movedTo(other: Scroll): Boolean =
-            layout.zoom != other.layout.zoom || abs(offset - other.offset) > DocumentStripLayout.EPSILON
-    }
+    /** The strip in [layout] at [offset]. [top] is its top edge, or null for where telephoto has it. */
+    private class Scroll(val layout: DocumentStripLayout, val offset: Float, val top: Float? = null)
 
     /** A wanted pan span, wrapped so that "the whole strip" (a null key) is still a value. */
     private data class PanSpanRequest(val key: Any?)
@@ -934,6 +955,9 @@ internal data class StripShape(
             ?: DocumentStripLayout(documents, viewport.width, viewport.height, zoom, gap).also { lastLayout = it }
     }
 
+    /** The same documents in [viewport]. */
+    fun inViewport(viewport: Size): StripShape = if (viewport == this.viewport) this else copy(viewport = viewport)
+
     fun sameDocumentsAs(other: StripShape): Boolean =
         documents == other.documents && keys == other.keys && opened == other.opened && gap == other.gap
 }
@@ -952,13 +976,6 @@ private fun contentLocation(shape: StripShape, span: Any?): ZoomableContentLocat
 private data class SpanLocation(val bounds: Rect) : ZoomableContentLocation {
     override fun location(layoutSize: Size, direction: LayoutDirection): Rect = bounds
 }
-
-internal val DocumentStripLayout.viewport: Size get() = Size(viewportWidth, viewportHeight)
-
-/** True when the strip's horizontal geometry is the same in both: only the height changed, if anything. */
-private fun DocumentStripLayout.sameAcrossAs(other: DocumentStripLayout) =
-    viewportWidth == other.viewportWidth && zoom == other.zoom && documents.size == other.documents.size &&
-        documents.indices.all { pageWidth(firstPageOf(it)) == other.pageWidth(other.firstPageOf(it)) }
 
 /**
  * Remembers the telephoto state a strip pans and zooms with: content drawn by the strip itself, so

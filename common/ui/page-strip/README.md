@@ -22,7 +22,8 @@ inside telephoto's `zoomable`, the same on Android and desktop.
 | `DocumentStripState.kt` | `DocumentStripState`, `StripFocus` and `rememberDocumentStripState`: the state both strips run on. |
 | `PageStrip.kt` | The `PageStrip` composable: a `DocumentStrip`'s internals over one document the caller opened. |
 | `PageStripState.kt` | `PageStripState` (a `DocumentStripState` over one document) and `rememberPageStripState`. |
-| `PressedResize.kt` | Internal: where the strip was before a resize under a press, and whether the press panned or zoomed. |
+| `StripResize.kt` | Internal: the size the strip has settled at and the one it has now, and where it is drawn while they differ. |
+| `StripSpot.kt` | Internal: where a strip is drawn, and where that is in a viewport of another size, at rest or during a Turn. |
 | `StripFrame.kt` | Internal: the frame both strips share (keys, scroll semantics, the paging drag, telephoto) and the strip's content and tiles. |
 | `RememberDocumentRegionDecoder.kt` | `rememberDocumentRegionDecoder(source, config)`: opens and closes the document for a strip, as a `DecoderState`. |
 | `DecoderState.kt` | `DecoderState` (`Loading`, `Ready(decoder)`, `Failed(cause, retry)`) and `decoderOrNull`. |
@@ -197,21 +198,19 @@ runs on them, and `PageStrip` is the same composable's internals over one docume
 - `onMove` is called when the reader moves the strip: as a drag or a pinch ends, and when the Focused page changes
   by a Turn, a fling or a semantic scroll, so one swipe can call it twice. Opening on a Page, a tap, the documents
   changing and a mouse wheel that stays on the Page don't call it.
-- After a resize the strip sits where `resize` says: the strip point under the viewport's centre stays
-  there, a Focused page that was whole is kept whole, and the offset is clamped; when the width
-  changes and with it the number of fully visible Pages (a rotation), the Focused page is placed with
-  `placePage`. A height-only change never re-places it, even across that boundary. Applied to each
-  frame of an animated resize (an app's chrome showing or hiding), the strip moves continuously and is
-  drawn there in the frame the new size is laid out, and the Turn controls keep their values. A Turn in
-  flight carries on when only the height changes; otherwise it lands on its target, re-placed. A free
-  drag (in a wide viewport) carries on through a width change, but a height change there ends it:
-  telephoto rescales its offset when the content size changes, which cancels its gesture.
-- A press that is down when the viewport resizes (a finger resting on the strip, or a tap on a control
-  in a placeholder) belongs to telephoto, and moving telephoto would cancel it, so the strip leaves
-  the resize to telephoto until the press ends. If the press neither panned nor zoomed, the strip then
-  moves where `resize` says from where it was before the first resize, paging or not; a press that
-  panned or zoomed stays where it left the strip. Telephoto's own change of offset through the resize
-  never moves the focus.
+- **Resizing.** The strip can be resized in every frame, as beside bars that slide in and out. Its Pages have the
+  new size in that same frame. Unzoomed they stay whole and centred up and down; zoomed, the spot in the middle
+  stays there. The Focused page never changes, and one that was whole is kept whole. Nothing is decoded on the way.
+  - Each size is worked out from where the strip was before the first, not from the frame before. So back at its old
+    size it is exactly where it was, also if it was reversed half-way or has rested at the other size, until the
+    reader moves it.
+  - How many Pages fit may change on the way. The strip then still keeps the point in the middle, as `resize` does
+    when that number stays the same. Only when the viewport goes from narrow to wide or back, as in a rotation, is
+    the Focused page placed with `placePage`.
+  - A Turn, a fling, a drag and a pinch go on. A Turn lands where it would have at the size the strip has by then.
+  - Telephoto cancels all of those when its content changes size. So telephoto, and every rule here, keeps the size
+    the strip last settled at, and the strip is only drawn at the size it has. It settles once the size has been
+    still for 100 ms, no pointer is down and nothing moves. Only then are sharper tiles decoded, if they are needed.
 - The strip asks for keyboard focus when first shown. Taps call `onTap` and a double tap zooms; the strip
   draws no controls. A control drawn over the strip must consume the release of each tap it handles,
   or the strip counts it too, and two quick taps on a button zoom the strip.
@@ -289,8 +288,8 @@ runs on them, and `PageStrip` is the same composable's internals over one docume
 - Pages are 0-based.
 - The composable hands telephoto the strip at its fitted size, top-left aligned and unscaled, so
   telephoto's `contentTransformation` maps directly: `zoom = scale.scaleX`, `offset = -offset.x`. The
-  strip applies the transformation itself (`autoApplyTransformations = false`): right after a resize it
-  draws the offset `resize` gives, ahead of telephoto, and then moves telephoto there in the next frame.
+  strip applies the transformation itself (`autoApplyTransformations = false`): right after it settles at another
+  size it draws itself where it was, ahead of telephoto, and then moves telephoto there in the next frame.
 - The strip reads that transformation while a wrapper node places its content, and its layer block only copies
   the values. Compose fills in every layer through one shared scope, and reading a stale derived state in a layer
   block can run another layer's block half-way: the strip then took that layer's alpha and stayed invisible. The
@@ -317,8 +316,8 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   (`tileDestination`): an edge between pixels would be antialiased by both tiles that share it,
   showing a faint seam when zoomed. Neighbouring tiles share each snapped edge, so they meet with no
   gap or overlap, each within half a screen pixel of its exact place.
-- Tiles are cached by (region, sample size). Tiles that leave the screen or go stale on a zoom change
-  are dropped and their decodes cancelled. A tile whose decode fails, with an `Error` too, is left out and
+- Tiles are cached by (region, sample size). Tiles that leave the screen are dropped and their decodes cancelled.
+  When a zoom or a resize asks for another sample size, the old tiles are drawn until the new ones are decoded. A tile whose decode fails, with an `Error` too, is left out and
   isn't tried again while it stays wanted. The decoder decodes off the main thread.
 
 ## Module facts
@@ -352,12 +351,16 @@ position = resize(layout, position.offset, resizedLayout, position.focusedPage) 
   on a Page, key Turns and their 250 ms animation, two quick Turns, `canTurn` at the ends and before
   loading, a zoomed key press (it resets the zoom and keeps the Focused page whole), a resize, an animated
   resize frame by frame (narrow and wide, from a Turn's position and after a part swipe: every frame where
-  `resize` says, no snap at the end, `canTurnForward` steady), a Turn in flight during a resize, finer tiles
+  `resize` says from the first one, no snap at the end, `canTurnForward` steady), a Turn in flight during a resize,
+  finer tiles
   when zoomed, focus after a swipe, taps, and the scroll semantics. Paging: a short drag springs back,
   half a Page or a fast fling Turns, a long drag Turns once, the last Page stays, a press catches a settle,
   a wide viewport, zoom and `snapToPages = false` still scroll freely, taps and double taps still work, a
   double tap out settles on a Page, and a semantic scroll Turns. `TileCacheTest` covers a tile wanted
-  again while its old decode winds down. It also covers
+  again while its old decode winds down, and one that stays until its replacement is decoded.
+  `StripSlideUiTest` resizes the strip both ways over 20 frames, as sliding bars do: the strip ends where it was,
+  moves steadily when another number of Pages fits, carries a Turn on, is drawn in every frame, and decodes nothing
+  on the way and each tile once at rest. It also covers
   `rememberDocumentRegionDecoder` opening, closing and reporting a failure to open.
 - `jvmTest` drives `DocumentStrip` over a fake source that counts opens and closes and can fail or
   hold a document (`DocumentStripUiTest`): Turns, keys and paging drags across documents both ways,
