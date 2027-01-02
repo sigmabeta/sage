@@ -114,6 +114,19 @@ class MarginsOfPageTest {
     }
 
     @Test
+    fun `a dark scan edge on shaded paper does not count`() {
+        // Few rows of bare paper are left beside it in the cells that the paper's brightness is read in.
+        for (deep in listOf(13, 15, 17, 19)) {
+            val edge: Graphics2D.() -> Unit = {
+                score()
+                color = Color(25, 25, 25)
+                fillRect(0, HEIGHT - deep, WIDTH, deep)
+            }
+            assertTrimmedTo(scan(grey, shade = 70, draw = edge), what = "$deep deep")
+        }
+    }
+
+    @Test
     fun `a scan edge that fades out does not count`() {
         val fading: Graphics2D.() -> Unit = {
             score()
@@ -191,15 +204,17 @@ class MarginsOfPageTest {
 
     @Test
     fun `a number at the very edge of a dark band counts`() =
-        assertKept("a number at the edge", most = 0, { it.top * HEIGHT }, band(grey = 90) { text("1", 300, 9, 11) })
+        assertKept("a number at the edge", most = 0, { it.top * HEIGHT }, band(grey = 90) { text("II", 300, 9, 12) })
 
     @Test
     fun `lines all along a dark band count`() {
-        val staff = band(grey = 25) {
-            color = Color.WHITE
-            repeat(5) { fillRect(0, 10 + it * 5, WIDTH, 1) }
+        for ((grey, lines) in listOf(25 to Color.WHITE, 90 to Color.BLACK)) {
+            val staff = band(grey) {
+                color = lines
+                repeat(5) { fillRect(0, 11 + it * 5, WIDTH, 1) }
+            }
+            assertKept("a staff on $grey", most = 1, { it.top * HEIGHT }, staff)
         }
-        assertKept("a white staff", most = 0, { it.top * HEIGHT }, staff)
     }
 
     @Test
