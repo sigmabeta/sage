@@ -27,13 +27,13 @@ class ImageCompareControlsLayoutUiTest {
     @Test
     fun `the focus order is the same in every arrangement`() = runCompareTest {
         topBarActions = { TextButton(onClick = {}) { Text("Own") } }
-        pickers = persistentListOf(statePicker(text = "1 of 22 States"), sizePicker())
+        pickers = persistentListOf(pagePicker(text = "1 of 22 Pages"), sizePicker())
         open()
         awaitShown()
         val expected = listOf(
             hasContentDescription("Back"),
             hasText("Own"),
-            hasContentDescription("State"),
+            hasContentDescription("Page"),
             hasContentDescription("Size"),
             hasContentDescription("Highlight"),
             hasContentDescription("Zoom"),
@@ -82,9 +82,9 @@ class ImageCompareControlsLayoutUiTest {
             assertTrue(stageBounds.height >= 40f, "image keeps room: $stageBounds")
         }
         val nodes = listOf(
-            ui.onNodeWithText("Entry 5 of 11"),
+            ui.onNodeWithText("Picture 5 of 11"),
             ui.onNodeWithText("Size changed"),
-            picker("State"),
+            picker("Page"),
             picker("Size"),
             ui.onNodeWithContentDescription("Highlight"),
             ui.onNodeWithContentDescription("Zoom"),

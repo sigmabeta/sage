@@ -98,7 +98,7 @@ class ImageCompareControlsUiTest {
             ui.onNodeWithContentDescription("Zoom"),
             ui.onNodeWithContentDescription("Previous"),
             ui.onNodeWithContentDescription("Next"),
-            picker("State"),
+            picker("Page"),
             picker("Size"),
         )
         nodes.forEach { node ->
@@ -244,25 +244,25 @@ class ImageCompareControlsUiTest {
     @Test
     fun `pickers say their description and text, and open the menu by pointer and key`() =
         runCompareTest {
-            pickers = persistentListOf(statePicker(), sizePicker())
+            pickers = persistentListOf(pagePicker(), sizePicker())
             open()
             awaitShown()
-            val stateButton = picker("State")
-            val config = stateButton.fetchSemanticsNode().config
-            assertEquals("State", config[SemanticsProperties.ContentDescription].single())
-            assertTrue(config[SemanticsProperties.Text].any { it.text == "1 of 3 States" })
-            stateButton.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
-            openPickerByKey("State", Key.Enter)
+            val pageButton = picker("Page")
+            val config = pageButton.fetchSemanticsNode().config
+            assertEquals("Page", config[SemanticsProperties.ContentDescription].single())
+            assertTrue(config[SemanticsProperties.Text].any { it.text == "1 of 3 Pages" })
+            pageButton.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
+            openPickerByKey("Page", Key.Enter)
             menu().assertExists()
-            ui.onNodeWithText("Shell workers").assertExists()
+            ui.onNodeWithText("Settings page").assertExists()
             pressInMenu(Key.Escape)
             menu().assertDoesNotExist()
-            picker("State").assertIsFocused()
-            openPickerByKey("State", Key.Spacebar)
+            picker("Page").assertIsFocused()
+            openPickerByKey("Page", Key.Spacebar)
             menu().assertExists()
             pressInMenu(Key.Escape)
             menu().assertDoesNotExist()
-            picker("State").assertIsFocused()
+            picker("Page").assertIsFocused()
             openPickerByPointer("Size")
             menu().assertExists()
             pressInMenu(Key.Escape)
@@ -273,29 +273,29 @@ class ImageCompareControlsUiTest {
     @Test
     fun `the menu opens above the controls, marks the chosen and chooses once`() = runCompareTest {
         windowSize = IntSize(411, 768)
-        pickers = persistentListOf(statePicker(selectedId = "task"), sizePicker())
+        pickers = persistentListOf(pagePicker(selectedId = "profile"), sizePicker())
         open()
         awaitShown()
-        openPickerByPointer("State")
+        openPickerByPointer("Page")
         menu().assertExists()
         val controls = ui.onNodeWithTag(IMAGE_COMPARE_CONTROLS_TAG).rootBounds()
         val menuBounds = menu().rootBounds()
         assertEquals(controls.top, menuBounds.bottom, absoluteTolerance = 1.5f)
-        ui.onNodeWithText("Worker task detail")
+        ui.onNodeWithText("Profile page")
             .assertIsSelected()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
-        ui.onNodeWithText("Shell workers").assertIsNotSelected()
-        ui.onNodeWithText("Workers").assertExists()
-        ui.onNodeWithText("Shell workers").performMouseInput { click() }
+        ui.onNodeWithText("Settings page").assertIsNotSelected()
+        ui.onNodeWithText("Content").assertExists()
+        ui.onNodeWithText("Settings page").performMouseInput { click() }
         settle()
         menu().assertDoesNotExist()
         assertEquals(
-            listOf("state" to "shell"),
+            listOf("page" to "settings"),
             sent<ImageCompareAction.PickerSelected>().map { it.pickerId to it.optionId },
         )
         stage.assertIsFocused()
-        openPickerByPointer("State")
-        ui.onNodeWithText("Worker task detail").performMouseInput { click() }
+        openPickerByPointer("Page")
+        ui.onNodeWithText("Profile page").performMouseInput { click() }
         settle()
         menu().assertDoesNotExist()
         assertEquals(1, sent<ImageCompareAction.PickerSelected>().size, "choosing the chosen one only closes")
@@ -305,21 +305,21 @@ class ImageCompareControlsUiTest {
     fun `a long menu is at most 60 percent high, scrolls and opens with the chosen in sight`() =
         runCompareTest {
             windowSize = IntSize(411, 768)
-            pickers = persistentListOf(manyStatePicker(selectedId = "s16"))
+            pickers = persistentListOf(manyPagePicker(selectedId = "p16"))
             open()
             awaitShown()
-            openPickerByPointer("State")
+            openPickerByPointer("Page")
             menu().assertExists()
             val menuBounds = menu().rootBounds()
             assertTrue(menuBounds.height <= 768f * 0.6f + 1f, "menu was ${menuBounds.height} high")
-            val chosen = ui.onNodeWithText("State 16").rootBounds()
+            val chosen = ui.onNodeWithText("Page 16").rootBounds()
             assertTrue(
                 chosen.top >= menuBounds.top - 1f && chosen.bottom <= menuBounds.bottom + 1f,
                 "chosen $chosen not within $menuBounds",
             )
-            ui.onNodeWithText("State 22").performScrollTo()
+            ui.onNodeWithText("Page 22").performScrollTo()
             settle()
-            val last = ui.onNodeWithText("State 22").rootBounds()
+            val last = ui.onNodeWithText("Page 22").rootBounds()
             assertTrue(
                 last.top >= menuBounds.top - 1f && last.bottom <= menuBounds.bottom + 1f,
                 "last $last not within $menuBounds",
@@ -328,16 +328,16 @@ class ImageCompareControlsUiTest {
 
     @Test
     fun `Escape and Back with a menu open close only the menu`() = runCompareTest {
-        pickers = persistentListOf(statePicker())
+        pickers = persistentListOf(pagePicker())
         open()
         awaitShown()
-        openPickerByKey("State")
+        openPickerByKey("Page")
         menu().assertExists()
         pressInMenu(Key.Escape)
         menu().assertDoesNotExist()
         assertEquals(emptyList(), actions.toList())
-        picker("State").assertIsFocused()
-        openPickerByPointer("State")
+        picker("Page").assertIsFocused()
+        openPickerByPointer("Page")
         menu().assertExists()
         pressInMenu(Key.Back)
         menu().assertDoesNotExist()
@@ -348,15 +348,15 @@ class ImageCompareControlsUiTest {
     @Test
     fun `closing gives focus to the picker after the keyboard and to the image after a pointer`() =
         runCompareTest {
-            pickers = persistentListOf(statePicker(selectedId = "shell"))
+            pickers = persistentListOf(pagePicker(selectedId = "settings"))
             open()
             awaitShown()
-            openPickerByKey("State")
-            ui.onNodeWithText("Worker task detail").performMouseInput { click() }
+            openPickerByKey("Page")
+            ui.onNodeWithText("Profile page").performMouseInput { click() }
             settle()
-            picker("State").assertIsFocused()
-            openPickerByPointer("State")
-            ui.onNodeWithText("Shell workers").performMouseInput { click() }
+            picker("Page").assertIsFocused()
+            openPickerByPointer("Page")
+            ui.onNodeWithText("Settings page").performMouseInput { click() }
             settle()
             stage.assertIsFocused()
         }

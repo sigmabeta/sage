@@ -124,9 +124,9 @@ ImageCompare(
     },
     title = current.name,
     text = compareText,
-    labels = persistentListOf(ImageCardLabel("Size changed", LabelTone.NOTICE)),
+    labels = persistentListOf(ImageCardLabel("Picture 5 of 11", LabelTone.NEUTRAL)),
     pickers = persistentListOf(
-        ComparePicker("size", text = "Phone", description = "Size", options = sizes, selectedId = "phone", key = Key.D),
+        ComparePicker("size", text = "Standard", description = "Size", options = sizes, selectedId = "standard", key = Key.D),
     ),
     actionSink = actionSink,
     keyActions = persistentMapOf(Key.T to MyAction.ThemeToggled),

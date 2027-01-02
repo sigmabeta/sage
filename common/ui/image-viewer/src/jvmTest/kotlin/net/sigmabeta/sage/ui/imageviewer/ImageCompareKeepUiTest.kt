@@ -186,7 +186,7 @@ class ImageCompareKeepUiTest {
     @Test
     fun `an open menu closes across a resize in both directions, keeping what was chosen`() =
         runCompareTest {
-            pickers = persistentListOf(sizePicker(selectedId = "beeg"))
+            pickers = persistentListOf(sizePicker(selectedId = "large"))
             open()
             choose()
             openPickerByPointer("Size")
@@ -204,7 +204,7 @@ class ImageCompareKeepUiTest {
 
     @Test
     fun `a restore with an open menu closes it and keeps what was chosen`() = runCompareTest {
-        pickers = persistentListOf(sizePicker(selectedId = "beeg"))
+        pickers = persistentListOf(sizePicker(selectedId = "large"))
         open()
         choose()
         actions.clear()

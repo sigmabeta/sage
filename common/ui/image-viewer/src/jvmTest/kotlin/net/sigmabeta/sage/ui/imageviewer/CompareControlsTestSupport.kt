@@ -26,34 +26,34 @@ internal const val MENU_TAG = "sage.imageCompare.menu"
 internal const val TICK_TAG = "sage.imageCompare.tick"
 
 internal val SIZE_OPTIONS = listOf(
-    ComparePickerOption("small", "Small Phone", "384 × 640 dp"),
-    ComparePickerOption("mid", "Mid Phone", "412 × 915 dp"),
-    ComparePickerOption("beeg", "Beeg Tablet", "1280 × 800 dp"),
+    ComparePickerOption("small", "Small", "384 × 640 dp"),
+    ComparePickerOption("standard", "Standard", "412 × 915 dp"),
+    ComparePickerOption("large", "Large", "1280 × 800 dp"),
 ).toImmutableList()
 
-internal fun sizePicker(selectedId: String = "mid") =
-    ComparePicker("size", "Mid Phone", "Size", SIZE_OPTIONS, selectedId, Key.D)
+internal fun sizePicker(selectedId: String = "standard") =
+    ComparePicker("size", "Standard", "Size", SIZE_OPTIONS, selectedId, Key.D)
 
-internal val STATE_OPTIONS = listOf(
-    ComparePickerOption("shell", "Shell workers", "Shell"),
-    ComparePickerOption("task", "Worker task detail", "Shell"),
-    ComparePickerOption("claimed", "Worker detail claimed", "Workers"),
+internal val PAGE_OPTIONS = listOf(
+    ComparePickerOption("settings", "Settings page", "General"),
+    ComparePickerOption("profile", "Profile page", "General"),
+    ComparePickerOption("details", "Details page", "Content"),
 ).toImmutableList()
 
-internal fun statePicker(selectedId: String = "shell", text: String = "1 of 3 States") =
-    ComparePicker("state", text, "State", STATE_OPTIONS, selectedId, Key.S)
+internal fun pagePicker(selectedId: String = "settings", text: String = "1 of 3 Pages") =
+    ComparePicker("page", text, "Page", PAGE_OPTIONS, selectedId, Key.S)
 
-internal fun manyStatePicker(selectedId: String = "s16") = ComparePicker(
-    id = "state",
-    text = "1 of 22 States",
-    description = "State",
-    options = (1..22).map { ComparePickerOption("s$it", "State $it", "Group $it") }.toImmutableList(),
+internal fun manyPagePicker(selectedId: String = "p16") = ComparePicker(
+    id = "page",
+    text = "1 of 22 Pages",
+    description = "Page",
+    options = (1..22).map { ComparePickerOption("p$it", "Page $it", "Group $it") }.toImmutableList(),
     selectedId = selectedId,
     key = Key.S,
 )
 
 internal fun mockLabels() = persistentListOf(
-    ImageCardLabel("Entry 5 of 11", LabelTone.NEUTRAL),
+    ImageCardLabel("Picture 5 of 11", LabelTone.NEUTRAL),
     ImageCardLabel("Size changed", LabelTone.NOTICE),
 )
 
@@ -96,7 +96,7 @@ internal fun assertWithin(inner: Rect, outer: Rect, what: String) {
 
 internal fun CompareScene.setLabelsAndPickers(fontScale: Float = 1f) {
     customLabels = mockLabels()
-    pickers = persistentListOf(statePicker(text = "1 of 22 States"), sizePicker())
+    pickers = persistentListOf(pagePicker(text = "1 of 22 Pages"), sizePicker())
     this.fontScale = fontScale
 }
 
