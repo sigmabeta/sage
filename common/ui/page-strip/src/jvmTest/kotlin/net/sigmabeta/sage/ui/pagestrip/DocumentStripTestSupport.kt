@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import net.sigmabeta.sage.images.PdfSize
 import net.sigmabeta.sage.pdf.DocumentRegionDecoder
 import net.sigmabeta.sage.pdf.DocumentRegionDecoderSource
+import net.sigmabeta.sage.pdf.PageMargins
 import net.sigmabeta.sage.pdf.PdfConfigById
 import java.io.IOException
 import kotlin.math.abs
@@ -55,7 +56,7 @@ internal fun document(id: Long, pages: Int = 3, aspect: Float = FLAT_ASPECT) = S
  * A document can be made to fail ([failing]) or to wait until released ([hold]).
  */
 internal class FakeSource(
-    private val decoderFor: (Long) -> FlatColourDecoder = { FlatColourDecoder(pageCount = 3) },
+    private val decoderFor: (Long) -> DocumentRegionDecoder = { FlatColourDecoder(pageCount = 3) },
 ) : DocumentRegionDecoderSource {
     /** Every attempt to open, in order, including failed ones. */
     val attempts = mutableListOf<Long>()
@@ -164,6 +165,9 @@ internal class DocStrip(val source: FakeSource, documents: List<StripDocument>, 
     /** How many times the strip said the reader moved it. */
     var moves = 0
 
+    /** The margins the strip said it found, by document. */
+    val marginsFound = mutableStateMapOf<Any, PageMargins>()
+
     /** What each document's placeholder was last drawn with. */
     val placeholders = mutableStateMapOf<Any, DecoderState>()
 }
@@ -205,6 +209,7 @@ internal fun DocumentStripContent(strip: DocStrip, initialKey: Any, initialPage:
                 modifier = Modifier.fillMaxSize(),
                 pageDescription = { key, page -> describe(key, page) },
                 onMove = { strip.moves++ },
+                onMarginsFound = { key, margins -> strip.marginsFound[key] = margins },
                 placeholder = { key, state ->
                     SideEffect { strip.placeholders[key] = state }
                     Box(Modifier.fillMaxSize().testTag(placeholderTag(key)))

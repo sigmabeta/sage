@@ -112,10 +112,8 @@ internal fun tileDestination(
     scale: Float,
     translation: Offset,
 ): Rect {
-    fun edge(virtual: Int, start: Float, shift: Float): Float {
-        val onScreen = (start + virtual / virtualPerContentPx) * scale + shift
-        return (round(onScreen) - shift) / scale
-    }
+    fun edge(virtual: Int, start: Float, shift: Float): Float =
+        snappedToScreen(start + virtual / virtualPerContentPx, scale, shift)
     return Rect(
         edge(region.left, origin.x, translation.x),
         edge(region.top, origin.y, translation.y),
@@ -123,6 +121,10 @@ internal fun tileDestination(
         edge(region.bottom, origin.y, translation.y),
     )
 }
+
+/** [content], a place in content pixels along one axis, moved to the nearest whole screen pixel. */
+internal fun snappedToScreen(content: Float, scale: Float, shift: Float): Float =
+    (round(content * scale + shift) - shift) / scale
 
 /** The tallest a base-layer page is decoded, in pixels. */
 internal const val BASE_MAX_HEIGHT = 512
