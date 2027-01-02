@@ -15,6 +15,7 @@ import kotlinx.collections.immutable.persistentListOf
 import net.sigmabeta.sage.appcomm.SageAction
 import net.sigmabeta.sage.components.ImageCardLabel
 import net.sigmabeta.sage.components.ImageCardListModel
+import net.sigmabeta.sage.components.ImageCrop
 import net.sigmabeta.sage.components.LabelTone
 import net.sigmabeta.sage.images.SourceInfo
 import net.sigmabeta.sage.ui.Icon
@@ -74,6 +75,21 @@ private fun Sample() {
                 caption = "On a panel, at most Real size.",
                 pictureWidthDp = 64f,
                 onPanel = true,
+            ),
+            PreviewActionSink { },
+            Modifier,
+            PaddingValues(),
+        )
+        ImageCard(
+            ImageCardListModel(
+                dataId = 3L,
+                name = "A part of the picture",
+                sourceInfo = SourceInfo("whatever"),
+                imagePlaceholder = Icon.Album,
+                aspectRatio = 1.6f,
+                clickAction = SageAction.Noop,
+                caption = "Shows the top left of the picture.",
+                pictureCrop = ImageCrop(left = 0f, top = 0f, width = 0.5f, height = 0.5f),
             ),
             PreviewActionSink { },
             Modifier,

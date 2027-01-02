@@ -28,3 +28,11 @@ internal fun imageSizeRequest(measured: CoilSize, crop: ImageCrop?): ImageSizeRe
     val bucket = GridImageSize.entries.firstOrNull { required <= it.pixels }
     return if (bucket != null) ImageSizeRequest.Bucket(bucket) else ImageSizeRequest.Original
 }
+
+/** The Coil size for [measured] and [crop]: a square bucket, the original, or the measurement. */
+internal fun bucketedRequestSize(measured: CoilSize, crop: ImageCrop?): CoilSize =
+    when (val request = imageSizeRequest(measured, crop)) {
+        is ImageSizeRequest.Bucket -> CoilSize(request.bucket.pixels, request.bucket.pixels)
+        ImageSizeRequest.Original -> CoilSize.ORIGINAL
+        null -> measured
+    }
